@@ -1,0 +1,681 @@
+{
+  "about": "What defineAutomation accepts and refuses (Q44.102, Q44.104, plan P30).",
+  "cases": [
+    {
+      "id": "define-001",
+      "clause": "Q44.102 all",
+      "say": "A whole definition with parts of all five kinds is accepted.",
+      "in": { "from": "reply" },
+      "out": "ok"
+    },
+    {
+      "id": "define-002",
+      "clause": "Q44.102 all",
+      "say": "A whole definition with tenants as units is accepted.",
+      "in": { "from": "ads" },
+      "out": "ok"
+    },
+    {
+      "id": "define-003",
+      "clause": "Q44.102 all",
+      "say": "No act, no limit, no quiet ending and no tool name are needed.",
+      "in": { "from": "plain" },
+      "out": "ok"
+    },
+    {
+      "id": "define-004",
+      "clause": "Q44.102 key",
+      "say": "Several points and an underscore after the first point fit the form.",
+      "in": { "from": "plain", "set": { "key": "inbox.reply.long_form" } },
+      "out": "ok"
+    },
+    {
+      "id": "define-005",
+      "clause": "Q44.102 key",
+      "say": "A capital letter does not fit the form.",
+      "in": { "from": "plain", "set": { "key": "Inbox.reply" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-006",
+      "clause": "Q44.102 key",
+      "say": "The form asks for at least one point.",
+      "in": { "from": "plain", "set": { "key": "inbox" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-007",
+      "clause": "Q44.102 key",
+      "say": "After a point at least one letter must follow.",
+      "in": { "from": "plain", "set": { "key": "inbox." } },
+      "out": "throws"
+    },
+    {
+      "id": "define-008",
+      "clause": "Q44.102 key",
+      "say": "A digit does not fit the form.",
+      "in": { "from": "plain", "set": { "key": "inbox.reply2" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-009",
+      "clause": "Q44.102 key",
+      "say": "Before the first point only letters may stand.",
+      "in": { "from": "plain", "set": { "key": "in_box.reply" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-010",
+      "clause": "Q44.102 key",
+      "say": "The key has 6 + 54 = 60 characters, the most that is allowed.",
+      "in": {
+        "from": "plain",
+        "set": { "key": "inbox.abcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghi" }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "define-011",
+      "clause": "Q44.102 key",
+      "say": "The key has 61 characters, one too many.",
+      "in": {
+        "from": "plain",
+        "set": { "key": "inbox.abcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghij" }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-012",
+      "clause": "Q44.102 format",
+      "say": "The least format is 1.",
+      "in": { "from": "plain", "set": { "format": 1 } },
+      "out": "ok"
+    },
+    {
+      "id": "define-013",
+      "clause": "Q44.102 format",
+      "say": "A format counts from 1.",
+      "in": { "from": "plain", "set": { "format": 0 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-014",
+      "clause": "Q44.102 format",
+      "say": "A format is a whole number.",
+      "in": { "from": "plain", "set": { "format": 1.5 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-015",
+      "clause": "Q44.102 parts",
+      "say": "Without a part there is nothing a version could change.",
+      "in": { "from": "plain", "set": { "parts": [], "base": {} } },
+      "out": "throws"
+    },
+    {
+      "id": "define-016",
+      "clause": "Q44.102 parts",
+      "say": "24 parts are the most that is allowed.",
+      "in": { "from": "many" },
+      "out": "ok"
+    },
+    {
+      "id": "define-017",
+      "clause": "Q44.102 parts",
+      "say": "25 parts are one too many.",
+      "in": {
+        "from": "many",
+        "set": {
+          "parts.24": { "key": "s25", "purpose": "One too many", "kind": "switch" },
+          "base.s25": false
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-018",
+      "clause": "Q44.102 parts",
+      "say": "Two parts have the key s1.",
+      "in": { "from": "many", "set": { "parts.1.key": "s1" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-019",
+      "clause": "Q44.102 part key",
+      "say": "Letters of both sizes, digits and the underscore may follow the first small letter.",
+      "in": {
+        "from": "plain",
+        "set": {
+          "parts.0.key": "promptText_2",
+          "base": { "promptText_2": "Write one short sentence.", "strength": 0.5 }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "define-020",
+      "clause": "Q44.102 part key",
+      "say": "A part key begins with a small letter.",
+      "in": {
+        "from": "plain",
+        "set": {
+          "parts.0.key": "Prompt",
+          "base": { "Prompt": "Write one short sentence.", "strength": 0.5 }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-021",
+      "clause": "Q44.102 part key",
+      "say": "A part key does not begin with a digit.",
+      "in": {
+        "from": "plain",
+        "set": {
+          "parts.0.key": "2nd",
+          "base": { "2nd": "Write one short sentence.", "strength": 0.5 }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-022",
+      "clause": "Q44.102 part key",
+      "say": "A part key may have 60 characters.",
+      "in": {
+        "from": "plain",
+        "set": {
+          "parts.0.key": "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij",
+          "base": {
+            "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij": "Write one short sentence.",
+            "strength": 0.5
+          }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "define-023",
+      "clause": "Q44.102 part key",
+      "say": "A part key of 61 characters is one too long.",
+      "in": {
+        "from": "plain",
+        "set": {
+          "parts.0.key": "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijk",
+          "base": {
+            "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijk": "Write one short sentence.",
+            "strength": 0.5
+          }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-024",
+      "clause": "Q44.102 base",
+      "say": "The base lacks the part strength, so checkContent refuses it.",
+      "in": { "from": "plain", "set": { "base": { "prompt": "Write one short sentence." } } },
+      "out": "throws"
+    },
+    {
+      "id": "define-025",
+      "clause": "Q44.102 base",
+      "say": "The base has a part that is not declared, so checkContent refuses it.",
+      "in": { "from": "plain", "set": { "base.extra": "More" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-026",
+      "clause": "Q44.102 base",
+      "say": "The base holds a link, so checkContent refuses it.",
+      "in": { "from": "plain", "set": { "base.prompt": "See www.firma for more." } },
+      "out": "throws"
+    },
+    {
+      "id": "define-027",
+      "clause": "Q44.102 base",
+      "say": "The base is outside the range of its own part.",
+      "in": { "from": "plain", "set": { "base.strength": 1.01 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-028",
+      "clause": "Q44.102 figures",
+      "say": "Four figures are the most that is allowed.",
+      "in": {
+        "from": "reply",
+        "set": {
+          "figures.2": { "key": "answered", "type": "share", "better": "more", "after": 24 },
+          "figures.3": { "key": "stopped", "type": "share", "better": "less", "after": 24 }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "define-029",
+      "clause": "Q44.102 figures",
+      "say": "Five figures are one too many for the bound of four.",
+      "in": {
+        "from": "reply",
+        "set": {
+          "figures.2": { "key": "answered", "type": "share", "better": "more", "after": 24 },
+          "figures.3": { "key": "stopped", "type": "share", "better": "less", "after": 24 },
+          "figures.4": { "key": "won", "type": "share", "better": "more", "after": 24 }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-030",
+      "clause": "Q44.102 figures",
+      "say": "Without a figure none names the winner.",
+      "in": { "from": "reply", "set": { "figures": [] } },
+      "out": "throws"
+    },
+    {
+      "id": "define-031",
+      "clause": "Q44.102 winner",
+      "say": "Two figures name the winner, exactly one may.",
+      "in": { "from": "reply", "set": { "figures.0.names": "winner" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-032",
+      "clause": "Q44.102 winner",
+      "say": "No figure names the winner.",
+      "in": {
+        "from": "reply",
+        "set": { "figures.1": { "key": "booked", "type": "share", "better": "more", "after": 240 } }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-033",
+      "clause": "Q44.102 early",
+      "say": "No figure is an early one.",
+      "in": {
+        "from": "reply",
+        "set": { "figures.0": { "key": "grade", "type": "grade", "better": "more", "after": 48 } }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-034",
+      "clause": "Q44.102 early",
+      "say": "An early figure may take 72 hours when the units are cases.",
+      "in": { "from": "reply", "set": { "figures.0.after": 72 } },
+      "out": "ok"
+    },
+    {
+      "id": "define-035",
+      "clause": "Q44.102 early",
+      "say": "An early figure of 73 hours is over 72.",
+      "in": { "from": "reply", "set": { "figures.0.after": 73 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-036",
+      "clause": "Q44.102 early",
+      "say": "With tenants as units an early figure may take 720 hours, not 721; 720 itself is in the first case of ads.",
+      "in": { "from": "ads", "set": { "figures.0.after": 721 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-037",
+      "clause": "Q44.102 early",
+      "say": "Every early figure is held to 72 hours, and booked takes 240.",
+      "in": { "from": "reply", "set": { "figures.1.early": true } },
+      "out": "throws"
+    },
+    {
+      "id": "define-038",
+      "clause": "Q44.102 figure keys",
+      "say": "Two figures with one key could not be told apart.",
+      "in": { "from": "reply", "set": { "figures.1.key": "grade" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-039",
+      "clause": "Q44.102 after",
+      "say": "A figure is finished some time after the unit began, so 0 hours are refused.",
+      "in": { "from": "plain", "set": { "figures.0.after": 0 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-040",
+      "clause": "Q44.102 after",
+      "say": "One hour is above 0.",
+      "in": { "from": "plain", "set": { "figures.0.after": 1 } },
+      "out": "ok"
+    },
+    {
+      "id": "define-041",
+      "clause": "Q44.102 after",
+      "say": "A figure cannot be finished before the unit began.",
+      "in": { "from": "plain", "set": { "figures.0.after": -1 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-042",
+      "clause": "Q44.102 after",
+      "say": "A figure that is never finished is refused.",
+      "in": { "from": "reply", "set": { "figures.1.after": { "$number": "Infinity" } } },
+      "out": "throws"
+    },
+    {
+      "id": "define-043",
+      "clause": "Q44.102 limits",
+      "say": "The act of a limit must be in acts, else the limit would never be looked at.",
+      "in": { "from": "reply", "set": { "limits.0.act": "send_letter" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-044",
+      "clause": "Q44.104 never",
+      "say": "A never without why does not say how code computes its fact.",
+      "in": {
+        "from": "reply",
+        "set": {
+          "limits.3": {
+            "code": "other_record",
+            "kind": "never",
+            "act": "send_message",
+            "fact": "own_record",
+            "op": "is",
+            "value": { "fixed": true }
+          }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-045",
+      "clause": "Q44.104 never",
+      "say": "An empty why says nothing.",
+      "in": { "from": "reply", "set": { "limits.3.why": "" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-046",
+      "clause": "Q44.104 never",
+      "say": "A why of blanks says nothing.",
+      "in": { "from": "reply", "set": { "limits.3.why": "   " } },
+      "out": "throws"
+    },
+    {
+      "id": "define-047",
+      "clause": "Q44.104 never",
+      "say": "The value of a never may not be the staff's: it can change under a sound version.",
+      "in": { "from": "reply", "set": { "limits.3.value": { "staff": true } } },
+      "out": "throws"
+    },
+    {
+      "id": "define-048",
+      "clause": "5.2 staff limits",
+      "say": "A limit of kind output may take its value from the staff.",
+      "in": { "from": "reply", "set": { "limits.1.value": { "staff": true } } },
+      "out": "ok"
+    },
+    {
+      "id": "define-049",
+      "clause": "Plan P30",
+      "say": "The same code with the same act, fact and comparison twice: one of the two would be hidden.",
+      "in": {
+        "from": "reply",
+        "set": {
+          "limits.6": {
+            "code": "too_far_ahead",
+            "kind": "output",
+            "act": "book_meeting",
+            "fact": "days_ahead",
+            "op": "at_most",
+            "value": { "fixed": 60 }
+          }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-050",
+      "clause": "Plan P30",
+      "say": "The same code for another act is allowed.",
+      "in": {
+        "from": "reply",
+        "set": {
+          "limits.6": {
+            "code": "too_far_ahead",
+            "kind": "output",
+            "act": "hand_over",
+            "fact": "days_ahead",
+            "op": "at_most",
+            "value": { "fixed": 30 }
+          }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "define-051",
+      "clause": "Plan P30",
+      "say": "The same code for another fact is allowed.",
+      "in": {
+        "from": "reply",
+        "set": {
+          "limits.6": {
+            "code": "too_far_ahead",
+            "kind": "output",
+            "act": "book_meeting",
+            "fact": "weeks_ahead",
+            "op": "at_most",
+            "value": { "fixed": 4 }
+          }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "define-052",
+      "clause": "Plan P30",
+      "say": "The same code for another comparison is allowed.",
+      "in": {
+        "from": "reply",
+        "set": {
+          "limits.6": {
+            "code": "too_far_ahead",
+            "kind": "output",
+            "act": "book_meeting",
+            "fact": "days_ahead",
+            "op": "below",
+            "value": { "fixed": 31 }
+          }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "define-053",
+      "clause": "Q44.102 fixed value",
+      "say": "at_most compares numbers, and the fixed value is a text.",
+      "in": { "from": "reply", "set": { "limits.5.value": { "fixed": "30" } } },
+      "out": "throws"
+    },
+    {
+      "id": "define-054",
+      "clause": "Q44.102 fixed value",
+      "say": "at_most needs a finite number; an infinite one would allow everything.",
+      "in": {
+        "from": "reply",
+        "set": { "limits.5.value": { "fixed": { "$number": "Infinity" } } }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "define-055",
+      "clause": "Q44.102 fixed value",
+      "say": "below compares numbers, and the fixed value is a switch.",
+      "in": { "from": "ads", "set": { "limits.1.value": { "fixed": true } } },
+      "out": "throws"
+    },
+    {
+      "id": "define-056",
+      "clause": "Q44.102 fixed value",
+      "say": "in needs a list of texts, and the fixed value is one text.",
+      "in": { "from": "reply", "set": { "limits.4.value": { "fixed": "email" } } },
+      "out": "throws"
+    },
+    {
+      "id": "define-057",
+      "clause": "Q44.102 number range",
+      "say": "A number part needs an upper end.",
+      "in": { "from": "plain", "set": { "parts.1.max": { "$number": "Infinity" } } },
+      "out": "throws"
+    },
+    {
+      "id": "define-058",
+      "clause": "Q44.102 number range",
+      "say": "A number part needs a lower end.",
+      "in": { "from": "plain", "set": { "parts.1.min": { "$number": "-Infinity" } } },
+      "out": "throws"
+    },
+    {
+      "id": "define-059",
+      "clause": "Q44.102 number range",
+      "say": "An end that is no number is no range.",
+      "in": { "from": "plain", "set": { "parts.1.min": { "$number": "NaN" } } },
+      "out": "throws"
+    },
+    {
+      "id": "define-060",
+      "clause": "Q44.102 number range",
+      "say": "A range of one value is odd but finite, and the base is in it.",
+      "in": { "from": "plain", "set": { "parts.1.min": 0.5, "parts.1.max": 0.5 } },
+      "out": "ok"
+    },
+    {
+      "id": "define-061",
+      "clause": "Q44.102 number range",
+      "say": "The lower end is above the upper one.",
+      "in": { "from": "plain", "set": { "parts.1.min": 0.6, "parts.1.max": 0.5 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-062",
+      "clause": "Q44.102 decimals",
+      "say": "Six decimals are the most that is allowed.",
+      "in": { "from": "plain", "set": { "parts.1.decimals": 6 } },
+      "out": "ok"
+    },
+    {
+      "id": "define-063",
+      "clause": "Q44.102 decimals",
+      "say": "Seven decimals are one too many.",
+      "in": { "from": "plain", "set": { "parts.1.decimals": 7 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-064",
+      "clause": "Q44.102 decimals",
+      "say": "Decimals count from 0; 0 itself is in the first case of ads.",
+      "in": { "from": "plain", "set": { "parts.1.decimals": -1 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-065",
+      "clause": "Q44.102 decimals",
+      "say": "Decimals are a whole number.",
+      "in": { "from": "plain", "set": { "parts.1.decimals": 1.5 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-066",
+      "clause": "Q44.102 text length",
+      "say": "A text part may have 8,000 characters.",
+      "in": { "from": "wide" },
+      "out": "ok"
+    },
+    {
+      "id": "define-067",
+      "clause": "Q44.102 text length",
+      "say": "A text part of 8,001 characters is over 8,000.",
+      "in": { "from": "plain", "set": { "parts.0.maxChars": 8001 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-068",
+      "clause": "Q44.102 text length",
+      "say": "A text part must have room for one character.",
+      "in": { "from": "plain", "set": { "parts.0.maxChars": 0 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-069",
+      "clause": "Q44.102 text length",
+      "say": "The number of characters is whole.",
+      "in": { "from": "plain", "set": { "parts.0.maxChars": 400.5 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-070",
+      "clause": "Q44.102 text length",
+      "say": "An item of a list may have 8,000 characters as well.",
+      "in": { "from": "reply", "set": { "parts.1.maxChars": 8000 } },
+      "out": "ok"
+    },
+    {
+      "id": "define-071",
+      "clause": "Q44.102 text length",
+      "say": "The 8,000 characters hold for the items of a list too.",
+      "in": { "from": "reply", "set": { "parts.1.maxChars": 8001 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-072",
+      "clause": "Q44.102 items",
+      "say": "A list must have room for one item.",
+      "in": { "from": "reply", "set": { "parts.1.maxItems": 0 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-073",
+      "clause": "Q44.102 items",
+      "say": "The number of items is whole.",
+      "in": { "from": "reply", "set": { "parts.1.maxItems": 2.5 } },
+      "out": "throws"
+    },
+    {
+      "id": "define-074",
+      "clause": "Q44.102 choice",
+      "say": "A choice of one option is accepted, and the base has it.",
+      "in": { "from": "reply", "set": { "parts.3.of": ["friendly"] } },
+      "out": "ok"
+    },
+    {
+      "id": "define-075",
+      "clause": "Q44.102 choice",
+      "say": "A choice without options can have no value.",
+      "in": { "from": "reply", "set": { "parts.3.of": [] } },
+      "out": "throws"
+    },
+    {
+      "id": "define-076",
+      "clause": "Q44.102 quiet ends",
+      "say": "An empty list of quiet endings is the same as none.",
+      "in": { "from": "reply", "set": { "quietEnds": [] } },
+      "out": "ok"
+    },
+    {
+      "id": "define-077",
+      "clause": "Q44.102 quiet ends",
+      "say": "Three quiet endings are over the two that are allowed.",
+      "in": { "from": "reply", "set": { "quietEnds.2": "moved_away" } },
+      "out": "throws"
+    },
+    {
+      "id": "define-078",
+      "clause": "Q44.102 quiet ends",
+      "say": "One quiet ending named twice would be counted twice.",
+      "in": { "from": "reply", "set": { "quietEnds": ["stop", "stop"] } },
+      "out": "throws"
+    }
+  ]
+}

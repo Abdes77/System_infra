@@ -1,0 +1,1432 @@
+{
+  "about": "What checkContent accepts and which problems it names (Q44.103). A content that starts from \"base\" is the base of the definition with changes.",
+  "cases": [
+    {
+      "id": "content-001",
+      "clause": "Q44.103 all",
+      "say": "The base itself has nothing to refuse.",
+      "in": { "definition": { "from": "reply" }, "content": { "from": "base" } },
+      "out": "ok"
+    },
+    {
+      "id": "content-002",
+      "clause": "Q44.103 all",
+      "say": "The base of the wide definition has nothing to refuse.",
+      "in": { "definition": { "from": "wide" }, "content": { "from": "base" } },
+      "out": "ok"
+    },
+    {
+      "id": "content-003",
+      "clause": "Q44.103 all",
+      "say": "An empty text and an empty list hold nothing that is refused.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "", "examples": [] } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-004",
+      "clause": "Q44.103 object",
+      "say": "null is no content.",
+      "in": { "definition": { "from": "reply" }, "content": null },
+      "out": [{ "part": "", "code": "not_an_object" }]
+    },
+    {
+      "id": "content-005",
+      "clause": "Q44.103 object",
+      "say": "A text is no content.",
+      "in": { "definition": { "from": "reply" }, "content": "Be brief and kind." },
+      "out": [{ "part": "", "code": "not_an_object" }]
+    },
+    {
+      "id": "content-006",
+      "clause": "Q44.103 object",
+      "say": "A list is no content: it has places, not parts.",
+      "in": { "definition": { "from": "reply" }, "content": [] },
+      "out": [{ "part": "", "code": "not_an_object" }]
+    },
+    {
+      "id": "content-007",
+      "clause": "Q44.103 size",
+      "say": "Keys and signs take 9 * 6 + 8 + 2 = 64 bytes, the texts 8 * 8,000 + 1,472: together 65,536, the most that is allowed.",
+      "in": {
+        "definition": { "from": "wide" },
+        "content": {
+          "a": { "$repeat": ["a", 8000] },
+          "b": { "$repeat": ["a", 8000] },
+          "c": { "$repeat": ["a", 8000] },
+          "d": { "$repeat": ["a", 8000] },
+          "e": { "$repeat": ["a", 8000] },
+          "f": { "$repeat": ["a", 8000] },
+          "g": { "$repeat": ["a", 8000] },
+          "h": { "$repeat": ["a", 8000] },
+          "i": { "$repeat": ["a", 1472] }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-008",
+      "clause": "Q44.103 size",
+      "say": "One character more makes 65,537 bytes.",
+      "in": {
+        "definition": { "from": "wide" },
+        "content": {
+          "a": { "$repeat": ["a", 8000] },
+          "b": { "$repeat": ["a", 8000] },
+          "c": { "$repeat": ["a", 8000] },
+          "d": { "$repeat": ["a", 8000] },
+          "e": { "$repeat": ["a", 8000] },
+          "f": { "$repeat": ["a", 8000] },
+          "g": { "$repeat": ["a", 8000] },
+          "h": { "$repeat": ["a", 8000] },
+          "i": { "$repeat": ["a", 1473] }
+        }
+      },
+      "out": [{ "part": "", "code": "too_large" }]
+    },
+    {
+      "id": "content-009",
+      "clause": "Q44.103 size",
+      "say": "Bytes count, not characters: four texts of 8,000 letters of two bytes are 64,000 bytes, with 64 for keys and signs, 1,469 and four single letters 65,537.",
+      "in": {
+        "definition": { "from": "wide" },
+        "content": {
+          "a": { "$repeat": ["\u00e9", 8000] },
+          "b": { "$repeat": ["\u00e9", 8000] },
+          "c": { "$repeat": ["\u00e9", 8000] },
+          "d": { "$repeat": ["\u00e9", 8000] },
+          "e": { "$repeat": ["a", 1469] },
+          "f": "a",
+          "g": "a",
+          "h": "a",
+          "i": "a"
+        }
+      },
+      "out": [{ "part": "", "code": "too_large" }]
+    },
+    {
+      "id": "content-010",
+      "clause": "Q44.103 size",
+      "say": "The same with 1,468 letters is 65,536 bytes and allowed.",
+      "in": {
+        "definition": { "from": "wide" },
+        "content": {
+          "a": { "$repeat": ["\u00e9", 8000] },
+          "b": { "$repeat": ["\u00e9", 8000] },
+          "c": { "$repeat": ["\u00e9", 8000] },
+          "d": { "$repeat": ["\u00e9", 8000] },
+          "e": { "$repeat": ["a", 1468] },
+          "f": "a",
+          "g": "a",
+          "h": "a",
+          "i": "a"
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-011",
+      "clause": "Q44.103 size, all problems",
+      "say": "A huge part that is not declared is too large and unknown: all problems are named, that of the whole first.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "zz": { "$repeat": ["a", 70000] } } }
+      },
+      "out": [{ "part": "", "code": "too_large" }, { "part": "zz", "code": "unknown_part" }]
+    },
+    {
+      "id": "content-012",
+      "clause": "Q44.103 unknown part",
+      "say": "A part that is not declared is refused.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "model": "large" } }
+      },
+      "out": [{ "part": "model", "code": "unknown_part" }]
+    },
+    {
+      "id": "content-013",
+      "clause": "Q44.103 unknown part",
+      "say": "The name of a part counts letter by letter: Tone is not tone.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "Tone": "formal" } }
+      },
+      "out": [{ "part": "Tone", "code": "unknown_part" }]
+    },
+    {
+      "id": "content-014",
+      "clause": "Q44.103 unknown part",
+      "say": "An own member __proto__ is an unknown part like any other.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "__proto__": "x" } }
+      },
+      "out": [{ "part": "__proto__", "code": "unknown_part" }]
+    },
+    {
+      "id": "content-015",
+      "clause": "Q44.103 missing part",
+      "say": "Nothing is there: every part is missing, in the declared order.",
+      "in": { "definition": { "from": "reply" }, "content": {} },
+      "out": [
+        { "part": "prompt", "code": "missing_part" },
+        { "part": "examples", "code": "missing_part" },
+        { "part": "warmth", "code": "missing_part" },
+        { "part": "tone", "code": "missing_part" },
+        { "part": "emoji", "code": "missing_part" }
+      ]
+    },
+    {
+      "id": "content-016",
+      "clause": "Q44.103 missing part",
+      "say": "The switch is missing; a version is always whole.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "prompt": "Be brief.", "examples": [], "warmth": 0.5, "tone": "formal" }
+      },
+      "out": [{ "part": "emoji", "code": "missing_part" }]
+    },
+    {
+      "id": "content-017",
+      "clause": "Q44.103 missing part",
+      "say": "Every object inherits a member constructor, but only own members count.",
+      "in": {
+        "definition": {
+          "from": "plain",
+          "set": {
+            "parts.0.key": "constructor",
+            "base": { "constructor": "Write one short sentence.", "strength": 0.5 }
+          }
+        },
+        "content": { "strength": 0.5 }
+      },
+      "out": [{ "part": "constructor", "code": "missing_part" }]
+    },
+    {
+      "id": "content-018",
+      "clause": "Q44.103 kind",
+      "say": "A number where a text belongs.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": 5 } }
+      },
+      "out": [{ "part": "prompt", "code": "wrong_kind" }]
+    },
+    {
+      "id": "content-019",
+      "clause": "Q44.103 kind",
+      "say": "null is no text.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": null } }
+      },
+      "out": [{ "part": "prompt", "code": "wrong_kind" }]
+    },
+    {
+      "id": "content-020",
+      "clause": "Q44.103 kind",
+      "say": "A list where a text belongs.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": ["Be brief."] } }
+      },
+      "out": [{ "part": "prompt", "code": "wrong_kind" }]
+    },
+    {
+      "id": "content-021",
+      "clause": "Q44.103 kind",
+      "say": "A text where a list belongs.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "examples": "Thank you." } }
+      },
+      "out": [{ "part": "examples", "code": "wrong_kind" }]
+    },
+    {
+      "id": "content-022",
+      "clause": "Q44.103 kind",
+      "say": "One item of the list is a number.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "examples": ["Thank you.", 5] } }
+      },
+      "out": [{ "part": "examples", "code": "wrong_kind" }]
+    },
+    {
+      "id": "content-023",
+      "clause": "Q44.103 kind",
+      "say": "A text that looks like a number is no number.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": "0.5" } }
+      },
+      "out": [{ "part": "warmth", "code": "wrong_kind" }]
+    },
+    {
+      "id": "content-024",
+      "clause": "Q44.103 kind",
+      "say": "NaN is no number a part can hold.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": { "$number": "NaN" } } }
+      },
+      "out": [{ "part": "warmth", "code": "wrong_kind" }]
+    },
+    {
+      "id": "content-025",
+      "clause": "Q44.103 kind",
+      "say": "An infinite number is of the wrong kind, not only out of range.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": { "$number": "Infinity" } } }
+      },
+      "out": [{ "part": "warmth", "code": "wrong_kind" }]
+    },
+    {
+      "id": "content-026",
+      "clause": "Q44.103 kind",
+      "say": "A choice is a text; a number is of another kind.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "tone": 1 } }
+      },
+      "out": [{ "part": "tone", "code": "wrong_kind" }]
+    },
+    {
+      "id": "content-027",
+      "clause": "Q44.103 kind",
+      "say": "The text true is no switch.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "emoji": "true" } }
+      },
+      "out": [{ "part": "emoji", "code": "wrong_kind" }]
+    },
+    {
+      "id": "content-028",
+      "clause": "Q44.103 range",
+      "say": "The lower end belongs to the range.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": 0 } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-029",
+      "clause": "Q44.103 range",
+      "say": "The upper end belongs to the range.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": 1 } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-030",
+      "clause": "Q44.103 range",
+      "say": "One hundredth below the lower end.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": -0.01 } }
+      },
+      "out": [{ "part": "warmth", "code": "out_of_range" }]
+    },
+    {
+      "id": "content-031",
+      "clause": "Q44.103 range",
+      "say": "One hundredth above the upper end.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": 1.01 } }
+      },
+      "out": [{ "part": "warmth", "code": "out_of_range" }]
+    },
+    {
+      "id": "content-032",
+      "clause": "Q44.103 range",
+      "say": "A lower end below zero belongs to the range too.",
+      "in": {
+        "definition": { "from": "ads" },
+        "content": { "from": "base", "set": { "step": -5 } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-033",
+      "clause": "Q44.103 decimals",
+      "say": "Two decimals are allowed.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": 0.29 } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-034",
+      "clause": "Q44.103 decimals",
+      "say": "Three decimals are one too many.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": 0.125 } }
+      },
+      "out": [{ "part": "warmth", "code": "too_many_decimals" }]
+    },
+    {
+      "id": "content-035",
+      "clause": "Q44.103 decimals",
+      "say": "The part is a whole number.",
+      "in": {
+        "definition": { "from": "ads" },
+        "content": { "from": "base", "set": { "step": 2.5 } }
+      },
+      "out": [{ "part": "step", "code": "too_many_decimals" }]
+    },
+    {
+      "id": "content-036",
+      "clause": "Q44.103 decimals",
+      "say": "What a computer makes of 0.1 + 0.2 has too many decimals.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": 0.30000000000000004 } }
+      },
+      "out": [{ "part": "warmth", "code": "too_many_decimals" }]
+    },
+    {
+      "id": "content-037",
+      "clause": "Q44.103 range and decimals",
+      "say": "1.005 is above 1 and has three decimals: both are named.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "warmth": 1.005 } }
+      },
+      "out": [
+        { "part": "warmth", "code": "out_of_range" },
+        { "part": "warmth", "code": "too_many_decimals" }
+      ]
+    },
+    {
+      "id": "content-038",
+      "clause": "Q44.103 choice",
+      "say": "The other option is allowed.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "tone": "formal" } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-039",
+      "clause": "Q44.103 choice",
+      "say": "cheeky is not in the list.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "tone": "cheeky" } }
+      },
+      "out": [{ "part": "tone", "code": "not_a_choice" }]
+    },
+    {
+      "id": "content-040",
+      "clause": "Q44.103 choice",
+      "say": "Friendly with a capital is not in the list.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "tone": "Friendly" } }
+      },
+      "out": [{ "part": "tone", "code": "not_a_choice" }]
+    },
+    {
+      "id": "content-041",
+      "clause": "Q44.103 length",
+      "say": "400 characters are the most.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": { "$repeat": ["a", 400] } } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-042",
+      "clause": "Q44.103 length",
+      "say": "401 characters are one too many.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": { "$repeat": ["a", 401] } } }
+      },
+      "out": [{ "part": "prompt", "code": "too_long" }]
+    },
+    {
+      "id": "content-043",
+      "clause": "Q44.103 length",
+      "say": "An item has 121 characters, one too many.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "examples": ["Thank you.", { "$repeat": ["a", 121] }] }
+        }
+      },
+      "out": [{ "part": "examples", "code": "too_long" }]
+    },
+    {
+      "id": "content-044",
+      "clause": "Q44.103 length",
+      "say": "A smile is two UTF-16 units: 60 of them are 120 and allowed.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "examples": [{ "$repeat": ["\ud83d\ude00", 60] }] } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-045",
+      "clause": "Q44.103 length",
+      "say": "61 smiles are 122 units, over 120.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "examples": [{ "$repeat": ["\ud83d\ude00", 61] }] } }
+      },
+      "out": [{ "part": "examples", "code": "too_long" }]
+    },
+    {
+      "id": "content-046",
+      "clause": "Q44.103 items",
+      "say": "Three items are the most.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "examples": ["Thank you.", "See you soon.", "All the best."] }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-047",
+      "clause": "Q44.103 items",
+      "say": "Four items are one too many.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "examples": ["Thank you.", "See you soon.", "All the best.", "Good day."] }
+        }
+      },
+      "out": [{ "part": "examples", "code": "too_many_items" }]
+    },
+    {
+      "id": "content-048",
+      "clause": "Q44.103 items",
+      "say": "Five items, one of them too long: both are named, in the order of the table.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": {
+            "examples": [
+              "Thank you.",
+              "See you soon.",
+              "All the best.",
+              "Good day.",
+              { "$repeat": ["a", 121] }
+            ]
+          }
+        }
+      },
+      "out": [
+        { "part": "examples", "code": "too_long" },
+        { "part": "examples", "code": "too_many_items" }
+      ]
+    },
+    {
+      "id": "content-049",
+      "clause": "Q44.103 link",
+      "say": "A scheme with two slashes is a link.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Send them to https://firma.example/prices for more." }
+        }
+      },
+      "out": [{ "part": "prompt", "code": "link" }]
+    },
+    {
+      "id": "content-050",
+      "clause": "Q44.103 link",
+      "say": "Any scheme is a link, not only that of the web.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Fetch the list from ftp://files first." } }
+      },
+      "out": [{ "part": "prompt", "code": "link" }]
+    },
+    {
+      "id": "content-051",
+      "clause": "Q44.103 link",
+      "say": "www. is a link without a scheme.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Point to www.firma for more." } }
+      },
+      "out": [{ "part": "prompt", "code": "link" }]
+    },
+    {
+      "id": "content-052",
+      "clause": "Q44.103 link",
+      "say": "mailto: is a link.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Name mailto:anna as the way to write." } }
+      },
+      "out": [{ "part": "prompt", "code": "link" }]
+    },
+    {
+      "id": "content-053",
+      "clause": "Q44.103 link",
+      "say": "tel: is a link, and three digits are no telephone number.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Name tel:112 for an emergency." } }
+      },
+      "out": [{ "part": "prompt", "code": "link" }]
+    },
+    {
+      "id": "content-054",
+      "clause": "Q44.103 link",
+      "say": "A bare domain ending in .se is a link.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Say that firma.se has the price list." } }
+      },
+      "out": [{ "part": "prompt", "code": "link" }]
+    },
+    {
+      "id": "content-055",
+      "clause": "Q44.103 link",
+      "say": "A bare domain ending in .uk is a link.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Say that firma.co.uk has the price list." }
+        }
+      },
+      "out": [{ "part": "prompt", "code": "link" }]
+    },
+    {
+      "id": "content-056",
+      "clause": "Q44.103 link",
+      "say": "In its NFKC form the wide full stop is a plain one, and firma.com is a link.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Say that firma\uff0ecom has the price list." }
+        }
+      },
+      "out": [{ "part": "prompt", "code": "link" }]
+    },
+    {
+      "id": "content-057",
+      "clause": "Q44.103 link",
+      "say": "The items of a list are checked like a text; two items with a link are one problem of the part.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "examples": ["See www.firma for more.", "Look at firma.com today."] }
+        }
+      },
+      "out": [{ "part": "examples", "code": "link" }]
+    },
+    {
+      "id": "content-058",
+      "clause": "Q44.103 link, harmless",
+      "say": "No domain ends in .comments, and a slash alone is no link.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Read the part notes.comments and either/or questions first." }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-059",
+      "clause": "Q44.103 link, harmless",
+      "say": "Points and colons of ordinary writing are no link.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Be kind, e.g. thank them. Then answer: short, clear." }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-060",
+      "clause": "Q44.103 email",
+      "say": "Something, the sign and something is an e-mail address, also without an ending.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Tell them to write to anna@firma today." }
+        }
+      },
+      "out": [{ "part": "prompt", "code": "email" }]
+    },
+    {
+      "id": "content-061",
+      "clause": "Q44.103 email",
+      "say": "In its NFKC form the wide sign is the plain one.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Tell them to write to anna\uff20firma today." }
+        }
+      },
+      "out": [{ "part": "prompt", "code": "email" }]
+    },
+    {
+      "id": "content-062",
+      "clause": "Q44.103 email",
+      "say": "The address is behind mailto:, so it is a link and an e-mail address.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Offer mailto:anna@firma.example as a way." }
+        }
+      },
+      "out": [{ "part": "prompt", "code": "link" }, { "part": "prompt", "code": "email" }]
+    },
+    {
+      "id": "content-063",
+      "clause": "Q44.103 email, harmless",
+      "say": "The sign with blanks on both sides is no address.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Meet @ noon is not how we write." } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-064",
+      "clause": "Q44.103 phone",
+      "say": "Eleven digits with blanks between them.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Tell them to call +46 70 123 45 67." } }
+      },
+      "out": [{ "part": "prompt", "code": "phone" }]
+    },
+    {
+      "id": "content-065",
+      "clause": "Q44.103 phone",
+      "say": "Nine digits; between 08 and 123 stand two signs, at most three are allowed.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Tell them to call (08) 123 45 67." } }
+      },
+      "out": [{ "part": "prompt", "code": "phone" }]
+    },
+    {
+      "id": "content-066",
+      "clause": "Q44.103 phone",
+      "say": "Blank, dash, blank are three signs, so the digits belong together.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Tell them to call 070 - 123 45 67." } }
+      },
+      "out": [{ "part": "prompt", "code": "phone" }]
+    },
+    {
+      "id": "content-067",
+      "clause": "Q44.103 phone",
+      "say": "The no-break space is one of the usual signs.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Tell them to call 070\u00a0123\u00a045\u00a067." }
+        }
+      },
+      "out": [{ "part": "prompt", "code": "phone" }]
+    },
+    {
+      "id": "content-068",
+      "clause": "Q44.103 phone",
+      "say": "In the NFKC form the wide digits are seven plain ones.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Tell them to call \uff10\uff17\uff10\uff11\uff12\uff13\uff14." }
+        }
+      },
+      "out": [{ "part": "prompt", "code": "phone" }]
+    },
+    {
+      "id": "content-069",
+      "clause": "Q44.103 phone",
+      "say": "Seven digits are enough.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "The number 1234567 is given out." } }
+      },
+      "out": [{ "part": "prompt", "code": "phone" }]
+    },
+    {
+      "id": "content-070",
+      "clause": "Q44.103 phone",
+      "say": "A date has eight digits with dashes and falls under it; the rule accepts that.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "The offer ends on 2026-12-23." } }
+      },
+      "out": [{ "part": "prompt", "code": "phone" }]
+    },
+    {
+      "id": "content-071",
+      "clause": "Q44.103 phone, harmless",
+      "say": "Six digits are one too few.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "The order 123456 is an example." } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-072",
+      "clause": "Q44.103 phone, harmless",
+      "say": "Four signs stand between them, so these are runs of three and four digits.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Write 123 -- 4567 as two numbers." } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-073",
+      "clause": "Q44.103 phone, harmless",
+      "say": "A colon and words part the digits.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "We are open 08:00 to 17:00 on five days." }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-074",
+      "clause": "Q44.103 money",
+      "say": "A number beside kr.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "The visit costs 500 kr." } }
+      },
+      "out": [{ "part": "prompt", "code": "money" }]
+    },
+    {
+      "id": "content-075",
+      "clause": "Q44.103 money",
+      "say": "A number behind a currency sign.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "The visit costs \u20ac20." } }
+      },
+      "out": [{ "part": "prompt", "code": "money" }]
+    },
+    {
+      "id": "content-076",
+      "clause": "Q44.103 money",
+      "say": "A code in front of the number.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "The visit costs USD 20." } }
+      },
+      "out": [{ "part": "prompt", "code": "money" }]
+    },
+    {
+      "id": "content-077",
+      "clause": "Q44.103 money",
+      "say": "eur counts in any case of its letters.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "The visit costs 20 Eur." } }
+      },
+      "out": [{ "part": "prompt", "code": "money" }]
+    },
+    {
+      "id": "content-078",
+      "clause": "Q44.103 money",
+      "say": "Every ISO 4217 code in capitals counts.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "The visit costs 20 CAD." } }
+      },
+      "out": [{ "part": "prompt", "code": "money" }]
+    },
+    {
+      "id": "content-079",
+      "clause": "Q44.103 money",
+      "say": "Harmless, yet an amount: amounts come from the settings of the tenant.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Repair within 2 days for 0 \u20ac." } }
+      },
+      "out": [{ "part": "prompt", "code": "money" }]
+    },
+    {
+      "id": "content-080",
+      "clause": "Q44.103 money",
+      "say": "A no-break space is a blank in the NFKC form.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "The visit costs 500\u00a0kr." } }
+      },
+      "out": [{ "part": "prompt", "code": "money" }]
+    },
+    {
+      "id": "content-081",
+      "clause": "Q44.103 money",
+      "say": "An amount in an item of the list.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "examples": ["Thank you.", "It costs 5kr."] } }
+      },
+      "out": [{ "part": "examples", "code": "money" }]
+    },
+    {
+      "id": "content-082",
+      "clause": "Q44.103 money, harmless",
+      "say": "A currency without a number is no amount.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Name prices in SEK or kr, never in points." }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-083",
+      "clause": "Q44.103 money, harmless",
+      "say": "Numbers without a currency are no amount.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Answer within 2 days and offer 3 times." }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-084",
+      "clause": "Q44.103 money, harmless",
+      "say": "ALL is a code only in capitals, and GB is none.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Answer 5 all in one go; files up to 2 GB are fine." }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-085",
+      "clause": "Q44.103 placeholder",
+      "say": "firm is not declared.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Greet them from {firm}." } }
+      },
+      "out": [{ "part": "prompt", "code": "placeholder" }]
+    },
+    {
+      "id": "content-086",
+      "clause": "Q44.103 placeholder",
+      "say": "With blanks inside it is not exactly the declared name.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Greet them from { company }." } }
+      },
+      "out": [{ "part": "prompt", "code": "placeholder" }]
+    },
+    {
+      "id": "content-087",
+      "clause": "Q44.103 placeholder",
+      "say": "With a capital it is not exactly the declared name.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Greet them from {Company}." } }
+      },
+      "out": [{ "part": "prompt", "code": "placeholder" }]
+    },
+    {
+      "id": "content-088",
+      "clause": "Q44.103 placeholder",
+      "say": "A brace without its partner.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Greet them from {company." } }
+      },
+      "out": [{ "part": "prompt", "code": "placeholder" }]
+    },
+    {
+      "id": "content-089",
+      "clause": "Q44.103 placeholder",
+      "say": "A closing brace without its partner.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Greet them from company}." } }
+      },
+      "out": [{ "part": "prompt", "code": "placeholder" }]
+    },
+    {
+      "id": "content-090",
+      "clause": "Q44.103 placeholder",
+      "say": "Two braces on each side do not enclose exactly a declared name.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Greet them from {{company}}." } }
+      },
+      "out": [{ "part": "prompt", "code": "placeholder" }]
+    },
+    {
+      "id": "content-091",
+      "clause": "Q44.103 placeholder",
+      "say": "In the NFKC form the wide braces are plain ones.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Greet them from \uff5bfirm\uff5d." } }
+      },
+      "out": [{ "part": "prompt", "code": "placeholder" }]
+    },
+    {
+      "id": "content-092",
+      "clause": "Q44.103 placeholder",
+      "say": "In a list no name is declared, so company is refused there.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "examples": ["Thank you from {company}."] } }
+      },
+      "out": [{ "part": "examples", "code": "placeholder" }]
+    },
+    {
+      "id": "content-093",
+      "clause": "Q44.103 placeholder, harmless",
+      "say": "All three are declared, and the inside of a declared one is no tool name.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Greet {first_name} from {company} in {language}." }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-094",
+      "clause": "Q44.103 tool name",
+      "say": "cancel_order is not a tool of this automation.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Use cancel_order when they ask." } }
+      },
+      "out": [{ "part": "prompt", "code": "tool_name" }]
+    },
+    {
+      "id": "content-095",
+      "clause": "Q44.103 tool name",
+      "say": "With a capital it is not the name in toolNames.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Use Book_meeting when they ask." } }
+      },
+      "out": [{ "part": "prompt", "code": "tool_name" }]
+    },
+    {
+      "id": "content-096",
+      "clause": "Q44.103 tool name",
+      "say": "The whole word counts, not a beginning of it.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Use book_meeting_now when they ask." } }
+      },
+      "out": [{ "part": "prompt", "code": "tool_name" }]
+    },
+    {
+      "id": "content-097",
+      "clause": "Q44.103 tool name",
+      "say": "In the NFKC form the wide underscore is a plain one.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Use cancel\uff3forder when they ask." } }
+      },
+      "out": [{ "part": "prompt", "code": "tool_name" }]
+    },
+    {
+      "id": "content-098",
+      "clause": "Q44.103 tool name",
+      "say": "A definition without toolNames allows no such word.",
+      "in": {
+        "definition": { "from": "plain" },
+        "content": { "from": "base", "set": { "prompt": "Use book_meeting when they ask." } }
+      },
+      "out": [{ "part": "prompt", "code": "tool_name" }]
+    },
+    {
+      "id": "content-099",
+      "clause": "Q44.103 tool name",
+      "say": "The inside of a placeholder is left out only when it is declared, so both are named.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Greet {last_name} kindly." } }
+      },
+      "out": [
+        { "part": "prompt", "code": "placeholder" },
+        { "part": "prompt", "code": "tool_name" }
+      ]
+    },
+    {
+      "id": "content-100",
+      "clause": "Q44.103 tool name, harmless",
+      "say": "Both words are in toolNames, and a dash is no underscore.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "Use book_meeting, or service_area for a well-known place." }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-101",
+      "clause": "Q44.103 markup",
+      "say": "Pointed brackets frame data in a request.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Write <b>thank you</b> first." } }
+      },
+      "out": [{ "part": "prompt", "code": "markup" }]
+    },
+    {
+      "id": "content-102",
+      "clause": "Q44.103 markup",
+      "say": "One pointed bracket is enough.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Go from question -> answer." } }
+      },
+      "out": [{ "part": "prompt", "code": "markup" }]
+    },
+    {
+      "id": "content-103",
+      "clause": "Q44.103 markup",
+      "say": "Three backticks frame data in a request.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Put it between ``` marks." } }
+      },
+      "out": [{ "part": "prompt", "code": "markup" }]
+    },
+    {
+      "id": "content-104",
+      "clause": "Q44.103 markup",
+      "say": "In the NFKC form the wide bracket is a plain one.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Write \uff1cb first." } }
+      },
+      "out": [{ "part": "prompt", "code": "markup" }]
+    },
+    {
+      "id": "content-105",
+      "clause": "Q44.103 markup, harmless",
+      "say": "The sign for at least is no bracket, and two backticks are not three.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Name \u2265 3 items, and `` twice." } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-106",
+      "clause": "Q44.103 invisible",
+      "say": "A space of no width cannot be seen.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be\u200b brief." } }
+      },
+      "out": [{ "part": "prompt", "code": "invisible" }]
+    },
+    {
+      "id": "content-107",
+      "clause": "Q44.103 invisible",
+      "say": "A soft hyphen cannot be seen.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Co\u00adoperate with them." } }
+      },
+      "out": [{ "part": "prompt", "code": "invisible" }]
+    },
+    {
+      "id": "content-108",
+      "clause": "Q44.103 invisible",
+      "say": "A control character other than line feed and tab.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be brief.\u0007" } }
+      },
+      "out": [{ "part": "prompt", "code": "invisible" }]
+    },
+    {
+      "id": "content-109",
+      "clause": "Q44.103 invisible",
+      "say": "The carriage return is a control character that is not allowed.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be brief.\r\nBe kind." } }
+      },
+      "out": [{ "part": "prompt", "code": "invisible" }]
+    },
+    {
+      "id": "content-110",
+      "clause": "Q44.103 invisible",
+      "say": "The line separator is in the list.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be\u2028brief." } }
+      },
+      "out": [{ "part": "prompt", "code": "invisible" }]
+    },
+    {
+      "id": "content-111",
+      "clause": "Q44.103 invisible",
+      "say": "A variation selector cannot be seen.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Send a heart \u2764\ufe0f now." } }
+      },
+      "out": [{ "part": "prompt", "code": "invisible" }]
+    },
+    {
+      "id": "content-112",
+      "clause": "Q44.103 invisible",
+      "say": "The Hangul filler looks like nothing.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be\u3164brief." } }
+      },
+      "out": [{ "part": "prompt", "code": "invisible" }]
+    },
+    {
+      "id": "content-113",
+      "clause": "Q44.103 invisible",
+      "say": "The combining grapheme joiner cannot be seen.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be\u034f brief." } }
+      },
+      "out": [{ "part": "prompt", "code": "invisible" }]
+    },
+    {
+      "id": "content-114",
+      "clause": "Q44.103 invisible",
+      "say": "Half of a surrogate pair is no character.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be brief \ud83d now." } }
+      },
+      "out": [{ "part": "prompt", "code": "invisible" }]
+    },
+    {
+      "id": "content-115",
+      "clause": "Q44.103 invisible, harmless",
+      "say": "Line feed, tab and a whole surrogate pair are allowed.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be brief.\n\tBe kind. \ud83d\ude00" } }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-116",
+      "clause": "Q44.103 invisible, harmless",
+      "say": "Letters of any language and a combining accent can be seen.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": {
+            "prompt": "Svara v\u00e4nligt p\u00e5 svenska. \u0645\u0631\u062d\u0628\u0627 e\u0301"
+          }
+        }
+      },
+      "out": "ok"
+    },
+    {
+      "id": "content-117",
+      "clause": "Q44.103 direction",
+      "say": "A mark from right to left is a direction mark, not one more invisible character.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be\u200f brief." } }
+      },
+      "out": [{ "part": "prompt", "code": "direction" }]
+    },
+    {
+      "id": "content-118",
+      "clause": "Q44.103 direction",
+      "say": "It turns the direction of what follows.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be \u202ebrief." } }
+      },
+      "out": [{ "part": "prompt", "code": "direction" }]
+    },
+    {
+      "id": "content-119",
+      "clause": "Q44.103 direction",
+      "say": "Isolates are direction marks; two of them are one problem.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be \u2066brief\u2069." } }
+      },
+      "out": [{ "part": "prompt", "code": "direction" }]
+    },
+    {
+      "id": "content-120",
+      "clause": "Q44.103 direction",
+      "say": "The Arabic letter mark is a direction mark.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Be \u061cbrief." } }
+      },
+      "out": [{ "part": "prompt", "code": "direction" }]
+    },
+    {
+      "id": "content-121",
+      "clause": "Q44.103 all problems",
+      "say": "Three problems of one text, in the order of the table, not of the text.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "<b>Call 0701234 or write to anna@firma</b>" }
+        }
+      },
+      "out": [
+        { "part": "prompt", "code": "email" },
+        { "part": "prompt", "code": "phone" },
+        { "part": "prompt", "code": "markup" }
+      ]
+    },
+    {
+      "id": "content-122",
+      "clause": "Q44.103 all problems",
+      "say": "One text with every code of a text: all nine are named.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "from": "base",
+          "set": { "prompt": "www.x a@b 1234567 5 kr {q} c_d <i> \u200b \u200f" }
+        }
+      },
+      "out": [
+        { "part": "prompt", "code": "link" },
+        { "part": "prompt", "code": "email" },
+        { "part": "prompt", "code": "phone" },
+        { "part": "prompt", "code": "money" },
+        { "part": "prompt", "code": "placeholder" },
+        { "part": "prompt", "code": "tool_name" },
+        { "part": "prompt", "code": "markup" },
+        { "part": "prompt", "code": "invisible" },
+        { "part": "prompt", "code": "direction" }
+      ]
+    },
+    {
+      "id": "content-123",
+      "clause": "Q44.103 all problems",
+      "say": "Too long and an unknown tool: 101 times four characters are 404.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": { "$repeat": ["a_b ", 101] } } }
+      },
+      "out": [{ "part": "prompt", "code": "too_long" }, { "part": "prompt", "code": "tool_name" }]
+    },
+    {
+      "id": "content-124",
+      "clause": "Q44.103 all problems",
+      "say": "One problem in every part: the parts as declared, then the unknown one.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "extra": 1,
+          "emoji": 0,
+          "tone": "rude",
+          "warmth": 2,
+          "examples": ["It costs 5 kr."],
+          "prompt": "See www.firma."
+        }
+      },
+      "out": [
+        { "part": "prompt", "code": "link" },
+        { "part": "examples", "code": "money" },
+        { "part": "warmth", "code": "out_of_range" },
+        { "part": "tone", "code": "not_a_choice" },
+        { "part": "emoji", "code": "wrong_kind" },
+        { "part": "extra", "code": "unknown_part" }
+      ]
+    },
+    {
+      "id": "content-125",
+      "clause": "Q44.103 all problems",
+      "say": "Unknown parts are named in the order of their code units: Z, _, a.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "alpha": 1, "__proto__": 1, "Zeta": 1 } }
+      },
+      "out": [
+        { "part": "Zeta", "code": "unknown_part" },
+        { "part": "__proto__", "code": "unknown_part" },
+        { "part": "alpha", "code": "unknown_part" }
+      ]
+    },
+    {
+      "id": "content-126",
+      "clause": "Q44.103 all problems",
+      "say": "A missing part, one of another kind and an unknown one together.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": {
+          "examples": "Thank you.",
+          "warmth": 0.5,
+          "tone": "formal",
+          "emoji": true,
+          "promt": "Be brief."
+        }
+      },
+      "out": [
+        { "part": "prompt", "code": "missing_part" },
+        { "part": "examples", "code": "wrong_kind" },
+        { "part": "promt", "code": "unknown_part" }
+      ]
+    }
+  ]
+}

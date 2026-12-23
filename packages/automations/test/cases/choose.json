@@ -1,0 +1,2922 @@
+{
+  "about": "What drawOpen and choose answer (Q44.105, design 5.4, 5.6 and 5.8, plan P5 to P11 and P29). number and content name a version of the state; 0 and \"base\" are the own base of the process. The clock stands at 10:00, the watcher of the starts is heard until 10:10.",
+  "cases": [
+    {
+      "id": "choose-001",
+      "clause": "Q44.105 rule 2",
+      "say": "Stage 1 with every condition true: the unit drawn for the new version gets the candidate and counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "candidate", "counted": true }
+    },
+    {
+      "id": "choose-002",
+      "clause": "Q44.105 rule 2",
+      "say": "Stage 1, a unit drawn for the old version: it runs the version in use as the old one and counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 7, "content": 7, "why": "old_in_trial", "counted": true }
+    },
+    {
+      "id": "choose-003",
+      "clause": "Q44.105 rule 2",
+      "say": "Stage 1, a unit that was not drawn: the old version, and without an arm nothing counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": true,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-004",
+      "clause": "Q44.105 rule 2",
+      "say": "Stage 2 with every condition true: the unit drawn for the new version gets the candidate and counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "candidate", "counted": true }
+    },
+    {
+      "id": "choose-005",
+      "clause": "Q44.105 rule 2",
+      "say": "Stage 2, a unit drawn for the old version: it runs the version in use as the old one and counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 7, "content": 7, "why": "old_in_trial", "counted": true }
+    },
+    {
+      "id": "choose-006",
+      "clause": "Q44.105 rule 2",
+      "say": "Stage 2, a unit that was not drawn: the old version, and without an arm nothing counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": true,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-007",
+      "clause": "Q44.105 rule 2",
+      "say": "Stage 3 with every condition true: the unit drawn for the new version gets the candidate and counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial3" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "candidate", "counted": true }
+    },
+    {
+      "id": "choose-008",
+      "clause": "Q44.105 rule 2",
+      "say": "Stage 3, a unit drawn for the old version: it runs the version in use as the old one and counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial3" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 7, "content": 7, "why": "old_in_trial", "counted": true }
+    },
+    {
+      "id": "choose-009",
+      "clause": "Q44.105 rule 2",
+      "say": "Stage 3, a unit that was not drawn: the old version, and without an arm nothing counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial3" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": true,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-010",
+      "clause": "Q44.105 rule 3",
+      "say": "Stage 4 with every condition true: the new version is in use, and the unit drawn for it counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": true }
+    },
+    {
+      "id": "choose-011",
+      "clause": "Q44.105 rule 3",
+      "say": "Stage 4, a unit drawn for the old version gets it and counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 7, "content": 7, "why": "old_in_trial", "counted": true }
+    },
+    {
+      "id": "choose-012",
+      "clause": "Q44.105 rule 3",
+      "say": "Stage 4, a unit that was not drawn gets the version in use and does not count.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-013",
+      "clause": "Q44.105 draw: takesPart",
+      "say": "The tenant takes no part any more: the old version, although the unit was drawn for the new one.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1" },
+        "input": {
+          "takesPart": false,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-014",
+      "clause": "5.4 none is counted, plan P8",
+      "say": "The tenant takes no part any more: the old side does not count either, else one side would be counted alone.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1" },
+        "input": {
+          "takesPart": false,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-015",
+      "clause": "Q44.105 draw: takesPart",
+      "say": "A tenant that takes no part and has no arm: the old version.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2" },
+        "input": {
+          "takesPart": false,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-016",
+      "clause": "Q44.105 draw: freeze",
+      "say": "Frozen: no candidate is given out, also to a unit that was drawn for it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2", "set": { "freeze": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-017",
+      "clause": "5.4 none is counted, plan P8",
+      "say": "Frozen: the old side does not count while the new version is not given out.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2", "set": { "freeze": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-018",
+      "clause": "Q44.105 draw: base",
+      "say": "The switch base: the own base of the process, and nothing is drawn or counted.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial3", "set": { "base": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-019",
+      "clause": "Q44.105 rule 1",
+      "say": "The switch base holds for the old side as well.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial3", "set": { "base": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-020",
+      "clause": "Q44.105 draw: full",
+      "say": "The cap is reached: no more units are drawn, but one drawn before keeps the candidate and counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.full": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 8, "content": 8, "why": "candidate", "counted": true }
+    },
+    {
+      "id": "choose-021",
+      "clause": "Plan P8",
+      "say": "The cap is reached: a unit drawn before for the old version goes on counting too.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.full": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": true
+      }
+    },
+    {
+      "id": "choose-022",
+      "clause": "Q44.105 draw: full",
+      "say": "The cap is reached and the unit was not drawn: the old version, not counted.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2", "set": { "trial.full": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-023",
+      "clause": "Q44.105 draw: candidate in state trial",
+      "say": "The candidate went back to ready: it is not given out.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.candidate.state": "ready" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-024",
+      "clause": "Q44.105 last clause",
+      "say": "The candidate was returned: it is never answered.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.candidate.state": "returned" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-025",
+      "clause": "Q44.105 last clause",
+      "say": "The candidate was returned: the old side stops counting with it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial3", "set": { "trial.candidate.state": "returned" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-026",
+      "clause": "Q44.105 last clause",
+      "say": "The candidate was refused: it is never answered.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2", "set": { "trial.candidate.state": "refused" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-027",
+      "clause": "Q44.105 draw: limitsRev",
+      "say": "The candidate was checked against revision 3 and the limits are at 4: it waits for the next check.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.candidate.limitsRev": 3 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-028",
+      "clause": "Q44.105 draw: limitsRev",
+      "say": "The candidate was checked against revision 5 and this process still reads 4: the revisions must be equal.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial3", "set": { "trial.candidate.limitsRev": 5 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-029",
+      "clause": "5.4 none is counted, plan P8",
+      "say": "Another revision: the old side does not count either.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 5,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-030",
+      "clause": "Q44.105 draw: limitsRev",
+      "say": "The revision of the version in use does not matter, only that of the candidate.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial1",
+          "set": { "inUse.limitsRev": 2, "trial.against.limitsRev": 2 }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "candidate", "counted": true }
+    },
+    {
+      "id": "choose-031",
+      "clause": "5.4 table row 5",
+      "say": "One second before watchedUntil: the watcher is still heard.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.watchedUntil": "2026-12-20T10:00:01.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "candidate", "counted": true }
+    },
+    {
+      "id": "choose-032",
+      "clause": "5.4 table row 5",
+      "say": "Exactly at watchedUntil the time is not before it any more: silent.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.watchedUntil": "2026-12-20T10:00:00.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-033",
+      "clause": "5.4 table row 5",
+      "say": "One second after watchedUntil: silent.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.watchedUntil": "2026-12-20T09:59:59.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-034",
+      "clause": "5.4 table row 5",
+      "say": "Stage 3 has no 45 minutes more: 44 minutes after watchedUntil it is silent.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial3", "set": { "trial.watchedUntil": "2026-12-20T09:16:00.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-035",
+      "clause": "Plan P8, P9",
+      "say": "Silent, but the unit was drawn for the old version: it would have got that one anyway, and it does not count.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.watchedUntil": "2026-12-20T10:00:00.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-036",
+      "clause": "Plan P9",
+      "say": "Silent, and the unit was not drawn: silence is not the reason for the old version.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2", "set": { "trial.watchedUntil": "2026-12-20T10:00:00.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-037",
+      "clause": "Plan P9",
+      "say": "Silent and frozen: silence is not the only reason.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial1",
+          "set": { "trial.watchedUntil": "2026-12-20T10:00:00.000Z", "freeze": true }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-038",
+      "clause": "Plan P9",
+      "say": "Silent, and the tenant takes no part: silence is not the only reason.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.watchedUntil": "2026-12-20T10:00:00.000Z" } },
+        "input": {
+          "takesPart": false,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-039",
+      "clause": "Plan P9",
+      "say": "Silent and the cap reached: the cap would not have kept the candidate from this unit, so silence is the reason.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial1",
+          "set": { "trial.watchedUntil": "2026-12-20T10:00:00.000Z", "trial.full": true }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-040",
+      "clause": "Plan P11",
+      "say": "A time that cannot be read counts as silence.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.watchedUntil": "unreadable" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-041",
+      "clause": "Plan P11",
+      "say": "The clock of the state cannot be read: nobody knows that the watcher was heard.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "now": "unreadable" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-042",
+      "clause": "Q44.105 all times",
+      "say": "Half a second after watchedUntil, written with and without parts of a second: times are compared, not texts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial1",
+          "set": { "trial.watchedUntil": "2026-12-20T10:00:00Z", "now": "2026-12-20T10:00:00.500Z" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-043",
+      "clause": "Q44.105 draw stage 4: takesPart",
+      "say": "The tenant takes no part any more: the version in use, not counted.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4" },
+        "input": {
+          "takesPart": false,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 8, "content": 8, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-044",
+      "clause": "Q44.105 rule 3",
+      "say": "The tenant takes no part any more: a unit drawn for the old version keeps it, not counted.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4" },
+        "input": {
+          "takesPart": false,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-045",
+      "clause": "Q44.105 draw stage 4: freeze",
+      "say": "Freeze does not count in stage 4: there is no candidate to hold back.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "freeze": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": true }
+    },
+    {
+      "id": "choose-046",
+      "clause": "Q44.105 draw stage 4: freeze",
+      "say": "Freeze does not count in stage 4 for the old side either.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "freeze": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 7, "content": 7, "why": "old_in_trial", "counted": true }
+    },
+    {
+      "id": "choose-047",
+      "clause": "Q44.105 draw stage 4: full",
+      "say": "Stage 4 has no cap: full does not close the draw.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "trial.full": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": true }
+    },
+    {
+      "id": "choose-048",
+      "clause": "Q44.105 draw stage 4: limitsRev",
+      "say": "The revision is asked of a candidate in stage 1 to 3 only.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 5,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": true }
+    },
+    {
+      "id": "choose-049",
+      "clause": "Q44.105 draw stage 4: base",
+      "say": "The switch base comes first in stage 4 too.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "base": true } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-050",
+      "clause": "Q44.105 draw stage 4: watcher",
+      "say": "At watchedUntil itself stage 4 has 45 minutes more.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "trial.watchedUntil": "2026-12-20T10:00:00.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": true }
+    },
+    {
+      "id": "choose-051",
+      "clause": "5.4 table row 5",
+      "say": "One second before 60 minutes of silence: the version in use still runs.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "trial.watchedUntil": "2026-12-20T09:15:01.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": true }
+    },
+    {
+      "id": "choose-052",
+      "clause": "5.4 table row 5",
+      "say": "One second before 60 minutes of silence: the old side counts as well.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "trial.watchedUntil": "2026-12-20T09:15:01.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 7, "content": 7, "why": "old_in_trial", "counted": true }
+    },
+    {
+      "id": "choose-053",
+      "clause": "5.4 table row 5",
+      "say": "Exactly 45 minutes after watchedUntil: everybody gets the old version.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "trial.watchedUntil": "2026-12-20T09:15:00.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-054",
+      "clause": "5.4 table row 5",
+      "say": "One second later: everybody gets the old version.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "trial.watchedUntil": "2026-12-20T09:14:59.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-055",
+      "clause": "Q44.105 rule 3",
+      "say": "After 60 minutes of silence a unit drawn for the old version gets it like all, and does not count.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "trial.watchedUntil": "2026-12-20T09:14:59.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-056",
+      "clause": "Q44.105 rule 3",
+      "say": "After 60 minutes of silence a unit that was not drawn gets the old version too.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "trial.watchedUntil": "2026-12-20T09:15:00.000Z" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-057",
+      "clause": "Plan P11",
+      "say": "A time that cannot be read counts as silence in stage 4 too.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "trial.watchedUntil": "unreadable" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-058",
+      "clause": "Q44.105 rule 4",
+      "say": "No trial: the version in use.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-059",
+      "clause": "Q44.105 rule 4",
+      "say": "No trial any more, the unit was drawn in one that is over: nothing counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-060",
+      "clause": "Q44.105 rule 4",
+      "say": "The version in use came from code and is the text of this process.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "code" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 5, "content": 5, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-061",
+      "clause": "Q44.105 rule 5",
+      "say": "The version in use came from code with another hash: the process runs the text it was built with.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "codeOther" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-062",
+      "clause": "Q44.105 rule 5",
+      "say": "The own base was returned: then the version in use is taken, although its hash is another.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "codeOther", "set": { "returnedBases": ["sha-base"] } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 5, "content": 5, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-063",
+      "clause": "Q44.105 rule 5",
+      "say": "Another base than the own one was returned: that is no exception for this process.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "codeOther", "set": { "returnedBases": ["sha-6", "sha-4"] } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-064",
+      "clause": "Q44.105 rule 5",
+      "say": "A version of the improver has another hash than every base; only versions from code are held to it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet", "set": { "inUse.sha256": "sha-other" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-065",
+      "clause": "Q44.105 rule 5",
+      "say": "A version of the staff is not from code either.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet", "set": { "inUse.origin": "staff" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-066",
+      "clause": "Q44.105 rule 5",
+      "say": "In a trial the old version is from code and is the text of this process: the draw is open.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1Code" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "candidate", "counted": true }
+    },
+    {
+      "id": "choose-067",
+      "clause": "Q44.105 rule 5",
+      "say": "In a trial the old version is from code and is the text of this process: the old side counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1Code" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 5, "content": 5, "why": "old_in_trial", "counted": true }
+    },
+    {
+      "id": "choose-068",
+      "clause": "Q44.105 draw: code",
+      "say": "In a trial the old version is from code with another hash: no unit is drawn, and the process runs its own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2CodeOther" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-069",
+      "clause": "Q44.105 rule 5",
+      "say": "As the old version of a trial, code with another hash gives the own base, not counted.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2CodeOther" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-070",
+      "clause": "Q44.105 rule 5",
+      "say": "The same for a unit that was not drawn.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2CodeOther" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-071",
+      "clause": "Q44.105 draw: code",
+      "say": "The own base was returned: the draw is open as usual.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2CodeOther", "set": { "returnedBases": ["sha-base"] } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "candidate", "counted": true }
+    },
+    {
+      "id": "choose-072",
+      "clause": "Q44.105 rule 5",
+      "say": "The own base was returned: the old version of the trial runs and counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2CodeOther", "set": { "returnedBases": ["sha-base"] } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 5, "content": 5, "why": "old_in_trial", "counted": true }
+    },
+    {
+      "id": "choose-073",
+      "clause": "Plan P6",
+      "say": "Stage 4 with a new version from code this process was not built with: the own base, and the unit is not drawn.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4CodeOther" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-074",
+      "clause": "Plan P6",
+      "say": "The same for the old side: it gets the old version, which is not the one in use, but it does not count alone.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4CodeOther" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-075",
+      "clause": "Plan P6",
+      "say": "Stage 4, the own base was returned: the version in use runs and counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4CodeOther", "set": { "returnedBases": ["sha-base"] } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": true }
+    },
+    {
+      "id": "choose-076",
+      "clause": "5.5 the version in use changes, plan P5",
+      "say": "Staff put another version in use during stage 1: the trial is over, and the version in use runs.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial1",
+          "set": {
+            "inUse": {
+              "number": 9,
+              "origin": "staff",
+              "sha256": "sha-9",
+              "format": 3,
+              "content": { "prompt": "Write the question first.", "strength": 0.5 },
+              "state": "in_use",
+              "limitsRev": 4
+            }
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 9, "content": 9, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-077",
+      "clause": "5.5 the version in use changes, plan P5",
+      "say": "The same for a unit drawn for the old version: it gets the version in use now, not the old one.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial1",
+          "set": {
+            "inUse": {
+              "number": 9,
+              "origin": "staff",
+              "sha256": "sha-9",
+              "format": 3,
+              "content": { "prompt": "Write the question first.", "strength": 0.5 },
+              "state": "in_use",
+              "limitsRev": 4
+            }
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 9, "content": 9, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-078",
+      "clause": "Plan P5",
+      "say": "In stage 4 the version in use is not the candidate any more: the trial is over.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial4",
+          "set": {
+            "inUse": {
+              "number": 9,
+              "origin": "staff",
+              "sha256": "sha-9",
+              "format": 3,
+              "content": { "prompt": "Write the question first.", "strength": 0.5 },
+              "state": "in_use",
+              "limitsRev": 4
+            }
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 9, "content": 9, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-079",
+      "clause": "Plan P5 before rule 5",
+      "say": "The trial is over and the version in use is from code with another hash: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial1",
+          "set": {
+            "inUse": {
+              "number": 9,
+              "origin": "code",
+              "sha256": "sha-9",
+              "format": 3,
+              "content": { "prompt": "Write the question first.", "strength": 0.5 },
+              "state": "in_use",
+              "limitsRev": 4
+            }
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-080",
+      "clause": "Plan P5",
+      "say": "Silent for hours, but the trial does not fit the version in use: it is over, so silence sends nobody to its old version.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial4",
+          "set": {
+            "inUse": {
+              "number": 9,
+              "origin": "staff",
+              "sha256": "sha-9",
+              "format": 3,
+              "content": { "prompt": "Write the question first.", "strength": 0.5 },
+              "state": "in_use",
+              "limitsRev": 4
+            },
+            "trial.watchedUntil": "2026-12-20T05:00:00.000Z"
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 9, "content": 9, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-081",
+      "clause": "Q44.105 last clause",
+      "say": "The version in use was returned and no trial runs: the one before it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet", "set": { "inUse.state": "returned" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-082",
+      "clause": "Q44.105 last clause",
+      "say": "The version in use was refused: the one before it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet", "set": { "inUse.state": "refused" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-083",
+      "clause": "Q44.105 last clause",
+      "say": "The version in use and the one before it were returned: the own base is the last resort.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "quiet",
+          "set": { "inUse.state": "returned", "previous.state": "returned" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-084",
+      "clause": "Q44.105 last clause",
+      "say": "The version in use was returned, the one before it refused: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "quiet",
+          "set": { "inUse.state": "returned", "previous.state": "refused" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-085",
+      "clause": "Q44.105 last clause",
+      "say": "The one before was returned, but nobody needs it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet", "set": { "previous.state": "returned" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-086",
+      "clause": "Q44.105 last clause",
+      "say": "The version in use is the old one of a trial and was returned: the trial is over, and the one before it runs.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial1",
+          "set": { "inUse.state": "returned", "trial.against.state": "returned" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-087",
+      "clause": "Plan P5",
+      "say": "The old version was returned: the candidate is not given out, for there is nothing to compare with.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial1",
+          "set": { "inUse.state": "returned", "trial.against.state": "returned" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-088",
+      "clause": "Q44.105 last clause",
+      "say": "The old version of stage 2 was refused: the one before it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial2",
+          "set": { "inUse.state": "refused", "trial.against.state": "refused" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-089",
+      "clause": "Q44.105 last clause",
+      "say": "In stage 4 the new version was returned: the one before it, for the new arm.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial4",
+          "set": { "inUse.state": "returned", "trial.candidate.state": "returned" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-090",
+      "clause": "Q44.105 last clause",
+      "say": "In stage 4 the new version was refused: the one before it, also for the old arm, and nothing counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial4",
+          "set": { "inUse.state": "refused", "trial.candidate.state": "refused" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-091",
+      "clause": "Q44.105 last clause",
+      "say": "In stage 4 the old version was returned: a unit drawn for it gets the version in use, not counted.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial4",
+          "set": { "previous.state": "returned", "trial.against.state": "returned" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 8, "content": 8, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-092",
+      "clause": "Q44.105 last clause",
+      "say": "In stage 4 the old version was refused and the watcher is silent: the version in use, for the refused one never runs.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial4",
+          "set": {
+            "previous.state": "refused",
+            "trial.against.state": "refused",
+            "trial.watchedUntil": "2026-12-20T09:00:00.000Z"
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 8, "content": 8, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-093",
+      "clause": "Q44.105 rule 5 before 6",
+      "say": "The version in use is from code with another hash and was returned: rule 5 comes first and gives the own base, reason base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "codeOther", "set": { "inUse.state": "returned" } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-094",
+      "clause": "Q44.105 rule 6",
+      "say": "The version in use has the parts of a newer format: the one before it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet", "set": { "inUse.format": 4 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-095",
+      "clause": "Q44.105 rule 6",
+      "say": "An older format cannot be read either.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet", "set": { "inUse.format": 2 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-096",
+      "clause": "Q44.105 rule 6",
+      "say": "The content of the version in use does not pass checkContent: the one before it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "quiet",
+          "set": { "inUse.content": { "prompt": "See www.firma for more.", "strength": 0.5 } }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-097",
+      "clause": "Q44.105 rule 6",
+      "say": "The version in use lacks a part and the one before it has another format: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "quiet",
+          "set": {
+            "inUse.content": { "prompt": "Write the main point first." },
+            "previous.format": 4
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-098",
+      "clause": "Q44.105 rule 6",
+      "say": "The version in use has another format and the content of the one before it does not pass: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "quiet",
+          "set": {
+            "inUse.format": 4,
+            "previous.content": { "prompt": "Write to anna@firma for more.", "strength": 0.5 }
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-099",
+      "clause": "Q44.105 rule 6",
+      "say": "The version in use cannot be read and there is none before it: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet", "set": { "inUse.format": 4, "previous": null } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-100",
+      "clause": "Q44.105 rule 5 before 6",
+      "say": "Code with another hash and another format, as during a deployment: rule 5 gives the own base, not the version before.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "codeOther", "set": { "inUse.format": 4 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-101",
+      "clause": "Q44.105 rule 6, plan P29",
+      "say": "The candidate cannot be read: the version before the one in use, not counted. The draw cannot see it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.candidate.format": 4 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-102",
+      "clause": "Plan P29",
+      "say": "The candidate cannot be read: the old side does not count alone.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.candidate.format": 4 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": true,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-103",
+      "clause": "Q44.105 rule 6, plan P29",
+      "say": "The content of the candidate does not pass checkContent.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial3",
+          "set": {
+            "trial.candidate.content": { "prompt": "See www.firma for more.", "strength": 0.5 }
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-104",
+      "clause": "Plan P29",
+      "say": "The content of the candidate does not pass: the old side does not count.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial3",
+          "set": {
+            "trial.candidate.content": { "prompt": "See www.firma for more.", "strength": 0.5 }
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": true,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-105",
+      "clause": "Q44.105 rule 6",
+      "say": "Neither the candidate nor the version before can be read: the own base, though the version in use could be.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "trial.candidate.format": 4, "previous.format": 4 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": true,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-106",
+      "clause": "Plan P29",
+      "say": "The old version cannot be read: the candidate runs, but does not count alone.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2", "set": { "inUse.format": 2, "trial.against.format": 2 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "candidate", "counted": false }
+    },
+    {
+      "id": "choose-107",
+      "clause": "Q44.105 rule 6, plan P29",
+      "say": "The old version cannot be read: the one before it, not counted.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial2", "set": { "inUse.format": 2, "trial.against.format": 2 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 6, "content": 6, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-108",
+      "clause": "Q44.105 rule 6",
+      "say": "The old version cannot be read, nor the one before it: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial2",
+          "set": {
+            "inUse.content": { "prompt": "See www.firma for more.", "strength": 0.5 },
+            "trial.against.content": { "prompt": "See www.firma for more.", "strength": 0.5 },
+            "previous.content": { "prompt": "Write to anna@firma for more.", "strength": 0.5 }
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": true,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-109",
+      "clause": "Q44.105 rule 6, plan P29",
+      "say": "Stage 4, the new version cannot be read: the one before it, not counted, though it is the old one of the trial.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "inUse.format": 4, "trial.candidate.format": 4 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 7, "content": 7, "why": "previous", "counted": false }
+    },
+    {
+      "id": "choose-110",
+      "clause": "Plan P29",
+      "say": "Stage 4, the new version cannot be read: the old side does not count.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "inUse.format": 4, "trial.candidate.format": 4 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": true,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-111",
+      "clause": "Plan P29",
+      "say": "Stage 4, the old version cannot be read: the new side does not count.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "previous.format": 2, "trial.against.format": 2 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-112",
+      "clause": "Q44.105 rule 6",
+      "say": "Stage 4, the old version cannot be read, and it is also the one before: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial4", "set": { "previous.format": 2, "trial.against.format": 2 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": true,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-113",
+      "clause": "Q44.105 rule 6",
+      "say": "Stage 4, silent, and the old version cannot be read: the own base, not the version nobody watches.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial4",
+          "set": {
+            "previous.format": 2,
+            "trial.against.format": 2,
+            "trial.watchedUntil": "2026-12-20T09:00:00.000Z"
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-114",
+      "clause": "Q44.105 rule 1",
+      "say": "No state and nothing remembered: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-115",
+      "clause": "Q44.105 rule 1",
+      "say": "No state, nothing remembered, a unit with an arm: the own base, not counted.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-116",
+      "clause": "Q44.105 rule 1",
+      "say": "No state: the version in use of the remembered one.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": { "from": "quiet" }
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-117",
+      "clause": "Q44.105 rule 1",
+      "say": "The remembered state had the switch base: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": { "from": "quiet", "set": { "base": true } }
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-118",
+      "clause": "Q44.105 rule 1",
+      "say": "The remembered state had a trial: never its candidate, and nothing counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": { "from": "trial1" }
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-119",
+      "clause": "Q44.105 rule 1",
+      "say": "The remembered state had a trial and the unit is of the old side: the version in use, not counted.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": { "from": "trial1" }
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-120",
+      "clause": "Q44.105 rule 1",
+      "say": "The remembered trial was in stage 4: the version in use for the old arm too, for the trial is not looked at.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": { "from": "trial4" }
+        }
+      },
+      "out": { "drawOpen": false, "number": 8, "content": 8, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-121",
+      "clause": "Q44.105 rules 1 and 5",
+      "say": "The remembered version in use is from code with another hash: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": { "from": "codeOther" }
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-122",
+      "clause": "Q44.105 rules 1 and 5",
+      "say": "The same, but the own base was returned: the remembered version.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": { "from": "codeOther", "set": { "returnedBases": ["sha-base"] } }
+        }
+      },
+      "out": { "drawOpen": false, "number": 5, "content": 5, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-123",
+      "clause": "Plan P10",
+      "say": "The remembered version cannot be read: the own base, never the remembered one before it.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": { "from": "quiet", "set": { "inUse.format": 4 } }
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-124",
+      "clause": "Plan P10",
+      "say": "The remembered version was returned: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": { "from": "quiet", "set": { "inUse.state": "returned" } }
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 0,
+        "content": "base",
+        "why": "unreadable",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-125",
+      "clause": "Plan P10",
+      "say": "The remembered state has no version in use: the own base, reason base, for nothing was unreadable.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": null,
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": { "from": "quiet", "set": { "inUse": null } }
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-126",
+      "clause": "Q44.105 rule 1",
+      "say": "The state can be read: a remembered one with the switch base does not matter.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": { "from": "trial1", "set": { "base": true } }
+        }
+      },
+      "out": { "drawOpen": false, "number": 7, "content": 7, "why": "in_use", "counted": false }
+    },
+    {
+      "id": "choose-127",
+      "clause": "Q44.105 rule 4",
+      "say": "Nothing is registered yet: the own base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet", "set": { "inUse": null, "previous": null } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-128",
+      "clause": "Q44.105 rule 4",
+      "say": "No version in use, but an older one is kept: the own base, for nothing was unreadable.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "quiet", "set": { "inUse": null } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-129",
+      "clause": "Plan P5",
+      "say": "A trial without a version in use does not fit: the own base, and the candidate is not given out.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "inUse": null } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-130",
+      "clause": "Q44.105 rule 1 before 3",
+      "say": "The switch base, silence and a returned version at once: base comes first.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial4",
+          "set": {
+            "base": true,
+            "inUse.state": "returned",
+            "trial.candidate.state": "returned",
+            "trial.watchedUntil": "2026-12-20T05:00:00.000Z"
+          }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-131",
+      "clause": "Q44.105 rule 1 before 5",
+      "say": "The switch base although the own base was returned: the process cannot do better.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "codeOther", "set": { "base": true, "returnedBases": ["sha-base"] } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-132",
+      "clause": "Q44.105 rule 2 before 5",
+      "say": "Silent, and the old version is from code with another hash: the own base, reason base.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial2CodeOther",
+          "set": { "trial.watchedUntil": "2026-12-20T09:00:00.000Z" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 0, "content": "base", "why": "base", "counted": false }
+    },
+    {
+      "id": "choose-133",
+      "clause": "Q44.105 rule 3 before 5",
+      "say": "Stage 4, silent, the version in use from code with another hash: the old version is chosen, and rule 5 looks only at the version in use.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": {
+          "from": "trial4CodeOther",
+          "set": { "trial.watchedUntil": "2026-12-20T09:00:00.000Z" }
+        },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "watch_silent",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-134",
+      "clause": "Q44.105 rules 2 and 6",
+      "say": "Frozen and the candidate cannot be read: the old version was chosen, and it can be read.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "trial1", "set": { "freeze": true, "trial.candidate.format": 4 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-135",
+      "clause": "5.5 tenants, Q44.107",
+      "say": "Stage 1 of 134 tenants: places 0 to 4 are on the new version, this is place 4.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "tenants1" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "candidate", "counted": true }
+    },
+    {
+      "id": "choose-136",
+      "clause": "5.5 tenants, Q44.107",
+      "say": "Stage 1 of 134 tenants: place 5 is the first on the old version.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "tenants1", "set": { "trial.place": 5 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 7, "content": 7, "why": "old_in_trial", "counted": true }
+    },
+    {
+      "id": "choose-137",
+      "clause": "5.5 tenants, Q44.107",
+      "say": "Place 0 is a place like any other.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "tenants1", "set": { "trial.place": 0 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "candidate", "counted": true }
+    },
+    {
+      "id": "choose-138",
+      "clause": "Plan P7",
+      "say": "A tenant that came during the trial has no place: the version in use, and nothing is drawn.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "tenants1", "set": { "trial.place": null } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-139",
+      "clause": "Plan P7",
+      "say": "A tenant without a place never gets the candidate, whatever arm the caller names.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "tenants1", "set": { "trial.place": null } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-140",
+      "clause": "Plan P7",
+      "say": "A tenant without a place does not count for the old side either.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "tenants1", "set": { "trial.place": null } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": {
+        "drawOpen": false,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
+    },
+    {
+      "id": "choose-141",
+      "clause": "5.5 tenants, Q44.107",
+      "say": "Stage 4 of 134 tenants: place 113 is the last on the new version, which is in use.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "tenants4" },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "new",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": true }
+    },
+    {
+      "id": "choose-142",
+      "clause": "5.5 tenants, Q44.107",
+      "say": "Stage 4 of 134 tenants: place 114 is one of the last 20, on the old version.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "tenants4", "set": { "trial.place": 114 } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": "old",
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": true, "number": 7, "content": 7, "why": "old_in_trial", "counted": true }
+    },
+    {
+      "id": "choose-143",
+      "clause": "Plan P7",
+      "say": "Stage 4, a tenant without a place gets the version in use, and nothing counts.",
+      "in": {
+        "definition": { "from": "plain" },
+        "state": { "from": "tenants4", "set": { "trial.place": null } },
+        "input": {
+          "takesPart": true,
+          "limitsRev": 4,
+          "baseSha256": "sha-base",
+          "arm": null,
+          "remembered": null
+        }
+      },
+      "out": { "drawOpen": false, "number": 8, "content": 8, "why": "in_use", "counted": false }
+    }
+  ]
+}

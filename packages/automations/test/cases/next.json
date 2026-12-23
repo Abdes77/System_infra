@@ -1,0 +1,1419 @@
+{
+  "about": "What nextStep answers (Q44.110, design 5.5, plan P18 to P22 and P33). Now is 20 December 12:00; every start meets all conditions of its stage at that moment.",
+  "cases": [
+    {
+      "id": "next-001",
+      "clause": "5.5 table row 1",
+      "say": "Both times have passed, the totals are fresh, 60 grades on each side and none is worse: on to stage 2.",
+      "in": { "from": "cases1" },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-002",
+      "clause": "5.5 table row 1",
+      "say": "One second is missing to the 48 hours of the early figure, though the 24 hours of the stage have passed.",
+      "in": { "from": "cases1", "set": { "stageSince": "2026-12-18T12:00:01.000Z" } },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-003",
+      "clause": "5.5 table row 1",
+      "say": "The early figure takes 12 hours, so the 24 hours of the stage decide: exactly reached.",
+      "in": {
+        "from": "cases1",
+        "set": { "figures.0.after": 12, "stageSince": "2026-12-19T12:00:00.000Z" }
+      },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-004",
+      "clause": "5.5 table row 1",
+      "say": "The early figure takes 12 hours, and one second is missing to the 24 hours of the stage.",
+      "in": {
+        "from": "cases1",
+        "set": { "figures.0.after": 12, "stageSince": "2026-12-19T12:00:01.000Z" }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-005",
+      "clause": "5.5 table row 1",
+      "say": "49 grades of the new version are one too few.",
+      "in": {
+        "from": "cases1",
+        "set": { "figures.0.stages.0.new": { "n": 49, "sum": 196, "squares": 784 } }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-006",
+      "clause": "5.5 table row 1",
+      "say": "50 grades of the new version are enough.",
+      "in": {
+        "from": "cases1",
+        "set": { "figures.0.stages.0.new": { "n": 50, "sum": 200, "squares": 800 } }
+      },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-007",
+      "clause": "5.5 table row 1",
+      "say": "49 grades of the old version are one too few: both sides must have enough.",
+      "in": {
+        "from": "cases1",
+        "set": { "figures.0.stages.0.old": { "n": 49, "sum": 196, "squares": 784 } }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-008",
+      "clause": "5.5 no figures, no growth",
+      "say": "No grade came in: the trial stays where it is.",
+      "in": { "from": "cases1", "set": { "figures.0.stages": [] } },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-009",
+      "clause": "5.5 table row 1",
+      "say": "A share as early figure with a mean of 20 %: 150 units on each side expect 30 of the rarer outcome.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "figures.0": {
+            "key": "answered",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true,
+            "mean": 0.2,
+            "stages": [
+              {
+                "stage": 1,
+                "share": 0.05,
+                "new": { "n": 150, "sum": 30, "squares": 30 },
+                "old": { "n": 150, "sum": 30, "squares": 30 }
+              }
+            ]
+          }
+        }
+      },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-010",
+      "clause": "5.5 table row 1",
+      "say": "The same with 149 units on the new version: 29.8 are fewer than 30.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "figures.0": {
+            "key": "answered",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true,
+            "mean": 0.2,
+            "stages": [
+              {
+                "stage": 1,
+                "share": 0.05,
+                "new": { "n": 149, "sum": 30, "squares": 30 },
+                "old": { "n": 150, "sum": 30, "squares": 30 }
+              }
+            ]
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-011",
+      "clause": "5.5 table row 1",
+      "say": "A ratio as early figure: 30 results of 60 are not zero on each side, just enough.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "figures.0": {
+            "key": "income",
+            "type": "ratio",
+            "better": "more",
+            "after": 48,
+            "early": true,
+            "mean": 1,
+            "stages": [
+              {
+                "stage": 1,
+                "share": 0.05,
+                "new": { "n": 60, "sum": 60, "squares": 120 },
+                "old": { "n": 60, "sum": 60, "squares": 120 },
+                "nonZero": { "new": 30, "old": 30 }
+              }
+            ]
+          }
+        }
+      },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-012",
+      "clause": "5.5 table row 1",
+      "say": "A ratio with 29 results that are not zero on the new version is one too few.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "figures.0": {
+            "key": "income",
+            "type": "ratio",
+            "better": "more",
+            "after": 48,
+            "early": true,
+            "mean": 1,
+            "stages": [
+              {
+                "stage": 1,
+                "share": 0.05,
+                "new": { "n": 60, "sum": 58, "squares": 116 },
+                "old": { "n": 60, "sum": 60, "squares": 120 },
+                "nonZero": { "new": 29, "old": 30 }
+              }
+            ]
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-013",
+      "clause": "5.2 limits not complete",
+      "say": "The list of the staff is asked for before stage 3, not before stage 2.",
+      "in": { "from": "cases1", "set": { "limitsComplete": false } },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-014",
+      "clause": "Plan P18",
+      "say": "Two early figures, one takes 60 hours: at 48 hours its time is missing.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "figures.2": {
+            "key": "answered",
+            "type": "grade",
+            "better": "more",
+            "after": 60,
+            "early": true,
+            "mean": 4,
+            "stages": []
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-015",
+      "clause": "Plan P18",
+      "say": "At 60 hours the times of both have passed, and enough units of one of them do.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "figures.2": {
+            "key": "answered",
+            "type": "grade",
+            "better": "more",
+            "after": 60,
+            "early": true,
+            "mean": 4,
+            "stages": []
+          },
+          "stageSince": "2026-12-18T00:00:00.000Z",
+          "trialSince": "2026-12-18T00:00:00.000Z"
+        }
+      },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-016",
+      "clause": "Q44.110 fresh",
+      "say": "The tick read the totals exactly 30 minutes ago: still fresh.",
+      "in": { "from": "cases1", "set": { "readAt": "2026-12-20T11:30:00.000Z" } },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-017",
+      "clause": "Q44.110 fresh",
+      "say": "One second more than 30 minutes: nobody knows what came in since.",
+      "in": { "from": "cases1", "set": { "readAt": "2026-12-20T11:29:59.000Z" } },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-018",
+      "clause": "Plan P22",
+      "say": "A clock mark one second in the future cannot be right.",
+      "in": { "from": "cases1", "set": { "readAt": "2026-12-20T12:00:01.000Z" } },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-019",
+      "clause": "Q44.110 fresh",
+      "say": "The mark of this very moment is fresh.",
+      "in": { "from": "cases1", "set": { "readAt": "2026-12-20T12:00:00.000Z" } },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-020",
+      "clause": "Q44.110 fresh",
+      "say": "The tick never read the totals.",
+      "in": { "from": "cases1", "set": { "readAt": null } },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-021",
+      "clause": "5.5 table row 2",
+      "say": "Three days have passed, 60 grades of this stage on each side, the limits are complete: on to stage 3.",
+      "in": { "from": "cases2" },
+      "out": { "do": "forward", "to": 3 }
+    },
+    {
+      "id": "next-022",
+      "clause": "5.5 table row 2",
+      "say": "One second is missing to the 3 days.",
+      "in": { "from": "cases2", "set": { "stageSince": "2026-12-17T12:00:01.000Z" } },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-023",
+      "clause": "5.5 table row 2",
+      "say": "Stage 1 had enough grades, but this stage has 40 on each side: only the units of this stage count.",
+      "in": {
+        "from": "cases2",
+        "set": {
+          "figures.0.stages.1": {
+            "stage": 2,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-024",
+      "clause": "5.5 table row 2",
+      "say": "No grade of this stage at all, though stage 1 had enough.",
+      "in": {
+        "from": "cases2",
+        "set": {
+          "figures.0.stages": [
+            {
+              "stage": 1,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 960 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            }
+          ]
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-025",
+      "clause": "5.2 limits not complete",
+      "say": "All holds but the list of the staff: the candidate stays in stage 2.",
+      "in": { "from": "cases2", "set": { "limitsComplete": false } },
+      "out": { "do": "stay", "why": "limits_incomplete" }
+    },
+    {
+      "id": "next-026",
+      "clause": "5.2 limits not complete",
+      "say": "The list is not complete and the time is missing too: first the time.",
+      "in": {
+        "from": "cases2",
+        "set": { "limitsComplete": false, "stageSince": "2026-12-17T13:00:00.000Z" }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-027",
+      "clause": "5.2 limits not complete",
+      "say": "The list is not complete and the grades are too few: the figures are what is missing.",
+      "in": {
+        "from": "cases2",
+        "set": {
+          "limitsComplete": false,
+          "figures.0.stages.1": {
+            "stage": 2,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-028",
+      "clause": "Q44.110 fresh",
+      "say": "Stale totals hold back stage 2 as well.",
+      "in": { "from": "cases2", "set": { "readAt": "2026-12-20T11:00:00.000Z" } },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-029",
+      "clause": "5.5 table row 3",
+      "say": "The test names the new version the winner, and the AI applies it: it replaces the old one.",
+      "in": { "from": "cases3" },
+      "out": { "do": "replace" }
+    },
+    {
+      "id": "next-030",
+      "clause": "5.5 show staff first",
+      "say": "The staff want to see it first: the winner waits for them.",
+      "in": { "from": "cases3", "set": { "mode": "show" } },
+      "out": { "do": "end", "as": "waits_for_staff" }
+    },
+    {
+      "id": "next-031",
+      "clause": "5.5 table row 3",
+      "say": "One second is missing to the 240 hours of the winner's figure, though the 7 days have passed.",
+      "in": { "from": "cases3", "set": { "stageSince": "2026-12-10T12:00:01.000Z" } },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-032",
+      "clause": "5.5 table row 3",
+      "say": "The winner's figure takes 100 hours: then the 7 days of the stage decide, exactly reached.",
+      "in": {
+        "from": "cases3",
+        "set": { "figures.1.after": 100, "stageSince": "2026-12-13T12:00:00.000Z" }
+      },
+      "out": { "do": "replace" }
+    },
+    {
+      "id": "next-033",
+      "clause": "5.5 table row 3",
+      "say": "The winner's figure takes 100 hours, and one second is missing to the 7 days.",
+      "in": {
+        "from": "cases3",
+        "set": { "figures.1.after": 100, "stageSince": "2026-12-13T12:00:01.000Z" }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-034",
+      "clause": "5.5 table row 3",
+      "say": "The test has not decided yet.",
+      "in": { "from": "cases3", "set": { "verdict": null } },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-035",
+      "clause": "5.5 no difference",
+      "say": "The test finds no difference: the version in use stays.",
+      "in": { "from": "cases3", "set": { "verdict": "none" } },
+      "out": { "do": "end", "as": "no_better" }
+    },
+    {
+      "id": "next-036",
+      "clause": "Plan P20",
+      "say": "The test names the old version the winner: the new one is no better.",
+      "in": { "from": "cases3", "set": { "verdict": "old" } },
+      "out": { "do": "end", "as": "no_better" }
+    },
+    {
+      "id": "next-037",
+      "clause": "Plan P20",
+      "say": "No difference, but the early figure has too few units of this stage: not yet.",
+      "in": {
+        "from": "cases3",
+        "set": {
+          "verdict": "none",
+          "figures.0.stages.2": {
+            "stage": 3,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-038",
+      "clause": "Plan P20",
+      "say": "The old version is named, but the early figure has too few units of this stage: not yet.",
+      "in": {
+        "from": "cases3",
+        "set": {
+          "verdict": "old",
+          "figures.0.stages.2": {
+            "stage": 3,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-039",
+      "clause": "Plan P18",
+      "say": "The new version is named, but the early figure has too few units of this stage: not yet.",
+      "in": {
+        "from": "cases3",
+        "set": {
+          "figures.0.stages.2": {
+            "stage": 3,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-040",
+      "clause": "5.5 table row 3",
+      "say": "No difference, but the time of the stage is missing: not yet.",
+      "in": {
+        "from": "cases3",
+        "set": { "verdict": "none", "stageSince": "2026-12-12T04:00:00.000Z" }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-041",
+      "clause": "Q44.110 fresh",
+      "say": "The new version is named, but the totals are stale: a worse figure could be missed.",
+      "in": { "from": "cases3", "set": { "readAt": "2026-12-20T11:29:59.000Z" } },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-042",
+      "clause": "Plan P19",
+      "say": "The new version is named, but the list of the staff is not complete: nothing replaces anything by itself.",
+      "in": { "from": "cases3", "set": { "limitsComplete": false } },
+      "out": { "do": "stay", "why": "limits_incomplete" }
+    },
+    {
+      "id": "next-043",
+      "clause": "Plan P19",
+      "say": "The list is not complete, but the staff see the winner first: nothing happens by itself, so it goes to them.",
+      "in": { "from": "cases3", "set": { "limitsComplete": false, "mode": "show" } },
+      "out": { "do": "end", "as": "waits_for_staff" }
+    },
+    {
+      "id": "next-044",
+      "clause": "Plan P19",
+      "say": "The list is not complete and there is no difference: the trial can end, for nothing is replaced.",
+      "in": { "from": "cases3", "set": { "limitsComplete": false, "verdict": "none" } },
+      "out": { "do": "end", "as": "no_better" }
+    },
+    {
+      "id": "next-045",
+      "clause": "5.5 show staff first",
+      "say": "No difference is no better in the mode show too.",
+      "in": { "from": "cases3", "set": { "mode": "show", "verdict": "none" } },
+      "out": { "do": "end", "as": "no_better" }
+    },
+    {
+      "id": "next-046",
+      "clause": "5.6 freeze",
+      "say": "Frozen in stage 1: nothing goes on, though all holds.",
+      "in": { "from": "cases1", "set": { "frozen": true } },
+      "out": { "do": "stay", "why": "frozen" }
+    },
+    {
+      "id": "next-047",
+      "clause": "5.6 freeze",
+      "say": "Frozen in stage 3: no replacement.",
+      "in": { "from": "cases3", "set": { "frozen": true } },
+      "out": { "do": "stay", "why": "frozen" }
+    },
+    {
+      "id": "next-048",
+      "clause": "5.6 freeze",
+      "say": "Frozen in stage 4: the trial does not finish.",
+      "in": { "from": "cases4", "set": { "frozen": true } },
+      "out": { "do": "stay", "why": "frozen" }
+    },
+    {
+      "id": "next-049",
+      "clause": "5.6 freeze",
+      "say": "Frozen after 90 days: the trial does not end either.",
+      "in": {
+        "from": "cases1",
+        "set": { "frozen": true, "trialSince": "2026-09-20T12:00:00.000Z" }
+      },
+      "out": { "do": "stay", "why": "frozen" }
+    },
+    {
+      "id": "next-050",
+      "clause": "5.6 freeze",
+      "say": "Frozen and a figure is worse: frozen is named first; sending back is not the work of this function.",
+      "in": {
+        "from": "cases2",
+        "set": {
+          "frozen": true,
+          "figures.0.stages.1": {
+            "stage": 2,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "frozen" }
+    },
+    {
+      "id": "next-051",
+      "clause": "Plan P21, no figure is worse",
+      "say": "The new grades are 3, the old ones 4: no growth.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "figures.0.stages.0": {
+            "stage": 1,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-052",
+      "clause": "Plan P21, no figure is worse",
+      "say": "This stage alone is fine, but over both stages the grades are worse: harm 200 / 320 = 0.625, deviation 0.93, radius below 0.24.",
+      "in": {
+        "from": "cases2",
+        "set": {
+          "figures.0.stages": [
+            {
+              "stage": 1,
+              "share": 0.5,
+              "new": { "n": 100, "sum": 300, "squares": 900 },
+              "old": { "n": 100, "sum": 400, "squares": 1600 }
+            },
+            {
+              "stage": 2,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 960 },
+              "old": { "n": 60, "sum": 240, "squares": 960 }
+            }
+          ]
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-053",
+      "clause": "Plan P21, no figure is worse",
+      "say": "The new version is named the winner, but its grades are worse: no replacement.",
+      "in": {
+        "from": "cases3",
+        "set": {
+          "figures.0.stages.2": {
+            "stage": 3,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-054",
+      "clause": "Plan P21, no figure is worse",
+      "say": "A worse figure in stage 4: the trial must not finish before the version is sent back.",
+      "in": {
+        "from": "cases4",
+        "set": {
+          "figures.0.stages.3": {
+            "stage": 4,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-055",
+      "clause": "Plan P21, no figure is worse",
+      "say": "A worse figure after 90 days: the return comes first, not the end as undecided.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "figures.0.stages.0": {
+            "stage": 1,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          },
+          "trialSince": "2026-09-20T12:00:00.000Z"
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-056",
+      "clause": "5.5 no winner after 90 days",
+      "say": "Exactly 90 days without a winner, though stage 1 could go on: the trial ends.",
+      "in": { "from": "cases1", "set": { "trialSince": "2026-09-21T12:00:00.000Z" } },
+      "out": { "do": "end", "as": "undecided", "why": "too_long" }
+    },
+    {
+      "id": "next-057",
+      "clause": "5.5 no winner after 90 days",
+      "say": "One second is missing to the 90 days: stage 1 goes on.",
+      "in": { "from": "cases1", "set": { "trialSince": "2026-09-21T12:00:01.000Z" } },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-058",
+      "clause": "5.5 no winner after 90 days",
+      "say": "Stage 2 began yesterday and its time is missing: the 90 days of the trial count.",
+      "in": {
+        "from": "cases2",
+        "set": {
+          "trialSince": "2026-09-21T12:00:00.000Z",
+          "stageSince": "2026-12-19T12:00:00.000Z"
+        }
+      },
+      "out": { "do": "end", "as": "undecided", "why": "too_long" }
+    },
+    {
+      "id": "next-059",
+      "clause": "5.5 no winner after 90 days",
+      "say": "Stage 3 without a verdict.",
+      "in": {
+        "from": "cases3",
+        "set": { "verdict": null, "trialSince": "2026-09-21T12:00:00.000Z" }
+      },
+      "out": { "do": "end", "as": "undecided", "why": "too_long" }
+    },
+    {
+      "id": "next-060",
+      "clause": "5.5 no winner after 90 days",
+      "say": "The verdict comes on the last day: the winner is taken, the end does not come first.",
+      "in": { "from": "cases3", "set": { "trialSince": "2026-09-21T12:00:00.000Z" } },
+      "out": { "do": "replace" }
+    },
+    {
+      "id": "next-061",
+      "clause": "5.5 no winner after 90 days",
+      "say": "No difference on the last day: no better, not undecided.",
+      "in": {
+        "from": "cases3",
+        "set": { "verdict": "none", "trialSince": "2026-09-21T12:00:00.000Z" }
+      },
+      "out": { "do": "end", "as": "no_better" }
+    },
+    {
+      "id": "next-062",
+      "clause": "Plan P19",
+      "say": "A winner that waited 90 days for the list of the staff ends like any other trial.",
+      "in": {
+        "from": "cases3",
+        "set": { "limitsComplete": false, "trialSince": "2026-09-21T12:00:00.000Z" }
+      },
+      "out": { "do": "end", "as": "undecided", "why": "too_long" }
+    },
+    {
+      "id": "next-063",
+      "clause": "Plan P22",
+      "say": "The 90 days need no fresh totals.",
+      "in": {
+        "from": "cases1",
+        "set": { "readAt": null, "trialSince": "2026-09-21T12:00:00.000Z" }
+      },
+      "out": { "do": "end", "as": "undecided", "why": "too_long" }
+    },
+    {
+      "id": "next-064",
+      "clause": "5.5 a stage that can no longer get its figure",
+      "say": "The draw is closed, all units are finished, no grade is awaited, and there are 40 of 50: it can never get enough.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "full": true,
+          "unitsOpen": 0,
+          "gradesWaiting": 0,
+          "figures.0.stages.0": {
+            "stage": 1,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          }
+        }
+      },
+      "out": { "do": "end", "as": "undecided", "why": "too_few_figures" }
+    },
+    {
+      "id": "next-065",
+      "clause": "5.5 a stage that can no longer get its figure",
+      "say": "The draw is still open: more units can come.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "full": false,
+          "unitsOpen": 0,
+          "gradesWaiting": 0,
+          "figures.0.stages.0": {
+            "stage": 1,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-066",
+      "clause": "5.5 a stage that can no longer get its figure",
+      "say": "One unit is not finished: it can still bring a result.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "full": true,
+          "unitsOpen": 1,
+          "gradesWaiting": 0,
+          "figures.0.stages.0": {
+            "stage": 1,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-067",
+      "clause": "5.5 a stage that can no longer get its figure",
+      "say": "One grade is awaited.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "full": true,
+          "unitsOpen": 0,
+          "gradesWaiting": 1,
+          "figures.0.stages.0": {
+            "stage": 1,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          }
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-068",
+      "clause": "5.5 a stage that can no longer get its figure",
+      "say": "The amount of the month is used up: that is the reason, and next month the grades come.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "full": true,
+          "unitsOpen": 0,
+          "gradesWaiting": 0,
+          "figures.0.stages.0": {
+            "stage": 1,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          },
+          "paidOut": true
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-069",
+      "clause": "5.5 a stage that can no longer get its figure",
+      "say": "The totals are stale: a grade may have come in since.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "full": true,
+          "unitsOpen": 0,
+          "gradesWaiting": 0,
+          "figures.0.stages.0": {
+            "stage": 1,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          },
+          "readAt": "2026-12-20T11:29:59.000Z"
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-070",
+      "clause": "5.5 a stage that can no longer get its figure",
+      "say": "The early figure has enough: nothing is stuck, on to stage 2.",
+      "in": { "from": "cases1", "set": { "full": true, "unitsOpen": 0, "gradesWaiting": 0 } },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-071",
+      "clause": "5.5 a stage that can no longer get its figure",
+      "say": "It ends at once: the 24 hours of the stage need not pass when nothing can come any more.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "full": true,
+          "unitsOpen": 0,
+          "gradesWaiting": 0,
+          "figures.0.stages.0": {
+            "stage": 1,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          },
+          "figures.0.after": 12,
+          "stageSince": "2026-12-19T13:00:00.000Z"
+        }
+      },
+      "out": { "do": "end", "as": "undecided", "why": "too_few_figures" }
+    },
+    {
+      "id": "next-072",
+      "clause": "5.5 a stage that can no longer get its figure",
+      "say": "The same in stage 2, whose cap is 500 units: the grades of stage 1 do not help.",
+      "in": {
+        "from": "cases2",
+        "set": {
+          "full": true,
+          "unitsOpen": 0,
+          "gradesWaiting": 0,
+          "figures.0.stages.1": {
+            "stage": 2,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          }
+        }
+      },
+      "out": { "do": "end", "as": "undecided", "why": "too_few_figures" }
+    },
+    {
+      "id": "next-073",
+      "clause": "5.5 a stage that can no longer get its figure",
+      "say": "Stuck for 90 days, for example by a freeze: too long is named first.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "full": true,
+          "unitsOpen": 0,
+          "gradesWaiting": 0,
+          "figures.0.stages.0": {
+            "stage": 1,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          },
+          "trialSince": "2026-09-21T12:00:00.000Z"
+        }
+      },
+      "out": { "do": "end", "as": "undecided", "why": "too_long" }
+    },
+    {
+      "id": "next-074",
+      "clause": "5.5 table row 4",
+      "say": "14 days have passed and nothing sent it back: the trial ends.",
+      "in": { "from": "cases4" },
+      "out": { "do": "finish" }
+    },
+    {
+      "id": "next-075",
+      "clause": "5.5 table row 4",
+      "say": "One second is missing to the 14 days.",
+      "in": { "from": "cases4", "set": { "stageSince": "2026-12-06T12:00:01.000Z" } },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-076",
+      "clause": "5.5 table row 4",
+      "say": "No figure is asked for: without a single grade in this stage it ends all the same.",
+      "in": { "from": "cases4", "set": { "figures.0.stages": [] } },
+      "out": { "do": "finish" }
+    },
+    {
+      "id": "next-077",
+      "clause": "5.5 table row 4",
+      "say": "Stale totals and an incomplete list of the staff do not matter in stage 4.",
+      "in": { "from": "cases4", "set": { "readAt": null, "limitsComplete": false } },
+      "out": { "do": "finish" }
+    },
+    {
+      "id": "next-078",
+      "clause": "5.5 table row 4",
+      "say": "The trial began 120 days ago: stage 4 never ends as undecided.",
+      "in": {
+        "from": "cases4",
+        "set": {
+          "trialSince": "2026-08-22T12:00:00.000Z",
+          "stageSince": "2026-12-06T13:00:00.000Z"
+        }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-079",
+      "clause": "5.5 table row 4",
+      "say": "The draw is closed and the grades are too few: too few figures is no end of stage 4.",
+      "in": {
+        "from": "cases4",
+        "set": {
+          "full": true,
+          "unitsOpen": 0,
+          "gradesWaiting": 0,
+          "figures.0.stages.3": {
+            "stage": 4,
+            "share": 0.5,
+            "new": { "n": 40, "sum": 160, "squares": 640 },
+            "old": { "n": 40, "sum": 160, "squares": 640 }
+          },
+          "stageSince": "2026-12-08T00:00:00.000Z"
+        }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-080",
+      "clause": "5.5 stage 4 in which nothing is compared",
+      "say": "Put in use by the staff without a trial: it ends after 14 days, and no figure is needed.",
+      "in": { "from": "cases4", "set": { "compares": false, "figures": [], "tenantFigures": [] } },
+      "out": { "do": "finish" }
+    },
+    {
+      "id": "next-081",
+      "clause": "5.5 stage 4 in which nothing is compared",
+      "say": "One second is missing to the 14 days.",
+      "in": {
+        "from": "cases4",
+        "set": {
+          "compares": false,
+          "figures": [],
+          "tenantFigures": [],
+          "stageSince": "2026-12-06T12:00:01.000Z"
+        }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-082",
+      "clause": "5.5 stage 4 in which nothing is compared",
+      "say": "Frozen holds here too.",
+      "in": {
+        "from": "cases4",
+        "set": { "compares": false, "figures": [], "tenantFigures": [], "frozen": true }
+      },
+      "out": { "do": "stay", "why": "frozen" }
+    },
+    {
+      "id": "next-083",
+      "clause": "5.5 stage 4 in which nothing is compared",
+      "say": "With tenants as units it is 14 days as well, not the 30 days of the early figure.",
+      "in": {
+        "from": "tenants4",
+        "set": {
+          "compares": false,
+          "figures": [],
+          "tenantFigures": [],
+          "stageSince": "2026-12-06T12:00:00.000Z"
+        }
+      },
+      "out": { "do": "finish" }
+    },
+    {
+      "id": "next-084",
+      "clause": "5.5 stage 4 in which nothing is compared",
+      "say": "With tenants as units, one second is missing to the 14 days.",
+      "in": {
+        "from": "tenants4",
+        "set": {
+          "compares": false,
+          "figures": [],
+          "tenantFigures": [],
+          "stageSince": "2026-12-06T12:00:01.000Z"
+        }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-085",
+      "clause": "5.5 tenants, row 1",
+      "say": "Seven days have passed: five tenants cannot be compared, so nothing is asked for.",
+      "in": { "from": "tenants1" },
+      "out": { "do": "forward", "to": 2 }
+    },
+    {
+      "id": "next-086",
+      "clause": "5.5 tenants, row 1",
+      "say": "One second is missing to the 7 days.",
+      "in": { "from": "tenants1", "set": { "stageSince": "2026-12-13T12:00:01.000Z" } },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-087",
+      "clause": "5.5 tenants, row 1",
+      "say": "The totals are stale: failures and touches could be missed.",
+      "in": { "from": "tenants1", "set": { "readAt": "2026-12-20T11:29:59.000Z" } },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-088",
+      "clause": "5.5 tenants, row 1",
+      "say": "Frozen.",
+      "in": { "from": "tenants1", "set": { "frozen": true } },
+      "out": { "do": "stay", "why": "frozen" }
+    },
+    {
+      "id": "next-089",
+      "clause": "5.5 tenants, row 2",
+      "say": "30 days have passed, and 15 tenants on each side are not worse: on to stage 3.",
+      "in": { "from": "tenants2" },
+      "out": { "do": "forward", "to": 3 }
+    },
+    {
+      "id": "next-090",
+      "clause": "5.5 tenants, row 2",
+      "say": "One second is missing to the 30 days of the early figure, though the 72 hours have passed; the lists are still empty.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "stageSince": "2026-11-20T12:00:01.000Z",
+          "tenantFigures.0.new": [],
+          "tenantFigures.0.old": []
+        }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-091",
+      "clause": "5.5 tenants, row 2",
+      "say": "14 tenants on the new version are one too few to compare.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "tenantFigures.0.new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2]
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-092",
+      "clause": "5.5 tenants, row 2",
+      "say": "14 tenants on the old version are one too few as well.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "tenantFigures.0.old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2]
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-093",
+      "clause": "5.5 tenants, row 2",
+      "say": "The cost of a lead rose by 0.3 on the new version and by 0.1 on the old one: worse, no growth.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "tenantFigures.0.new": [
+            0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.3, 0.3, 0.3, 0.3, 0.4, 0.4, 0.4, 0.4, 0.4
+          ]
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-094",
+      "clause": "5.5 tenants, row 2",
+      "say": "The list of the staff is not complete.",
+      "in": { "from": "tenants2", "set": { "limitsComplete": false } },
+      "out": { "do": "stay", "why": "limits_incomplete" }
+    },
+    {
+      "id": "next-095",
+      "clause": "5.5 tenants, row 2",
+      "say": "Nothing is awaited any more and 14 tenants cannot be compared: tenants have no cap, so no draw is closed, and the trial waits for its 150 days.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "unitsOpen": 0,
+          "gradesWaiting": 0,
+          "tenantFigures.0.new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2]
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-096",
+      "clause": "5.5 tenants, row 3",
+      "say": "60 days have passed, the figures are compared, and the test names the new version.",
+      "in": { "from": "tenants3" },
+      "out": { "do": "replace" }
+    },
+    {
+      "id": "next-097",
+      "clause": "5.5 tenants, row 3",
+      "say": "One second is missing to the 60 days of the winner's figure.",
+      "in": { "from": "tenants3", "set": { "stageSince": "2026-10-21T12:00:01.000Z" } },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-098",
+      "clause": "5.5 tenants, row 3",
+      "say": "The new version is named, but only 14 tenants can be compared.",
+      "in": {
+        "from": "tenants3",
+        "set": {
+          "tenantFigures.0.new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2]
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-099",
+      "clause": "5.5 tenants, row 3",
+      "say": "The leads fell on the new version: worse, no replacement.",
+      "in": {
+        "from": "tenants3",
+        "set": {
+          "tenantFigures.1.new": [
+            -0.2, -0.2, -0.2, -0.2, -0.2, -0.1, -0.1, -0.1, -0.1, -0.1, 0, 0, 0, 0, 0
+          ]
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-100",
+      "clause": "5.5 tenants, row 3",
+      "say": "The test finds no difference.",
+      "in": { "from": "tenants3", "set": { "verdict": "none" } },
+      "out": { "do": "end", "as": "no_better" }
+    },
+    {
+      "id": "next-101",
+      "clause": "5.5 tenants, row 4",
+      "say": "30 days have passed and the last comparison is not worse: the trial ends.",
+      "in": { "from": "tenants4" },
+      "out": { "do": "finish" }
+    },
+    {
+      "id": "next-102",
+      "clause": "5.5 tenants, row 4",
+      "say": "14 days have passed, but the early figure takes 30.",
+      "in": {
+        "from": "tenants4",
+        "set": {
+          "stageSince": "2026-12-06T12:00:00.000Z",
+          "tenantFigures.0.new": [],
+          "tenantFigures.0.old": []
+        }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-103",
+      "clause": "5.5 tenants, row 4",
+      "say": "30 days have passed, but 14 tenants cannot be compared: it waits for the comparison.",
+      "in": {
+        "from": "tenants4",
+        "set": {
+          "tenantFigures.0.new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2]
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-104",
+      "clause": "5.5 tenants, row 4",
+      "say": "Without enough tenants it ends after exactly 60 days.",
+      "in": {
+        "from": "tenants4",
+        "set": {
+          "tenantFigures.0.new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2],
+          "stageSince": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "out": { "do": "finish" }
+    },
+    {
+      "id": "next-105",
+      "clause": "5.5 tenants, row 4",
+      "say": "Without enough tenants, one second is missing to the 60 days.",
+      "in": {
+        "from": "tenants4",
+        "set": {
+          "tenantFigures.0.new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2],
+          "stageSince": "2026-10-21T12:00:01.000Z"
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-106",
+      "clause": "5.5 tenants, row 4",
+      "say": "The last comparison is worse: it does not end, the version is sent back.",
+      "in": {
+        "from": "tenants4",
+        "set": {
+          "tenantFigures.1.new": [
+            -0.2, -0.2, -0.2, -0.2, -0.2, -0.1, -0.1, -0.1, -0.1, -0.1, 0, 0, 0, 0, 0
+          ]
+        }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-107",
+      "clause": "5.5 tenants as units: 150 days",
+      "say": "149 days and more, one second is missing to 150: stage 2 goes on.",
+      "in": { "from": "tenants2", "set": { "trialSince": "2026-07-23T12:00:01.000Z" } },
+      "out": { "do": "forward", "to": 3 }
+    },
+    {
+      "id": "next-108",
+      "clause": "5.5 tenants as units: 150 days",
+      "say": "Exactly 150 days without a winner.",
+      "in": { "from": "tenants2", "set": { "trialSince": "2026-07-23T12:00:00.000Z" } },
+      "out": { "do": "end", "as": "undecided", "why": "too_long" }
+    },
+    {
+      "id": "next-109",
+      "clause": "5.5 tenants as units: 150 days",
+      "say": "90 days end only trials over cases.",
+      "in": {
+        "from": "tenants3",
+        "set": { "verdict": null, "trialSince": "2026-09-11T12:00:00.000Z" }
+      },
+      "out": { "do": "stay", "why": "figures" }
+    },
+    {
+      "id": "next-110",
+      "clause": "Plan P33, no figure in nextStep",
+      "say": "No figure at all: the tick must move nothing on facts like these.",
+      "in": { "from": "cases1", "set": { "figures": [] } },
+      "out": "throws"
+    },
+    {
+      "id": "next-111",
+      "clause": "Plan P33, no figure in nextStep",
+      "say": "No early figure.",
+      "in": {
+        "from": "cases1",
+        "set": {
+          "figures.0": {
+            "key": "grade",
+            "type": "grade",
+            "better": "more",
+            "after": 48,
+            "mean": 4,
+            "stages": [
+              {
+                "stage": 1,
+                "share": 0.5,
+                "new": { "n": 60, "sum": 240, "squares": 960 },
+                "old": { "n": 60, "sum": 240, "squares": 1020 }
+              }
+            ]
+          }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "next-112",
+      "clause": "Plan P33, no figure in nextStep",
+      "say": "No figure names the winner.",
+      "in": {
+        "from": "cases3",
+        "set": {
+          "figures.1": {
+            "key": "booked",
+            "type": "share",
+            "better": "more",
+            "after": 240,
+            "mean": 0.2,
+            "stages": []
+          }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "next-113",
+      "clause": "Plan P33, no figure in nextStep",
+      "say": "Tenants as units, but their figures are handed in as those of cases.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "tenantFigures": [],
+          "figures": [
+            {
+              "key": "lead_cost",
+              "type": "ratio",
+              "better": "less",
+              "after": 720,
+              "early": true,
+              "mean": 1,
+              "stages": []
+            },
+            {
+              "key": "leads",
+              "type": "ratio",
+              "better": "more",
+              "after": 1440,
+              "names": "winner",
+              "mean": 1,
+              "stages": []
+            }
+          ]
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "next-114",
+      "clause": "Plan P33, no figure in nextStep",
+      "say": "Stage 4 compares, but no figure is there.",
+      "in": { "from": "cases4", "set": { "figures": [] } },
+      "out": "throws"
+    },
+    {
+      "id": "next-115",
+      "clause": "Q44.110 times",
+      "say": "The beginning of the stage cannot be read.",
+      "in": { "from": "cases1", "set": { "stageSince": "unreadable" } },
+      "out": "throws"
+    },
+    {
+      "id": "next-116",
+      "clause": "Q44.110 times",
+      "say": "The beginning of the trial cannot be read.",
+      "in": { "from": "cases2", "set": { "trialSince": "unreadable" } },
+      "out": "throws"
+    },
+    {
+      "id": "next-117",
+      "clause": "Q44.110 times",
+      "say": "The clock cannot be read.",
+      "in": { "from": "cases3", "set": { "now": "unreadable" } },
+      "out": "throws"
+    }
+  ]
+}
