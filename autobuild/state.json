@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS9S01b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "fbf7b26b2fb409b3ae30b9d1c2b74a89642d591d",
+    "issued": false,
+    "issued_at": "2026-12-23T05:20:42Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -16,7 +25,16 @@
     },
     "TWS9S01b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live payments",
+          "missing": [
+            "STRIPE_CONNECT_SECRET_KEY",
+            "LIVE_STRIPE_CONNECT_ACCOUNT"
+          ]
+        }
+      ]
     },
     "TWS9S02": {
       "status": "todo",
