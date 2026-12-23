@@ -53,8 +53,14 @@ const add = (side: CopySide, table: TableName, row: Row) =>
   );
 
 /** `n` rows of the factory in one statement. */
-async function addMany(side: CopySide, table: TableName, tenantId: string, n: number) {
-  const rows = Array.from({ length: n }, () => newRow(table, tenantId));
+async function addMany(
+  side: CopySide,
+  table: TableName,
+  tenantId: string,
+  n: number,
+  extra: (i: number) => Row = () => ({}),
+) {
+  const rows = Array.from({ length: n }, (_, i) => ({ ...newRow(table, tenantId), ...extra(i) }));
   const columns = Object.keys(rows[0] as Row).join(', ');
   await writeTenant(side.lanes[0] as SqlRunner, tenantId, (tx) =>
     tx.query(
@@ -489,6 +495,8 @@ const IN_INDEX: Record<string, () => Row> = {
 };
 
 describe('a stale row of the target that holds a unique value', () => {
+  const ids = Array.from({ length: BATCH_ROWS }, () => newId());
+
   /** The source has one row; the target a row with another key and the same values, and so has B. */
   async function givesWay(table: CatalogTable, index: CatalogUniqueIndex, keys: string[]) {
     const [tenantId, neighbour] = [newTenantId(), newTenantId()];
@@ -540,6 +548,24 @@ describe('a stale row of the target that holds a unique value', () => {
       for (const { lane } of [pair.source, pair.target])
         await lane.query('drop index tenant.planted_idx');
     }
+  });
+
+  // A holder is looked up in its index. Compared pair by pair, a full batch can take minutes: such a
+  // case runs into its time limit.
+  it.each([
+    ['tenant.integration_connections', (i: number) => ({ key: `k${i}` })],
+    [
+      'tenant.schedule_holds',
+      (i: number) => ({ command_id: ids[i], created_by: i % 2 ? ids[0] : null }),
+    ],
+  ] as const)('a full batch of %s finds its holders by the index', async (name, values) => {
+    const tenantId = newTenantId();
+    for (const side of [pair.source, pair.target]) {
+      await addMany(side, name, tenantId, BATCH_ROWS, values);
+    }
+    const batches = await copyOne(await tableOf(name), tenantId, { throttle: FAST });
+    expect(batches[0]?.rows).toBe(BATCH_ROWS);
+    expect(await sameRows(pair.source, pair.target, tenantId, name)).toBe(BATCH_ROWS);
   });
 
   it('two rows of one batch that changed their values with each other both arrive', async () => {

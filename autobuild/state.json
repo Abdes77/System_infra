@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmnFEHGYaZNgnZQPcTp",
   "lean": true,
-  "current": {
-    "id": "TS6DS04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "9e1f9322f033b5091c7b080581c155e8f580f11f",
-    "issued": false,
-    "issued_at": "2026-12-23T06:15:29Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -33,9 +24,13 @@
       "review": "applied"
     },
     "TS6DS04": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-23T07:30:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6DS05": {
       "status": "todo",
@@ -165,13 +160,5 @@
   ],
   "watchdog": "trig_01YVoRo9fCHkjd1BAXVs35NJ",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "last_failure": {
-    "id": "TS6DS04",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6DS04.md) says:\nThe code and tests of the step are complete. What is missing is a green full `pnpm verify`: three runs, all red. After\nthe last run every failure left is a 5 s, 10 s or 120 s limit. At least one of those tests fails here without this\nchange too (see Findings). There is no `Verify` line with exit 0 because no run exited 0.\n\n**What unblocks it:** one full `pnpm verify` on a machine that is fast enough, or a decision about the tests in\nFindings. No code of this step is known to need a change.\n\n## Done when\n\n- **`pnpm test packages/db/test/copy/bulk.test.ts` passes**: yes, 40 cases. Last command, after the last change: `pnpm\n  test packages/db/test/copy packages/db/test/write-path/exports.test.ts`: `Test Files 5 passed (5), Tests 99 passed\n  (99)`.\n  - Every copied table equal, `skip` tables empty on the target (list taken from `MOVE_POLICIES`), neighbours in both\n    databases unchanged.\n  - Killed at every batch boundary, before and after the save, and started again: same rows and same counts. 8 groups\n    of tables, 2 kinds of kill.\n  - Exact: microseconds, BC dates, infinity, numerics beyond 2^53, NaN, all 256 byte values, JSON null beside SQL null,\n    an array with NULL and `'NUL",
-    "log": null,
-    "at": "2026-12-23T04:58:10Z"
-  },
   "taken_over_at": "2026-12-23T06:15:20Z"
 }

@@ -239,23 +239,42 @@ function insertSql(table: CatalogTable): string {
     do ${update ? `update set ${update}` : 'nothing'}`;
 }
 
-/** Deletes the tenant's rows that hold a value of `index` which `$1` gives to another row. */
+/**
+ * Deletes the tenant's rows that hold a value of `index` which `$1` gives to another row. Each
+ * written row looks up its holder in the index itself, because a join of the two sides compared
+ * every pair of rows: minutes for one conflict in a full batch. Both `offset 0` are needed: the
+ * inner one keeps the order of the join, the other casts the values first, since under row-level
+ * security a condition with a cast in it does not reach the index.
+ */
 function removeHoldersSql(table: CatalogTable, index: CatalogUniqueIndex): string {
   // Each side is a select from one table, where the index's own expressions mean what they say.
+  const key = table.primaryKey.map(quoteIdent);
   const columns = [
-    ...table.primaryKey.map((name, i) => `${quoteIdent(name)} as p${i}`),
-    ...index.keys.map((key, i) => `(${key}) as k${i}`),
+    ...key.map((name, i) => `${name} as p${i}`),
+    ...index.keys.map((part, i) => `(${part}) as k${i}`),
   ].join(', ');
   const where = index.where === null ? '' : ` where ${index.where}`;
-  const equal = index.nullsNotDistinct ? 'is not distinct from' : '=';
-  const same = index.keys.map((_, i) => `held.k${i} ${equal} new.k${i}`).join(' and ');
-  const keyOfSide = (side: string) => table.primaryKey.map((_, i) => `${side}.p${i}`).join(', ');
+  // One lookup, or where nulls are equal one for each choice of parts that are null: an index
+  // finds `=` and `is null`, but not `is not distinct from`.
+  let lookups = [index.where === null ? [] : [`(${index.where})`]];
+  index.keys.forEach((part, i) => {
+    const equal = lookups.map((terms) => [...terms, `(${part}) = new.k${i}`]);
+    const bothNull = lookups.map((terms) => [...terms, `(${part}) is null and new.k${i} is null`]);
+    const nullable = index.nullsNotDistinct && part !== 'tenant_id';
+    lookups = nullable ? [...equal, ...bothNull] : equal;
+  });
+  const holders = lookups.map(
+    (terms) =>
+      `select ${key.map((name, i) => `${name} as p${i}`).join(', ')}
+         from ${tableSql(table)} where ${terms.join(' and ')}`,
+  );
+  const keyOfSide = (side: string) => key.map((_, i) => `${side}.p${i}`).join(', ');
   return `delete from ${tableSql(table)}
-    where (${table.primaryKey.map(quoteIdent).join(', ')}) in (
+    where (${key.join(', ')}) in (
       select ${keyOfSide('held')}
-        from (select ${columns} from ${tableSql(table)}${where}) held
-        join (select ${columns} from (${typedRows(table)}) b${where}) new
-          on ${same} and (${keyOfSide('held')}) <> (${keyOfSide('new')}))`;
+        from (select ${columns} from (${typedRows(table)}) b${where} offset 0) new
+        cross join lateral (select * from (${holders.join(' union all ')}) h offset 0) held
+       where (${keyOfSide('held')}) <> (${keyOfSide('new')}))`;
 }
 
 /** The rows in statements of a bounded size: one text of a whole table may be too long. */
