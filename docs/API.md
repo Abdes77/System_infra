@@ -98,6 +98,7 @@ are not in `ERROR_CODES` or `v1.json`.
 | `RATE_LIMITED` | 429 | A request limit is used up; `data.scope` and `data.retryAfterSeconds`, with `Retry-After`. |
 | `TENANT_BUSY` | 429 | The workspace has too much work in flight; `data.retryAfterSeconds`, with `Retry-After`. |
 | `QUOTA_EXCEEDED` | 402 | A quota of the workspace is used up; `data.key`, `data.used` and `data.limit`. |
+| `NETWORK_NOT_ALLOWED` | 403 | An app-only answer: the workspace may only be used from its own networks, and the session's request comes from another or shows no address. Not expected from a key. |
 
 A caller without a valid key learns nothing about paths or payment: it gets `401`. (A well-formed key of a
 workspace that is closed or lacks `api.keys` gets `404`.) The `402` codes are the workspace's payment or

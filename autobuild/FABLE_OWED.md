@@ -343,6 +343,12 @@ code).
 | T14E | T14ES09 | independent review of the store option `moneyCounts` (record store, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14ES09'`: 65b98917a, a9e7b21e5 |
 | T14E | T14ES10 | independent review of totals in one currency: `convert`, `convertedTotals`, K2 case 2 (permissions; done on Opus at high) | `git log --oneline --grep '^T14ES10'`: 3085942bf, 4a7507a03 |
 | T14E | T14ES12 | independent review of the hardening of the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model (done on Opus at high) | `git log --oneline --grep '^T14ES12'`: 00d320eaa, 3e0eaceed |
+| T12F | plan review | completeness and architecture critic of the plan (step 4 of `autobuild/CHAIN.md`), done on Opus at high | autobuild/archive/T12F/PLAN_REVIEW.md, 0524c3ff |
+| T12F | T12FS02 | independent review of the address and range functions (trusted header, IPv6, mapped addresses), done on Opus at high | `git log --oneline --grep '^T12FS02'`: d9515c5f7, ecc2ae4d2 |
+| T12F | T12FS03 | independent review of the check on requests (sign-in and tenant isolation), done on Opus at high | `git log --oneline --grep '^T12FS03'`: bbc41ac75, f75c19dc4 |
+| T12F | T12FS04 | independent review of session creation, the hand-off and tenancy §6.2 (sign-in, frozen contract), done on Opus at high | `git log --oneline --grep '^T12FS04'`: a3c9fd471, 678bddfbd |
+| T12F | T12FS05 | independent review of `signin.networkGet`, `signin.networkSet` and the K1 cases (permissions and isolation), done on Opus at high | `git log --oneline --grep '^T12FS05'`: f58dd42f7, a8c5d1b5c, 72e3ec6a (the PAUSE commit) |
+| T12F | T12FS06 | independent review of the hardening (sign-in), done on Opus at high | `git log --oneline --grep '^T12FS06'`: 2d9cf7725, 3897a5017 |
 | TADL | TADLS04 | second look at the address helpers, the credential placeholder and `accountOf` (review done on Opus at high) | `git log --oneline --grep '^TADLS04'`: c104bd50c, 115e16ce4 |
 | TADL | TADLS07 | second look at targeting (who is reached with a customer's money) (review done on Opus at high) | `git log --oneline --grep '^TADLS07'`: f224d03fe, 5faa9b052 |
 | TADL | TADLS07b | second look at `createCampaign`, `createAdGroup` and the bids (money: budget, end, bid) (review done on Opus at high) | `git log --oneline --grep '^TADLS07b'`: 4634822d2, c6857122c |

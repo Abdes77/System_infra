@@ -10,12 +10,17 @@
 // switch conditions (10), a session without its person's second factor (11), an enrolment-only
 // session (12), another person's session named to `signin.deviceEnd` (13) and the sign-in
 // options of a host (14).
+// The network allow-list (docs/design/part-12.md 5.2; `network:` 1 to 6): A's list never blocks B,
+// B's session on A's host is 401 before the network, saving A's list leaves B's row and cached
+// policy alone, nobody reads or sets A's list from B's host, B's sign-in and hand-off do not see
+// it, and A's portal users are outside it.
 import './faults.ts';
 import { createHash } from 'node:crypto';
 import { PlatformApiError, platformApi, resolveTenant, type SigninProof } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import {
   AUTH_ALLOWED,
   AUTH_PLATFORM_ONLY,
@@ -31,7 +36,24 @@ import {
 } from '../../src/auth/index.ts';
 import { requestDomain } from '../../src/custom-domains.ts';
 import { platformAppHost } from '../../src/domain.ts';
-import { signInAs, testApp } from '../../src/testing.ts';
+import { forgetNetworkPolicy } from '../../src/network-policy.ts';
+import {
+  PORTAL_COOKIE,
+  PORTAL_SIGNIN_START_PATH,
+  PORTAL_SIGNIN_VERIFY_PATH,
+} from '../../src/portal/index.ts';
+import { portalApp, seedPortalUser, signInAs, testApp } from '../../src/testing.ts';
+import { codeBox, cookieOf } from '../auth/support.ts';
+import {
+  askForCode,
+  callFrom,
+  getFrom,
+  randomNetwork,
+  setNetworkPolicy,
+  signInFrom,
+  storedNetworkPolicy,
+  writeNetworkPolicy,
+} from '../network/support.ts';
 import { callAs } from './api.ts';
 import { tenantProcedures } from './registry.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
@@ -1006,6 +1028,232 @@ describe('cross-cutting attacks', () => {
         w.a.ids.tenantId,
       ]);
     }
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+});
+
+describe('cross-cutting attacks: the network allow-list', () => {
+  const refused = { status: 403, code: 'NETWORK_NOT_ALLOWED' };
+  const noRow = async (tenantId: string) => {
+    const [found] = await withConn('migrator', 'platform', (c) =>
+      c.query('select database_id from platform.tenants where id = $1::uuid', [tenantId]),
+    );
+    const id = String(found?.database_id ?? 'main');
+    await withConn('migrator', id === 'main' ? 'tenant' : `tenant:${id}`, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      await c.query('delete from tenant.network_policy where tenant_id = $1::uuid', [tenantId]);
+      await c.query('commit');
+    });
+    forgetNetworkPolicy(tenantId);
+  };
+  afterEach(async () => {
+    await noRow(w.a.ids.tenantId);
+    await noRow(w.b.ids.tenantId);
+  });
+  /** What of B differs from `start`, its own members' sessions aside. */
+  const changedOfB = async (start: Record<string, string>) =>
+    changed(start, await fingerprint(w.b)).filter((k) => k !== 'auth.session');
+  const me = (host: string, session: { cookie: string }, from: string) =>
+    callFrom(app, host, 'me.get', { from, session });
+
+  it("network: 1. A's list never blocks B, not even for a member of both from one address", async () => {
+    const net = randomNetwork();
+    // Fresh sessions: earlier cases end sessions of the world.
+    const onA = await signInAs(w.dual.email, w.a.ids.host);
+    const onB = await signInAs(w.dual.email, w.b.ids.host);
+    const start = await fingerprint(w.b);
+    await setNetworkPolicy(w.a.ids.tenantId, [net.range]);
+    // Control: from this address A's list refuses the member of both, and A's owner.
+    expect(await me(w.a.ids.host, onA, net.outside)).toMatchObject(refused);
+    expect(await me(w.a.ids.host, w.a.owner, net.outside)).toMatchObject(refused);
+    // The same person and address on B, and B's owner.
+    expect((await me(w.b.ids.host, onB, net.outside)).status).toBe(200);
+    expect((await me(w.b.ids.host, w.b.owner, net.outside)).status).toBe(200);
+    const list = await callFrom(
+      app,
+      w.b.ids.host,
+      'records.list',
+      { from: net.outside, session: onB },
+      { typeId: w.shared.sharedTypeId },
+    );
+    expect(list.status, JSON.stringify(list.data)).toBe(200);
+    // Control: from inside A's list the same session of A answers.
+    expect((await me(w.a.ids.host, onA, net.inside)).status).toBe(200);
+    expect(await storedNetworkPolicy(w.b.ids.tenantId)).toBeNull();
+    expect(await changedOfB(start), 'what of tenant B changed').toEqual([]);
+  });
+
+  it("network: 2. B's session on A's host from outside A's list: 401, not 403", async () => {
+    const net = randomNetwork();
+    const start = await fingerprint(w.b);
+    await setNetworkPolicy(w.a.ids.tenantId, [net.range]);
+    for (const path of ['me.get', 'signin.networkGet', 'signin.networkSet']) {
+      const answer = await callFrom(
+        app,
+        w.a.ids.host,
+        path,
+        { from: net.outside, session: w.b.owner },
+        path === 'signin.networkSet' ? { cidrs: [] } : undefined,
+      );
+      expect(answer, path).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+      expect(leaksOf(answer.data, w.b), path).toEqual([]);
+    }
+    // Control: A's own owner is told about the network from there, and answered from inside.
+    expect(await me(w.a.ids.host, w.a.owner, net.outside)).toMatchObject(refused);
+    expect((await me(w.a.ids.host, w.a.owner, net.inside)).status).toBe(200);
+    expect(await storedNetworkPolicy(w.a.ids.tenantId)).toEqual([net.range]);
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it("network: 3. signin.networkSet on A leaves B's row and B's cached policy as they were", async () => {
+    const netA = randomNetwork();
+    const [cached, stored] = [randomNetwork(), randomNetwork()];
+    const owner = await signInAs(w.a.ownerEmail, w.a.ids.host);
+    // B's list is read into the cache, then its row is replaced behind the process's back: what
+    // B answers below tells whether the cached list was forgotten.
+    await setNetworkPolicy(w.b.ids.tenantId, [cached.range]);
+    expect((await me(w.b.ids.host, w.b.owner, cached.inside)).status).toBe(200);
+    await writeNetworkPolicy(w.b.ids.tenantId, [stored.range]);
+    const start = await fingerprint(w.b);
+
+    let version: number | undefined;
+    for (const cidrs of [[netA.range], [netA.range, '203.0.113.0/24'], []]) {
+      const saved = await callFrom(
+        app,
+        w.a.ids.host,
+        'signin.networkSet',
+        { from: netA.inside, session: owner },
+        { cidrs, version },
+      );
+      expect(saved.status, JSON.stringify(saved.data)).toBe(200);
+      version = (saved.data as { version: number }).version;
+      // Control: A's own list is read anew at once.
+      const fromElsewhere = await me(w.a.ids.host, owner, netA.outside);
+      expect(fromElsewhere.status, String(cidrs)).toBe(cidrs.length === 0 ? 200 : 403);
+      expect(await storedNetworkPolicy(w.b.ids.tenantId)).toEqual([stored.range]);
+      expect((await me(w.b.ids.host, w.b.owner, cached.inside)).status).toBe(200);
+      expect(await me(w.b.ids.host, w.b.owner, stored.inside)).toMatchObject(refused);
+    }
+    expect(await changedOfB(start), 'what of tenant B changed').toEqual([]);
+    // Control: once B's list is forgotten, the stored one counts.
+    forgetNetworkPolicy(w.b.ids.tenantId);
+    expect((await me(w.b.ids.host, w.b.owner, stored.inside)).status).toBe(200);
+  });
+
+  it("network: 4. a B session or a member of both cannot read or set A's list from B's host", async () => {
+    const [netA, netB] = [randomNetwork(), randomNetwork()];
+    const dualOnA = await signInAs(w.dual.email, w.a.ids.host);
+    const dualOnB = await signInAs(w.dual.email, w.b.ids.host);
+    const bOwner = await signInAs(w.b.ownerEmail, w.b.ids.host);
+    await setNetworkPolicy(w.a.ids.tenantId, [netA.range]);
+    const onA = (from: string) =>
+      callFrom(app, w.a.ids.host, 'signin.networkGet', { from, session: w.a.owner });
+    // Control: A's owner reads A's list on A's host.
+    const own = (await onA(netA.inside)).data as { cidrs: string[]; version: number };
+    expect(own.cidrs).toEqual([netA.range]);
+    const onB = (session: { cookie: string }, path: string, input?: unknown) =>
+      callFrom(app, w.b.ids.host, path, { from: netB.inside, session }, input);
+
+    // A's sessions are none on B's host.
+    for (const session of [w.a.owner, dualOnA]) {
+      for (const path of ['signin.networkGet', 'signin.networkSet']) {
+        const input = path === 'signin.networkSet' ? { cidrs: [] } : undefined;
+        const answer = await onB(session, path, input);
+        expect(answer, path).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+      }
+    }
+    // Sessions of B speak of B: it keeps no list, and A's version is not B's.
+    for (const session of [bOwner, dualOnB]) {
+      const read = await onB(session, 'signin.networkGet');
+      expect(read.status, JSON.stringify(read.data)).toBe(200);
+      expect(read.data).toMatchObject({ cidrs: [], version: 0 });
+      const emptied = await onB(session, 'signin.networkSet', {
+        cidrs: [],
+        version: own.version,
+      });
+      expect(emptied).toMatchObject({ status: 409, code: 'CONFLICT' });
+    }
+    // A save on B's host writes B's row alone.
+    const saved = await onB(bOwner, 'signin.networkSet', { cidrs: [netB.range] });
+    expect(saved.status, JSON.stringify(saved.data)).toBe(200);
+    expect(await storedNetworkPolicy(w.b.ids.tenantId)).toEqual([netB.range]);
+    expect((await onA(netA.inside)).data).toMatchObject(own);
+    expect(await me(w.a.ids.host, w.a.owner, netB.inside)).toMatchObject(refused);
+  });
+
+  it("network: 5. A's list does not change a sign-in or a hand-off redemption on B", async () => {
+    const net = randomNetwork();
+    const box = codeBox();
+    const other = testApp({ auth: createAuth({ sendCode: box.sendCode }) });
+    await setNetworkPolicy(w.a.ids.tenantId, [net.range]);
+    const from = { from: net.outside };
+
+    await askForCode(other, w.b.ids.host, w.dual.email);
+    const code = box.codes.get(w.dual.email) ?? '';
+    // Control: on A's host the same sign-in from the same address is refused before the library.
+    expect(await signInFrom(other, w.a.ids.host, w.dual.email, code, from)).toMatchObject(refused);
+    const signedIn = await signInFrom(other, w.b.ids.host, w.dual.email, code, from);
+    expect(signedIn.status, JSON.stringify(signedIn.data)).toBe(200);
+    const session = { cookie: cookieOf(signedIn.response) };
+    expect((await me(w.b.ids.host, session, net.outside)).status).toBe(200);
+
+    const redeem = async (tenant: World['a']) => {
+      const ticket = await platformApi('client').signin_handoff_create(
+        w.dual.userId,
+        tenant.ids.tenantId,
+        { methods: ['email-code'], authenticatedAt: new Date(), remember: false },
+      );
+      const path = `/api/handoff/redeem?token=${ticket.token}`;
+      return getFrom(app, tenant.ids.host, path, from);
+    };
+    // Control: the hand-off to A is refused from there.
+    const onA = await redeem(w.a);
+    expect(onA.status).toBe(403);
+    expect(onA.headers.getSetCookie()).toEqual([]);
+    const onB = await redeem(w.b);
+    expect(onB.status).toBe(302);
+    expect((await me(w.b.ids.host, { cookie: cookieOf(onB) }, net.outside)).status).toBe(200);
+  });
+
+  it("network: 6. a portal user of A works from outside A's list", async () => {
+    const net = randomNetwork();
+    const start = await fingerprint(w.b);
+    const portal = portalApp();
+    const email = `portal.network.${newId().slice(-12)}@example.test`;
+    await seedPortalUser({ tenantId: w.a.ids.tenantId, email, name: 'From outside' });
+    await setNetworkPolicy(w.a.ids.tenantId, [net.range]);
+    const outside = { 'x-forwarded-for': net.outside };
+    const portalPost = (path: string, body: unknown) =>
+      portal.fetch(
+        new Request(`https://${w.a.ids.portalHost}${path}`, {
+          method: 'POST',
+          headers: {
+            origin: `https://${w.a.ids.portalHost}`,
+            'content-type': 'application/json',
+            ...outside,
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+    const portalMe = (cookie: string) =>
+      callAs(portal, { host: w.a.ids.portalHost, cookie, headers: outside }, 'portal.me');
+
+    // A session made elsewhere, and a whole sign-in from outside.
+    const kept = await portalMe(w.a.portal.cookie);
+    expect(kept.status, JSON.stringify(kept.data)).toBe(200);
+    const since = Date.now();
+    const begun = await portalPost(PORTAL_SIGNIN_START_PATH, { email });
+    expect(begun.status).toBe(200);
+    const { challengeId } = (await begun.json()) as { challengeId: string };
+    const code = (await readFakeInboxSince(email, since)).at(-1)?.subject.match(/\b\d{6}\b/)?.[0];
+    const verified = await portalPost(PORTAL_SIGNIN_VERIFY_PATH, { challengeId, code });
+    expect(verified.status).toBe(200);
+    const cookie = cookieOf(verified);
+    expect(cookie).toContain(`${PORTAL_COOKIE}=`);
+    expect((await portalMe(cookie)).status).toBe(200);
+    // Control: a member of A from the same address is refused.
+    expect(await me(w.a.ids.host, w.a.owner, net.outside)).toMatchObject(refused);
     expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 });

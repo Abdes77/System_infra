@@ -40,6 +40,7 @@ import { schedule } from './schedule.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
 import { signin } from './signin.ts';
+import { signinNetwork } from './signin-network.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
@@ -89,7 +90,7 @@ export const procedures = {
   settings,
   notifications,
   push,
-  signin,
+  signin: { ...signin, ...signinNetwork },
   signup,
   staffAccess,
   tenants,

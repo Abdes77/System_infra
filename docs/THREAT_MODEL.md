@@ -681,6 +681,42 @@ Proof: `packages/server/test/ai/builder-help.test.ts`, `builder-help-matrix.test
 `ai-builder.test.ts`, `packages/server/test/permissions/ai-builder-grants.test.ts`,
 `packages/server-admin/test/templates/ai-propose.test.ts`.
 
+## Network allow-lists (track T12F)
+
+Actors: someone outside the listed networks who has a member's credentials or session; a client that
+writes its own headers; an admin who saves a wrong list. Tests are in `packages/server/test/network/`
+unless a path is given; "harden 4" means the case `T12F harden 4` of `harden.test.ts`.
+
+| Threat | Control | Proof |
+| --- | --- | --- |
+| A spoofed address header | only the configured header or hop count is read, no fallback, no `x-real-ip` | `ranges.test.ts`; harden 4 |
+| An address written another way (IPv4-mapped IPv6, a port, brackets) | one canonical form before matching; unreadable matches nothing | `ranges.test.ts` |
+| A customer's own proxy in front of its custom domain | none in code (the server sees the proxy's address); procedure in `docs/RUNBOOK.md` | no test: a residual risk |
+| A password or code tried from outside | refused before the library: one answer for right and wrong, nothing written, the code not spent | `check.test.ts` check 6 |
+| A way in without the check (route, hand-off, server call, other spelling) | one decision, `networkRefuses`; session hook as second layer; scans of the route modules and session calls | harden 1 to 3, 7, 9, 10; `sessions.test.ts` |
+| The policy read fails or hangs | the request ends in an error, no expired entry is served | harden 5; check 11 |
+| A stale list in the cache after a save | a read begun before a save is not kept | harden 6; check 11 |
+| Another tenant's list, session or hand-off | row level security; the tenant comes from the host, checked before the network | `packages/server/test/isolation/cross-cutting.test.ts` with `isolation-inputs/signin.ts`; check 3, check 6; session 7 |
+| Lock-out by a wrong list | a saved list must hold the caller's address; staff switch the key off and the kept list is repaired | `procedures.test.ts` save 3, save 5; harden 8 |
+| Support access used to get round or change the list | support sessions are exempt and on record; they may not save the list | check 3; session 8; save 4 |
+
+Residual risks (`autobuild/archive/T12F/reports/T12FS06.md`, `T12FS06.review.md`):
+
+- Signed file links and push messages already sent work from anywhere.
+- The device copy stays readable until `device.open` is refused, and is then wiped, because
+  `keepsProfile` does not name `NETWORK_NOT_ALLOWED`. Offline nothing is asked.
+- A refused `/api/rpc` request can still move the session's idle limit within its total limit.
+  `GET /api/signin/options` does too, and says `none`, `pending` or `full` from outside.
+- Other processes see a saved list, or the key switched, within 30 s.
+- An origin reachable past a CDN: the trusted header can then be forged.
+- A workspace's own domain behind a CDN: a list saved with "your address" admits everyone.
+- A workspace's session cookie carried by hand to another host: `get-session` there shows the person's
+  own account and session row from anywhere; nothing of the workspace is shown (harden 11).
+- Portal users, website-chat visitors, webhooks and public files are not covered.
+- A sliver in the session hook: a confirmation of an authenticator from inside at the same moment as a
+  refused one from outside can leave the authenticator confirmed but not asked for, until the person
+  enrols again. It gives nobody access.
+
 ## API keys (track T09A)
 
 A second way in beside the session: `POST /api/v1/<group>/<name>` with `Authorization: Bearer erpk1_…`

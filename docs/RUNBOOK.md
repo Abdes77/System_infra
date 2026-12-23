@@ -2242,6 +2242,47 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
 
+## Network allow-lists (track T12F)
+
+A workspace with the feature key `signin.network` and a saved list is reachable for its members only
+from the listed ranges; others get `403 NETWORK_NOT_ALLOWED`. There is no screen yet: the admin of the
+workspace calls `signin.networkGet` and `signin.networkSet` through the API.
+
+### A locked-out tenant
+
+1. Check who asks. Act only for an admin of that workspace, confirmed through a contact you already
+   know (their account's address), not on an unverified message: this removes a protection.
+2. In the staff application (permission `plans.write`) look up the tenant's override of
+   `signin.network` (`overrides.get`) and note it, then switch the key off for the tenant:
+   `overrides.setFeature` with `{ tenantId, key: "signin.network", enabled: false }` (Overrides).
+3. After at most 30 s the list is kept but not checked. The admin signs in, calls `signin.networkGet`,
+   reads the `address` it shows, and corrects or empties the list with `signin.networkSet` (send the
+   `version` it showed; saving needs a sign-in no older than 15 minutes). A list that does not hold
+   the caller's own address is refused, also now.
+4. Set the override back to what step 2 showed: `overrides.setFeature` with `enabled: true` if it
+   was on, or `enabled: null` if there was none (the plan holds the key). While no plan holds the
+   key, `null` leaves the list unchecked and the workspace open to every network. After at most
+   30 s the `active` of `signin.networkGet` is `true` again.
+
+A support session is not checked against the list, and may not save it.
+
+### The trusted header
+
+The address compared with the list comes only from `CLIENT_IP_HEADER` when set (exactly one entry),
+else from the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOPS` (default 1) from the right.
+There is no fallback: an absent header or a shorter chain gives no address, and no address is in no
+list. So before a change of hosting, or putting a CDN in front, set these two for the new path before
+the switch, or every tenant with a list is shut out. With a CDN the origin must be reachable only
+through the CDN, or its header can be forged. To check: the `address` of `signin.networkGet` equals
+the caller's public address.
+
+### A workspace's own domain
+
+The two settings are per deployment, custom domains per tenant. A workspace with a list must not put
+its custom domain behind a CDN or proxy: every visitor then has the proxy's address, and saving "your
+address" admits everyone. Before saving, compare the shown address with the person's real public one.
+For IPv6, list the office's prefix, not one address (a device changes its address).
+
 ## A leaked API key
 
 A key that is in a repository, a log, a mail or a screen share is leaked. Act in this order.

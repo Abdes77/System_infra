@@ -1904,6 +1904,31 @@
                       "type": "object"
                     },
                     {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
                       "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
@@ -2534,6 +2559,31 @@
                         "status",
                         "message",
                         "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
                       ],
                       "type": "object"
                     },
@@ -3176,6 +3226,31 @@
                       "type": "object"
                     },
                     {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
                       "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
@@ -3766,6 +3841,31 @@
                         "status",
                         "message",
                         "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
                       ],
                       "type": "object"
                     },
@@ -4362,6 +4462,31 @@
                         "status",
                         "message",
                         "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
                       ],
                       "type": "object"
                     },
@@ -5124,6 +5249,31 @@
                       "type": "object"
                     },
                     {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
                       "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
@@ -5725,6 +5875,31 @@
                         "status",
                         "message",
                         "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
                       ],
                       "type": "object"
                     },
@@ -6332,6 +6507,31 @@
                         "status",
                         "message",
                         "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
                       ],
                       "type": "object"
                     },
@@ -7269,6 +7469,31 @@
                       "type": "object"
                     },
                     {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
                       "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
@@ -7910,6 +8135,31 @@
                         "status",
                         "message",
                         "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
                       ],
                       "type": "object"
                     },

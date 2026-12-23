@@ -449,6 +449,10 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       absolute_hours: 2160,
     },
   }),
+  // The network allow-list (T12FS01, tenant migration 1215): one row per tenant.
+  network_policy: (tenantId) => ({
+    row: { tenant_id: tenantId, cidrs: ['203.0.113.0/24', '2001:db8::/32'] },
+  }),
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   computed_fields: (tenantId) => ({
     row: {
