@@ -75,3 +75,4 @@ tenant B through the look of tenant A. A reviewer does not run the full `pnpm ve
 ## From steps that were built before
 
 - TADMS20b: an entry that TikTok lists 5 days late can stay unseen for up to about 12 days after the money moved, because `readListFrom` looks 48 hours back and 35 days once a week (Q41.1242), while Q41.1282 counts 8 days. The model counts the 8 days from the listing. Reach further back in the daily look if that is cheap; else say so in the report.
+- TADMS01a (review): Q41.1240 reads the list again "from the account's first day". TikTok gives at most 365 days in one request, so an account older than 363 days needs several reads, and the read is complete only when all of them are.

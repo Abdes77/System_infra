@@ -76,3 +76,5 @@ the reader notices. A reviewer does not run the full `pnpm verify` (contract sec
 ## From steps that were built before
 
 - TADMS01a: `docs/research/advertising-managed-tiktok.md` says which transaction types count as transfers and what TikTok does not say; its open points stay open in `Not confirmed:`.
+- TADMS01a (review): build the fixtures from docs/research/advertising-managed-tiktok.md as it stands now, and give each rule there a refusing case: an amount below 0 under `POSITIVE`; `OTHER` on an unknown transaction type; a missing `timezone`; an id in neither list of the closing answer; a range over 363 days.
+- TADMS01a (review): the balance page also gives `max_transferable_amount.cash_amount` ("from the ad account to the Business Center") in the same answer. Q41.1212 settles `transferable_amount`; the lower of the two would be the stricter limit.

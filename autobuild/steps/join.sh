@@ -8,7 +8,7 @@ grep -q "\"id\": \"$s\"" <(node -e 'console.log(JSON.stringify(JSON.parse(requir
 [ "$(head -1 "$W/$R")" = 'STATUS: DONE' ] || { echo "$W/$R does not say DONE"; exit 1; }
 if [ ! -e "$R" ]; then
   git -C "$W" add -A -N .
-  git -C "$W" diff --binary HEAD -- . ':!autobuild/reports' > .tmp/$s.patch
+  git -C "$W" diff --binary HEAD -- . ':!autobuild/reports' ':!autobuild/kpi.json' > .tmp/$s.patch
   git apply --3way .tmp/$s.patch
   git reset -q
   cp "$W/$R" "$R"

@@ -59,3 +59,7 @@ kept, doubled or listed later.
 
 By an agent that did not see the work, on Opus at high effort. Compare with TADMS01a's document line by line. Look for a trait that
 is on by name only. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS01a (review): the simulated TikTok list needs a `DECREASE_BALANCE` that is no transfer, and money back at a closing under `DECREASE_BALANCE`, `REFUND` and `RETURN_OF_REMAINING_BUDGET`: no page says which of them it is.

@@ -65,3 +65,4 @@ account's id. A reviewer does not run the full `pnpm verify` (contract section 1
 ## From steps that were built before
 
 - TADMS20a: early complete reads followed only by broken ones answer `wait` without end: a list that has not been read completely for long opens a task for staff.
+- TADMS01a (review): Q41.1240 reads the list again "from the account's first day". TikTok gives at most 365 days in one request, so an account older than 363 days needs several reads, and the read is complete only when all of them are.
