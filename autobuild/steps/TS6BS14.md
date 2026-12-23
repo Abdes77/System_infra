@@ -36,7 +36,7 @@ Before this step a Fable agent that built nothing read the whole security path o
   its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`
   (or the line `Verify: not needed, no code changed`, which the gate accepts only when that is so). A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
-- every slow and ordinary test file of the repaired code passes; the gate runs those of roles, creation, removal, the comparison, the credential search, the command and the staff procedures
+- every slow and ordinary test file of the repaired code passes; the gate runs those of roles, creation, removal, the exports, the comparison, the credential search, the command and the staff procedures
 - `pnpm kpi:k1 --gate` exits 0; `node autobuild/steps/ts6b-checks.mjs frozen` prints ok
 
 ## Out of scope

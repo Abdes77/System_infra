@@ -1,7 +1,6 @@
 # TS6BS13 · Staff procedures `databases.list` and `databases.update`
 
-**Where this step stands.** Track TS6A is merged into this branch (`node autobuild/steps/ts6b-checks.mjs ready` prints ok); its files, names and signatures below were read in this checkout on 23 December 2026.
-Tracks T11F (Neon's stand-in, archive runs) and TS7A (the standby) are not merged: read nothing of them and build nothing that needs them. Where the code differs from this brief all the same, the code wins and the difference goes under "Deviations".
+**Where this step stands.** Tracks TS6A and T11F are merged into this branch, and TS6BS01, 02, 06 and 07 are built; files, names and signatures below were read in this checkout at 702481b8f (23 December 2026). Where the code differs all the same, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 
@@ -40,7 +39,7 @@ Staff can see the registry and change its non-secret settings through the staff 
 
 ## Tests (`databases.test.ts`)
 
-On the shared test platform database: rows with ids and a region of the file's own and `accepts_new` false, so that no other test's tenant is placed there; removed in `afterAll` (versions and credentials first). `databases.list` answers the rows of other tests too: look only at the file's own rows, and never at the number of rows or at who stands first. Other tests see these rows: since TS6BS09 no reading command stops on a row without a usable URL. If one does, repair that command's list, never this test. Both outputs; the three schema statuses and null (only this file writes `platform.database_versions` rows there, so its own row with the highest `applied` is the reference); each field; each conflict, with nothing changed and no audit row; `preparing` to `disabled`; the guard with a real tenant row; one audit row per update with before and after; the staff matrix: 401 without a session, the owner passes, `support` and a role
+On the shared test platform database: rows with ids and a region of the file's own and `accepts_new` false, so that no other test's tenant is placed there; removed in `afterAll` (versions and credentials first). `databases.list` answers the rows of other tests too: look only at the file's own rows, and never at the number of rows or at who stands first. Other tests see these rows: since TS6BS09 and TS6BS09a no reading command and no fleet rule stops on a row without a usable URL. If one does, repair that command's list, never this test. Both outputs; the three schema statuses and null (only this file writes `platform.database_versions` rows there, so its own row with the highest `applied` is the reference); each field; each conflict, with nothing changed and no audit row; `preparing` to `disabled`; the guard with a real tenant row; one audit row per update with before and after; the staff matrix: 401 without a session, the owner passes, `support` and a role
 with `databases.read` alone are refused `update` with 403, a role without either is refused both; every answer of the file (errors too), as text, holds neither `postgres://` nor `postgresql://` nor `v1.`, with a sealed credential stored for one of the rows.
 
 ## Done when

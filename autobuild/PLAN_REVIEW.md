@@ -135,3 +135,32 @@ scratch platform, `databases.list` only by the file's own rows. F5: see the spli
 **The validator's two warnings** are those answered above; for M3 the later TS6BS05a, of kind integrate, runs the whole path once more.
 
 **Uncertain.** T11F was read at b230194b2, with four of its steps to go; its names and the conflicts listed in the notes can change. Whether TS7A comes with T11F's head. How long the slow files take together: the timeouts of the gates are estimates. Nothing of Neon or RDS was tried.
+
+## Replan after the merge of T11F (23 December 2026)
+
+T11F's reviewed commit b230194b2 is in this branch (702481b8f) beside TS6A; TS6BS01, 02, 06 and 07 are done and unchanged. This section replaces the order, the seams for Neon and stop A of the section before it.
+
+**The order.** Nothing waits, so the Neon host comes before what uses it: TS6BS08, 09, 09a, 03, 04, 05, 10, 10a, 11, 12, 13, stop B, 14, 15, 16. Creation, removal, the command, "like main" and the credential search are built for all three hosts at once. Gone with the waiting: TS6BS05a, `CREATABLE_HOSTS`, the refusals of `neon` that a later step would have replaced, the check `ready-t11f`, stop A. `HOST_NOT_BUILT` is built already and goes in TS6BS05.
+
+| Change | Why |
+| --- | --- |
+| TS6BS05a is dropped, TS6BS10 split into TS6BS10 (creation) and TS6BS10a (removal) | the same number of steps, but no code written to be opened later; the one place that drops a database gets its own reviewer |
+| TS6BS09 takes T11F's archive runs; TS6BS09a is now the staff server | one step for all lists would touch 13 source files in three packages; so each is one side: the owner's commands, and server-admin |
+| The review of TS6BS04 | with TS6BS05, its first user |
+
+**The merge agent's findings.**
+- The export's project: confirmed in packages/server-admin/src/lifecycle/branch.ts (`exportProjectIdFor`) and packages/db/src/snapshot.ts (`adminUrls`). TS6BS09a takes the fallback to `NEON_PROJECT_ID` away and makes a branch only for a database whose admin connection the environment names; every other export reads live, through `getTenantDb`, which reaches a sealed database. One expectation of T11F's branch.test.ts changes with the behaviour. An environment database that shares the platform's project needs its own variable from then on.
+  For TS6E: branches from the registry's `provider_ref`, snapshots through a sealed credential, the own-id check inside a snapshot; for TS6D: an export whose tenant moves.
+- `configuredOf` and `partsDatabasesOf` await already; `platformDatabaseIds` stays exported (TS6BS09a).
+- Archive months copied for registry databases and dropped by nobody: closed in TS6BS09, with a case that fails without the change.
+
+**From the reports of TS6BS06 and TS6BS07.** `migrate({ databaseId })` resolves when the database failed, so stage 5 looks at `result.failed`; `--database` does not migrate the platform; the gate asks for `erp_<role>` by name, so tests with scratch roles end before stage 4 (TS6BS10). A pooled or malformed registry URL is `unreachable` in `db:versions` and stops a whole `--all` run (TS6BS08, RUNBOOK). The two limits of the gate went into the security review. packages/db/test/migrate/databases.ts is the helper of the later tests. No test of the later steps migrates a shared test database (TS6B-F2).
+
+**`frozen --reviewed`** is red in this branch until T11F's archive is in main. The check `frozen` runs the same command and lets one missing report pass, T11FS01's, and only because it reads that report in T11F's reviewed commit and finds the frozen file of the record line named there. Every other line of the command is a fault, also one of an unknown kind. Tried in a scratch clone: another missing report, a report that does not name its file, a changed frozen file and a record line for another file are all found.
+Today it still names `TS6BmergeT11F.review.md`, which the merge's reviewer is writing. The suite `frozen:reviewed`, the command without help, moved from TS6BS15 to the closing.
+
+**`docs`** now looks at what the steps' own commits and the working tree take away from other tracks' lines, no longer at what the merges and their repair did: the merge's review corrects lines of docs/ARCHITECTURE.md at this moment. Tried: a line taken by a step or in the working tree is found, one a merge repair changed or a step's own line is not.
+
+**The validator's warnings**: M2 and M4 have no integrate step. TS6BS12 runs creation, migration, versions and the command together, TS6BS13 comes after all lists, and the security review and TS6BS14 read the whole path.
+
+**Uncertain.** T11F's last steps are not here (its documents, two measurements); what they change in branch.ts or in the texts is met at the closing. Nothing of Neon or RDS was tried.

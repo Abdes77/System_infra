@@ -1,7 +1,6 @@
 # TS6BS03 · One client for Neon's API, shared by the restore source and the coming host
 
-**Needs track T11F merged into this branch** (stop A). If `node autobuild/steps/ts6b-checks.mjs ready-t11f` fails, stop: write `STATUS: BLOCKED` with that one reason and change nothing. T11F brought `tools/neon-mock/server.mjs` and changed `packages/server-admin/src/restore/neon.ts` and `source.ts`; its names below were read on its branch
-(b230194b2, 23 December 2026) before it was merged. Track TS6A is merged too. Where the merged code differs, the code wins and the difference goes under "Deviations". `docs/DECISIONS.md` gets new lines at its end only; in `packages/db/test/write-path/exports.test.ts` add this step's own lines, each with a comment.
+**Where this step stands.** Tracks TS6A and T11F are merged into this branch, and TS6BS01, 02, 06 and 07 are built; files, names and signatures below were read in this checkout at 702481b8f (23 December 2026). Where the code differs all the same, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 
@@ -74,7 +73,6 @@ base, `local`, `neonEndpointHost` for a Neon host, `neon.tech` itself, another h
 
 - `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
-- `node autobuild/steps/ts6b-checks.mjs ready-t11f` prints ok
 - `node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/neon-api.test.ts:14 packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts packages/server-admin/test/restore/imports.test.ts packages/server-admin/test/lifecycle/branch.test.ts packages/server/test/isolation/lifecycle.test.ts` prints ok, all but the first file unchanged
 - `git grep -n "Bearer" packages/server-admin/src/restore packages/db/src` names the new file only
 - docs/DECISIONS.md has the line `- TS6BS03: reuse existing Neon API client of the restore source (moved to @erp/db/neon-api) instead of a second one`

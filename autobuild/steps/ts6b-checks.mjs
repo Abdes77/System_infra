@@ -3,7 +3,6 @@
 // subcommand exits 1 with one line per problem, or 0 with one short line.
 //
 //   node autobuild/steps/ts6b-checks.mjs ready            track TS6A is merged into this branch
-//   node autobuild/steps/ts6b-checks.mjs ready-t11f       track T11F is merged into this branch
 //   node autobuild/steps/ts6b-checks.mjs gate <step> <file>[:<min>]...
 //                                                         `report`, then `tests` beside `static`
 //   node autobuild/steps/ts6b-checks.mjs report <step>    the report line of a full `pnpm verify`
@@ -12,7 +11,7 @@
 //   node autobuild/steps/ts6b-checks.mjs static           typecheck, lint and check, in turn
 //   node autobuild/steps/ts6b-checks.mjs split <path>...  the test files of these folders on three databases
 //   node autobuild/steps/ts6b-checks.mjs ci               the CI job runs both commands; its fixtures exist
-//   node autobuild/steps/ts6b-checks.mjs frozen           tools/checks/frozen.mjs --reviewed on a full history
+//   node autobuild/steps/ts6b-checks.mjs frozen           tools/checks/frozen.mjs --reviewed on a full history (T11F's one review that is not here is read in its commit)
 //   node autobuild/steps/ts6b-checks.mjs findings <step>  every finding of the security review is answered
 //   node autobuild/steps/ts6b-checks.mjs fullrun <step>   the record of the builder's full pnpm verify
 //   node autobuild/steps/ts6b-checks.mjs suites           the acceptance suites, their records, the time caps
@@ -21,7 +20,7 @@
 // `tests` runs with ERP_SLOW_TESTS=1, so that a named *.slow.test.ts file really runs.
 //
 // What belongs to this track. Other tracks' branches are merged here before they are in main (TS6A
-// on 23 December 2026, T11F later), so "changed since main" is not "changed by this track", and it
+// and T11F, on 23 December 2026), so "changed since main" is not "changed by this track", and it
 // changes its meaning the day such a track lands. Therefore:
 //   - the files of a step are those of its own commits, never those of a merge (`changedBy`);
 //   - the lines other tracks wrote are read from the heads that were merged in, wherever they are
@@ -104,22 +103,6 @@ function ready() {
   finish(bad, 'track TS6A is in this branch');
 }
 
-/** What track T11F brings that TS6BS03 to TS6BS05a and TS6BS09a build on. */
-function readyT11f() {
-  const bad = [];
-  for (const [file, part] of [
-    ['tools/neon-mock/server.mjs', '/_mock/branches'],
-    ['packages/server-admin/src/restore/source.ts', 'RestoreSourceNotReadyError'],
-    ['packages/server-admin/src/lifecycle/branch.ts', 'neonSource'],
-    ['packages/server-admin/test/lifecycle/branch.test.ts', 'startNeonMock'],
-    ['packages/db/src/archive-drop.ts', 'finishArchiveRuns'],
-    ['packages/server-admin/src/lifecycle/alert-rules.ts', 'partsDatabasesOf'],
-  ]) {
-    if (!(text(file) ?? '').includes(part)) bad.push(`${file} is missing or has no "${part}": track T11F is not merged into this branch yet; do not build this step`);
-  }
-  finish(bad, 'track T11F is in this branch');
-}
-
 /** Kept for the checks of TS6BS01 and TS6BS02, which ran while TS6A was not merged. */
 function early() {
   finish(TS6A_BRINGS.every((f) => existsSync(at(f))) ? [] : ['track TS6A is not merged'], 'track TS6A is merged, the early rule no longer applies');
@@ -150,24 +133,23 @@ function fileAt(commit, file) {
 }
 
 /**
- * The lines of `file` that another track or main wrote and that are gone here. A line one merged
- * head holds and another one dropped since they parted was dropped by that other track.
+ * The lines of `file` that another track or main wrote and that a step of this track took away:
+ * in a commit of a step (`TS6BS…: …`) or in the working tree. What a merge and the commits that
+ * repair it changed (`TS6B: …`) was decided and reviewed there. Git answers the same whether those
+ * tracks are in main or not.
  */
 function lostLines(file, heads) {
   const here = lineCounts(text(file));
-  const at = new Map(heads.map((h) => [h, lineCounts(fileAt(h, file))]));
+  const foreign = heads.map((h) => lineCounts(fileAt(h, file)));
   const lost = new Set();
-  for (const head of heads) {
-    const others = heads.filter((h) => h !== head).map((h) => ({
-      now: at.get(h),
-      before: lineCounts(fileAt(git('merge-base', head, h).trim(), file)),
-    }));
-    for (const [line, count] of at.get(head)) {
-      let gone = count - (here.get(line) ?? 0);
-      for (const { now, before } of others) gone -= Math.max(0, (before.get(line) ?? 0) - (now.get(line) ?? 0));
-      if (gone > 0) lost.add(line);
+  const compare = (before, after) => {
+    for (const [line, count] of before) {
+      if (count > (after.get(line) ?? 0) && count > (here.get(line) ?? 0) && foreign.some((f) => f.has(line))) lost.add(line);
     }
-  }
+  };
+  const steps = linesOf(git('log', '--first-parent', '--no-merges', '--format=%H', '-E', '--grep=^TS6BS[0-9]+[a-z]?: ', 'HEAD', '^origin/main', '--', file));
+  for (const commit of steps) compare(lineCounts(fileAt(`${commit}^`, file)), lineCounts(fileAt(commit, file)));
+  compare(lineCounts(fileAt('HEAD', file)), here);
   return [...lost];
 }
 
@@ -231,12 +213,40 @@ function ci() {
   finish(bad, 'the release waits for every database, and the check has its three fixtures');
 }
 
+/**
+ * One review report is not in this tree although docs/DECISIONS.md names it: T11FS01's. T11F was
+ * merged at its reviewed commit, before its archive exists; the archive comes with main. The report
+ * is read in that commit, and must do there what the check asks of it here: name the frozen file.
+ */
+const ELSEWHERE = { commit: 'b230194b2', report: 'autobuild/reports/T11FS01.review.md' };
+
+/** Whether the report a line of docs/DECISIONS.md names stands in T11F's commit, for that very file. */
+function reviewedElsewhere(report, lineNumber) {
+  if (report !== ELSEWHERE.report) return false;
+  const held = spawnSync('git', ['merge-base', '--is-ancestor', ELSEWHERE.commit, 'HEAD'], { cwd: root }).status === 0;
+  const body = held ? fileAt(ELSEWHERE.commit, report) : null;
+  const file = /file: `([^`]+)`/.exec((text('docs/DECISIONS.md') ?? '').split('\n')[lineNumber - 1] ?? '')?.[1];
+  return body !== null && file !== undefined && body.includes(file);
+}
+
 function frozen() {
   // It compares nothing with main: every record line of docs/DECISIONS.md needs its review report in
   // the tree and, for a merge line, its merge in the history of HEAD. True before and after a landing.
   fullHistory();
   const ran = spawnSync('node', ['tools/checks/frozen.mjs', '--reviewed'], { cwd: root, encoding: 'utf8' });
-  finish(ran.status === 0 ? [] : [`${ran.stdout}${ran.stderr}`.trim() || `frozen.mjs exited ${ran.status}`], 'every frozen contract file is reviewed');
+  if (ran.status === 0) finish([], 'every frozen contract file is reviewed');
+  const lines = linesOf(`${ran.stdout}${ran.stderr}`).map((l) => l.trim());
+  let elsewhere = 0;
+  // Every line that is not the head or the hint is a fault, also one of a kind not known here.
+  const bad = lines.filter((line) => {
+    if (line === 'frozen check failed:' || line.startsWith('how to record a change: ')) return false;
+    const missing = /^(\S+) \(docs\/DECISIONS\.md line (\d+)\) does not exist$/.exec(line);
+    if (!missing || !reviewedElsewhere(missing[1], Number(missing[2]))) return true;
+    elsewhere += 1;
+    return false;
+  });
+  if (bad.length === 0 && elsewhere === 0) bad.push(`frozen.mjs exited ${ran.status} and named no fault`);
+  finish(bad, `every frozen contract file is reviewed; ${elsewhere} record line(s) by ${ELSEWHERE.report} of ${ELSEWHERE.commit}, which comes with T11F's archive`);
 }
 
 /** Runs the named test files in one vitest run: `{ bad, passed, files }`. */
@@ -364,7 +374,7 @@ function findings(step) {
   for (const head of ['Read:', 'Findings:', 'Answers:', 'Not checked:']) {
     if (!new RegExp(`^#*\\s*${head}`, 'm').test(review)) bad.push(`${SECURITY} has no part "${head}"`);
   }
-  for (const file of ['packages/db/src/hosts/roles.ts', 'packages/db/src/hosts/neon.ts', 'packages/db/src/create.ts', 'packages/db/src/registry-write.ts', 'packages/db/src/archive-drop.ts', 'packages/server-admin/src/procedures/databases.ts', 'packages/server-admin/src/fleet/databases.ts', 'packages/server-admin/src/fleet/alert-rules.ts', 'packages/server-admin/src/fleet/isolation.ts']) {
+  for (const file of ['packages/db/src/hosts/roles.ts', 'packages/db/src/hosts/neon.ts', 'packages/db/src/create.ts', 'packages/db/src/registry-write.ts', 'packages/db/src/archive-drop.ts', 'packages/server-admin/src/procedures/databases.ts', 'packages/server-admin/src/fleet/databases.ts', 'packages/server-admin/src/fleet/alert-rules.ts', 'packages/server-admin/src/fleet/isolation.ts', 'packages/server-admin/src/lifecycle/branch.ts']) {
     if (!review.includes(file)) bad.push(`${SECURITY} does not say that ${file} was read`);
   }
   const found = [...review.matchAll(/^[-*]?\s*(F\d+) \| *(critical|high|medium|low)\b/gim)].map((m) => ({ id: m[1], severity: m[2].toLowerCase() }));
@@ -416,7 +426,7 @@ function suites() {
     const entry = entries.find((e) => e.id === id);
     if (entry && suite.timeout < entry.seconds * 1.5) bad.push(`suite ${id}: its timeout ${suite.timeout} s is under 1.5 times the measured ${entry.seconds} s`);
   }
-  for (const id of ['migrate-all', 'hosts', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'frozen:reviewed', 'e2e-gate:reviewed', 'test:e2e']) {
+  for (const id of ['migrate-all', 'hosts', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'e2e-gate:reviewed', 'test:e2e']) {
     const entry = entries.find((e) => e.id === id);
     if (entry?.result !== 'pass') bad.push(`docs/acceptance/suites.json has no "pass" for ${id}`);
     else if (Date.parse(entry.at) < since) bad.push(`${id} was last run before the last commit`);
@@ -459,7 +469,7 @@ function docs() {
   finish(bad, 'the lines of Q30.32 are there, no line was changed');
 }
 
-const commands = { ready, 'ready-t11f': readyT11f, early, gate: () => gate(rest), report: () => report(rest[0]), tests: () => tests(rest), static: staticChecks, split: () => split(rest), findings: () => findings(rest[0]), fullrun: () => fullrun(rest[0]), ci, frozen, suites, docs };
+const commands = { ready, early, gate: () => gate(rest), report: () => report(rest[0]), tests: () => tests(rest), static: staticChecks, split: () => split(rest), findings: () => findings(rest[0]), fullrun: () => fullrun(rest[0]), ci, frozen, suites, docs };
 if (!Object.hasOwn(commands, cmd ?? '')) {
   console.error(`usage: node autobuild/steps/ts6b-checks.mjs ${Object.keys(commands).join(' | ')}`);
   process.exit(2);

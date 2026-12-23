@@ -1,7 +1,6 @@
 # TS6BS08 · `pnpm db:versions`, its gate, and the release that waits for it
 
-**Where this step stands.** Track TS6A is merged into this branch (`node autobuild/steps/ts6b-checks.mjs ready` prints ok); its files, names and signatures below were read in this checkout on 23 December 2026. Track T11F is not merged: build nothing that needs it. Track TS7A (a standby copy) was not merged on that day; the first thing you do is look
-whether `tools/standby/migrate.mjs` exists (next section). Where the code differs from this brief all the same, the code wins and the difference goes under "Deviations".
+**Where this step stands.** Tracks TS6A and T11F are merged into this branch, and TS6BS01, 02, 06 and 07 are built; files, names and signatures below were read in this checkout at 702481b8f (23 December 2026). Where the code differs all the same, the code wins and the difference goes under "Deviations". Track TS7A (a standby copy) was not merged on that day: look first whether `tools/standby/migrate.mjs` exists (next section).
 
 ## Outcome
 
@@ -14,7 +13,7 @@ build the section "standby:migrate" too, and in the section "CI" its variant. Th
 
 ## Read
 
-- packages/db/src/migrate-targets.ts and packages/db/src/migrate.ts (TS6BS07: `migrationTargets`, `registryEnv`, `migrateFlagsFromArgs`; `readMigrationFiles`, `connect`), packages/db/test/migrate/all.slow.test.ts (its helpers)
+- packages/db/src/migrate-targets.ts and packages/db/src/migrate.ts (TS6BS07: `migrationTargets`, `registryEnv`, `codeSuffix`, `migrateFlagsFromArgs`; `readMigrationFiles`, `connect`), packages/db/test/migrate/all.slow.test.ts and its helper databases.ts; autobuild/reports/TS6BS07.md, "For the later steps"
 - .github/workflows/ci.yml, job `migrate` (about lines 104 to 145); tools/checks/ci-workflow.mjs (whole); tools/checks/test/ci-workflow/ci-workflow.test.ts lines 1 to 60; one folder of tools/checks/fixtures/ci-workflow (its workflow is in the hidden folder `.github/`, its `expect.txt` holds a part of the message)
 - tools/db/databases.mjs from `main` to the end (the shape of a command: `main(argv, io, env)`, one line on an error, scrubbing), tools/db/databases.test.ts lines 1 to 60
 - only where they exist: tools/standby/migrate.mjs (whole), tools/standby/test/migrate.test.ts lines 1 to 130, `standbyRefusal` in packages/db/src/migrate.ts
@@ -31,7 +30,7 @@ build the section "standby:migrate" too, and in the section "CI" its variant. Th
 `databaseVersions(env?, opts?: { migrationsDir?: string }): Promise<DatabaseVersion[]>` in the order of `migrationTargets`, four at a time, each
 `{ id, kind, state, status: 'ok' | 'behind' | 'changed' | 'ahead' | 'unreachable', missing: string[], unknown: string[] }`. It reads the target's own `meta.schema_migrations` (the platform database: files of kind `platform`; a
 tenant database: kind `tenant`), never `platform.database_versions`, and writes nothing. Per database, the first that holds:
-`unreachable` (no URL, whatever the reason; no connection within 10 s; a refused login), `changed` (a file of the build has another checksum; its name in `missing`), `behind` (a file of the build is missing, a database never migrated included), `ahead` (it has a file the build does not know; name in `unknown`), `ok`.
+`unreachable` (no URL, whatever the reason; no connection within 10 s; a refused login; a URL that `connect` refuses as malformed or pooled, which must not stop the look at the others), `changed` (a file of the build has another checksum; its name in `missing`), `behind` (a file of the build is missing, a database never migrated included), `ahead` (it has a file the build does not know; name in `unknown`), `ok`.
 `unknown` is filled whatever the status. A build older than its databases is reported, not refused: a rollback must stay possible.
 
 `tools/db/versions.mjs`: `pnpm db:versions [--gate] [--json] [--target <t>]`. One line per database (`<id> kind=<kind> state=<state> status=<status>`, then the missing and unknown names, at most ten and the count), or with `--json` the array alone on standard output.
@@ -57,6 +56,7 @@ Exit 0; with `--gate` 1 when any is `behind`, `changed` or `unreachable`, naming
 - Nothing is created at a real host and no live key is used: unset `NEON_API_KEY` in every command you run.
 - A new test file that creates or migrates a database is named `*.slow.test.ts` (docs/HOWTO.md, "Add a dated table"), so `pnpm verify` stays under its limit; run it with `ERP_SLOW_TESTS=1 pnpm test <file>`. The gate runs every one of them and fails when a named file did not run.
 - No message, log line, thrown error or stack carries a URL, a password or a key; an error of this code is a fixed sentence with ids, role names and an SQLSTATE or HTTP status at most, without `cause`.
+- No test of this step calls `migrate()` on a shared test database (`erp_test`, the databases of `split`) or runs the dated parts there: migrate.test.ts and extra.test.ts already collide on `erp_test` now and then (autobuild/FINDINGS.md, TS6B-F2). packages/db/test/migrate/databases.ts (TS6BS07) makes, registers and drops databases of your own.
 - `createScratch(prefix)` of packages/db/test/registry/scratch.ts gives a file a platform database of its own that is also its tenant database `main`; `envFor(name)` gives its variables, `dropScratch(name)` drops it. It accepts only prefixes `erp_ts6a_<letters>_`: take one of your own (such as `erp_ts6a_versions_`) and do not change the helper.
 - The shared test database holds rows of other tests in `platform.databases` (`dbflt…`, `rgflt…`: up to 129, `active`, without a credential; autobuild/FINDINGS.md, TS6A-F6). Never assert on a whole list or a count there, and never run a command over every registry database there.
 - A case with `--target multi` writes into `erp_multi_platform`, which the commands of the gate read as well. Its ids are `ts6b_<unix seconds>_<hex>`; the file deletes their rows (`database_versions`, `database_credentials`, `databases`) in `afterAll`, and when it starts those of that form older than an hour, so a killed run holds nothing back. Several files have such a case and each has a key ring of its own, so another file's row would not open: such a case holds the advisory lock `ts6b:multi` (`withAdvisoryLock` of migrate.ts, on a connection to `erp_multi_platform`) from before its first row until its rows are gone; it waits for the lock in a `beforeAll` hook, so no case waits and no case gets more time for it.
