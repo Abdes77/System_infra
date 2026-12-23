@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:52:07Z",
   "runner": "016VpDmjoQDKJWxhD1cWgXez",
   "lean": true,
-  "current": {
-    "id": "TS6CS05",
-    "phase": "review",
-    "attempt": 2,
-    "base": "c3c105b23afa9f07b8f63119778992a89560fc9d",
-    "issued": false,
-    "issued_at": "2026-12-23T06:40:26Z",
-    "top": true,
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6CS01": {
       "status": "done",
@@ -49,13 +39,17 @@
       "review": "applied"
     },
     "TS6CS05": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "rescued": true,
       "retried": true,
       "flaky_checks": [
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate"
-      ]
+      ],
+      "done_at": "2026-12-23T07:44:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6CS06": {
       "status": "todo",
@@ -122,12 +116,5 @@
   ],
   "watchdog": "trig_01CFe8HFNUtnHDUBGNzLMcfW",
   "runner_started_at": "2026-12-22T21:52:09Z",
-  "last_failure": {
-    "id": "TS6CS05",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6CS05.md) says:\n# TS6CS05 · Integrate the first four steps on the merged code\n\nThe step's own work is finished and its checks pass. The full `pnpm verify` does not: **five tests of TS6A fail on every machine whose\n`multi` databases were made fresh**, and the cause is in a file this step may not change. No line with a green full run is given here.\n\n## The blocker\n\nFull run of 23 December 2026, nothing beside it, exit 1 after 1,551 s: 1,526 files passed, 3 failed, 26 skipped; 57,864 tests passed, 5 failed, 48 skipped.\ntypecheck, lint and check passed in it.\n\n| File | Tests red |\n| --- | --- |\n| packages/db/test/hosting/retry.test.ts | \"hosting: 1. ...\" (2) |\n| packages/db/test/registry/sealed-path.test.ts | cases 3 and 4 (2) |\n| packages/db/test/hosting/attempts.test.ts | \"a write that is retried holds one place ...\" (1) |\n\nThey fail alone too, without this step's new test (`vitest run packages/db/test/hosting packages/db/test/registry packages/db/test/migrate/multi.test.ts`:\n5 failed, 167 passed). One full run was made, not four: the failure is the same every time.\n\n**Cause.** A tenant database migrated from empty gets `lifecycle.settings` `logs` = `v2` (track T11A), so writes go to the new outbox ",
-    "log": null,
-    "at": "2026-12-23T06:40:17Z"
-  }
+  "reason": "merging TS6A's approved head and correcting the later briefs"
 }
