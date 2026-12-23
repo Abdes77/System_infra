@@ -6491,6 +6491,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TWS9S15: the clock also moves `created_at` of the refunds and `updated_at` of the accounts; the runs of the queue whose worker was killed (30 seconds) and the pointers whose dispatcher was (60 seconds) are made old when two or three counts in a row found nobody at them. Adds to the TWS9S08 line about the clock. Nothing happens in those waits, and they were about a quarter of the time.
 - TWS9S15: the harness bundles its child process once with esbuild, as the deploy build does with the hosted entries, and starts the bundle; each module keeps its own `import.meta.url`. A run starts about 200 processes, and each needed about 2 seconds through `tsx`, now less than 1.
 - TWS9S15: the refund commands that come again after Stripe forgot its keys come together when all histories are through. Each `forgetKeys()` waited until nothing was under way, so every one of them stopped all lanes.
+- TWS9S15 (review): the total of what was given back falls only by refunds that failed; more told as come back than that is `effectWithoutPayment`, although the sum is right in the end. The step in which a look is overtaken also gives a part back by hand after a dispute that was won, so that the order of looks is measured for refunds and not for disputes alone; its story therefore always ends the dispute as won, and lost ones are drawn by chance.
 
 ## Final build, track TWS7
 

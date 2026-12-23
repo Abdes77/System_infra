@@ -435,6 +435,11 @@ describe('refundedBeyond', () => {
     expect(countsOf(run)).toEqual({ refundedBeyond: 1 });
     objectOf(run, 'intents').amount_received = 11_000;
     expect(countsOf(run)).not.toHaveProperty('refundedBeyond');
+    // The row alone says that more was given back than came in.
+    const row = paidRun();
+    refund(row, 1, 10_000);
+    paymentOf(row).refundedMinor = 10_001;
+    expect(countsOf(row)).toEqual({ refundedBeyond: 1, wrongState: 1 });
   });
 
   it('a refund by hand that was there when the look was answered counts', () => {
@@ -648,9 +653,11 @@ describe('a sum that differs', () => {
     const twice = differingRun();
     twice.rows.effects.push(effect('d2', 'differs', 10_000, { receivedMinor: 9_900 }));
     expect(countsOf(twice)).toEqual({ effectWithoutPayment: 1 });
-    const wrong = differingRun();
-    (wrong.rows.effects[0] as Row).receivedMinor = 10_000;
-    expect(countsOf(wrong)).toEqual({ effectWithoutPayment: 1 });
+    for (const change of [{ receivedMinor: 10_000 }, { amountMinor: 9_900 }]) {
+      const wrong = differingRun();
+      Object.assign(wrong.rows.effects[0] as Row, change);
+      expect(countsOf(wrong), JSON.stringify(change)).toEqual({ effectWithoutPayment: 1 });
+    }
     const ours = paidRun();
     ours.rows.effects.unshift(effect('d1', 'differs', 10_000));
     expect(countsOf(ours)).toEqual({ effectWithoutPayment: 1 });
@@ -678,9 +685,30 @@ describe('a sum that differs', () => {
     const twice = structuredClone(run);
     twice.rows.effects.push(effect('e2', 'paid', 10_000, { receivedMinor: 9_900, at: 1_050 }));
     expect(countsOf(twice)).toEqual({ effectWithoutPayment: 1 });
-    const other = structuredClone(run);
-    (other.rows.effects.at(-1) as Row).receivedMinor = 10_000;
-    expect(countsOf(other)).toEqual({ effectWithoutPayment: 1 });
+    for (const change of [{ receivedMinor: 10_000 }, { amountMinor: 9_900 }]) {
+      const other = structuredClone(run);
+      Object.assign(other.rows.effects.at(-1) as Row, change);
+      expect(countsOf(other), JSON.stringify(change)).toEqual({ effectWithoutPayment: 1 });
+    }
+    // That it differs, or that it waits, is told before and never afterwards.
+    const late = structuredClone(run);
+    (late.rows.effects[0] as Row).id = 'z1';
+    expect(countsOf(late)).toEqual({ effectWithoutPayment: 1 });
+    const waits = differingRun();
+    waits.later = ['pi_1'];
+    paymentOf(waits).waited = true;
+    waits.rows.effects.push(effect('d2', 'waiting', 10_000));
+    expect(countsOf(waits)).toEqual({ effectWithoutPayment: 1 });
+  });
+
+  it('two calls at once: one whose look allowed it is enough', () => {
+    const run = differingRun();
+    const call = accept(run, { backMinor: 9_900 });
+    expect(countsOf(run)).toEqual({ effectWithoutPayment: 1 });
+    run.accepts.push({ ...call, commandId: 'a2', pid: 2 });
+    const look = { intent: 'pi_1', pid: 2, at: 1_010, doneAt: 1_020 };
+    run.asked.push(request('refunds.list', { ...look, handMinor: 0, backMinor: 0 }));
+    expect(countsOf(run)).toEqual({});
   });
 
   it('accepted by the answer, and nothing followed from it', () => {
@@ -770,6 +798,17 @@ describe('disputes and refunds that fail', () => {
     const same = paidRun();
     dispute(same, 'open', 'open');
     expect(countsOf(same)).toEqual({ effectWithoutPayment: 1 });
+    // Ended although it is open, opened twice, and one state twice in a row beside two disputes.
+    const early = paidRun();
+    dispute(early, 'won', 'open');
+    expect(countsOf(early)).toEqual({ effectWithoutPayment: 1 });
+    const again = paidRun();
+    dispute(again, 'open', 'won', 'open').status = 'won';
+    expect(countsOf(again)).toEqual({ effectWithoutPayment: 1, wrongState: 1 });
+    const two = paidRun();
+    const first = dispute(two, 'open', 'open', 'won');
+    two.books.disputes.push({ account: ACCOUNT, object: { ...first, id: 'du_2' } });
+    expect(countsOf(two)).toEqual({ effectWithoutPayment: 1 });
     const silent = paidRun();
     dispute(silent, 'open', 'lost');
     silent.rows.effects.pop();
@@ -806,6 +845,21 @@ describe('disputes and refunds that fail', () => {
     expect(countsOf(counted)).toEqual({ wrongState: 2 });
   });
 
+  it('a total that fell and rose again although no refund failed', () => {
+    const run = paidRun();
+    refund(run, 1, 4_000);
+    // A look that read the list before the refund was stored last, and the next one put it right.
+    run.rows.effects.push(effect('g1', 'refunded', -4_000), effect('g2', 'refunded', 4_000));
+    expect(countsOf(run)).toEqual({ effectWithoutPayment: 1 });
+    // One that failed, and an older look brought it back for a moment.
+    const failed = paidRun();
+    refund(failed, 1, 4_000);
+    fail(failed, 1, 5_000);
+    expect(countsOf(failed)).toEqual({});
+    failed.rows.effects.push(effect('y1', 'refunded', 4_000), effect('y2', 'refunded', -4_000));
+    expect(countsOf(failed)).toEqual({ effectWithoutPayment: 1 });
+  });
+
   it('what came back can be given back again, once it is back', () => {
     for (const byHand of [undefined, 1_500]) {
       const again = (failedAt: number): Run => {
@@ -828,6 +882,31 @@ describe('disputes and refunds that fail', () => {
     expect(countsOf(run)).toEqual({});
     (run.failures[0] as Row).at = 3_500;
     expect(countsOf(run)).toEqual({ refundedBeyond: 1 });
+  });
+
+  it('a refund by hand is taken off a look only when the look showed it alive', () => {
+    // Two by hand: the first failed before the look, which showed the second alone.
+    const run = paidRun();
+    refund(run, 1, 5_000, { byHand: 1_500 });
+    fail(run, 1, 1_800);
+    refund(run, 2, 6_000, { byHand: 1_900 });
+    refund(run, 3, 6_000, { looked: 6_000 });
+    expect(countsOf(run)).toEqual({ refundedBeyond: 1 });
+    // The second came after the look and failed before the next one.
+    const later = paidRun();
+    refund(later, 1, 6_000, { byHand: 1_500 });
+    refund(later, 2, 2_000, { looked: 6_000 });
+    later.hands.push({ id: 're_9', intent: 'pi_1', amountMinor: 5_000, at: 2_500 });
+    later.failures.push({ id: 're_9', intent: 'pi_1', at: 2_700 });
+    refund(later, 3, 3_000, { looked: 0 });
+    expect(countsOf(later)).toEqual({ refundedBeyond: 1 });
+    // A call without a look: what had failed when it came in was back.
+    const blind = paidRun();
+    refund(blind, 1, 6_000, { byHand: 1_500 });
+    fail(blind, 1, 1_800);
+    refund(blind, 2, 6_000);
+    blind.asked = blind.asked.filter((a) => a.op !== 'refunds.list');
+    expect(countsOf(blind)).toEqual({});
   });
 
   it('a second refund for one of our rows may only live when the first failed', () => {

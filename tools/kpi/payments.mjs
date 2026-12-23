@@ -87,6 +87,13 @@ const SWITCHED_OFF = 2;
 const APPS = 3;
 const WORKERS = 2;
 const AT_ONCE = 24;
+/**
+ * How often a refund or a decision is sent again whose process was killed, and the pause before it.
+ * All lanes share three apps, so one kill ends many requests, and one that follows at once may meet
+ * the process that is just ending.
+ */
+const REPEATS = 10;
+const PAUSE_MS = 100;
 const PURPOSE = 'kpi.effect';
 /** The bundle of tools/kpi/payments-worker.ts in the folder of the run. */
 const WORKER_FILE = 'worker.mjs';
@@ -225,7 +232,8 @@ function storyOf(name, { chance, pick, amountMinor }) {
     case 'opened after its hour':
       return { ...paid, outcome: 'alone', opens: 0, tooLate: true };
     case 'a look overtaken':
-      return { ...paid, dispute: pick(['won', 'lost']), steps: ['overtaken'] };
+      // Won, because nothing can be given back beside a lost one.
+      return { ...paid, dispute: 'won', steps: ['overtaken'] };
     case 'a failed look between':
       return { ...paid, refunds: [part(0.4)], failedBetween: true, steps: ['refunds'] };
     default:
@@ -651,6 +659,20 @@ export function readingOf(run) {
       add('effectWithoutPayment', `refunded ${toldBack}, by the books ${total}`, id);
     } else if (toldBack < total) {
       add('wrongState', `refunded ${total}, and ${toldBack} was told`, id);
+    } else {
+      // The sum is right as well when the total fell and rose again because an older look was stored
+      // after a newer one. It falls only by refunds that failed.
+      const lowered = -sumOf(
+        ofKind('refunded').filter((e) => e.amountMinor < 0),
+        (e) => e.amountMinor,
+      );
+      const failed = sumOf(
+        refunds.filter((r) => !isLive(r)),
+        (r) => r.amount,
+      );
+      if (lowered > failed) {
+        add('effectWithoutPayment', `${lowered} told as come back, by the books ${failed}`, id);
+      }
     }
 
     // ---- the state ----
@@ -1368,6 +1390,7 @@ const HAPPENINGS = [
   'refund by hand fails ten days later, its event lost',
   'refund of what came back',
   'a look overtaken by a later one',
+  'a look from before a refund stored after it',
   'a look that failed between two others',
   'event in order',
   'event swapped',
@@ -1638,7 +1661,8 @@ class Histories {
     const children = await this.fleet.apps(commands.length);
     const answers = await Promise.all(commands.map((id, i) => this.callAccept(h, children[i], id)));
     let isOpen = comesBack && answers[0].status === null;
-    for (let n = 0; isOpen && n < 5; n += 1) {
+    for (let n = 0; isOpen && n < REPEATS; n += 1) {
+      await sleep(PAUSE_MS);
       const [child] = await this.fleet.apps(1);
       const answer = await this.callAccept(h, child, first);
       answers.push(answer);
@@ -1659,7 +1683,8 @@ class Histories {
     const input = { paymentId: h.paymentId, amountMinor, commandId: crypto.randomUUID() };
     return this.keys.shared(async () => {
       let status = null;
-      for (let n = 0; status === null && n < (h.plan.comesBack ? 5 : 1); n += 1) {
+      for (let n = 0; status === null && n <= (h.plan.comesBack ? REPEATS : 0); n += 1) {
+        if (n > 0) await sleep(PAUSE_MS);
         const [child] = await this.fleet.apps(1);
         const call = await this.callRefund(h, child, input);
         this.calls.push(call);
@@ -1807,7 +1832,13 @@ class Histories {
       };
       for (const input of alone) {
         // Without a story a refund whose process was killed is left to the job, or to `repeat`.
-        for (let n = 0; (await once(input)) === null && plan.story !== null && n < 5; ) n += 1;
+        for (
+          let n = 0;
+          (await once(input)) === null && plan.story !== null && n < REPEATS;
+          n += 1
+        ) {
+          await sleep(PAUSE_MS);
+        }
       }
       await Promise.all(beside);
       // What was sent before the kill is made, and its events with it.
@@ -1893,8 +1924,10 @@ class Histories {
 
   /**
    * Two looks in the other order than they began: that of the event which opens a dispute has its
-   * answers and stands still, the one that sees the end is stored, and then the first is. When the
-   * process of the first is killed meanwhile, for another history, another dispute tries again.
+   * answers and stands still, the one that sees the end is stored, and then the first is. After a
+   * dispute that was won a refund by hand is seen in between too, so the first look also knows less
+   * than was given back. When the process of the first is killed meanwhile, for another history,
+   * another dispute tries again.
    */
   async overtaken(h) {
     if (h.isDisputed) return;
@@ -1910,6 +1943,7 @@ class Histories {
       const dispute = await this.openDispute(h);
       const isHeld = await held;
       await this.closeDispute(dispute, end);
+      const isGiven = end === 'won' && (await this.byHand(h, Math.ceil(h.plan.paidMinor / 10)));
       const isFirst = ({ type }) => type === 'charge.dispute.created';
       await Promise.all(h.apart.filter((one) => !isFirst(one)).map((one) => one.delivery));
       const wasHeld = await this.standin.call('letGo', h.intent);
@@ -1918,6 +1952,7 @@ class Histories {
       h.apart = null;
       isMet = isHeld && wasHeld;
       if (isMet) this.see('a look overtaken by a later one');
+      if (isMet && isGiven) this.see('a look from before a refund stored after it');
     }
   }
 
