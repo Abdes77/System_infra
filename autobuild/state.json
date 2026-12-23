@@ -43,9 +43,13 @@
       "attempts": 0
     },
     "T20CS04a": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T01:37:02Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [

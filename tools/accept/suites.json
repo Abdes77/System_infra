@@ -392,7 +392,7 @@
       "id": "S099:test-packages/server/test/search",
       "command": "pnpm test packages/server/test/search",
       "step": "S099",
-      "timeout": 120,
+      "timeout": 80,
       "extras": true
     },
     {
@@ -570,6 +570,12 @@
       "id": "portal:domains",
       "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
       "step": "T20ES03b",
+      "timeout": 40
+    },
+    {
+      "id": "portal:rate",
+      "command": "pnpm test packages/server/test/portal/rate.test.ts packages/server/test/portal/quota.test.ts",
+      "step": "T20CS01",
       "timeout": 40
     },
     {
