@@ -232,5 +232,39 @@
     "code": "5fbc3e5a54ed2c34c5c40296d66d5692a0a9abe9ef1db35ee423521b9c47a2e1",
     "log": "ff16f0a334c37db4b4fd731d39cfde2c1407f8ffec5743734f67143b5756b2b5",
     "json": "c1ea43f144ba3e3df307f6e8c85859537b3551e16a36b04a6bc2cca852d41cdd"
+  },
+  {
+    "run": 14,
+    "step": "T20BS06",
+    "by": "agent",
+    "at": "2026-12-23T13:39:34.183Z",
+    "pid": 10363,
+    "seconds": 1472,
+    "exit": 1,
+    "testFiles": 1572,
+    "passed": 65152,
+    "failed": [
+      "packages/permissions/test/matrix/delegation.test.ts",
+      "packages/server-admin/test/plans/billing-policies.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "e5dffbbd23c134c4b1ec8965c53871ff9467e646ad13de318c9fce0bdbab1fa3",
+    "log": "eeda01c60a2893bd06cf215476513ebccd5267496adf31650b58c779016ffbdd",
+    "json": "8109c0355d6e28bc3cbfdb63b3602de62e0d1984c78856574557bc7c076ce9c3",
+    "alone": {
+      "at": "2026-12-23T14:05:19.187Z",
+      "files": {
+        "packages/permissions/test/matrix/delegation.test.ts": {
+          "changedByTrack": true,
+          "passesAlone": false
+        },
+        "packages/server-admin/test/plans/billing-policies.test.ts": {
+          "changedByTrack": false,
+          "passesAlone": true
+        }
+      },
+      "qualifies": false,
+      "why": "packages/permissions/test/matrix/delegation.test.ts was changed by this track"
+    }
   }
 ]

@@ -114,6 +114,8 @@ const ALLOWED = {
     '.env.example',
   ],
   T20BS06: [
+    'packages/permissions/test/matrix/delegation.test.ts',
+    'packages/permissions/test/matrix/delegation-oracle.ts',
     'packages/permissions/src/delegation.ts',
     'packages/permissions/test/delegation.test.ts',
     'docs/contracts/permissions.md',

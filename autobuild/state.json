@@ -75,7 +75,8 @@
     },
     "T20BS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
     },
     "T20BS07": {
       "status": "todo",
@@ -109,6 +110,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T20BS06a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -120,7 +126,7 @@
     "T20BS05a",
     "T20BS05b",
     "T20BS05c",
-    "T20BS06",
+    "T20BS06a",
     "T20BS07",
     "T20BS08",
     "T20BS09",
@@ -131,11 +137,11 @@
   "watchdog": "trig_01TsdCjgHgqwSBqATQSNfaYN",
   "runner_started_at": "2026-12-23T04:13:18Z",
   "last_failure": {
-    "id": "T20BS04",
+    "id": "T20BS06",
     "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T20BS04.md) says:\nThe step is built and everything passes but one assertion in a file the brief forbids me to change: `packages/server/test/portal/tenant-busy.test.ts`, line 235. It fails because of what this step has to add, so I left the file as it is.\n\n## What blocks\n\n- Test: `packages/server/test/portal/tenant-busy.test.ts`, \"the cap is the tenant's own: its limits.enforce 0 is kept although LIMITS_ENFORCE is 1\".\n- What it does: all four places of `db.concurrent` are held in observe, `portal.me` is called once, and the case expects `over.db.concurrent` to be `[[tenantId, 1]]`. It now gets `[[tenantId, 2]]`.\n- Why the file is wrong: the cap counts each transaction that would have waited. Until this step a warm `portal.me` made one transaction on the tenant database, the session read. The brief asks for a second one (\"session read plus one read of the published version\"), and `loadPortalAccess` has to make it for a tenant without a configuration too, to learn that there is none. Two transactions over the cap are counted as 2.\n- Why it is not solved in the code: the two reads would have to share one transaction. That needs another signature for `readPortalSession`, `loadPortalAccess` or `withPortal",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T20BS06.md) says:\nT20BS06 \"Giving portal roles to portal users\", attempt 2. The plan locks files that the brief's item 6 tells this step to change. The rest of the step is built and in the working tree; item 6 is a patch beside this report. No locked file was touched in this attempt.\n\n## What blocks\n\nItem 6 (`covers` with `linked`: every rule with a `{ var }` is strict) needs six files. All are under the step's `protect` list in `autobuild/plan.json`, through the entries `packages/permissions`, `docs/contracts/permissions.md` and `tools/contract-frozen.json`:\n\n| File | Brief, \"Owns\" | `ALLOWED` in t20b-checks.mjs |\n|---|---|---|\n| `packages/permissions/src/delegation.ts` | yes | yes |\n| `packages/permissions/test/delegation.test.ts` | yes | yes |\n| `docs/contracts/permissions.md` (§2.14) | yes | yes |\n| `tools/contract-frozen.json` | yes | yes |\n| `packages/permissions/test/matrix/delegation-oracle.ts` | no | no |\n| `packages/permissions/test/matrix/delegation.test.ts` | no | no |\n\nThe plan also contradicts itself: its own check `t20b-checks.mjs contract T20BS06 docs/contracts/permissions.md linked 'user.id'` asks for a record of the change that `protect` undoes.\n\nThe two matrix files are in nobody'",
     "log": null,
-    "at": "2026-12-23T09:58:51Z"
+    "at": "2026-12-23T14:11:25Z"
   }
 }

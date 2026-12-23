@@ -1280,7 +1280,7 @@
       "skip_verify": true
     },
     {
-      "id": "T20BS06",
+      "id": "T20BS06a",
       "title": "Giving portal roles to portal users",
       "milestone": "M2",
       "kind": "build",
@@ -1297,15 +1297,15 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS06",
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS06a",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS06",
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS06a",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS06 'Rule 14:' 'K1 seconds:'",
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS06a 'Rule 14:' 'K1 seconds:'",
           "timeout_s": 120
         },
         {
@@ -1313,11 +1313,11 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS06 docs/contracts/permissions.md linked 'user.id'",
+          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS06a docs/contracts/permissions.md linked 'user.id'",
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/permissions/test/delegation.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/permissions/test/delegation.test.ts packages/permissions/test/matrix/delegation.test.ts",
           "timeout_s": 900
         },
         {
@@ -1345,7 +1345,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS06",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS06a",
           "timeout_s": 5400
         }
       ],
@@ -1414,20 +1414,19 @@
         "packages/builder",
         "contracts",
         "docs/contracts/configuration.md",
-        "docs/contracts/permissions.md",
         "docs/contracts/tenancy.md",
-        "tools/contract-frozen.json",
         "tools/accept/suites.json",
         "autobuild/UI_DEFERRED.md",
         "autobuild/FABLE_OWED.md",
         "autobuild/FINDINGS.md",
-        "packages/permissions",
         "packages/blocks",
         "packages/server/src/portal",
         "packages/config/src/fair-use.ts",
         "packages/config/src/server",
         "packages/config/src/resolve.ts",
-        "tools/perf"
+        "tools/perf",
+        "packages/permissions/src/vars.ts",
+        "packages/permissions/src/server"
       ],
       "skip_verify": true
     },
@@ -1723,7 +1722,7 @@
       "why": "Finding a way past the rules is judgment by an agent that built none of them, and its repairs touch permissions and isolation, so opus at high with a fresh opus at high; the Fable review of the whole track comes right after.",
       "depends_on": [
         "T20BS05c",
-        "T20BS06",
+        "T20BS06a",
         "T20BS07",
         "T20BS08"
       ],

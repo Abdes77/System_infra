@@ -1,0 +1,1351 @@
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index d2c0be49..b5c5518e 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -64,3 +64,4 @@ more than the finding said, the last column says so. The plan went from 11 to 15
+ 
+ - The last step is not kind `accept`: deliberate, as in T20A, T20E and T20C; the documents quote the readings of the acceptance gate.
+ - M1 and M2 have no `integrate` step: T20BS09, the Fable review and T20BS09b read the whole diff.
++- T20BS06 becomes T20BS06a: item 6 was added to the brief and to ALLOWED but not taken out of the step's `protect` list, and the permission matrix's own model of permissions.md §2.14 was named nowhere. Both corrected; no check loosened.
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index e300c216..c5659b5f 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "2581 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 237 of 237; tenant jobs covered 49 of 49"
++    "detail": "2587 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 237 of 237; tenant jobs covered 49 of 49"
+   },
+   "K2": {
+     "value": 100,
+diff --git a/packages/api-contract/src/contract/portal-users.ts b/packages/api-contract/src/contract/portal-users.ts
+index 3c2325f4..61850713 100644
+--- a/packages/api-contract/src/contract/portal-users.ts
++++ b/packages/api-contract/src/contract/portal-users.ts
+@@ -1,6 +1,6 @@
+ // `portalSettings`: the tenant's customer portal, switched on and off by a member with
+ // `manageMembers`; `portalUsers`: the people outside the workspace invited to it (T20AS12)
+-// (docs/design/part-20.md 2.6, 4.4). Portal roles (`roleIds` in the inputs) come with T20B.
++// (docs/design/part-20.md 2.6, 2.10, 2.17, 4.4), with the portal roles they hold (T20BS06).
+ import { z } from 'zod';
+ import { procedure } from '../meta.ts';
+ import { localizedTextSchema } from '../schemas/config.ts';
+@@ -36,10 +36,13 @@ export const PORTAL_USERS_LIMIT_MAX = 100;
+ /** A record of the workspace a portal user is linked to (design 2.17). */
+ const recordRefSchema = z.object({ typeId: z.string().max(100), id: z.string().max(100) });
+ const idInput = z.object({ id: z.string().max(100) });
++/** Portal roles of the published configuration; the tenant's own limit is `portal.rolesPerUser`. */
++const roleIdsInput = z.array(z.string().max(100)).max(1000);
+ 
+ /**
+  * One portal user. `record.label` is read through the caller's own record store: null when they
+- * cannot read the record (or it is gone). `roleIds` is always `[]` until portal roles (T20B).
++ * cannot read the record (or it is gone). `roleIds` is what is stored, sorted: an id that is no live
++ * portal role gives nothing.
+  */
+ export const portalUserRowSchema = z.object({
+   id: z.string(),
+@@ -77,7 +80,10 @@ export const portalUsers = {
+   /**
+    * Creates an `invited` portal user and sends the invitation. The address is trimmed and lower
+    * cased. `VALIDATION`: `email` `invalid_email` or `taken`, `name` `required` or `too_long`,
+-   * `record` `unknown_record` (the caller cannot read it).
++   * `record` `unknown_record` (the caller cannot read it), `roleIds` `not_portal_role` (for each id
++   * that is no live portal role of the published configuration) or `out_of_range` (more than the
++   * tenant's `portal.rolesPerUser`), `roleIds.<id>` `exceeds_own_rights` (the caller does not cover
++   * the role).
+    */
+   invite: procedure({ ...manage, effect: 'change' })
+     .input(
+@@ -85,12 +91,17 @@ export const portalUsers = {
+         email: z.string().max(1000),
+         name: z.string().max(1000),
+         record: recordRefSchema.optional(),
++        roleIds: roleIdsInput.optional(),
+       }),
+     )
+     .output(portalUserRowSchema),
+   /**
+    * Changes what is given; `record: null` unlinks. A new address ends the user's sessions and
+-   * codes. `NOT_FOUND`, `CONFLICT` (stale `version`), and the checks of `invite`.
++   * codes. `roleIds` replaces the roles held; `exceeds_own_rights` is answered for each role added
++   * or removed that the caller does not cover, and, when the address or the linked record changes
++   * (`null` included), for each role kept too: somebody else gets it, or for other records. Such a
++   * change also drops every stored id that is no live portal role. `NOT_FOUND`, `CONFLICT` (stale
++   * `version`), and the checks of `invite`.
+    */
+   update: procedure({ ...manage, effect: 'change' })
+     .input(
+@@ -100,6 +111,7 @@ export const portalUsers = {
+         name: z.string().max(1000).optional(),
+         email: z.string().max(1000).optional(),
+         record: recordRefSchema.nullable().optional(),
++        roleIds: roleIdsInput.optional(),
+       }),
+     )
+     .output(portalUserRowSchema),
+diff --git a/packages/config/src/index.ts b/packages/config/src/index.ts
+index 78826c57..6d56e50a 100644
+--- a/packages/config/src/index.ts
++++ b/packages/config/src/index.ts
+@@ -56,6 +56,9 @@ export {
+   isMemberRole,
+   isPortalRole,
+   PORTAL_BLOCK_FEATURES,
++  PORTAL_ROLES_PER_USER_DEFAULT,
++  PORTAL_ROLES_PER_USER_KEY,
++  portalRolesPerUserLimit,
+   type RoleAudience,
+ } from './portal.ts';
+ export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
+diff --git a/packages/config/src/portal.ts b/packages/config/src/portal.ts
+index 31d6d0a1..43f9ce47 100644
+--- a/packages/config/src/portal.ts
++++ b/packages/config/src/portal.ts
+@@ -17,6 +17,23 @@ export const isPortalRole = (body: { audience?: unknown }): boolean => body.audi
+ export const isMemberRole = (role: { audience?: unknown }): boolean =>
+   role.audience === undefined || role.audience === 'members';
+ 
++/** The limit key of the most portal roles one portal user may hold (plan limits, staff override). */
++export const PORTAL_ROLES_PER_USER_KEY = 'portal.rolesPerUser';
++/** The default of `portal.rolesPerUser`. */
++export const PORTAL_ROLES_PER_USER_DEFAULT = 20;
++/**
++ * The tenant's `portal.rolesPerUser` when it is a positive whole number, else the default. A rule of
++ * one write (`portalUsers.invite`, `portalUsers.update`), not a measured amount of fair use.
++ */
++export function portalRolesPerUserLimit(
++  limits: Readonly<Record<string, number>> | undefined,
++): number {
++  const value = limits?.[PORTAL_ROLES_PER_USER_KEY];
++  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
++    ? value
++    : PORTAL_ROLES_PER_USER_DEFAULT;
++}
++
+ /** The features of the blocks a portal draws (design part 20, 2.15). */
+ export const PORTAL_BLOCK_FEATURES: readonly FeatureKey[] = ['core'];
+ 
+diff --git a/packages/config/test/portal-roles-limit.test.ts b/packages/config/test/portal-roles-limit.test.ts
+new file mode 100644
+index 00000000..13932c78
+--- /dev/null
++++ b/packages/config/test/portal-roles-limit.test.ts
+@@ -0,0 +1,23 @@
++// T20BS06 (design part 20, 2.10): the most portal roles one portal user may hold, a limit of the
++// plan or of a staff override that `portalUsers.invite` and `.update` ask.
++import { describe, expect, it } from 'vitest';
++import {
++  PORTAL_ROLES_PER_USER_DEFAULT,
++  PORTAL_ROLES_PER_USER_KEY,
++  portalRolesPerUserLimit,
++} from '../src/index.ts';
++
++describe('portalRolesPerUserLimit', () => {
++  it('is 20 by default, takes a positive whole number and ignores anything else', () => {
++    expect(PORTAL_ROLES_PER_USER_KEY).toBe('portal.rolesPerUser');
++    expect(PORTAL_ROLES_PER_USER_DEFAULT).toBe(20);
++    expect(portalRolesPerUserLimit(undefined)).toBe(20);
++    expect(portalRolesPerUserLimit({ 'roles.perUser': 3 })).toBe(20);
++    for (const good of [1, 3, 500]) {
++      expect(portalRolesPerUserLimit({ 'portal.rolesPerUser': good })).toBe(good);
++    }
++    for (const bad of [0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY, '5' as never]) {
++      expect(portalRolesPerUserLimit({ 'portal.rolesPerUser': bad })).toBe(20);
++    }
++  });
++});
+diff --git a/packages/server/src/delegation.ts b/packages/server/src/delegation.ts
+index f68dac88..cfa1fe75 100644
+--- a/packages/server/src/delegation.ts
++++ b/packages/server/src/delegation.ts
+@@ -1,9 +1,10 @@
+ // The delegation rule of roles held by people: `members.*` when a role is given, taken or offered in
+-// an invitation, and the sign-in instance when an invitation is accepted (./auth/instance.ts).
++// an invitation, `portalUsers.invite` and `.update` when a portal role is given or taken, and the
++// sign-in instance when an invitation is accepted (./auth/instance.ts).
+ // Publishing a role is judged elsewhere (`roleDelegationIssues` of `@erp/config`).
+ import { effectiveConfig, isMemberRole, isPortalRole, type RoleAudience } from '@erp/config';
+ import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp/config/server';
+-import type { ValidationIssue } from '@erp/db';
++import type { TenantWriteTx, ValidationIssue } from '@erp/db';
+ import { covers, grantsOf } from '@erp/permissions';
+ import type { RoleChange } from '@erp/permissions/server';
+ 
+@@ -77,6 +78,19 @@ export async function delegationOf(tenantId: string): Promise<Delegation> {
+   };
+ }
+ 
++/** The role ids a member holds, read in the transaction `tx` (`RoleChange.roleIdsOf` in any write). */
++export async function memberRoleIdsIn(
++  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
++  userId: string,
++): Promise<string[]> {
++  const rows = await tx.query<{ role_id: string }>(
++    `select role_id::text as role_id from tenant.user_roles
++      where tenant_id = $1::uuid and user_id = $2::uuid order by role_id`,
++    [tx.tenantId, userId],
++  );
++  return rows.map((r) => r.role_id);
++}
++
+ /** A publish came between the reads of a role write and its lock. */
+ class ConfigMoved extends Error {}
+ /** How often a role write starts again because of that before it gives up. */
+diff --git a/packages/server/src/procedures/portal-users.ts b/packages/server/src/procedures/portal-users.ts
+index ba57fcff..87a803e1 100644
+--- a/packages/server/src/procedures/portal-users.ts
++++ b/packages/server/src/procedures/portal-users.ts
+@@ -9,12 +9,21 @@
+ // the foreign keys' `on delete cascade`). The linked record is read through the caller's own
+ // record store: a record they cannot `get` is `unknown_record`, and its label in a row is null
+ // where they cannot read it. The invitation is sent in the request, after the commit (design 4.6:
+-// no job, no outbox handler); portal roles (`roleIds`) come with T20B.
++// no job, no outbox handler).
++//
++// Portal roles (`roleIds`; design 2.10, 2.17, T20BS06) are judged under the per-tenant lock of role
++// assignments, by the published roles and the roles the member holds as they are then: they cover
++// every role they add or remove, and every role kept when the address or the linked record changes,
++// as somebody else then holds it, or for other records. The locks are taken in one order in both
++// procedures: the roles, the tenant's portal users (their ceiling), the user's row.
+ import { PORTAL_USER_NAME_MAX } from '@erp/api-contract';
++import { portalRolesPerUserLimit } from '@erp/config';
+ import { commitChange, ForbiddenError, OUTBOX_SOURCE, type TenantWriteTx } from '@erp/db';
+ import { newId } from '@erp/db/id';
++import { lockRoleAssignments } from '@erp/permissions/server';
+ import { NotFoundError } from '@erp/records';
+ import { brandingOf } from '../branding.ts';
++import { type Delegation, memberRoleIdsIn, withDelegation } from '../delegation.ts';
+ import { plausibleAddress } from '../email/sender.ts';
+ import { type TenantContext, tenantContext } from '../middleware/context.ts';
+ import { sendPortalInvitation } from '../portal/emails.ts';
+@@ -105,6 +114,71 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
+   }
+ }
+ 
++/** What a write of portal roles is judged by, as it is under the lock of role assignments. */
++interface RoleRights {
++  delegation: Delegation;
++  /** The roles of the member of the request (in a support session the member it entered). */
++  actorRoleIds: readonly string[];
++}
++/** Takes the lock and reads the rights in the write; null: the write judges no role. */
++type RightsIn = (tx: TenantWriteTx) => Promise<RoleRights | null>;
++
++/**
++ * `mapped` for a write that may give or take portal roles. With `judges`, `run` calls `rightsIn`
++ * first in its transaction, and runs again when another version was published meanwhile
++ * (`withDelegation`); without, no lock is taken and no configuration read.
++ */
++function mappedWithRoles<T>(
++  errors: unknown,
++  context: Parameters<typeof tenantContext>[0],
++  judges: boolean,
++  run: (rightsIn: RightsIn) => Promise<T>,
++): Promise<T> {
++  return mapped(errors, () => {
++    if (!judges) return run(async () => null);
++    const t = tenantContext(context);
++    return withDelegation(t.tenant.id, (delegation, stillPublished) =>
++      run(async (tx) => {
++        await lockRoleAssignments(tx);
++        await stillPublished({ tx });
++        return { delegation, actorRoleIds: await memberRoleIdsIn(tx, t.user.id) };
++      }),
++    );
++  });
++}
++
++/**
++ * The role ids to store, sorted and distinct, or `Refused`. `named`: the ids the caller gives,
++ * none when they give none. `handedOver`: the user becomes somebody else or stands for another
++ * record (or none), so each role kept is judged as if it were added, and a stored id that is no live
++ * portal role goes: a later publish must not give it to somebody it was never given to.
++ */
++function judgedRoles(
++  t: TenantContext,
++  rights: RoleRights | null,
++  change: { before: readonly string[]; named: readonly string[] | undefined; handedOver: boolean },
++): string[] {
++  const { before, named, handedOver } = change;
++  if (named === undefined && !handedOver) return [...before];
++  if (rights === null) throw new Error('portal roles are written without the lock');
++  const { delegation, actorRoleIds } = rights;
++  const isLive = (id: string) => delegation.portalRoles.has(id);
++  const after = [...new Set(named ?? before.filter(isLive))].sort();
++  if (named !== undefined) {
++    const issues: Issue[] = after
++      .filter((id) => !isLive(id))
++      .map(() => ({ path: 'roleIds', code: 'not_portal_role' }));
++    if (after.length > portalRolesPerUserLimit(t.limits)) {
++      issues.push({ path: 'roleIds', code: 'out_of_range' });
++    }
++    if (issues.length > 0) throw new Refused(issues);
++  }
++  const held = handedOver ? before.filter((id) => !after.includes(id)) : before;
++  const issues = delegation.uncovered(actorRoleIds, { before: held, after }, 'portal');
++  if (issues.length > 0) throw new Refused(issues);
++  return after;
++}
++
+ /** The id as the table holds it, or `Missing` (an id that is no UUID names no portal user). */
+ function idOf(id: string): string {
+   if (!UUID.test(id)) throw new Missing();
+@@ -319,7 +393,7 @@ export const portalUsers = {
+   }),
+ 
+   invite: impl.portalUsers.invite.handler(({ input, context, errors }) =>
+-    mapped(errors, async () => {
++    mappedWithRoles(errors, context, !!input.roleIds?.length, async (rightsIn) => {
+       const t = tenantContext(context);
+       const { email, name } = (await checked(t, input, null)) as { email: string; name: string };
+       const record = input.record ? { typeId: input.record.typeId, id: input.record.id } : null;
+@@ -331,13 +405,29 @@ export const portalUsers = {
+         authorize: async () => {},
+         validate: async () => {},
+         apply: async (tx) => {
++          const roleIds = judgedRoles(t, await rightsIn(tx), {
++            before: [],
++            named: input.roleIds?.length ? input.roleIds : undefined,
++            handedOver: false,
++          });
+           try {
+             const [made] = await tx.query<Row>(
+               `insert into tenant.portal_users
+-                 (tenant_id, id, email, name, status, record_type_id, record_id, invited_by)
+-               values ($1::uuid, $2::uuid, $3, $4, 'invited', $5::uuid, $6::uuid, $7::uuid)
++                 (tenant_id, id, email, name, status, record_type_id, record_id, invited_by,
++                  role_ids)
++               values ($1::uuid, $2::uuid, $3, $4, 'invited', $5::uuid, $6::uuid, $7::uuid,
++                       $8::uuid[])
+                returning ${COLUMNS}`,
+-              [tx.tenantId, id, email, name, record?.typeId ?? null, record?.id ?? null, t.user.id],
++              [
++                tx.tenantId,
++                id,
++                email,
++                name,
++                record?.typeId ?? null,
++                record?.id ?? null,
++                t.user.id,
++                roleIds,
++              ],
+             );
+             return made as Row;
+           } catch (error) {
+@@ -346,7 +436,7 @@ export const portalUsers = {
+             throw error;
+           }
+         },
+-        audit: () => ({ portalUserId: id, record, roleIds: [] }),
++        audit: (made) => ({ portalUserId: id, record, roleIds: made.role_ids }),
+         events: () => [{ topic: INVITED_EVENT, payload: { portalUserId: id } }],
+       });
+       try {
+@@ -359,8 +449,9 @@ export const portalUsers = {
+     }),
+   ),
+ 
+-  update: impl.portalUsers.update.handler(({ input, context, errors }) =>
+-    mapped(errors, async () => {
++  update: impl.portalUsers.update.handler(({ input, context, errors }) => {
++    const judges = [input.roleIds, input.email, input.record].some((x) => x !== undefined);
++    return mappedWithRoles(errors, context, judges, async (rightsIn) => {
+       const t = tenantContext(context);
+       const id = idOf(input.id);
+       const exists = await t.db.read((tx) =>
+@@ -375,7 +466,10 @@ export const portalUsers = {
+         ...(input.name !== undefined ? ['name'] : []),
+         ...(input.email !== undefined ? ['email'] : []),
+         ...(input.record !== undefined ? ['record'] : []),
++        ...(input.roleIds !== undefined ? ['roleIds'] : []),
+       ];
++      /** Dead role ids went, although the caller named no roles. */
++      let dropped = false;
+       const row = await commitChange(t.db, {
+         actor: t.actor,
+         action: 'portal.user.update',
+@@ -383,17 +477,31 @@ export const portalUsers = {
+         authorize: async () => {},
+         validate: async () => {},
+         apply: async (tx) => {
++          const rights = await rightsIn(tx);
+           const before = await lockedRow(tx, id);
+           if (before.version !== input.version) throw new StaleVersion();
+           const record =
+             input.record === undefined
+               ? { typeId: before.record_type_id, id: before.record_id }
+-              : { typeId: input.record?.typeId ?? null, id: input.record?.id ?? null };
++              : {
++                  typeId: input.record?.typeId.toLowerCase() ?? null,
++                  id: input.record?.id.toLowerCase() ?? null,
++                };
++          const roleIds = judgedRoles(t, rights, {
++            before: before.role_ids,
++            named: input.roleIds,
++            handedOver:
++              (next.email !== undefined && next.email !== before.email) ||
++              record.typeId !== before.record_type_id ||
++              record.id !== before.record_id,
++          });
++          dropped = input.roleIds === undefined && roleIds.length < before.role_ids.length;
+           let after: Row | undefined;
+           try {
+             [after] = await tx.query<Row>(
+               `update tenant.portal_users
+                   set email = $3, name = $4, record_type_id = $5::uuid, record_id = $6::uuid,
++                      role_ids = $7::uuid[],
+                       version = version + 1, updated_at = now()
+                 where tenant_id = $1::uuid and id = $2::uuid
+                 returning ${COLUMNS}`,
+@@ -404,6 +512,7 @@ export const portalUsers = {
+                 next.name ?? before.name,
+                 record.typeId,
+                 record.id,
++                roleIds,
+               ],
+             );
+           } catch (error) {
+@@ -417,16 +526,17 @@ export const portalUsers = {
+         },
+         audit: (row) => ({
+           portalUserId: id,
+-          changed,
++          changed: dropped ? [...changed, 'roleIds'] : changed,
+           record:
+             row.record_type_id === null ? null : { typeId: row.record_type_id, id: row.record_id },
++          roleIds: row.role_ids,
+           version: row.version,
+         }),
+         events: () => [{ topic: 'portal.user.updated', payload: { portalUserId: id } }],
+       });
+       return answerRow(t, row);
+-    }),
+-  ),
++    });
++  }),
+ 
+   disable: impl.portalUsers.disable.handler(({ input, context, errors }) =>
+     mapped(errors, async () => {
+diff --git a/packages/server/test/isolation-inputs/portal-users.ts b/packages/server/test/isolation-inputs/portal-users.ts
+index 2c07aba0..ecfab968 100644
+--- a/packages/server/test/isolation-inputs/portal-users.ts
++++ b/packages/server/test/isolation-inputs/portal-users.ts
+@@ -1,5 +1,6 @@
+ // Isolation inputs of `portalUsers.*` (T20AS12): portal user ids of tenant B in place of A's, and
+-// B's record in place of A's as the record an invitation links. The world seeds one `invited`
++// B's record in place of A's as the record an invitation links, and B's portal role in place of A's
++// as the role an invitation or an update gives (T20BS06). The world seeds one `invited`
+ // portal user per tenant (`portalUserId`, its name and address carry the sentinel). The valid
+ // calls run in this order: `update` reads the user's version again first (`portalUserVersion`,
+ // through `portalUsers.list`), `resendInvitation` and `sessionsEnd` find the user still invited,
+@@ -34,12 +35,18 @@ export const procedures: ProcedureInputs = {
+       email: `portal.${newId().slice(-12)}@example.test`,
+       name: `Invited ${t.subdomain}`,
+       record: { typeId: t.sharedTypeId, id: t.recordId },
++      roleIds: [t.portalRoleId],
+     }),
+-    swap: { recordId: 'recordId' },
++    swap: { recordId: 'recordId', portalRoleId: 'portalRoleId' },
+   },
+   'portalUsers.update': {
+-    input: (t) => ({ id: t.portalUserId, version: t.portalUserVersion, name: 'Renamed user' }),
+-    swap: { portalUserId: 'portalUserId' },
++    input: (t) => ({
++      id: t.portalUserId,
++      version: t.portalUserVersion,
++      name: 'Renamed user',
++      roleIds: [t.portalRoleId],
++    }),
++    swap: { portalUserId: 'portalUserId', portalRoleId: 'portalRoleId' },
+     prepare: readVersion,
+   },
+   'portalUsers.resendInvitation': byId(),
+diff --git a/packages/server/test/isolation/portal-data.test.ts b/packages/server/test/isolation/portal-data.test.ts
+index 5208f784..0dba9d19 100644
+--- a/packages/server/test/isolation/portal-data.test.ts
++++ b/packages/server/test/isolation/portal-data.test.ts
+@@ -4,6 +4,8 @@
+ // portal role in `tenant.user_roles` gives a member nothing. T20BS05b: a portal user reads the records
+ // of the one they stand for and no other, whatever a request says. T20BS05c: they take no file but
+ // those records show them, and a grant stored in their role past every check opens and writes nothing.
++// T20BS06: who gives a portal role gives no more than they read themselves, and an id that is no
++// portal role of the tenant gives a portal user nothing.
+ //
+ // The tenants are this file's own (`seedTenant`, which makes each with `createTestTenant` and adds its
+ // members) and are purged at the end; the isolation world is never made here.
+@@ -19,7 +21,7 @@ import { getTenantDb, type TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { purgeTenant, withConn } from '@erp/db/testing';
+ import { GRANT_KEYS } from '@erp/permissions';
+-import { createRoleCache, setUserRoles } from '@erp/permissions/server';
++import { createRoleCache, saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { portalHostFor } from '../../src/portal/domain.ts';
+ import {
+@@ -783,3 +785,259 @@ describe('what a portal user must not take or write', () => {
+     expect((read.data as { rows: { id: string }[] }).rows.map((r) => r.id)).toEqual([eve.ticket]);
+   });
+ });
++
++describe('who gives a portal role', () => {
++  const [UNIT, NULL_RULE, LINK_RULE, UNIT_RULE, BOSS] = [
++    newId(),
++    newId(),
++    newId(),
++    newId(),
++    newId(),
++  ];
++  const all = { read: { allow: true } };
++  const linked = {
++    read: {
++      allow: true,
++      when: {
++        v: 1,
++        root: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
++      },
++    },
++  };
++  const through = { read: { allow: true, via: [{ field: ABOUT }] } };
++  const notMyUnit = {
++    read: {
++      allow: true,
++      when: {
++        v: 1,
++        root: {
++          op: 'not',
++          arg: { op: 'eq', left: { field: UNIT }, right: { var: 'user.primaryOrgUnit' } },
++        },
++      },
++    },
++  };
++  const manager = (id: string, key: string, ownRules: Body) =>
++    entry(id, 'role', key, { name: en(key), grants: { manageMembers: true }, rules: ownRules });
++  const objects = [
++    ...base,
++    field(UNIT, TICKET, 'x_unit', { type: 'orgUnit', order: 3 }),
++    manager(NULL_RULE, 'x_null_rule', { [TICKET]: linked }),
++    manager(LINK_RULE, 'x_link_rule', { [TICKET]: linked, [NOTE]: through }),
++    manager(UNIT_RULE, 'x_unit_rule', { [TICKET]: notMyUnit }),
++    manager(BOSS, 'x_boss', { [TICKET]: everything, [NOTE]: everything }),
++  ];
++  type Manager = 'boss' | 'nullRule' | 'linkRule' | 'unitRule';
++  interface Listed {
++    rows: { id: string }[];
++  }
++  let t: DataTenant;
++  let b: DataTenant;
++  /** Portal roles of A: the record itself, what links to it, not the own unit. */
++  let own: string;
++  let linkedNotes: string;
++  let otherUnits: string;
++  /** A portal role of B, wide open on the type both tenants have. */
++  let ofB: string;
++  let account: string;
++  let accountNote: string;
++  /** Of the unit of the manager who has the rule on units. */
++  let theirUnits: string;
++  const portal = portalApp();
++  const as = (who: Manager, procedure: string, input?: unknown) =>
++    callAs(app, { host: t.host, cookie: t.members[who]?.cookie ?? null }, procedure, input);
++  const done = async <T>(who: Manager, procedure: string, input?: unknown): Promise<T> => {
++    const res = await as(who, procedure, input);
++    expect(res.status, `${procedure} as ${who}: ${JSON.stringify(res.data)}`).toBe(200);
++    return res.data as T;
++  };
++  const outcome = (res: { status: number; data: unknown }) => [
++    res.status,
++    (res.data as { data?: { issues?: unknown } }).data?.issues,
++  ];
++  const exceeds = (...ids: string[]) => [
++    422,
++    [...ids].sort().map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' })),
++  ];
++  const invite = (who: Manager, roleIds: string[]) =>
++    as(who, 'portalUsers.invite', { email: `${unique('given')}@example.test`, name: 'P', roleIds });
++  /** A portal user of `where` with these ids in the row, written as the migrator, signed in. */
++  const person = async (roleIds: string[], where = t, recordId = account) => {
++    const email = `${unique('person')}@example.test`;
++    const record = { typeId: TICKET, id: recordId };
++    const { portalUserId } = await seedPortalUser({
++      tenantId: where.tenantId,
++      email,
++      record,
++      roleIds,
++    });
++    const host = portalHostFor(where.host.split('.')[0] as string);
++    const { cookie } = await portalSignIn(email, host);
++    // Signing in may have moved the version.
++    const [row] = await where.db.read((tx) =>
++      tx.query<{ version: number }>(
++        'select version from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid',
++        [tx.tenantId, portalUserId],
++      ),
++    );
++    const ask = (procedure: string, input?: unknown) =>
++      callAs(portal, { host, cookie }, procedure, input);
++    return { id: portalUserId, version: Number(row?.version), ask };
++  };
++  type Person = Awaited<ReturnType<typeof person>>;
++  const idsRead = async (who: Person, typeId: string) => {
++    const res = await who.ask('portal.records.list', { typeId });
++    return res.status === 200 ? (res.data as Listed).rows.map((row) => row.id).sort() : res.status;
++  };
++
++  beforeAll(async () => {
++    const names = ['boss', 'nullRule', 'linkRule', 'unitRule'];
++    t = await dataTenant(objects, names, ['portal', 'org.units']);
++    b = await dataTenant(objects, ['boss'], ['portal']);
++    own = await publishPortalRole(t, 'x_own', { [TICKET]: linked });
++    linkedNotes = await publishPortalRole(t, 'x_linked_notes', { [NOTE]: through });
++    otherUnits = await publishPortalRole(t, 'x_other_units', { [TICKET]: notMyUnit });
++    ofB = await publishPortalRole(b, 'x_of_b', { [TICKET]: all });
++    const hold = (where: DataTenant, who: Manager, roleId: string) =>
++      setUserRoles(where.db, seedActor, where.members[who]?.userId as string, [roleId]);
++    await hold(t, 'boss', BOSS);
++    await hold(t, 'nullRule', NULL_RULE);
++    await hold(t, 'linkRule', LINK_RULE);
++    await hold(t, 'unitRule', UNIT_RULE);
++    await hold(b, 'boss', BOSS);
++    const unit = await saveOrgUnit(t.db, seedActor, {
++      parentId: null,
++      kind: 'team',
++      code: 'north',
++      name: en('North'),
++    });
++    await setMembership(
++      t.db,
++      seedActor,
++      t.members.unitRule?.userId as string,
++      [{ orgUnitId: unit.id, isPrimary: true }],
++      { groupIds: [] },
++    );
++    const create = async (typeId: string, values: Body) =>
++      (await done<{ id: string }>('boss', 'records.create', { typeId, values })).id;
++    account = await create(TICKET, { [TITLE]: 'The account' });
++    accountNote = await create(NOTE, { [SUBJECT]: 'Of the account', [ABOUT]: account });
++    theirUnits = await create(TICKET, { [TITLE]: 'Of the north', [UNIT]: unit.id });
++  }, 60_000);
++
++  it("T20B attack: a member's own null rule: it reads them nothing and gives no portal role that has it", async () => {
++    for (const who of ['nullRule', 'linkRule'] as const) {
++      expect((await done<Listed>(who, 'records.list', { typeId: TICKET })).rows, who).toEqual([]);
++    }
++    expect((await done<Listed>('linkRule', 'records.list', { typeId: NOTE })).rows).toEqual([]);
++
++    // Alone, and with the link rule in a second portal role, both of which the manager has as text.
++    expect(outcome(await invite('nullRule', [own]))).toEqual(exceeds(own));
++    expect(outcome(await invite('linkRule', [own]))).toEqual(exceeds(own));
++    expect(outcome(await invite('linkRule', [linkedNotes]))).toEqual(exceeds(linkedNotes));
++    expect(outcome(await invite('linkRule', [own, linkedNotes]))).toEqual(
++      exceeds(own, linkedNotes),
++    );
++    const customer = await person([own]);
++    const update = (who: Manager, input: Body) =>
++      as(who, 'portalUsers.update', { id: customer.id, version: customer.version, ...input });
++    expect(outcome(await update('linkRule', { roleIds: [own, linkedNotes] }))).toEqual(
++      exceeds(linkedNotes),
++    );
++    // Nor take the customer's place, with an address of their own.
++    const mine = { email: `${unique('mine')}@example.test` };
++    expect(outcome(await update('linkRule', mine))).toEqual(exceeds(own));
++
++    // A portal role anybody may give is published with the rule by somebody else.
++    const later = await publishPortalRole(t, 'x_later', {});
++    expect((await invite('nullRule', [later])).status).toBe(200);
++    const holder = await person([later]);
++    const body = {
++      name: en('x_later'),
++      audience: 'portal',
++      grants: {},
++      rules: { [TICKET]: linked },
++    };
++    const draft = await getDraft(t.db);
++    const view = await applyDraftOps(t.db, seedActor, {
++      expectedRev: draft?.rev ?? 0,
++      ops: [{ op: 'update', id: later, body }] as unknown as DraftOp[],
++    });
++    await publish(t.db, seedActor, { baseVersion: view.baseVersion, expectedRev: view.rev });
++    expect(outcome(await invite('nullRule', [later]))).toEqual(exceeds(later));
++    const takeOver = { id: holder.id, version: holder.version, ...mine };
++    expect(outcome(await as('nullRule', 'portalUsers.update', takeOver))).toEqual(exceeds(later));
++
++    // The control: who reads both types gives both roles, and they open the account to its user.
++    expect(await idsRead(customer, NOTE)).toBe(403);
++    expect((await update('boss', { roleIds: [own, linkedNotes] })).status).toBe(200);
++    expect(await idsRead(customer, TICKET)).toEqual([account]);
++    expect(await idsRead(customer, NOTE)).toEqual([accountNote]);
++  });
++
++  it("T20B attack: a member's own unit rule: some records to them, every record to a portal user", async () => {
++    const { rows } = await done<Listed>('unitRule', 'records.list', { typeId: TICKET });
++    expect(rows.map((row) => row.id)).toEqual([account]);
++    expect(outcome(await invite('unitRule', [otherUnits]))).toEqual(exceeds(otherUnits));
++    const customer = await person([]);
++    const give = (who: Manager) =>
++      as(who, 'portalUsers.update', {
++        id: customer.id,
++        version: customer.version,
++        roleIds: [otherUnits],
++      });
++    expect(outcome(await give('unitRule'))).toEqual(exceeds(otherUnits));
++    expect(await idsRead(customer, TICKET)).toBe(403);
++    // The control: who reads every ticket gives it, and the user reads what `unitRule` does not.
++    expect((await give('boss')).status).toBe(200);
++    expect(await idsRead(customer, TICKET)).toEqual([account, theirUnits].sort());
++  });
++
++  /** An id that is no portal role of A: nothing in the row, one refusal through the procedures. */
++  const givesNothing = async (roleId: string) => {
++    const holder = await person([roleId]);
++    expect(await idsRead(holder, TICKET)).toBe(403);
++    expect((await holder.ask('portal.records.get', { typeId: TICKET, id: account })).status).toBe(
++      403,
++    );
++    const config = (await holder.ask('portal.config')).data as { recordTypes: unknown[] };
++    expect(config.recordTypes).toEqual([]);
++    const clean = await person([]);
++    const update = (who: Person, id: string) =>
++      as('boss', 'portalUsers.update', { id: who.id, version: who.version, roleIds: [id] });
++    for (const run of [
++      (id: string) => invite('boss', [id]),
++      (id: string) => update(clean, id),
++      // Held already, by the row: named again it is refused all the same.
++      (id: string) => update(holder, id),
++    ]) {
++      const res = await run(roleId);
++      expect(outcome(res)).toEqual([422, [{ path: 'roleIds', code: 'not_portal_role' }]]);
++      expect(res).toEqual(await run(newId()));
++    }
++    // The control: A's own portal role is given and opens the account.
++    expect((await update(clean, own)).status).toBe(200);
++    expect(await idsRead(clean, TICKET)).toEqual([account]);
++  };
++
++  it("T20B attack: a role id of B in A's portal user gives nothing and is never given", async () => {
++    await givesNothing(ofB);
++    // The control: in B that role opens B's tickets to B's portal user.
++    const created = await callAs(
++      app,
++      { host: b.host, cookie: b.members.boss?.cookie ?? null },
++      'records.create',
++      { typeId: TICKET, values: { [TITLE]: 'Of B' } },
++    );
++    const { id } = created.data as { id: string };
++    expect(await idsRead(await person([ofB], b, id), TICKET)).toEqual([id]);
++  });
++
++  it('T20B attack: a member role id in a portal user gives nothing and is never given', async () => {
++    // The role of the boss, who reads every ticket with it, and a plain one.
++    const { rows } = await done<Listed>('boss', 'records.list', { typeId: TICKET });
++    expect(rows).toHaveLength(2);
++    await givesNothing(BOSS);
++    await givesNothing(TWIN);
++  });
++});
+diff --git a/packages/server/test/procedures/portal-users-roles.test.ts b/packages/server/test/procedures/portal-users-roles.test.ts
+new file mode 100644
+index 00000000..b9c96054
+--- /dev/null
++++ b/packages/server/test/procedures/portal-users-roles.test.ts
+@@ -0,0 +1,598 @@
++// T20BS06: portal roles in `portalUsers.invite` and `.update` (design part 20, 2.10, 2.17). Each
++// refusal with its code and path, the stored form, the limit `portal.rolesPerUser`, the delegation
++// rule on every role added, taken away or handed over with the user (a new address, another linked
++// record or none), and that all of it is judged as it is under the lock of role assignments. A
++// refusal writes nothing and sends nothing. One tenant; every test makes its own portal users.
++import type { ConfigObject, DraftOp } from '@erp/config';
++import { applyDraftOps, getDraft, publish } from '@erp/config/server';
++import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE, type SqlRunner } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { purgeTenant, withConn } from '@erp/db/testing';
++import { createRoleCache, setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { readFakeInboxSince } from '../../src/adapters/email.ts';
++import { portalHostFor } from '../../src/portal/domain.ts';
++import { portalApp, portalSignIn, seedPortalUser, testApp } from '../../src/testing.ts';
++import { supportSession } from '../device/support.ts';
++import { callAs } from '../isolation/api.ts';
++import { unique } from '../request-path/support.ts';
++import { answer, COMPANY, crmWorkspace, DEAL, objectOf, type Workspace } from './support.ts';
++
++interface Row {
++  id: string;
++  email: string;
++  record: { typeId: string; id: string } | null;
++  roleIds: string[];
++  version: number;
++}
++interface Issue {
++  path: string;
++  code: string;
++}
++
++const all = { allow: true };
++const ofRecord = {
++  allow: true,
++  when: {
++    v: 1,
++    root: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
++  },
++};
++const role = (key: string, body: Record<string, unknown>): ConfigObject =>
++  ({
++    id: newId(),
++    kind: 'role',
++    key,
++    rev: 1,
++    body: { name: { en: key }, grants: {}, rules: {}, ...body },
++  }) as ConfigObject;
++const portalRole = (key: string, rules: Record<string, unknown> = {}) =>
++  role(key, { audience: 'portal', rules });
++const manager = (key: string, rules: Record<string, unknown> = {}) =>
++  role(key, { grants: { manageMembers: true }, rules });
++
++const [DEALS, COMPANIES, OWN, EMPTY] = [
++  portalRole('x_p_deals', { [DEAL]: { read: all } }),
++  portalRole('x_p_companies', { [COMPANY]: { read: all } }),
++  portalRole('x_p_own', { [COMPANY]: { read: ofRecord } }),
++  portalRole('x_p_empty'),
++];
++const MANY = Array.from({ length: 21 }, (_, n) => portalRole(`x_p_many_${n}`));
++/** Manages members and reads every company; holds only the rule of `x_p_own`; reads nothing. */
++const [BY_COMPANY, BY_RECORD, BY_NOTHING] = [
++  manager('x_m_company', { [COMPANY]: { read: all } }),
++  manager('x_m_record', { [COMPANY]: { read: ofRecord } }),
++  manager('x_m_nothing'),
++];
++const idsOf = (roles: ConfigObject[]) => roles.map((r) => r.id);
++
++const seedActor = { userId: null, staffId: null, requestId: 'portal-users-roles' };
++const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
++// Role assignments are cached 30 s per process; these tests change them and read them at once.
++const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++let ws: Workspace;
++let first: string;
++let second: string;
++
++/** `admin` covers every role here. */
++type Who = 'admin' | 'company' | 'record' | 'nothing';
++const memberOf = (who: Who) =>
++  ws.members[
++    ({ admin: 'admin', company: 'sales', record: 'limited', nothing: 'viewer' } as const)[who]
++  ];
++const call = <T = Row>(who: Who, path: string, input: unknown, by = app) =>
++  answer<T>(by.as(memberOf(who).session, ws.host).call(path, input));
++const issuesOf = (data: unknown): Issue[] | undefined =>
++  (data as { data?: { issues?: Issue[] } }).data?.issues;
++const exceeds = (...roles: ConfigObject[]) =>
++  idsOf(roles)
++    .sort()
++    .map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
++const NOT_PORTAL = { path: 'roleIds', code: 'not_portal_role' };
++const OUT_OF_RANGE = { path: 'roleIds', code: 'out_of_range' };
++const address = () => `${unique('pur')}@example.test`;
++
++/** Runs `sql` as the table owner inside the tenant's database, the tenant set. */
++async function owned<T>(sql: string, params: unknown[] = []): Promise<T[]> {
++  return withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
++    const rows = (await c.query(sql, params)) as T[];
++    await c.query('commit');
++    return rows;
++  });
++}
++
++/** Everything a write of these procedures leaves: the users, their audit rows and the events. */
++const written = () =>
++  owned(
++    `select (select jsonb_agg(to_jsonb(u) order by u.id) from tenant.portal_users u) as users,
++            (select count(*)::int from ${AUDIT_LOG_SOURCE} a) as audit,
++            (select count(*)::int from ${OUTBOX_SOURCE} o) as events`,
++  );
++const stored = async (id: string) =>
++  (
++    await owned<{ role_ids: string[]; version: number }>(
++      'select to_jsonb(role_ids) as role_ids, version from tenant.portal_users where id = $1::uuid',
++      [id],
++    )
++  )[0];
++/** The audit detail of the user's last write. */
++const detailOf = async (id: string) =>
++  (
++    await owned<{ detail: Record<string, unknown> }>(
++      `select detail from ${AUDIT_LOG_SOURCE} a where detail ->> 'portalUserId' = $1
++        order by at desc, id desc limit 1`,
++      [id],
++    )
++  )[0]?.detail;
++
++/** A portal user with these role ids, written past every rule. */
++async function user(roleIds: string[], recordId: string | null = first): Promise<string> {
++  const { portalUserId } = await seedPortalUser({
++    tenantId: ws.tenantId,
++    email: address(),
++    roleIds,
++    ...(recordId === null ? {} : { record: { typeId: COMPANY, id: recordId } }),
++  });
++  return portalUserId;
++}
++
++/** The call is refused with these issues, and writes nothing and sends nothing. */
++async function refused(
++  who: Who,
++  path: 'portalUsers.invite' | 'portalUsers.update',
++  input: Record<string, unknown>,
++  issues: Issue[],
++): Promise<void> {
++  const [before, since] = [await written(), Date.now()];
++  const res = await call(who, path, input);
++  expect([res.status, issuesOf(res.data)], JSON.stringify(res.data)).toEqual([422, issues]);
++  expect(await written()).toEqual(before);
++  if (input.email) expect(await readFakeInboxSince(input.email as string, since)).toEqual([]);
++}
++async function done(who: Who, path: string, input: unknown): Promise<Row> {
++  const res = await call(who, path, input);
++  expect(res.status, `${path} as ${who}: ${JSON.stringify(res.data)}`).toBe(200);
++  return res.data;
++}
++
++/** Publishes these operations; written by the setup, so no publisher is judged. */
++async function publishOps(ops: unknown[]): Promise<void> {
++  const draft = await getDraft(ws.db);
++  const view = await applyDraftOps(ws.db, seedActor, {
++    expectedRev: draft?.rev ?? 0,
++    ops: ops as DraftOp[],
++  });
++  await publish(ws.db, seedActor, { baseVersion: view.baseVersion, expectedRev: view.rev });
++}
++
++/** How many transactions wait for the role-assignment lock of this tenant that `c` holds. */
++const WAITING = `select count(*)::int as n from pg_locks w join pg_locks h
++  on h.locktype = 'advisory' and h.granted and h.pid = pg_backend_pid()
++  and (w.database, w.classid, w.objid, w.objsubid) = (h.database, h.classid, h.objid, h.objsubid)
++  where w.locktype = 'advisory' and not w.granted`;
++
++/**
++ * Holds the lock of role assignments until every call waits for it, then runs `meanwhile` and lets
++ * go: what the calls read before the lock is then older than what they judge by.
++ */
++async function underLock<T>(
++  calls: (() => Promise<T>)[],
++  meanwhile: (c: SqlRunner) => Promise<unknown> = async () => {},
++): Promise<T[]> {
++  return withConn('admin', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
++    await c.query(`select pg_advisory_xact_lock(hashtextextended('tenant.user_roles:' || $1, 0))`, [
++      ws.tenantId,
++    ]);
++    const running = calls.map((run) => run());
++    await vi.waitFor(
++      async () => {
++        const [row] = await c.query<{ n: number }>(WAITING);
++        expect(Number(row?.n)).toBe(calls.length);
++      },
++      { timeout: 10_000, interval: 20 },
++    );
++    await meanwhile(c);
++    await c.query('commit');
++    return Promise.all(running);
++  });
++}
++
++const assign = (who: Who, roles: ConfigObject[]) =>
++  setUserRoles(ws.db, seedActor, memberOf(who).userId, idsOf(roles));
++
++async function setLimits(limits: Record<string, number>): Promise<void> {
++  await withConn('migrator', 'platform', (c) =>
++    c.query(
++      `insert into platform.tenant_overrides (tenant_id, features, limits)
++       values ($1::uuid, '{"portal": true}'::jsonb, $2::jsonb)
++       on conflict (tenant_id) do update
++         set features = platform.tenant_overrides.features || excluded.features,
++             limits = excluded.limits`,
++      [ws.tenantId, JSON.stringify({ 'email.external': 1000, ...limits })],
++    ),
++  );
++}
++
++beforeAll(async () => {
++  ws = await crmWorkspace('standard', [
++    ...[DEALS, COMPANIES, OWN, EMPTY, ...MANY],
++    ...[BY_COMPANY, BY_RECORD, BY_NOTHING],
++  ]);
++  await assign('company', [BY_COMPANY]);
++  await assign('record', [BY_RECORD]);
++  await assign('nothing', [BY_NOTHING]);
++  await withConn('migrator', 'platform', (c) =>
++    c.query('insert into platform.features (key) values ($1) on conflict do nothing', ['portal']),
++  );
++  await setLimits({});
++  const create = async (name: string) =>
++    (
++      await done('admin', 'records.create', {
++        typeId: COMPANY,
++        values: { [COMPANY_NAME]: name },
++      })
++    ).id;
++  [first, second] = [await create('First company'), await create('Second company')];
++}, 60_000);
++afterAll(async () => {
++  await purgeTenant(ws.tenantId);
++});
++
++describe('what roleIds may name', () => {
++  it('a member role, an unknown id, no id at all and text get one answer: not_portal_role', async () => {
++    const id = await user([]);
++    for (const bad of [BY_NOTHING.id, newId(), DEALS.id.toUpperCase(), 'nonsense']) {
++      const roleIds = [bad, EMPTY.id];
++      await refused('admin', 'portalUsers.invite', { email: address(), name: 'P', roleIds }, [
++        NOT_PORTAL,
++      ]);
++      await refused('admin', 'portalUsers.update', { id, version: 1, roleIds }, [NOT_PORTAL]);
++    }
++    // One issue per id, and nothing about rights beside it.
++    await refused(
++      'nothing',
++      'portalUsers.update',
++      { id, version: 1, roleIds: [newId(), DEALS.id, BY_NOTHING.id] },
++      [NOT_PORTAL, NOT_PORTAL],
++    );
++  });
++
++  it('stores them sorted and once each, answers them, and names them in the audit detail', async () => {
++    const wanted = idsOf([DEALS, COMPANIES, EMPTY]).sort();
++    const email = address();
++    const since = Date.now();
++    const made = await done('admin', 'portalUsers.invite', {
++      email,
++      name: 'Sorted',
++      roleIds: [...wanted].reverse().concat(wanted),
++    });
++    expect(made).toMatchObject({ roleIds: wanted, version: 1 });
++    expect(await stored(made.id)).toEqual({ role_ids: wanted, version: 1 });
++    expect(await detailOf(made.id)).toEqual({
++      portalUserId: made.id,
++      record: null,
++      roleIds: wanted,
++    });
++    expect(await readFakeInboxSince(email, since)).toHaveLength(1);
++
++    const next = idsOf([EMPTY, COMPANIES]).sort();
++    const changed = await done('admin', 'portalUsers.update', {
++      id: made.id,
++      version: 1,
++      roleIds: [...next].reverse(),
++    });
++    expect(changed).toMatchObject({ roleIds: next, version: 2, email });
++    expect(await stored(made.id)).toEqual({ role_ids: next, version: 2 });
++    expect(await detailOf(made.id)).toEqual({
++      portalUserId: made.id,
++      changed: ['roleIds'],
++      record: null,
++      roleIds: next,
++      version: 2,
++    });
++    const events = await owned<{ payload: unknown }>(
++      `select payload from ${OUTBOX_SOURCE} o where payload ->> 'portalUserId' = $1`,
++      [made.id],
++    );
++    expect(events).toEqual([
++      { payload: { portalUserId: made.id } },
++      { payload: { portalUserId: made.id } },
++    ]);
++  });
++
++  it('at most portal.rolesPerUser, 20 by default, counted without duplicates', async () => {
++    const many = idsOf(MANY);
++    const twenty = many.slice(0, 20);
++    const base = { name: 'Many' };
++    await refused('nothing', 'portalUsers.invite', { ...base, email: address(), roleIds: many }, [
++      OUT_OF_RANGE,
++    ]);
++    const made = await done('nothing', 'portalUsers.invite', {
++      ...base,
++      email: address(),
++      roleIds: [...twenty, ...twenty],
++    });
++    expect(made.roleIds).toHaveLength(20);
++    const more = { id: made.id, version: 1, roleIds: many };
++    await refused('nothing', 'portalUsers.update', more, [OUT_OF_RANGE]);
++
++    // An override raises or lowers it; a new app reads the limits again.
++    try {
++      await setLimits({ 'portal.rolesPerUser': 21 });
++      const raised = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++      expect((await call('nothing', 'portalUsers.update', more, raised)).status).toBe(200);
++      await setLimits({ 'portal.rolesPerUser': 2 });
++      const lowered = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++      const by = (n: number) =>
++        call(
++          'nothing',
++          'portalUsers.update',
++          { id: made.id, version: 2, roleIds: many.slice(0, n) },
++          lowered,
++        );
++      const three = await by(3);
++      expect([three.status, issuesOf(three.data)]).toEqual([422, [OUT_OF_RANGE]]);
++      expect((await by(2)).status).toBe(200);
++    } finally {
++      await setLimits({});
++    }
++  });
++});
++
++describe('the delegation rule', () => {
++  it('an invitation gives only what the caller covers', async () => {
++    const roleIds = idsOf([DEALS, COMPANIES, EMPTY]);
++    const input = () => ({ email: address(), name: 'Invited', roleIds });
++    await refused('nothing', 'portalUsers.invite', input(), exceeds(DEALS, COMPANIES));
++    await refused('company', 'portalUsers.invite', input(), exceeds(DEALS));
++    expect((await done('admin', 'portalUsers.invite', input())).roleIds).toEqual(roleIds.sort());
++    const own = { ...input(), roleIds: idsOf([COMPANIES, EMPTY]) };
++    expect((await done('company', 'portalUsers.invite', own)).roleIds).toHaveLength(2);
++  });
++
++  it('an update is judged by the roles added and removed, not by those that stay', async () => {
++    const id = await user(idsOf([DEALS]));
++    const update = (version: number, ...roles: ConfigObject[]) => ({
++      id,
++      version,
++      roleIds: idsOf(roles),
++    });
++    // Add: beside a role the caller does not cover, which stays.
++    await refused('nothing', 'portalUsers.update', update(1, DEALS, COMPANIES), exceeds(COMPANIES));
++    await done('company', 'portalUsers.update', update(1, DEALS, COMPANIES));
++    // Remove.
++    await refused('company', 'portalUsers.update', update(2, COMPANIES), exceeds(DEALS));
++    await refused('nothing', 'portalUsers.update', update(2), exceeds(DEALS, COMPANIES));
++    await done('company', 'portalUsers.update', update(2, DEALS));
++    // Replace: both sides are named.
++    await refused('nothing', 'portalUsers.update', update(3, COMPANIES), exceeds(DEALS, COMPANIES));
++    await refused('company', 'portalUsers.update', update(3, COMPANIES), exceeds(DEALS));
++    await done('admin', 'portalUsers.update', update(3, COMPANIES));
++    // A role that gives nothing needs no more than managing members.
++    await done('nothing', 'portalUsers.update', update(4, COMPANIES, EMPTY));
++    expect(await stored(id)).toEqual({ role_ids: idsOf([COMPANIES, EMPTY]).sort(), version: 5 });
++  });
++
++  it('the rule on user.portalRecord is given only by who reads that type without a condition', async () => {
++    const input = () => ({ email: address(), name: 'Own', roleIds: [OWN.id] });
++    // `record` holds the very same rule, which gives a member nothing.
++    await refused('record', 'portalUsers.invite', input(), exceeds(OWN));
++    await refused('nothing', 'portalUsers.invite', input(), exceeds(OWN));
++    await done('company', 'portalUsers.invite', input());
++  });
++
++  it('a stored id that is no live portal role is taken away without rights, and not given again', async () => {
++    const [dead, member] = [newId(), BY_COMPANY.id];
++    const id = await user([dead, member, EMPTY.id]);
++    await refused(
++      'nothing',
++      'portalUsers.update',
++      { id, version: 1, roleIds: [dead, member, EMPTY.id] },
++      [NOT_PORTAL, NOT_PORTAL],
++    );
++    // A new name touches no role, dead ones included.
++    await done('nothing', 'portalUsers.update', { id, version: 1, name: 'Renamed' });
++    expect((await stored(id))?.role_ids).toHaveLength(3);
++    await done('nothing', 'portalUsers.update', { id, version: 2, roleIds: [EMPTY.id] });
++    expect(await stored(id)).toEqual({ role_ids: [EMPTY.id], version: 3 });
++  });
++
++  it('a support session is judged as the member it entered', async () => {
++    const session = await supportSession(app, memberOf('company').userId, ws);
++    const give = (roles: ConfigObject[]) =>
++      answer<Row>(
++        app.as(session, ws.host).call('portalUsers.invite', {
++          email: address(),
++          name: 'Support',
++          roleIds: idsOf(roles),
++        }),
++      );
++    const wide = await give([DEALS, COMPANIES]);
++    expect([wide.status, issuesOf(wide.data)]).toEqual([422, exceeds(DEALS)]);
++    expect((await give([COMPANIES])).status).toBe(200);
++  });
++});
++
++describe('roles kept by a user who becomes somebody else or stands for another record', () => {
++  const moves: [string, () => Record<string, unknown>, 'linked' | 'unlinked'][] = [
++    ['a new address', () => ({ email: address() }), 'linked'],
++    ['another record', () => ({ record: { typeId: COMPANY, id: second } }), 'linked'],
++    ['no record any more', () => ({ record: null }), 'linked'],
++    ['a first record', () => ({ record: { typeId: COMPANY, id: first } }), 'unlinked'],
++  ];
++
++  it.each(moves)('%s: each role kept must be covered', async (_, change, state) => {
++    const at = state === 'linked' ? first : null;
++    const field = Object.keys(change())[0] as string;
++    const wide = await user(idsOf([DEALS, COMPANIES]), at);
++    await refused(
++      'company',
++      'portalUsers.update',
++      { id: wide, version: 1, ...change() },
++      exceeds(DEALS),
++    );
++    // Naming the same roles again, or taking them away in the same write, changes nothing of that.
++    const same = { id: wide, version: 1, ...change(), roleIds: idsOf([DEALS, COMPANIES]) };
++    await refused('company', 'portalUsers.update', same, exceeds(DEALS));
++    const without = { ...same, roleIds: [COMPANIES.id] };
++    await refused('company', 'portalUsers.update', without, exceeds(DEALS));
++
++    // Who covers them may; an id that is no live portal role does not go along.
++    const dead = newId();
++    const id = await user([dead, BY_COMPANY.id, ...idsOf([COMPANIES, OWN])], at);
++    const kept = idsOf([COMPANIES, OWN]).sort();
++    const row = await done('company', 'portalUsers.update', { id, version: 1, ...change() });
++    expect(row).toMatchObject({ roleIds: kept, version: 2 });
++    expect(await stored(id)).toEqual({ role_ids: kept, version: 2 });
++    const detail = await detailOf(id);
++    expect(detail).toMatchObject({ changed: [field, 'roleIds'], roleIds: kept });
++    expect(JSON.stringify(detail)).not.toContain('@');
++    // The user with the wide roles is moved by who covers both.
++    expect(
++      (await done('admin', 'portalUsers.update', { id: wide, version: 1, ...change() })).roleIds,
++    ).toEqual(idsOf([DEALS, COMPANIES]).sort());
++  });
++
++  it('the rule on user.portalRecord is no way to a record: the link stays where it is', async () => {
++    const id = await user([OWN.id]);
++    const mine = { id, version: 1, email: address() };
++    await refused('nothing', 'portalUsers.update', mine, exceeds(OWN));
++    await refused('record', 'portalUsers.update', { ...mine, record: null }, exceeds(OWN));
++    await refused('record', 'portalUsers.update', { id, version: 1, record: null }, exceeds(OWN));
++  });
++
++  it('dead ids alone need no rights and go', async () => {
++    const id = await user([newId(), BY_COMPANY.id]);
++    await done('nothing', 'portalUsers.update', { id, version: 1, email: address() });
++    expect(await stored(id)).toEqual({ role_ids: [], version: 2 });
++  });
++
++  it('the same address and the same record hand nothing over: no right is asked, no id goes', async () => {
++    const ids = [newId(), DEALS.id].sort();
++    const id = await user(ids);
++    const [row] = await owned<{ email: string }>(
++      'select email from tenant.portal_users where id = $1::uuid',
++      [id],
++    );
++    const same = {
++      id,
++      version: 1,
++      email: ` ${row?.email.toUpperCase()} `,
++      record: { typeId: COMPANY, id: first },
++    };
++    await done('company', 'portalUsers.update', same);
++    expect(await stored(id)).toEqual({ role_ids: ids, version: 2 });
++    expect(await detailOf(id)).toMatchObject({ changed: ['email', 'record'], roleIds: ids });
++  });
++});
++
++describe('what a write judges is read under the lock', () => {
++  const inviting = (who: Who, roleId: string) => () =>
++    call(who, 'portalUsers.invite', { email: address(), name: 'Raced', roleIds: [roleId] });
++  const outcome = (res: { status: number; data: unknown } | undefined) => [
++    res?.status,
++    issuesOf(res?.data),
++  ];
++
++  it('a role taken from the actor meanwhile counts no more, one given meanwhile counts', async () => {
++    const id = await user([COMPANIES.id]);
++    const removing = () => call('company', 'portalUsers.update', { id, version: 1, roleIds: [] });
++    const move = () => call('company', 'portalUsers.update', { id, version: 1, email: address() });
++    const before = await stored(id);
++    try {
++      const results = await underLock([inviting('company', COMPANIES.id), removing, move], (c) =>
++        c.query('delete from tenant.user_roles where tenant_id = $1::uuid and user_id = $2::uuid', [
++          ws.tenantId,
++          memberOf('company').userId,
++        ]),
++      );
++      for (const res of results) expect(outcome(res)).toEqual([422, exceeds(COMPANIES)]);
++      expect(await stored(id)).toEqual(before);
++    } finally {
++      await assign('company', [BY_COMPANY]);
++    }
++    try {
++      const [given] = await underLock([inviting('nothing', COMPANIES.id)], (c) =>
++        c.query(
++          'insert into tenant.user_roles (tenant_id, user_id, role_id) values ($1::uuid, $2::uuid, $3::uuid)',
++          [ws.tenantId, memberOf('nothing').userId, BY_COMPANY.id],
++        ),
++      );
++      expect(outcome(given)).toEqual([200, undefined]);
++    } finally {
++      await assign('nothing', [BY_NOTHING]);
++    }
++  });
++
++  it('a publish meanwhile: the role is judged as published then, and a removed one is none', async () => {
++    const late = portalRole('x_p_late');
++    const { rev: _rev, ...object } = late;
++    await publishOps([{ op: 'add', object }]);
++    expect(outcome(await inviting('company', late.id)())).toEqual([200, undefined]);
++    const wider = { ...late.body, rules: { [DEAL]: { read: all } } };
++    const [widened] = await underLock([inviting('company', late.id)], () =>
++      publishOps([{ op: 'update', id: late.id, body: wider }]),
++    );
++    expect(outcome(widened)).toEqual([422, exceeds(late)]);
++    const [removed] = await underLock([inviting('admin', late.id)], () =>
++      publishOps([{ op: 'remove', id: late.id }]),
++    );
++    expect(outcome(removed)).toEqual([422, [NOT_PORTAL]]);
++  });
++
++  it('of two updates at once one is CONFLICT', async () => {
++    const id = await user([EMPTY.id]);
++    const results = await underLock([
++      () => call('admin', 'portalUsers.update', { id, version: 1, roleIds: idsOf([EMPTY, DEALS]) }),
++      () => call('admin', 'portalUsers.update', { id, version: 1, roleIds: [COMPANIES.id] }),
++    ]);
++    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
++    const winner = results.find((r) => r.status === 200);
++    expect(await stored(id)).toEqual({ role_ids: winner?.data.roleIds, version: 2 });
++  });
++
++  it('a write that names no role, address or record does not wait for the lock', async () => {
++    const id = await user([DEALS.id]);
++    await withConn('admin', 'tenant', async (c) => {
++      await c.query('begin');
++      await c.query(
++        `select pg_advisory_xact_lock(hashtextextended('tenant.user_roles:' || $1, 0))`,
++        [ws.tenantId],
++      );
++      await done('nothing', 'portalUsers.update', { id, version: 1, name: 'Not waiting' });
++      await done('nothing', 'portalUsers.invite', { email: address(), name: 'P', roleIds: [] });
++      await done('nothing', 'portalUsers.invite', {
++        email: address(),
++        name: 'Not waiting either',
++      });
++      await c.query('rollback');
++    });
++  });
++});
++
++describe('the portal user', () => {
++  it('sees the change at their next request, without a new sign-in', async () => {
++    const email = address();
++    const { portalUserId: id } = await seedPortalUser({ tenantId: ws.tenantId, email });
++    const host = portalHostFor(ws.host.split('.')[0] as string);
++    const portal = portalApp();
++    const { cookie } = await portalSignIn(email, host);
++    const ask = (procedure: string, input?: unknown) =>
++      callAs(portal, { host, cookie }, procedure, input);
++    const versionOf = async () =>
++      ((await ask('portal.me')).data as { permissionsVersion: unknown }).permissionsVersion;
++    const list = async () => (await ask('portal.records.list', { typeId: COMPANY })).status;
++    const before = await versionOf();
++    expect(await list()).toBe(403);
++    const version = (await stored(id))?.version as number;
++    await done('company', 'portalUsers.update', { id, version, roleIds: [COMPANIES.id] });
++    expect(await versionOf()).not.toEqual(before);
++    expect(await list()).toBe(200);
++    await done('company', 'portalUsers.update', { id, version: version + 1, roleIds: [] });
++    expect(await list()).toBe(403);
++  });
++});
