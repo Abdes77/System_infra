@@ -59,8 +59,8 @@ describe('cleanText against its earlier body', () => {
   );
   const texts = fc.array(piece, { maxLength: 60 }).map((pieces) => pieces.join(''));
 
-  it('gives the same text for generated inputs', () => {
-    fc.assert(
+  it('gives the same text for generated inputs', async () => {
+    await fc.assert(
       fc.property(texts, (value) => {
         expect(cleanText(value)).toBe(referenceCleanText(value));
       }),

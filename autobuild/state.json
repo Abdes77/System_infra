@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS11S04z",
+    "phase": "review",
+    "attempt": 2,
+    "base": "cc56b5496a82588d0f6bc202b3e9e9a9243f6ef4",
+    "issued": false,
+    "issued_at": "2026-12-23T22:08:50Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -59,7 +68,7 @@
     },
     "TWS11S04z": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TWS11S05a": {
       "status": "todo",
@@ -152,5 +161,13 @@
     "TWS11S11b"
   ],
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
-  "runner_started_at": "2026-12-23T16:59:53Z"
+  "runner_started_at": "2026-12-23T16:59:53Z",
+  "last_failure": {
+    "id": "TWS11S04z",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -qE '^Verify: exit 0' autobuild/reports/TWS11S04z.md || { echo 'the report has no line Verify: exit 0'; exit 1; }\" exited with code 1 (twice in a row). Last output:\nthe report has no line Verify: exit 0",
+    "log": "autobuild/logs/TWS11S04z.build.1.log",
+    "at": "2026-12-23T22:08:50Z"
+  }
 }

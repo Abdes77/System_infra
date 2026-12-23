@@ -34,7 +34,7 @@ const KINDS = new Set(
 );
 
 /** Keys whose value is about somebody else. */
-const OTHERS = new Set(
+export const OTHERS = new Set(
   `author review reviews brand sponsor itemReviewed memberOf parentOrganization subOrganization
   creator contributor funder organizer performer manufacturer seller offeredBy employee member
   founder competitor mentions citation comment department location itemListElement worksFor

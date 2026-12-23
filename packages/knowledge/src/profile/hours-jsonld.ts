@@ -2,6 +2,7 @@
 // text form `openingHours`. The data is a stranger's: only own properties are read, the walk ends
 // at depth 8 and 2,000 nodes, and a node that cannot be read whole gives nothing.
 import { sameSite } from '../frontier.ts';
+import { OTHERS } from './details-jsonld.ts';
 import {
   closingMinute,
   type Reading,
@@ -18,8 +19,16 @@ const MAX_HOURS_CHARS = 300;
 /** A week of three spans a day, and room for special days. */
 const MAX_SPECS = 100;
 
-/** Keys whose nodes are another business, another place of it or a passing thing. */
+/**
+ * Keys whose nodes are another business, another place of it or a passing thing: those of the
+ * details' reader (the maker of the site, a sponsor, an author), and some of the hours' own. Not
+ * `location` and `itemListElement`: they hold the places of the business, and places whose hours
+ * differ give nothing anyway.
+ */
 const NOT_OURS = new Set([
+  ...[...OTHERS]
+    .filter((key) => key !== 'location' && key !== 'itemListElement')
+    .map((key) => key.toLowerCase()),
   'department',
   'event',
   'events',
@@ -48,6 +57,8 @@ const NOT_OURS_BY_ID = new Set([
   'containsplace',
   'containedinplace',
   'containedin',
+  'memberof',
+  'sponsor',
 ]);
 const NOT_OUR_TYPES = /(?:event|review|offer|contactpoint)$/i;
 

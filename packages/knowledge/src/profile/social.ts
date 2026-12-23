@@ -90,6 +90,9 @@ function profileOf(raw: unknown): { value: string; network: string; key: string 
   return { value, network: network[0], key: `${network[0]}/${parts.join('/').toLowerCase()}` };
 }
 
+/** What makes two addresses one profile, whatever host and case they are written in; else null. */
+export const profileKey = (address: string): string | null => profileOf(address)?.key ?? null;
+
 export function socialFrom(page: ProfilePage): readonly Found<string>[] {
   const found = new Map<string, { value: string; network: string; sure: Sure }>();
   for (const business of businessesIn(page.structured, page.url).list) {

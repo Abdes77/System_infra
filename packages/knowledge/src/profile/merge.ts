@@ -11,6 +11,7 @@ import type {
   PageFound,
   Sure,
 } from './found.ts';
+import { profileKey } from './social.ts';
 
 /** The value of each field as the profile stores it: lists for four fields, one value for the others. */
 export interface MergedValues {
@@ -101,9 +102,14 @@ const lettersAndDigits = (value: string): string =>
 const lower = (value: string): string => value.trim().toLowerCase();
 const colorKey = (value: string): string =>
   /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : '';
-/** Scheme and host without regard to case, one closing slash aside; only `https:`. */
+/**
+ * Only `https:`. A profile of a known network is equal as `social.ts` says on one page (`www.`,
+ * case); any other address by scheme and host without regard to case, one closing slash aside.
+ */
 function socialKey(value: string): string {
   if (!/^https:\/\//i.test(value)) return '';
+  const profile = profileKey(value);
+  if (profile !== null) return profile;
   const key = value.replace(/^[^/]*\/\/[^/?#]*/, (start) => start.toLowerCase());
   return key.endsWith('/') ? key.slice(0, -1) : key;
 }

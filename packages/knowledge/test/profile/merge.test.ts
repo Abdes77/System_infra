@@ -473,8 +473,8 @@ const anyOld = fc.record(
 ) as fc.Arbitrary<KnownProfile>;
 
 describe('for any pages', () => {
-  it('gives the same answer in any order', () => {
-    fc.assert(
+  it('gives the same answer in any order', async () => {
+    await fc.assert(
       fc.property(
         anyOld,
         anyPages.chain((pages) =>
@@ -490,8 +490,8 @@ describe('for any pages', () => {
       { numRuns: 500 },
     );
   });
-  it('never touches a field of a person or an answer', () => {
-    fc.assert(
+  it('never touches a field of a person or an answer', async () => {
+    await fc.assert(
       fc.property(anyOld, anyPages, (old, pages) => {
         const result = mergeProfile(old, pages);
         const touched = [...Object.keys(result.fields), ...result.questions.map((q) => q.field)];
@@ -501,8 +501,8 @@ describe('for any pages', () => {
       }),
     );
   });
-  it('changes nothing when the result is merged again', () => {
-    fc.assert(
+  it('changes nothing when the result is merged again', async () => {
+    await fc.assert(
       fc.property(anyOld, anyPages, (old, pages) => {
         const first = mergeProfile(old, pages);
         const again = mergeProfile(written(old, first), pages);
@@ -512,7 +512,7 @@ describe('for any pages', () => {
       { numRuns: 500 },
     );
   });
-  it('throws on no input of the JSON shapes', () => {
+  it('throws on no input of the JSON shapes', async () => {
     const json = fc.jsonValue();
     const loose = fc.record(
       { url: fc.oneof(url, json), from: fc.oneof(pick('website', 'public'), json), fields: json },
@@ -534,7 +534,7 @@ describe('for any pages', () => {
       ),
     });
     const oldJson = fc.oneof(anyOld, fc.dictionary(pick(...Object.keys(values)), json), json);
-    fc.assert(
+    await fc.assert(
       fc.property(
         oldJson,
         fc.array(fc.oneof(loose, nested, json), { maxLength: 6 }),
