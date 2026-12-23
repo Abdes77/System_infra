@@ -600,6 +600,10 @@
         "node autobuild/steps/t15d-checks.mjs surface",
         "node autobuild/steps/t15d-checks.mjs verified T15DS07",
         {
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/db/test/documents/tenant-move.test.ts 'tenant move=8' --with packages/db/test/documents",
+          "timeout_s": 900
+        },
+        {
           "cmd": "node autobuild/steps/t15d-checks.mjs quick",
           "timeout_s": 1200
         },
@@ -653,8 +657,7 @@
         "packages/config/test/contract",
         "packages/server-admin/test/contract",
         "packages/records/test/store",
-        "packages/records/test/numbering",
-        "packages/db"
+        "packages/records/test/numbering"
       ],
       "review": {
         "model": "opus",
