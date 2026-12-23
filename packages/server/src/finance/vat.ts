@@ -174,8 +174,11 @@ const ASKED_TODAY = `select count(*)::int as n from ${OUTBOX_SOURCE} o
           floor(extract(epoch from ${DAY_START} - interval '1 hour') * 1000), 0), 281474976710655)
         ::int8), 12, '0') || '00000000000000000000')::uuid`;
 
-/** Refuses with `too_many` at the cap. The lock is held until the change's end, a short one. */
-async function holdToCap(tx: TenantWriteTx, cap: number): Promise<void> {
+/**
+ * Refuses with `too_many` at the cap. The lock is held until the change's end, a short one.
+ * Exported for the test that reads the plan of its count; no other module calls it.
+ */
+export async function holdToCap(tx: TenantWriteTx, cap: number): Promise<void> {
   await tx.query(`select pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`, [
     ASKED,
     tx.tenantId,
