@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T19:33:18Z",
+  "runner": "016VpDmky8NhL3fXqE3f5RfH",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TUI01S01",
+    "TUI01S02",
+    "TUI01S03",
+    "TUI01S04",
+    "TUI01S05",
+    "TUI01S06",
+    "TUI01S07",
+    "TUI01S08",
+    "TUI01S09"
+  ],
+  "watchdog": null
+}
