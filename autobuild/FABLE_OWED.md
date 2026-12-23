@@ -370,3 +370,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADY | TADYS09c | second look at the ledger kind of lead finding, the share port and `paidThrough` (independent review done on Opus at high) | git log --oneline --grep '^TADYS09c' |
 | TADY | TADYS09d | second look at which days of a month count as paid, and at the moment a charge keeps (independent review done on Opus at high) | git log --oneline --grep '^TADYS09d' |
 | TADY | TADYS09b | second look at the port and at the start-up lines of both apps (independent review done on Opus at high) | git log --oneline --grep '^TADYS09b' |
+| TADY | TADYS10 | second look at charging without a person: once per month, two workers, the lost webhook (independent review done on Opus at high) | git log --oneline --grep '^TADYS10' |

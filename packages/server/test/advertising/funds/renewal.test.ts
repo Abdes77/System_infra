@@ -197,6 +197,18 @@ describe('renewal: amounts', () => {
       230_000,
     ],
     [
+      // The same with the 25th corrected to 100: left and need are both 40 lower.
+      'a day booked after the slowest and corrected later counts as it is now',
+      async (db) => {
+        await begin(db, '12-01');
+        await spend(db, 'a', '12-01', '12-26', 6_000);
+        await spend(db, 'a', '12-25', '12-25', 10_000);
+        await spend(db, 'b', '12-01', '12-20', 0);
+      },
+      '12-27',
+      230_000,
+    ],
+    [
       // The need is 500, not 1,100; the 500 that are left are needed.
       'A settled to the 26th with 100 a day, B to the 20th with 0',
       async (db) => {
@@ -235,6 +247,19 @@ describe('renewal: amounts', () => {
       // 22 days were paid; the 12 from the 20th on need 1,200; 1,000 are carried.
       'made on 10 December and paid on the 20th: the days from the 20th count',
       async (db) => payIn(db, await make(db, 'first', '12-10', { mediaMinor: 220_000 }), '12-20'),
+      '12-27',
+      210_000,
+    ],
+    [
+      // The second one is newer, but no money came for it: 12 days need 1,200; 1,000 are carried.
+      'replaced by another first charge and paid on the 20th: its days count, not those of the other',
+      async (db) => {
+        const paid = await make(db, 'first', '12-10', { mediaMinor: 220_000 });
+        await change(db, (tx) => markVoid(tx, paid.id, at('12-12')));
+        const other = await make(db, 'first', '12-12', { mediaMinor: 200_000 });
+        await payIn(db, paid, '12-20');
+        await change(db, (tx) => markVoid(tx, other.id, at('12-20')));
+      },
       '12-27',
       210_000,
     ],
@@ -485,6 +510,15 @@ describe('renewal: the share of lead finding', () => {
   ])('no account yet, %s', async (_what, day, paid, media) => {
     share(40_000, 30_000);
     expect(await renewalAt(await begun(day, paid), '12-27')).toBe(media);
+  });
+
+  it('the 14 days begin when the first charge was made, not when its money came', async () => {
+    share(40_000, 30_000);
+    const db = await agreed(BUDGET);
+    const media = { mediaMinor: 64_517, budgetMinor: BUDGET };
+    // Made 15 days ago and paid 12 days ago: only the 300 are kept.
+    await payIn(db, await make(db, 'first', '12-12', media), '12-15');
+    expect(await renewalAt(db, '12-27')).toBe(65_483);
   });
 
   it.each([
