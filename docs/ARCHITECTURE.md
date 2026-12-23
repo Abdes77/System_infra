@@ -34,6 +34,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 | `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
+| `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
 
 ## 2. Dependency rules
 
@@ -68,6 +69,8 @@ server        -> db, records, permissions, config, api-contract, workflow, print
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
+site          -> blocks (/blocks/text/markdown only), config (/design), i18n (/text), workflow (/canonical)
+                 (track TWS7; `server` may import it, no browser app may)
 blocks-staff  -> blocks
 jobs          -> db                (track T02A, section 20; `server` and `server-admin` also import it)
 regions       -> db (/id only)   (track TS7D; server and server-admin may import it)
@@ -76,6 +79,10 @@ ai-evals      -> print (/html only)  (track TEVL; server-only like `egress`; no 
 apps/client   -> everything except blocks-staff, api-contract-admin, server-admin, apps/admin
 apps/admin    -> everything
 ```
+
+Track TWS7 changed two checks, narrowly: `no-crm-code` allows the exact words `contact`, `company` and `companies` under
+`packages/site/src/` (`deal` stays refused), and `egress-only` leaves out the browser places of `packages/site`, which the check
+`site-script` holds instead; server code may name a file of those places only with `import type`.
 
 Files under `packages/*/test/**` and `tools/**` are exempt from this table (a test may import
 any package's test helpers), but never from the client/staff rule below.
@@ -3258,6 +3265,9 @@ built", and `pnpm accept:run` uses the same rule.
 | KJ1 to KJ3 | `pnpm kpi:jobs` (`tools/kpi/jobs.mjs`, T02AS18) | on database `erp_jobs_kpi` (target `jobs`) with real worker processes (`tools/kpi/jobs-worker.ts`): KJ1 `{ lost, twice }` over 2,000 events of 20 tenants with two probe jobs each and five SIGKILLs of the working worker; KJ2 p95 seconds from commit to handler start over 500 events; KJ3 p95 seconds of another tenant's 100 `automation` jobs while one tenant has 2,000 queued. Explicit targets, not in `targets` of `tools/kpi/lib.mjs`; `--gate` exits 1 on a miss |
 | KI1, KI2 | `pnpm kpi:device` (`--gate` exits 1 on a miss) | track T13A: KI1 is the warm p95 of a start from the copy and the ratio of warm to cold median (`e2e/perf/warm-start.spec.ts`, production build); KI2 is the p95 of `device.open` for 1,000 ids over 10 types (`packages/server/test/device/open-timing.ts`); KI3 is the count of device browser tests that pass, written to the log by the acceptance step |
 | KF3 (track T11E) | `pnpm kpi:rollout` (`--gate` exits 1 on a miss) | a rollout over 1,000 tenants on `erp_perf` (`tools/kpi/rollout.mjs`, `tools/perf/rollout-run.ts`; the fleet is `pnpm perf:fleet-seed --template kf3_rollout@<n>`, pinned to the KPI's own template) through `runRolloutTick` with `observeMinutes` 0 and a real failure planted in wave 2: the value is the number of broken conditions (target 0: no target lost, none applied twice as read from the tenants' configuration versions, paused before wave 3, `done` after the resume); the durations are recorded; the rollout and the fleet are removed afterwards, the template stays. `KF3_STEP` labels the KPI_LOG row; like KF1 it has its own target and is not in `targets` of `tools/kpi/lib.mjs` |
+| KWS1 (track TWS7) | `node tools/kpi/sites.mjs --only KWS1` (`--gate` exits 1 on a miss) | speed and weight of the example sites: Lighthouse on its simulated phone, five runs a page, the median, over the front page and the heaviest other page of each site in its default language (at least 95 points, largest content at most 1,800 ms), and the gzipped HTML, style sheet and script of every page (at most 60,000 bytes, the script at most 15,000) |
+| KWS2 (track TWS7) | `node tools/kpi/sites.mjs --only KWS2` | axe-core violations over every part, variant, design and direction, at 390 px, with the menu open and at 1,280 px (target 0) |
+| KWS3 (track TWS7) | `node tools/kpi/sites.mjs --only KWS3` | 8,000 hostile and 2,000 broken documents, rendered and read, 200 of the pages in Chromium too: `{ documents, exceptions, intrusions }` (target 10,000, 0, 0; each part in at least 200 pages) |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
@@ -3287,6 +3297,13 @@ snapshot of every active tenant within 10 ticks and no tick may pass its budget
 (`tools/perf/fleet-tick-run.ts`; `KF2_STEP` labels the KPI_LOG row; `--gate` exits 1 on a miss).
 The K2 matrix covers `fleet.read` and `alerts.manage` for the six procedures (owner, support, no
 session), K1 has six `fleet:` cases (`packages/server/test/isolation/fleet.test.ts`).
+
+Track TWS7: each KPI of the public pages is a file `tools/kpi/sites/kws<n>.mjs`, which `tools/kpi/sites.mjs` finds by its name.
+The file exports `kpi = { id, target }` and `measure({ argv, root })`, which gives `{ value, pass, detail, reading }`: `value`,
+`pass`, `target` and `detail` go to `autobuild/kpi.json`, `reading` and `detail` to the row in `docs/KPI_LOG.md`. A null
+`reading` marks a trial that records nothing; what could not be measured throws. What the file starts, it ends itself
+(`running` of `tools/kpi/sites/lib.mjs`). `KWS_STEP` sets the step of the row. These KPIs are not in `targets` of
+`tools/kpi/lib.mjs`.
 
 ## 18. Environment variables
 
@@ -7848,3 +7865,109 @@ page, day and open points of each member. Nothing imports the package yet.
 added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
 `/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
 `tools/ads/live-tiktok.mjs`.
+
+## Sites: format, check and renderer (track TWS7)
+
+`@erp/site` (`packages/site`) is a website of a tenant as data, the check that says whether it may go online, and the code that
+turns it into HTML pages. It is pure: no database, network, clock, randomness, `process` or `node:` module (held by
+`test/imports.test.ts`), and no app, procedure, table or feature key uses it yet. `src/index.ts` exports by name; the three
+example sites are at `@erp/site/examples` (`EXAMPLE_SITES`, `showcaseSite`).
+
+**The document** (`src/doc.ts`): `SiteDoc` is `format: 1`, `name`, `languages` (the first is the default), `design` (`SiteDesign`:
+`colors` in the eleven `SITE_COLOR_ROLES` as `#rrggbb`, `radius`, `font`, `density`, `header`), `legal` (`SiteLegal`), `nav`,
+`footer` and `pages` (`SitePage`: `key`, `path`, `title`, `description`, `noindex`, `sections`; `SiteSection`: `id`, `part`,
+`variant`, `content`, `facts`). A `Text` maps language to text. It holds no HTML, CSS, script or address of a script. The schema
+(`siteDocSchema`) is strict: unknown members are refused. `SITE_LIMITS`: 400,000 bytes, 40 pages, 30 sections a page, 5
+languages, 12 entries in `nav` and in `footer`, 50 facts a section, and the lengths of each string. `isCleanText` refuses control
+characters, lone surrogates, direction overrides and more than eight combining marks on a letter.
+
+**Parts** (`src/part.ts`, `src/parts/`): a `PartDef` is code of ours that a document can only name: `key`, `feature`,
+`entitlement`, `variants`, `schema`, `data`, `script`, `css?`, `texts`, `render`; `definePart` fills `texts` from the schema.
+`PARTS` holds twelve: `area`, `contact`, `cta`, `faq`, `gallery`, `hero`, `hours`, `legal`, `quotes`, `services`, `team`, `text`.
+A content is made only of the fields of `src/fields.ts` (`textField`, `markdownField`, `plainField`, `addressField`,
+`actionField`, `imageField`, `emailField`, `phoneField`, `timeField`, `keyField`), so that `fieldsOf` finds every text, address
+and picture. How to add one: `docs/HOWTO.md`, "Add a part to the sites".
+
+**The check** (`checkSite(doc, { features, entitlements, imageIds })`): never throws. It gives `{ ok: true, doc, notes }` or
+`{ ok: false, problems }`, at most 200 `SiteProblem` (`path`, `code`) in the order of the document. The accepted `doc` is a frozen
+plain copy: show, store and hash that one. The codes are `SITE_PROBLEM_CODES`: `not_json`, `too_large`, `bad_version`,
+`unknown_member`, `missing`, `too_many`, `bad_text`, `bad_color`, `bad_language`, `bad_value`, `unknown_part`,
+`unknown_variant`, `feature_missing`, `entitlement_missing`, `duplicate_key`, `duplicate_id`, `path_duplicate`, `path_invalid`,
+`path_reserved`, `page_unknown`, `address_unsafe`, `image_unknown`, `image_alt_missing`, `contrast_low`, `legal_missing`,
+`legal_page_missing`, `privacy_missing`, `text_too_long`, `language_missing`, `language_unknown`. Three stand apart:
+`legal_missing`, `legal_page_missing` and `privacy_missing` say that the site is unfinished, not broken or unsafe (a tenant may
+see it, but it may not go online); with any other code nobody is shown the document. `notes` refuse nothing
+(`translation_missing`, `front_page_missing`, `page_not_linked`, `quotes_without_fact`). An address is judged by `readAddress`
+alone: `https:`, `mailto:`, `tel:` or a page key. A path matches `^/[a-z0-9/-]{0,120}$`, without `//` and without a `/` at the
+end. Reserved: what begins with `/_s`, and a first segment that is `api` or a language of the site.
+
+**The renderer** does not trust the check: what of a document cannot be shown is left out (`src/render/clean.ts`), a bad or
+unreadable set of colours becomes the default colours (`designFrom`), and nothing in a document makes it throw. Only a page or a
+language the site does not name is a `RangeError`, the caller's mistake. `renderPage({ doc, pageKey, language, data, base })`
+gives a whole HTML document by `renderToStaticMarkup`, without React in the browser; the same input gives the same bytes. The
+frame has skip link, header, menu that works without script, language links, one `h1` and a footer that always links the legal
+details and the privacy text and then holds `base.footerSlot`. A preview has `noindex` and no canonical or `hreflang` address.
+
+`SiteBase`, made by the server and never taken from the document:
+
+| Member | What it is |
+| --- | --- |
+| `style` | address of the style sheet |
+| `script` | address of the browser script, written only when the page has something for it |
+| `chatScript` | address of the second script, for the chat, or null; the frame writes no tag for it |
+| `version` | id of the version shown (`data-version` on `<body>`), or null |
+| `image(id, width)` | address of a picture; any width from 1 to 1,920 is answered with the nearest file (`pictureWidths`, `SITE_IMAGE_WIDTHS`) |
+| `page(key, language)` | full `https://` address of a page; the default language without a prefix, the others `/<language>/…` |
+| `own(path)` | an address of ours under `/_s/`, for forms and scripts; `path` matches `^[a-z][a-z0-9/-]{0,60}$` |
+| `preview` | a preview and not the public site |
+| `footerSlot` | what the server adds to the footer |
+
+`SiteData` is section id, then loader key (a name of `PartDef.data`), then the value. The values are foreign and a part reads them
+with a schema. The one loader key so far is `profile.current` (`hours`, `contact`): newer hours, phone, e-mail and address of the
+tenant, which take the place of values the document shows.
+
+**Style, structured data.** `siteCss(design)` is the style sheet of a site (base, then the `css` of every part), with variables for
+colours, radius, distances and font; `SITE_FONTS` names the font files it asks for under `fonts/`. A part uses colours only in the
+pairs of `SITE_COLOR_PAIRS`; `contrast` and `weakPairs` judge them. Each public page has one `application/ld+json` block
+(`src/structured.ts`: the business, `BreadcrumbList`, `FAQPage`, hours; never a rating), none in a preview or on a `noindex` page,
+written by `jsonForScript`, which escapes `<`, `>`, `&`, U+2028 and U+2029.
+
+**Changes.** `diffSites(a, b)` gives a list of `SiteChange`, `applySiteChanges(doc, changes)` applies one (`replaceText`,
+`replaceContent`, `setVariant`, `addSection`, `removeSection`, `moveSection`, `addPage`, `removePage`, `setDesign`, `setPage`,
+`setSite`), `siteChangeSchema` judges a list from outside and `SiteChangeError` names the change that failed. What a list does not
+name stays the same. The result is not judged: run `checkSite` on it. `canonicalSite(doc)` is the one text of a document, from
+which the server takes the hash of a tenant's yes: **its form must never change**.
+
+**The script.** `src/client/index.ts` starts the modules the page names in `data-module`, from `MODULES` (today `menu`); every
+page works without it. `pnpm build:site-script` builds `packages/site/dist/site.js` (461 bytes gzip, limit 15,000) and, once
+`src/parts/chat/browser.ts` exists, `chat.js` (limit 25,000), with sizes and hashes in `dist/scripts.json`. The check
+`site-script` holds the limits, the imports (relative, or as `client-packages.json` names them) and that no source turns text into
+markup or code; pages are served under `script-src 'self'; style-src 'self'`, and no page has a `style` attribute.
+
+**Instruments of the tests** (`packages/site/test`): `hostileSite` and `brokenSite` (`support/hostile.ts`) make documents as an
+attacker would; `intrusions` and `remembering` (`support/read-page.ts`) read a page for anything of them that became more than
+text; `parts/conformance.test.ts` holds every part of `PARTS`, with `SAMPLES` and `DATA_SAMPLES` of `src/examples/samples.ts`;
+`show` (`support/part-page.ts`) renders one part; `attack.test.ts` holds the cases of the review as an attacker.
+
+### What the tracks beside and after this one must know
+
+1. `SiteBase` also has `version`, `own(path)` and `chatScript`; `PartRenderInput` also has `site`, `sectionId`, `page`, `heading`
+   and `firstPicture`; `PartDef` may have `css`; `TextSlot` may have `markdown`; `definePart` fills `texts`; two more changes,
+   `setPage` and `setSite`. These are additions: nothing in the contracts of the spec was taken away.
+2. `<body>` carries `data-page` and `data-version`: tickets (TWS18) and visits (TWS3) read them there. `data-page` is left out for a
+   page whose key is none, `data-version` when `base.version` is null.
+3. TWS1 passes `pictureWidths(real width)` (of the widths 480, 960, 1,440 and 1,920) to `safePicture` of TWS18 (not on this
+   branch), and answers any width from 1 to 1,920 with the nearest file there is.
+4. Addresses: the default language has no prefix, the others `/<language>/…` (the language in lower case). Paths whose first
+   segment is `api` or a language of the site are refused (`path_reserved`), and so is every path that begins with `/_s`.
+5. The files of `SITE_FONTS` are served beside the style sheet, under `fonts/`.
+6. `T('site')` is already allowed for `packages/server`; no browser app may import the package.
+7. A file `tools/kpi/sites/kws<n>.mjs` exports `kpi = { id, target }` and `measure({ argv, root })`, which gives
+   `{ value, pass, detail, reading }`.
+8. The browser places are `src/client/**`, `src/parts/<key>/client.ts`, `src/parts/chat/browser.ts` and
+   `src/parts/chat/browser/**`; a package is imported there only where `client-packages.json` names it (`altcha-lib` only in
+   `src/client/ticket.ts`, `@erp/inbox-widget-client` under `src/parts/chat/browser`); `fetch` only there; `MODULES` of
+   `src/client/modules.ts` gets one line a module.
+9. The footer always links the pages with the legal details and the privacy text, where the site shows them; the three codes
+   about them (`legal_missing`, `legal_page_missing`, `privacy_missing`) stand apart from all others.
+
