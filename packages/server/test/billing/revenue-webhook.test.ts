@@ -239,14 +239,22 @@ describe('the order of storing and marking', () => {
 });
 
 describe('what each event brings', () => {
-  it('handles the six events of revenue; the new ones are marked and answer true once', async () => {
-    expect(REVENUE_EVENTS).toHaveLength(6);
+  it('handles the seven events of revenue; the new ones are marked and answer true once', async () => {
+    expect(REVENUE_EVENTS).toHaveLength(7);
     for (const type of REVENUE_EVENTS) expect(HANDLED_EVENTS.has(type)).toBe(true);
     const renewal = await quietRenewal();
     const refund = await refundOf(renewal.id, { amount: 1 });
     const event = buildEvent('refund.updated', refund);
     expect(await onBillingEvent(event, deps())).toBe(true);
     expect(await onBillingEvent(event, deps())).toBe(false);
+  });
+
+  it('a refund that succeeded at once is stored by refund.created alone', async () => {
+    const renewal = await quietRenewal();
+    const refund = await refundOf(renewal.id, { amount: 1200 });
+    const event = buildEvent('refund.updated', refund);
+    await deliver({ ...event, type: 'refund.created' } as Stripe.Event);
+    expect(await sums(renewal.id, refund.id)).toEqual({ invoice: 3000, refund: -1200 });
   });
 
   it('a refund that is pending, succeeds and then fails, step by step', async () => {

@@ -193,5 +193,11 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KTB10": {
+    "value": 0,
+    "target": "stored revenue and counted value equal the generated ones to the minor unit in 1,000 histories",
+    "pass": true,
+    "detail": "0 of 1000 histories (seeds 1 to 1000) differ; 75667 rows (webhook 62651, daily reading 12441, before a deletion 575) and 3779 values compared; 200 deliveries cut off; one history p50 540 ms, p95 1162 ms; whole run 63 s"
   }
 }

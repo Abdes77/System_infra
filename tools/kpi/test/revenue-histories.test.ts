@@ -406,6 +406,8 @@ function faultsOfDeliveries({ companies, stripe, deliveries }: History): string[
   for (const [i, reading] of readings.entries()) {
     const before = readings[i - 1]?.at ?? begins;
     check(reading.at > before && reading.at - before <= 25 * DAY, 'readings 25 days apart');
+    // The app reads once a UTC day: a second reading of a day would find nothing.
+    check(i === 0 || reading.at - before >= DAY, 'two readings within a day');
   }
   check('daily' in (deliveries.at(-1) ?? {}), 'the last delivery is a reading');
 

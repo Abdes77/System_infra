@@ -1740,3 +1740,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T06BS12 | KB2 | 100 % (473 of 473 cases pass) | target met; pnpm kpi:billing (whole run 176.8 s) |
 | 2026-12-23 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 176.8 s) |
 | 2026-12-23 | T06BS12 | KB-trial | card-less trial signup 0.09 s (signup.start, code, signup.verify, hand-off), provisioning 0.07 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-23 | TAB2S10b | KTB10 | 0: 0 of 1000 histories (seeds 1 to 1000) differ; 75667 rows (webhook 62651, daily reading 12441, before a deletion 575) and 3779 values compared; 200 deliveries cut off; one history p50 536 ms, p95 1177 ms; whole run 62 s | target met; node tools/kpi/revenue.mjs |
+| 2026-12-23 | TAB2S10b | KTB10 | 0: 0 of 1000 histories (seeds 1 to 1000) differ; 75667 rows (webhook 62651, daily reading 12441, before a deletion 575) and 3779 values compared; 200 deliveries cut off; one history p50 540 ms, p95 1162 ms; whole run 63 s | target met; node tools/kpi/revenue.mjs |

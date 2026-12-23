@@ -1329,14 +1329,17 @@ export function historyOf(seed: number): History {
   }
   stripe.events.sort((a, b) => a.created - b.created);
 
-  // The daily readings: each history has only some, never more than 25 days apart, and one at the end.
+  // The daily readings: each history has only some, never more than 25 days apart, and one at the end. They are
+  // at least a day apart, the last one too: the app reads once a UTC day, so a second one would read nothing.
   const lastEvent = Math.max(...stripe.events.map((e) => e.created * 1000));
-  const ends = Math.max(lastEvent, ...arrivals.map((a) => a.at)) + span(random, MINUTE, HOUR);
+  const over = Math.max(lastEvent, ...arrivals.map((a) => a.at)) + span(random, MINUTE, HOUR);
+  let ends = over;
   let reading = begins;
   for (;;) {
     reading += random.chance(20) ? READING_GAP : span(random, DAY, READING_GAP);
-    if (reading >= ends) break;
+    if (reading >= over) break;
     arrivals.push({ at: reading, delivery: { daily: iso(reading) } });
+    ends = Math.max(over, reading + DAY);
   }
   arrivals.push({ at: ends, delivery: { daily: iso(ends) } });
   arrivals.sort((a, b) => a.at - b.at);

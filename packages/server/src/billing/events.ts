@@ -15,8 +15,8 @@
 //   checkout.session.async_payment_succeeded   the same, once that delayed payment arrived
 //   invoice.payment_failed          billing_set_past_due(tenant, when the event happened)
 //   invoice.paid                    revenue_put, billing_set_past_due(tenant, null)
-//   charge.refunded, refund.updated, refund.failed, charge.dispute.funds_withdrawn,
-//   charge.dispute.funds_reinstated   revenue_put, nothing else
+//   charge.refunded, refund.created, refund.updated, refund.failed,
+//   charge.dispute.funds_withdrawn, charge.dispute.funds_reinstated   revenue_put, nothing else
 //   customer.subscription.updated   the subscription's status and seat quantity (the seat limit),
 //                                   and the tenant's plan: the price's lookup key, when a plan
 //                                   with that key exists (tenant_set_plan; design 2.16)

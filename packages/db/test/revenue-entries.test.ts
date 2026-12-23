@@ -477,12 +477,13 @@ describe('revenue_of and revenue_workspaces_of', () => {
     const some = ids.slice(1);
     expect(await admin().revenue_of(some, some)).toEqual([]);
     expect(await admin().revenue_workspaces_of(some)).toEqual([]);
+    // One after the other: a call that is refused while another is awaited is an unhandled rejection.
     for (const call of [
-      admin().revenue_of(ids, []),
-      admin().revenue_of([], ids),
-      admin().revenue_workspaces_of(ids),
+      () => admin().revenue_of(ids, []),
+      () => admin().revenue_of([], ids),
+      () => admin().revenue_workspaces_of(ids),
     ]) {
-      await expect(call).rejects.toMatchObject({ code: 'INVALID_BATCH' });
+      await expect(call()).rejects.toMatchObject({ code: 'INVALID_BATCH' });
     }
   });
 });

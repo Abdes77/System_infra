@@ -32,10 +32,14 @@ export interface RevenueResult {
   skipped: null | 'not_paid' | 'no_subscription' | 'unknown_company' | 'no_invoice' | 'not_final';
 }
 
-/** The events that say that a company's money moved. */
+/**
+ * The events that say that a company's money moved. A refund that succeeds at once has no
+ * `refund.updated`: it is told by `refund.created`, and by `charge.refunded` beside it.
+ */
 export const REVENUE_EVENTS: readonly string[] = [
   'invoice.paid',
   'charge.refunded',
+  'refund.created',
   'refund.updated',
   'refund.failed',
   'charge.dispute.funds_withdrawn',
@@ -274,6 +278,7 @@ export async function revenueOfEvent(
     }
     case 'charge.refunded':
       return putChargeRefunds(deps, event.data.object.id);
+    case 'refund.created':
     case 'refund.updated':
     case 'refund.failed': {
       const chargeId = idOf(event.data.object.charge);
