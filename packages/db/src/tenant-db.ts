@@ -133,9 +133,13 @@ const openings = new Map<string, Promise<Sql>>();
 /** Every pool of a sealed URL, also once it left the map (a concurrent caller's 28P01, review). */
 const sealedPools = new WeakSet<Sql>();
 
-/** Ends a pool that left the map: running queries get 5 s, then its connections are closed. */
+/**
+ * Ends a pool that left the map: a running transaction gets the limit a transaction of an app role
+ * has in this process (30 s in a worker), at least 5 s, and 5 s when there is no limit; then its
+ * connections are closed.
+ */
 function endPool(sql: Sql): void {
-  sql.end({ timeout: 5 }).catch(() => {});
+  sql.end({ timeout: Math.max(5, transactionLimitMs('client') / 1000) }).catch(() => {});
 }
 
 /** The pool of `url` if it is open, marked as the most recently used. */
@@ -149,8 +153,8 @@ function usePool(url: string): Sql | undefined {
 
 /**
  * Keeps `pool` as the most recently used and ends the least recently used ones beyond
- * `TENANT_POOL_MAX`. A transaction on an ended pool finishes within 5 s or fails with the
- * driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
+ * `TENANT_POOL_MAX`. A transaction on an ended pool finishes in the time `endPool` gives or fails
+ * with the driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
  */
 function keepPool(url: string, pool: Pool): Sql {
   if (pool.sealed) sealedPools.add(pool.sql);

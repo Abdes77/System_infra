@@ -622,6 +622,12 @@ export interface PlatformApi {
    * an unknown id changes nothing. Rejects, its statement cancelled, without an answer in 5 seconds.
    */
   database_touch(databaseId: string): Promise<void>;
+  /**
+   * The sealed `dispatch` credential of a database, for a process that runs the queue
+   * (`erp_dispatch` itself reads nothing here, tenancy.md §1.8); null when it has none and for a
+   * database of kind `restore`.
+   */
+  dispatch_endpoint(databaseId: string): Promise<string | null>;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */

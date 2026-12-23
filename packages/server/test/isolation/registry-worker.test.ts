@@ -4,7 +4,7 @@
 import './faults.ts';
 import { platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { superuserOnPlatform } from '../../../db/test/superuser.ts';
 
@@ -189,5 +189,88 @@ describe('s6c-2: database_touch notes the use of a dedicated database, and nothi
       expect(await platformApi(role).database_touch(`none${run}`)).toBeUndefined();
     }
     expect(await read()).toEqual(before);
+  });
+});
+
+describe('s6c-3: dispatch_endpoint answers the sealed `dispatch` credential, and no other', () => {
+  const ROLES = ['client', 'admin', 'migrator', 'backup', 'dispatch'];
+
+  it('s6c-3: through platformApi both app roles get the dispatch row only, nothing for a restore database or an unknown id; the role dispatch is refused', async () => {
+    // Retired rows, as in client-functions.test.ts: they take no tenant and no list names them.
+    const [db, copy, bare] = [`e${run}`, `f${run}`, `g${run}`];
+    const sealed = (id: string, role: string): string => `v1.k1.${id}.${role}`;
+    await withConn('migrator', 'platform', async (c) => {
+      for (const [id, kind, roles] of [
+        [db, 'shared', ROLES],
+        [copy, 'restore', ROLES],
+        [bare, 'dedicated', ROLES.filter((r) => r !== 'dispatch')],
+      ] as const) {
+        await c.query(
+          `insert into platform.databases (id, region, note, kind, state, accepts_new)
+           values ($1, 'eu', 'test', $2, 'retired', false)`,
+          [id, kind],
+        );
+        for (const role of roles) {
+          await c.query(
+            `insert into platform.database_credentials (database_id, role, sealed, key_id)
+             values ($1, $2, $3, 'k1')`,
+            [id, role, sealed(id, role)],
+          );
+        }
+      }
+    });
+    try {
+      for (const role of ['client', 'admin'] as const) {
+        const api = platformApi(role);
+        expect(await api.dispatch_endpoint(db), role).toBe(sealed(db, 'dispatch'));
+        const others = [copy, bare, `none${run}`, '', '%', db.toUpperCase(), `${db}:admin`];
+        for (const id of [...others, `${db}' or '1'='1`, null as unknown as string]) {
+          expect(await api.dispatch_endpoint(id), `${role} ${id}`).toBeNull();
+        }
+        // The other door still answers the role's own row, and never this one.
+        expect(await api.database_endpoint(db), role).toBe(sealed(db, role));
+      }
+      await expect((async () => platformApi('dispatch').dispatch_endpoint(db))()).rejects.toThrow();
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        const ids = [db, copy, bare];
+        await c.query('delete from platform.database_credentials where database_id = any($1)', [
+          ids,
+        ]);
+        await c.query('delete from platform.databases where id = any($1)', [ids]);
+      });
+    }
+  });
+
+  it("s6c-3: erp_dispatch and PUBLIC can run none of the registry's functions, also with the schema given", async () => {
+    // Rolled back: the grants and the role of this case are seen by nobody else.
+    await superuserOnPlatform(async (c: SqlRunner) => {
+      const nobody = `s6c_${run}`;
+      await c.query(`create role ${nobody}`);
+      const code = async (role: string, text: string): Promise<string> => {
+        await c.query('savepoint call');
+        await c.query(`set local role ${role}`);
+        const said = await c.query(text).then(
+          () => 'ok',
+          (e: { code?: string }) => String(e.code),
+        );
+        await c.query('rollback to savepoint call');
+        return said;
+      };
+      const calls = [
+        'select * from platform_api.databases_list()',
+        "select platform_api.database_endpoint('main')",
+        "select platform_api.database_touch('main')",
+        "select platform_api.dispatch_endpoint('main')",
+      ];
+      for (const text of calls) expect(await code('erp_dispatch', text), text).toBe('42501');
+      await c.query(`grant usage on schema platform_api to erp_dispatch, ${nobody}`);
+      for (const text of calls) {
+        for (const role of ['erp_dispatch', nobody]) {
+          expect(await code(role, text), `${role}: ${text}`).toBe('42501');
+        }
+        expect(await code('erp_client', text), text).toBe('ok');
+      }
+    });
   });
 });

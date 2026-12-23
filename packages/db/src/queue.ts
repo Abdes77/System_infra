@@ -13,7 +13,16 @@
 //                                   local `dev` target, which has it).
 //   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not.
 //   dispatchDatabaseIds(env?)       the tenant database ids with a dispatch URL (`main`, `b`, ...);
-//                                   [] when not configured.
+//                                   [] when not configured. The environment only.
+//   queueDatabases({ env? })        `{ id, kind, touchedAt }[]`, the databases whose queue a worker
+//                                   serves (TS6CS07): the environment's (`main` first), without
+//                                   those the registry names as a restored copy or in another state
+//                                   than active or draining; then the registry's own, by id, that
+//                                   have a `dispatch` credential that opens. A credential that is
+//                                   missing or does not open leaves out its database only (one log
+//                                   line, looked at again after 60 s). An error of the platform
+//                                   rejects: the caller keeps the list it has. [] without a call when
+//                                   not configured.
 //
 // Opening
 //   openQueue(options?: OpenQueueOptions): Promise<Queue>
@@ -22,6 +31,9 @@
 //     `persistWarnings` off). `supervise` (default false) arms pg-boss's supervise timer; the
 //     supervise and monitor intervals are `superviseIntervalSeconds` (default 10) either way, so an
 //     explicit `queue.supervise()` from a process without the timer expires jobs as well.
+//     The URL comes from the environment, else from the registry's sealed `dispatch` credential
+//     (registry.ts); a sealed one whose password is refused is read again once. `oneTenant`: a
+//     dedicated database, a pool of 2 and in `work` no more loops than one tenant can keep busy.
 //
 // The queue (interface `Queue` below)
 //   supervise()                     one explicit supervise pass: fails expired active jobs.
@@ -42,7 +54,8 @@
 //   work(queue, handler)            the worker loop with the limits of design 2.5. A handler that
 //                                   throws a `JobFailure` fails the job with its code and message;
 //                                   anything else thrown fails it with code `internal`. It starts
-//                                   `localConcurrency` pg-boss workers of one fetch loop each. A loop
+//                                   `localConcurrency` pg-boss workers of one fetch loop each (with
+//                                   `oneTenant` the queue's `perTenant`). A loop
 //                                   whose fetch brought a job fetches again as soon as that job is
 //                                   settled (pg-boss's in-process `notifyWorker`, no LISTEN/NOTIFY);
 //                                   a loop whose fetch brought nothing waits the polling interval,
@@ -118,9 +131,21 @@
 // `pgboss_t_<unix seconds>_<random>` in one tenant database (default `main`); see `ScratchQueue`.
 // ---------------------------------------------------------------------------------------------
 
-import type { JobWithMetadata, WorkOptions } from 'pg-boss';
+import type { ConstructorOptions, JobWithMetadata, WorkOptions } from 'pg-boss';
 import { PgBoss } from 'pg-boss';
+import type { DatabaseEntry, DatabaseKind } from './contract.ts';
+import { UnknownDatabaseError } from './contract.ts';
+import { currentDbRole } from './db-role.ts';
 import { commandEnv, DbEnvError, type Env, loadDbEnv } from './env.ts';
+import {
+  databaseUrl,
+  dispatchCredentialOpens,
+  environmentUrl,
+  forgetCredential,
+  knownDatabaseKind,
+  listDatabases,
+} from './registry.ts';
+import { scrubUrlError } from './url-scrub.ts';
 
 export { DbEnvError } from './env.ts';
 
@@ -388,6 +413,11 @@ export interface OpenQueueOptions {
   databaseId?: string;
   /** The environment to read the URL from (default `process.env`, through `commandEnv`). */
   env?: Env;
+  /**
+   * The database holds one tenant (kind `dedicated`): at most 2 connections, and `work` starts only
+   * as many loops as one tenant may run jobs at once, since the others could never get one.
+   */
+  oneTenant?: boolean;
   /** Arms pg-boss's supervise timer (default false; only the worker passes true). */
   supervise?: boolean;
   /** The supervise and monitor intervals in seconds (default 10). */
@@ -396,6 +426,15 @@ export interface OpenQueueOptions {
   schema?: string;
   /** Receives background errors; by default they are logged as one JSON line. */
   onError?: (error: QueueError) => void;
+}
+
+/** A tenant database whose queue a worker serves (`queueDatabases`). */
+export interface QueueDatabase {
+  id: string;
+  /** `shared` for a database of the environment that the registry does not name. */
+  kind: DatabaseKind;
+  /** When it was last noted as written to (dedicated ones only), up to 60 seconds old. */
+  touchedAt: Date | null;
 }
 
 /** The kinds of process that beat into `jobs.workers` (design 2.7). */
@@ -603,6 +642,8 @@ export class QueueDataError extends Error {
 
 const DISPATCH_URL = 'DISPATCH_TENANT_DATABASE_URL';
 const POOL_MAX = 4;
+/** The connections of a queue on a database of one tenant. */
+const ONE_TENANT_POOL_MAX = 2;
 const DEFAULT_SUPERVISE_SECONDS = 10;
 const DEFAULT_CLOSE_MS = 25_000;
 const MAX_MESSAGE = 500;
@@ -632,6 +673,38 @@ export function assertDispatchConfigured(env: Env = process.env): void {
 export function dispatchDatabaseIds(env: Env = process.env): string[] {
   if (!dispatchConfigured(env)) return [];
   return Object.keys(loadDbEnv('dispatch', commandEnv(undefined, env)).tenantUrls);
+}
+
+/** Whether the registry lets a queue run on a database: no restored copy, and in service. */
+const queueMayRunOn = (entry: DatabaseEntry): boolean =>
+  entry.kind !== 'restore' && (entry.state === 'active' || entry.state === 'draining');
+
+/**
+ * The databases whose queue a worker serves; see the contract at the top of this file. `retired`
+ * rows are not in the registry's list, so a database of the environment that is not listed is
+ * served as `shared` unless this process saw it listed before: then it was retired since.
+ */
+export async function queueDatabases(options: { env?: Env } = {}): Promise<QueueDatabase[]> {
+  const env = options.env ?? process.env;
+  const own = dispatchDatabaseIds(env);
+  if (own.length === 0) return [];
+  const listed = await listDatabases({ env });
+  const byId = new Map(listed.map((entry) => [entry.id, entry]));
+  const found: QueueDatabase[] = [];
+  for (const id of own) {
+    const entry = byId.get(id);
+    if (entry && !queueMayRunOn(entry)) continue;
+    if (!entry && knownDatabaseKind(id, currentDbRole(), env) !== undefined) continue;
+    found.push({ id, kind: entry?.kind ?? 'shared', touchedAt: entry?.touchedAt ?? null });
+  }
+  const named = new Set(own);
+  // One at a time, for the reason `tenantDatabaseIds` gives (the 4 platform connections).
+  for (const entry of listed) {
+    if (named.has(entry.id) || !queueMayRunOn(entry)) continue;
+    if (!(await dispatchCredentialOpens(entry.id, env))) continue;
+    found.push({ id: entry.id, kind: entry.kind, touchedAt: entry.touchedAt });
+  }
+  return found;
 }
 
 /** The options `ensureQueues` passes to pg-boss for `name`. */
@@ -913,6 +986,16 @@ function decodeCursor(cursor: string): { failedAt: string; id: string } {
   throw new TypeError('failures.list: the cursor is not one this list returned');
 }
 
+/** The URL of `erp_dispatch` for a database, with an error naming the variable for an id nobody knows. */
+async function dispatchUrl(databaseId: string, env: Env): Promise<string> {
+  try {
+    return await databaseUrl(databaseId, 'dispatch', env);
+  } catch (error) {
+    if (!(error instanceof UnknownDatabaseError)) throw error;
+    throw new DbEnvError(`${DISPATCH_URL}_${databaseId.toUpperCase()} is not set`);
+  }
+}
+
 /** Opens pg-boss on one tenant database as `erp_dispatch`. */
 export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> {
   const databaseId = (options.databaseId ?? 'main').toLowerCase();
@@ -922,18 +1005,13 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
   if (!Number.isInteger(intervalSeconds) || intervalSeconds < 1) {
     throw new TypeError('superviseIntervalSeconds is an integer from 1');
   }
-  const env = commandEnv(undefined, options.env ?? process.env);
+  const env = options.env ?? process.env;
   assertDispatchConfigured(env);
-  const url = loadDbEnv('dispatch', env).tenantUrls[databaseId];
-  if (!url) {
-    throw new DbEnvError(`${DISPATCH_URL}_${databaseId.toUpperCase()} is not set`);
-  }
+  const oneTenant = options.oneTenant ?? false;
   const onError = options.onError ?? defaultOnError;
-
-  const boss = new PgBoss({
-    connectionString: url,
+  const settings: ConstructorOptions = {
     schema,
-    max: POOL_MAX,
+    max: oneTenant ? ONE_TENANT_POOL_MAX : POOL_MAX,
     application_name: 'erp-dispatch',
     // No DDL at run time: the schema comes from migration 0200 (decision 016).
     migrate: false,
@@ -954,9 +1032,27 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     registerInstance: false,
     useListenNotify: false,
     openTelemetry: { enabled: false },
+  };
+  const start = async (url: string): Promise<PgBoss> => {
+    const started = new PgBoss({ ...settings, connectionString: url });
+    started.on('error', (error: unknown) => onError(queueErrorOf(scrubUrlError(error, url))));
+    try {
+      return await started.start();
+    } catch (error) {
+      // What had started is stopped and the pool ended; the error of the start is the one told.
+      await started.stop({ graceful: false }).catch(() => {});
+      throw scrubUrlError(error, url);
+    }
+  };
+  const boss = await start(await dispatchUrl(databaseId, env)).catch(async (error: unknown) => {
+    // A rotated password of a sealed credential: it is dropped and read once more (as tenant-db.ts
+    // does for the pools of the other roles). Not for a password the platform refused.
+    if ((error as { code?: unknown } | null)?.code !== '28P01') throw error;
+    if (environmentUrl(databaseId, 'dispatch', env) !== undefined) throw error;
+    forgetCredential(databaseId, 'dispatch', env);
+    console.warn(`db.credential_refetch ${JSON.stringify({ databaseId, role: 'dispatch' })}`);
+    return start(await dispatchUrl(databaseId, env));
   });
-  boss.on('error', (error: unknown) => onError(queueErrorOf(error)));
-  await boss.start();
   const db = boss.getDb();
 
   const queue: Queue = {
@@ -1065,6 +1161,10 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     async work(name, handler) {
       assertQueueName(name);
       const workOptions = workOptionsFor(name);
+      if (oneTenant) {
+        // Every job is of the one tenant: more loops than its limit only poll.
+        workOptions.localConcurrency = workOptions.groupConcurrency ?? workOptions.localConcurrency;
+      }
       // One pg-boss worker per loop, so that each loop knows its own worker id. pg-boss's `run()`
       // waits the polling interval after every fetch, also after one that brought a job; the 8
       // loops of `interactive` then fetch in phase once per 0.5 s and a tenant gets at most its 2

@@ -54,6 +54,9 @@ const ENTRY_FUNCTIONS = [
   'credentialAad',
   'currentDbRole',
   'currentTenantStorage',
+  // TS6CS07 (part 30, 2.12): one fixed read (`pg_database_size`) on the admin pool of one tenant
+  // database, for no tenant and outside any transaction.
+  'databaseSizeBytes',
   // T11AS08: the tenant database ids with an admin connection, from the environment and the
   // registry (`tenantDatabaseIds`); opens no tenant database.
   'datedPartsDatabaseIds',
@@ -283,6 +286,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        // TS6CS07: the size of one tenant database, one read on the admin pool (`tenantStatement`).
+        'capacity.ts',
         // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
         // any transaction on the client pool of one tenant database (`tenantStatement`).
         'change-feed.ts',

@@ -146,5 +146,6 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
   "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
   "EXECUTE on platform_api.database_tenants",
-  "EXECUTE on platform_api.database_touch"
+  "EXECUTE on platform_api.database_touch",
+  "EXECUTE on platform_api.dispatch_endpoint"
 ]

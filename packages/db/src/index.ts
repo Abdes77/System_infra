@@ -1,6 +1,8 @@
 // @erp/db. This file holds the contract of docs/contracts/tenancy.md: implementations live in
 // their own files and are re-exported from here.
 
+// The size of a tenant database (TS6CS07, part 30 2.12): one fixed read as erp_admin.
+export { type DatabaseSizeOptions, databaseSizeBytes } from './capacity.ts';
 export {
   bumpFeedEpoch,
   configuredDatabaseIds,
