@@ -1739,3 +1739,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TWS7S05a | KWS2 | 0 violations on 98 pages | target met; 98 pages, each at 390 px, with the menu open and at 1,280 px; 4 parts, 11 variants; incomplete 473 (color-contrast 179, hidden-content 294); 53 s |
 | 2026-12-23 | TWS7S05b | KWS2 | 0 violations on 108 pages | target met; 108 pages, each at 390 px, with the menu open and at 1,280 px; 6 parts, 16 variants; incomplete 610 (color-contrast 286, hidden-content 324); 60 s |
 | 2026-12-23 | TWS7S05b | KWS2 | 0 violations on 108 pages | target met; 108 pages, each at 390 px, with the menu open and at 1,280 px; 6 parts, 16 variants; incomplete 610 (color-contrast 286, hidden-content 324); 62 s |
+| 2026-12-23 | TWS7S05b | KWS2 | 0 violations on 108 pages | target met; 108 pages, each at 390 px, with the menu open and at 1,280 px; 6 parts, 16 variants; incomplete 610 (color-contrast 286, hidden-content 324); 62 s |
