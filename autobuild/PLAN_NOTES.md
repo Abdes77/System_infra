@@ -55,8 +55,9 @@ and the suite still has to run to its end with 0 leaks.
 
 ## Known risks
 
-- T15P is held for its hosting variables (`assertTaxProviderConfig` stops a hosted app without them). Until that hold is
-  lifted this track can be built, but cannot reach main. T15US13 reports how the merged check behaves (`Deploy:`).
+- T15P no longer needs a hosting variable before its merge: since its repair (29184e453, merged here) an app without
+  `STRIPE_TAX_API_KEY` starts, logs that the tax provider is off, and every call answers `unavailable` (`key_missing`). This
+  track still reaches main only after T15P does. T15US13 reports how the merged check behaves (`Deploy:`).
 - T15I, T15D and T15K were not finished when the plan was written: names of their code come from their specs and design.
 
 ## Points only the owner could settle, with the default that is built
