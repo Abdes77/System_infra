@@ -48,8 +48,24 @@ export interface EndedTotals extends Record<string, unknown> {
   hits: number;
   /** Units of every version. */
   units: number;
-  /** The days in which these tests took units in, one after the other. */
+  /** The days on which the units counted here came, one after the other (`unitDays`). */
   days: number;
+}
+
+/**
+ * SQL: the days on which the counted units of the ended test `e` came; `goalKey` is the parameter
+ * that holds the goal's key. No new unit comes after `intake_until`, unless a winner is in use and
+ * watched. Results the engine measures itself stop at the end of a test: a unit of the last
+ * `afterHours` has none, so these days do not count either. The forecast adds them as a wait.
+ */
+export function unitDays({ measure }: TestKind, goalKey: string): string {
+  const wait = measure
+    ? `(select max((g ->> 'afterHours')::float8) from jsonb_array_elements(e.goals) g
+         where g ->> 'key' = ${goalKey}) * interval '1 hour'`
+    : `interval '0'`;
+  return `greatest(0, extract(epoch from
+    least(e.ended_at - ${wait}, case when e.watch_from is null then e.intake_until end)
+      - e.started_at) / 86400)`;
 }
 
 export function figuresOfEnded(ended: EndedTotals): BaselineFigures {
@@ -64,12 +80,11 @@ export function figuresOfEnded(ended: EndedTotals): BaselineFigures {
  */
 export async function tenantBaselineOf(
   db: TenantDb,
-  kind: string,
+  kindKey: string,
   subject: string,
   opts: BaselineOptions & { goal?: Goal },
 ): Promise<BaselineFigures> {
-  const { goal } = askedGoal('tenant', kind, subject, opts.goal);
-  // No new unit comes after `intake_until`, unless a winner is in use and watched.
+  const { kind, goal } = askedGoal('tenant', kindKey, subject, opts.goal);
   const [ended] = await db.read((tx) =>
     tx.query<EndedTotals>(
       `with ended as (
@@ -78,9 +93,7 @@ export async function tenantBaselineOf(
                 sum(t.squares) filter (where t.version = 'a') as squares,
                 sum(t.hits) filter (where t.version = 'a') as hits,
                 sum(t.n) as units,
-                extract(epoch from
-                  case when e.watch_from is null then least(e.ended_at, e.intake_until)
-                       else e.ended_at end - e.started_at) / 86400 as days
+                ${unitDays(kind, '$3')} as days
            from tenant.experiments e
            join tenant.experiment_totals t
              on t.tenant_id = e.tenant_id and t.test_id = e.id and t.goal = $3
@@ -93,7 +106,7 @@ export async function tenantBaselineOf(
          from ended`,
       [
         db.tenantId,
-        kind,
+        kindKey,
         goal.key,
         sameGoal(goal),
         baselineSince(opts.now).toISOString(),

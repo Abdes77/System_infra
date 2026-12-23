@@ -355,8 +355,8 @@ describe('the baseline of every other goal, and the forecast of a start', () => 
       ['order_value:missing', 'a', 'units', 5, 0, 0, 0],
       ['other', 'a', 'units', 5, 5, 5, 5],
     ]);
-    // Watched, so it took units in until its end.
-    await plant({ ...ended(30, 25, 10), watchFrom: ago(28), winner: 'b' }, [
+    // Watched, so it took units in until its end; those of its last 48 hours have no result.
+    await plant({ ...ended(30, 25, 8), watchFrom: ago(28), winner: 'b' }, [
       ['order_value', 'a', 'units', 60, 30_000, 60_000_000, 15],
       ['order_value', 'b', 'units', 120, 1, 1, 1],
     ]);
@@ -387,6 +387,17 @@ describe('the baseline of every other goal, and the forecast of a start', () => 
       unitsPerDay: expect.closeTo(10, 8),
       littleHistory: false,
     });
+  });
+
+  it('a test stopped early: units whose result was not due yet make no day', async () => {
+    // A result after 14 days: of 20 days only the units of the first 6 are in the totals, 60 of them.
+    const late = goal('late_14d');
+    await plant({ ...ended(30, -30, 10), goals: [late] }, [
+      ['late_14d', 'a', 'units', 30, 3, 3, 3],
+      ['late_14d', 'b', 'units', 30, 3, 3, 3],
+    ]);
+    const got = await baselineOf(KIND.key, 'any', { now: new Date(), goal: late });
+    expect(got).toMatchObject({ n: 30, unitsPerDay: expect.closeTo(10, 8) });
   });
 
   it('asks for the winner goal of the kind when none is named, and only in its own home', async () => {

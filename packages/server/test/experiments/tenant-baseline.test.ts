@@ -17,6 +17,7 @@ import {
 } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goal, testInput, version } from '../../../server-admin/test/experiments/stories/input.ts';
+import { measuredKinds, useMeasuredKinds } from './measured-kinds.ts';
 import { asTenantOwner, daysAgo, deleteIndexRows, endedAt, plantTest } from './planted-tests.ts';
 import { standIns, useStandInKinds } from './stand-in-kinds.ts';
 
@@ -64,7 +65,10 @@ async function plant(t: Tenant, over: Partial<TestRow>, totals: readonly Total[]
 }
 
 beforeAll(async () => {
-  undoKinds = useStandInKinds();
+  const undo = [useStandInKinds(), useMeasuredKinds()];
+  undoKinds = () => {
+    for (const close of undo) close();
+  };
   a = await newTenant();
   far = await newTenant(tenantDatabases().at(-1)?.id);
   for (const [t, times] of [
@@ -132,6 +136,26 @@ describe('the baseline of a tenant', () => {
       n: 900,
       unitsPerDay: expect.closeTo(90, 4),
     });
+  });
+
+  it('units whose result was not due at the end make no day, where the engine measures', async () => {
+    // Stopped after 20 days, a result after 14: the engine measured the units of the first 6 days.
+    // Totals that are handed in say nothing of that, so there all 20 days count.
+    const late = goal('late_14d');
+    const over = {
+      ...endedAt(daysAgo(10)),
+      startedAt: daysAgo(30),
+      intakeUntil: daysAgo(-30),
+      goals: [late],
+    };
+    const measured = measuredKinds().tenant.key;
+    for (const kind of [KIND, measured]) {
+      await plant(a, { ...over, kind }, [['late_14d', 'a', 60, 6, 6, 6]]);
+    }
+    const perDay = async (kind: string) =>
+      (await tenantBaselineOf(a.db, kind, 'any', { now: new Date(), goal: late })).unitsPerDay;
+    expect(await perDay(measured)).toBeCloseTo(10, 4);
+    expect(await perDay(KIND)).toBeCloseTo(3, 4);
   });
 
   it('is zero without a test that ended, and refuses a kind of the platform', async () => {

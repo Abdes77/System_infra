@@ -17,6 +17,8 @@ import {
   isRevenueGoal,
   measureRevenue,
   sameGoal,
+  type TestKind,
+  unitDays,
 } from '@erp/server/experiments';
 
 const HOUR = 3_600_000;
@@ -74,8 +76,7 @@ async function revenueSample(goal: Goal, now: Date): Promise<number[]> {
   return [...values.values()].filter((value) => value !== null);
 }
 
-async function endedTotals(kind: string, goal: Goal, now: Date): Promise<EndedTotals> {
-  // No new unit comes after `intake_until`, unless a winner is in use and watched.
+async function endedTotals(kind: TestKind, goal: Goal, now: Date): Promise<EndedTotals> {
   const [ended] = await authDb('admin').query<EndedTotals>(
     `with ended as (
        select sum(t.n) filter (where t.version = 'a') as n,
@@ -83,9 +84,7 @@ async function endedTotals(kind: string, goal: Goal, now: Date): Promise<EndedTo
               sum(t.squares) filter (where t.version = 'a') as squares,
               sum(t.hits) filter (where t.version = 'a') as hits,
               sum(t.n) as units,
-              extract(epoch from
-                case when e.watch_from is null then least(e.ended_at, e.intake_until)
-                     else e.ended_at end - e.started_at) / 86400 as days
+              ${unitDays(kind, '$2')} as days
          from platform.experiments e
          join platform.experiment_totals t on t.test_id = e.id and t.goal = $2
         where e.kind = $1 and e.goals @> $3::text::jsonb
@@ -95,7 +94,7 @@ async function endedTotals(kind: string, goal: Goal, now: Date): Promise<EndedTo
             coalesce(sum(squares), 0)::float8 as squares, coalesce(sum(hits), 0)::float8 as hits,
             coalesce(sum(units), 0)::float8 as units, coalesce(sum(days), 0)::float8 as days
        from ended`,
-    [kind, goal.key, sameGoal(goal), baselineSince(now).toISOString(), now.toISOString()],
+    [kind.key, goal.key, sameGoal(goal), baselineSince(now).toISOString(), now.toISOString()],
   );
   return ended as EndedTotals;
 }
@@ -112,7 +111,7 @@ export async function baselineOf(
   const { kind, goal } = askedGoal('platform', kindKey, subject, opts.goal);
   const { now, fallback } = opts;
   if (!kind.measure || !isRevenueGoal(goal)) {
-    return figuresOfEnded(await endedTotals(kindKey, goal, now));
+    return figuresOfEnded(await endedTotals(kind, goal, now));
   }
   const values = await revenueSample(goal, now);
   const unitsPerDay = await signupsPerDay(now);

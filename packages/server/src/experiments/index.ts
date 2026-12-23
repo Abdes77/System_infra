@@ -87,6 +87,7 @@ export {
   figuresOfEnded,
   sameGoal,
   tenantBaselineOf,
+  unitDays,
 } from './tenant-baseline.ts';
 export {
   createTenantTest,

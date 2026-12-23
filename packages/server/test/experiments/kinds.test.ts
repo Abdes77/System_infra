@@ -263,6 +263,7 @@ describe('@erp/server/experiments', () => {
       'testKind',
       'testKinds',
       'testRowOf',
+      'unitDays',
       'verdictChanged',
       'verdictInputOf',
     ]);
