@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T13:20:45Z",
   "runner": "01Mqro95M3DWyr8BuQuc3c5j",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPU2S03",
+    "phase": "review",
+    "attempt": 2,
+    "base": "2aa8c0610ce5d882df9cd3ee57ce18ccf546fe55",
+    "issued": false,
+    "issued_at": "2026-12-23T17:34:35Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPU2S01": {
       "status": "done",
@@ -21,7 +30,7 @@
     },
     "TIMPU2S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPU2S05": {
       "status": "todo",
@@ -87,11 +96,11 @@
   "watchdog": "trig_01WqzZNzRJmDqectPnxU7iex",
   "runner_started_at": "2026-12-23T13:20:47Z",
   "last_failure": {
-    "id": "TIMPU2S02",
+    "id": "TIMPU2S03",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPU2S02.md) says:\nWritten by the orchestrator from the builder's own finding (the builder worked in a worktree of its own).\n\nThe brief fixes the opening system text byte for byte, and that text holds the word \"company\". The check\n`no-crm-code` refuses the word in a string under `packages/*/src`. The two cannot both hold: keeping the bytes in\n`request.ts` fails `pnpm check`, and moving them into a data file only hides them from the check.\n\nWhat is wrong is the brief, one word: \"a person, a company, a booking\" must read \"a person, a firm, a booking\".\nEverything else of the step is built and passes its tests.",
-    "log": null,
-    "at": "2026-12-23T16:25:26Z"
+    "summary": "\"f=.tmp/timpu2s03-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S03: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done\" exited with code 1 (twice in a row). Last output:\n.tmp/timpu2s03-verify.log does not end with exit 0",
+    "log": "autobuild/logs/TIMPU2S03.build.1.log",
+    "at": "2026-12-23T17:34:35Z"
   }
 }

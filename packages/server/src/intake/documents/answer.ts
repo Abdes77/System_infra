@@ -1,0 +1,904 @@
+// What the model answers about a document, and its check (TIMPU2, Q40.433 and Q40.434): the two
+// strict schemas sent as structured output, and the lookup of every value, word for word, in the
+// lines the model cites. A cell is never the model's text but the document's own characters. Pure:
+// no clock, no chance, nothing thrown or logged of what was answered.
+import { z } from 'zod';
+import { neutral } from '../../knowledge/model.ts';
+import { cutName, findName, joinSpaces } from './names.ts';
+import {
+  type ExtractedRow,
+  type ExtractTable,
+  type Layout,
+  LIMITS,
+  type LinePiece,
+  type NoticeCode,
+  type Notices,
+  type OpeningAnswer,
+  type PieceAnswer,
+  type Place,
+  type ShownLine,
+} from './types.ts';
+
+// Every field required, `null` for "not there"; no size, length or pattern: the provider refuses
+// them in a schema, and the sizes are checked here.
+export const openingSchema = z.object({
+  tables: z.array(z.object({ name: z.string(), columns: z.array(z.string()) })),
+  layout: z.enum(['table', 'list', 'cards', 'none']),
+  turn: z.literal([0, 90, 180, 270]),
+}) satisfies z.ZodType<OpeningAnswer>;
+
+export const pieceSchema = z.object({
+  tables: z.array(
+    z.object({
+      table: z.string(),
+      columns: z.array(z.string()),
+      rows: z.array(
+        z.object({ lines: z.array(z.number()), cells: z.array(z.string().nullable()) }),
+      ),
+    }),
+  ),
+}) satisfies z.ZodType<PieceAnswer>;
+
+/** Characters no stored text may hold: half a surrogate pair and NUL. */
+const UNSTORABLE = /[\p{Surrogate}\0]/gu;
+const stored = (text: string): string => text.replace(UNSTORABLE, '\uFFFD');
+
+// ---------- the lines, prepared once ----------
+
+/** A line with every run of spaces as one space. */
+interface Collapsed {
+  sent: string;
+  norm: string;
+  /** For each character of `norm` its position in `sent`; null when the two are the same. */
+  map: Int32Array | null;
+  /** `norm` without the spaces at its ends, and where it starts in `norm`. */
+  core: string;
+  lead: number;
+}
+
+/** A number grouped by single spaces: where its groups stand in `sent`. */
+interface Grouped {
+  starts: number[];
+  ends: number[];
+  /** The groups as numbers of their own; the last one with its decimals. */
+  numbers: string[];
+}
+
+interface Prepared extends Collapsed {
+  runs: Grouped[] | null;
+  ways: Way[] | null;
+  /**
+   * What the edges of a match say at each position of `sent`, 0 while not yet asked. It hangs on
+   * the line alone, so a place that many values hit is judged once.
+   */
+  opens: Uint8Array;
+  closes: Uint8Array;
+  /** By value the starts of its matches with no refused edge: many rows hold the same value. */
+  starts: Map<string, readonly number[]>;
+}
+
+const NEEDS_COLLAPSE = /\s\s|[^\S ]/;
+const SPACE = /\s/;
+
+function collapse(sent: string): Collapsed {
+  let norm = sent;
+  let map: Int32Array | null = null;
+  if (NEEDS_COLLAPSE.test(sent)) {
+    const at = new Int32Array(sent.length);
+    let out = '';
+    let copied = 0;
+    let length = 0;
+    let spaced = false;
+    for (let i = 0; i < sent.length; i++) {
+      const space = SPACE.test(sent[i] as string);
+      if (space) {
+        out += sent.slice(copied, i);
+        copied = i + 1;
+        if (!spaced) {
+          out += ' ';
+          at[length++] = i;
+        }
+      } else {
+        at[length++] = i;
+      }
+      spaced = space;
+    }
+    norm = out + sent.slice(copied);
+    map = at.subarray(0, length);
+  }
+  const lead = norm.startsWith(' ') ? 1 : 0;
+  const core = norm.slice(lead, norm.endsWith(' ') ? norm.length - 1 : norm.length);
+  return { sent, norm, map, core, lead };
+}
+
+/** Lower case that moves no position: a character whose lower case is longer stays. */
+function fold(text: string): string {
+  let out = '';
+  for (const char of text) {
+    const low = char.toLowerCase();
+    out += low.length === char.length ? low : char;
+  }
+  return out;
+}
+
+const exact = new WeakMap<ShownLine, Prepared>();
+const folded = new WeakMap<ShownLine, Prepared>();
+
+function prepare(line: ShownLine, anyCase: boolean): Prepared {
+  const cache = anyCase ? folded : exact;
+  const known = cache.get(line);
+  if (known && known.sent === line.sent) return known;
+  const base = collapse(line.sent);
+  const made: Prepared = {
+    ...base,
+    ...(anyCase ? { norm: fold(base.norm), core: fold(base.core) } : {}),
+    runs: null,
+    ways: null,
+    opens: new Uint8Array(line.sent.length + 1),
+    closes: new Uint8Array(line.sent.length + 1),
+    starts: new Map(),
+  };
+  cache.set(line, made);
+  return made;
+}
+
+const GAP = '[ \\u00A0\\u202F\\u2009]';
+const GROUPED = new RegExp(
+  `(?<!\\p{Nd}|\\p{Nd}[.,'’])\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+`,
+  'gu',
+);
+const DECIMALS = /(?:[.,'’]\p{Nd}+)*/uy;
+const NUMBER = new RegExp(
+  `\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+(?:[.,'’]\\p{Nd}+)*|\\p{Nd}+(?:[.,'’]\\p{Nd}+)*`,
+  'gu',
+);
+
+function groupedNumbers(line: Prepared): Grouped[] {
+  if (line.runs) return line.runs;
+  const runs: Grouped[] = [];
+  for (const match of line.sent.matchAll(GROUPED)) {
+    const run: Grouped = { starts: [], ends: [], numbers: [] };
+    let at = match.index;
+    for (const group of match[0].split(new RegExp(GAP))) {
+      run.starts.push(at);
+      run.ends.push(at + group.length);
+      run.numbers.push(group);
+      at += group.length + 1;
+    }
+    DECIMALS.lastIndex = at - 1;
+    run.numbers[run.numbers.length - 1] += DECIMALS.exec(line.sent)?.[0] ?? '';
+    runs.push(run);
+  }
+  line.runs = runs;
+  return runs;
+}
+
+/** The first index of `values` (ascending) for which `past` holds; their length when none. */
+function firstPast<T>(values: readonly T[], past: (value: T) => boolean): number {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (past(values[middle] as T)) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
+// ---------- the rules at the edges of a match ----------
+
+const ANY_DIGIT = /^\p{Nd}$/u;
+const ANY_WORD = /^[\p{L}\p{M}]$/u;
+const WORD_OR_DIGIT = /^[\p{L}\p{M}\p{Nd}]$/u;
+const SPACELESS = /^[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Thai}]$/u;
+const SIGN = /^[-−–+]$/u;
+const NUMBER_SEPARATOR = /^[.,'’]$/u;
+const WITH_DECIMALS = new RegExp(`^\\p{Nd}+(?:(?:${GAP}|[.,'’])\\p{Nd}+)*(?<=[.,]\\p{Nd}+)$`, 'u');
+
+// Plain ASCII is answered without a pattern: a long line can hold thousands of places to refuse.
+function isDigit(char: string): boolean {
+  const code = char.charCodeAt(0);
+  return code < 128 ? code >= 48 && code <= 57 : ANY_DIGIT.test(char);
+}
+
+function isWord(char: string): boolean {
+  const code = char.charCodeAt(0);
+  if (code >= 128) return ANY_WORD.test(char);
+  const low = code | 32;
+  return low >= 97 && low <= 122;
+}
+
+/** The code point starting at `at`, or ''. */
+function charAt(text: string, at: number): string {
+  const code = text.codePointAt(at);
+  if (code === undefined) return '';
+  return code > 0xffff ? String.fromCodePoint(code) : (text[at] as string);
+}
+
+/** The code point ending before `at`, or ''. */
+function charBefore(text: string, at: number): string {
+  if (at <= 0) return '';
+  const pair = at > 1 ? (text.codePointAt(at - 2) as number) : 0;
+  return pair > 0xffff ? String.fromCodePoint(pair) : (text[at - 1] as string);
+}
+
+const inWord = (edge: string, beside: string): boolean =>
+  isWord(edge) && isWord(beside) && !SPACELESS.test(edge) && !SPACELESS.test(beside);
+
+// The answers at an edge of a match.
+const REFUSED = 1;
+const WHOLE = 2;
+/** Groups of the same number stand outside: whole only when the row's other cells hold them. */
+const IN_GROUP = 3;
+/** A digit with a bracket outside. */
+const BRACKET = 4;
+
+/** The groups of the number that stand before `from`, where a digit is. */
+function groupsBefore(line: Prepared, from: number): { numbers: string[]; count: number } {
+  const runs = groupedNumbers(line);
+  const run = runs[firstPast(runs, (r) => (r.ends.at(-1) as number) > from)];
+  if (!run || (run.starts[0] as number) > from) return { numbers: [], count: 0 };
+  return { numbers: run.numbers, count: firstPast(run.ends, (end) => end > from) };
+}
+
+/** The groups of the number that stand after `to`, before which a digit is: from `next` on. */
+function groupsAfter(line: Prepared, to: number): { numbers: string[]; next: number } {
+  const runs = groupedNumbers(line);
+  const run = runs[firstPast(runs, (r) => (r.ends.at(-1) as number) >= to)];
+  if (!run || (run.starts[0] as number) >= to) return { numbers: [], next: 0 };
+  return { numbers: run.numbers, next: firstPast(run.starts, (start) => start >= to) };
+}
+
+function judgeOpening(line: Prepared, from: number): number {
+  const { sent } = line;
+  const opening = charAt(sent, from);
+  const left = charBefore(sent, from);
+  if (inWord(opening, left)) return REFUSED;
+  if (!isDigit(opening)) return WHOLE;
+  if (isDigit(left)) return REFUSED;
+  const before = charBefore(sent, from - left.length);
+  if (NUMBER_SEPARATOR.test(left) && isDigit(before)) return REFUSED;
+  if (SIGN.test(left) && !WORD_OR_DIGIT.test(before)) return REFUSED;
+  if (left === '(') return BRACKET;
+  return groupsBefore(line, from).count > 0 ? IN_GROUP : WHOLE;
+}
+
+function judgeClosing(line: Prepared, to: number): number {
+  const { sent } = line;
+  const closing = charBefore(sent, to);
+  const right = charAt(sent, to);
+  if (inWord(closing, right)) return REFUSED;
+  if (!isDigit(closing)) return WHOLE;
+  if (isDigit(right)) return REFUSED;
+  if (NUMBER_SEPARATOR.test(right) && isDigit(charAt(sent, to + right.length))) return REFUSED;
+  if (right === ')') return BRACKET;
+  const { numbers, next } = groupsAfter(line, to);
+  return next < numbers.length ? IN_GROUP : WHOLE;
+}
+
+function openingAt(line: Prepared, from: number): number {
+  const known = line.opens[from] as number;
+  if (known !== 0) return known;
+  const made = judgeOpening(line, from);
+  line.opens[from] = made;
+  return made;
+}
+
+function closingAt(line: Prepared, to: number): number {
+  const known = line.closes[to] as number;
+  if (known !== 0) return known;
+  const made = judgeClosing(line, to);
+  line.closes[to] = made;
+  return made;
+}
+
+/** The numbers of the other cells of the row, each as often as it stands there, and how many. */
+type Others = () => { counts: Map<string, number>; total: number };
+
+function numbersOf(others: readonly string[]): Others {
+  let found: ReturnType<Others> | undefined;
+  return () => {
+    if (!found) {
+      found = { counts: new Map(), total: 0 };
+      for (const cell of others) {
+        for (const [number] of cell.matchAll(NUMBER)) {
+          found.counts.set(number, (found.counts.get(number) ?? 0) + 1);
+          found.total += 1;
+        }
+      }
+    }
+    return found;
+  };
+}
+
+/**
+ * False when the match is inside a longer word or is a part of a number. It goes from `from` in the
+ * sent text of `first` to `to` in that of `last`.
+ */
+function wholeAt(
+  first: Prepared,
+  from: number,
+  last: Prepared,
+  to: number,
+  others: Others,
+): boolean {
+  const opening = openingAt(first, from);
+  if (opening === REFUSED) return false;
+  const closing = closingAt(last, to);
+  if (closing === REFUSED) return false;
+  // Brackets around exactly a number with decimals are a minus.
+  if (opening === BRACKET && closing === BRACKET && first === last) {
+    return !WITH_DECIMALS.test(first.sent.slice(from, to));
+  }
+  if (opening !== IN_GROUP && closing !== IN_GROUP) return true;
+
+  const { counts, total } = others();
+  if (total === 0) return false;
+  const rest: string[] = [];
+  // More groups than the row has numbers: refused without reading them all.
+  if (opening === IN_GROUP) {
+    const { numbers, count: before } = groupsBefore(first, from);
+    if (before > total) return false;
+    for (let i = 0; i < before; i++) rest.push(numbers[i] as string);
+  }
+  if (closing === IN_GROUP) {
+    const { numbers, next } = groupsAfter(last, to);
+    if (numbers.length - next > total) return false;
+    for (let i = next; i < numbers.length; i++) rest.push(numbers[i] as string);
+  }
+  if (rest.some((number) => !counts.has(number))) return false;
+  const held = new Map(counts);
+  for (const number of rest) {
+    const left = held.get(number) as number;
+    if (left === 0) return false;
+    held.set(number, left - 1);
+  }
+  return true;
+}
+
+// ---------- the search ----------
+
+/** The value as it is searched: the failure table of Knuth, Morris and Pratt, so no square time. */
+interface Needle {
+  text: string;
+  codes: Uint16Array;
+  back: Int32Array;
+}
+
+function needle(text: string): Needle {
+  const codes = new Uint16Array(text.length);
+  for (let i = 0; i < text.length; i++) codes[i] = text.charCodeAt(i);
+  const back = new Int32Array(text.length);
+  let k = 0;
+  for (let i = 1; i < text.length; i++) {
+    while (k > 0 && codes[i] !== codes[k]) k = back[k - 1] as number;
+    if (codes[i] === codes[k]) k += 1;
+    back[i] = k;
+  }
+  return { text, codes, back };
+}
+
+/** The starts of every occurrence in `text`, ascending. */
+function occurrences(value: Needle, text: string): number[] {
+  const { codes, back } = value;
+  const m = codes.length;
+  const starts: number[] = [];
+  let k = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (k === 0) {
+      i = text.indexOf(value.text[0] as string, i);
+      if (i < 0) break;
+    }
+    const code = text.charCodeAt(i);
+    while (k > 0 && code !== codes[k]) k = back[k - 1] as number;
+    if (code === codes[k]) k += 1;
+    if (k === m) {
+      starts.push(i - m + 1);
+      k = back[k - 1] as number;
+    }
+  }
+  return starts;
+}
+
+/** The lengths of every end of `text` that begins the value and is shorter than it. */
+function beginnings(value: Needle, text: string): number[] {
+  const { codes, back } = value;
+  let k = 0;
+  for (let i = Math.max(0, text.length - codes.length + 1); i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    while (k > 0 && code !== codes[k]) k = back[k - 1] as number;
+    if (code === codes[k]) k += 1;
+  }
+  const lengths: number[] = [];
+  for (; k > 0; k = back[k - 1] as number) lengths.push(k);
+  return lengths;
+}
+
+/** The lengths of every end of the value, shorter than it, that begins `text`. */
+function endings(value: Needle, text: string): Set<number> {
+  const { codes, back } = needle(text.slice(0, value.codes.length - 1));
+  let k = 0;
+  for (let i = value.codes.length - codes.length; i < value.codes.length; i++) {
+    const code = value.codes[i];
+    while (k > 0 && code !== codes[k]) k = back[k - 1] as number;
+    if (code === codes[k]) k += 1;
+  }
+  const lengths = new Set<number>();
+  for (; k > 0; k = back[k - 1] as number) lengths.add(k);
+  return lengths;
+}
+
+const LINE_END_HYPHEN = /[\p{L}\p{Nd}][-‐\u00AD]$/u;
+
+/** How a line goes over into the next: the characters it loses and what stands between. */
+interface Joint {
+  drop: 0 | 1;
+  join: ' ' | '';
+}
+
+/** A joint with what the line gives to the value before it. */
+interface Way extends Joint {
+  body: string;
+}
+
+/** The ways this line may go on; with a hyphen at its end also with or without the hyphen. */
+function waysOn(line: Prepared): Way[] {
+  if (line.ways) return line.ways;
+  const { core } = line;
+  const ways: Way[] = [{ body: core, drop: 0, join: ' ' }];
+  if (LINE_END_HYPHEN.test(core)) {
+    ways.push({ body: core, drop: 0, join: '' }, { body: core.slice(0, -1), drop: 1, join: '' });
+  }
+  line.ways = ways;
+  return ways;
+}
+
+/** Where in `text` a part shorter than it stands. */
+const standsAt = (part: string, text: string): Set<number> =>
+  new Set(part === '' || part.length >= text.length ? [] : occurrences(needle(part), text));
+
+/** A match over line ends: `start` in the norm of its first line, `end` in that of its last. */
+interface Over {
+  start: number;
+  /** The index of the last line. */
+  last: number;
+  end: number;
+  /** One for each line but the last, as the value has the parts joined. */
+  joints: Joint[];
+}
+
+/** The matches that start in line `at` and go on into the lines that follow it. */
+function overLineEnds(
+  value: Needle,
+  lines: readonly Prepared[],
+  at: number,
+  follows: (index: number) => boolean,
+): Over[] {
+  if (!follows(at)) return [];
+  const found: Over[] = [];
+  const first = lines[at] as Prepared;
+  const m = value.text.length;
+  // By the number of characters of the value used so far.
+  let open = new Map<number, Pick<Over, 'start' | 'joints'>>();
+  for (const { body, drop, join } of waysOn(first)) {
+    for (const length of beginnings(value, body)) {
+      const used = length + join.length;
+      if (used >= m || !value.text.startsWith(join, length) || open.has(used)) continue;
+      const start = first.lead + body.length - length;
+      open.set(used, { start, joints: [{ drop, join }] });
+    }
+  }
+  for (let next = at + 1; open.size > 0 && next < lines.length; next++) {
+    const line = lines[next] as Prepared;
+    const ends = endings(value, line.core);
+    for (const [used, state] of open) {
+      if (ends.has(m - used)) found.push({ ...state, last: next, end: line.lead + m - used });
+    }
+    const after = new Map<number, Pick<Over, 'start' | 'joints'>>();
+    const ways = follows(next)
+      ? waysOn(line).map((way) => ({ ...way, starts: standsAt(way.body, value.text) }))
+      : [];
+    for (const [used, state] of open) {
+      for (const { body, drop, join, starts } of ways) {
+        const length = used + body.length;
+        const reached = length + join.length;
+        if (!starts.has(used) || reached >= m || after.has(reached)) continue;
+        if (!value.text.startsWith(join, length)) continue;
+        after.set(reached, { start: state.start, joints: [...state.joints, { drop, join }] });
+      }
+    }
+    open = after;
+  }
+  return found.sort((a, b) => a.start - b.start);
+}
+
+interface Found {
+  text: string;
+  place: Place;
+  /** All its characters, not only those of the first line. */
+  key: string;
+}
+
+const sentStart = (line: Prepared, at: number): number =>
+  line.map ? (line.map[at] as number) : at;
+const sentEnd = (line: Prepared, end: number): number =>
+  line.map ? (line.map[end - 1] as number) + 1 : end;
+
+/** Where the part of a value that goes on in the next line ends in this one. */
+const partEnd = (line: Prepared, drop: 0 | 1): number =>
+  sentEnd(line, line.lead + line.core.length - drop);
+
+/** The starts of the value in the norm of a line, but for those with a refused edge. */
+function startsOf(line: Prepared, value: Needle): readonly number[] {
+  const known = line.starts.get(value.text);
+  if (known) return known;
+  const made = occurrences(value, line.norm).filter(
+    (start) =>
+      openingAt(line, sentStart(line, start)) !== REFUSED &&
+      closingAt(line, sentEnd(line, start + value.text.length)) !== REFUSED,
+  );
+  line.starts.set(value.text, made);
+  return made;
+}
+
+/** The original characters of a line from `from` to `to`. */
+const original = (line: ShownLine, from: number, to: number): string =>
+  stored(line.text.slice(from, to));
+
+/** The cell of a match over line ends: its parts, joined as the value has them. */
+function cellOver(
+  across: Over,
+  at: number,
+  lines: readonly ShownLine[],
+  prepared: readonly Prepared[],
+): string {
+  let text = '';
+  for (const [part, { drop, join }] of across.joints.entries()) {
+    const line = prepared[at + part] as Prepared;
+    const start = sentStart(line, part === 0 ? across.start : line.lead);
+    text += original(lines[at + part] as ShownLine, start, partEnd(line, drop)) + join;
+  }
+  const tail = prepared[across.last] as Prepared;
+  const from = sentStart(tail, tail.lead);
+  return text + original(lines[across.last] as ShownLine, from, sentEnd(tail, across.end));
+}
+
+const overlaps = (a: Place, b: Place): boolean =>
+  a.line === b.line && (a.from ?? 0) < (b.to ?? 0) && (b.from ?? 0) < (a.to ?? 0);
+
+/**
+ * The value in the lines; `follows(i)` says whether line `i + 1` goes on where line `i` ends. Of
+ * several places the first that no other cell of the row holds, else the first.
+ */
+function lookUp(
+  value: string,
+  lines: readonly ShownLine[],
+  follows: (index: number) => boolean,
+  row: { others: readonly string[]; taken: readonly Place[] },
+  anyCase = false,
+): Found | null {
+  const collapsed = joinSpaces(neutral(value));
+  if (collapsed === '') return null;
+  const wanted = needle(anyCase ? fold(collapsed) : collapsed);
+  const others = numbersOf(row.others);
+  const prepared = lines.map((line) => prepare(line, anyCase));
+  let first: Found | null = null;
+
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at] as ShownLine;
+    const head = prepared[at] as Prepared;
+    const over = overLineEnds(wanted, prepared, at, follows);
+    const single = startsOf(head, wanted);
+    let next = 0;
+    let here = 0;
+    while (here < single.length || next < over.length) {
+      const start = single[here];
+      let across = over[next];
+      let from: number;
+      let to: number;
+      let cut: number;
+      let last = at;
+      if (across && (start === undefined || across.start < start)) {
+        next += 1;
+        last = across.last;
+        from = sentStart(head, across.start);
+        to = sentEnd(prepared[last] as Prepared, across.end);
+        cut = partEnd(head, (across.joints[0] as Joint).drop);
+      } else {
+        here += 1;
+        across = undefined;
+        from = sentStart(head, start as number);
+        to = sentEnd(head, (start as number) + wanted.text.length);
+        cut = to;
+      }
+      if (!wholeAt(head, from, prepared[last] as Prepared, to, others)) continue;
+      const place = { page: line.page, line: line.line, from, to: cut };
+      const held = row.taken.some((other) => overlaps(other, place));
+      if (held && first) continue;
+      const found: Found = {
+        text: across ? cellOver(across, at, lines, prepared) : original(line, from, to),
+        place,
+        key: `${line.line}:${from}-${(lines[last] as ShownLine).line}:${to}`,
+      };
+      if (!held) return found;
+      first = found;
+    }
+  }
+  return first;
+}
+
+/** The lines given follow each other in their order, as the lines shown do. */
+export function findValue(
+  value: string,
+  lines: readonly ShownLine[],
+  row: { others: readonly string[]; taken: readonly Place[] },
+): { text: string; place: Place } | null {
+  const found = lookUp(value, lines, (at) => at + 1 < lines.length, row);
+  return found && { text: found.text, place: found.place };
+}
+
+// ---------- names, limits ----------
+
+function count(notices: Notices, code: NoticeCode, by = 1): void {
+  if (by > 0) notices[code] = (notices[code] ?? 0) + by;
+}
+
+const NOTHING_HELD = { others: [], taken: [] } as const;
+
+/** The name as the lines shown have it (letter case aside), or null. */
+function nameInDocument(name: string, shown: readonly ShownLine[]): string | null {
+  const found = lookUp(name, shown, (at) => at + 1 < shown.length, NOTHING_HELD, true);
+  return found && cutName(found.text);
+}
+
+/** A column the answer names: a known one, or what a new one would be called. */
+interface Column {
+  name: string;
+  byModel: boolean;
+}
+
+function columnOf(
+  answered: string,
+  position: number,
+  known: readonly string[],
+  shown: readonly ShownLine[],
+): Column {
+  if (joinSpaces(answered) === '') return { name: `column_${position}`, byModel: false };
+  const word = stored(cutName(answered));
+  const same = Math.max(findName(known, answered), findName(known, word));
+  if (same >= 0) return { name: known[same] as string, byModel: false };
+  const written = nameInDocument(answered, shown);
+  const name = written ?? word;
+  const again = findName(known, name);
+  return again >= 0
+    ? { name: known[again] as string, byModel: false }
+    : { name, byModel: written === null };
+}
+
+/** The name of a new table as the document has it, or '' for `Table <n>`. */
+function tableName(answered: string, shown: readonly ShownLine[]): string {
+  return (joinSpaces(answered) === '' ? null : nameInDocument(answered, shown)) ?? '';
+}
+
+const namesLength = (tables: readonly ExtractTable[]): number =>
+  tables.reduce((sum, t) => t.columns.reduce((n, c) => n + c.length, sum + t.name.length), 0);
+
+/**
+ * Adds a column to a table of `tables` within the limits, the table too when it is not yet one of
+ * them; false when a limit is passed. A table without a name of the document is called
+ * `Table <number>` as it is added.
+ */
+function addColumn(
+  tables: ExtractTable[],
+  table: ExtractTable,
+  column: string,
+  number: number,
+): boolean {
+  const isNew = !tables.includes(table);
+  if (isNew && tables.length >= LIMITS.tables) return false;
+  if (table.columns.length >= LIMITS.columnsPerTable) return false;
+  const name = table.name || `Table ${number}`;
+  const length = namesLength(tables) + column.length + (isNew ? name.length : 0);
+  if (length > LIMITS.namesCharsInAll) return false;
+  table.columns.push(column);
+  if (isNew) {
+    table.name = name;
+    tables.push(table);
+  }
+  return true;
+}
+
+// ---------- the answers ----------
+
+export function checkOpening(
+  object: unknown,
+  shown: readonly ShownLine[],
+): { ok: false } | { ok: true; tables: ExtractTable[]; layout: Layout; notices: Notices } {
+  const parsed = openingSchema.safeParse(object);
+  if (!parsed.success) return { ok: false };
+  const tables: ExtractTable[] = [];
+  const answeredNames: string[] = [];
+  const answeredTables: ExtractTable[] = [];
+  const notices: Notices = {};
+  for (const answered of parsed.data.tables) {
+    const named = joinSpaces(answered.name) !== '';
+    let table = named ? answeredTables[findName(answeredNames, answered.name)] : undefined;
+    if (!table) {
+      const number = tables.length + 1;
+      const name = tableName(answered.name, shown);
+      table = (named
+        ? tables[
+            findName(
+              tables.map((t) => t.name),
+              name,
+            )
+          ]
+        : undefined) ?? {
+        id: `t${number}`,
+        name,
+        columns: [],
+      };
+      if (named) {
+        answeredNames.push(answered.name);
+        answeredTables.push(table);
+      }
+    }
+    // A table that got no column is not one of `tables` and takes no number.
+    if (!tables.includes(table)) table.id = `t${tables.length + 1}`;
+    for (const [at, word] of answered.columns.entries()) {
+      const column = columnOf(word, at + 1, table.columns, shown);
+      if (findName(table.columns, column.name) >= 0) continue;
+      if (!addColumn(tables, table, column.name, tables.length + 1))
+        count(notices, 'columns_over_limit');
+      else if (column.byModel) count(notices, 'column_named_by_ai');
+    }
+  }
+  return { ok: true, tables, layout: parsed.data.layout, notices };
+}
+
+/** A row that passed the checks: its values by the column they were answered for. */
+interface Kept {
+  values: { column: number; found: Found }[];
+}
+
+export function checkPiece(input: {
+  piece: LinePiece;
+  object: unknown;
+  shown: readonly ShownLine[];
+  tables: readonly ExtractTable[];
+}):
+  | { ok: false }
+  | {
+      ok: true;
+      tables: ExtractTable[];
+      rows: ExtractedRow[];
+      unused: number[];
+      notices: Notices;
+    } {
+  const parsed = pieceSchema.safeParse(input.object);
+  if (!parsed.success) return { ok: false };
+  const { piece, shown } = input;
+  const tables = input.tables.map((t) => ({ ...t, columns: [...t.columns] }));
+  const rows: ExtractedRow[] = [];
+  const notices: Notices = {};
+  const position = new Map(shown.map((line, at) => [line.line, at]));
+  const used = new Set<number>();
+  const places = new Map<ExtractTable, Set<string>>();
+  const started: { word: string; table: ExtractTable }[] = [];
+  let highest = tables.reduce((n, t) => Math.max(n, Number(/^t(\d+)$/.exec(t.id)?.[1] ?? 0)), 0);
+
+  for (const answered of parsed.data.tables) {
+    // The table: by id, by name, or a new one (added once a row fills a column of it).
+    let table =
+      tables.find((t) => t.id === answered.table) ??
+      tables[
+        findName(
+          tables.map((t) => t.name),
+          answered.table,
+        )
+      ] ??
+      started[
+        findName(
+          started.map((s) => s.word),
+          answered.table,
+        )
+      ]?.table;
+    if (!table) {
+      table = { id: '', name: tableName(answered.table, shown), columns: [] };
+      if (joinSpaces(answered.table) !== '') started.push({ word: answered.table, table });
+    }
+    const columns = answered.columns.map((word, at) =>
+      columnOf(word, at + 1, (table as ExtractTable).columns, shown),
+    );
+    const seen = places.get(table) ?? new Set<string>();
+    places.set(table, seen);
+
+    const kept: Kept[] = [];
+    for (const row of answered.rows) {
+      const cited = [...new Set(row.lines)]
+        .flatMap((line) => position.get(line) ?? [])
+        .sort((a, b) => a - b);
+      for (const at of cited) used.add((shown[at] as ShownLine).line);
+      if (
+        row.cells.length !== columns.length ||
+        cited.length === 0 ||
+        cited.length > LIMITS.linesPerRow
+      ) {
+        count(notices, 'row_shape');
+        continue;
+      }
+      // The row is of the piece that holds its last line; the piece beside it gives the others.
+      if (!(shown[cited.at(-1) as number] as ShownLine).own) continue;
+      const lines = cited.map((at) => shown[at] as ShownLine);
+      const follows = (at: number): boolean => cited[at + 1] === (cited[at] as number) + 1;
+      const values: Kept['values'] = [];
+      let lost = 0;
+      for (const [column, cell] of row.cells.entries()) {
+        if (cell === null || cell.trim() === '') continue;
+        const others = row.cells.filter(
+          (other, at): other is string => at !== column && other !== null,
+        );
+        const taken = values.map((value) => value.found.place);
+        const found = lookUp(cell, lines, follows, { others, taken });
+        if (found) values.push({ column, found });
+        else lost += 1;
+      }
+      const key = values
+        .map((value) => value.found.key)
+        .sort()
+        .join(' ');
+      if (values.length > 0 && seen.has(key)) {
+        count(notices, 'row_shape');
+        continue;
+      }
+      seen.add(key);
+      count(notices, 'value_not_in_document', lost);
+      if (values.length > 0) kept.push({ values });
+    }
+
+    // The columns that a kept row fills, in the order of the answer.
+    const filled = new Set(kept.flatMap((row) => row.values.map((value) => value.column)));
+    const names: (string | undefined)[] = columns.map((column, at) => {
+      if (!filled.has(at)) return undefined;
+      const target = table as ExtractTable;
+      const known = findName(target.columns, column.name);
+      if (known >= 0) return target.columns[known];
+      const isNew = !tables.includes(target);
+      if (!addColumn(tables, target, column.name, highest + 1)) return undefined;
+      if (isNew) {
+        highest += 1;
+        target.id = `t${highest}`;
+      }
+      if (column.byModel) count(notices, 'column_named_by_ai');
+      return column.name;
+    });
+
+    for (const row of kept) {
+      const cells = new Map<string, Found>();
+      for (const { column, found } of row.values) {
+        const name = names[column];
+        if (name === undefined) count(notices, 'columns_over_limit');
+        else if (!cells.has(name)) cells.set(name, found);
+      }
+      if (cells.size === 0) continue;
+      const entries = table.columns.flatMap((name) => {
+        const found = cells.get(name);
+        return found ? [{ name, found }] : [];
+      });
+      rows.push({
+        id: `${piece.id}.${rows.length + 1}`,
+        table: table.id,
+        cells: Object.fromEntries(entries.map(({ name, found }) => [name, found.text])),
+        places: Object.fromEntries(
+          entries.map(({ name, found }) => [name, { place: found.place, from: 'text' as const }]),
+        ),
+      });
+    }
+  }
+
+  const unused = shown
+    .filter((line) => line.own && line.text.trim() !== '' && !used.has(line.line))
+    .map((line) => line.line);
+  count(notices, 'lines_unused', unused.length);
+  return { ok: true, tables, rows, unused, notices };
+}

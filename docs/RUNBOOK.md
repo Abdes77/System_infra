@@ -2061,6 +2061,22 @@ the model id. `reason: provider` means the vendor failed or refused the call: ch
 access key, the model id, the vendor's status page and the quota. `AI_DECLINED` is not an outage:
 the model declined the question.
 
+**Model ids for reading documents (`intake.extract`).** The answer must reach the provider as
+structured output (`output_config.format`). With the AI SDK installed (ai 7.1.1,
+@ai-sdk/amazon-bedrock 5.0.154) that depends on the model id on the EU route:
+
+- Work on the EU route: `eu.anthropic.claude-opus-5-5`, `eu.anthropic.claude-sonnet-5-5`,
+  `eu.anthropic.claude-opus-5`, `eu.anthropic.claude-sonnet-5`, `eu.anthropic.claude-fable-5-1`,
+  `eu.anthropic.claude-opus-4-6`.
+- Do not work there (they get a forced `json` tool instead, which the provider's current models
+  refuse): `eu.anthropic.claude-opus-5-6`, `eu.anthropic.claude-sonnet-5-6`,
+  `eu.anthropic.claude-opus-4-8`, `eu.anthropic.claude-opus-4-7`, `eu.anthropic.claude-sonnet-4-6`,
+  `eu.anthropic.claude-haiku-4-5-20251001-v1:0` and any id the SDK does not know.
+- The sign of it: every piece of a document fails and nothing is read.
+- The default route sends the format for every id tried, `claude-opus-5-5` among them.
+- Before setting a new id (`AI_BEDROCK_MODEL`, `AI_BEDROCK_FALLBACK_MODEL`, `AI_TASK_OVERRIDES`),
+  put it into `packages/server/test/intake/documents/request-body.test.ts` and run that file.
+
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
 ## Plans, trial offers, stage overrides and the billing sweep (track T06B)

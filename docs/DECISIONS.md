@@ -6617,3 +6617,10 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPU2S02a: `buildOpeningRequest` cannot tell the page of a found table from the lines it is given; the caller passes the found tables of the chosen pages only.
 - TIMPU2S02a: `OPENING_SYSTEM` says "a person, a firm, a booking": the coordinator corrected that word of the brief, because `no-crm-code` refuses the word it had; both texts are constants of `request.ts`, byte for byte those of the corrected brief.
 - TIMPU2S02a: review: the "first 10 found tables" of the opening are 10 different `number`s: a long table that came in several entries (`continues`) counts once, as in the bundle of TIMPU2S05, so that it does not take the places of other tables.
+- TIMPU2S03: the lines given to `findValue` follow each other in the order given (as `shown` does; line numbers have gaps where a found table stood), and `checkPiece` joins two cited lines only when they are neighbours in `shown`.
+- TIMPU2S03: a place is held by another cell of the row when their characters overlap on a line, not only when they are the same place.
+- TIMPU2S03: in the number rules the other cells count a grouped number as one number and the last group of a run with its decimals; several groups left over need as many numbers in the row.
+- TIMPU2S03: a stored cell or name has half a surrogate pair and NUL replaced by U+FFFD: they are no characters, and the state is JSON in the database.
+- TIMPU2S03: `columns_over_limit` counts each cell dropped (in the opening, which has no cells, each column).
+- TIMPU2S03: a column the answer names twice in one table is one; the first value found in a row is its cell.
+- TIMPU2S03: a line cited by any answered row counts as used, also by a row that is then dropped; the drop has its own notice.
