@@ -321,3 +321,9 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW (owner rule
 | TKNW | TKNWS13b | Knowledge page: the facts by category, edit, archive, pin, reorder, add by hand; each website fact with its quote and page | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update`, `knowledge.items.archive`, `knowledge.items.pin` (`knowledge.items.*`) |
 | TKNW | TKNWS13b | Website source: address, "Read the site now", status, last run, pages found, error | `knowledge.sources.list`, `knowledge.sources.add`, `knowledge.sources.crawl`, `knowledge.sources.remove` (`knowledge.sources.*`) |
 | TKNW | TKNWS13b | A search box to try what the AI would find for a question | `knowledge.search` |
+
+### Track TS6A (several databases), added at closing
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TS6A | TS6AS07a | A notice when any call answers `TENANT_MOVING`: "the workspace is being moved, try again in a minute", retried after `Retry-After` | any procedure |

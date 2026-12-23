@@ -4459,8 +4459,11 @@ Deploy: apply migrations platform `3000` and `3002` and tenant `3001` before the
 | Q30.9 | `TENANT_MOVING` (503, `Retry-After: 30`) in the client, staff and portal APIs, catalog text, `db.mismatch` | `packages/api-contract/src/errors.ts`, `packages/server/src/middleware/hosting.ts` | `packages/server/test/request-path/tenant-moving.test.ts`, `packages/server/test/portal/tenant-moving.test.ts` | TS6AS07, TS6AS07a, merge review |
 | Q30.10 | each database holds its own id, `DatabaseIdentityError`, local target `multi` | `packages/db/src/migrate.ts`, `packages/db/src/env.ts`, `tools/db/lib.mjs` | `packages/db/test/migrate/identity.test.ts`, `multi.test.ts` | TS6AS05a |
 | Q30.11 | `pnpm db:databases` (`list`, `add`, `set`, `set-credential`, `reseal`), no URL or password in any output | `tools/db/databases.mjs` | `tools/db/databases.test.ts`, `packages/db/test/registry/no-leak.test.ts` | TS6AS08 |
-| Q30.12 | the ten attack cases of design 5.1 | `packages/server/test/isolation/hosting.test.ts` | `node autobuild/steps/ts6a-checks.mjs cases`, `pnpm kpi:k1` | TS6AS10, TS6AS11 |
-| Q30.13 | added lines in the shared documents | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `.env.example` (`docs/THREAT_MODEL.md` had its rows from TS6AS01 and TS6AS11) | `node autobuild/steps/ts6a-checks.mjs docs` | TS6AS13a |
+| Q30.12 | the ten attack cases of design 5.1 | `packages/server/test/isolation/hosting.test.ts` | `node autobuild/archive/TS6A/steps/ts6a-checks.mjs cases`, `pnpm kpi:k1` | TS6AS10, TS6AS11 |
+| Q30.13 | added lines in the shared documents | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `.env.example` (`docs/THREAT_MODEL.md` had its rows from TS6AS01 and TS6AS11) | `node autobuild/archive/TS6A/steps/ts6a-checks.mjs docs` | TS6AS13a |
+
+`ts6a-checks.mjs` belongs to the build run and reads its files in `autobuild/`: it ran before the run
+was archived (last at commit 30f1bb0e) and does not run from the archive.
 
 | Reading (TS6AS12, merged code; `autobuild/kpi.json`, `docs/KPI_LOG.md`) | Result |
 | --- | --- |
@@ -4485,7 +4488,7 @@ three runs:
 | 10 rounds, final | 626 ms | 632 ms | 0.991 | not worse |
 
 A further comparison of 64 rounds with both trees measured in pairs
-(`autobuild/reports/TS6Ak3.md`) found the branch 4.5 ms above main, 95 % interval -11.4 to +20.0
+(`autobuild/archive/TS6A/reports/TS6Ak3.md`) found the branch 4.5 ms above main, 95 % interval -11.4 to +20.0
 ms: no slowdown found. It does not prove the cost is zero; up to about 3 % would fit. The same
 tool called one and the same commit "worse" in some draws, so the first two runs are read as
 machine noise.
@@ -4501,5 +4504,5 @@ machine noise.
 
 Not verified: no hosted second database exists, so no sealed credential, host role or connection
 pooler was tried outside this machine; no live key rotation. Open for later tracks (merge review,
-`autobuild/reports/TS6AmergeMain.review.md`): the role check for sealed-only databases (TS6B); the
+`autobuild/archive/TS6A/reports/TS6AmergeMain.review.md`): the role check for sealed-only databases (TS6B); the
 worker and sign-in hooks during a move (TS6C, TS6D).
