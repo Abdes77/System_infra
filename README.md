@@ -123,20 +123,17 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
-2. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
-3. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
-4. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
-5. Pull request 163, TIMPCO, chain d. Deploy: nothing (no migration, variable, start-up check or feature key)
-6. Pull request 165, TSI0, chain c. Deploy: nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)
-7. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
-8. Pull request 168, part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only, chain a. Deploy: nothing
-9. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
-10. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
-11. Pull request 155, BUNDLE of TKNW2, T21C, TAS9, T09A (157, 162 and 160 close with it); it stood at place 5 until 20:03 UTC and left by a mistake of chain A, chain a. Deploy: platform migrations 0901, 3711; tenant migrations 0900, 0902, 3710, 4630, all additive, before the new code serves; no required variable, no start-up check, no online step
-12. Pull request 172, TWS7, chain a. Deploy: nothing (no migration, variable or start-up check); the branch holds pull request 150's documents
-13. Pull request 173, TAS10, chain a. Deploy: nothing
-14. Pull request 174, Repair by cause: the frozen SQL isolation contract test in slices (order 108); a test only, chain d. Deploy: nothing (a test only)
+1. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
+2. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
+3. Pull request 165, TSI0, chain c. Deploy: nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)
+4. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
+5. Pull request 168, part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only, chain a. Deploy: nothing
+6. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
+7. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
+8. Pull request 155, BUNDLE of TKNW2, T21C, TAS9, T09A (157, 162 and 160 close with it); it stood at place 5 until 20:03 UTC and left by a mistake of chain A, chain a. Deploy: platform migrations 0901, 3711; tenant migrations 0900, 0902, 3710, 4630, all additive, before the new code serves; no required variable, no start-up check, no online step
+9. Pull request 172, TWS7, chain a. Deploy: nothing (no migration, variable or start-up check); the branch holds pull request 150's documents
+10. Pull request 173, TAS10, chain a. Deploy: nothing
+11. Pull request 174, Repair by cause: the frozen SQL isolation contract test in slices (order 108); a test only, chain d. Deploy: nothing (a test only)
 
 ## Who builds what
 
@@ -189,19 +186,13 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TAS9: chain a, since 2026-12-23T02:06Z
 - TEVL2: chain a, since 2026-12-22T21:17Z
 - TIMPA: chain d, since 2026-12-22T21:19Z
-- TIMPCB: chain d, since 2026-12-22T21:19Z
-- TIMPCO: chain d, since 2026-12-22T21:19Z
-- TIMPD1: chain d, since 2026-12-22T21:20Z
 - TIMPDW: chain d, since 2026-12-22T21:20Z
-- TIMPFB: chain d, since 2026-12-22T21:19Z
-- TIMPK: chain d, since 2026-12-22T21:19Z
 - TIMPL1: chain d, since 2026-12-22T21:21Z
 - TIMPP: chain d, since 2026-12-22T21:19Z
 - TIMPR: chain d, since 2026-12-22T21:19Z
 - TIMPS1: chain d, since 2026-12-22T21:19Z
 - TIMPU1: chain d, since 2026-12-22T21:19Z
 - TIMPU2: chain d, since 2026-12-22T22:22Z
-- TIMPV1: chain d, since 2026-12-22T21:19Z
 - TIMPVG: chain d, since 2026-12-22T21:21Z
 - TIMPVM: chain d, since 2026-12-22T22:22Z
 - TINB4: chain a, since 2026-12-22T16:13Z
@@ -243,7 +234,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-23T21:12Z, orders read 112 of 116; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 116; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T21:16Z, orders read 114 of 116; 14 places
-- d: last heard from 2026-12-23T21:17Z, orders read 116 of 116; 19 places
+- d: last heard from 2026-12-23T21:19Z, orders read 116 of 116; 19 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 116; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner

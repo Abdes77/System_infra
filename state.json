@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T21:17:31.962Z",
+   "beat": "2026-12-23T21:19:45.207Z",
    "slots": 19,
    "read": 116
   }
@@ -253,40 +253,15 @@
    "at": "2026-12-22T21:18:31.541Z",
    "session": "session_01Mqro97cTUNLqFfVnnfpAmy"
   },
-  "TIMPK": {
-   "chain": "d",
-   "at": "2026-12-22T21:19:03.286Z",
-   "session": "session_01Mqro95kbJptQ4J21buPhWv"
-  },
   "TIMPR": {
    "chain": "d",
    "at": "2026-12-22T21:19:06.919Z",
    "session": "session_01Mqro96LU1pncyS8EdtS1j8"
   },
-  "TIMPV1": {
-   "chain": "d",
-   "at": "2026-12-22T21:19:09.602Z",
-   "session": "session_01Mqro95myf4sutiVSZQ11ai"
-  },
   "TIMPU1": {
    "chain": "d",
    "at": "2026-12-22T21:19:12.338Z",
    "session": "session_01Mqro98HxWB2L7QsWZNLqQB"
-  },
-  "TIMPCB": {
-   "chain": "d",
-   "at": "2026-12-22T21:19:15.454Z",
-   "session": "session_01Mqro96dedLaF48wnGLTUrT"
-  },
-  "TIMPCO": {
-   "chain": "d",
-   "at": "2026-12-22T21:19:17.963Z",
-   "session": "session_01Mqro96pEcNuxqzDFYQ7V5z"
-  },
-  "TIMPFB": {
-   "chain": "d",
-   "at": "2026-12-22T21:19:20.497Z",
-   "session": "session_01Mqro98gRrivHsx61FBEdZR"
   },
   "TIMPS1": {
    "chain": "d",
@@ -302,11 +277,6 @@
    "chain": "d",
    "at": "2026-12-22T21:19:59.104Z",
    "session": "session_01Mqro99SZDWfXDwid4Cu8oW"
-  },
-  "TIMPD1": {
-   "chain": "d",
-   "at": "2026-12-22T21:20:21.085Z",
-   "session": "session_01Mqro96aJiCZMpH8AwKCg1q"
   },
   "TIMPDW": {
    "chain": "d",
@@ -721,22 +691,6 @@
  },
  "lane": [
   {
-   "pr": 122,
-   "what": "chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only)",
-   "branch": "claude/youthful-faraday-hk8jed",
-   "chain": "d",
-   "deploy": "nothing",
-   "at": "2026-12-22T21:33:05.981Z"
-  },
-  {
-   "pr": 154,
-   "track": "TIMPV1",
-   "branch": "claude/final-build-timpv1",
-   "chain": "d",
-   "deploy": "nothing (feature key intake.pipedrive new and off)",
-   "at": "2026-12-23T13:36:58.539Z"
-  },
-  {
    "pr": 158,
    "track": "T14F",
    "branch": "claude/final-build-t14f",
@@ -751,14 +705,6 @@
    "chain": "c",
    "deploy": "nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on",
    "at": "2026-12-23T17:19:40.262Z"
-  },
-  {
-   "pr": 163,
-   "track": "TIMPCO",
-   "branch": "claude/final-build-timpco",
-   "chain": "d",
-   "deploy": "nothing (no migration, variable, start-up check or feature key)",
-   "at": "2026-12-23T17:57:27.299Z"
   },
   {
    "pr": 165,
@@ -833,7 +779,7 @@
    "at": "2026-12-23T21:16:30.031Z"
   }
  ],
- "laneHeadSince": "2026-12-23T19:49:30.535Z",
+ "laneHeadSince": "2026-12-23T21:19:45.207Z",
  "orders": [
   {
    "n": 1,
