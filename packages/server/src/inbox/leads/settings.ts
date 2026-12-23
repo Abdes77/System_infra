@@ -57,6 +57,7 @@ export const QUALIFICATION_FACTS = [
   'service',
   'urgency',
   'budget',
+  'decisionMaker',
 ] as const;
 export type QualificationFact = (typeof QUALIFICATION_FACTS)[number];
 
@@ -123,7 +124,8 @@ const serviceArea = z
 const weight = int(0, 100);
 /**
  * Source: `qualification.<criterion>.weight`: how much each fact counts, relative to the others.
- * The source scores no name, phone or email, so they start at 0.
+ * The source scores no name, phone or email, so they start at 0. `decisionMaker` starts at 0 too
+ * (10 in the source): a business asks for it, or it is not used (`assessedFacts`).
  */
 const weights = z.strictObject({
   name: weight.default(0),
@@ -133,6 +135,7 @@ const weights = z.strictObject({
   service: weight.default(20),
   urgency: weight.default(15),
   budget: weight.default(10),
+  decisionMaker: weight.default(0),
 } satisfies Record<QualificationFact, z.ZodType>);
 
 /**
@@ -146,6 +149,33 @@ export type UrgencyLevel = (typeof URGENCY_LEVELS)[number];
 const urgency = z.strictObject({
   ideal: choices(URGENCY_LEVELS, 1).default(['emergency', 'high', 'normal']),
   acceptable: choices(URGENCY_LEVELS).default(['low']),
+});
+
+/** What the customer is to the property (the source's roles). */
+export const DECISION_ROLES = [
+  'homeowner',
+  'landlord',
+  'property_manager',
+  'business_owner',
+  'tenant_with_permission',
+  'tenant',
+  'other',
+] as const;
+export type DecisionRole = (typeof DECISION_ROLES)[number];
+
+/** Source: `qualification.decision_maker.*`; no part of it applies while the fact is not used. */
+const decisionMaker = z.strictObject({
+  /** The roles that can approve the work. */
+  acceptedRoles: choices(DECISION_ROLES, 1).default([
+    'homeowner',
+    'landlord',
+    'property_manager',
+    'business_owner',
+  ]),
+  /** For every other role. The source's `ask_for_owner`, its default, is `contact_later` here. */
+  notDecisionMakerAction: z
+    .enum(['accept', 'contact_later', 'disqualify'])
+    .default('contact_later'),
 });
 
 /** `tenant.inbox_settings.leads`. Every key has a default, so `{}` parses to the defaults. */
@@ -164,10 +194,24 @@ export const inboxLeadSettingsSchema = z.strictObject({
   /** Source: `scoring.thresholds.hot`, the band that books a meeting. */
   qualifyingScore: int(0, 100).default(70),
   urgency: urgency.prefault({}),
+  decisionMaker: decisionMaker.prefault({}),
 });
 
 export type InboxLeadSettings = z.output<typeof inboxLeadSettingsSchema>;
 export type InboxLeadSettingsInput = z.input<typeof inboxLeadSettingsSchema>;
+
+/**
+ * The facts the leads of a business are assessed by. Who can approve the work counts only for a
+ * business that turned it on: the fact is required, or it has a weight. For any other it is not
+ * offered to the model, not read, and gives no reason.
+ */
+export function assessedFacts(
+  settings: Pick<InboxLeadSettings, 'requiredFacts' | 'weights'>,
+): QualificationFact[] {
+  const { requiredFacts, weights } = settings;
+  const on = requiredFacts.includes('decisionMaker') || weights.decisionMaker > 0;
+  return QUALIFICATION_FACTS.filter((key) => key !== 'decisionMaker' || on);
+}
 
 // ---------- parse and read ----------
 

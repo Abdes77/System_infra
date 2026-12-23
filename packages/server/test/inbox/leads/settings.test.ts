@@ -32,9 +32,22 @@ const DEFAULTS: InboxLeadSettings = {
   budgetFloor: null,
   budgetFloorAction: 'lower_score',
   currency: 'USD',
-  weights: { name: 0, phone: 0, email: 0, address: 15, service: 20, urgency: 15, budget: 10 },
+  weights: {
+    name: 0,
+    phone: 0,
+    email: 0,
+    address: 15,
+    service: 20,
+    urgency: 15,
+    budget: 10,
+    decisionMaker: 0,
+  },
   qualifyingScore: 70,
   urgency: { ideal: ['emergency', 'high', 'normal'], acceptable: ['low'] },
+  decisionMaker: {
+    acceptedRoles: ['homeowner', 'landlord', 'property_manager', 'business_owner'],
+    notDecisionMakerAction: 'contact_later',
+  },
 };
 
 /** The path and code of each issue `value` is refused with, or 'accepted'. */
@@ -82,9 +95,19 @@ describe('the defaults', () => {
       budgetFloor: { amountMinor: 200_000, currency: 'EUR' },
       budgetFloorAction: 'disqualify',
       currency: 'EUR',
-      weights: { name: 1, phone: 2, email: 3, address: 4, service: 5, urgency: 6, budget: 100 },
+      weights: {
+        name: 1,
+        phone: 2,
+        email: 3,
+        address: 4,
+        service: 5,
+        urgency: 6,
+        budget: 100,
+        decisionMaker: 7,
+      },
       qualifyingScore: 0,
       urgency: { ideal: ['low'], acceptable: [] },
+      decisionMaker: { acceptedRoles: ['tenant'], notDecisionMakerAction: 'disqualify' },
     };
     expect(parseLeadSettings(full)).toEqual(full);
   });

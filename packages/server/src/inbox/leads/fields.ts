@@ -3,8 +3,8 @@
 // the owner's Customer-Support repository, `packages/ai/src/lead-fields.ts`
 // (https://github.com/Abdes77/customer-support, branch claude/autobuild, commit
 // 5e75fe36b576617e6b0c1c77781239d5c18196c1; owner's own code).
-// Changes: the catalogue is the seven facts of this inbox with what `InboxLeadSettings` says of
-// them; the source's other criteria, details, custom criteria, signals and `openFields` (which
+// Changes: the catalogue is the facts of this inbox with what `InboxLeadSettings` says of them; the
+// source's other criteria, details, custom criteria, signals and `openFields` (which
 // question to ask next) are not ported; a number is only the model's reading of a budget. New here:
 // the history of one person across platforms, the one model turn that records the facts, and the
 // check of every fact against the customer's own words.
@@ -48,10 +48,15 @@ import {
   MAX_QUOTE_CHARACTERS,
   MAX_VALUE_CHARACTERS,
 } from './contract.ts';
-import { type InboxLeadSettings, URGENCY_LEVELS } from './settings.ts';
+import {
+  assessedFacts,
+  DECISION_ROLES,
+  type InboxLeadSettings,
+  URGENCY_LEVELS,
+} from './settings.ts';
 
 /** The prompt of the extraction; raise it with every change of a text the model reads here. */
-export const PROMPT_VERSION = 'lead-facts-v1';
+export const PROMPT_VERSION = 'lead-facts-v2';
 
 /** The most messages of a person an extraction reads. */
 export const LEAD_HISTORY_MAX = 200;
@@ -101,7 +106,7 @@ export function leadFieldCatalogue(settings: InboxLeadSettings): LeadFieldSpec[]
     describe,
     ...(options ? { options } : {}),
   });
-  return [
+  const all = [
     spec(
       'name',
       'text',
@@ -130,7 +135,15 @@ export function leadFieldCatalogue(settings: InboxLeadSettings): LeadFieldSpec[]
       'number',
       'The amount the customer said they can or want to spend, as a plain number in whole currency units ("about $4k" is 4000); the upper end when they gave a range. The quote must hold the amount with its currency. A price they ask about, were quoted elsewhere or paid before is not a budget.',
     ),
+    spec(
+      'decisionMaker',
+      'choice',
+      'The customer\'s relation to the property, which tells whether they can approve the work. homeowner: they own the home and live there. landlord: they own it and rent it out. property_manager: they manage it for the owner. business_owner: the job is at their own business. tenant_with_permission: they rent, and the owner agreed to the work. tenant: they rent. other: someone else, such as a relative, a neighbour or an assistant. Only when their own words say it ("we own the house", "I rent"): never from a name, an address or the way they write.',
+      DECISION_ROLES,
+    ),
   ];
+  const used = assessedFacts(settings);
+  return all.filter((field) => used.includes(field.key));
 }
 
 export type NormalizedLeadValue = string | number | null;
@@ -304,11 +317,17 @@ const ProposedFact = z.object({
 });
 type ProposedFact = z.infer<typeof ProposedFact>;
 
-const recordLeadFacts = tool({
-  description:
-    'Record the facts the customer stated in the messages, each with the exact words that state it. Call it once, with every fact; with an empty list when they stated none.',
-  inputSchema: z.object({ facts: z.array(ProposedFact).max(MAX_RECORDED_FACTS) }),
-});
+/** The tool the model must call; it names the facts of the catalogue and no other. */
+const recordLeadFacts = (settings: InboxLeadSettings) =>
+  tool({
+    description:
+      'Record the facts the customer stated in the messages, each with the exact words that state it. Call it once, with every fact; with an empty list when they stated none.',
+    inputSchema: z.object({
+      facts: z
+        .array(ProposedFact.extend({ key: z.enum(assessedFacts(settings)) }))
+        .max(MAX_RECORDED_FACTS),
+    }),
+  });
 
 // ---------- the checks ----------
 
@@ -511,7 +530,7 @@ export async function extractLeadFacts(input: {
     task: 'inbox.leads',
     channelKind: input.channelKind,
     ...leadFactsPrompt(history, settings),
-    tools: { [RECORD_TOOL]: recordLeadFacts },
+    tools: { [RECORD_TOOL]: recordLeadFacts(settings) },
     toolChoice: { tool: RECORD_TOOL },
     maxSteps: 1,
     maxOutputTokens: MAX_OUTPUT_TOKENS,
@@ -552,14 +571,17 @@ export async function extractLeadFacts(input: {
 /**
  * `update_lead_fields` of a reply turn (`turnTools(actions, extra)`): the model says that the
  * customer just gave facts. It records none of them: it only sets `noted.value`, and the assessment
- * the reply job asks for then reads the messages itself.
+ * the reply job asks for then reads the messages itself. It names the facts `settings` use.
  */
-export function updateLeadFieldsTool(noted: { value: boolean }): Tool {
+export function updateLeadFieldsTool(noted: { value: boolean }, settings: InboxLeadSettings): Tool {
+  const used = assessedFacts(settings);
+  const role = used.includes('decisionMaker')
+    ? ' decisionMaker is what they are to the property: its owner, a tenant, somebody else.'
+    : '';
   return tool({
-    description:
-      "Say which facts about themselves or their job the customer gave in the newest messages, so that the lead's record is brought up to date. Name only the kinds of facts, not their content. Call it at most once, and only when they gave at least one. The customer does not see it; still write your reply.",
+    description: `Say which facts about themselves or their job the customer gave in the newest messages, so that the lead's record is brought up to date. Name only the kinds of facts, not their content. Call it at most once, and only when they gave at least one. The customer does not see it; still write your reply.${role}`,
     inputSchema: z.object({
-      facts: z.array(z.enum(LEAD_FACT_KEYS)).min(1).max(LEAD_FACT_KEYS.length),
+      facts: z.array(z.enum(used)).min(1).max(used.length),
     }),
     execute: async () => {
       noted.value = true;

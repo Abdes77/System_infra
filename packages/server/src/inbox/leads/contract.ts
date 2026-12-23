@@ -5,12 +5,12 @@
 // Changes: a fact is a key of this inbox with a value and a `quote` (the source's `evidence`), and
 // no time stamp; every string is bounded; a budget is an amount in minor units with its currency;
 // the assessment has no routing decision, band, report or system fields. The list of facts and the
-// urgency levels are those of `settings.ts`, not a second copy.
+// urgency levels and the roles are those of `settings.ts`, not a second copy.
 import { z } from 'zod';
 import { money, text } from '../ai/settings.ts';
-import { QUALIFICATION_FACTS, URGENCY_LEVELS } from './settings.ts';
+import { DECISION_ROLES, QUALIFICATION_FACTS, URGENCY_LEVELS } from './settings.ts';
 
-/** The facts a lead is assessed by. */
+/** The facts a lead can be assessed by; which of them a business uses: `assessedFacts`. */
 export const LEAD_FACT_KEYS = QUALIFICATION_FACTS;
 export type LeadFactKey = (typeof LEAD_FACT_KEYS)[number];
 
@@ -18,9 +18,16 @@ export const MAX_VALUE_CHARACTERS = 500;
 export const MAX_QUOTE_CHARACTERS = 300;
 const MAX_TEXT_CHARACTERS = 300;
 
+/** The facts whose value is one of a list. */
+const CHOICES: Readonly<Partial<Record<LeadFactKey, readonly string[]>>> = {
+  urgency: URGENCY_LEVELS,
+  decisionMaker: DECISION_ROLES,
+};
+
 /**
  * One thing the customer said. `value` null: asked, and the customer would not say. A budget is
- * `{ amountMinor, currency }`, an urgency one of `URGENCY_LEVELS`, every other value a text.
+ * `{ amountMinor, currency }`, an urgency one of `URGENCY_LEVELS`, a decision maker one of
+ * `DECISION_ROLES`, every other value a text.
  */
 export const LeadFact = z
   .strictObject({
@@ -37,8 +44,7 @@ export const LeadFact = z
     const fits =
       key === 'budget'
         ? typeof value === 'object'
-        : typeof value === 'string' &&
-          (key !== 'urgency' || (URGENCY_LEVELS as readonly string[]).includes(value));
+        : typeof value === 'string' && (CHOICES[key]?.includes(value) ?? true);
     if (!fits) ctx.addIssue({ code: 'custom', message: 'value', path: ['value'] });
   });
 export type LeadFact = z.infer<typeof LeadFact>;

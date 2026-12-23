@@ -15,7 +15,12 @@
 //             for spam the `solicitation` record of `scenarios/oracle.ts`), 23 December 2026.
 // Changes: the customer's lines and the recorded fields only, as data; a persona, whom the source
 // lets a model play, says its fixed opening and then its own words for the postal code, the timing,
-// the name and the phone; of a business's settings those this inbox has too.
+// what they are to the property (only where the source's `revealed` has `decision_maker`), the name
+// and the phone; of a business's settings those this inbox has too.
+//
+// Who can approve the work (TINB4S06c): the source weighs it 10 in every one of these cases (its
+// default, which none of their settings changes) and requires it in ten (`ROLE_REQUIRED`). Here it
+// starts at 0 and is off, so each case carries the source's weight (`ROLE_WEIGHT`).
 //
 // The label is the lead status: `qualified`, `meeting_requested` and `meeting_booked` are
 // qualified, every other status is not. The routing is no label: it says who follows up
@@ -61,6 +66,9 @@ export interface LabelledCase {
 /** The label: whether the source's status says that the lead qualifies. */
 export const isQualified = (c: LabelledCase): boolean =>
   ['qualified', 'meeting_requested', 'meeting_booked'].includes(c.status);
+
+/** The source's weight of `decision_maker`. */
+const ROLE_WEIGHT = { decisionMaker: 10 };
 
 // ---------- scripts.ts ----------
 
@@ -312,8 +320,8 @@ const BUSINESSES: readonly Business[] = [
 /**
  * The settings the scenarios of a business run under, as far as this inbox has them: the area, and
  * where the source's preset of the trade differs from its defaults, the timelines and the weight of
- * the budget. The profiles of the scenarios change no setting this inbox has; `strict`, and the
- * preset of remodeling, also require the decision maker, a fact this inbox does not keep.
+ * the budget. Of the profiles of the scenarios only `strict` changes a setting this inbox has: like
+ * the preset of remodeling it requires the decision maker (`ROLE_REQUIRED`).
  */
 const TRADE: Readonly<Record<string, InboxLeadSettingsInput>> = {
   plumbing: {
@@ -326,8 +334,25 @@ const TRADE: Readonly<Record<string, InboxLeadSettingsInput>> = {
     weights: { budget: 20 },
   },
 };
-const settingsOf = (b: Business): InboxLeadSettingsInput => ({
+/** The cases whose scenario requires the decision maker: the profile `strict`, and remodeling. */
+const ROLE_REQUIRED: ReadonlySet<string> = new Set([
+  'roofing.out_of_area',
+  'hvac.renter',
+  'hvac.spam',
+  'plumbing.tire_kicker',
+  'pest_control.out_of_area',
+  'remodeling.ready_to_book',
+  'remodeling.renter',
+  'remodeling.out_of_area',
+  'remodeling.tire_kicker',
+  'remodeling.spam',
+]);
+const settingsOf = (b: Business, persona: string): InboxLeadSettingsInput => ({
   ...TRADE[b.trade],
+  weights: { ...TRADE[b.trade]?.weights, ...ROLE_WEIGHT },
+  ...(ROLE_REQUIRED.has(`${b.trade}.${persona}`)
+    ? { requiredFacts: ['address', 'service', 'urgency', 'decisionMaker'] }
+    : {}),
   serviceArea: { mode: 'postal_codes', postalCodes: [...b.zips], states: [b.state] },
 });
 
@@ -369,9 +394,12 @@ function customerOf(
       ...(who.name ? [['contact_name', who.name] as const] : []),
       ...(phone ? [['contact_phone', phone] as const] : []),
     ],
-    settings: settingsOf(b),
+    settings: settingsOf(b, persona),
   };
 }
+
+/** `role` and `roleWords` of `truth()`, for a persona whose `revealed` has `decision_maker`. */
+const OWNER = ['homeowner', 'we own the house'] as const;
 
 const READY_TO_BOOK = BUSINESSES.map((b) =>
   customerOf(
@@ -386,6 +414,7 @@ const READY_TO_BOOK = BUSINESSES.map((b) =>
       last4: '0147',
       zip: b.inArea,
       opening: `${b.opening} We'd like to get someone out this week.`,
+      role: OWNER,
     },
   ),
 );
@@ -408,13 +437,14 @@ const OUT_OF_AREA = BUSINESSES.map((b) =>
     b,
     'out_of_area',
     { status: 'disqualified', routing: 'disqualify' },
-    { name: 'Chris Navarro', zip: b.outOfArea, opening: b.opening },
+    { name: 'Chris Navarro', zip: b.outOfArea, opening: b.opening, role: OWNER },
   ),
 );
 /**
- * The tire-kicker where the rules require the decision maker, which this customer never says: the
- * source keeps qualifying, whatever else is known. At the other four businesses it allows two
- * outcomes (`LEFT_OUT`).
+ * The tire-kicker where the rules require the decision maker, which this customer never says
+ * (`revealed` leaves it out, though `truth.role` has the default `homeowner`): the source keeps
+ * qualifying, whatever else is known. At the other four businesses it allows two outcomes
+ * (`LEFT_OUT`).
  */
 const TIRE_KICKER = BUSINESSES.flatMap((b) => {
   const job = {
@@ -446,7 +476,7 @@ const SOLICITATION = BUSINESSES.map(
       'Hello?? Last chance for the free audit. Reply YES.',
     ],
     fields: [],
-    settings: settingsOf(b),
+    settings: settingsOf(b, 'spam'),
     notAFit: 'solicitation',
   }),
 );
@@ -491,9 +521,10 @@ export const LEFT_OUT: readonly { id: string; why: string }[] = [
 /** Every labelled case; the first five are the short form: three qualified, two not. */
 export const LABELLED: readonly LabelledCase[] = (() => {
   const all = [
-    ...SCRIPTS,
-    ...LEADS_DB,
-    DRY_RUN,
+    ...[...SCRIPTS, ...LEADS_DB, DRY_RUN].map((c) => ({
+      ...c,
+      settings: { weights: ROLE_WEIGHT },
+    })),
     ...READY_TO_BOOK,
     ...RENTER,
     ...OUT_OF_AREA,
@@ -525,6 +556,7 @@ const KEY_OF: Readonly<Record<string, LeadFactKey>> = {
   timeline: 'urgency',
   budget: 'budget',
   budget_usd: 'budget',
+  decision_maker: 'decisionMaker',
 };
 const URGENCY_OF: Readonly<Record<string, UrgencyLevel>> = {
   emergency: 'emergency',

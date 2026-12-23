@@ -53,6 +53,7 @@ import type { ChannelKind } from '../../channels/contract.ts';
 import { answerOptOut, optOutRequestOf } from '../../handoff/opt-out.ts';
 import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
 import { readLeadBinding } from '../../leads/binding.ts';
+import { type InboxLeadSettings, readLeadSettings } from '../../leads/settings.ts';
 import { type InboxRecords, inboxRecords } from '../../records.ts';
 import { readAiSettings } from '../settings.ts';
 import {
@@ -163,8 +164,16 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
       const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
-      const leadFacts = await assessesLeads(ctx.db, runtime);
-      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route, leadFacts);
+      const leads = await assessedLeads(ctx.db, runtime);
+      decision = await decideTurn(
+        ctx.tenantId,
+        context,
+        claim.aiMode,
+        signal,
+        route,
+        leads !== null,
+        leads ?? undefined,
+      );
       if (target && decision.outcome !== 'replied') {
         await showPresence(ctx, target, settings, 'off');
       }
@@ -203,12 +212,17 @@ async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
 }
 
 /**
- * Whether the tenant's leads are assessed (TINB4S06): the feature on in the runtime row this run
- * read, and a stored lead binding that still fits. Only then has the turn `update_lead_fields`.
+ * The qualification settings when the tenant's leads are assessed (TINB4S06): the feature on in the
+ * runtime row this run read, and a stored lead binding that still fits. Only then has the turn
+ * `update_lead_fields`; else null.
  */
-async function assessesLeads(db: TenantDb, runtime: TenantRuntime): Promise<boolean> {
-  if (!runtime.features.includes('inbox.ai.leads')) return false;
-  return (await readLeadBinding(db)).binding !== null;
+async function assessedLeads(
+  db: TenantDb,
+  runtime: TenantRuntime,
+): Promise<InboxLeadSettings | null> {
+  if (!runtime.features.includes('inbox.ai.leads')) return null;
+  if ((await readLeadBinding(db)).binding === null) return null;
+  return (await readLeadSettings(db)).settings;
 }
 
 /** A failed run: the lease back, and on the last attempt the turn `failed` and handed over. */

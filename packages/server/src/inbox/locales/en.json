@@ -64,6 +64,7 @@
         "service": "service",
         "urgency": "urgency",
         "budget": "budget",
+        "decisionMaker": "who can approve the work",
         "phone_or_email": "phone or email"
       },
       "category": {
@@ -91,6 +92,7 @@
       "serviceNotOffered": "The service asked for is one the business does not take.",
       "serviceUnlisted": "The service is not clearly one of the services the business lists.",
       "budgetBelowMinimum": "The budget ({amount}) is below the business's minimum ({minimum}).",
+      "notDecisionMaker": "The customer cannot approve the work.",
       "notALead": "Not a lead: {category}.",
       "declined": "Required detail not given: {detail}.",
       "review": "The assistant judged this person not a fit; the team should review it.",

@@ -17,6 +17,7 @@ import type { AiRoute } from '../../../adapters/model.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
 import { leadScope } from '../../lead-scope.ts';
 import { updateLeadFieldsTool } from '../../leads/fields.ts';
+import { type InboxLeadSettings, parseLeadSettings } from '../../leads/settings.ts';
 import { leadTimeline, TIMELINE_LIMIT_MAX } from '../../leads.ts';
 import type { LeadKey } from '../../leads-resolve.ts';
 import type { InboxRecords } from '../../records.ts';
@@ -217,7 +218,8 @@ function replyText(messages: readonly string[], quickReplies: readonly string[])
  * then the guard: `no_reply` is `silent`; `after_hours_message` the after-hours message; a failed
  * guard hands over with its codes (in `auto` mode with the catalog's notice to the customer); past
  * the daily limit `limit`. Any other failure of the model call is thrown. `leadFacts`: the tenant's
- * leads are assessed, so the turn also has the tool `update_lead_fields` (`leadFactsNoted`).
+ * leads are assessed, so the turn also has the tool `update_lead_fields` (`leadFactsNoted`),
+ * which names the facts `leadSettings` use.
  */
 export async function decideTurn(
   tenantId: string,
@@ -226,6 +228,7 @@ export async function decideTurn(
   signal: AbortSignal,
   route: AiRoute,
   leadFacts = false,
+  leadSettings: InboxLeadSettings = parseLeadSettings({}),
 ): Promise<TurnDecision> {
   const { input } = context;
   const situation = describeSituation(input);
@@ -251,7 +254,7 @@ export async function decideTurn(
       messages: prompt.messages,
       tools: turnTools(
         actions,
-        leadFacts ? { update_lead_fields: updateLeadFieldsTool(noted) } : {},
+        leadFacts ? { update_lead_fields: updateLeadFieldsTool(noted, leadSettings) } : {},
       ),
       signal,
       route,

@@ -3,11 +3,12 @@
 // repository, `packages/leads/src/assess/criteria.ts`
 // (https://github.com/Abdes77/customer-support, branch claude/autobuild, commit
 // 5e75fe36b576617e6b0c1c77781239d5c18196c1; owner's own code).
-// Changes: the criteria are the facts of this inbox (service, address, urgency, budget and the
-// three ways to know and reach the customer), with the weights and lists of `InboxLeadSettings`;
-// a fact counts only with a quote of the conversation; the budget is an amount in minor units held
-// against `budgetFloor`; the credit for an unknown answer and the minimum confidence are the
-// source's defaults as constants. The source's other criteria (job scope, decision role, property
+// Changes: the criteria are the facts of this inbox (service, address, urgency, budget, who can
+// approve the work and the three ways to know and reach the customer), with the weights and lists of
+// `InboxLeadSettings`; a fact counts only with a quote of the conversation; the budget is an amount
+// in minor units held against `budgetFloor`; the credit for an unknown answer and the minimum
+// confidence are the source's defaults as constants; `accept` gives no finding, and who can approve
+// the work counts only for a business that uses it. The source's other criteria (job scope, property
 // type, insurance, financing, photos, custom ones), its budget bands and its emergency escalation
 // are not ported.
 
@@ -20,7 +21,7 @@ import {
   type LeadFactKey,
   type ServiceAreaCheck,
 } from '../contract.ts';
-import type { FitAction, InboxLeadSettings } from '../settings.ts';
+import { assessedFacts, type FitAction, type InboxLeadSettings } from '../settings.ts';
 import { checkServiceArea } from './service-area.ts';
 import { mentions } from './text.ts';
 
@@ -171,11 +172,20 @@ function budget(
   return { credit: 0, findings: [{ action, code: 'budget_below_minimum', text }] };
 }
 
+/** Whether this customer can approve the work. */
+function decisionMaker(role: string, settings: InboxLeadSettings): Evaluation {
+  const { acceptedRoles, notDecisionMakerAction: action } = settings.decisionMaker;
+  if (action === 'accept' || (acceptedRoles as readonly string[]).includes(role)) return FULL;
+  const text = inboxText('lead.assess.notDecisionMaker');
+  return { credit: 0, findings: [{ action, code: 'not_decision_maker', text }] };
+}
+
 /** The order the findings are read in: the first that disqualifies gives the reason. */
 const ORDER: readonly LeadFactKey[] = [
   'service',
   'address',
   'urgency',
+  'decisionMaker',
   'budget',
   'name',
   'phone',
@@ -196,6 +206,7 @@ export function evaluateCriteria(input: {
       return key === 'budget' && value !== null ? budget(value, settings) : FULL;
     }
     if (key === 'service') return service(value, settings, notAFit);
+    if (key === 'decisionMaker') return decisionMaker(value, settings);
     if (key === 'urgency') {
       const { ideal, acceptable } = settings.urgency;
       const given = (list: readonly string[]) => list.includes(value);
@@ -219,7 +230,8 @@ export function evaluateCriteria(input: {
     return FULL;
   };
 
-  const criteria = ORDER.map((key): CriterionResult => {
+  const used = assessedFacts(settings);
+  const criteria = ORDER.filter((key) => used.includes(key)).map((key): CriterionResult => {
     const { state, fact } = view(facts, key, settings);
     const outcome =
       fact === null ? { credit: UNKNOWN_CREDIT, findings: [] } : evaluate(key, fact.value);
