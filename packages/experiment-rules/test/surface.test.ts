@@ -9,7 +9,16 @@ import * as experimentRules from '../src/index.ts';
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const VALUES = ['forecast', 'leadOf', 'splitIsBroken', 'verdictOf', 'verdictOfRates'];
+const VALUES = [
+  'checkFacts',
+  'forecast',
+  'leadOf',
+  'limitsComplete',
+  'missingCodes',
+  'splitIsBroken',
+  'verdictOf',
+  'verdictOfRates',
+];
 
 const TYPES = [
   'FactValue',

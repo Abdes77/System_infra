@@ -39,8 +39,12 @@
       "review": "applied"
     },
     "TAB7S04": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:03:00Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TAB7S05": {
       "status": "todo",

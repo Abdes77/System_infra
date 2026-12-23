@@ -21,6 +21,7 @@ export type {
 } from './contract.ts';
 export { forecast } from './forecast.ts';
 export { leadOf } from './lead.ts';
+export { checkFacts, limitsComplete, missingCodes } from './limits.ts';
 export { verdictOfRates } from './rates.ts';
 export { splitIsBroken } from './split.ts';
 export { verdictOf } from './verdict.ts';
