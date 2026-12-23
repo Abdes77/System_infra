@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-23T11:25:21Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "43d53743c00f3ce47a74e170499e18914d40620b"
   },
   "steps": {
     "TAB2S01a": {
