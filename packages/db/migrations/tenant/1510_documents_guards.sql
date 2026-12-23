@@ -20,6 +20,10 @@
 --     here: the period rule stands in `document_guard` and in `period_guard`.
 --   - "The setting" is `erp.document_write` = `on`, set for its transaction by the system's own
 --     writes. It guards against mistakes; it is not a permission.
+--   - Rows are compared through their JSON. The text of a floating-point number there follows the
+--     session's `extra_float_digits`, so the comparing functions fix it at its exact form: else a
+--     session with fewer digits could change a posted number unseen. A `json` column (not `jsonb`)
+--     is compared by its content, without the order of its keys.
 --   - A generated column has no value yet in a `before` trigger and is computed from guarded
 --     columns, so it is never compared.
 --
@@ -39,6 +43,7 @@ create function tenant_fn.document_guard() returns trigger
 language plpgsql
 security invoker
 set search_path = pg_catalog, pg_temp
+set extra_float_digits = 1
 as $fn$
 declare
   v_tenant pg_catalog.uuid;
@@ -174,6 +179,7 @@ create function tenant_fn.document_line_guard() returns trigger
 language plpgsql
 security invoker
 set search_path = pg_catalog, pg_temp
+set extra_float_digits = 1
 as $fn$
 declare
   v_tenant pg_catalog.uuid;

@@ -55,12 +55,14 @@ const TABLES = `
     paid_currency text,
     label text generated always as (coalesce(note, '') || '/' || coalesce(paid::text, '')) stored,
     extra jsonb not null default '{}',
+    ratio double precision default 0.1,
+    share double precision default 0.1,
     primary key (tenant_id, id)
   );
   select tenant_fn.protect('tenant.g_doc');
   create trigger g_doc_guard before insert or update or delete on tenant.g_doc
     for each row execute function tenant_fn.document_guard('sales', 'issue_date', 'entity_id',
-      'status,number,posted_at,kind,net,booked_on,tags,seller,paid,paid_currency,label',
+      'status,number,posted_at,kind,net,booked_on,tags,seller,paid,paid_currency,label,share',
       'status,paid,paid_currency');
   alter table tenant.g_doc add column later text default 'was';
 
@@ -84,12 +86,13 @@ const TABLES = `
     net numeric(12,2) default 0,
     category text not null default 'S',
     rate numeric(7,4),
+    share double precision default 0.1,
     primary key (tenant_id, id)
   );
   select tenant_fn.protect('tenant.g_line');
   create trigger g_line_guard before insert or update or delete on tenant.g_line
     for each row execute function tenant_fn.document_line_guard('g_doc', 'doc_id',
-      'net,category,rate');
+      'net,category,rate,share');
 
   create table tenant.g_dated (
     tenant_id uuid not null,
@@ -447,6 +450,20 @@ for (const role of ['client', 'admin'] as const) {
         }
       }));
 
+    it('document guard: no session setting hides a change of a floating-point column', () =>
+      world(role, async (w) => {
+        const [a, b] = [await draft(w), await posted(w)];
+        const near = 0.1000000000001;
+        // Fewer digits in the text of a float: 0.1 and the new value would read the same.
+        await w.c.query('set local extra_float_digits = -10');
+        expect(await setDoc(w, b, `ratio = ${near}`)).toBe('DOCUMENT_POSTED');
+        expect(await setDoc(w, a, `share = ${near}`)).toBe('DOCUMENT_SYSTEM_COLUMN');
+        expect(await putOutcome(w.c, 'g_doc', docRow(w, { share: near }))).toBe(
+          'DOCUMENT_SYSTEM_COLUMN',
+        );
+        expect(await setDoc(w, a, `ratio = ${near}, share = 0.1`)).toBe(OK);
+      }));
+
     it('document guard: an operational column of a posted document needs the setting', () =>
       world(role, async (w) => {
         const id = await posted(w);
@@ -616,6 +633,19 @@ for (const role of ['client', 'admin'] as const) {
         await documentWrite(w.c, true);
         expect(await putOutcome(w.c, 'g_line', lineRow(w, doc, other))).toBe(OK);
         for (const set of sets) expect(await setLine(w, id, set), set).toBe(OK);
+      }));
+
+    it('line guard: no session setting hides a change of a floating-point column', () =>
+      world(role, async (w) => {
+        const doc = await draft(w);
+        const id = await line(w, doc);
+        const near = 0.1000000000001;
+        await w.c.query('set local extra_float_digits = -10');
+        expect(await setLine(w, id, `share = ${near}`)).toBe('DOCUMENT_SYSTEM_COLUMN');
+        expect(await putOutcome(w.c, 'g_line', lineRow(w, doc, { share: near }))).toBe(
+          'DOCUMENT_SYSTEM_COLUMN',
+        );
+        expect(await setLine(w, id, 'share = 0.1')).toBe(OK);
       }));
 
     it('line guard: a draft deleted softly is still a parent, so its lines go with it', () =>
