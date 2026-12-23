@@ -75,6 +75,13 @@ export {
   writeComputed,
 } from './store/computed.ts';
 export { countLiveByType, type LiveCount } from './store/counts.ts';
+export {
+  LOCK_RESTARTS_MAX,
+  type LockedRow,
+  type LockedRows,
+  lockParents,
+  lockWithParents,
+} from './store/document-locks.ts';
 export { type DocumentStatus, documentStatus } from './store/document-state.ts';
 export { filterIssue } from './store/filter-check.ts';
 export {
@@ -144,6 +151,7 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
+export { databaseRefusal, dropSystem } from './store/system-fields.ts';
 export {
   createTotalsMemory,
   TOTALS_MEMORY_MAX,
