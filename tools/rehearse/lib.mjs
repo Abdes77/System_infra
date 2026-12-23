@@ -429,7 +429,10 @@ export function kl5Verdict(r) {
   return { pass: reasons.length === 0, reasons };
 }
 
-/** The docs/KPI_LOG.md row of a KL5 reading. */
+/**
+ * The docs/KPI_LOG.md row of a KL5 reading; its id carries the track, since `pnpm kpi:limits`
+ * (track T06C) writes a `KL5` of its own.
+ */
 export function kl5Row(date, tag, r, verdict) {
   const reading =
     `${r.failed} failed of ${r.requests}; longest save during the drop ${r.saveMaxMsDuringDrop} ms ` +
@@ -439,5 +442,5 @@ export function kl5Row(date, tag, r, verdict) {
   const note = verdict.pass
     ? 'target met'
     : `target missed: ${verdict.reasons.join('; ').replaceAll('|', '/')}`;
-  return `| ${date} | ${tag} | KL5 | ${reading} | ${note}; pnpm rehearse:archive |`;
+  return `| ${date} | ${tag} | T11F-KL5 | ${reading} | ${note}; pnpm rehearse:archive |`;
 }

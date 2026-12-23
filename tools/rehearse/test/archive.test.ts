@@ -283,7 +283,7 @@ describe('KL5 verdict', () => {
   it('writes the log row with the reading and the verdict', () => {
     const r = good();
     expect(kl5Row('2026-12-22', 'T11FS14', r, kl5Verdict(r))).toBe(
-      '| 2026-12-22 | T11FS14 | KL5 | 0 failed of 5100; longest save during the drop 48 ms (30 saves), ' +
+      '| 2026-12-22 | T11FS14 | T11F-KL5 | 0 failed of 5100; longest save during the drop 48 ms (30 saves), ' +
         'longest audit read 60 ms; 1000 tenants, 25500 rows, 1000 files, mismatched 0; ' +
         'archive 21000 ms, drop 1500 ms | target met; pnpm rehearse:archive |',
     );

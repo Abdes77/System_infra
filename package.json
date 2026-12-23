@@ -73,6 +73,7 @@
     "kpi:billing": "node tools/kpi/billing.mjs",
     "kpi:fleet": "node tools/kpi/fleet.mjs",
     "kpi:logs": "node tools/kpi/logs.mjs",
+    "kpi:lifecycle": "node tools/kpi/lifecycle.mjs",
     "kpi:feed": "node tools/kpi/feed.mjs",
     "kpi:rollout": "node tools/kpi/rollout.mjs",
     "kpi:device": "node tools/kpi/device.mjs",

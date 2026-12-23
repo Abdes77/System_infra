@@ -149,9 +149,13 @@
       "review": "applied"
     },
     "T11FS15aa": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T01:39:58Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     },
     "T11FS15ab": {
       "status": "todo",
