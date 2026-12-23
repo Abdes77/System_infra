@@ -1736,4 +1736,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TIMPV1S09a | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (885 requests; badRequests 0, badBuilds 0) | target met; the same run |
 | 2026-12-23 | TIMPV1S09a | KIMP22 | 0 planted secrets found (1 planted) | target met; the same run |
 | 2026-12-23 | TIMPV1S09a | K6 | navigation p95 74.7 ms; shell 319.77 kB gzip | target met; visited p95 74.7 ms, hovered p95 37.6 ms; browser test e2e/perf/navigation.spec.ts |
-| 2026-12-23 | S081 | K6 | navigation p95 64 ms; shell 319.76 kB gzip | target met; visited p95 64 ms, hovered p95 34.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPV1 closing | K6 | navigation p95 64 ms; shell 319.76 kB gzip | target met; visited p95 64 ms, hovered p95 34.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPV1 closing | K6 | navigation p95 49.7 ms; shell 319.76 kB gzip | target met; visited p95 49.7 ms, hovered p95 26.9 ms; browser test e2e/perf/navigation.spec.ts |

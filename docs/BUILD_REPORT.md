@@ -4549,7 +4549,7 @@ live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `p
 The interface by which the app reads from a platform a customer connected, the runner that drives it through the
 connector gate, the kit that proves any source against a made-up vendor, and Pipedrive as the first one
 (`docs/ARCHITECTURE.md`, "Reading from a connected platform (track TIMPV1)"). Nothing changes for people using the
-app: `intake.pipedrive` is off and nothing starts a read. No migration, no procedure, no job, no screen. No file
+app: `intake.pipedrive` is off and nothing starts a read. No migration, no procedure, no job, no new screen. No file
 was copied and no dependency added.
 
 | Step | What | State | Full `pnpm verify` of the step |
@@ -4577,7 +4577,7 @@ Replaced steps: S05, S07, S09 and S10 by S05a, S07a, S09a and S10a, with S06b ad
 | `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
 | `pnpm kpi:k6 --gate` | exit 0: navigation p95 74.7 ms, shell 319.77 kB gzip |
 | `pnpm test:live intake-pipedrive` | exit 0, the test skipped: no token |
-| `pnpm test:e2e` | run at the track's closing |
+| `pnpm test:e2e` | run at the track's closing, see "Closing" |
 
 | Measure | Target | Reading | Verdict |
 | --- | --- | --- | --- |
@@ -4587,6 +4587,17 @@ Replaced steps: S05, S07, S09 and S10 by S05a, S07a, S09a and S10a, with S06b ad
 | K6 bundle | not worse than at the start | start (merge base 869ea4c4): p95 80.3 ms, shell 319.71 kB; end: 74.7 ms, 319.77 kB | limits (150 ms, 350 kB) met; as worded, the shell is 0.06 kB larger (the track adds catalog texts and a feature key; whether the difference is theirs was not measured) |
 | K1: tenant isolation | 0 leaks | 0 (2,510 cases) | target met |
 | K2: permissions | 100 % | 100 % (13,003 of 13,003) | target met |
+
+Closing (23 December 2026, on a branch that holds `main` 869ea4c4):
+
+- The first `pnpm test:e2e` failed one of 190 tests, `e2e/admin/connectors.spec.ts`: Pipedrive's operations made the
+  table of the staff page "Connectors" wider than the window, and nothing in it took the keyboard focus. Repaired on
+  the page (`apps/admin/src/routes/connectors.tsx`: long lists wrap, the table takes the focus) with unit tests, and
+  reviewed independently (`autobuild/archive/TIMPV1/reports/closing-e2e-repair.review.md`). This is the one change of
+  a screen: staff see Pipedrive in that list, with its operations on several lines.
+- After it: `pnpm verify` exit 0 in 1616 s (62,968 passed, 0 failed, 49 skipped), `pnpm test:e2e` exit 0 (190 passed),
+  `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0, `pnpm kpi:k6 --gate` exit 0 (navigation p95 49.7 ms,
+  shell 319.76 kB gzip), KIMP20 to KIMP22 unchanged.
 
 Not verified:
 
