@@ -83,9 +83,9 @@ Nothing waits for these; the default is built.
 
 ### Part 49: buying and intake
 
-- **C49-1.** May a buyer approve their own purchase when no second person is there? *Default taken:* no; at least one approval must come from somebody else. A company can switch this off in its settings.
-- **C49-2.** Which margins should a new company start with? *Default taken:* wanted margin 10 %, approval under 5 %, both editable per kind of unit. They are our guess, not from your documents.
-- **C49-3.** How many earlier sales are enough to show a value? *Default taken:* 5 in the last 365 days; with fewer the app shows no number and asks for a typed value.
+- **C49-1.** May a buyer approve their own purchase when no second person is there? *Default taken:* no; at least one approval must come from somebody who neither made the calculation nor handles the case. A company can switch this off in its settings.
+- **C49-2.** Up to which amount may a buyer purchase without asking anybody? *Default taken:* none is set, so in a new company every purchase needs an approval until its admin enters the amounts and the usual costs and margins. We put in no numbers of our own.
+- **C49-3.** How many earlier sales are enough to show a value? *Default taken:* 5 in the last 365 days; with fewer the app shows no number and asks for a typed value. Somebody who may not see all the sales behind a value sees it only when at least 10 are hidden from them, and then rounded.
 - **C49-4.** When is the owner of a unit on consignment paid? *Default taken:* after the buyer has paid the invoice in full. Editable.
 - **C49-5.** Must a second person confirm a private seller's bank account before money is paid? *Default taken:* yes, it stops the common fraud with changed bank details. A company with one person can switch it off.
 - **C49-6.** Should bought market data come early? It costs money per company or per question. *Default taken:* no contract; values come from each company's own sales, and the connection is ready with invented data for tests.
@@ -109,5 +109,5 @@ Nothing waits for these; the default is built.
 
 - **C57-1. May a scheduled report go to someone who has no account in the workspace, for example an accountant or a board member?** Each report is made with the rights of the person who gets it; someone without an account has no rights to go by. Default taken: no, only members of the workspace. If yes: the company would choose whose view is sent, and every such mail would be listed.
 - **C57-2. May sellers and service staff see each other's results and rank?** Default taken: each person sees only their own; the company's admin can give a role the right to see everyone's, and gets a note about informing the staff first.
-- **C57-3. Which public statistic should come first?** Default taken: Eurostat, because it covers every EU country, costs nothing and needs no contract; it is by country or region, not by make. Figures by make and district need a contract (see HUMAN_TODO).
+- **C57-3. Which public statistic should come first?** Default taken: Eurostat, because it covers every EU country, costs nothing and needs no contract; it is by country or region, not by make, and it is an index of turnover. So at first a company sees its own growth beside the trade's growth, not a market share. A share needs sales counts by make and district, and those need a contract (see HUMAN_TODO).
 - **C57-4. Are totals over several companies meant for steering the business, or as official group accounts?** Default taken: for steering only, with that sentence on every such total. Official group accounts would be a part of its own with an accountant.
