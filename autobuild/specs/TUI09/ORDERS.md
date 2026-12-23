@@ -1,0 +1,88 @@
+# TUI09: what the chain session ordered (23 December 2026)
+
+Track TUI09, part 59: "Everyday work on customers: the timeline with comments, logged calls and
+meetings, quotes and the calendar, for sales people". Branch `claude/final-build-tui09`, started from
+main 507155d4; push to no other branch. Chain session: `session_01Mqro95Ett8VU4D2ZEMwCTN`; report as
+`autobuild/CHAIN_D.md` says, send nothing to any other session. Difference 5 of CHAIN_D.md ("No screen")
+is void here: this track builds screens. The corrected rule 16 of `autobuild/RULES.md` holds.
+
+## The spec and its sources
+
+`autobuild/specs/TUI09/SPEC.md` is written as the first step of the plan and reviewed with the plan by an
+agent that did not see the work. Sources, in this order:
+1. `docs/REQUIREMENTS.md` sections 4.1 and 23 (and 21 where a user's own arrangement touches a page).
+2. `autobuild/designs/vanyre/BRIEF.md` and its mock-ups: detail 24 `BlockDetail`, form in a drawer 25,
+   calendar 23 `BlockCalendar`, list 13 and 05, the phone versions.
+3. `docs/design/part-59-screens-first-cut.md` sections 2, 3, 4 and "TUI09", nine steps: the timeline block
+   with comments and changes together; writing a comment and mentioning a colleague; reply, edit, delete
+   with the browser and accessibility suites; the timeline with related records; logging a call, a
+   meeting, an e-mail; quotes, list and page; quote lines, total, "New quote" on a deal and the print
+   button; the calendar of tasks and meetings; the browser and accessibility suites of the CRM pages.
+4. Rows 40 to 42 and 77 to 81 of `autobuild/UI_DEFERRED.md`, with the specs and reports of the tracks that
+   left them (T07C steps S06 to S08; T10D steps S01, S03, S04, S06, S09; under `autobuild/archive/`).
+
+The spec numbers its requirements QU09.<n> and says for each screen: which procedures of main it calls
+(they exist: find them; write no new server code unless a screen proves a procedure missing, and then
+tell the chain session before building it), its states (loading, empty, error, no permission), phone
+width, keyboard and screen reader, catalog texts, and its tests. Find first what already stands in main
+(blocks of `@erp/blocks`, parts of `@erp/ui`, CRM pages in `templates/crm` and `apps/`): extend it, build
+nothing twice.
+
+## Rules for screens (CLAUDE.md, REQUIREMENTS 23, board orders 79, 80 and 88)
+
+- The design is the owner's mock-ups. A screen with no matching mock-up is built from the same parts and
+  tokens; nothing is invented for one screen.
+- Built-in text comes from a catalog, labels are language maps; logical directions (start/end); colours
+  only from design tokens (`pnpm check` runs design-colors); blocks get data only through the hooks of
+  `@erp/blocks`; every block names a feature key (a new key starts off).
+- No CRM-specific code outside `templates/crm`: a timeline, a calendar and a quote page are general
+  blocks; what is CRM is the template that places them.
+- The screen computes no right itself: the server's answer decides, and a page opened by its address is
+  checked again on the server.
+- Every screen has its browser test and passes `pnpm test:a11y` at desktop and phone width, in English and
+  in the right-to-left test language. Existing browser and accessibility tests are never loosened.
+- THE SHARED SHELL, NAVIGATION AND TOKENS ARE NOT THIS TRACK'S: TUI01 (chain A, branch
+  `claude/final-build-tui01`) alone changes them. Build against today's shell, change nothing in it. What
+  is needed from it (a menu entry, a place for a page's main button on the phone) is written to the chain
+  session in one message; the track goes on with what does not need it.
+- The print button is a step of TUI10 that the quote page uses. Before the step that needs it: fetch
+  `claude/final-build-tui10` if it exists and use its button if it is there; else build it exactly as the
+  first cut describes for TUI10 and tell the chain session.
+- Nobody asks the owner about a screen: where the first cut lists a question (its section 3), take its
+  default, write one line in `docs/DECISIONS.md`, go on.
+- At closing, save pictures of each screen in its main states (desktop and phone) where the report can
+  name them.
+
+## Rules of the board of today
+
+- Lists to which both sides added keep both in a merge. Do not merge origin/main unless a step needs
+  something newer or the chain session says so. Never rebase.
+- A test that makes a staff member ends with `afterAll(removeSupportStaff)`.
+- The acceptance limits are nearly full (16,195 of 16,200 s): a new suite brings its own room by
+  measurement; a track raises no limit.
+- K1 (`pnpm kpi:k1 --gate`) is near its 240 s limit in main and repaired there: if it ends on time and not
+  on a leak, note it and go on. K6 (first load, the shell's size) must hold: pages load their code only
+  when opened. A test group's own time budget is measured with one worker, its wall time apart.
+- Loaded runs are slow today. A red in a full verify only on inbox/send/window KINB5 'through the job',
+  ads-wire-tiktok 'answers createAdGroup', packages/runtime/test/feed.test.ts 'the poller: timing',
+  packages/permissions/test/matrix/scopes.test.ts, KINB9 or e2e builder-many-roles is not this track's
+  change: run the file alone, note it, go on. Never weaken a test or a check.
+- `node tools/checks/frozen.mjs --reviewed` fails with "no merge commit holds ..." in a shallow clone: run
+  `git fetch --unshallow origin main` first.
+- Change nothing under `tools/checks` unless a rule of `docs/HOWTO.md` for a new block says so.
+- GitHub's jobs deploy nothing: a Deploy line says what a release needs.
+
+## Models and agents
+
+Plan and spec: Opus, high. A build step that follows the spec in one package with its tests named: Sonnet,
+medium. A step across packages, or one that failed once: Opus, high. Every review: Opus, high, by an agent
+that did not see the work. No Fable: a review owed on the stronger model (tenant isolation, sign-in,
+permissions, money) goes as a line into `autobuild/FABLE_OWED.md`. Each agent gets one step only: its text,
+the files it names and the commands that prove it. Steps that do not depend on each other and own
+different files may run side by side. Commit and push at the end of every step.
+
+## Closing
+
+The pull request lands through the one lane: after "ready" do not merge main or push until the chain
+session writes "at the head, merge main". Never ask the owner anything, never end on a question: take the
+default of the plan documents, write one line in `docs/DECISIONS.md`, go on.
