@@ -37,7 +37,7 @@
     "f12 | differentiators | web | Who we work with | Restaurants, contractors and small businesses trust us with their books.",
     "f13 | differentiators | web | Experience | We bring 12 years of experience to your books.",
     "f14 | team | web | Founder | Priya Nandakumar founded the firm in 2012.",
-    "f15 | brands | web | Software | We work in Ledgermoss, Tallywood and Paystone."
+    "f15 | brands | web | Software | We work in Ledgermoss, Tallywood and Quillpenny."
   ],
   "expected": {
     "language": "en",
@@ -68,7 +68,7 @@
       "Quillmark Bookkeeping LLC",
       "Ledgermoss",
       "Tallywood",
-      "Paystone"
+      "Quillpenny"
     ],
     "quotes": [
       {

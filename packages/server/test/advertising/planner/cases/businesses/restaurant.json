@@ -33,7 +33,7 @@
     "f8 | reviews | web | Calificación | 4.7 estrellas en 858 opiniones.",
     "f9 | reviews | web | Un cliente | Yolanda Prieto nos dio 5 estrellas.",
     "f10 | reviews | web | Premio | Premiado en 2022 por el mejor lechón de la ciudad.",
-    "f11 | differentiators | web | Negocio familiar | La receta de la abuela desde 1994. Un lugar para familias y parejas.",
+    "f11 | differentiators | web | Negocio familiar | Cocina casera en familia desde 1994. Un lugar para familias y parejas.",
     "f12 | differentiators | web | Dónde estamos | Nos encuentra en la Calle Ocho 1420, con 60 mesas.",
     "f13 | faq | web | ¿Hay estacionamiento? | Sí, detrás del edificio."
   ],
@@ -56,7 +56,7 @@
         "Entrega gratis en pedidos de más de $30",
         "4.7 estrellas en 858 opiniones",
         "Premiado en 2022 por el mejor lechón de la ciudad",
-        "La receta de la abuela desde 1994",
+        "Cocina casera en familia desde 1994",
         "desde 1994"
       ],
       "never": ["Yolanda", "Prieto", "5 estrellas", "Calle Ocho", "60 mesas"]
