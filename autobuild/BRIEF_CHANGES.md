@@ -93,3 +93,21 @@ index d170f87a7..7473ac67b 100644
 - **TADIS14a** and every writer of a receipt: set `updated_at` on every write (no trigger does it).
 - **TADIS20**, runbook: after a tenant is restored, a lead that arrived after the snapshot has a `done` receipt but no record and is
   not read again (restore kind `keep`); say how staff find these receipts.
+- **TADIS11b** (TADIS10b): `takeRead` needs `lastCompleteAt`, the value `from` was worked out from; null means the row moved on: read
+  it again with `findRead` and work `from` out again. `storePage` renews the lease; every step that moves the row returns a new
+  `read`, the old one is stale. `endRead` with `to_at` never puts `last_complete_at` past that end.
+- **TADIS08, TADIS09b** (TADIS10b): `rereadFromHold` is called after the form's row is written, in the same transaction.
+- **TADIS05c** (TADIS05a): `writeOrigin` refuses and never shortens: `recordOrigin` cuts and cleans values, passes null for an
+  unreadable zone, and sets `counted_day` after `moveCount`.
+- **TADIS11b, TADIS11c** (review of TADIS10b): look the list of readable forms up **after** `takeRead`, never before. A main read cut at
+  skipped places is one read with `to` null that keeps its range in `narrow`, never a chain of reads with ends. Store a page before
+  `endRead`: a null cursor does not prove that the last page was stored. The end of LinkedIn's range is `env.now` (Q41.1621 point 2).
+- **TADIS11b** (review of TADIS11a): bound the narrowing when LinkedIn fails every request (about 17 requests per minute of range);
+  once a narrowing has begun, one `unknown` failure per range is enough; only the wire gets `to` as its `now`, a lead's time is still
+  judged against the real time.
+- **TADIS05c** (TADIS05b): `writeOrigin` does not check that the record still exists; an origin written after the deletion and the
+  cleaning stays up to 25 months. `docs/HOWTO.md` (recipe) says: write the origin in the transaction right after the create.
+- **TADIS12b** (TADIS12a): it owns the paragraph of `docs/HOWTO.md` on the order of `record.created` and `advertising.lead.received`
+  (Q41.1627, last paragraph): a workflow at `record.created` can run before the origin is written.
+- **TADIS12b** (review of TADIS12a): the job's time limit is under 10 minutes; a failing receipt is not repeated for ever at intervals
+  under 10 minutes (it would hold up others of the same person); minor: the mark that an answer was cut is not in `left_box`.
