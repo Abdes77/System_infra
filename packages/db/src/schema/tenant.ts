@@ -1714,6 +1714,64 @@ export const knowledgeItems = tenantSchema.table(
   ],
 );
 
+/**
+ * The business profile, one row per tenant. `fields` holds per field `{ value, from, url, at }`;
+ * `saveProfile` of the server is its only writer and decides which origin may replace which.
+ */
+export const knowledgeProfile = tenantSchema.table(
+  'knowledge_profile',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fields: jsonb('fields').notNull().default({}),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('knowledge_profile_fields_object', sql`jsonb_typeof(${t.fields}) = 'object'`),
+    check('knowledge_profile_fields_size', sql`octet_length(${t.fields}::text) <= 65536`),
+    check('knowledge_profile_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
+/** A picture of the business: where its stored file lies and what it shows, never the bytes. */
+export const knowledgeImages = tenantSchema.table(
+  'knowledge_images',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    source: text('source').notNull(),
+    pageUrl: text('page_url'),
+    objectKey: text('object_key').notNull(),
+    /** Hash of the stored bytes, lower-case hex. */
+    sha256: text('sha256').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    role: text('role').notNull(),
+    alt: text('alt'),
+    hidden: boolean('hidden').notNull().default(false),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('knowledge_images_source_check', sql`${t.source} in ('website', 'file')`),
+    check('knowledge_images_page_url_len', sql`char_length(${t.pageUrl}) <= 300`),
+    check('knowledge_images_object_key_len', sql`char_length(${t.objectKey}) between 1 and 300`),
+    check('knowledge_images_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('knowledge_images_width_check', sql`${t.width} between 1 and 20000`),
+    check('knowledge_images_height_check', sql`${t.height} between 1 and 20000`),
+    check('knowledge_images_role_check', sql`${t.role} ~ '^[a-z][a-z_]{0,31}$'`),
+    check('knowledge_images_alt_len', sql`char_length(${t.alt}) <= 300`),
+    check('knowledge_images_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('knowledge_images_sha256_idx').on(t.tenantId, t.sha256),
+  ],
+);
+
 /** The crawl's frontier: one row per page of a source, keyed by the sha256 of `pageKey(url)`. */
 export const knowledgeCrawlPages = tenantSchema.table(
   'knowledge_crawl_pages',

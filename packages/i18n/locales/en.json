@@ -3031,6 +3031,7 @@
       "knowledge_invalid_position": "The position must be a whole number from 0 to 100000.",
       "knowledge_invalid_flag": "Choose yes or no.",
       "knowledge_invalid_audience": "Choose who may know this fact: everyone or members only.",
+      "knowledge_profile_invalid": "This detail of the business is not valid. Check what you entered.",
       "robots_unavailable": "The website's robots.txt could not be read.",
       "http_error": "The website answered with an error.",
       "not_html": "The page is not a web page.",

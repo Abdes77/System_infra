@@ -29,6 +29,19 @@ export {
 } from './frontier.ts';
 export type { PageContent } from './html.ts';
 export { extractPage } from './html.ts';
+export type {
+  BusinessProfile,
+  ProfileField,
+  ProfileFieldName,
+  ProfileFrom,
+  ProfileValues,
+} from './profile/fields.ts';
+export {
+  PROFILE_FIELDS,
+  PROFILE_INVALID,
+  PROFILE_ORIGINS,
+  parseProfileValue,
+} from './profile/fields.ts';
 export type { RankRow } from './rank.ts';
 export {
   askedCategories,
