@@ -4,7 +4,7 @@
 > **Correction (owner, 9 December 2026).** The owner's staff need no customer permission to
 > enter a workspace: the time-limited grant with a reason and every approval step described in
 > this design are dropped. Every staff access is recorded in the tenant's audit log and the
-> tenant's admins are told. See the current `autobuild/specs/T12G/SPEC.md` and
+> tenant's admins are told. See the current `autobuild/archive/T12G/SPEC.md` and
 > `autobuild/specs/T12H/SPEC.md` (and, for part 19, the `memberId` in place of a grant in
 > `autobuild/specs/T19A`, `T19B`, `T19C`), which win over the sections of this design that
 > describe grants.
