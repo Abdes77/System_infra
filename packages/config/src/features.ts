@@ -316,6 +316,11 @@ export const FEATURES = [
     description:
       'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',
   },
+  {
+    key: 'ledger.core',
+    description:
+      'The general ledger: chart of accounts, journal entries posted and reversed, and the ledger settings of each legal entity; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
