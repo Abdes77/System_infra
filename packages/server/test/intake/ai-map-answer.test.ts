@@ -658,6 +658,88 @@ describe('what is taken', () => {
     });
   });
 
+  it('take: a date order the model could not see stays open, whatever pattern it names', () => {
+    const order: OpenItem = { kind: 'date_order', table: 'Things', column: 'Since' };
+    const date = { kind: 'date', format: 'dd/MM/yyyy' } as const;
+    const said = { transform: 'date', format: 'MM/dd/yyyy' } as const;
+    const tables = [mapTable('Things', COLUMNS), FIRMS];
+    const run = (
+      fields: PlanField[],
+      open: OpenItem[],
+      one: Item,
+      samples: 'none' | 'examples',
+    ) => {
+      const plan = planOf(object('Things', 'thing', fields));
+      const input = { tables, targets, plan, open, dictionary };
+      const { asked } = buildMapRequest({ ...input, samples, allowNewFields: true });
+      const result = merge({ ...input, answer: answerOf({ Things: [one] }), asked });
+      const [made] = fieldsIn(result);
+      const format = made?.transform.kind === 'date' ? made.transform.format : null;
+      return { format, open: result.open, codes: codesOf(result) };
+    };
+    const added = [makes('Since', 'since', 'date', date)];
+    const free = unmatched('Things', 'Since');
+    const kept = { format: 'dd/MM/yyyy', open: [order] };
+    const turned = { format: 'MM/dd/yyyy', open: [], codes: [] };
+    const due = into('Since', 'due', said);
+    const fresh = intoNew('Since', 'date', said);
+    expect(run(added, [order], due, 'none')).toEqual({ ...kept, codes: [] });
+    expect(run([], free, due, 'none')).toEqual({ ...kept, codes: [] });
+    expect(run([], free, fresh, 'none')).toEqual({ ...kept, codes: [] });
+    expect(run(added, [order], fresh, 'none')).toEqual({ ...kept, codes: ['missing_part'] });
+    expect(run(added, [order], due, 'examples')).toEqual(turned);
+    expect(run([], free, due, 'examples')).toEqual(turned);
+    expect(run(added, [order], fresh, 'examples')).toEqual(turned);
+  });
+
+  it("take: a rules' new field keeps the date order somebody chose when a field replaces it", () => {
+    const chosen = { kind: 'date', format: 'MM/dd/yyyy' } as const;
+    const fields = [makes('Since', 'since', 'date', chosen)];
+    const due = into('Since', 'due', { transform: 'date', format: 'dd/MM/yyyy' });
+    const result = scene([due], { fields, open: unmatched('Things', 'Alias') });
+    expect(result.dropped).toEqual([]);
+    expect(fieldsIn(result)[1]).toEqual(maps('Since', 'due', chosen));
+  });
+
+  it('take: every spelling of a value gets its option, also beside one that differs by a sign', () => {
+    const own = [
+      type('t', [
+        field('pick', 'choice', { options: [{ id: 'o_won', labels: ['Won'] }] }),
+        field('picks', 'multiChoice', { options: [{ id: 'o_won', labels: ['Won'] }] }),
+      ]),
+    ];
+    const cells = ['Won', 'won', 'WON', 'Won!', 'Lost', 'LOST'];
+    const lost = { newOption: 'Lost' };
+    const won = { optionId: 'o_won' };
+    const meant = [won, won, won, { newOption: 'Won!' }, lost, lost];
+    for (const [key, kind] of [
+      ['pick', 'choice'],
+      ['picks', 'multiChoice'],
+    ] as const) {
+      const table = mapTable('T', { Sort: cells });
+      const { plan } = merge({
+        tables: [table],
+        targets: own,
+        plan: planOf(object('T', 't')),
+        open: unmatched('T', 'Sort'),
+        answer: answerOf({ T: [into('Sort', key, { transform: kind })] }),
+      });
+      const rows = cells.map((cell) => applyPlan(plan.objects[0] as PlanObject, ['Sort'], [cell]));
+      expect(rows.map(({ values }) => values[key])).toEqual(
+        meant.map((ref) => (kind === 'choice' ? { option: ref } : { options: [ref] })),
+      );
+      // Spellings that are found without it get no entry.
+      const transform = fieldsIn({ plan })[0]?.transform;
+      expect(Object.keys(transform && 'map' in transform ? transform.map : {})).toEqual([
+        'Won',
+        'Won!',
+        'Lost',
+        'won',
+        'WON',
+      ]);
+    }
+  });
+
   it("take: check: 'signs' marks a number no cell proves, when the model names what it saw", () => {
     const cells = { Size: ['1,200', '850', '2,350'] };
     const number = { decimal: '.', thousands: ',', transform: 'number' } as const;
@@ -997,6 +1079,10 @@ describe('what is dropped', () => {
     // The cells hold 31/12/2024: month first cannot be.
     dropsAlone(date('MM/dd/yyyy'), 'bad_format');
     expect(madeOf([date('d/M/yyyy')])?.transform).toEqual({ kind: 'date', format: 'd/M/yyyy' });
+    // The right order with signs or a year that no cell has reads none of them.
+    for (const format of ['dd-MM-yyyy', 'dd/MM/yy', 'dd/MM/yyyy HH:mm']) {
+      dropsAlone(date(format), 'bad_format');
+    }
   });
 
   it('drop: a pattern with quoted text', () => {

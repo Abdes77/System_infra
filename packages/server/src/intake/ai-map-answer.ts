@@ -638,12 +638,43 @@ function numberTransform(context: Context, kind: 'number' | 'money'): Made {
 const orderOf = (pattern: string) =>
   [...new Set(pattern.replace(/'[^']*'/g, '').match(/[yMd]/g) ?? [])].join('');
 
+/** So many filled cells tell whether a pattern reads a column at all. */
+const MAX_TRIED = 1000;
+
+/** Whether the pattern reads a cell of the column, or the column has no cell here that could say. */
+function readsSome({ source, columns: [{ position }] }: Context, format: string): boolean {
+  const object: PlanObject = {
+    source: 'cells',
+    target: { typeKey: 'cells' },
+    match: { by: 'link' },
+    fields: [
+      {
+        to: { fieldKey: 'date' },
+        from: { column: 'date' },
+        transform: { kind: 'date', format },
+        onError: 'skip_value',
+      },
+    ],
+  };
+  const names = ['date'];
+  let tried = 0;
+  for (const row of source.table.rows) {
+    const text = textAt(row, position);
+    if (text === '') continue;
+    if (applyPlan(object, names, [text]).values.date !== undefined) return true;
+    tried += 1;
+    if (tried === MAX_TRIED) break;
+  }
+  return tried === 0;
+}
+
 /**
  * The pattern of a date. The answer's own is one the profile has, or one without a word in it that
- * orders day, month and year as some reading of the cells does; without one, that of the field the
- * item replaces or the profile's first.
+ * orders day, month and year as some reading of the cells does and reads them; without one, that of
+ * the field the item replaces or the profile's first.
  */
-function patternOf({ columns, item, replaced }: Context): { format: string } | DropCode {
+function patternOf(context: Context): { format: string } | DropCode {
+  const { columns, item, replaced } = context;
   const { format } = item;
   if (format === null) {
     const old = replaced?.transform;
@@ -659,8 +690,9 @@ function patternOf({ columns, item, replaced }: Context): { format: string } | D
   const known = read.find((pattern) => pattern === format);
   if (known !== undefined) return { format: known };
   if (!/^[yMdHhmsa .,:/-]+$/.test(format)) return 'bad_format';
-  const fits = read.length === 0 || read.some((pattern) => orderOf(pattern) === orderOf(format));
-  return fits ? { format } : 'bad_format';
+  if (read.length === 0) return { format };
+  const fits = read.some((pattern) => orderOf(pattern) === orderOf(format));
+  return fits && (columns.length > 1 || readsSome(context, format)) ? { format } : 'bad_format';
 }
 
 function dateTransform(context: Context, kind: 'date' | 'dateTime'): Made {
@@ -723,6 +755,29 @@ function shownValues(
   return meant;
 }
 
+/** Whether `applyPlan` gives the text this option, by a map that has no entry for its spelling. */
+function isFound(map: Record<string, OptionRef>, text: string, ref: OptionRef): boolean {
+  const object: PlanObject = {
+    source: 'cells',
+    target: { typeKey: 'cells' },
+    match: { by: 'link' },
+    fields: [
+      {
+        to: { fieldKey: 'option' },
+        from: { column: 'option' },
+        transform: { kind: 'choice', map, other: 'error' },
+        onError: 'skip_value',
+      },
+    ],
+  };
+  const found = applyPlan(object, ['option'], [text]).values.option;
+  return (
+    typeof found === 'object' &&
+    'option' in found &&
+    JSON.stringify(found.option) === JSON.stringify(ref)
+  );
+}
+
 /** The option of every different value of the whole column. */
 function optionMap(
   context: Context,
@@ -731,11 +786,17 @@ function optionMap(
 ): Record<string, OptionRef> | DropCode {
   const { source, columns, item, hints, pass } = context;
   const values = new Map<string, string>(); // the first spelling by the text in lower case
+  const spellings = new Set<string>(); // the others
   for (const cell of source.cells(columns[0]).values) {
     for (const piece of separator === undefined ? [cell] : cell.split(separator)) {
       const text = piece.trim();
       if (text.length > MAX_LABEL) return 'too_large';
-      if (text === '' || values.has(text.toLowerCase())) continue;
+      if (text === '') continue;
+      const first = values.get(text.toLowerCase());
+      if (first !== undefined) {
+        if (text !== first) spellings.add(text);
+        continue;
+      }
       if (values.size === MAX_MAP) return 'too_large';
       values.set(text.toLowerCase(), text);
     }
@@ -763,6 +824,15 @@ function optionMap(
     const optionId = byLabel.get(form) ?? said.get(form);
     if (optionId !== undefined) map.set(text, { optionId });
     else if (hints.allowNewFields === true) map.set(text, { newOption: text });
+  }
+  // `applyPlan` finds another spelling by a form that `Won` and `Won!` share. Where these two mean
+  // different options the form means neither, and `won` needs an entry of its own.
+  const entries = Object.fromEntries(map);
+  for (const text of spellings) {
+    const ref = map.get(values.get(text.toLowerCase()) ?? '');
+    if (ref === undefined || isFound(entries, text, ref)) continue;
+    if (map.size === MAX_MAP) return 'too_large';
+    map.set(text, ref);
   }
   return Object.fromEntries(map);
 }
@@ -1061,7 +1131,29 @@ function jobOf(
     if (used.has(name)) return refuse('reused_column', table, name);
   }
   if (new Set(columns).size < columns.length) return refuse('reused_column', table, first.name);
-  return { source, columns: [first, ...others], items: [item] };
+  const known = mayOrder(run, table, columns) ? item : { ...item, format: null };
+  return { source, columns: [first, ...others], items: [known] };
+}
+
+/**
+ * Whether the answer may say how the dates of the columns are read. Not when the request showed no
+ * cell of one: which of two numbers is the day is a guess then. And not when somebody chose another
+ * pattern for a rules' new field than the first of several: that question is settled.
+ */
+function mayOrder(run: Run, table: string, columns: readonly Column[]): boolean {
+  const fields = run.draft.objectOf(table)?.fields ?? [];
+  return columns.every(({ name, profile }) => {
+    if ((run.asked.get(table)?.get(name)?.size ?? 0) === 0) return false;
+    const alternatives = profile?.format?.dateAlternatives ?? [];
+    const isAsked = run.roles.get(table)?.get(name) === 'dateOrder';
+    if (isAsked || alternatives.length < 2) return true;
+    return !fields.some(
+      ({ from, transform }) =>
+        columnsOf(from).includes(name) &&
+        (transform.kind === 'date' || transform.kind === 'dateTime') &&
+        transform.format !== alternatives[0],
+    );
+  });
 }
 
 const rolesIn = (run: Run, { source, columns }: Job) =>
