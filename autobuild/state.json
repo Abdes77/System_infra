@@ -4,7 +4,16 @@
   "started_at": "2026-12-18T04:39:54Z",
   "runner": "016VpDmm795ZB1KZbFQSyBGr",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS7AS13",
+    "phase": "review",
+    "attempt": 2,
+    "base": "b6c15f8997dd340b7d8b6769e2f383c0ce133e54",
+    "issued": false,
+    "issued_at": "2026-12-23T06:19:04Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS7AS01": {
       "status": "done",
@@ -103,7 +112,7 @@
     },
     "TS7AS13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TS7AS04b": {
       "status": "done",
@@ -157,5 +166,13 @@
     "TS7AS13"
   ],
   "watchdog": "trig_01Q2jrqxDaiCnYGoHEqMeK5n",
-  "runner_started_at": "2026-12-18T04:39:58Z"
+  "runner_started_at": "2026-12-18T04:39:58Z",
+  "last_failure": {
+    "id": "TS7AS13",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node -e \"const fs=require('node:fs');const bad=[];const sec=(f,h)=>{const t=('\\n'+fs.readFileSync(f,'utf8')).split('\\n## ').slice(1).find((s)=>s.startsWith(h));if(!t)bad.push(f+' has no section '+h);return (t||'').replace(/\\s+/g,' ')};const need=(f,h,words)=>{const t=sec(f,h);for(const w of words)if(!t.includes(w))bad.push(f+', '+h+': lacks '+w)};const R='docs/RUNBOOK.md';need(R,'Set up the standby',['owner of the database','THREAT_MODEL','--rebuild']);need(R,'Run migrations and online steps',['standby:migrate','default now()','gen_random_uuid','identity','db:parts']);need(R,'Come back at another host from the nightly copy',['drop publication if exists erp_standby','role = \\'none\\'']);need(R,'Switch to the standby (lost region)',['standby.beat_failed','feed:reset','portal','state file','online step','failed']);need(R,'Live updates: after a restore or failover',['standby:switch']);need(R,'The portal project',['standby']);need('docs/HOWTO.md','Add a migration',['default now()','gen_random_uuid','identity','standby']);need('docs/HOWTO.md','Add a dated table',['standby']);need('docs/HOWTO.md','Commands',['standby:init','standby:switch','rehearse:standby']);const H=fs.readFileSync('docs/HUMAN_TODO.md','utf8');if(!/ALTER DATABASE [^\\n]*OWNER TO erp_migrator/i.test(H))bad.push('docs/HUMAN_TODO.md lacks ALTER DATABASE <name> OWNER TO erp_migrator');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log('every open line is there')\"\" exited with code 1 (twice in a row). Last output:\ndocs/RUNBOOK.md, Set up the standby: lacks owner of the database",
+    "log": "autobuild/logs/TS7AS13.build.1.log",
+    "at": "2026-12-23T06:19:04Z"
+  }
 }

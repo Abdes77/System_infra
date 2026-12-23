@@ -2382,6 +2382,8 @@ Nothing in the app calls these procedures until track T21C; no job and no `outbo
 added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offline.device_revoked`) have no handler. Migration:
 `packages/db/migrations/tenant/2100_offline.sql`.
 
+Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, header `Retry-After`) is answered by the client, staff and portal API for connection failures to the database only, never for a failure inside a started transaction (`isDbUnavailable` of `@erp/db`).
+
 ## 11. Sign-in, sessions, hand-off
 
 - Client instance (`packages/server/src/auth`): Better Auth with the email-code,
@@ -3112,6 +3114,8 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 
 Track T02B adds the migrations `0250_records_storage_state.sql` to `0254_record_counts.sql` and the online step `0250_records_split` (tenant by tenant, can be stopped and run again), rehearsed by `pnpm rehearse:split`; see section "Record storage and large lists (track T02B)", sub-sections 1 to 4, 7 and 11.
 
+Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK.md`, "Set up the standby"). PostgreSQL 16 logical replication copies each primary into a standby database, which stays fenced from the application roles until a switch. Migrations `3100` (platform) and `3101` (tenant) add the schema `standby` (`heartbeat`, `state`, `beat()`). With `STANDBY_URLS` set, `pnpm db:migrate` refuses and `pnpm standby:migrate` (also the CI job `migrate`) migrates every standby before its primary, because a change of structure is not replicated. The watcher (`standby:watch`) beats, keeps parts, publication and sequences in step and calls a heartbeat while the lag is small. `standby:switch` fences the old primary, opens the standby, points the hosting targets of `tools/standby/targets.json` at it (`tools/deploy/regions.mjs` sets the region of a checkout) and rebuilds disposable state. The change feed (`feed.ticks`, `tenant.change_log`) is not copied (`STANDBY_SKIP`); its epochs are, and `feed:reset` raises them after a switch. The job queue is not copied either (the `pgboss` schema, `jobs.due`, `jobs.workers`): `jobs:rebuild` makes it again after a switch. `pnpm rehearse:standby` runs all of it on two private clusters.
+
 ## 16. Commands
 
 | Command | Does |
@@ -3154,6 +3158,16 @@ Track T02B adds the migrations `0250_records_storage_state.sql` to `0254_record_
 | `pnpm test:live pdf` | the hostile document and a sample against the real renderer at `PDF_RENDERER_URL`; prints what to check; set `LIVE_PDF_CANARY_URL` to an address you watch |
 | `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds (the platform's own domains excluded) and prints `orphans: N`; `--remove` deletes them; exits 1 when a removal failed |
 | `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints the DNS records, waits up to 10 minutes for them, sends one message from `check@<domain>` to `LIVE_EMAIL_TO`, then removes the domain; skipped without `RESEND_API_KEY`, `LIVE_EMAIL_DOMAIN` and `LIVE_EMAIL_TO` |
+| `pnpm standby:check` | names the role attributes each side of every standby pair lacks, and a database `erp_migrator` does not own (track TS7A; `docs/RUNBOOK.md`, "Set up the standby") |
+| `pnpm standby:init [--names a,b] [--rebuild]` | makes an empty, migrated database a fenced standby and copies its primary; `--rebuild` copies again |
+| `pnpm standby:migrate` | `pnpm db:migrate` with a standby: standbys first, then primaries, then the sync; without `STANDBY_URLS` it is `db:migrate` |
+| `pnpm standby:status [--names a,b] [--json]` | the state and lag of each pair; exits 0 only when all stream within the limit |
+| `pnpm standby:watch [--once] [--interval <s>]` | the watcher next to the standby: heartbeat, checks, hourly sync |
+| `pnpm standby:resume [--names a,b]` | syncs and enables a subscription that an error stopped |
+| `pnpm standby:switch --disaster\|--planned [--names a,b] [--confirm a,b] [--state <file>] [--resume] [--dry-run] [--driver <name>] [--log]` | switches over to the standbys; without `--confirm` it prints the plan (`docs/RUNBOOK.md`, "Switch to the standby (lost region)") |
+| `pnpm standby:cleanup --old-primary <name>` | fences an old primary that came back and drops its publication and slot |
+| `pnpm rehearse:standby [--log] [--gate]` | the standby's whole life on two private clusters, with KSB1 to KSB3 |
+| `node tools/deploy/regions.mjs --region <hosting region> [--root <dir>]` | sets `regions` in the `vercel.json` of the client and admin apps of a checkout |
 
 `pnpm dev:stack` also starts the renderer stand-in on port 3120 and gives the APIs `PDF_RENDERER_URL` (`http://127.0.0.1:3120`); it stops with the stack.
 
@@ -3314,6 +3328,8 @@ critical alert; empty means alerts are only shown in the app) and `FLEET_TICKS` 
 staff worker runs fleet ticks unless it is `off`, read once at start; `.env.e2e` sets `off`).
 
 Track T15V (section "VIES and Peppol adapters (track T15V)"): `VIES_SOURCE`, `VIES_URL`, `EINVOICE_SOURCE`, `STORECOVE_URL` and the secret `STORECOVE_API_KEY` (client and the worker; `APP_ENV` decides the defaults: fixture in development and test, otherwise VIES live and the access point off), and for the live checks only `VIES_LIVE_REQUESTER` and `EINVOICE_LIVE_PARTICIPANT`.
+
+Track TS7A (standby and switch-over; none of these belongs to a hosting project): `STANDBY_URLS`, `STANDBY_REPLICATOR_URLS`, `STANDBY_SOURCE_URLS` (operator's shell, watcher and CI's `migrate` job: none), `STANDBY_HEARTBEAT_URL`, `STANDBY_LAG_LIMIT_SECONDS` (watcher: none), `STANDBY_SEQUENCE_MARGIN`, `STANDBY_HOSTING_REGION`, `STANDBY_AFTER_SWITCH` and `SWITCH_<TARGET>_<VARIABLE>` (operator's shell during a switch: none). `SWITCH_` values are the database settings a switch writes into the hosting projects.
 
 ## Outgoing calls and connectors (track T08A)
 
