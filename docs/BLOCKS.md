@@ -47,6 +47,9 @@ an object or a union too (the operand's `value` and `var`): the form shows every
 are named by id, never by key. Filters are expressions of `@erp/records/expr`, checked with
 `parseExpr`. Give defaults with `.default()`; refuse what the block cannot show.
 
+Block `form` lays its fields out in two columns from 480 px of its own width (long text and
+multiple choice over both) and alone draws its buttons, in `data-slot="form-footer"`.
+
 Block `form` has the optional setting `defaults`, a list of `{ field, from }` (at most 60, a field
 once): a create form starts with these values, shown in the inputs and saved with the record,
 unless the person changed the field. `from` is `{ value }`, `{ var }` (`page.<name>`, `vars.<name>`,

@@ -513,6 +513,7 @@
       "saved": "Saved.",
       "saveFailed": "The record could not be saved.",
       "required": "This field is required.",
+      "requiredNote": "Fields marked * are required.",
       "conflict": "Someone else changed this record. Your input is kept; reload to see the saved version.",
       "reload": "Reload",
       "differs": "The saved value is different.",

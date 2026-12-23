@@ -218,11 +218,20 @@ function FormBody({
           {t('form.saveFailed')}
         </p>
       ) : null}
-      <div key={round} className="flex flex-col gap-6">
+      {canWrite && fields.some(({ field }) => field.required && !field.readonly) ? (
+        <p className="text-muted-foreground text-sm">{t('form.requiredNote')}</p>
+      ) : null}
+      <div key={round} className="@container flex flex-col gap-6">
         {sections.map((section, i) => (
-          <fieldset key={i} data-slot="form-section" className="flex flex-col gap-3">
+          <fieldset
+            key={i}
+            data-slot="form-section"
+            className="grid min-w-0 grid-cols-1 gap-4 @min-[480px]:grid-cols-2 [&_input:not([type=checkbox])]:min-h-9 [&_select]:min-h-9 [&_[data-type=boolean]]:self-start"
+          >
             {section.title ? (
-              <legend className="text-base font-semibold">{pickText(section.title, lang)}</legend>
+              <legend className="mb-3 text-base font-semibold">
+                {pickText(section.title, lang)}
+              </legend>
             ) : null}
             {section.fields.map(({ ref, field, name }) => {
               const inputId = `${prefix}-${ref}`;
@@ -231,12 +240,15 @@ function FormBody({
                   key={ref}
                   data-field={ref}
                   data-conflict={differs.has(ref) ? '' : undefined}
-                  className="flex flex-col gap-1"
+                  className={`flex min-w-0 flex-col gap-1.5${field.type === 'longText' || field.type === 'multiChoice' ? ' @min-[480px]:col-span-2' : ''}`}
                 >
-                  <label htmlFor={inputId} className="text-sm font-medium">
+                  <label htmlFor={inputId} className="text-sm font-semibold">
                     {pickText(name ?? {}, lang) || ref}
                     {field.required && canWrite && !field.readonly ? (
-                      <span aria-hidden="true"> *</span>
+                      <span aria-hidden="true" className="text-destructive">
+                        {' '}
+                        *
+                      </span>
                     ) : null}
                   </label>
                   <FieldInput
@@ -267,11 +279,13 @@ function FormBody({
           </fieldset>
         ))}
       </div>
-      <div className="flex items-center gap-2">
+      <div data-slot="form-footer" className="flex items-center justify-end gap-2 border-t pt-4">
+        <Button type="button" variant="outline" onClick={cancel}>
+          {t('form.cancel')}
+        </Button>
         {canWrite ? (
           <Button
             type="submit"
-            size="sm"
             disabled={
               status.kind === 'saving' || status.kind === 'conflict' || (editing && !changed)
             }
@@ -279,11 +293,12 @@ function FormBody({
             {status.kind === 'saving' ? t('form.saving') : t('form.save')}
           </Button>
         ) : null}
-        <Button type="button" variant="outline" size="sm" onClick={cancel}>
-          {t('form.cancel')}
-        </Button>
         {status.kind === 'saved' ? (
-          <span role="status" data-slot="form-saved" className="text-muted-foreground text-sm">
+          <span
+            role="status"
+            data-slot="form-saved"
+            className="text-muted-foreground order-first me-auto text-sm"
+          >
             {t('form.saved')}
           </span>
         ) : null}
