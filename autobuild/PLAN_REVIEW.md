@@ -74,3 +74,9 @@ The chain session reports the owner's answer to D12, "Allow the one file". So A.
 the decision instead of asking for it and quotes the diffs of `tools/checks`. Only TIMPU1S14 may change `script-sandbox.mjs`, `egress-allow.json` and the cases of these two checks (protect list, and `guard` in the review too, with the exact
 content allowed). "No network" was tried and is not true in general on Node 22: the brief of TIMPU1S14 has the table, and `guard` and `final` refuse the claim. TIMPU1S07 also repairs a PDF that starts with a byte order mark; the
 steps from TIMPU1S07 on name the notes that earlier reviews left for them.
+
+## F. How the test time is measured (23 December 2026)
+
+D5 above stays (100 s added up, about 40 s of wall time), but the sum is now taken with one worker (`--maxWorkers=1`): under parallel workers it measured the load of the machine. The same 1,014 green tests gave 101.4 s with the default workers, 67.1 s with two and 44.1 s with one. The limit did not move and no test was dropped.
+`timpu1-checks.mjs tests` also prints the wall time with default workers, which fails nothing (27.8 s at the change; over 60 s at closing is a finding). Budgets, measured the same way: S11 18 s, S11B 28 s, S14 7 s, S12 3 s; a step that does not fit repairs the cause. Decided by the chain session of chain D, 23 December 2026.
+The reviewer of TIMPU1S11 confirms the diff of the script and the count of tests.

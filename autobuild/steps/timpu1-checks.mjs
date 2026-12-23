@@ -211,7 +211,7 @@ if (cmd === 'guard') {
   mkdirSync('.tmp', { recursive: true });
   const json = '.tmp/timpu1-tests.json';
   for (const f of [LOG, json]) rmSync(f, { force: true });
-  const r = spawnSync('sh', ['-c', `pnpm test ${P} --reporter=default --reporter=json --outputFile.json=${json} > ${LOG} 2>&1`], { stdio: 'inherit' });
+  const r = spawnSync('sh', ['-c', `pnpm test ${P} --maxWorkers=1 --reporter=default --reporter=json --outputFile.json=${json} > ${LOG} 2>&1`], { stdio: 'inherit' });
   const log = read(LOG);
   if (r.status !== 0) bad.push(`pnpm test ${P} exits ${r.status}:\n${log.split('\n').slice(-60).join('\n')}`);
   const j = JSON.parse(read(json) || '{"testResults":[]}');
@@ -231,6 +231,9 @@ if (cmd === 'guard') {
     else console.log(m[1]);
   }
   ok = `Test time: ${s.toFixed(1)} s of ${TIME_S} s for ${times.length} files`;
+  const began = Date.now();
+  const wall = spawnSync('sh', ['-c', `pnpm test ${P} --reporter=default > .tmp/timpu1-wall.log 2>&1`]);
+  console.log(`Wall time: ${((Date.now() - began) / 1000).toFixed(1)} s with default workers (exit ${wall.status}); printed only`);
 } else if (cmd === 'docs') {
   const all = walk(`${P}/documents/expected`).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(read(f)));
   const want = { clean: 10, ...(id !== 'TIMPU1S02a' && { text: 24 }), ...(has('TIMPU1S03') && { scan: 14, photo: 8, hand: 4 }) };
