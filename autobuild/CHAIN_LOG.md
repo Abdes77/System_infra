@@ -338,3 +338,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 18:03 UTC: part 58: second Fable look on db8895d9c: seven MUST settled, four small text points in the repair, given back with the reviewer's wording; no third look needed. 17 tracks, 170 steps.
 - 2026-12-23 18:07 UTC: part 58 design: pull request 164 (1a0ad0977) in the lane after 159.
 - 2026-12-23 18:06 UTC: LANDED: pull request 156, main is 4f3f199ba (repair of main; verify and e2e green on 5dd9cbf30). Merged only: nothing is deployed (order 71). TAS5 woken in TAS9's place.
+- 2026-12-23 18:12 UTC: orders 79 to 81: the rule 'no new screens' is over; chain A's NEXT free places go to TUI01, TUI02, TUI04, TUI10 (part 59) as soon as 159 is in main, before group 2. Part 58 gets its screens in its design now. 164 holds commits of 159's branch with two PDF files in its history: it must NOT land as it is; once 159 is in main it is rebuilt as one squashed commit on main.
