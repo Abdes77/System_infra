@@ -71,3 +71,9 @@ Main and the other tracks count on; "the next free id" collides at the merge. Th
 The step's commit also holds the builder's report, so the diff command you were given prints it. Add the path filter
 `-- . ':!autobuild'` to every `git diff`, `git show` and `git log -p` until your own findings are written down. Open the report after
 that.
+
+## Before the full verify
+
+Print the gate's own list for your step and run its quick commands (greps, `test`, `tools/checks/*`) before you start the full
+`pnpm verify`. One of them once failed on a missing word and cost a second full run:
+`node -e 'for (const c of require("./autobuild/plan.json").steps.find((s) => s.id === "<your step>").checks) console.log(c.cmd ?? c)'`.

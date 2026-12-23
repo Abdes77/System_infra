@@ -119,3 +119,14 @@ a MUST finding: replace it. Do not read `autobuild/reports/TSCH2S05a2.md` before
 
 - For kind `inbox_lead`, `caller_key` is the lead's record id in `schedule_holds` and the conversation's id in `schedule_offers`.
   The two keys are never compared with each other.
+
+## From the build and review of TSCH2S05a
+
+- Two calls of one lead or visitor at once on the same slot: the second can end in `schedule_caller_booked` or, when the first is
+  already written, in `schedule_slot_unavailable`. Both answer the caller's own booking with `repeated: true` when it holds that very
+  slot.
+- `bookSlot` finds a system command by its `commandId` alone and does not compare callers: the rule that the module makes the id
+  itself for leads and visitors is what closes this. Keep its attack case.
+- When a member cancels only the booking record, `callerBookings` leaves it out at once but the hold stays live until the sweep (every
+  10 minutes). Until then the caller gets `schedule_caller_booked` without a `booking`. That is accepted; test it, and never answer a
+  cancelled booking as if it were live.
