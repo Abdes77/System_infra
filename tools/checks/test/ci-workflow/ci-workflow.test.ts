@@ -164,37 +164,46 @@ describe('ci-workflow: the triggers', () => {
 // `pnpm verify` is split over machines: job `static`, the shards of job `tests`, and `verify`, which
 // is green only when every part succeeded.
 describe('ci-workflow: the parts of verify', () => {
-  it.each([
-    'missing-gate-reviewed-step',
-    'missing-reviewed-step',
-    'missing-tests-job',
-    'missing-verify',
-    'reviewed-step-unconditional',
-    'shard-conditional',
-    'shard-continue-on-error',
-    'shard-excluded',
-    'shard-gap',
-    'shard-missing',
-    'shard-one-machine',
-    'static-without-lint',
-    'verify-needs-no-tests',
-    'verify-no-always',
-    'verify-not-cancelled',
-    'verify-one-result-unchecked',
-    'verify-only-refuses-failure',
-    'verify-renamed',
-    'verify-runs-browser',
-    'verify-shallow-checkout',
-    'verify-unchecked-results',
-    'verify-wrong-result',
-    'migrate-without-verify',
-  ])('fails on the fixture %s with exactly its one expected error', (name) => {
+  // The fixtures of the triggers, of `migrate` with its secrets and of the hourly workflow are
+  // tested in their own places; every other one breaks the gate, `e2e` or the release.
+  const elsewhere = /^(generated-|push-|pull-request-branch|migrate-(runs|without-standby))/;
+  const cases = readdirSync(fixtures).filter((name) => !elsewhere.test(name));
+  // These break two rules at once.
+  const two = ['deploy-needs-without-migrate-nearby', 'e2e-retries', 'verify-renamed'];
+
+  it('has a fixture for every way past the gate that is known', () => {
+    expect(cases).toEqual(
+      expect.arrayContaining([
+        ...['shard-missing', 'shard-gap', 'shard-excluded', 'shard-one-machine'],
+        ...['shard-conditional', 'shard-continue-on-error', 'shard-other-ref'],
+        ...[
+          'shard-step-shell',
+          'shard-job-defaults',
+          'workflow-defaults',
+          'workflow-defaults-last',
+        ],
+        ...['shard-command-block', 'shard-command-folded', 'static-command-continued'],
+        ...['static-step-if-false', 'static-step-quoted-if', 'static-without-lint'],
+        ...['shard-no-time-limit', 'verify-no-time-limit', 'e2e-no-time-limit'],
+        ...['verify-needs-no-tests', 'verify-no-always', 'verify-not-cancelled'],
+        ...['verify-unchecked-results', 'verify-one-result-unchecked', 'verify-wrong-result'],
+        ...['verify-only-refuses-failure', 'verify-renamed', 'other-job-named-verify'],
+        ...['other-workflow-named-verify', 'migrate-without-verify'],
+        ...['migrate-always', 'migrate-not-cancelled', 'migrate-unconditional'],
+        ...['deploy-always', 'deploy-not-cancelled', 'deploy-unconditional'],
+        ...['pull-request-paths-filter', 'pull-request-paths-ignore-filter'],
+        ...['pull-request-types-filter'],
+      ]),
+    );
+  });
+
+  it.each(cases)('fails on the fixture %s with its expected error, and no other', (name) => {
     const r = run(join(fixtures, name));
     expect(r.status).toBe(1);
     const expected = readFileSync(join(fixtures, name, 'expect.txt'), 'utf8').trim();
-    expect(r.stderr.split('\n').filter((l) => l.startsWith('  '))).toEqual([
-      expect.stringContaining(expected),
-    ]);
+    const errorLines = r.stderr.split('\n').filter((l) => l.startsWith('  '));
+    expect(errorLines).toHaveLength(two.includes(name) ? 2 : 1);
+    expect(errorLines.join('\n')).toContain(expected);
   });
 
   // The command of the gate, run as GitHub runs it (`bash -e`), for every result a job can have.

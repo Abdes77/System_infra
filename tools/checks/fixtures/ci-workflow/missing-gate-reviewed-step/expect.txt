@@ -1,1 +1,1 @@
-has no step that runs "node tools/checks/e2e-gate.mjs --reviewed"
+job static must have "- name: Browser-test exceptions are reviewed" where it has nothing

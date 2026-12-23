@@ -1,1 +1,1 @@
-job tests must not have the line "if:
+job tests must have "strategy:" where it has "if: github.event_name == 'push'"

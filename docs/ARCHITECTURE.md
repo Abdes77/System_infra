@@ -3537,7 +3537,7 @@ that together they are the whole run). Job `verify`, the name pull requests, `mi
 `E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per pull request, and one on `main`, at a time).
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
 starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds the
-shape of these jobs (every phase, every shard, no condition, `verify` checks each result) and refuses
+text of these three jobs line by line, the exact condition of `migrate` and `deploy`, and refuses
 a `push` trigger that is not limited to `main` alone (`docs/DECISIONS.md`, "Final build, track
 TCI").
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no

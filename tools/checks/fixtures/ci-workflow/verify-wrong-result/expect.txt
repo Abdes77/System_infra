@@ -1,1 +1,1 @@
-checks the result of every part
+job verify must have "TESTS: ${{ needs.tests.result }}" where it has "TESTS: ${{ needs.static.result }}"

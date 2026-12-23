@@ -1,1 +1,1 @@
-job static does not run "node tools/verify.mjs --only lint"
+job static must have "- name: Lint" where it has "- name: Check"

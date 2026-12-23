@@ -1,1 +1,1 @@
-job tests must not use continue-on-error
+job tests must have "strategy:" where it has "continue-on-error: true"

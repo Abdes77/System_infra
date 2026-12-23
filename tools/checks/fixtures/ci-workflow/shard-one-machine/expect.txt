@@ -1,1 +1,1 @@
-job tests has 3 shards, so it must run
+job tests must have "run: node tools/verify.mjs --only test --shard ${{ matrix.shard }}/3" where it has "run: node tools/verify.mjs --only test --shard 1/3"
