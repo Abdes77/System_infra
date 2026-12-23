@@ -1,4 +1,5 @@
-// The tables of the workflow engine (docs/design/part-08.md §3.2, migrations 0820 to 0825): each
+// The tables of the workflow engine (docs/design/part-08.md §3.2, migrations 0820 to 0825, and
+// 4190 and 4191, which let an event start a run): each
 // check refuses a bad value, each unique index refuses its duplicate in one tenant and allows the
 // same values in two, and row-level security keeps one tenant's rows of every table from another.
 // Every transaction runs as erp_client and is rolled back.
@@ -295,6 +296,75 @@ describe('checks of the workflow tables', () => {
         constraint.split('|').map((name) => `${CHECK} ${name}`),
         id,
       ).toContain(refusal);
+    }
+  });
+});
+
+// Q41.2007: the event's topic is in the workflow's body and its id in the trigger key, so `event`,
+// the column of the record events, stays null.
+describe('the kinds of trigger of a run', () => {
+  const KINDS = ['record', 'schedule', 'button', 'webhook', 'event'];
+
+  it('takes a run started by an event, with the largest input and no record event', async () => {
+    const tenant = newTenantId();
+    for (const { id, target } of tenantDatabases()) {
+      const out = await inTenant('client', target, tenant, async (c) => {
+        const code = await tryInsert(
+          c,
+          'workflow_runs',
+          rowOf('workflow_runs', tenant, { trigger_kind: 'event', input: json(65536) }),
+        );
+        const rows = await c.query(
+          `select trigger_kind, event, octet_length(input::text) as input_bytes
+             from tenant.workflow_runs where tenant_id = $1::uuid`,
+          [tenant],
+        );
+        return { code, rows };
+      });
+      expect(out, id).toEqual({
+        code: 'accepted',
+        rows: [{ trigger_kind: 'event', event: null, input_bytes: 65536 }],
+      });
+    }
+  });
+
+  it('takes the five kinds and refuses every other word by the check of the kind', async () => {
+    const tenant = newTenantId();
+    const refused = ['Event', 'events', 'created', ''];
+    for (const { id, target } of tenantDatabases()) {
+      const got = await inTenant('client', target, tenant, async (c) => {
+        const out: Record<string, string> = {};
+        for (const kind of [...KINDS, ...refused])
+          out[kind] = await refusedBy(
+            c,
+            'workflow_runs',
+            rowOf('workflow_runs', tenant, { trigger_kind: kind }),
+          );
+        return out;
+      });
+      expect(got, id).toEqual({
+        ...Object.fromEntries(KINDS.map((k) => [k, 'accepted'])),
+        ...Object.fromEntries(refused.map((k) => [k, `${CHECK} workflow_runs_trigger_kind_check`])),
+      });
+    }
+  });
+
+  it('is one validated check in the catalog, with exactly the five kinds', async () => {
+    for (const { id, target } of tenantDatabases()) {
+      const rows = await inTenant('client', target, null, (c) =>
+        c.query<{ valid: boolean; def: string }>(
+          `select convalidated as valid, pg_get_constraintdef(oid) as def
+             from pg_constraint
+            where conrelid = 'tenant.workflow_runs'::regclass
+              and conname = 'workflow_runs_trigger_kind_check'`,
+        ),
+      );
+      expect(
+        rows.map((r) => r.valid),
+        id,
+      ).toEqual([true]);
+      const values = [...String(rows[0]?.def).matchAll(/'([^']*)'::text/g)].map((m) => m[1]);
+      expect(values.sort(), id).toEqual([...KINDS].sort());
     }
   });
 });

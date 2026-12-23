@@ -474,7 +474,7 @@ export const workflowDefinitions = tenantSchema.table(
   ],
 );
 
-/** One row per run of a workflow (0820_workflow_runs). */
+/** One row per run of a workflow (0820_workflow_runs; 4190 adds the trigger kind `event`). */
 export const workflowRuns = tenantSchema.table(
   'workflow_runs',
   {
@@ -508,7 +508,7 @@ export const workflowRuns = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.id] }),
     check(
       'workflow_runs_trigger_kind_check',
-      sql`${t.triggerKind} in ('record', 'schedule', 'button', 'webhook')`,
+      sql`${t.triggerKind} in ('record', 'schedule', 'button', 'webhook', 'event')`,
     ),
     check('workflow_runs_trigger_key_length', sql`char_length(${t.triggerKey}) <= 200`),
     check('workflow_runs_event_check', sql`${t.event} in ('created', 'updated', 'deleted')`),
