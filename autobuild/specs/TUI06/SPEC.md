@@ -78,10 +78,10 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
   `expectedVersion`; a `version` conflict says someone else changed it, loads the new values and keeps the typed ones to compare. "Make default",
   "Archive" (asks first), "Restore". The base currency is read-only once locked, with the reason. No entity yet: one sentence and "Add your company".
   The limit's refusal (`too_many`) says how many are allowed.
-- **QU06.3 Country pack** (feature `money.packs`; without it nothing of it shows). Each entity shows the state of its pack: applied (name, version, day), "Update to
+- **QU06.3 Country pack** (feature `money.packs`; without it nothing of it shows). Each entity shows the state of its pack: applied (the API's state `ready`: name, version, day), "Update to
   <version>", not applied, "There are no rules for this country yet", or "Choose a country first". "Apply" opens a dialog that says what the pack
-  gives, from what the API answers: name and version, currency, time zone, first month of the fiscal year, tax regime; and that the
-  country is fixed afterwards. It does **not** claim that tax codes or accounts were installed; `applied.parts` is listed when it is not empty. Choosing a
+  holds, from what the API answers: name and version, and the country's usual currency, time zone, first month of the fiscal year and tax regime. It says that these are the country's usual values, that the company's own
+  currency, time zone and month stay as they are (applying changes no value of the company), and that the country is fixed afterwards. `expectedVersion` is the status's `rowVersion`, 0 before the first apply. It does **not** claim that tax codes or accounts were installed; `applied.parts` is listed when it is not empty. Choosing a
   country in a **new** entity fills currency, time zone and first month from `packs.defaults`, only where the person typed nothing.
   An applied pack makes the country read-only with the reason, and offers only `allowedStartMonths`.
 
@@ -89,8 +89,9 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
 
 - **QU06.4** Three sections. *Currencies in use*: enabled ones in their order, add from a select, move up and down by buttons, remove; the base currencies of
   the entities are shown as always usable. *Today's rates*: currency, rate, day, source ("Entered by hand" or "European Central Bank"), a
-  badge when old, and the ones without a rate. *Rates entered by hand*: filter by currency, "Load more", add (base, quote, day, rate, note) and remove (asks first).
-  A rate is typed with the reader's decimal sign and sent as the API's string, never through a float. A sentence shows how the typed rate reads: "1 EUR = 11.25 SEK".
+  badge when old, and the ones without a rate. *Rates entered by hand*: filter by two selects, "From" (base) and "To" (quote), both sent to the server as `base` and `quote` (its `from` and `to` are days), a changed filter starting without a cursor, "Load more", add (base, quote, day, rate, note) and remove (asks first).
+  A rate is typed with the reader's decimal sign and sent as the API's string, never through a float. Exactly one `.` or `,` that is not the reader's decimal sign is the decimal sign too, except when exactly three digits follow it: then the page asks (`ambiguous`) and never guesses. With both signs present the last must be
+  the reader's decimal sign, else `invalid_rate`. A rate means 1 base = rate quote; the latest day wins, and on one day a rate entered by hand beats the bank's. A sentence shows how the typed rate reads: "1 EUR = 11.25 SEK".
 
 ### Amounts everywhere
 
@@ -103,15 +104,15 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
   input alone may ask `money.context`. Proven by a test that counts calls.
 - **QU06.7 Converted totals.** `figure`, `chart`, `board` and `list` get the optional setting `convertMoney` (off when absent; no version raise, stored pages
   keep their meaning). On, and with a default company, the block sends `convert: {}`, shows one amount in the base currency, the currencies without a rate beside it as they are, the day of an old rate, and
-  says that it is converted. In a chart the unconverted currencies are not drawn into the same bar: they are named under it. Without the feature
+  says that it is converted. When the conversion itself is refused (`out_of_range` at `convert`) the block asks once more without it and says that the total could not be converted. In a chart the unconverted currencies are not drawn into the same bar: they are named under it. Without the feature
   the setting does nothing. `docs/BLOCKS.md` and the block catalogue (`pnpm ai:catalogue`) follow.
 
 ### Importing and exporting a file (feature `records.csv`)
 
 - **QU06.8 Import.** In a dialog (board 12) from the list's "Import": file, mode, the check (`importCsv` dry run) with its counts and row errors in words, the
-  columns that were left out (`notices`), then "Import". Up to 200 rows run at once as today; above that as a job: a progress bar with "412 of 1,000 rows", created, updated,
-  failed, read every 2 seconds (every 10 after two minutes, not in a hidden tab), "Cancel import" with "Rows already written stay", and at the end the
-  result and the first 100 errors. A file over the check's 5,000 rows says that it cannot be checked first and may be started without; on `too_many_rows` the text says that the workspace's limit is lower than the file. Every refusal has its text (`too_large`, `too_many_rows`,
+  columns that were left out (`notices`), then "Import". Up to 200 rows run at once as today; above that as a job, read every 2 seconds (every 10 after two minutes, not in a hidden tab): a progress bar with the rows done ("412 of 1,000 rows") and the
+  failed ones, "Cancel import" with "Rows already written stay", and at the end the result and the first 100 errors. The API knows created and updated only when the import is `done`; while it is queued or running, and after it was cancelled or failed, only the rows done and failed are shown, and after a cancel no number of rows written.
+  An import that failed as a whole (`no_access`, `not_found`, `forbidden`, `match_unavailable`, `rows_missing`, a refused header or match field) shows that reason for the whole import, never as the error of a row. A file over the check's 5,000 rows says that it cannot be checked first and may be started without; on `too_many_rows` the text says that the workspace's limit is lower than the file. Every refusal has its text (`too_large`, `too_many_rows`,
   `duplicate_column`, `unknown_column`, quota), not one general sentence.
 - **QU06.9** Closing the dialog does not stop the import; the list's button then shows that it runs and opens it again. The running import is kept in memory with the runtime's client, for
   this tenant and user, not in a module variable and not in the browser's storage, and is emptied on sign-out and on a change of user or tenant (as `clearRuntimeCache`); after a reload it runs on, and the dialog said so before closing. When it ends, the lists of that type refresh.
@@ -124,11 +125,11 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
   typed cells, pages over the rows already here, "Refresh", the time it was fetched, and a note when `truncated`. States: loading, no rows, not available to you, the outside
   service does not answer, not set up, the month's calls used up. It never repeats a call by itself. In the builder the source is picked from a list and its
   parameters are fields made from the source.
-- **QU06.12 Editor for data sources**: a section of the builder (`dataSources`; feature `datasources.core`, grant `config.edit.workflows`): list, add, edit, delete, restore as the other sections
-  do. Fields: name, connection (from `connections.list`; by key), operation (only `output: 'declared'`), the operation's inputs as fields with "Insert parameter", parameters, answer format with the place of the
+- **QU06.12 Editor for data sources**: a section of the builder (`dataSources`; feature `datasources.core`, grant `config.edit.workflows`): list, add, edit, delete as the other sections
+  do. The builder has no undo, and a deleted source of one's own cannot be brought back in the draft: its delete asks and says that only discarding the draft brings it back. "Restore" is offered only for a source that comes from a template layer (it has `base`). Fields: name, connection (from `connections.list`; by key), operation (only `output: 'declared'`), the operation's inputs as fields with "Insert parameter", parameters, answer format with the place of the
   rows, columns (key, name, type, where from), how long an answer is kept, roles. Mistakes (`param_unknown`, `pointer_invalid`, `duplicate_column`) stand at their field: the server names only the source and the first mistake, so the editor finds the place with the
   same rules of `@erp/config`; for `invalid_data_source` alone the `message` is read as a code and never printed. Delete asks first and names the draft's pages whose table uses the source (publish does not refuse it).
-  Without `connections` in the client (a staff template) or `connectors.core` the connection's key is typed.
+  The rules that turn the inputs form into a call live in one place (`@erp/builder/operation-inputs`), used by the connections page too. Without `connections` in the client (a staff template) or `connectors.core` the connection's key is typed.
 - **QU06.13 "Try it"** saves the draft and reads the source through the preview client, with values for the parameters, and shows the rows or the reason in words. It is
   offered only to a holder of `config.publish`; to others one sentence says that somebody who may publish can try it. Hidden where the preview client has no `dataSources.rows` (staff). `NOT_FOUND` reads "This source is limited to roles you do not hold, or its connection type is switched off". **No contract change** (row 69; D1).
 - **QU06.14 Imports** (`/settings/imports`; feature `imports.scheduled`, grant `config.edit.workflows`). A table of schedules: name, from (connection), into (record type), when in words with its time zone,
@@ -147,7 +148,8 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
 - **QU06.18** With `connectors.oauth`, a connection whose status says `oauth` shows: not connected and "Connect with <vendor>" (`start`, then the browser goes to its `url`); connected since, by itself renewed, "Access until"
   only when `refreshFailedAt` is set; "The connection to <vendor> was lost" with the reason and "Connect again"; a `client_credentials` one has no button. Status is
   read per connection, side by side, one failure does not hide the list. Refusals of `start` in words (`oauth_not_configured`: "<Product> has not set this up yet").
-- **QU06.19** Coming back, the page takes `oauth` and `code` out of the address (a reload says nothing twice) and reads the statuses again. Anybody can write that address, so `oauth=ok` alone claims nothing: "Connected" is said only when a status has
+- **QU06.19** Coming back, the page takes `oauth` and `code` out of the address (a reload says nothing twice) and shows the text, for everyone the page lets in and whatever the feature. Only `oauth.status`, `oauth.start`, the state of the account and its buttons need `connectors.oauth`; with it on, the
+  statuses are read again, with it off `oauth=ok` gives the neutral sentence. Anybody can write that address, so `oauth=ok` alone claims nothing: "Connected" is said only when a status has
   `connected: true` and a `connectedAt` of the last ten minutes, else a neutral sentence. A failure has a text for each of our codes (`oauth_not_signed_in`, `oauth_wrong_user`, `oauth_no_grant`, `tenant_locked`, `connector_off`, `oauth_state_invalid`, `oauth_bad_code`, `oauth_off`, `oauth_not_configured`,
   `connection_missing`, `connection_disabled`, `secrets_unavailable`, `oauth_vendor_error`, `oauth_error`) and for `oauth_access_denied`, the general one for every other; the code is never printed. The page reads the address itself, the route stays as it is.
 
@@ -161,21 +163,21 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
 | KPI | Target |
 | --- | --- |
 | K1, K2 | 0 leaks, full coverage; 100 % (run at closing; nothing of the track should move them) |
-| K6 shell | at most 350 kB gzip; the track adds at most 1 kB to the first load |
-| `pnpm test:a11y` | 0 serious or critical on every new page, drawer and state named in the plan, `en` and `ar-XB`, 1280 and 390 px |
-| Browser suite | inside 2,400 s; the track adds at most 120 s in all, accessibility included |
-| Import | the first progress shows within 3 s of "Import" with 1,000 rows; the list shows them within 5 s of the end |
+| K6 shell | at most 350 kB gzip; at most 1 kB above the base of main (`autobuild/kpi.json` at the merge-base with main, so a merge of main moves the base) |
+| `pnpm test:a11y` | 0 serious or critical on every new page, drawer and state named in the plan, each scanned twice: `en` at 1280 px and `ar-XB` at 390 px |
+| Browser suite | inside 2,400 s; the track adds at most 120 s in all: money flow 18, file import 13, data source 13, schedules 13, the return address and staff limits together 8, accessibility 55 |
+| Import | with 1,000 rows the progress bar is visible (queued or running, 0 of 1,000 counts) within 3 s of "Import"; the list shows the rows within 5 s of the end. The worker does 1,000 rows in one go, so the numbers in between are proven in the component test |
 | QU06.6 | 0 more requests on a page without a money value |
 
 Browser tests, one flow per file: `e2e/money-settings.spec.ts` (company, pack, currency, rate, a converted figure and field), `e2e/data-sources.spec.ts` (source, try, publish, block), `e2e/import-schedules.spec.ts` (preview,
-save, run now), `e2e/extras/csv.spec.ts` (1,000 rows with progress; cancel), one test in `e2e/connections.spec.ts` (the return address), one in `e2e/admin/overrides.spec.ts`; accessibility in one
+save, run now), `e2e/extras/csv.spec.ts` (1,000 rows with progress; cancel with 5,000 rows), one test in `e2e/connections.spec.ts` (the return address), one in `e2e/admin/overrides.spec.ts`; accessibility in one
 file. States belong to component tests. Outside answers come from the file fake of the e2e server (`responses.json`, a path of its own per test). The features (`money.*`, `datasources.core`, `imports.scheduled`, the connectors, `records.csv`) are seeded by
-override on the tenant `gallery` in `tools/seed/index.mjs`, so no test waits up to 30 s for a switch. "Take over" needs a second admin and is proven by component tests. The 1,000 rows go into a type that no other test counts and are removed in bulk through `e2e/db.ts`.
+override on the tenant `gallery` in `tools/seed/index.mjs`, so no test waits up to 30 s for a switch; `connectors.oauth` is not seeded. "Take over" needs a second admin and is proven by component tests. The imported rows go into a type that no other test counts and are removed in bulk through `e2e/db.ts`; after a cancel only once the import's outbox event is processed, since a running slice still writes.
 
 ## 5. Files
 
 **Owned:** `apps/client/src/views/settings/{company,currencies,imports}.tsx` and their folders, `views/settings/parts/`, `views/settings/connections.tsx` (and a file beside it for OAuth); `packages/blocks/src/blocks/datasource.table/` (the folder carries the block's type, `standard.test.ts`),
-`packages/blocks/src/blocks/list/CsvTools.tsx` and new files beside it for the import; `packages/blocks/src/fields/` for the amount control in a file of its own; `packages/builder/src/datasource-editor/`; `packages/runtime/src/data/money.ts` and a new file for import jobs;
+`packages/blocks/src/blocks/list/CsvTools.tsx` and new files beside it for the import; `packages/blocks/src/fields/` for the amount control in a file of its own; `packages/builder/src/datasource-editor/` and the module behind `@erp/builder/operation-inputs`; `packages/runtime/src/data/money.ts` and a new file for import jobs;
 `packages/ui/src/components/ui/progress.tsx`; catalog namespaces `money`, `datasources`, `imports`; the browser tests of section 4.
 
 **One small entry, nothing else** (other screen tracks touch them): `router.tsx` (three routes), `packages/builder/src/sections.ts`, `packages/blocks/src/standard.ts`, `hooks.ts` (additive members), `RuntimeDataProvider.tsx`, `fields/FieldInput.tsx` and `fields/FieldValue.tsx` (one branch each),
@@ -223,7 +225,7 @@ in `apps/client/src/screens/`. When it is in main at our closing, the track regi
 - **D3** The editors of data sources and schedules are shown to whoever holds the right, as first cut question 1 says.
 - **D4** Imports up to 200 rows stay immediate: a small file should not wait for a worker.
 - **D5** The state of a running import is lost on reload, since no procedure lists one's imports: a finding for the API, not a new procedure.
-- **D6** Findings for the API, written to `autobuild/FINDINGS.md` and not built: whose rights a run had, whether an outside account can renew itself, a source's raw answer, a list of one's own imports.
+- **D6** Findings for the API, written to `autobuild/FINDINGS.md` and not built: whose rights a run had, whether an outside account can renew itself, a source's raw answer, a list of one's own imports, and how many rows a running or cancelled import has created and updated.
 
 ## 9. Out of scope
 

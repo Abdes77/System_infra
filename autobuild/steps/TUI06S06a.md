@@ -1,10 +1,10 @@
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
 
-# TUI06S06 · Converted totals in figure, chart, board and list, and the money flow end to end
+# TUI06S06a · Converted totals in figure, chart, board and list
 
 ## Outcome
 
-**A. The setting `convertMoney`** (`autobuild/SPEC.md` QU06.7) in `figure`, `chart`, `board` and `list`: optional boolean, off when absent, **no version raise** (stored pages keep their meaning), label `records:<block>.settings.convertMoney` in the block's own style.
+The setting `convertMoney` (`autobuild/SPEC.md` QU06.7) in `figure`, `chart`, `board` and `list`: optional boolean, off when absent, **no version raise** (stored pages keep their meaning), label `records:<block>.settings.convertMoney` in the block's own style.
 
 - On, with the feature (`hasMoneyRates()`) and a default company (`useMoney().context.defaultEntityId`), the block sends `convert: {}` with its totals query. Without the feature or a default company the setting does nothing, and a block without the setting asks nothing about money (QU06.6 keeps holding: the
   part that calls `useMoney` is mounted only when the setting is on).
@@ -12,13 +12,7 @@ Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
 - `chart`: amounts in currencies without a rate are **not** drawn into the same bar or line; they are named under the chart. The hidden table (`chart-table`) says the same as the picture. `board`: the sums of the column heads. `list`: `TotalsRow`.
 - One shared pure function and one small component for "converted, left over, day" in `packages/blocks/src/fields/` (for instance `convertedTotal.ts`, `ConvertedNote.tsx`), not four copies; a block folder may not import `@erp/money`.
 - `docs/BLOCKS.md`: the setting in the lines of the four blocks. `pnpm ai:catalogue` writes `packages/server/src/ai/block-catalogue.json` (the only file under `packages/server` you may change, and only by that command).
-
-**B. The money flow in the browser**: `e2e/money-settings.spec.ts`, one test on `tenantHost('gallery')` as `admin@gallery.test`: add the company with a country, see its pack's state and apply it, enable a second currency, type its rate, create an item with an amount in it through the form (currency select), see "≈" in its detail and the converted figure.
-A gallery page `e2e/fixtures/gallery/money.json` holds a figure with `convertMoney`, a list and what the flow needs (rules in that folder's `README.md`; `tools/seed` reads every file there, it is not edited). A new page is a new navigation item: run the tests that read the gallery's navigation and pages.
-The default company **cannot be removed or archived** afterwards: the test sets the currencies back, removes its item and rate, and the report says what stays in `gallery` and that the specs running after it (alphabetical order) hold with it. The test must also pass when a company already exists (a second run on the same database).
-
-**C. The seams of the money part**: read the diffs of TUI06S01 to S05 (`git log --oneline`, `git show`), and check: page checks, `loadData` and texts use the same rule; a money mutation of each page refreshes the runtime (a rate typed in settings changes an open page's "≈" without a reload); no second copy of a helper; the open findings of their reviews. Repair what is wrong with a test and list it.
-Write `Plan changes needed:` with the changes later steps need, or `none`.
+- **When the conversion itself is refused**: an issue at the path `convert` with the code `out_of_range` (`packages/server/src/money/convert-totals.ts`) makes the block ask **once** more without `convert`, show the amounts as they are and say "These amounts could not be converted." One more call, never a loop; any other error stays the block's error of today.
 
 ## For every screen of this step
 
@@ -33,16 +27,14 @@ Write `Plan changes needed:` with the changes later steps need, or `none`.
 
 ## Read
 
-- `autobuild/SPEC.md` section 2 (5, 6), QU06.7, section 4; `docs/BLOCKS.md`; the reports `autobuild/reports/TUI06S01.md` to `S05.md` and their reviews
+- `autobuild/SPEC.md` section 2 (5, 6), QU06.7; `docs/BLOCKS.md` (the four blocks); `autobuild/reports/TUI06S05.md`, and the section `Measures:` of `autobuild/reports/TUI06S01a.md`
 - `packages/blocks/src/blocks/{figure,chart}/{query,settings,Component}.*`, `board/model.ts` (`totalsOf`) and `Component.tsx` (`WithSums`), `list/query.ts` (`totalsQuery`) and `Component.tsx` (`TotalsRow`), `packages/blocks/src/hooks.ts` 60-95
-- `packages/runtime/src/data/queries.ts` (what is sent), `tools/ai/block-catalogue.ts`, `e2e/README.md`, `e2e/helpers.ts`, `e2e/blocks-form.spec.ts`
-- Mock-ups `BlockOverview.dc.html` (figure, chart), `BlockBoard.dc.html` (sums), `ShellDesktop.dc.html` (totals row)
+- `packages/runtime/src/data/queries.ts` (what is sent), `packages/server/src/money/convert-totals.ts` (codes and paths), `tools/ai/block-catalogue.ts`
 
 ## Owns
 
 - `settings.ts`, the query and the total's drawing of the four blocks (small: TUI05 changes them too); the shared parts in `packages/blocks/src/fields/`; their tests in `packages/blocks/test/{figures,board,list,money}`
-- `e2e/money-settings.spec.ts`, `e2e/fixtures/gallery/money.json` (new); `docs/BLOCKS.md`; `block-catalogue.json` (generated); `records:*.settings.convertMoney` and `money:*` in the catalogs
-- Repairs inside the files of TUI06S01 to S05
+- `docs/BLOCKS.md` (the four blocks); `block-catalogue.json` (generated); `records:*.settings.convertMoney` and `money:*` in the catalogs
 
 ## Do not change
 
@@ -55,26 +47,21 @@ Write `Plan changes needed:` with the changes later steps need, or `none`.
 ## Done when
 
 - Per block, tests: off (query and picture byte for byte as today), on, on without the feature, on without a default company, a currency without a rate, an old rate, several groups; the chart's bar holds no unconverted amount and the names stand under it.
+- `out_of_range` at `convert`: two calls in all, the amounts as they are, the sentence; a refusal of the second call is the block's error.
 - A page stored before parses to the same settings; the settings form of the builder shows the switch by itself.
-- `e2e/money-settings.spec.ts` passes twice in a row and alone; `Browser seconds:` is at most 20.
-- The specs that read gallery pages pass (`e2e/navigation.spec.ts` and those your grep finds; name them).
-- `Plan changes needed:` and the list of repairs are in the report.
-- The plan's checks and one full `pnpm verify` exit 0; the report has the `Verify:` line; `docs/DECISIONS.md` your `- TUI06S06:` lines.
+- `docs/BLOCKS.md` and the catalogue hold `convertMoney` for four blocks.
+- The plan's checks and one full `pnpm verify` exit 0; the report has the `Verify:` line; `docs/DECISIONS.md` your `- TUI06S06a:` lines.
 
 ## Working notes
-
-- Rates of the European Central Bank may be in the database (the `fx.fetch` job): the test uses its own rate typed by hand and checks which one counts before it asserts an amount.
 
 - `pg_ctlcluster 16 main start` before anything that needs the database. Narrow tests first; then one full
   `pnpm verify` in the background to its end (1,100 to 1,800 s here; the gate does not repeat it) and the report line
   `Verify: exit 0 in <seconds> s`. Never a raised limit, a skip, a retry or a loosened test: repair the cause.
 - Search the code before writing a generic helper and say in the report what you searched (RULES 14).
-- Every choice you make gets one line `- TUI06S06: ...` at the end of `docs/DECISIONS.md`. No git. Under `autobuild/` you
-  write only `autobuild/reports/TUI06S06.md` (first line `STATUS: DONE`).
-- Browser test: one Playwright suite at a time (`pnpm test:e2e <file>`), never `playwright install`; wait for states,
-  never for a time. Names from `unique()`; what the test made is removed at its end. Measure the seconds the new tests
-  add (Playwright's own times, not the start of the stack) and write `Browser seconds: <number>` at the start of a line.
+- Every choice you make gets one line `- TUI06S06a: ...` at the end of `docs/DECISIONS.md`. No git. Under `autobuild/` you
+  write only `autobuild/reports/TUI06S06a.md` (first line `STATUS: DONE`).
+- Reviewer: run the plan's checks and the tests of the files you changed; no full `pnpm verify` (this replaces that sentence of your prompt; chain C, difference 8).
 
 ## Out of scope
 
-- Totals converted to another currency (D2), the block `calendar`, printing.
+- The browser flow (TUI06S06b), totals converted to another currency (D2), the block `calendar`, printing.

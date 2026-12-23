@@ -1,23 +1,21 @@
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
 
-# TUI06S15 · Integrate: menu entries, accessibility of every new screen, pictures against the mock-ups, seams and open findings
+# TUI06S15b · Integrate: menu entries, seams of the track, size and time
 
 ## Outcome
 
-The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5).
+The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are read here: the pictures are done (TUI06S15a).
 
 1. **Menu entries.** `git fetch origin main`, then look for `registerShellEntries` (board order 97) in this branch and in `origin/main` (`git grep registerShellEntries HEAD -- packages apps`, the same with `origin/main`). You do **not** merge main; the track session does.
    - In this branch (main was merged meanwhile): register the three entries in one new file under `packages/server/src/procedures/` as its neighbours do, move the three routes into one file each in `apps/client/src/screens/`, take them out of `router.tsx`, with the tests that interface asks for. Report `Menu entries: registered`.
    - Only in `origin/main`: `Menu entries: at closing`, with the exact text of those files, ready for the track session to add after the merge.
    - In neither: nothing is built. `Menu entries: open` names the three as the spec's section 5 has them (`/settings/company` `money:company.menu` `money.entities` `customize`; `/settings/currencies` `money:currencies.menu` `money.currencies` `customize`; `/settings/imports` `imports:menu` `imports.scheduled` `config.edit.workflows`), and that the pages open by address only.
-2. **Accessibility**, one file `e2e/a11y/data-in.spec.ts` with `scan` and `scanBoth` of `e2e/a11y/scan.ts`, `en` and `ar-XB`, 1280 and 390 px: company page, its drawer, the pack dialog; currencies, the rate drawer; the list's import dialog with a check and with progress; a page with `datasource.table`; the data source editor with a mistake; imports with an opened row, the schedule's drawer; the connections page after a return address. 0 serious or critical findings;
-   a finding is repaired in the screen, never left out of the scan. Data through the API and the file fake; one sign-in for as many screens as possible. The language switch may be out of reach in a drawer: set the language before opening it.
-3. **Pictures**: with a script in the scratch folder or a run of the same spec that is not kept (`trace` and output settings stay as they are), a JPEG of each screen of point 2 at 1280 and 390 px, `en`, and four in `ar-XB`: `autobuild/reports/TUI06S15-<screen>-<width>[-ar].jpg`, each under 150 kB, at least 16. Compare each with its board (`autobuild/designs/vanyre/mockups/`: `NavSettingsV2`, `DesignClient`, `BlockForm`, `ShellDesktop`, `Components`, `BlockOverview`,
-   `BlockDetail`, `NavBottomMobile`) for order, sizes (36 px buttons and inputs, 40 px table head), spacing and colours, and repair what differs without a reason. The report's `Pictures:` line begins a table: picture, board, differences left and why.
-4. **Seams**: read the diffs of TUI06S07 to S14 and every review report. Check: the same condition in page, `loadData` and menu; one source for texts of the same code (`datasources:reason.*`, `imports:reason.*`, `limits:*`); no helper twice; `convertMoney`, the amount field and the pages refresh each other; an import that ends refreshes the list and the figures; no id, code or server `message` on a screen; QU06.17 for both paths and no other.
+2. **Seams**: read the diffs of TUI06S07 to S15a, every review report and the `Open:` list of TUI06S15a. Check: the same condition in page, `loadData` and menu; one source for texts of the same code (`datasources:reason.*`, `imports:reason.*`, `limits:*`); no helper twice; `convertMoney`, the amount field and the pages refresh each other; an import that ends refreshes the list and the figures; no id, code or server `message` on a screen; QU06.17 for both paths and no other.
    Repair with a test, list every repair under `Repairs:`, and what stays open under `Open:` with its reason.
-5. **Size and time**: `pnpm kpi:k6`: `Shell gzip: before <kB> kB, after <kB> kB` ("before" from `autobuild/kpi.json` at the branch's start, 319.73 kB); at most 1 kB more, else find what entered the first load. `Browser seconds:` is the **sum** of all browser tests the track added (each step's report, measured again here, and this file): at most 120, of which this file at most 50.
-6. `Plan changes needed:` for the last two steps, or `none`.
+3. **Size**: `pnpm kpi:k6` writes `autobuild/kpi.json`; `Shell gzip: base <kB> kB, now <kB> kB`. The base is `K6.value.shellKb` of `autobuild/kpi.json` at the merge-base with `origin/main` (319.73 kB at the branch's start); at most 1 kB more, else find what entered the first load. After a merge of main the merge-base is main's newer commit, so the check of the plan takes main's newer reading by itself;
+   when main's shell changed without a new reading, the track session measures main in a worktree of its own (`pnpm kpi:k6` there) and writes both numbers in its report.
+4. **Time**: `Browser seconds:` is the **sum** of all browser tests the track added, measured again here: at most 120 (money flow 18, file import 13, data source 13, schedules 13, return address and staff limits together 8, accessibility 55).
+5. `Plan changes needed:` for the last two steps, or `none`.
 
 ## For every screen of this step
 
@@ -32,13 +30,12 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5).
 
 ## Read
 
-- `autobuild/SPEC.md` whole; the reports and reviews `autobuild/reports/TUI06S01.md` to `S14.review.md`; `git log --oneline` of the branch
-- `e2e/a11y/{scan.ts,connections.spec.ts,client.spec.ts}`, `e2e/egress.ts`, the track's browser tests; `tools/kpi/k6.mjs`
-- `autobuild/designs/vanyre/BRIEF.md` sections 3 to 6; the boards named above
+- `autobuild/SPEC.md` whole; the reports and reviews `autobuild/reports/TUI06S01a.md` to `S15a.review.md`; `git log --oneline` of the branch
+- The track's browser tests, `tools/kpi/k6.mjs`
 
 ## Owns
 
-- `e2e/a11y/data-in.spec.ts` (new), the pictures; repairs in every file the track made or changed, with their tests; the catalogs; the files of point 1 when the interface is in this branch
+- Repairs in every file the track made or changed, with their tests; the catalogs; the files of point 1 when the interface is in this branch
 
 ## Do not change
 
@@ -52,26 +49,24 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5).
 ## Done when
 
 - `Menu entries:` says what holds, from a reading of `origin/main` made in this step (its commit named).
-- `e2e/a11y/data-in.spec.ts` covers every screen of point 2 and passes; the standing files of `e2e/a11y` pass.
-- At least 16 pictures, each looked at and compared; the table is in the report.
 - `Shell gzip:` and `Browser seconds:` are inside their limits; when the sum is over 120, tests are made shorter (fewer sign-ins, data through the API), never dropped.
 - `Repairs:`, `Open:` and `Plan changes needed:` are in the report; no MUST finding of a review is open.
 - `node tools/checks/frozen.mjs --reviewed` exits 0: the track changed no frozen contract.
-- The plan's checks and one full `pnpm verify` exit 0; the report has the `Verify:` line; `docs/DECISIONS.md` your `- TUI06S15:` lines.
+- The plan's checks and one full `pnpm verify` exit 0; the report has the `Verify:` line; `docs/DECISIONS.md` your `- TUI06S15b:` lines.
 
 ## Working notes
 
-- The pictures belong to your report: they are the only files beside it that you write under `autobuild/`.
-
+- The reviewer reads **this step's own diff** and the lists `Repairs:` and `Open:` of TUI06S15a and of this report; the whole track was reviewed step by step.
 - `pg_ctlcluster 16 main start` before anything that needs the database. Narrow tests first; then one full
   `pnpm verify` in the background to its end (1,100 to 1,800 s here; the gate does not repeat it) and the report line
   `Verify: exit 0 in <seconds> s`. Never a raised limit, a skip, a retry or a loosened test: repair the cause.
 - Search the code before writing a generic helper and say in the report what you searched (RULES 14).
-- Every choice you make gets one line `- TUI06S15: ...` at the end of `docs/DECISIONS.md`. No git. Under `autobuild/` you
-  write only `autobuild/reports/TUI06S15.md` (first line `STATUS: DONE`).
+- Every choice you make gets one line `- TUI06S15b: ...` at the end of `docs/DECISIONS.md`. No git. Under `autobuild/` you
+  write only `autobuild/reports/TUI06S15b.md` (first line `STATUS: DONE`).
 - Browser test: one Playwright suite at a time (`pnpm test:e2e <file>`), never `playwright install`; wait for states,
   never for a time. Names from `unique()`; what the test made is removed at its end. Measure the seconds the new tests
   add (Playwright's own times, not the start of the stack) and write `Browser seconds: <number>` at the start of a line.
+- Reviewer: run the plan's checks and the tests of the files you changed; no full `pnpm verify` (this replaces that sentence of your prompt; chain C, difference 8).
 
 ## Out of scope
 
