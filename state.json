@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-23T00:33:39.649Z",
+   "beat": "2026-12-23T00:48:30.618Z",
    "slots": 20,
    "read": 22
   },
@@ -433,6 +433,12 @@
    "at": "2026-12-23T00:33:08.747Z",
    "session": "session_01LiNewzk7KuY3ACGs8oSmMk",
    "branch": "claude/final-build-tadc"
+  },
+  "TADF2": {
+   "chain": "e",
+   "at": "2026-12-23T00:48:30.618Z",
+   "session": "pending",
+   "branch": "claude/final-build-tadf2"
   }
  },
  "holds": {
