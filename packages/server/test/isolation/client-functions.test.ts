@@ -1,5 +1,6 @@
 // K1, the client role's function surface and the chain attack (T01AS23; docs/THREAT_MODEL.md, the
-// rows CF-1 to CF-10; finding F-01; CF-10 is the sign-in methods of T05S02). The attacker runs arbitrary SQL as `erp_client` and knows
+// rows CF-1 to CF-10 and CF-TS6A-1; finding F-01; CF-10 is the sign-in methods of T05S02, CF-TS6A-1
+// the registry of databases of TS6AS01). The attacker runs arbitrary SQL as `erp_client` and knows
 // nothing but the list of functions it may execute. This file pins that list (every function with
 // the threat-model row that admits or narrows it), proves that no function runs a temporary
 // object of the caller with its owner's rights (migration 0121), runs the chain from no id at all
@@ -31,6 +32,7 @@ type ThreatRow =
   | 'CF-7'
   | 'CF-8'
   | 'CF-10'
+  | 'CF-TS6A-1'
   | 'CF-TS6C-1';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
@@ -227,6 +229,10 @@ const SURFACE: Record<string, Surface> = {
   portal_domain_check_record: at('CF-8'),
   portal_domain_deactivate: at('CF-8'),
   portal_domain_due: at('CF-8'),
+  // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
+  // database that is not retired, and the caller's own sealed credential of any database.
+  databases_list: at('CF-TS6A-1'),
+  database_endpoint: at('CF-TS6A-1'),
 };
 
 /**
@@ -1185,6 +1191,47 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Number(ended?.signin_sessions_end_others)).toBeGreaterThan(0);
       expect(await rowsOf(q, 'signin_sessions_of_user', ['uuid'], [w.b.ids.ownerId])).toEqual([]);
     });
+  });
+
+  it('CF-TS6A-1 admitted: the registry lists the databases and no credential; database_endpoint answers erp_client its own sealed row only', async () => {
+    // A retired database of this run with a sealed row of the client and of the admin, written
+    // as erp_migrator and removed at the end (a retired row takes no tenant and is not listed).
+    const db = `cf${newId().replaceAll('-', '').slice(-16)}`;
+    const seal = (role: string) => `v1.cf.${role}.${randomBytes(6).toString('hex')}`;
+    const sealed = { client: seal('client'), admin: seal('admin') };
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        "insert into platform.databases (id, region, state, accepts_new) values ($1, 'eu', 'retired', false)",
+        [db],
+      );
+      await c.query(
+        `insert into platform.database_credentials (database_id, role, sealed, key_id)
+         values ($1, 'client', $2, 'cf'), ($1, 'admin', $3, 'cf')`,
+        [db, sealed.client, sealed.admin],
+      );
+    });
+    try {
+      await rolledBack(async (q) => {
+        const listed = await rowsOf(q, 'databases_list', [], []);
+        expect(listed.map((r) => r.id)).toContain('main');
+        expect(listed.map((r) => r.id)).not.toContain(db);
+        for (const r of listed) {
+          expect(Object.keys(r).sort()).toEqual(
+            ['accepts_new', 'host', 'id', 'kind', 'region', 'state', 'touched_at'].sort(),
+          );
+        }
+        const [own] = await rowsOf(q, 'database_endpoint', ['text'], [db]);
+        expect(Object.values(own ?? {})).toEqual([sealed.client]);
+        const [none] = await rowsOf(q, 'database_endpoint', ['text'], [`${db}x`]);
+        expect(Object.values(none ?? {})).toEqual([null]);
+        expect((await q('select * from platform.database_credentials')).code).toBe('42501');
+      });
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('delete from platform.database_credentials where database_id = $1', [db]);
+        await c.query('delete from platform.databases where id = $1', [db]);
+      });
+    }
   });
 
   it('CF-9 closed: no table of auth, platform or staff, no staff-only function, no other role, no session token', async () => {

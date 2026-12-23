@@ -81,6 +81,7 @@ Two rounds. The first plan had 15 steps, this one has 16. The orchestrator ruled
 | --- | --- |
 | A staff alert while the last open shared database is past its limit | TS6CS11 (`alert-last-open:`), Q30.43 |
 | The independent review of the track runs on Fable at high when the account is under 70 % | review of TS6CS13, switched on just before that step (a plan that lists `fable` would let failed build steps climb to it); SPEC "The Fable review"; replaces the ruling of C9 |
+| TS6A is merged from its pull request in the lane, not from main; the probes `merged` and `base()` follow | SPEC "What happened"; `ts6c-checks.mjs` |
 
 ## Warnings of `node autobuild/ab.mjs validate`
 

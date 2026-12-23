@@ -1,6 +1,7 @@
 // Gate checks of track TS6C (written by the plan; builders and reviewers run it, never edit it).
 // `node autobuild/steps/ts6c-checks.mjs <check> [step]`, exit 0 when it holds:
-//   merged            TS6A is in origin/main and that main is merged into HEAD (steps from TS6CS05 on)
+//   merged            TS6A, from main or from its pull request in the lane, is merged into HEAD (steps from TS6CS05 on)
+//   base              prints the commit this track's changes are compared with
 //   report <step>     the builder's report has the line `Verify: exit 0` once and the labels of the step, and shared documents
 //                     only got new lines
 //   contract <step>   docs/DECISIONS.md has the `- CONTRACT` line of the step for tenancy.md
@@ -124,9 +125,13 @@ function verifyLine(id) {
 }
 // The track's own changes: against main as it was last merged.
 // Without a merge base (a shallow clone) there is nothing to compare with, and no check may pass for that.
+// While TS6A waits in the lane its merged head is the later common point: its changes are not this track's.
+// Once main holds TS6A and was merged here, the merge base with main is the later one again.
+const TS6A_HEAD = '9b907688344f68731ed195f8f22d02bc3d349ba4';
+const isIn = (a, b) => git('merge-base', '--is-ancestor', a, b).status === 0;
 const base = () => {
   const found = git('merge-base', 'HEAD', 'origin/main').stdout.trim();
-  if (found) return found;
+  if (found) return isIn(TS6A_HEAD, 'HEAD') && !isIn(TS6A_HEAD, found) ? TS6A_HEAD : found;
   console.error('ts6c-checks: HEAD and origin/main have no common commit here; run `git fetch --unshallow origin` (or `git fetch origin main`) first');
   process.exit(1);
 };
@@ -144,11 +149,14 @@ function onlyNewLines() {
 }
 
 const commands = {
+  base() {
+    console.log(base());
+    process.exit(0);
+  },
   merged() {
-    git('fetch', '-q', 'origin', 'main');
+    if (!isIn(TS6A_HEAD, 'HEAD')) bad.push(`TS6A (${TS6A_HEAD.slice(0, 9)}) is not merged into this branch`);
     for (const f of ['packages/db/src/registry.ts', 'packages/db/src/seal.ts', 'packages/db/migrations/platform/3000_database_registry.sql', 'packages/db/migrations/tenant/3001_hosting.sql']) {
-      if (git('cat-file', '-e', `origin/main:${f}`).status !== 0) bad.push(`TS6A is not in main: origin/main has no ${f}`);
-      if (git('cat-file', '-e', `HEAD:${f}`).status !== 0) bad.push(`main with TS6A is not merged into this branch: HEAD has no ${f}`);
+      if (git('cat-file', '-e', `HEAD:${f}`).status !== 0) bad.push(`TS6A is not merged into this branch: HEAD has no ${f}`);
     }
   },
   report() {

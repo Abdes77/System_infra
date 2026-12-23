@@ -18,7 +18,7 @@ change product code, a test or a tool. The gate does not run the suites again: i
    (without a suite you left out: an unknown name stops the command).
 4. **Once, compared with main:** `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`, with `node tools/kpi/k3-ready.mjs` before and
    after (a K3 reading without a ready record index is "not measured"). For a KPI you could not measure, put main's entry back into
-   `autobuild/kpi.json` (`git show $(git merge-base HEAD origin/main):autobuild/kpi.json`) and say so.
+   `autobuild/kpi.json` (`git show $(node autobuild/steps/ts6c-checks.mjs base):autobuild/kpi.json`) and say so.
 5. **KDB9** in docs/KPI_LOG.md: one row (date, `TS6CS14`, `KDB9`, queries while asleep, seconds to wake, pointers lost, how measured).
 6. **Last command of all:** the full `pnpm verify` as the common file says; the gate reads its record in `.tmp/verify/`, and any
    other verify command would empty it.

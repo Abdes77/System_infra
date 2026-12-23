@@ -291,6 +291,7 @@ describe('error codes', () => {
       RATE_LIMITED: 429,
       TENANT_BUSY: 429,
       QUOTA_EXCEEDED: 402,
+      TENANT_MOVING: 503,
     });
   });
 

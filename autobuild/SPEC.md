@@ -51,6 +51,11 @@ shallow clone, which does not have it. So at the start of the run, after the mer
 `git fetch --unshallow origin` (when `git rev-parse --is-shallow-repository` says `true`), `git fetch origin main`, and
 `node tools/checks/frozen.mjs --reviewed` must exit 0 before a step is issued.
 
+**What happened (23 December 2026).** TS6A finished and waits in the lane as pull request 140. A need in the lane counts as met
+(`autobuild/COORDINATION.md` section 2), so its head `9b907688` was merged here in place of steps 2 and 3 below; `main` itself is merged
+again before TS6CS14 only if TS6A is in it by then, else at the head of the lane. The probes of `ts6c-checks.mjs` compare with that head until `main` holds it. If TS6A gets
+further commits, they are merged between two steps and `TS6A_HEAD` in the probes is moved.
+
 TS6CS01 to TS6CS04 need nothing of TS6A. TS6CS05 and every later step do. `ab.mjs` starts the next step by itself when a gate
 passes, so the orchestrator stops it in this order; nobody waits for TS6CS05 to fail:
 

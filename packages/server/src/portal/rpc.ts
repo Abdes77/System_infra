@@ -13,6 +13,12 @@ import { implement, ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
 import { errorResponse, retryAfterOfBusy, tenantBusyError } from '../middleware/errors.ts';
+import {
+  hostingRefusal,
+  hostingRefusalError,
+  logDatabaseMismatch,
+  withRetryAfter,
+} from '../middleware/hosting.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
 import { stageRefusal } from '../middleware/stage.ts';
@@ -58,6 +64,11 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
         try {
           return await options.next();
         } catch (thrown) {
+          // The tenant's database refuses the request (a move or restore, design part 30, 2.4): an
+          // answer to retry (`503 TENANT_MOVING`), not a failure, as in the member API.
+          const refusal = hostingRefusal(thrown);
+          if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
+          logDatabaseMismatch(thrown);
           // A refusal of the database cap is the contract's `TENANT_BUSY` (429), never a 500 and
           // never reported, as in the member API (`middleware/rpc.ts`).
           const error =
@@ -128,6 +139,6 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     if (!matched) return errorResponse('NOT_FOUND', undefined, requestId);
     response.headers.set('x-request-id', requestId);
     await retryAfterOfBusy(response);
-    return response;
+    return withRetryAfter(context, response);
   };
 }

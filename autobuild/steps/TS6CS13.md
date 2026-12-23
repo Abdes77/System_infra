@@ -11,7 +11,7 @@ packages/server-admin/test/databases/capacity.test.ts, each written by the step 
 - `s6c-5:` no worker, staff worker or drain pass ever connects to a `restore` database, also when a variable names it, a sealed credential exists and its due pointers wait
 - `s6c-6:` tenants A (database `main`) and B (its own dedicated database, asleep): B's pointers written while it slept run once each, as B, in B's database; A's run meanwhile; a schedule of B's database queues nothing for A
 
-**The pass.** `git diff --stat $(git merge-base HEAD origin/main) -- packages apps tools`, then the product files one by one, and answer under
+**The pass.** `git diff --stat $(node autobuild/steps/ts6c-checks.mjs base) -- packages apps tools`, then the product files one by one, and answer under
 `Findings:`, one line each with file and line, or `none`:
 a lane, timer or connection that outlives its database's place in the list; a tenant-visible delay longer than an hour; a database nobody
 serves and nobody reports; a log line or error with an address or key; a new start-up condition for an app or worker; a loop over all
