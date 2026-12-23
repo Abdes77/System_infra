@@ -694,14 +694,6 @@
    "at": "2026-12-23T15:40:36.923Z"
   },
   {
-   "pr": 159,
-   "what": "The owner's plan of 23 December 2026: industry packs and parts 48 to 57 (documents and catalog, no code)",
-   "branch": "claude/fervent-bell-si90zv",
-   "chain": "owner",
-   "deploy": "nothing",
-   "at": "2026-12-23T16:35:00.877Z"
-  },
-  {
    "pr": 155,
    "track": "TKNW2",
    "branch": "claude/final-build-tknw2",
