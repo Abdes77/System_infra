@@ -6509,3 +6509,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - T13BS04B: `command_used` answers `CONFLICT` with `{ reason: 'command_used' }`, the data `workflows.start` gives; `limit_runs` is the issue at `proposalId`, like every other code of a proposal.
 - T13BS04B: `read_only` from the start itself marks nothing, so the proposal stays `proposed` and begun: it can be confirmed again within its hour, not dismissed (a reset of `decided_at` could undo the mark of another confirm at the same time).
 - T13BS04B: `workflowId` and `recordId` stand in the audit row `ai.action_confirm` only; the rows of the start and of a failure keep the ids they had (the proposal's row names the rest).
+- T13BS05: after a refused confirm only the current row of a `CONFLICT` goes into the cache, nothing else is read again (the brief asks for the re-read after a confirm only; an error names no type).
+- T13BS05: the mark and re-read of a type is one function `rereadType`, used by the record changes, the CSV import and the confirm (it stood twice in the file already).
+- T13BS05: a confirm is not repeated by the runtime when no answer came (the person can press Confirm again, and the server answers the same).
+- T13BS05: `proposal.current` and `proposal.proposed` read "Current value" and "Proposed value", and the states are short sentences (the brief leaves these texts open).

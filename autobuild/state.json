@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:40:20Z",
   "runner": "016VpDmmETNeYNEyQYLY3Z2r",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T13BS05",
+    "phase": "review",
+    "attempt": 1,
+    "base": "befd90b1eb9778834ec6bdc7ebc13f029d48e819",
+    "issued": false,
+    "issued_at": "2026-12-23T19:58:23Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T13BS01": {
       "status": "done",
@@ -78,7 +87,7 @@
     },
     "T13BS05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T13BS06": {
       "status": "todo",
@@ -118,6 +127,5 @@
     "T13BS10"
   ],
   "watchdog": "trig_01FEQnPWp1zfFfwJsAAE4stM",
-  "runner_started_at": "2026-12-23T07:40:23Z",
-  "reason": "note for the hardening step"
+  "runner_started_at": "2026-12-23T07:40:23Z"
 }
