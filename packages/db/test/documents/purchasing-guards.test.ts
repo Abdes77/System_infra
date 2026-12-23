@@ -733,6 +733,37 @@ describe('two connections', () => {
     ).toEqual([1, 1]);
   });
 
+  it('a move locks the old and the new parent in id order', async () => {
+    const [waiter, holder] = [await pidOf(conns.client), await pidOf(conns.migrator)];
+    // Moved up and moved down, while the order with the higher or the lower id is held.
+    for (const up of [true, false]) {
+      for (const held of ['high', 'low'] as const) {
+        const tenant = newId();
+        const [low, high] = [newId(), newId()].sort() as [string, string];
+        // Written in the other order, so that the order of the table is not that of the ids.
+        for (const id of [high, low]) {
+          const row = { tenant_id: tenant, id, status: 'draft' };
+          expect(await insert(asOwner(tenant), 'pg_order', row)).toBe(1);
+        }
+        const id = await line(tenant, up ? low : high);
+        const move = 'update tenant.pg_line set order_id = $2 where id = $1';
+        const [mine, other] = held === 'high' ? [high, low] : [low, high];
+        let late: Promise<number | string> | undefined;
+        const free = await inTx(asOwner(tenant), async (tx) => {
+          await tx`update tenant.pg_order set version = 2 where id = ${mine}`;
+          late = attempt({ role: 'client', tenant }, move, [id, up ? high : low]);
+          await blocked(waiter, holder);
+          return tx`select id from tenant.pg_order where id = ${other} for update skip locked`;
+        });
+        // The lower one is locked before the wait for the higher one, never the reverse.
+        expect(free.length, `moved ${up ? 'up' : 'down'}, ${held} held`).toBe(
+          held === 'high' ? 0 : 1,
+        );
+        expect(await late).toBe(PARENT);
+      }
+    }
+  });
+
   it('two writers of lines of one order do not wait for each other', async () => {
     const tenant = newId();
     const parent = await order(tenant);
