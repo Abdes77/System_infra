@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmjsVmsr71SQ5n9LZEM",
   "lean": true,
-  "current": {
-    "id": "TS6DS10a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3f647808f013ca1bc02de3e3607dc011491d2699",
-    "issued": false,
-    "issued_at": "2026-12-23T14:13:16Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -66,9 +57,13 @@
       "review": "applied"
     },
     "TS6DS10a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-23T14:46:25Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TS6DS01a": {
       "status": "todo",
@@ -183,12 +178,5 @@
   "watchdog": "trig_01HTR5JaW3JU9pAEcdXsVohY",
   "runner_started_at": "2026-12-22T21:49:30Z",
   "taken_over_at": "2026-12-23T13:46:30Z",
-  "last_failure": {
-    "id": "TS6DS10a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6DS10a.md) says:\nThe step is built and its own tests pass. It is blocked for one reason: `pnpm verify` is red twice, so there is no\n`Verify: exit 0` line. The tests that stayed red are in code this step does not touch (see Findings).\n\n## Built\n\n- `packages/server/src/hosting/move-notice.ts`: `hostingMoveScheduled`, registered as\n  `outboxHandlers['hosting.move_scheduled']` in `packages/server/src/cron.ts`.\n- `packages/server/src/emails/hosting-move-notice.tsx`, `hostingMoveNoticeMessage` in `emails/index.ts`, namespace\n  `hostingMove` in `emails/locales/en.json`.\n- `packages/server/test/hosting/move-notice.test.ts` (7 cases), `packages/server/test/isolation-jobs/hosting.ts`.\n- `packages/server/test/email/union.test.ts`: one added entry in its list of `sendEmail` callers.\n\nSearched and used (rule 14): nothing to search; the existing `sendEmail`, `react-email` layout and `tenantAdmins`.\n\n## Done when\n\n1. `pnpm test packages/server/test/hosting/move-notice.test.ts`: passes. In the second full run:\n   `✓ |node| packages/server/test/hosting/move-notice.test.ts (7 tests) 1039ms`.\n2. `pnpm test packages/server/test/isolation/jobs.test.ts`: passes. Run with the file above:\n   `Test Files 2 passed (2), Test",
-    "log": null,
-    "at": "2026-12-23T13:33:21Z"
-  }
+  "reason": "merge TS6A and T11F"
 }
