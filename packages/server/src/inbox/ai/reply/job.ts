@@ -36,6 +36,8 @@
 // features): a tenant with `ai.route_eu` and no eu route configured gets no turn, never one on the
 // default route. The turn runs on the route of that same row (passed to `decideTurn`), never on one
 // read again from the runtime reader's cache (inbox route review).
+// TSCH2S05b: the features of that same row, with the run's connection, are what the tool providers of
+// the turn get (`../tools/providers.ts`).
 import { platformApi, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -162,7 +164,10 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
       const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
-      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route);
+      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route, {
+        db: ctx.db,
+        features: runtime.features,
+      });
       if (target && decision.outcome !== 'replied') {
         await showPresence(ctx.db, target, settings, 'off');
       }

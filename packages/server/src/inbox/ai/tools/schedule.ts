@@ -1,0 +1,245 @@
+// The booking tools of an AI turn of the inbox (TSCH2S05b; autobuild/SPEC.md Q37.53, Q37.55; KPI
+// TSCH2-KS3): `offer_times`, `book_meeting` and `cancel_meeting`. Each checks its input, calls
+// `../../../schedule/booking-callers.ts` as the turn's lead and puts the answer into words for the
+// model. Every booking rule is that module's; none is here.
+//
+// - The lead, the conversation and the tenant are the turn's. The one id an input has is a
+//   `slot_id`, which the module books only when it was offered in this conversation.
+// - A draft turn gets `offer_times` only: nobody has approved the reply yet, so it changes nothing.
+// - A booking made by a turn whose reply the guard then refuses is cancelled again.
+// - No answer has a booking's or a lead's id, and none names a time the module did not give.
+//
+// Ported from the owner's Customer-Support repository (https://github.com/Abdes77/customer-support,
+// branch claude/autobuild, commit 5e75fe36b576617e6b0c1c77781239d5c18196c1, owner's own code):
+// the descriptions and inputs of `packages/ai/src/tools/definitions.ts`, the form of a result of
+// `packages/ai/src/engine/tools.ts` and the result texts of `packages/ai/src/dry-run/dry-run.ts` and
+// `packages/scheduling/src/server/bookings.ts`. Changes: AI SDK `tool()`s with zod inputs; the
+// routing decision, the Calendly link and the settings gates are left out; a customer who wants
+// another time cancels first (the source moves the meeting); the reason of a cancel is not for the
+// team, as it is not kept.
+import { zoneAbbreviation } from '@erp/scheduling';
+import { type ToolSet, tool } from 'ai';
+import { z } from 'zod';
+import { readScheduleBinding } from '../../../schedule/binding.ts';
+import {
+  type BookingCaller,
+  type BookingRefusal,
+  bookOffered,
+  cancelBookings,
+  offerTimes,
+  type Refused,
+} from '../../../schedule/booking-callers.ts';
+import { inboxText } from '../../text.ts';
+import type { ProvidedTurn, TurnToolProvider } from './providers.ts';
+
+const text = z.string().trim().min(1);
+
+// `z.object` drops every other key: an id the model adds never reaches a call.
+const OfferTimes = z.object({
+  preference: z.string().trim().nullable().describe("The customer's stated preference, or null."),
+  count: z.number().int().min(1).max(5).describe('How many times to get, from 1 to 5.'),
+});
+const BookMeeting = z.object({
+  slot_id: text.max(100).describe('The id of the chosen slot, from offer_times.'),
+});
+const CancelMeeting = z.object({
+  reason: text.describe('Why the customer cancels, in a few words.'),
+});
+
+const OFFER_TIMES =
+  'Get concrete meeting times from the business\'s calendar to offer to the customer. Use it when the customer wants a meeting or a visit. Pass the customer\'s preference in their own words when they stated one, for example "weekday mornings", otherwise null. Offer only times that the result returns. When the result is rejected or has no times, follow the instruction in the result instead of promising a time.';
+const BOOK_MEETING =
+  'Book the meeting time the customer chose. Call it only with a slot_id that an offer_times result returned in this conversation, and only after the customer clearly picked that time. When the customer already has a meeting and wants another time, cancel that meeting with cancel_meeting first, then offer new times and book the one they pick. The result says whether the booking succeeded: confirm a meeting to the customer only when it did, and follow the instruction in the result when it did not.';
+const CANCEL_MEETING =
+  "Cancel the customer's booked meeting, when they clearly ask to cancel it or want another time instead. The result says whether it was cancelled: tell the customer only what the result says, and follow its instruction when it was not.";
+
+/** The most of the customer's words the module reads. */
+const PREFERENCE_MAX = 200;
+/** The longest customer name the module takes; a channel can give a longer one. */
+const NAME_MAX = 200;
+
+const TEAM_FINDS_A_TIME = 'Tell the customer the team will get back to them to find a time.';
+const NEW_TIMES =
+  'Nothing was booked: do not confirm this time. Get new times with offer_times and offer those.';
+
+/** The result as the model reads it (the source's `resultText`). */
+function resultText(status: 'applied' | 'rejected', message: string, data?: unknown): string {
+  return [
+    `status: ${status}`,
+    message,
+    ...(data === undefined ? [] : [`data: ${JSON.stringify(data)}`]),
+  ].join('\n');
+}
+
+/** What the model does on each refusal of the module. */
+function refusalText({ code, booking }: Refused, mode: ProvidedTurn['mode']): string {
+  const texts: Record<BookingRefusal, string> = {
+    schedule_unavailable: `Online booking is not available. ${TEAM_FINDS_A_TIME}`,
+    schedule_no_times: `There is no free time to offer. ${TEAM_FINDS_A_TIME}`,
+    schedule_slot_not_offered:
+      'That time is not one of the times offered in this conversation, and nothing was booked. Get times with offer_times first and use one of their ids.',
+    schedule_slot_taken: `Someone else just took that time. ${NEW_TIMES}`,
+    schedule_slot_unavailable: `That time is no longer free. ${NEW_TIMES}`,
+    schedule_day_full: `That day is full. ${NEW_TIMES}`,
+    schedule_caller_booked: bookedText(booking?.label ?? null, mode),
+    schedule_nothing_to_cancel:
+      'The customer has no booked meeting to cancel, and nothing was cancelled. If they mean a meeting that was arranged another way, tell them the team will take care of it.',
+  };
+  return resultText('rejected', texts[code]);
+}
+
+/** The customer has a meeting already; `label` is null when its time cannot be told. */
+function bookedText(label: string | null, mode: ProvidedTurn['mode']): string {
+  if (label === null) {
+    return 'The customer already has a meeting, or one that is just being withdrawn, so no other can be offered or booked now. Its time is not known here: state no time for it and do not offer to change it. Tell the customer the team will get back to them about it.';
+  }
+  return [
+    `The customer already has a meeting on ${label}, and a customer has one meeting at a time.`,
+    mode === 'auto'
+      ? 'If they want another time instead, cancel it with cancel_meeting first, then get times with offer_times.'
+      : 'If they want another time instead, tell them the team will arrange it.',
+  ].join(' ');
+}
+
+const cutName = (name: string) =>
+  name
+    .slice(0, NAME_MAX)
+    .replace(/\p{Surrogate}/gu, '')
+    .trim();
+
+/** The booking tools of `turn`, which must have a bound schedule. */
+function toolsOf(turn: ProvidedTurn): ToolSet {
+  const { db, features, lead, conversationId, mode, now } = turn;
+  const caller: BookingCaller = {
+    kind: 'inbox_lead',
+    db,
+    features,
+    leadId: lead.id,
+    conversationId,
+  };
+
+  // The SDK starts all calls of one step at once; here each waits for the one before it, because a
+  // later one may depend on it (cancel, then get times).
+  let before: Promise<unknown> = Promise.resolve();
+  const inOrder = (signal: AbortSignal | undefined, call: () => Promise<string>) => {
+    const answer = before.then(async () => {
+      // A call that waited in a turn given up meanwhile does nothing.
+      signal?.throwIfAborted();
+      try {
+        return await call();
+      } catch (error) {
+        turn.failures.push(error);
+        // The model gets this message; the error itself fails the run.
+        throw new Error('This did not work. Say nothing about a meeting.');
+      }
+    });
+    before = answer.catch(() => {});
+    return answer;
+  };
+
+  const offer: ToolSet = {
+    offer_times: tool({
+      description: OFFER_TIMES,
+      inputSchema: OfferTimes,
+      execute: ({ preference, count }, { abortSignal }) =>
+        inOrder(abortSignal, async () => {
+          const answer = await offerTimes(
+            caller,
+            { count, ...(preference ? { preference: preference.slice(0, PREFERENCE_MAX) } : {}) },
+            now,
+          );
+          if (answer.status === 'refused') return refusalText(answer, mode);
+          const { slots, timeZone, matchedPreference } = answer;
+          return resultText(
+            'applied',
+            [
+              'Offer these times as written, and nothing else.',
+              ...(matchedPreference
+                ? []
+                : ['None matched what the customer asked for; say so and offer these instead.']),
+              ...(mode === 'auto'
+                ? []
+                : ['You cannot book: ask which time suits them and say the team will confirm it.']),
+            ].join(' '),
+            {
+              slots: slots.map(({ id, label, startsAt }) => ({
+                id,
+                label: `${label} ${zoneAbbreviation(new Date(startsAt), timeZone)}`,
+              })),
+            },
+          );
+        }),
+    }),
+  };
+  if (mode !== 'auto') return offer;
+
+  /** The booking this turn made itself; a repeated one is an earlier turn's. */
+  let made: string | null = null;
+  turn.onReplyRefused.push(async () => {
+    if (made === null) return null;
+    const answer = await cancelBookings(caller, { bookingId: made }, now);
+    // Refused: it is not live any more (cancelled in this turn, or by a member).
+    if (answer.status === 'refused') return null;
+    const when = answer.bookings[0]?.label ?? null;
+    return when === null
+      ? inboxText('ai.handoff.meetingCancelled')
+      : inboxText('ai.handoff.meetingCancelledAt', { when });
+  });
+
+  return {
+    ...offer,
+    book_meeting: tool({
+      description: BOOK_MEETING,
+      inputSchema: BookMeeting,
+      execute: ({ slot_id }, { abortSignal }) =>
+        inOrder(abortSignal, async () => {
+          const answer = await bookOffered(
+            caller,
+            {
+              slotId: slot_id,
+              customer: {
+                name: cutName(lead.name ?? '') || inboxText('lead.unknown'),
+                ...(lead.email ? { email: lead.email } : {}),
+                ...(lead.phone ? { phone: lead.phone } : {}),
+              },
+              title: inboxText('ai.booking.title'),
+            },
+            now,
+          );
+          if (answer.status === 'refused') return refusalText(answer, mode);
+          const { repeated, booking } = answer;
+          if (!repeated) made = booking.bookingId;
+          const done = repeated ? 'Already booked' : 'Booked';
+          return booking.label === null
+            ? resultText('applied', `${done}. Its time is not known here: state no time.`)
+            : resultText('applied', `${done}: ${booking.label}.`);
+        }),
+    }),
+    cancel_meeting: tool({
+      description: CANCEL_MEETING,
+      inputSchema: CancelMeeting,
+      execute: (_input, { abortSignal }) =>
+        inOrder(abortSignal, async () => {
+          const answer = await cancelBookings(caller, {}, now);
+          if (answer.status === 'refused') return refusalText(answer, mode);
+          const when = answer.bookings.flatMap(({ label }) => (label === null ? [] : [label]));
+          return resultText(
+            'applied',
+            when.length === 0
+              ? "Cancelled: the customer's meeting is off. Its time is not known here: state no time."
+              : `Cancelled: the meeting on ${when.join(' and on ')} is off.`,
+          );
+        }),
+    }),
+  };
+}
+
+/** Tools only for a tenant with both features on and a bound schedule. */
+export const scheduleTools: TurnToolProvider = {
+  name: 'schedule',
+  async tools(turn) {
+    const on = ['schedule.core', 'inbox.ai.reply'].every((key) => turn.features.includes(key));
+    if (!on || (await readScheduleBinding(turn.db)).bindings === null) return null;
+    return toolsOf(turn);
+  },
+};
