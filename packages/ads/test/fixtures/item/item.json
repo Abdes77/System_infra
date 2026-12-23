@@ -633,7 +633,7 @@
   },
   {
     "name": "Google: a budget change of an item paused today",
-    "why": "Q41.112: nothing is in force now, but `previousMaxMinor` is at least the row of today, 1,000.",
+    "why": "Q41.112: nothing is in force now, but `previousMaxMinor` is at least the row of today, 1,000. The pause may not work yet, so the row of today goes up to the new budget, 2,000 (decision 30).",
     "tags": ["paused-item"],
     "input": {
       "item": {
@@ -662,7 +662,7 @@
       "dailyMinor": 2000,
       "lifetimeLeftMinor": null,
       "endDay": "2027-02-10",
-      "days": [{ "day": "2027-01-10", "maxMinor": 1000 }],
+      "days": [{ "day": "2027-01-10", "maxMinor": 2000 }],
       "since": { "day": "2027-01-10", "previousMaxMinor": 1000 },
       "edits": ["2027-01-10T12:00:00Z"]
     }

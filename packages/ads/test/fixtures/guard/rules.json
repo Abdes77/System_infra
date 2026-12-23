@@ -502,7 +502,7 @@
   },
   {
     "name": "Safety: a higher budget",
-    "why": "Rule 1: raising, so not_lowering, and no limit is looked at (it is 0 here). To 1,200 on the 3rd: 1,000 read + 2,000 for the 2nd + 2 x 1,000 + 29 x 1,200 = 39,800; February 30.4 x 1,200 = 36,480; to 5 February 38,800 + 5 x 2,400 = 50,800, with 1,000 read 51,800.",
+    "why": "Rule 1: raising, so not_lowering, and no limit is looked at (it is 0 here). To 1,200 on the 3rd: 1,000 read + 2,000 for the 2nd + 2 x 1,200 + 29 x 1,200 = 40,200; February 30.4 x 1,200 = 36,480; to 5 February 39,200 + 5 x 2,400 = 51,200, with 1,000 read 52,200.",
     "tags": ["safety", "raise-budget"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -595,11 +595,11 @@
         "verdict": "refused",
         "reasons": ["not_lowering"],
         "worstCase": {
-          "accountMinor": 39800,
+          "accountMinor": 40200,
           "accountNextMinor": 36480,
-          "totalMinor": 39800,
+          "totalMinor": 40200,
           "totalNextMinor": 36480,
-          "fundsNeededMinor": 51800
+          "fundsNeededMinor": 52200
         }
       }
     ]

@@ -51,20 +51,22 @@ describe('a budget equal to the one before (Q41.111, 4d and 5d)', () => {
   it.each([
     [999, 33_988],
     [1000, 44_000],
-    [1001, 34_012],
+    [1001, 34_014],
   ])('Google, 1,000 a day to the 18th, on the 20th a budget of %i: %i', (dailyMinor, cost) => {
-    // 18,000 + 2,000 for the 19th + 2 x 1,000 + 12 x b; with b = p min(12 x 2,000, 2,000 + 31,000)
+    // 18,000 + 2,000 for the 19th + 2 x the higher of 1,000 and b + 12 x b; with b = p min(12 x 2,000,
+    // 2,000 + 31,000)
     const item = { dailyMinor, since, days };
     const input = plain('google', '2027-01-20T12:00:00Z', item, read('2027-01-18'));
     expect(costOf(input, 'this')).toBe(BigInt(cost));
   });
 
   it.each([
-    // 18,000 + 1,750 for the 19th, then 1,750 + 4.25 x b; the week from the 24th 7.25 x b; the 31st 1.75 x b
+    // 18,000 + 1,750 for the 19th, then 1.75 x the higher of 1,000 and b + 4.25 x b; the week from the 24th
+    // 7.25 x b; the 31st 1.75 x b
     [999, 34_737],
     // from the 20th min(4 x 1,750, 1,750 + 7,250)
     [1000, 35_750],
-    [1001, 34_764],
+    [1001, 34_765],
   ])('Meta, 1,000 a day to the 18th, on the 20th a budget of %i: %i', (dailyMinor, cost) => {
     const item = { dailyMinor, since, days };
     const input = plain('meta', '2027-01-21T12:00:00Z', item, read('2027-01-18'));
@@ -106,7 +108,8 @@ describe('a moved end day (Q41.111, 5c and 5d)', () => {
     const moved = itemAfter(itemWith({}), move, at('2027-01-13'));
     const days = rowsOf('2027-01-01', '2027-01-16', 1000);
     const set = itemAfter({ ...moved, days }, budget(1000), at('2027-01-16'));
-    expect(set.since).toStrictEqual({ day: '2027-01-16', previousMaxMinor: 1000 });
+    // nothing changed: 1,000 + (31 - 16) x 1,000 / 2 (decision 30), so all 16 days can cost 2,000
+    expect(set.since).toStrictEqual({ day: '2027-01-16', previousMaxMinor: 8500 });
     expect(costOn('2027-01-16', set, '2027-01-14')).toBe(48_000n);
     const cut = itemAfter({ ...moved, days }, budget(900), at('2027-01-16'));
     expect(costOn('2027-01-16', cut, '2027-01-14')).toBe(32_400n);
@@ -169,9 +172,9 @@ describe('a week over the edge of a month (Q41.111, 4)', () => {
     );
     expect(raised.since).toStrictEqual({ day: '2027-01-17', previousMaxMinor: 1000 });
     const input = withItem(before, raised);
-    // settled to the 13th, nothing read; 14 to 16: 2 x 1,750 + 3,500 (4a); from the 17th 1,750 + 14,500
+    // settled to the 13th, nothing read; 14 to 16: 2 x 1,750 + 3,500 (4a); from the 17th 3,500 + 14,500
     // (4c); from the 24th 14,500; the 31st 3,500
-    expect(costOf(input, 'this')).toBe(BigInt(7000 + 16_250 + 14_500 + 3500));
+    expect(costOf(input, 'this')).toBe(BigInt(7000 + 18_000 + 14_500 + 3500));
   });
 });
 
@@ -527,7 +530,7 @@ it('Google: `endDayMoved` never costs less than the days left (5c)', async () =>
         return 2 * sum;
       };
       const settledSince = minor * Math.max(0, open - on);
-      const left = 2 * p + daysInMonth('2027-01') * b - (on - 1) * b - settledSince;
+      const left = 2 * Math.max(b, p) + daysInMonth('2027-01') * b - (on - 1) * b - settledSince;
       const least = minor * (open - 1) + by(1) - by(on) + Math.min(by(on), Math.max(0, left));
       if (p === 0) expect(cost).toBeGreaterThanOrEqual(BigInt(least));
       else expect(cost).toBe(BigInt(least));

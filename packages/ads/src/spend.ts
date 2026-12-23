@@ -839,14 +839,17 @@ function afterChange(group: Group, since: Since): number {
     return byDayRule(group, first, last);
   }
   const { day, previousMaxMinor: before } = since;
-  // with no budget before, or the same one, `since` can stand for a change of the status, which starts
+  // a raise can work late: until then its day may be spent by the higher budget, and what is left of the
+  // period starts anew after that
+  const anew = rule.dayPerMille * Math.max(before, dailyMinor) + leftFrom(group, day) * dailyMinor;
+  // with no budget before, or the same one, `since` can also stand for a change of the status, which starts
   // nothing anew: then the whole period counts, unless the member says that the end day was moved
   const isMovedEnd = since.endDayMoved && endDayStartsAnew(platform);
   const isChange = before !== 0 && (before !== dailyMinor || isMovedEnd);
-  const rest =
-    rule.dayPerMille * before +
-    (isChange ? leftFrom(group, day) : wholeAnew(group)) * dailyMinor -
-    settledFrom(group, day);
+  const most = isChange
+    ? anew
+    : Math.max(anew, rule.dayPerMille * before + wholeAnew(group) * dailyMinor);
+  const rest = most - settledFrom(group, day);
   return (
     byDayRule(group, first, Math.min(last, day - 1)) +
     Math.min(byDayRule(group, Math.max(first, day), last), Math.max(0, rest))

@@ -247,6 +247,10 @@ const changeOf = ({ id, platform }: GuardAccount, action: ChangeAction): Change 
  * That is known of `itemAfter`: `previousMaxMinor` less the budget goes down, or is never below 0, as the budget
  * goes up; so the budgets for which it is over 0, 0, and below 0 are three parts, and inside each a higher budget
  * never costs less. A start in flight gives a second look of the item, and with it more cuts.
+ *
+ * The budget the item has is a part of its own: sent again it counts the whole week or month and a day more
+ * (Q41.112), which can be dearer than the next higher one. `itemAfter` answers it by another rule, so the parts
+ * below it and above it are looked for apart from it.
  */
 function partsOf(
   { input: { now }, books }: Ledger,
@@ -266,8 +270,16 @@ function partsOf(
         const { since } = itemAfter({ ...item, status, edits: [] }, action, at);
         return (since?.previousMaxMinor ?? 0) - toMinor;
       };
-      starts.add((largest(0, high, (minor) => over(minor) > 0) ?? -1) + 1);
-      starts.add((largest(0, high, (minor) => over(minor) >= 0) ?? -1) + 1);
+      const present = item.dailyMinor ?? -1;
+      for (const [low, end] of [
+        [0, Math.min(present - 1, high)],
+        [present + 1, high],
+      ] as const) {
+        starts.add((largest(low, end, (minor) => over(minor) > 0) ?? low - 1) + 1);
+        starts.add((largest(low, end, (minor) => over(minor) >= 0) ?? low - 1) + 1);
+      }
+      starts.add(Math.max(present, 0));
+      starts.add(present + 1);
     }
   }
   return [...starts].filter((start) => start <= high).sort((a, b) => b - a);

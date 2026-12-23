@@ -209,10 +209,12 @@ function costOf(range: Range, state: State, context: Context): Parts {
     if (platform !== 'meta' || b === null) return byDay(open);
     const c = since.day;
     const p = since.previousMaxMinor;
-    const left = p === 0 || p === b ? 7000 : 1000 * (daysFrom(c, plus(start, 6)) + 1);
+    // 4c, and with p 0 or equal to b the higher of it and of 4d; the day of a raise counts by the raise
+    const from4c =
+      f * big(Math.max(p, b)) + big(1000 * (daysFrom(c, plus(start, 6)) + 1) + 250) * big(b);
+    const from4d = f * big(p) + 7250n * big(b);
     const cap =
-      f * big(p) +
-      big(left + 250) * big(b) -
+      (p === 0 || p === b ? most(from4c, from4d) : from4c) -
       1000n * readOn(week.filter((day) => day >= c && settled(day)));
     const after = open.filter((day) => day >= c);
     return byDay(open.filter((day) => day < c)) + least(byDay(after), notBelow0(cap));
@@ -236,9 +238,11 @@ function costOf(range: Range, state: State, context: Context): Parts {
     const moved = platform === 'google' && since.endDayMoved === true;
     const daysLeft = big(1000 * (daysFrom(c, lastOf(first)) + 1));
     const whole = most(fullMonth(first), big(1000 * daysIn(first)));
+    // 5c, and where 5d holds the higher of the two; the day of a raise counts by the raise
+    const from5c = f * big(Math.max(p, b)) + daysLeft * big(b);
+    const from5d = f * big(p) + whole * big(b);
     const cap =
-      f * big(p) +
-      (p !== 0 && (p !== b || moved) ? daysLeft : whole) * big(b) -
+      (p === 0 || (p === b && !moved) ? most(from5c, from5d) : from5c) -
       1000n * readOn(month.filter((day) => day >= c && settled(day)));
     const after = open.filter((day) => day >= c);
     return byDay(open.filter((day) => day < c)) + least(byDay(after), notBelow0(cap));
@@ -489,9 +493,15 @@ export function referenceItemAfter(
   const row = (day: string): number => item.days.find((d) => d.day === day)?.maxMinor ?? 0;
 
   const touched = span(t0, t1);
+  // a budget changed after a pause that may not work yet: a day on which the item ran counts by it
+  const ran = (day: string): number =>
+    action.kind === 'set_budget' && item.status !== 'active' && row(day) > 0 ? action.toMinor : 0;
   after.days = [
     ...item.days.filter((d) => !touched.includes(d.day)),
-    ...touched.map((day) => ({ day, maxMinor: Math.max(row(day), inForce(item), inForce(after)) })),
+    ...touched.map((day) => ({
+      day,
+      maxMinor: Math.max(row(day), ran(day), inForce(item), inForce(after)),
+    })),
   ].sort((a, b) => (a.day < b.day ? -1 : 1));
 
   if (action.kind === 'set_budget') {
@@ -510,6 +520,31 @@ export function referenceItemAfter(
   );
   const start = (day: string): string =>
     period.kind === 'week' ? weekOf(day, period.startsOn) : firstOf(day);
+  const f = big(dayPerMille);
+  const b2 = after.dailyMinor ?? 0;
+  // decision 30: nothing changed, so the platform may start anew or not
+  const nothingNew =
+    action.kind === 'set_budget'
+      ? item.dailyMinor === action.toMinor
+      : item.endDay === after.endDay;
+  if (nothingNew) {
+    const old = item.since;
+    const c = old !== null && old.day > t1 ? old.day : t1;
+    const inPeriod = (day: string): boolean => start(day) === start(c);
+    const h = Math.max(
+      b2,
+      p,
+      ...after.days.filter(({ day }) => inPeriod(day)).map(({ maxMinor }) => maxMinor),
+      old !== null && inPeriod(old.day) ? old.previousMaxMinor : 0,
+    );
+    const lastDay = period.kind === 'week' ? plus(start(c), 6) : lastOf(c);
+    const all =
+      period.kind === 'week' ? 7000 : Math.max(period.fullMonthMilliDays ?? 0, 1000 * daysIn(c));
+    const over = big(all) * big(h) - big(1000 * (daysFrom(c, lastDay) + 1)) * big(b2);
+    after.since = { day: c, previousMaxMinor: h + Number((over + f - 1n) / f) };
+    if (endDayMoved) after.since.endDayMoved = true;
+    return after;
+  }
   let x = 0;
   if (start(t0) === start(t1)) x = 1000 * daysFrom(t0, t1);
   else if (period.kind === 'week') x = 7000 - 1000 * (daysFrom(t1, plus(start(t1), 6)) + 1);
@@ -518,8 +553,7 @@ export function referenceItemAfter(
     const full = Math.max(period.fullMonthMilliDays ?? 0, 1000 * daysIn(t1));
     x = full - 1000 * (daysFrom(t1, lastOf(t1)) + 1);
   }
-  const f = big(dayPerMille);
-  const added = (big(after.dailyMinor ?? 0) * big(x) + f - 1n) / f;
+  const added = (big(b2) * big(x) + f - 1n) / f;
   after.since = { day: t1, previousMaxMinor: p + Number(added) };
   if (endDayMoved) after.since.endDayMoved = true;
   return after;

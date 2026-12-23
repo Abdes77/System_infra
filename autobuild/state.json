@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01Mqro967D3xQYnPr4p7B3BF",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADKS15B",
+    "phase": "review",
+    "attempt": 2,
+    "base": "fba4db45d406b425abae434e6fcc87cfc3285f05",
+    "issued": false,
+    "issued_at": "2026-12-23T19:05:56Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -193,7 +202,7 @@
     },
     "TADKS15B": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescue_child": true
     }
   },
@@ -230,11 +239,11 @@
   "runner_started_at": "2026-12-22T00:43:19Z",
   "taken_over_at": "2026-12-23T16:20:37Z",
   "last_failure": {
-    "id": "TADKS16",
+    "id": "TADKS15B",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADKS16.md) says:\nWritten by the orchestrator, not by a builder: no agent was started for this step and nothing was built.\n\nThe review of TADKS15 (autobuild/reports/TADKS15.review.md, points 2 and 3) found that the guard's worst case can be lower than what\na platform may spend. The histories of this step must not be built on that rule. A new step, TADKS15B, mends the kernel first; the gate\nof TADKS15 had already issued TADKS16, so the plan can only be changed from a rescue of it.",
-    "log": null,
-    "at": "2026-12-23T18:25:41Z"
+    "summary": "\"node autobuild/steps/tadk-checks.mjs report TADKS15B 'Rule 14:' 'Settled details:' 'Verify time:' 'Plan changes needed:' 'Never lower:' 'Cut while paused:'\" exited with code 1 (twice in a row). Last output:\ntadk report: autobuild/reports/TADKS15B.md lacks a line \"Settled details: ...\"",
+    "log": "autobuild/logs/TADKS15B.build.1.log",
+    "at": "2026-12-23T19:05:56Z"
   }
 }

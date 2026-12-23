@@ -432,7 +432,7 @@
   },
   {
     "name": "Meta: since with no budget before",
-    "why": "With an end day, 10 February. Settled the 18th: 1,750. From Monday the 18th `p` = 0: 0 + 7,250 - 1,750 = 5,500, less than 19 to 23 5 x 1,750 (Q41.111, 4d). Then 7,250 + 1,750. End: 5,500 + 2 x 7,250 + 4 x 1,750.",
+    "why": "With an end day, 10 February. Settled the 18th: 1,750. From Monday the 18th `p` = 0: the higher of 0 + 7,250 (Q41.111, 4d) and 1,750 + 6.25 x 1,000 = 8,000 (4c); less the 1,750 read 6,250, less than 19 to 23 5 x 1,750. Then 7,250 + 1,750. End: 6,250 + 2 x 7,250 + 4 x 1,750.",
     "tags": ["meta-since-zero"],
     "input": {
       "now": "2027-01-21T12:00:00Z",
@@ -478,7 +478,7 @@
       ],
       "inFlight": []
     },
-    "expected": { "acc": { "minor": 16250, "nextMinor": 30750, "untilEndMinor": 27000 } }
+    "expected": { "acc": { "minor": 17000, "nextMinor": 30750, "untilEndMinor": 27750 } }
   },
   {
     "name": "Meta: two budgets in a week without a since",
@@ -693,7 +693,7 @@
   },
   {
     "name": "Meta: a raise that works after midnight, in a new week",
-    "why": "With an end day, 10 February. `since` is tomorrow, in a later week: 15, 16: 1,750 + 2,100 (Q41.111, 4a). From the 17th 1,750 + 7.25 x 1,200 = 10,450 (4c). Then 8,700 + 2,100. End: 3,850 + 10,450 + 2 x 8,700 + 4 x 2,100.",
+    "why": "With an end day, 10 February. `since` is tomorrow, in a later week: 15, 16: 1,750 + 2,100 (Q41.111, 4a). From the 17th 2,100, the higher budget of the day, + 7.25 x 1,200 = 10,800 (4c). Then 8,700 + 2,100. End: 3,850 + 10,800 + 2 x 8,700 + 4 x 2,100.",
     "tags": ["late-change-day", "week-since-later", "week-edge"],
     "input": {
       "now": "2027-01-16T23:50:00Z",
@@ -735,11 +735,11 @@
       ],
       "inFlight": []
     },
-    "expected": { "acc": { "minor": 25100, "nextMinor": 36900, "untilEndMinor": 40100 } }
+    "expected": { "acc": { "minor": 25450, "nextMinor": 36900, "untilEndMinor": 40450 } }
   },
   {
     "name": "Meta: since in a later week",
-    "why": "With an end day, 10 February. Settled 4,000. The 16th: an earlier change in its week cannot be excluded, so 875 and not 0 (Q41.111, 4a). From the 17th 875 + 7,250 = 8,125 (4c). Then 7,250 + 1,750. End: 875 + 8,125 + 2 x 7,250 + 4 x 1,750.",
+    "why": "With an end day, 10 February. Settled 4,000. The 16th: an earlier change in its week cannot be excluded, so 875 and not 0 (Q41.111, 4a). From the 17th 1,750, the higher budget of the day, + 7,250 = 9,000 (4c). Then 7,250 + 1,750. End: 875 + 9,000 + 2 x 7,250 + 4 x 1,750.",
     "tags": ["week-since-later", "meta-since"],
     "input": {
       "now": "2027-01-18T12:00:00Z",
@@ -786,7 +786,7 @@
       ],
       "inFlight": []
     },
-    "expected": { "acc": { "minor": 22000, "nextMinor": 30750, "untilEndMinor": 30500 } }
+    "expected": { "acc": { "minor": 22875, "nextMinor": 30750, "untilEndMinor": 31375 } }
   },
   {
     "name": "Meta: since in a later week, a second budget in flight",

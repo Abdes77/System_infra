@@ -3655,7 +3655,7 @@
   },
   {
     "name": "No end day and no figures",
-    "why": "8 February is 36 days after 3 January, and the figures were read 24 hours and a minute ago. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,000 + 29 x 1,200 = 36,800: 40,800; February 36,480; to the end day 40,800 + 8 x 2,400 = 60,000.",
+    "why": "8 February is 36 days after 3 January, and the figures were read 24 hours and a minute ago. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,200 + 29 x 1,200 = 37,200: 41,200; February 36,480; to the end day 41,200 + 8 x 2,400 = 60,400.",
     "tags": ["no-end-day", "no-figures"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -3747,18 +3747,18 @@
         "verdict": "refused",
         "reasons": ["no_end_day", "no_figures"],
         "worstCase": {
-          "accountMinor": 40800,
+          "accountMinor": 41200,
           "accountNextMinor": 36480,
-          "totalMinor": 40800,
+          "totalMinor": 41200,
           "totalNextMinor": 36480,
-          "fundsNeededMinor": 60000
+          "fundsNeededMinor": 60400
         }
       }
     ]
   },
   {
     "name": "Figures of exactly 24 hours ago",
-    "why": "Q41.118: more than 24 hours is too old; this is 24. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,000 + 29 x 1,200 = 36,800: 40,800; February 36,480; to 5 February 40,800 + 12,000 = 52,800.",
+    "why": "Q41.118: more than 24 hours is too old; this is 24. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,200 + 29 x 1,200 = 37,200: 41,200; February 36,480; to 5 February 41,200 + 12,000 = 53,200.",
     "tags": ["no-figures"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -3850,18 +3850,18 @@
         "verdict": "allowed",
         "reasons": [],
         "worstCase": {
-          "accountMinor": 40800,
+          "accountMinor": 41200,
           "accountNextMinor": 36480,
-          "totalMinor": 40800,
+          "totalMinor": 41200,
           "totalNextMinor": 36480,
-          "fundsNeededMinor": 52800
+          "fundsNeededMinor": 53200
         }
       }
     ]
   },
   {
     "name": "No figures and over the month",
-    "why": "Read 24 hours and a minute ago: no_figures; the limit is 40,799: month_cap, while 36,480 fits. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,000 + 29 x 1,200 = 36,800: 40,800; February 36,480; to 5 February 40,800 + 12,000 = 52,800.",
+    "why": "Read 24 hours and a minute ago: no_figures; the limit is 40,799: month_cap, while 36,480 fits. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,200 + 29 x 1,200 = 37,200: 41,200; February 36,480; to 5 February 41,200 + 12,000 = 53,200.",
     "tags": ["no-figures", "month-cap", "limit-plus-one"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -3953,18 +3953,18 @@
         "verdict": "refused",
         "reasons": ["no_figures", "month_cap"],
         "worstCase": {
-          "accountMinor": 40800,
+          "accountMinor": 41200,
           "accountNextMinor": 36480,
-          "totalMinor": 40800,
+          "totalMinor": 41200,
           "totalNextMinor": 36480,
-          "fundsNeededMinor": 52800
+          "fundsNeededMinor": 53200
         }
       }
     ]
   },
   {
     "name": "Figures never read, two days after the first",
-    "why": "`figuresReadAt` null: `R` is the end of the first day with a budget, 2 January 00:00, 36 hours ago. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,000 + 29 x 1,200 = 36,800: 40,800; February 36,480; to 5 February 40,800 + 12,000 = 52,800.",
+    "why": "`figuresReadAt` null: `R` is the end of the first day with a budget, 2 January 00:00, 36 hours ago. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,200 + 29 x 1,200 = 37,200: 41,200; February 36,480; to 5 February 41,200 + 12,000 = 53,200.",
     "tags": ["no-figures"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -4050,18 +4050,18 @@
         "verdict": "refused",
         "reasons": ["no_figures"],
         "worstCase": {
-          "accountMinor": 40800,
+          "accountMinor": 41200,
           "accountNextMinor": 36480,
-          "totalMinor": 40800,
+          "totalMinor": 41200,
           "totalNextMinor": 36480,
-          "fundsNeededMinor": 52800
+          "fundsNeededMinor": 53200
         }
       }
     ]
   },
   {
     "name": "Figures never read, the day after the first",
-    "why": "It runs since the 2nd, so `R` is 3 January 00:00, 12 hours ago. The 2nd 2,000, from the 3rd 36,800: 38,800; February 36,480; to 5 February 38,800 + 12,000 = 50,800.",
+    "why": "It runs since the 2nd, so `R` is 3 January 00:00, 12 hours ago. The 2nd 2,000, from the 3rd 37,200: 39,200; February 36,480; to 5 February 39,200 + 12,000 = 51,200.",
     "tags": ["no-figures"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -4143,11 +4143,11 @@
         "verdict": "allowed",
         "reasons": [],
         "worstCase": {
-          "accountMinor": 38800,
+          "accountMinor": 39200,
           "accountNextMinor": 36480,
-          "totalMinor": 38800,
+          "totalMinor": 39200,
           "totalNextMinor": 36480,
-          "fundsNeededMinor": 50800
+          "fundsNeededMinor": 51200
         }
       }
     ]
@@ -4238,7 +4238,7 @@
   },
   {
     "name": "This month: met exactly",
-    "why": "Over is >, so 39,800 at a limit of the same is allowed. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,000 + 29 x 1,200 = 39,800; February 30.4 x 1,200 = 36,480; to 5 February 38,800 + 5 x 2,400 = 50,800, with 1,000 read 51,800.",
+    "why": "Over is >, so 40,200 at a limit of the same is allowed. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,200 + 29 x 1,200 = 40,200; February 30.4 x 1,200 = 36,480; to 5 February 39,200 + 5 x 2,400 = 51,200, with 1,000 read 52,200.",
     "tags": ["limit-equal"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -4261,7 +4261,7 @@
           "timeZone": "UTC",
           "mode": "automatic",
           "stopped": false,
-          "limitMinor": 39800,
+          "limitMinor": 40200,
           "figuresReadAt": "2027-01-03T12:00:00Z",
           "from": "2027-01-01",
           "spend": [
@@ -4330,18 +4330,18 @@
         "verdict": "allowed",
         "reasons": [],
         "worstCase": {
-          "accountMinor": 39800,
+          "accountMinor": 40200,
           "accountNextMinor": 36480,
-          "totalMinor": 39800,
+          "totalMinor": 40200,
           "totalNextMinor": 36480,
-          "fundsNeededMinor": 51800
+          "fundsNeededMinor": 52200
         }
       }
     ]
   },
   {
     "name": "This month: passed by 1",
-    "why": "The limit is 39,799, 1 less than the cost. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,000 + 29 x 1,200 = 39,800; February 30.4 x 1,200 = 36,480; to 5 February 38,800 + 5 x 2,400 = 50,800, with 1,000 read 51,800.",
+    "why": "The limit is 40,199, 1 less than the cost. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,200 + 29 x 1,200 = 40,200; February 30.4 x 1,200 = 36,480; to 5 February 39,200 + 5 x 2,400 = 51,200, with 1,000 read 52,200.",
     "tags": ["limit-plus-one"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -4364,7 +4364,7 @@
           "timeZone": "UTC",
           "mode": "automatic",
           "stopped": false,
-          "limitMinor": 39799,
+          "limitMinor": 40199,
           "figuresReadAt": "2027-01-03T12:00:00Z",
           "from": "2027-01-01",
           "spend": [
@@ -4433,11 +4433,11 @@
         "verdict": "refused",
         "reasons": ["month_cap"],
         "worstCase": {
-          "accountMinor": 39800,
+          "accountMinor": 40200,
           "accountNextMinor": 36480,
-          "totalMinor": 39800,
+          "totalMinor": 40200,
           "totalNextMinor": 36480,
-          "fundsNeededMinor": 51800
+          "fundsNeededMinor": 52200
         }
       }
     ]
@@ -4612,13 +4612,13 @@
   },
   {
     "name": "The total this month: met exactly",
-    "why": "Over is >, so 39,800 at a limit of the same is allowed. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,000 + 29 x 1,200 = 39,800; February 30.4 x 1,200 = 36,480; to 5 February 38,800 + 5 x 2,400 = 50,800, with 1,000 read 51,800.",
+    "why": "Over is >, so 40,200 at a limit of the same is allowed. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,200 + 29 x 1,200 = 40,200; February 30.4 x 1,200 = 36,480; to 5 February 39,200 + 5 x 2,400 = 51,200, with 1,000 read 52,200.",
     "tags": ["limit-equal"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
       "stopped": false,
       "total": {
-        "limitMinor": 39800,
+        "limitMinor": 40200,
         "currency": "USD",
         "rates": {}
       },
@@ -4704,24 +4704,24 @@
         "verdict": "allowed",
         "reasons": [],
         "worstCase": {
-          "accountMinor": 39800,
+          "accountMinor": 40200,
           "accountNextMinor": 36480,
-          "totalMinor": 39800,
+          "totalMinor": 40200,
           "totalNextMinor": 36480,
-          "fundsNeededMinor": 51800
+          "fundsNeededMinor": 52200
         }
       }
     ]
   },
   {
     "name": "The total this month: passed by 1",
-    "why": "The limit is 39,799, 1 less than the cost. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,000 + 29 x 1,200 = 39,800; February 30.4 x 1,200 = 36,480; to 5 February 38,800 + 5 x 2,400 = 50,800, with 1,000 read 51,800.",
+    "why": "The limit is 40,199, 1 less than the cost. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,200 + 29 x 1,200 = 40,200; February 30.4 x 1,200 = 36,480; to 5 February 39,200 + 5 x 2,400 = 51,200, with 1,000 read 52,200.",
     "tags": ["limit-plus-one"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
       "stopped": false,
       "total": {
-        "limitMinor": 39799,
+        "limitMinor": 40199,
         "currency": "USD",
         "rates": {}
       },
@@ -4807,11 +4807,11 @@
         "verdict": "refused",
         "reasons": ["total_cap"],
         "worstCase": {
-          "accountMinor": 39800,
+          "accountMinor": 40200,
           "accountNextMinor": 36480,
-          "totalMinor": 39800,
+          "totalMinor": 40200,
           "totalNextMinor": 36480,
-          "fundsNeededMinor": 51800
+          "fundsNeededMinor": 52200
         }
       }
     ]

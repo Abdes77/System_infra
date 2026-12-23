@@ -35,28 +35,73 @@ function instantOf(text: string): number {
   return ms;
 }
 
+/** The week or the month of the platform that a day lies in. */
+interface Period {
+  first: string;
+  last: string;
+  /** Thousandths of the budget the whole period can cost, and those of the days left from that day on. */
+  whole: number;
+  left: number;
+}
+
+/**
+ * For a month the text of Q41.112 takes 30.4 days at Google; a change on the 1st of a month of 31 days brings
+ * 31 (Q41.115, E10), so the higher of the two counts here (TADKS10, docs/DECISIONS.md).
+ */
+function periodOf(day: string, { period }: SpendRule): Period {
+  const isWeek = period.kind === 'week';
+  const first = isWeek ? weekStart(day, period.startsOn) : firstDay(monthOf(day));
+  const length = isWeek ? 7 : daysInMonth(monthOf(day));
+  return {
+    first,
+    last: addDays(first, length - 1),
+    whole: isWeek ? 7000 : Math.max(period.fullMonthMilliDays ?? 0, 1000 * length),
+    left: 1000 * (length - daysBetween(first, day)),
+  };
+}
+
 /**
  * The days, in thousandths, by which the platform may count more than those from `last` on, when the
  * change worked on some day from `first` to `last`.
- *
- * For a month that began in between the text of Q41.112 takes 30.4 days at Google; a change on the 1st of
- * a month of 31 days brings 31 (Q41.115, E10), so the higher of the two counts here (TADKS10,
- * docs/DECISIONS.md).
  */
-function uncertainMilliDays(first: string, last: string, { period }: SpendRule): number {
-  const isWeek = period.kind === 'week';
-  const start = isWeek ? weekStart(last, period.startsOn) : firstDay(monthOf(last));
-  if (first >= start) return 1000 * daysBetween(first, last);
-  const length = isWeek ? 7 : daysInMonth(monthOf(last));
-  const whole = isWeek ? 7000 : Math.max(period.fullMonthMilliDays ?? 0, 1000 * length);
+function uncertainMilliDays(first: string, last: string, rule: SpendRule): number {
+  const period = periodOf(last, rule);
+  if (first >= period.first) return 1000 * daysBetween(first, last);
   // both the days before `last` in its period, and what the period has over its days
-  return whole - 1000 * (length - daysBetween(start, last));
+  return period.whole - period.left;
 }
 
-/** `ceil(amount x milliDays / perMille)`, exact. */
-function shareUp(amount: number, milliDays: number, perMille: number): number {
-  const divisor = BigInt(perMille);
-  return Number((BigInt(amount) * BigInt(milliDays) + divisor - 1n) / divisor);
+/** `ceil(amount / divisor)`, exact. */
+function ceilOf(amount: bigint, divisor: number): number {
+  const by = BigInt(divisor);
+  return Number((amount + by - 1n) / by);
+}
+
+/**
+ * `since` after a change to the budget or the end day the item has already. The platform may start anew on it
+ * or not, and neither may cost more than is counted: with this amount the highest budget of the period counts
+ * for the whole period and one day more, whatever was spent before (docs/DECISIONS.md, TADKS15B).
+ *
+ * `last` is the last day on which the change can have worked, `before` the highest budget in force on it.
+ */
+function sentAgain(
+  item: GuardItem,
+  after: GuardItem,
+  last: string,
+  before: number,
+  rule: SpendRule,
+): { day: string; previousMaxMinor: number } {
+  const { since } = item;
+  // an earlier change that works later still holds
+  const day = since !== null && since.day > last ? since.day : last;
+  const period = periodOf(day, rule);
+  const isIn = (one: string) => one >= period.first && one <= period.last;
+  const dailyMinor = after.dailyMinor ?? 0;
+  let highest = Math.max(dailyMinor, before);
+  for (const row of after.days) if (isIn(row.day)) highest = Math.max(highest, row.maxMinor);
+  if (since !== null && isIn(since.day)) highest = Math.max(highest, since.previousMaxMinor);
+  const more = BigInt(period.whole) * BigInt(highest) - BigInt(period.left) * BigInt(dailyMinor);
+  return { day, previousMaxMinor: highest + ceilOf(more, rule.dayPerMille) };
 }
 
 function changed(item: GuardItem, action: ChangeAction): GuardItem | null {
@@ -79,9 +124,9 @@ function inForce(item: GuardItem): number {
 
 /**
  * The item after a change of its status, budget or end day, with every day and amount on which the
- * change can have worked; any other action returns it unchanged. That the action is for this item is the
- * caller's to know. The only writer of `since`. Throws a `RangeError` for an instant, a zone or an
- * amount that is none.
+ * change can have worked; any other action returns it unchanged. A change to the budget or the end day it has
+ * already never makes it cheaper. That the action is for this item is the caller's to know. The only writer of
+ * `since`. Throws a `RangeError` for an instant, a zone or an amount that is none.
  */
 export function itemAfter(
   item: GuardItem,
@@ -104,15 +149,19 @@ export function itemAfter(
 
   const rows = new Map(item.days.map(({ day, maxMinor }) => [day, maxMinor]));
   const rowOfLast = rows.get(last) ?? 0;
+  const isBudget = action.kind === 'set_budget';
   const highest = Math.max(inForce(item), inForce(after));
+  // a pause may not work yet: then the new budget counts for a day on which the item ran
+  const afterRun =
+    isBudget && item.status !== 'active' ? Math.max(highest, action.toMinor) : highest;
   for (let day = first; day <= last; day = addDays(day, 1)) {
-    rows.set(day, Math.max(rows.get(day) ?? 0, highest));
+    const row = rows.get(day) ?? 0;
+    rows.set(day, Math.max(row, row > 0 ? afterRun : highest));
   }
   after.days = [...rows]
     .map(([day, maxMinor]) => ({ day, maxMinor }))
     .sort((a, b) => (a.day < b.day ? -1 : 1));
 
-  const isBudget = action.kind === 'set_budget';
   if (isBudget) {
     const kept = item.edits.filter((edit) => confirmed - instantOf(edit) <= DAY_MS);
     after.edits = [...kept, at.confirmedAt];
@@ -122,10 +171,13 @@ export function itemAfter(
     // it never falls on one day: what an earlier change of the day left stays
     const earlier = item.since?.day === last ? item.since.previousMaxMinor : 0;
     const before = Math.max(inForce(item), rowOfLast, earlier);
-    const uncertain = uncertainMilliDays(first, last, rule);
+    const isSame = isBudget ? action.toMinor === item.dailyMinor : after.endDay === item.endDay;
+    const added = () =>
+      BigInt(after.dailyMinor ?? 0) * BigInt(uncertainMilliDays(first, last, rule));
     after.since = {
-      day: last,
-      previousMaxMinor: before + shareUp(after.dailyMinor ?? 0, uncertain, rule.dayPerMille),
+      ...(isSame
+        ? sentAgain(item, after, last, before, rule)
+        : { day: last, previousMaxMinor: before + ceilOf(added(), rule.dayPerMille) }),
       ...(isMovedEnd ? { endDayMoved: true } : {}),
     };
   }

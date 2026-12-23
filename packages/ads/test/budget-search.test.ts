@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { largestBudget } from '../src/budget.ts';
 import { addDays, localDayAt } from '../src/calendar.ts';
 import type { GuardAccount, GuardInput, GuardItem } from '../src/guard.ts';
+import { itemAfter } from '../src/item.ts';
 import {
   afterChange,
   answerTo,
@@ -80,7 +81,52 @@ describe('largestBudget is the largest that the guard finds no cap and not `fund
   });
 });
 
+/** The first item had another budget, up to 9, until some minutes ago. */
+const changedToday = fc
+  .tuple(smallState(), fc.integer({ min: 1, max: 9 }), fc.constantFrom(5, 45, 300))
+  .map(([input, before, ago]): StateInput => {
+    const [account, ...others] = input.accounts as [GuardAccount, ...GuardAccount[]];
+    const [item, ...rest] = account.items as [GuardItem, ...GuardItem[]];
+    const { platform, timeZone } = account;
+    const sentAt = new Date(Date.parse(input.now) - ago * 60_000).toISOString();
+    const budget = { kind: 'set_budget', objectId: 'c', fromMinor: before } as const;
+    const changed = itemAfter(
+      { ...item, dailyMinor: before },
+      { ...budget, toMinor: item.dailyMinor as number },
+      { sentAt, confirmedAt: sentAt, platform, timeZone },
+    );
+    return { ...input, accounts: [{ ...account, items: [changed, ...rest] }, ...others] };
+  });
+
+describe('largestBudget after a change on the same day', () => {
+  it.each([1, 2, 3])('up and down, and the budget it has sent again (%i)', async (seed) => {
+    let [up, down] = [0, 0];
+    await fc.assert(
+      fc.property(changedToday, (input) => {
+        isLargest(input);
+        const [account] = input.accounts as [GuardAccount];
+        const { since, dailyMinor } = account.items[0] as GuardItem;
+        if ((since?.previousMaxMinor ?? 0) > (dailyMinor as number)) down += 1;
+        else up += 1;
+      }),
+      { numRuns: 80, seed },
+    );
+    expect(Math.min(up, down)).toBeGreaterThan(10);
+  });
+});
+
 describe('largestBudget with an end day', () => {
+  it('that it has already: at Google this counts as a move that may start anew or not', async () => {
+    await fc.assert(
+      fc.property(changedToday, (input) => {
+        const [account] = input.accounts as [GuardAccount];
+        const { endDay, lifetimeLeftMinor } = account.items[0] as GuardItem;
+        if (endDay !== null && lifetimeLeftMinor === null) isLargest(input, endDay);
+      }),
+      { numRuns: 80, seed: 9 },
+    );
+  });
+
   /** The move fits after the budget, and no higher budget leaves room for it. */
   function check(input: StateInput, ahead: number): void {
     const endDay = addDays(todayOf(input), ahead);
@@ -163,16 +209,31 @@ describe('largestBudget by hand', () => {
     expect(largestBudget(e3(30_400), 'a', 'c')).toBe(472);
     // over the limit as it is: 30,400 can come, and 18,000 + 2,000 + 22 x 472 = 30,384 raises nothing
     expect(largestBudget(e3(20_000), 'a', 'c')).toBe(472);
-    // a change to the budget it has: 16,000 + 2,000 + 31 x 1,000, a change to 1,001 only 42,022
-    expect(largestBudget(e3(42_022), 'a', 'c')).toBe(1001);
-    expect(largestBudget(e3(42_021), 'a', 'c')).toBe(999);
+    // the budget it has, sent again: 16,000 + 2,000 + 22 x 2,000; a change to 1,001 only 18,000 + 2 x 1,001 for
+    // the 10th, which may be spent by the raise, + 22 x 1,001 = 42,024
+    expect(largestBudget(e3(42_024), 'a', 'c')).toBe(1001);
+    expect(largestBudget(e3(42_023), 'a', 'c')).toBe(999);
+  });
+
+  it('finds the higher ones that fit where the budget it has, sent again, does not', () => {
+    // 2,000 cut to 1,000 today: 16,000 read, 4,000 for the 9th, 2 x 2,000 for the 10th and 22 days of the new
+    // budget, 24,000 + 22 x 1,500 = 57,000. The 1,000 sent again: 24,000 + 21 x 2,000 by the day rule = 66,000
+    const cut = {
+      days: rowsOf('2027-01-01', '2027-01-10', 2000),
+      since: { day: '2027-01-10', previousMaxMinor: 2000 },
+    };
+    expect(largestBudget(e3(57_000, cut), 'a', 'c')).toBe(1500);
+    expect(largestBudget(e3(56_999, cut), 'a', 'c')).toBe(1499);
+    const again = answerTo(e3(65_999, cut), budgetChange(e3(0, cut), 'a', 1000));
+    expect([again.reasons, again.worstCase?.accountMinor]).toStrictEqual([['month_cap'], 66_000]);
   });
 
   it('with an end day: a day of the old budget is counted once for both', () => {
     expect(largestBudget(e3(40_000), 'a', 'c', '2027-02-10')).toBe(909);
     // 16,000 + 2,000, then twice the new budget for today and 22 days of it: 24 x 1,250 = 30,000
     expect(largestBudget(e3(48_000), 'a', 'c', '2027-02-10')).toBe(1250);
-    expect(largestBudget(e3(48_000), 'a', 'c')).toBe(1272);
+    // and so does the raise alone: 18,000 + 2 x 1,250 + 22 x 1,250
+    expect(largestBudget(e3(48_000), 'a', 'c')).toBe(1250);
     expect(largestBudget(e3(48_000), 'a', 'c', '2027-02-30')).toBe(0);
   });
 

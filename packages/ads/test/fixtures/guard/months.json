@@ -1,7 +1,7 @@
 [
   {
     "name": "Month end, both in January",
-    "why": "22:30 UTC is 23:30 in Amsterdam and 17:30 in New York, both the 31st; settled is what ended by 22:30 UTC on the 30th: the 1st to the 29th. Amsterdam: 89,900 + 2,900 settled; open the 30th and the 31st: 30.4 x 100 - 2,900 = 140, but 200 were read: 93,000. New York with 2,500: 2,000 + 2,900 settled; the 30th 2 x 100; the 31st the least of 2 x 2,500 and 2 x 100 + 1 x 2,500 = 2,700: 7,800. 93,000 + 7,800 = 100,800, over 100,000. February: 30.4 x 100 = 3,040 and 30.4 x 2,500 = 76,000: 79,040.",
+    "why": "22:30 UTC is 23:30 in Amsterdam and 17:30 in New York, both the 31st; settled is what ended by 22:30 UTC on the 30th: the 1st to the 29th. Amsterdam: 89,900 + 2,900 settled; open the 30th and the 31st: 30.4 x 100 - 2,900 = 140, but 200 were read: 93,000. New York with 2,500: 2,000 + 2,900 settled; the 30th 2 x 100; the 31st the least of 2 x 2,500 and 2 x 2,500 + 1 x 2,500, so 5,000: 10,100. 93,000 + 10,100 = 103,100, over 100,000. February: 30.4 x 100 = 3,040 and 30.4 x 2,500 = 76,000: 79,040.",
     "tags": ["two-months-same-hour-before", "raise-budget"],
     "input": {
       "now": "2027-01-31T22:30:00Z",
@@ -665,9 +665,9 @@
         "verdict": "refused",
         "reasons": ["total_cap"],
         "worstCase": {
-          "accountMinor": 7800,
+          "accountMinor": 10100,
           "accountNextMinor": 76000,
-          "totalMinor": 100800,
+          "totalMinor": 103100,
           "totalNextMinor": 79040,
           "fundsNeededMinor": null
         }
@@ -4425,7 +4425,7 @@
   },
   {
     "name": "Month end, the account in February is new",
-    "why": "Amsterdam never spent anything, so January is what New York can cost: 2,000 + 2,900 settled, 2 x 100 on the 30th and 2 x 100 + 2,500 on the 31st: 7,800. February: 0 + 30.4 x 2,500 = 76,000.",
+    "why": "Amsterdam never spent anything, so January is what New York can cost: 2,000 + 2,900 settled, 2 x 100 on the 30th and 2 x 2,500 on the 31st: 10,100. February: 0 + 30.4 x 2,500 = 76,000.",
     "tags": ["two-months-never-spent"],
     "input": {
       "now": "2027-01-31T23:30:00Z",
@@ -4803,9 +4803,9 @@
         "verdict": "allowed",
         "reasons": [],
         "worstCase": {
-          "accountMinor": 7800,
+          "accountMinor": 10100,
           "accountNextMinor": 76000,
-          "totalMinor": 7800,
+          "totalMinor": 10100,
           "totalNextMinor": 76000,
           "fundsNeededMinor": null
         }
@@ -4814,7 +4814,7 @@
   },
   {
     "name": "Month end, the new account runs since the 1st of February",
-    "why": "A row of `days` for 1 February says nothing of January, so its total is known: 7,800 as before. February: Amsterdam up to its end day 10 x 2 x 100 = 2,000, New York 76,000: 78,000.",
+    "why": "A row of `days` for 1 February says nothing of January, so its total is known: 10,100 as before. February: Amsterdam up to its end day 10 x 2 x 100 = 2,000, New York 76,000: 78,000.",
     "tags": ["two-months-never-spent"],
     "input": {
       "now": "2027-01-31T23:30:00Z",
@@ -5197,9 +5197,9 @@
         "verdict": "allowed",
         "reasons": [],
         "worstCase": {
-          "accountMinor": 7800,
+          "accountMinor": 10100,
           "accountNextMinor": 76000,
-          "totalMinor": 7800,
+          "totalMinor": 10100,
           "totalNextMinor": 78000,
           "fundsNeededMinor": null
         }
@@ -5208,7 +5208,7 @@
   },
   {
     "name": "Month end, a known January is over",
-    "why": "Amsterdam never spent anything, so January is known: 94,201 + 2,900 settled, 200 and 2,700 open: 100,001, over 100,000. February 76,000.",
+    "why": "Amsterdam never spent anything, so January is known: 94,201 + 2,900 settled, 200 and 2 x 2,500 open: 102,301, over 100,000. February 76,000.",
     "tags": ["two-months-never-spent"],
     "input": {
       "now": "2027-01-31T23:30:00Z",
@@ -5586,9 +5586,9 @@
         "verdict": "refused",
         "reasons": ["total_cap"],
         "worstCase": {
-          "accountMinor": 100001,
+          "accountMinor": 102301,
           "accountNextMinor": 76000,
-          "totalMinor": 100001,
+          "totalMinor": 102301,
           "totalNextMinor": 76000,
           "fundsNeededMinor": null
         }
@@ -12268,7 +12268,7 @@
   },
   {
     "name": "Month end, the account in February has nothing left of a lifetime budget",
-    "why": "As \"Month end, the account in February has a lifetime budget\", with 0 left and nothing read: it could spend nothing, so January is known: 80,000 + 2,900 settled, 200 and 2,700 open: 85,800. February: 0 + 30.4 x 2,500 = 76,000.",
+    "why": "As \"Month end, the account in February has a lifetime budget\", with 0 left and nothing read: it could spend nothing, so January is known: 80,000 + 2,900 settled, 200 and 2 x 2,500 open: 88,100. February: 0 + 30.4 x 2,500 = 76,000.",
     "tags": ["two-months-never-spent"],
     "input": {
       "now": "2027-01-31T23:30:00Z",
@@ -12646,9 +12646,9 @@
         "verdict": "allowed",
         "reasons": [],
         "worstCase": {
-          "accountMinor": 85800,
+          "accountMinor": 88100,
           "accountNextMinor": 76000,
-          "totalMinor": 85800,
+          "totalMinor": 88100,
           "totalNextMinor": 76000,
           "fundsNeededMinor": null
         }

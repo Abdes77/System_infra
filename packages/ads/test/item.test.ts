@@ -107,14 +107,14 @@ describe('a change that works on another day', () => {
     const after = itemAfter(before, budgetTo(1000), at('google', sent, now));
     // x = 31,000 - 30,000 = 1,000, not 30,400 - 30,000 = 400: 100 + 1,000 x 1 / 2
     expect(after.since).toStrictEqual({ day: '2027-03-02', previousMaxMinor: 600 });
-    // Nothing was spent on 1 March. Had the change worked then, 31,000 could still come in the 30 days
-    // from the 2nd; with 400 it would be 30,600.
+    // Nothing was spent on 1 March. Had the change worked then, 31,000 could still come in the 30 days from
+    // the 2nd. It may also have worked late on the 2nd: 2 x 1,000 and 30 days (Q41.111, 5c).
     const input = plain('google', '2027-03-03T12:00:00Z', after, {
       from: '2027-03-01',
       to: '2027-03-01',
       minor: 0,
     });
-    expect(costOf(input, 'this')).toBe(31_200n);
+    expect(costOf(input, 'this')).toBe(32_000n);
   });
 
   it('never works before it was sent', () => {

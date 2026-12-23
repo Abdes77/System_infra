@@ -1813,7 +1813,7 @@
   },
   {
     "name": "Two raises of one campaign in one list, limit 42,599",
-    "why": "To 1,100: 1,000 + 2,000 + 2 x 1,000 + 29 x 1,100 = 36,900; February 33,440; to 5 February 35,900 + 11,000, with 1,000 read 47,900. Then to 1,200, a second budget change, so as in flight (state B): 1,000 + 2,000 + 2 x 1,200 + 31 x 1,200 = 42,600; February 36,480; 41,600 + 12,000, with 1,000 read 54,600.",
+    "why": "To 1,100: 1,000 + 2,000 + 2 x 1,100 + 29 x 1,100 = 37,100; February 33,440; to 5 February 36,100 + 11,000, with 1,000 read 48,100. Then to 1,200, a second budget change, so as in flight (state B): 1,000 + 2,000 + 2 x 1,200 + 31 x 1,200 = 42,600; February 36,480; 41,600 + 12,000, with 1,000 read 54,600.",
     "tags": ["two-raises", "second-change", "limit-plus-one"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -1924,11 +1924,11 @@
         "verdict": "allowed",
         "reasons": [],
         "worstCase": {
-          "accountMinor": 36900,
+          "accountMinor": 37100,
           "accountNextMinor": 33440,
-          "totalMinor": 36900,
+          "totalMinor": 37100,
           "totalNextMinor": 33440,
-          "fundsNeededMinor": 47900
+          "fundsNeededMinor": 48100
         }
       },
       {
@@ -1947,7 +1947,7 @@
   },
   {
     "name": "Two raises of one campaign in one list, limit 42,600",
-    "why": "To 1,100: 1,000 + 2,000 + 2 x 1,000 + 29 x 1,100 = 36,900; February 33,440; to 5 February 35,900 + 11,000, with 1,000 read 47,900. Then to 1,200, a second budget change, so as in flight (state B): 1,000 + 2,000 + 2 x 1,200 + 31 x 1,200 = 42,600; February 36,480; 41,600 + 12,000, with 1,000 read 54,600.",
+    "why": "To 1,100: 1,000 + 2,000 + 2 x 1,100 + 29 x 1,100 = 37,100; February 33,440; to 5 February 36,100 + 11,000, with 1,000 read 48,100. Then to 1,200, a second budget change, so as in flight (state B): 1,000 + 2,000 + 2 x 1,200 + 31 x 1,200 = 42,600; February 36,480; 41,600 + 12,000, with 1,000 read 54,600.",
     "tags": ["two-raises", "second-change", "limit-equal"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -2058,11 +2058,11 @@
         "verdict": "allowed",
         "reasons": [],
         "worstCase": {
-          "accountMinor": 36900,
+          "accountMinor": 37100,
           "accountNextMinor": 33440,
-          "totalMinor": 36900,
+          "totalMinor": 37100,
           "totalNextMinor": 33440,
-          "fundsNeededMinor": 47900
+          "fundsNeededMinor": 48100
         }
       },
       {
