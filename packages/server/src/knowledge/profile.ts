@@ -88,7 +88,7 @@ interface StoredField {
   url: string | null;
   at: string;
 }
-type StoredFields = Record<string, unknown>;
+export type StoredFields = Record<string, unknown>;
 
 const isFieldName = (name: string): name is ProfileFieldName =>
   (PROFILE_FIELDS as readonly string[]).includes(name);
@@ -132,7 +132,7 @@ function checkedFields(fields: ProfileInput, now: string): Map<ProfileFieldName,
 }
 
 /** What a reader gets: the fields that hold a value and still parse. */
-function profileOf(fields: StoredFields): BusinessProfile {
+export function profileOf(fields: StoredFields): BusinessProfile {
   const profile: Record<string, unknown> = {};
   for (const name of PROFILE_FIELDS) {
     const field = storedSchema.safeParse(fields[name]);
