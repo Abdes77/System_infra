@@ -229,7 +229,9 @@ const holdings = (of: Workspace) =>
             (select json_agg(r order by id) from tenant.tax_registrations r) as registrations,
             (select json_agg(v order by id) from tenant.tax_vat_checks v) as checks,
             (select count(*) from tenant.audit_log)::int as audit,
+            (select count(*) from tenant.audit_log_v2)::int as audit_v2,
             (select count(*) from tenant.outbox)::int as outbox,
+            (select count(*) from tenant.outbox_v2)::int as outbox_v2,
             (select count(*) from tenant.change_log)::int as feed`,
   );
 const checksIn = (of: Workspace, number: string) =>
@@ -255,6 +257,9 @@ describe('the source', () => {
     value?: unknown;
     callee?: SyntaxNode;
     property?: SyntaxNode;
+    init?: SyntaxNode;
+    expression?: SyntaxNode;
+    argument?: SyntaxNode;
   }
   const FUNCTIONS =
     /^(Function(Declaration|Expression)|ArrowFunctionExpression|Constructor|(Class|Private)Method|(Method|Getter|Setter)Property)$/;
@@ -275,10 +280,22 @@ describe('the source', () => {
     };
     walk(parseSync(text, { syntax: 'typescript', tsx: true }));
   }
-  /** What a module could keep between two calls: a variable, an object or a list of its own. */
+  /** `value` without the types, parentheses and `await` around it. */
+  function bare(value: SyntaxNode | undefined): SyntaxNode | undefined {
+    if (value?.type === 'AwaitExpression') return bare(value.argument);
+    const wrapped = value && (TYPED.test(value.type) || value.type === 'ParenthesisExpression');
+    return wrapped ? bare(value.expression) : value;
+  }
+  /**
+   * What a module could keep between two calls: a variable, an object or a list of its own, or
+   * whatever a function made for it when it was loaded (a memory, a cache).
+   */
   function moduleState(text: string): string[] {
     const found: string[] = [];
-    atLoad(text, ({ type, kind, flags }) => {
+    atLoad(text, ({ type, kind, flags, init }) => {
+      if (type === 'VariableDeclarator' && bare(init)?.type === 'CallExpression') {
+        found.push('what a call made');
+      }
       if (type === 'VariableDeclaration' && kind !== 'const') found.push('a variable');
       if (type === 'NewExpression' || type === 'ObjectExpression') found.push('an object');
       if (type === 'ArrayExpression') found.push('a list');
@@ -317,6 +334,9 @@ describe('the source', () => {
       ['export const seen: string[] = [];', 'a list'],
       ['const FORM = /a/g;', 'an expression that remembers its place'],
       ['class Cache { static last = 1; }', 'a static member'],
+      ['const seen = memory();', 'what a call made'],
+      ['const seen = (await makeCache(60)) as Cache;', 'what a call made'],
+      ['const keep = (() => { const m = new Map(); return m; })();', 'what a call made'],
       ['function f() { (globalThis as any).x = 1; }', 'a global'],
     ];
     for (const [text, what] of bad) {
@@ -783,6 +803,7 @@ describe('careless input', () => {
     JSON.parse('{"__proto__":{"polluted":true}}'),
     LONG,
     HALF,
+    'a\u0000b',
     '__proto__',
     'constructor',
     NO_DAY,
