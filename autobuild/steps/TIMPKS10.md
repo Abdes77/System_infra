@@ -53,12 +53,14 @@ what design 14.3 names. (Q40.1 to Q40.10)
   8. whether any function changes its input or returns a part of it that a caller could change, and whether the two
      `WeakMap` caches can answer wrongly for a changed plan (documented or repaired);
   9. privacy: no error message, issue path or thrown text carries a cell's content beyond `RowIssue.value`;
-  10. **wrong without a word**: small tables of your own whose columns a rule puts in the wrong field or type with nothing in `open`;
-  12. `types` of `proposePlan` (TIMPKS09E): hostile names and values, a type that fits no column, two tables of one name, one given type for every table;
+  10. **wrong without a word**: small tables of your own whose columns a rule puts in the wrong field or type with nothing in `open`. Two are known from TIMPKS09E and get a decision
+     (a proposal of yours under `Test findings:`, settled by the reviewer), not another postponement: **H7 on a column with a real header that the dictionary does not know** (the only
+     address column `Revisorns mejl` fills the organisation's e-mail; weigh what H7 is good for, `Reach`, `Dial`, against it, on tables of your own), and a type decided by the wording of one label at a margin of 0.05;
   11. **foreign tables**, with the limits as they are: `proposePlan` with the fixture targets (test/fixtures/targets.ts) on at least 8 small tables of your
      own that are none of them: invoices, invoice lines, stock lists, time sheets, two each, one English and one Swedish, with their usual headers (`Customer`, `Date`,
      `Amount`, `Status` and `Name` among them). Each should be `type_unknown`. One that is open gets a test `edge: foreign …`; one that gets a type is
      listed under `Foreign tables:` with its headers, the type, the score, the margin and the fields given. It is not repaired by a limit or a word list.
+  12. `types` of `proposePlan` (TIMPKS09E): hostile names and values, a type that fits no column, two tables of one name, one given type for every table;
 - A repair keeps the settled rules. **If a rule itself is dangerous** (it imports something wrong without a word), or a test is
   wrong, leave the code as it is: tests pin the rule and you may not change them. Write under `Test findings:` the rule, the
   proof (input and answer), and the change you propose, towards leaving the column or value open.
