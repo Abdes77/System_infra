@@ -104,3 +104,32 @@ Smallest repair: add `TSAL1` and `TIP3` to the needs of TRNT4, and `TSAL1` to th
 - The branches of T15D and T15I move; T15D's `documents.ts` does not exist yet, so whether `insertSystemRows` takes a draft invoice is open (TRNT2S01 checks it).
 - No tax or consumer rule was checked at an official source. No KPI target was measured.
 - `facts/accounting.md` and `facts/platform.md` were used only where I verified the point in code; `facts/features.txt` was not read.
+
+## Repairs (by the designer, 23 December 2026)
+
+New and changed numbers were computed again by a script; the keys of M6 were tried in an embedded build of PostgreSQL 19 with forced row security (one connection; PostgreSQL 16, which the project runs, and two connections at once are tests of TRNT4S02).
+
+| Finding | Repair | Where |
+| --- | --- | --- |
+| M1 | The used part comes from the days or from the caller, per period and line (`Used`); `BillInput` is written out; `spreadCover` fills the oldest period first; extension = old line ended, line with the difference added, in one change | design D6, D14, E3, 5.1; Q55.2, Q55.18, Q55.35, Q55.38, Q55.71 |
+| M2 | (a) the settlement takes every period, "to decide" ones too; `make` refuses only `open_draft`. (b) `settled_by`: a period credited by the settlement is settled | design D7, D17, E6 (582.50 net), 5.4; Q55.16 to Q55.18, Q55.70 |
+| M3 | One rule: what a period should cost minus what stands on live invoices, adjustments included; example 716.67, second adjustment +16.67 | design D6, E2; Q55.4, Q55.14 |
+| M4 | A table says what `source_part` holds; `void` waives the settlement's charges | design 3.1, D17; Q55.14, Q55.50, Q55.57, Q55.73 |
+| M5 | The state of a charge is read from its invoice like that of a period | design D7, 5.1; Q55.15 to Q55.17, Q55.50 |
+| M6 | Not locks in our code: the stay carries the place's `holds` by a foreign key with `on update cascade`; index and check on it, so the database alone holds it | design D21, 3.5; Q55.84, Q55.85, KRS7 |
+| M7 | TRNT4 needs TSAL1 and TIP3; TRNT5 has them through TRNT4 | catalog; design 1, 13 |
+| S1 | Hint `check_at` set by a handler, indexed; daily notification counts what waits; KRS11 | design D7, 3.1, 9; Q55.16 |
+| S2 | Unit price prorated and rounded once, net = quantity × price; KRS1 compares with the draft | design D5; Q55.3, Q55.8 |
+| S3 | One limit for every way into the past: over 45 days nothing is made without `confirmPast`; `create` and `resume` ask at once; `run` has `upTo` | design D8, 5.1; Q55.10, Q55.37 |
+| S4 | `make` queues the job when there is no document; amount and a `newId()` per invoice are written before the call | design D18, 3.4, 5.4; Q55.72 |
+| S5 | `close` refuses `document_open` | design 5.4; Q55.74 |
+| S6 | `void` frees damages, periods and the billing agreement; not after a posted credit note | design D17, 5.4; Q55.73 |
+| S7 | Trigger: cost, incident and unit are fixed by the decision until it is opened again | design D19, 3.4; Q55.66 |
+| S8 | Stop: TBUY6. Draft: T15Q's `createDraftInChange`; the other hooks: TFIN13. `documents.ts`: T15D owns it and is asked for the case; our first steps stop when it is missing | design 1, 5.1, 11; needs of TRNT2, TRNT4 |
+| S9 | (1) owner and org unit on the agreement and each draft; (2) the four fields; (3) type ids added, except for invoices and supplier bills (declined there: one type per company, found by its table as T15I does; said in design 3) | design 3, 3.1, 6; Q55.8, Q55.19 |
+| S10 | Names corrected | design 1, 11; TRNT2 "Where the track starts" |
+| S11 | `notOwnStock` is given to parts 51, 52, 56 and 57; ownership is asked again at acceptance | design D26, 11; Q55.81, Q55.117 |
+| S12 | (1) TPREP4's page with our component, step TRNT3S12; (2) `view` closes by the real return; (3) personal tags, the platform's erasure asked of TPREP1, a line for the lawyer | design D16, 5.4, 6, 11; Q55.62 to Q55.65 |
+| S13 | (1) no default at all, also for damage: a person chooses before posting; (2) an issue for staff, not a text on the line; (3) last day of a period already over | design D9, D9a; Q55.25, Q55.66 |
+| S14 | Both count on the local clock | design D15, E5; Q55.35, Q55.68 |
+| S15 | (1) Fable for TRNT5; (3) A55-1 of part 54: ids only, no foreign key; (4) `return_state_text`; (5) `terms.set` asks; (6) `agreed_by`, `agreed_how`; (7) `other_entity`. (2) not ours to edit: told to the coordinator (`inventory.md` line 466, the owner's plan) | design 5.2, 5.3, 5.5, 6, D11; Q55.12, Q55.50, Q55.101 |

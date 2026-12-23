@@ -1,6 +1,6 @@
 # Design of part 55: rental and storage
 
-Design of 23 December 2026. What the owner asked: `docs/REQUIREMENTS.md` section 24 (also 1, 4, 6, 7, 8, 12, 23). Source of the
+Design of 23 December 2026, repaired after its review (`docs/design/part-55-review.md`) and with its screens (the owner's order 79). What the owner asked: `docs/REQUIREMENTS.md` section 24 (also 1, 4, 6, 7, 8, 12, 23). Source of the
 features: `docs/research/dealership/inventory.md`, rows B 15.01 to 15.08 and 16.02 to 16.08. Home: chain C. Numbers: migrations 5500
 to 5599, requirements `Q55.<n>`, measurements `KRS<n>`, tracks `TRNT<n>`. A track session reads `CLAUDE.md`, its own
 `autobuild/specs/<track>/SPEC.md` and only the sections of this file its spec names.
@@ -28,28 +28,31 @@ including `to`, so a period of March is `2027-03-01` to `2027-04-01`; people are
 
 | Track | Delivers | Needs | Steps | Numbers | Requirements |
 | --- | --- | --- | ---: | --- | --- |
-| TRNT2 | The billing engine, neutral, and the signed terms: periods, proration, one draft per period, changes, charges, stop for all | T15I | 14 | 5500 to 5514 | Q55.1 to Q55.29 |
-| TRNT1 | Rental agreements: people, terms, price, booking, signing, start, extension, exchange of the unit, return; billed through TRNT2 | TSAL1, TSAL4, TRNT2 | 13 | 5515 to 5529 | Q55.30 to Q55.49 |
-| TRNT6 | Costs of supplier bills passed on to a customer | TRNT2, T17I | 8 | 5530 to 5539 | Q55.50 to Q55.59 |
-| TRNT3 | State at handover and return, the customer's link, damage, final bill, deposit | TRNT1, TPREP1, TPREP4, TFIN6 | 13 | 5540 to 5554 | Q55.60 to Q55.79 |
-| TRNT4 | Stored goods, pieces, measurements, places, labels, scan, photos, counting | TIP6, T16C | 14 | 5555 to 5569 | Q55.80 to Q55.104 |
-| TRNT5 | Storage agreements per season, exchange in one step, goods that fit a unit | TRNT2, TRNT4, TWRK1, TSAL2, TSAL4 | 13 | 5570 to 5584 | Q55.105 to Q55.124 |
+| TRNT2 | The billing engine, neutral, and the signed terms: periods, proration, one draft per period, changes, charges; its screens | TFIN13, TBUY6 | 16 | 5500 to 5514 | Q55.1 to Q55.29 |
+| TRNT1 | Rental agreements: people, terms, price, booking, signing, start, extension, exchange of the unit, return; its screens | TSAL1, TSAL4, TRNT2 | 16 | 5515 to 5529 | Q55.30 to Q55.49 |
+| TRNT6 | Costs of supplier bills passed on to a customer; its screen | TRNT2, T17I | 9 | 5530 to 5539 | Q55.50 to Q55.59 |
+| TRNT3 | State at handover and return, the customer's page, damage, final bill, deposit; its screens | TRNT1, TPREP1, TPREP4, TFIN6 | 16 | 5540 to 5554 | Q55.60 to Q55.79 |
+| TRNT4 | Stored goods, pieces, measurements, places, labels, codes, counting: the logic | TIP6, TIP3, TSAL1, T16C, TBUY6 | 14 | 5555 to 5569 | Q55.80 to Q55.104 |
+| TRNT7 | The screens of TRNT4: set, intake, places, scanning by camera, counting | TRNT4 | 9 | none | Q55.125 to Q55.134 |
+| TRNT5 | Storage agreements per season, exchange in one step, goods that fit a unit; its screens | TRNT2, TRNT4, TWRK1, TSAL2, TSAL4 | 16 | 5570 to 5584 | Q55.105 to Q55.124 |
 
-5585 to 5599 stay free. **The engine is its own track** (TRNT2 without TRNT1 and T17I): it needs no unit, no agreement of part 52 and no
-supplier bill, so it can be built as soon as invoices are in. Costs passed on became TRNT6 for the same reason.
+5585 to 5599 stay free. **The engine is its own track** (TRNT2): it needs no unit, no agreement of part 52 and no
+supplier bill, so it can be built as soon as invoices are in. TFIN13 (part 53: what other modules do to invoices inside their own change; it brings T15Q and T15I) and TBUY6 (part 49: the stop for all) are small tracks that several parts share. Costs passed on became TRNT6 for the same reason.
 
 Out: posting or sending invoices by itself (a person posts; T15W's workflow step can later); saved cards and direct debit; an online
 rental shop or booking by the customer (part 56); planning of a whole fleet; telling a unit's position; splitting one supplier line over
 several customers; rent that follows a price index by itself (a change of price is entered); selling goods a customer never fetches (law
-differs per country); bins with quantities for products (TWRK4 uses our places); all screens (section 7).
+differs per country); amounts of a product per place (a product has one usual place).
 
 ### What exists and is used
 
 | Need | Used | Where |
 | --- | --- | --- |
 | Records, rules, hidden fields, history, search | the record store | `packages/records` |
-| Typed tables with columns only the system writes; several rows in one transaction | `insertSystemRows`, `writeSystemColumns`, `lockDocument`, `readChildren`, `documentStatus`, registry `typed-tables` | T15D (branch `final-build-t15d`, step T15DS08) |
-| Draft invoice, credit note, tax, posting, payments | types `invoice`, `invoice_line`; `postInvoice`, `computeInvoice` | T15I (branch) |
+| Typed tables with columns only the system writes; several rows in one transaction | `insertSystemRows`, `writeSystemColumns`, `lockDocument`, `readChildren`, `documentStatus`, registry `typed-tables` | T15D (branch `final-build-t15d`, step T15DS05; `documentStatus` is on the branch) |
+| Draft invoice, credit note, tax, posting, payments | types `invoice`, `invoice_line`; `postInvoice`, `creditInvoice` | T15I (branch) |
+| A draft made inside our change | `createDraftInChange` | T15Q (planned) |
+| A credit inside our change; being told when drafts are combined; a check at posting | `creditInvoiceInChange`, `defineDraftSource`, `definePostingExtension` | TFIN13 (part 53) |
 | Jobs, schedules, slices | `defineJob`, `defineSchedule`, `{ again }` | `@erp/jobs` |
 | Supplier bills | `purchase_invoice`, `purchase_invoice_line` | T17I (planned) |
 | Codes and labels | `barcodeSvg`, blocks of `packages/print/src/blocks` | main |
@@ -93,45 +96,48 @@ ahead (`lead_days`), first day, optional end, and lines. A line has a descriptio
 The k-th date of `same_date` is always counted from the **first day of the agreement**, never from the period before: 31 January, 28 February,
 31 March, 30 April. *Rejected:* counting on from the last date (after February it would stay on the 28th for ever).
 
-**D5. Proration and rounding.** `amount × days covered / full days`, rounded half away from zero (as `@erp/tax`), once per line. What was
-billed and not used is always `billed − used`, never calculated a second way, so the two add up to the cent.
+**D5. Proration and rounding.** The **unit price** is prorated and rounded once, half away from zero: `amount × days covered / full days`. The line's net is quantity × that price, as T15I
+computes it, and the engine keeps exactly this net. Seven places at 45.00 for 15 of 31 days: 21.77 × 7 = 152.39, not 152.42. A line `per: 'day'` has the quantity `days × quantity` and its own price. A line without proration (`none`) is billed in full in
+every period in which it holds for at least one day; replacing it is allowed only at a period's start or at the agreement's end (`not_at_period_start`).
 
-**D6. A draft is made once and never touched again by the engine.** People may edit it: it is their draft. The engine keeps its own
-calculation in the period row (`calc`). *Consequences:* a price change that touches a period already drafted becomes an **adjustment charge**
-on the next draft (new amount minus the engine's own old amount). A person who prefers a new draft deletes the old one and asks for it again
-(D7). *Rejected:* rewriting "untouched" drafts: an invoice someone just checked would change under their eyes.
+**D6. A draft is never touched again, and there is one rule for every correction:** *what a period should cost, minus what already stands on live invoices for it.* People may edit a draft; the engine keeps its own calculation in the period
+row (`calc`). "Stands on live invoices" is `calc` of an invoice that exists and is not credited in full, plus every adjustment of that period that is not waived. The rule works per period and *tax group* (tax code, kind of supply, product), and is used three times:
 
-**D7. What happens to a period when its invoice changes.** Nothing is stored about it; the state is read from the invoice when asked
-(`documentStatus`), so it cannot go stale.
-
-| The invoice is | The period is | What can be done |
+| When | "Should cost" | The difference becomes |
 | --- | --- | --- |
-| a draft, edited or not | billed | post it |
-| posted | billed | |
-| posted, then credited in part | billed | |
-| posted and credited in full (`reversed`) | **to decide** | `recurring.bill.make` (a new draft) or `.periods.skip` with a reason |
-| a deleted draft | **to decide** | the same; its charges wait with it |
-| refused at posting (locked period, missing tax code, no exchange rate) | billed; the draft stays | repair the draft and post it; the engine does nothing |
+| A line changes in a period already billed | the period with the lines of today | one **adjustment charge** per period and tax group on the next draft |
+| A period is billed again (D7) | the same | the new draft; pending adjustments of the period are waived first (`replaced`) |
+| The agreement is settled at an earlier end (D17) | the used part: by days, or the figure **the caller gives** per period and line | plus: a line on the closing invoice; minus: a credit note |
 
-Nothing is billed again by itself, and nothing disappears: "to decide" is a list, and a rental or storage agreement cannot be closed while it has
-an entry. `recurring.bill.make` locks the period row and checks in the same transaction that the old invoice is gone or reversed, so there are
-never two live invoices for a period. (A deleted record cannot be brought back today: `remove` is final for the store, `records.md` 6.10.) It calculates the period anew with the lines of today: adjustments of that period still pending are waived (`replaced`), adjustments
-already on a live invoice are taken off as a line, so a change is never counted twice. A change that touches a period "to decide" makes no adjustment. Earlier invoice ids stay in `earlier_invoice_ids`.
+The caller's figure is what a rent by cover needs (D14), because its used part does not follow the days. Because earlier adjustments count, two changes in one period, or a change and its correction, never charge twice (E2). *Rejected:* rewriting "untouched" drafts: an invoice someone just checked would change under their eyes.
 
-**D8. After downtime every missed period gets its own draft,** oldest first, dated today, with its own days in the line text. A
-stopped job is not a reason to merge periods. When an agreement is **started** with first periods already in the past, `create` answers
-`past_periods` with their number, and makes them only after `confirmPast`; or the person gives the last day already billed elsewhere.
+**D7. What happens when an invoice changes.** The state of a period, **and of a charge**, is read from its invoice when asked (`documentStatus`), so it cannot go stale.
 
-**D9. Tax date.** Billed in advance: the draft's `delivery_date` stays empty and T15I takes the issue date. Billed afterwards: the last day of
-the period. The field `tax_date` (`issue`, `period_start`, `period_end`) on the agreement can say otherwise. The days are always in the line text.
-This is from memory, not from a checked source: TRNT2S01 checks Sweden and the EU rule at the official pages, and an accountant confirms it per country (section 8).
+| The invoice is | The period or charge is | What can be done |
+| --- | --- | --- |
+| a draft, edited or not; posted; credited in part | billed | |
+| credited in full (`reversed`), or a draft that was deleted | **to decide** | `recurring.bill.make` (a new draft), or `.periods.skip`, `.charges.waive` with a reason |
+| any of these, while `settled_by` is set | settled | the final bill looks after it (D17); it is never on the list |
+| refused at posting (locked period, no exchange rate, tax to confirm) | billed; the draft stays | repair the draft and post it |
 
-**D10. Currency and legal entity.** One of each per agreement; a change is a new agreement. A charge in another currency is converted when
-the draft is made, at the rate of that day (`rateOn`); without a rate it waits with `no_rate` and the draft is made without it.
+Nothing is billed again by itself, and nothing disappears: "to decide" is a list, the daily notification says how many wait, and a rental or storage agreement cannot be closed while it has an entry. A handler of `record.deleted` and of posted credit notes sets a hint (`check_at`) on the rows of that invoice, so the list reads only hinted rows; each is
+checked again before it is shown. `recurring.bill.make` locks the rows and checks in the same transaction that the old invoice is gone or reversed, so there are never two live invoices. (A deleted record cannot be brought back today: `records.md` 6.10.) When drafts are **combined**, the source we register with `defineDraftSource` calls our `moveBilled` in that transaction: the period moves with its line and stays "billed".
+
+**D8. After downtime every missed period gets its own draft,** oldest first, dated today, with its own days in the line text. But periods whose draft day is more than **45 days** past are never made without a question, whatever the reason (an agreement entered late, a pause that ended, a feature switched on again): the agreement gets the issue `past_periods`, one notification says how
+many, and a person makes them (`confirmPast`) or gives the last day already billed elsewhere. `create` and `resume` answer the number at once. The signing of a rental confirms its own past days.
+
+**D9. Tax date.** Billed in advance: the draft's `delivery_date` stays empty and T15I takes the issue date; if the period is already over on that day, its last day. Billed afterwards: the last day of the period. The field `tax_date` (`issue`, `period_start`, `period_end`) can say otherwise.
+This is from memory: TRNT2S01 checks Sweden and the EU rule at the official pages, and an accountant confirms it (section 8).
+
+**D9a. No tax by guess.** For damage, own risk and a late return the tax treatment comes from a closed section `rental { damage, ownRisk, lateReturn }` of the country pack. Where the pack has no rule, the charge is `tax_open`: the line stands on the draft without a tax code, staff see the issue "tax to confirm" (never a text on the customer's line), and our posting extension refuses the invoice
+(`tax_to_confirm`) until a person has chosen the code with `recurring.charges.confirmTax`. At release no pack has a rule that an official source has not confirmed.
+
+**D10. Currency, legal entity, customer.** One of each per agreement; a change is a new agreement. A charge in another currency is converted when the draft is made, at the rate of that day (`rateOn`); without a rate it waits with `no_rate`. **The customer is a company or a contact**, kept by type and id on our own rows. For a private person T15I has no link to a contact: the draft has an empty `customer`
+and `buyer_name`, `buyer_address`, `buyer_email` and `buyer_country` filled from the contact on that day (one missing: issue `buyer_incomplete`). So we never look a person up from an invoice: invoices of a rental are found through its billing agreement and settlement, and its deposit through the rental.
 
 **D11. The signed terms are a copy that cannot change.** `tenant.contract_terms` holds the terms of a rental or storage agreement as data,
 one row per version. From the moment it is offered for signing the content is locked by a trigger. Calculations read only the signed version, never the
-standard terms. A change after signing is a new version with its first day, agreed as TSAL4 asks. The table is neutral (a module registers its
+standard terms. A change after signing is a new version with its first day, agreed as TSAL4 asks, or without a signature where the setting allows it; `agreed_by` and `agreed_how` (`electronic`, `paper`, `spoken`) say so. The table is neutral (a module registers its
 schema), so it belongs to TRNT2. *Rejected:* reading the locked PDF of TSAL4: it is evidence, not data.
 
 **D12. A rental is a typed record.** `rt_rental` and `rt_rental_unit` are typed tables of the record store, so lists, filters, branch rules,
@@ -145,26 +151,23 @@ the rental gets `conflict` and a notification: the paper is signed, so a person 
 
 **D14. Rent by day, week and month is the cheapest cover of the days.** With a day, a week and a 30-day price, the rent of n days is the lowest sum of
 day, week and month prices that covers them. So 13 days never cost more than two weeks. It is used for rentals billed at once
-(`whole`). A rental billed by period uses the price of its period.
+(`whole`). A rental billed by period uses the price of its period. Unused rent by cover is `billed − cover of the used days`; the used amount fills the oldest period first (`spreadCover` in `@erp/rental`), so the credit falls on the newest invoices. An extension ends the old line at the old end and adds a line with the difference, in one change.
 
-**D15. Rent ends at the agreed end; after it only the delay rule counts.** So a late day is never charged twice. Delay: nothing within the grace
-time; then per started hour with a most per day of 24 hours. Times are instants, so a change to summer time costs or saves nobody an hour.
+**D15. Rent ends at the agreed end; after it only the delay rule counts.** So a late day is never charged twice. Delay: nothing within the grace time; then per started hour, with a most per day of 24 hours. Hours are counted on the **local clock** of the branch, as are rentals counted in blocks of 24 hours: from noon to noon is one day also in the night the clocks change.
 
-**D16. The customer's phone gets a TPREP4 link, not the portal.** The person at the counter is often not the customer on the bill and has no
-account; the portal (T20B) would ask for an invitation and a code first. TPREP4 has a link with an end date on which an outsider uploads. One link is for one unit of one rental and one moment (handover or
-return). It shows the photos asked for and those sent through it, and no price, name, remark, other moment or other
-rental. *What changes if TPREP4's links can only serve its own steps:* `ports/evidence.ts` uses T20D's token with one procedure of our own.
+**D16. The customer's phone gets an action link of TPREP4, not the portal.** The person at the counter is often not the customer on the bill and has no account; the portal (T20B) would ask for an invitation and a code first. We register the action `rental.evidence` (`defineLinkAction`: 40 files, pictures). **The page is TPREP4's** (`https://<portal host>/a#<token>`); we own one component in it,
+`apps/portal/src/action/views/rental.evidence.tsx`. A link has one subject: the checklist of one moment (handover or return) of one unit of one rental. The page shows the pictures asked for and those sent through the link, and no price, name, remark, other moment or other rental. Its `view` answers "closed" when the time is over or the final bill is made, whatever end the link itself has. Nobody can remove or replace a
+picture that came through a link; staff can set one aside with a reason (TPREP1).
 
-**D17. The final bill is one transaction and can be made once.** It calculates, writes a settlement row, ends the billing agreement, and makes at
-most two kinds of draft: a **credit note** on the invoice that billed the unused days, and **one closing invoice** with everything still open.
-Unused rent is credited on its own invoice and not as a minus line, because the tax then goes back by the invoice that carried it, and T15I refuses an
-invoice below zero. A credit goes first to the invoice of the period, then to the invoices that carried its adjustments; a period billed outside (`linked` without an invoice) is only listed, for a person to settle. If the running period's invoice is still a draft, the final bill asks to delete it first; the used days are then on the closing invoice.
+**D17. The final bill is one transaction and can be made once.** It calculates, writes a settlement row, ends the billing agreement, and makes at most two kinds of draft: a **credit note** on the invoice that billed the unused days, and **one closing invoice** with everything still open. Unused rent is credited on its own invoice, because the tax goes back by the invoice that carried it, and T15I refuses an
+invoice below zero. Every period that is billed too much, too little, not yet, or "to decide" goes through the rule of D6, so a person who deletes the running period's draft finds the used days on the closing invoice. A draft of this agreement that still exists stops it (`open_draft`): post or delete it first. A period billed outside (`linked` without an invoice) is only listed. All rows it touches get
+`settled_by`; a period credited in full, for example a month billed ahead, is therefore settled and asks nobody. `void` works until a credit note is posted: it waives the settlement's charges, clears `settled_by` and the credit on the periods, frees the damages and makes the billing agreement active again with its end kept.
 
 **D18. The deposit is TFIN6's** (part 53, 10.2: kind `security`, source = the rental). When a person has posted **every** document of the final bill, a job uses the
-deposit on the closing invoice and then, oldest first, on other open invoices of the same rental. It waits for the credit notes, or it would pay rent that is about to be credited. Paying the rest back is a person's act; we show the amount.
+deposit on the closing invoice and then, oldest first, on other open invoices of the same rental. It waits for the credit notes, or it would pay rent that is about to be credited. A final bill without a document starts the job itself: nothing extra, but March (775.00) unpaid, uses 500.00 and leaves 275.00 due. Paying the rest back is a person's act; we show the amount.
 
 **D19. Own risk caps damage per incident.** Covered: the customer pays the lower of cost and own risk, once per incident, however many damages it has. Not
-covered: the cost. Every damage needs a decision by a person with the action `bill`; the final bill refuses an undecided one.
+covered: the cost. Every damage needs a decision by a person with the action `bill`; the final bill refuses an undecided one. After the decision the cost, the incident and the unit of a damage cannot change (trigger) until such a person opens it again.
 
 **D20. Stored goods are units.** A set is a `unit` of a class the pack marks as storable (A48-3). Its ownership period says whose it is. So photos,
 search, scanning and branches come from part 48, and a customer's goods are kept out of selling and valuing by the same rule that holds for every
@@ -172,9 +175,9 @@ unit not owned. Checked: `docs/design/part-16.md` lines 63 to 74 leave out seria
 per source document; the branch `final-build-t16c` holds only warehouses so far. *Rejected:* a product per set in stock: it would have a value
 and could be sold. Own goods counted by quantity stay products of T16C; own goods worth following one by one are units, owned by the company.
 
-**D21. Where a set stands is one system table.** `rt_storage_placement` holds every stay: in a place, or on a unit (a set that is mounted).
-Unique keys: one live stay per set, one live or reserved stay per place that holds one set. Rows are ended, never changed or deleted. It is a record
-type written only by the system, so lists and rules work. A place where something ever stood cannot be deleted, only `blocked`, so the history stays readable.
+**D21. Where a set stands is one system table, and the database alone keeps one set per place.** `rt_storage_placement` holds every stay: in a place, or on a unit (a set that is mounted). Each stay carries a copy of the place's `holds` (`one`, `many`, `none`), tied by the foreign key `(tenant_id, place_id, holds)` to the place **with `on update cascade`**. So the copy cannot be wrong and cannot be old:
+a unique index allows one live stay per place where `holds = 'one'`, a check allows none where it is `none`, and turning a place with two sets to `one` is refused by the same index. Tried on 23 December 2026 in an embedded PostgreSQL 19 with forced row security, one statement after the other: all of these refused, the change with one set allowed. PostgreSQL 16 and two at once are TRNT4S02 and KRS7. A second index allows one live stay per set. Rows are ended, never deleted; apart
+from the end only that copy ever changes. A place where something ever stood cannot be deleted, only `blocked`. *Rejected:* a flag copied by our code under locks (every new writer would have to remember it).
 
 **D22. The exchange is one transaction over system rows.** The store of today commits each write alone (`packages/records/src/store/write.ts`: every method is
 one `commitChange`), but one `commitChange` can write many rows, and T15D's system writes run inside it. So everything the exchange must keep together (who left, who came in, which place is reserved, which job) lives in typed
@@ -186,23 +189,22 @@ caller sends where that set goes, and both moves are one transaction, a straight
 
 **D24. Counting stored goods is about presence, not value.** A count compares what should stand where with what was scanned. Each difference
 gets a decision by a named person; "missing" ends the stay and marks the count line. Nothing is booked in stock or ledger. Products are counted by
-T16C's count move; we only add filling its quantities by scanning.
+T16C's count move; we add filling its quantities by scanning, and the usual place of a product, which TWRK4 shows to the worker. We reserve no product, so T16C's hook `registerStockHolds` is not needed here.
 
 **D25. Seasons bill through the engine.** A storage agreement is a billing agreement with the rule `season` and, by default, no proration: one price for
-the season however late it starts. Taking one set out and another in changes nothing in the billing.
+the season however late it starts. Taking one set out and another in changes nothing in the billing. An earlier end credits only seasons billed ahead that have not begun; the running one stays, unless its terms say `days`.
 
 **D26. Using an own set in a sale is a small saga.** Offer line accepted, set taken from its place, set's cost moved to the unit sold:
 three modules, so three commits, each safe to repeat, with a row that remembers which are done. Before that the set is held through TSAL1, so
-two offers cannot both win it.
+two offers cannot both win it. At the moment of acceptance the owner is asked again; not our own any more: refused, and a person is told.
 
-**D27. One stop for all.** `platform.module_stops` (key, reason, who, when), read every 5 seconds per process, stops the jobs and changing procedures of
-`recurring`, `rental` or `storage` for every tenant without a deployment. Any later module may use it.
+**D27. One stop for all** is TBUY6's (`moduleStopped(key)`, `moduleStops.set`). We ask it with the keys `recurring`, `rental` and `storage`: jobs and changing procedures stop within 10 seconds, reading goes on.
 
 ## 3. Data
 
 All tenant tables start their key with `tenant_id`, are protected with `tenant_fn.protect`, and get a Drizzle definition, a line in `TENANT_TABLES`,
 a row factory in `packages/db/test/tenant-rows.ts` and rows in `client-role.extras.json`. All migrations are additive. Existing tenants:
-nothing is converted, no online step. App roles may not delete rows of any table below (`revoke delete`).
+nothing is converted, no online step. App roles may not delete rows of any table below (`revoke delete`). Ids of records stand beside their type id, except those of invoices and supplier bills: each has exactly one type per company, found by its table as T15I does.
 
 ### 3.1 TRNT2
 
@@ -213,7 +215,8 @@ nothing is converted, no online step. App roles may not delete rows of any table
 | `source_type_id`, `source_id` | `uuid not null` | the source record (D1) |
 | `source_kind` | `text not null` | `rental`, `storage`, `other` |
 | `reference` | `text` ≤ 80 | printed on the draft (`order_reference`) |
-| `customer_id`, `legal_entity_id` | `uuid not null` | |
+| `customer_type_id`, `customer_id`, `legal_entity_id` | `uuid not null` | company or contact (D10) |
+| `owner_id`, `org_unit_id` | `uuid` | of the source record; every draft gets them, so a role that sees "own" or its branch's invoices sees them |
 | `currency` | `text not null` | three capitals |
 | `rule` | `jsonb not null` | D4, checked by the schema and by a check on `kind` |
 | `timing` | `text not null` | `advance`, `arrears` |
@@ -236,69 +239,73 @@ Index `(tenant_id, legal_entity_id, next_draft_on) where state = 'active' and au
 **`tenant/5501_recurring_periods.sql`**, `tenant.recurring_periods`, key `(tenant_id, agreement_id, period_from)`: `period_to date not null`
 (check `> period_from`), `full_days int`, `state` (`billed`, `linked`, `skipped`), `invoice_id uuid`, `external_ref text` ≤ 80,
 `earlier_invoice_ids uuid[] not null default '{}'`, `calc jsonb` (`{ lineId, days, amount, invoiceLineId }[]`), `net bigint`, `credited_from date`,
-`credit_invoice_id uuid`, `reason text`, `command_id uuid`, `created_*`, `updated_at`. Check: `billed` has an `invoice_id`, `linked` an `invoice_id` or an
-`external_ref`, `skipped` a `reason`. Index `(tenant_id, invoice_id)`. Trigger `tenant_fn.recurring_period_insert` (D2): `update
+`credit_invoice_id uuid`, `settled_by uuid`, `check_at timestamptz`, `reason text`, `command_id uuid`, `created_*`, `updated_at`. Check: `billed` has an `invoice_id`, `linked` an `invoice_id` or an
+`external_ref`, `skipped` a `reason`. Indexes `(tenant_id, invoice_id)`; `(tenant_id, check_at) where check_at is not null`. Trigger `tenant_fn.recurring_period_insert` (D2): `update
 tenant.recurring_agreements set next_from = new.period_to where … and next_from = new.period_from`; no row: error `period_out_of_order`.
 Trigger `tenant_fn.recurring_pointer_guard` on the agreement refuses a changed `next_from` outside the first one.
 
-**`tenant/5502_recurring_charges.sql`**, `tenant.recurring_charges`, key `(tenant_id, id)`: `customer_id`, `legal_entity_id`, `agreement_id uuid` (null: any next draft
+**`tenant/5502_recurring_charges.sql`**, `tenant.recurring_charges`, key `(tenant_id, id)`: `customer_type_id`, `customer_id`, `legal_entity_id`, `agreement_id uuid` (null: any next draft
 of this customer), `kind` (`adjustment`, `cost`, `usage`, `delay`, `damage`, `other`), `source_type_id`, `source_id`, `source_part text not null default ''`,
 `for_period date` (adjustments), `description`, `quantity`, `unit`, `unit_price bigint`, `currency`, `tax_code`, `supply`, `product_id`,
-`charge_date date`, `state` (`pending`, `billed`, `waived`), `issue text`, `invoice_id`, `invoice_line_id`, `reason`, `created_*`, `updated_at`. **Unique
-`(tenant_id, source_type_id, source_id, source_part)`**: one thing is charged once. Index `(tenant_id, customer_id) where state = 'pending'`.
+`charge_date date`, `tax_open boolean`, `tax_confirmed_code`, `tax_confirmed_by`, `tax_confirmed_at`, `state` (`pending`, `billed`, `waived`), `issue text`, `invoice_id`, `invoice_line_id`, `settled_by uuid`, `check_at`, `reason`, `created_*`, `updated_at`. **Unique
+`(tenant_id, source_type_id, source_id, source_part)`**: one thing is charged once. Indexes `(tenant_id, customer_type_id, customer_id) where state = 'pending'`, `(tenant_id, invoice_id)`, `(tenant_id, check_at) where check_at is not null`. What `source_part` holds:
+
+| Kind | `source_part` | So |
+| --- | --- | --- |
+| `adjustment` | `<change id>:<period_from>:<number of the tax group>` | a change gives each period and group its own charge |
+| `cost` | the version of the decision (5.3) | a corrected decision waives the old charge and writes a new one |
+| `usage`, `delay`, `damage` | `<settlement id>:<kind>:<incident>` | a final bill made again after `void` has its own charges |
+| `other` | the command id | only these can be reopened after a waiver |
 
 **`tenant/5503_contract_terms.sql`**, `tenant.contract_terms`, key `(tenant_id, id)`: `source_type_id`, `source_id`, `kind`, `version int`, `terms jsonb` ≤ 64 kB,
-`hash text`, `state` (`draft`, `offered`, `signed`, `void`), `agreement_id uuid` (TSAL3's), `valid_from date`, `offered_at`, `signed_at`, `created_*`. Unique
+`hash text`, `state` (`draft`, `offered`, `signed`, `void`), `agreement_id uuid` (TSAL3's), `valid_from date`, `agreed_by`, `agreed_how`, `offered_at`, `signed_at`, `created_*`. Unique
 `(tenant_id, source_type_id, source_id, version)`. Trigger: `terms`, `kind`, `version`, `valid_from` change only in `draft`; `signed` goes only to `void`.
-
-**`platform/5504_module_stops.sql`**: `platform.module_stops` (`key text primary key`, `reason`, `set_by`, `set_at`); definer function
-`platform_api.module_stopped(key text) returns boolean`, execute for `erp_client` and `erp_admin`; a second one, `module_stop_set`, for `erp_admin` only. Part 49 uses the same names (its 4.6); whichever track comes first builds it.
 
 Restore kinds: `recurring_periods` and `recurring_charges` `guard`, as T15D's `rt_invoice`: a snapshot that would forget a billed period is refused. The others `restore`.
 
 ### 3.2 TRNT1: `tenant/5515_rentals.sql`
 
-`tenant.rt_rental` (typed, record type `rental`): user columns `customer_id`, `legal_entity_id`, `branch_id`, `customer_reference`, `note`; system columns `number`,
+`tenant.rt_rental` (typed, record type `rental`): user columns `customer_id` (company) or `contact_id` (contact), exactly one before an offer, `legal_entity_id`, `branch_id`, `customer_reference`, `note`; system columns `number`,
 `state` (`draft`, `offered`, `signed`, `out`, `returned`, `settled`, `closed`, `cancelled`), `conflict boolean`, `unit_id` (the present one), `planned_start`, `planned_end`,
 `actual_start`, `actual_end` (`timestamptz`), `rate`, `deposit`, `own_risk` (`bigint` + currency, shown from the present terms), `terms_id`, `billing_agreement_id`.
 Trigger `tenant_fn.rental_guard`: customer, entity and branch change only in `draft`. Money fields carry the tag `financial`.
 
 `tenant.rt_rental_unit` (typed, rows `system`, record type `rental_unit`): `rental_id`, `unit_id`, `position`, `hold_id`, `from_at`, `to_at`, `usage_out numeric(15,3)`, `usage_in`, `reason`,
-`handover_report_id`, `return_report_id`. Unique `(tenant_id, rental_id) where to_at is null`.
+`handover_checklist_id`, `return_checklist_id` (TPREP1), `handover_link_until`, `return_link_until`. Unique `(tenant_id, rental_id) where to_at is null`.
 
 Record types stored as `json`: `rental_person` (`rental`, `person` reference to a contact, `name`, `phone`, `role`: `main`, `extra`; `checked_by`, `checked_at`, and the
 fields the pack adds) and `rental_rate` (a price list: `name`, `class_key`, `unit`, `day`, `week`, `month`, `usage_included`, `usage_per`, `usage_price`, `usage_step`, `deposit`, `own_risk`,
-`grace_minutes`, `late_hour`, `late_day_max`, `refuel_text`, `conditions`, `active`).
+`grace_minutes`, `late_hour`, `late_day_max`, `return_state_text`, `conditions`, `active`).
 
 ### 3.3 TRNT6: `tenant/5530_recurring_recharges.sql`
 
-`tenant.recurring_recharges`, key `(tenant_id, purchase_line_id)`: `purchase_invoice_id`, `billable boolean not null`, `customer_id`, `agreement_id`, `charge_id`, `cost_net bigint`,
+`tenant.recurring_recharges`, key `(tenant_id, purchase_line_id)`: `purchase_invoice_id`, `billable boolean not null`, `customer_type_id`, `customer_id`, `agreement_id`, `charge_id`, `cost_net bigint`,
 `cost_currency`, `markup_percent numeric(7,4) not null default 0`, `reason`, `decided_by`, `decided_at`, `version`. The key is the proof that a line of a bill is passed on once.
 
 ### 3.4 TRNT3
 
 **`tenant/5540_rental_damage.sql`**, `tenant.rt_rental_damage` (typed, record type `rental_damage`): user columns `rental_id`, `rental_unit_id`, `section_key`, `description`, `photos`,
-`incident int`, `cost` (money); system `decision` (`open`, `charge`, `waive`, `outside`), `covered boolean`, `charged` (money), `decided_by`, `decided_at`, `settlement_id`. Trigger: nothing changes once `settlement_id` is set.
-**`tenant/5541_rental_settlements.sql`**, `tenant.rental_settlements`, key `(tenant_id, id)`: `rental_id`, `state` (`made`, `void`), `input jsonb`, `result jsonb`, `closing_invoice_id`,
-`credit_invoice_ids uuid[]`, `advance_id` (TFIN6), `deposit_state` (`none`, `waiting`, `used`, `failed`), `deposit_used bigint`, `currency`, `command_id`, `created_*`. Unique `(tenant_id, rental_id) where state = 'made'`.
-**`tenant/5542_rental_evidence_links.sql`**, `tenant.rental_evidence_links`, key `(tenant_id, id)`: `rental_unit_id`, `moment` (`handover`, `return`), `report_id`, `link_id` (TPREP4's), `expires_at`, `revoked_at`, `created_*`.
+`incident int`, `cost` (money); system `decision` (`open`, `charge`, `waive`, `outside`), `covered boolean`, `charged` (money), `decided_by`, `decided_at`, `settlement_id`. Trigger: with a decision other than `open`, `cost`, `incident` and `rental_unit_id` cannot change; with a `settlement_id` nothing can, apart from clearing it.
+**`tenant/5541_rental_settlements.sql`**, `tenant.rental_settlements`, key `(tenant_id, id)`: `rental_type_id`, `rental_id`, `state` (`made`, `void`), `input jsonb`, `result jsonb`, `closing_invoice_id`,
+`credit_invoice_ids uuid[]`, `deposit_state` (`none`, `waiting`, `used`, `failed`), `deposit_uses jsonb` (`{ invoiceId, advanceId, amount, commandId }[]`, written before each call), `currency`, `command_id`, `created_*`. Unique `(tenant_id, rental_id) where state = 'made'`.
+Links have no table here: TPREP4 keeps them.
 
 ### 3.5 TRNT4
 
-**`tenant/5555_storage_places.sql`**, `tenant.rt_storage_place` (typed, record type `storage_place`): `name`, `kind` (`room`, `rack`, `shelf`, `slot`), `parent_id`, `branch_id`, `holds` (`one`, `many`, `none`), `code`
-(automatic, unique), `blocked boolean`, `note`. Unique `(tenant_id, branch_id, coalesce(parent_id, zero uuid), lower(name)) where deleted_at is null`. Depth at most 5, no circle (trigger).
+**`tenant/5555_storage_places.sql`**, `tenant.rt_storage_place` (typed, record type `storage_place`): `name`, `kind` (`room`, `rack`, `shelf`, `slot`), `parent_id`, `branch_id`, `code` (automatic, unique), `note`; system columns `holds` (`one`, `many`, `none`; default `one`) and `blocked`. Unique `(tenant_id, id, holds)` for the foreign key of D21; unique `(tenant_id, branch_id, coalesce(parent_id, zero uuid), lower(name)) where deleted_at is null`. Depth at most 5, no circle (trigger).
 **`tenant/5556_storage_pieces.sql`**, `tenant.rt_storage_piece` (typed, `storage_piece`): `unit_id`, `position_key`, `code` (automatic, unique), `condition`, `photos`, `note`; the measurements are fields of the type, kept in `extra` (D20, A48-55-2).
-`tenant.rt_storage_placement` (typed, rows `system`, `storage_placement`): `unit_id`, `place_id`, `on_unit_id`, `state` (`in`, `reserved`), `exclusive boolean`, `from_at`, `until` (a reservation's end), `ended_at`, `reason` (`intake`, `move`, `exchange`,
-`checkout`, `sale`, `count`, `release`), `source_type_id`, `source_id`, `by_user`. Check: exactly one of `place_id`, `on_unit_id`. Unique partial indexes, all `where ended_at is null`: `(tenant_id, place_id) … and exclusive`; `(tenant_id, unit_id) … and state = 'in'`; `(tenant_id, unit_id) … and state = 'reserved'`.
+`tenant.rt_storage_placement` (typed, rows `system`, `storage_placement`): `unit_id`, `place_id`, `on_unit_id`, `state` (`in`, `reserved`), `holds`, `from_at`, `until` (a reservation's end), `ended_at`, `reason` (`intake`, `move`, `exchange`,
+`checkout`, `sale`, `count`, `release`), `source_type_id`, `source_id`, `by_user`. Foreign key and checks of D21; exactly one of `place_id`, `on_unit_id`; `holds` is null just when `place_id` is. Unique partial indexes, all `where ended_at is null`: `(tenant_id, place_id) … and holds = 'one'`; `(tenant_id, unit_id) … and state = 'in'`; `(tenant_id, unit_id) … and state = 'reserved'`.
 **`tenant/5557_storage_counts.sql`**, `tenant.rt_storage_count` (typed, `storage_count`): `number`, `branch_id`, `place_id` (the part counted), `older_than date`, `owner_kind`; system `state` (`open`, `closed`), `started_at`, `closed_at`, `closed_by`, `expected`, `found`, `differences`.
 `tenant.rt_storage_count_line` (rows `system`, `storage_count_line`): `count_id`, `unit_id`, `expected_place_id`, `found_place_id`, `result` (`open`, `ok`, `elsewhere`, `not_expected`, `missing`, `moved_meanwhile`), `by_hand boolean`, `scanned_by`, `scanned_at`, `resolution` (`move_here`, `mark_missing`, `leave`), `note`, `resolved_by`, `resolved_at`. Unique `(tenant_id, count_id, unit_id)`.
+**`tenant/5558_storage_product_places.sql`**, `tenant.storage_product_places`, key `(tenant_id, warehouse_id, product_type_id, product_id)`: `place_id`, `updated_*`. The usual place of a product; no amount.
 
 ### 3.6 TRNT5
 
-**`tenant/5570_storage_agreements.sql`**, `tenant.rt_storage_agreement` (typed, `storage_agreement`): user `customer_id`, `legal_entity_id`, `branch_id`, `note`; system `number`, `state` (`draft`, `offered`, `signed`, `ended`, `closed`, `cancelled`), `starts_on`, `ends_before`, `renews` (`ask`, `auto`, `no`), `notice_days`, `price` (money),
-`terms_id`, `billing_agreement_id`. `tenant.rt_storage_agreement_unit` (rows `system`): `agreement_id`, `unit_id`, `from_on`, `to_on`; unique `(tenant_id, unit_id) where to_on is null`.
-**`tenant/5571_storage_exchanges.sql`**, `tenant.storage_exchanges`, key `(tenant_id, id)`: `agreement_id`, `work_order_id`, `on_unit_id`, `out_unit_id`, `in_unit_id`, `in_place_id`, `state` (`planned`, `done`, `cancelled`), `planned_for`, `done_at`, `done_by`, `command_id`. Unique `(tenant_id, work_order_id, out_unit_id) where state <> 'cancelled'`.
-**`tenant/5572_storage_uses.sql`**, `tenant.storage_uses`, key `(tenant_id, offer_line_id)`: `offer_id`, `unit_id` (the set), `for_unit_id`, `hold_id`, `state` (`held`, `accepted`, `done`, `released`), `placed_out_at`, `cost_moved_at`, `sold_at`, `attempts`, `issue`.
+**`tenant/5570_storage_agreements.sql`**, `tenant.rt_storage_agreement` (typed, `storage_agreement`): user `customer_id` or `contact_id`, `legal_entity_id`, `branch_id`, `note`; system `number`, `state` (`draft`, `offered`, `signed`, `ended`, `closed`, `cancelled`), `starts_on`, `ends_before`, `renews` (`ask`, `auto`, `no`), `notice_days`, `price` (money),
+`terms_id`, `billing_agreement_id`, `settlement_id`. `tenant.rt_storage_agreement_unit` (rows `system`): `agreement_id`, `unit_id`, `from_on`, `to_on`; unique `(tenant_id, unit_id) where to_on is null`.
+**`tenant/5571_storage_exchanges.sql`**, `tenant.storage_exchanges`, key `(tenant_id, id)`: `agreement_id`, `work_order_type_id`, `work_order_id`, `unit_type_id`, `on_unit_id`, `out_unit_id`, `in_unit_id`, `in_place_id`, `state` (`planned`, `done`, `cancelled`), `planned_for`, `done_at`, `done_by`, `command_id`. Unique `(tenant_id, work_order_id, out_unit_id) where state <> 'cancelled'`.
+**`tenant/5572_storage_uses.sql`**, `tenant.storage_uses`, key `(tenant_id, offer_line_id)`: `offer_type_id`, `offer_id`, `unit_type_id`, `unit_id` (the set), `for_unit_id`, `hold_id`, `state` (`held`, `accepted`, `done`, `released`), `placed_out_at`, `cost_moved_at`, `sold_at`, `attempts`, `issue`.
 
 ## 4. The calculations, with numbers
 
@@ -324,23 +331,27 @@ Each table below is a test with these numbers (checked by a script on 23 Decembe
 
 **E2. A change in the middle.** 600.00 a month, April 2027 already drafted. From 11 April the price is 750.00: 10/30 × 600 = 200.00 plus 20/30 × 750 = 500.00 makes 700.00;
 the next draft gets an adjustment of **+100.00**. Down to 450.00 instead: 200.00 + 300.00 = 500.00, adjustment **−100.00**. In March with 620.00 rising to 700.00 from 13 March:
-12/31 × 620 = 240.00 plus 19/31 × 700 = 429.03 makes 669.03, adjustment +49.03. A minus that would bring a draft below zero stays pending (`credit_left`) for the next one; with no next period it
+12/31 × 620 = 240.00 plus 19/31 × 700 = 429.03 makes 669.03, adjustment +49.03.
+**A second change**: April at 750.00 from the 11th (+100.00) and then 800.00 from the 21st: 200.00 + 250.00 + 266.67 = 716.67, and 600.00 + 100.00 already stand, so the second adjustment is **+16.67**, not +116.67. Taken back to 600.00 afterwards: −116.67, and the three make 0.
+A minus that would bring a draft below zero stays pending (`credit_left`) for the next one; with no next period it
 becomes a credit note on the invoice of its own period.
 
 **E3. Rent by the cheapest cover (D14)**, day 40.00, week 160.00, month (30 days) 480.00: 1 day 40; 3 days 120; 4 to 7 days 160; 8 days 200; 10 days 280; 13 and 14 days 320; 20 and 27 days 480; 30 days 480; 31 days 520; 45 days 840.
 Booked 10 days (280.00), back after 8: 200.00, credit 80.00; back after 6 (or 4): 160.00, credit 120.00. Extended from 8 to 10 days: a second period with 280 − 200 = 80.00.
+That extended rental back after 6 days: used 160.00 fills the first period (200.00), so its credit is 40.00 and the second period's 80.00: together **120.00**. (By days the engine would find 130.00: that is why the caller gives the used part.) Back after 9 days: 240.00 used, credit 0 and 40.00.
 
 **E4. Usage.** Included 40 a day, used 2,450 in 53 days: 2,120 included, 330 extra at 0.25 = **82.50**. Included 1,000 per calendar month over 15/31, 28/28 and 10/31: 1,806.45, rounded up for the customer to 1,807.
 After an exchange, the use of all units is added first. A reading lower than at handover needs a reason and counts as 0 for that unit.
 
-**E5. Delay**, grace 60 minutes, 15.00 per started hour, at most 90.00 per 24 hours: 60 minutes 0; 61 minutes 30.00; 23 hours 90.00; 27 h 20 min = one full day 90.00 + 4 started hours 60.00 = **150.00**.
+**E5. Delay**, grace 60 minutes, 15.00 per started hour, at most 90.00 per 24 hours: 60 minutes 0; 61 minutes 30.00; 23 hours 90.00; 27 h 20 min = one full day 90.00 + 4 started hours 60.00 = **150.00**. From 30 October 2027 at 12:00 to 31 October at 12:00, when the clocks go back: 24 hours on the clock, 90.00.
 
-**E6. A whole rental with an early return.** Calendar month in advance at 620.00, 17 January to 31 March 2027, deposit 500.00, own risk 300.00, usage as E4, tax 25 % on rent and usage, damage outside tax.
+**E6. A whole rental with an early return.** Calendar month in advance at 620.00, 17 January to 31 March 2027, deposit 500.00, own risk 300.00, usage as E4, tax 25 % on rent and usage; for the own risk a person has confirmed the code "outside scope" (D9a).
 
 | | Net | With tax |
 | --- | ---: | ---: |
 | Billed: January 300.00, February 620.00, March 620.00 | 1,540.00 | 375.00, 775.00, 775.00 |
 | Returned on 10 March: used 10/31 × 620 = 200.00; **credit note on the March invoice** | 420.00 | **525.00** |
+| The same if the March draft was deleted instead of posted: the closing invoice also holds the used 200.00, no credit note | 582.50 | 653.13 |
 | Closing invoice: extra usage 82.50 (tax 20.63), damage 450.00 covered, own risk 300.00 | 382.50 | **403.13** |
 | All three paid: 403.13 of the deposit is used, 96.87 of it and 525.00 of rent go back | | to pay back **621.87** |
 | March not paid: 775.00 − 525.00 + 403.13 − 500.00 | | still due **153.13** |
@@ -352,7 +363,7 @@ If a person gave a discount on the March draft (558.00 instead of 620.00), the u
 ## 5. Server, API, client
 
 Feature keys, all off and in no plan: `recurring.billing` (works only with `invoicing.core`), `recurring.recharge` (with `recurring.billing`, `purchasing.invoices`), `rental.core` (with `recurring.billing`), `rental.returns`,
-`rental.evidence_link`, `storage.core`, `storage.agreements` (with `recurring.billing`), `storage.fit`. All procedures are of scope `tenant`; "asks" is the assistant's class `always` of part 46, "saves" its class `write`.
+`rental.evidence_link`, `storage.core`, `storage.agreements` (with `recurring.billing`), `storage.fit`. All procedures are of scope `tenant`; "asks" is the assistant's class `always` of part 46 (everything that sets a price or moves money), "saves" its class `write`.
 
 ### 5.1 The engine: `packages/server/src/recurring/`
 
@@ -360,45 +371,49 @@ Feature keys, all off and in no plan: `recurring.billing` (works only with `invo
 // @erp/recurring (pure)
 export function periodAt(rule: PeriodRule, startsOn: Day, from: Day, endsBefore: Day | null): Period; // { from, to, fullFrom, fullTo }
 export function billPeriod(lines: readonly BillingLine[], p: Period): { lines: BilledLine[]; net: bigint };
-export function adjust(billed: readonly BilledLine[], lines: readonly BillingLine[], p: Period): BilledLine[];
-export function unused(billed: readonly BilledLine[], lines: readonly BillingLine[], p: Period, usedTo: Day): BilledLine[];
+export function difference(should: readonly BilledLine[], live: readonly BilledLine[]): GroupNet[];   // the one rule of D6; GroupNet = { group, net }
 // server, for other modules, inside the caller's commitChange
 export function createBillingAgreement(c: RecurringCtx, i: NewBillingAgreement): Promise<{ id: string }>;
 export function changeBillingLines(c, i: { id; from: Day; end: string[]; add: NewLine[]; reason: string }): Promise<{ adjustments: string[] }>;
 export function setBillingEnd(c, i: { id; endsBefore: Day | null }): Promise<void>;
 export function addCharge(c, i: NewCharge): Promise<{ id: string; created: boolean }>;
-export function settleBilling(c, i: { id; usedTo: Day }): Promise<Settlement>;   // unbilled periods, unused parts, pending charges, "to decide"
+export type Used = { periodFrom: Day; lineId: string; net: bigint };   // only when the used part does not follow the days
+export function settleBilling(c, i: { id; usedTo: Day; used?: Used[] }): Promise<Settlement>;   // reads only: per period and group should, stands, difference; pending charges; open drafts
+export type BillInput = { commandId: string } & (
+  | { periods: { agreementId: string; from: Day }[]; charges: string[] }                          // what a person chose
+  | { settle: { id: string; agreementId: string; usedTo: Day; used?: Used[]; charges: string[] } });  // `id`: the caller's settlement
 export function makeBill(c, i: BillInput): Promise<{ invoiceId: string | null; creditInvoiceIds: string[] }>;
-export function moveBilled(c, i: { from: string[]; to: string; lines: Map<string, string> }): Promise<void>; // for TFIN9
+export function voidSettlement(c, i: { id: string }): Promise<void>;              // refuses 'credit_posted'
+export function settlementState(c, i: { id: string }): Promise<'posted' | 'open' | 'gone'>;  // of all its documents
+export function moveBilled(c, i: { from: string[]; to: string; lines: Map<string, string> }): Promise<OutboxEvent[]>; // periods and charges
 export const terms: { define(kind: string, schema: ZodType): void; draft(c, …); offer(c, …); sign(c, …); current(c, source, day): Promise<Terms | null> };
 ```
 
-`packages/server/src/invoicing/draft.ts` is the one place that writes a draft invoice for other code: `createInvoiceDraftInChange(c, { kind, creditsId?, customerId, legalEntityId, currency, issueDate, deliveryDate?, orderReference?, lines: { productId?,
-description, quantity, unit?, unitPrice, taxCode?, supply }[] })` → `{ id, lineIds, events }`. T15I plans only `createCreditDraft` in `post.ts` for its own use; TRNT2 or TFIN9 (part 53, `invoicing.sources.draft`), whichever is built first, adds this file, and the other uses it.
+**Neighbours in invoicing** (`recurring/ports/invoicing.ts`): T15Q's `createDraftInChange` makes every draft; from us it needs customer or `buyer_*` fields, legal entity, currency, issue and delivery day, order reference, owner, org unit and lines with product, quantity, unit, unit price, tax code and supply. TFIN13's `creditInvoiceInChange` makes a credit note with lines we choose. We register the draft source `recurring` (`owns`; `moved` = `moveBilled`)
+and the posting extension `recurring` (refuses `tax_to_confirm`: a line of a `tax_open` charge whose code is not the confirmed one).
 
 **One draft** (`draftNext`), one `commitChange`: lock the agreement (`for update skip locked` in the job, `for update` for a person); check state, end and `next_draft_on` again; compute the period; lock its pending charges; write the draft and its lines; insert the period (D2);
-mark the charges; set `next_draft_on`. A period with nothing to bill is stored as `skipped`, `nothing_to_bill`. A refusal (customer deleted, entity archived) rolls back, then a change of its own writes `issue` and `retry_on` (tomorrow), so one bad agreement holds up nobody.
+tie the charges to their lines; set `next_draft_on`. A period with nothing to bill is stored as `skipped`, `nothing_to_bill`. A refusal (customer deleted, entity archived, `buyer_incomplete`) rolls back, then a change of its own writes `issue` and `retry_on` (tomorrow), so one bad agreement holds up nobody.
 Lock order everywhere: agreements by id, periods, charges by id, documents by id.
 
-**The job** `recurring.draft` (queue `automation`, `defineSchedule` every 3,600 s): per legal entity its own today (`localDay`), one indexed query for due agreements, 50 at a time, one transaction per period, `{ again }` after 4 seconds. After a run with drafts one notification per tenant and day to the holders of `post` on invoices.
+**The job** `recurring.draft` (queue `automation`, `defineSchedule` every 3,600 s): per legal entity its own today (`localDay`), one indexed query for due agreements, 50 at a time, one transaction per period, `{ again }` after 4 seconds. After a run with drafts one notification per tenant and day to the holders of `post` on invoices: how many drafts, and how many periods and charges wait for a decision.
 
 | Procedure | Class |
 | --- | --- |
-| `recurring.agreements.list { state?, customerId?, issue?, cursor? }`, `.get { source or id }`, `.preview { id or draft, periods ≤ 24 }`; `recurring.periods.list { agreementId or decide: true }`; `recurring.charges.list`; `recurring.invoices.origin { invoiceId }` | read |
-| `recurring.agreements.create`, `.change`, `.changeRule`, `.setEnd`, `.pause`, `.resume`; `recurring.run { agreementIds ≤ 200 }`; `recurring.bill.make { periods, charges }`; `recurring.periods.skip`, `.link { from, to, invoiceId or externalRef }`; `recurring.charges.add`, `.waive`, `.reopen` | asks |
+| `recurring.agreements.list { state?, customerId?, issue?, cursor? }`, `.get { source or id }`, `.preview { id or draft, periods ≤ 24 }`; `recurring.periods.list` and `recurring.charges.list` `{ agreementId, or decide: true, cursor? }`; `recurring.invoices.origin { invoiceId }` | read |
+| `recurring.agreements.create`, `.change`, `.changeRule`, `.setEnd`, `.pause`, `.resume`; `recurring.run { agreementIds ≤ 200, upTo?, confirmPast? }` (what is due by `upTo`, default today); `recurring.bill.make { periods, charges }`; `recurring.periods.skip`, `.link { from, to, invoiceId or externalRef }`; `recurring.charges.add`, `.waive`, `.reopen`, `.confirmTax { id, taxCode }` | asks |
 
-A changing call needs: the source record readable and updatable, and create on the invoice type. Every one takes `commandId`. `.link` ties an old or outside invoice to the next period in order, so history can be entered. `recurring.bill.make` joins periods "to decide" and charges of one customer, entity and currency in one draft; that is also how two drafts are combined: delete them, then make one.
-Staff: `moduleStops.list`, `.set` in `packages/server-admin` (permission `jobs.manage`). Events: `recurring.period.billed { agreementId, from, invoiceId }`, `recurring.agreement.changed { id }`, `recurring.charge.changed { id }`.
+A changing call needs: the source record readable and updatable, and create on the invoice type. Every one takes `commandId`. `.link` ties an old or outside invoice to the next period in order, so history can be entered. `recurring.bill.make` joins periods "to decide" and charges of one customer, entity and currency in one draft; drafts that exist are combined by TFIN9. `.confirmTax` changes the draft's line first and the charge after it; killed in between, posting is still refused. Events: `recurring.period.billed { agreementId, from, invoiceId }`, `recurring.agreement.changed { id }`, `recurring.charge.changed { id }`.
 
 ### 5.2 Rental: `packages/server/src/rental/`
 
-Terms (`kind: 'rental'`): price per day, week, month or period; billing rule, timing, lead; usage (measure of the pack, included amount per day, period or whole, extra price per step of 1, 10, 100 or 1,000); deposit; own risk and what is covered; delay; early return (`credit`, `none`, `noticeDays`); refuelling; own clauses; files.
+Terms (`kind: 'rental'`): price per day, week, month or period; billing rule, timing, lead; usage (measure of the pack, included amount per day, period or whole, extra price per step of 1, 10, 100 or 1,000); deposit; own risk and what is covered; delay; early return (`credit`, `none`, `noticeDays`); a text on the state at return; own clauses; files.
 
 | Procedure (feature `rental.core`) | Does | Class |
 | --- | --- | --- |
 | `rental.price { rateId or price, from, to }`, `rental.check { unitId, from, to }`, `rental.terms.get`, `rental.terms.defaults { unitId }`, `rental.agreements.get` | read | read |
-| `rental.agreements.create { customerId, unitId, from, to?, rateId?, persons, commandId }`, `rental.terms.set` | a draft with its copy of the terms | saves |
-| `rental.offer { id, expiresAt }`, `.withdraw`, `.cancel` | holds the unit, makes the paper through TSAL3 and TSAL4 | asks |
+| `rental.agreements.create { customer or contact, unitId, from, to?, rateId?, persons, commandId }` | a draft with its copy of the terms | saves |
+| `rental.terms.set`; `rental.offer { id, expiresAt }`, `.withdraw`, `.cancel` | the price and terms of the draft; holds the unit, makes the paper through TSAL3 and TSAL4 | asks |
 | `rental.start { id, at, usage }`, `.extend { id, to }`, `.exchangeUnit { id, unitId, at, usageIn, usageOut }`, `.changeTerms { id, from, … }`, `.return { id, at, usage }` | the life of the rental | asks |
 
 On TSAL4's event "signed" (electronic or paper), one change: terms `signed`, hold confirmed, billing agreement made, state `signed`. `rental.extend` checks and changes the hold, moves the end of the billing agreement, and writes a new version of the terms; whether that needs a signature is the setting `rental.extensionNeedsSignature` (default no).
@@ -406,46 +421,48 @@ On TSAL4's event "signed" (electronic or paper), one change: terms `signed`, hol
 
 ### 5.3 Costs passed on (TRNT6)
 
-`recurring.recharge.candidates { purchaseInvoiceId?, customerId?, undecided? }` (read), `recurring.recharge.decide { lines: { purchaseLineId, billable, customerId?, agreementId?, markupPercent?, taxCode?, productId?, reason? }[] ≤ 200, commandId }` (asks). Only lines of a **posted** bill can be decided, so the amount cannot change afterwards. No row means undecided; `billable: false` is a decision and never reaches a draft.
+`recurring.recharge.candidates { purchaseInvoiceId?, customerId?, undecided? }` (read), `recurring.recharge.decide { lines: { purchaseLineId, billable, customerId?, agreementId?, markupPercent?, taxCode?, productId?, reason? }[] ≤ 200, commandId }` (asks). Only lines of a **posted** bill can be decided, so the amount cannot change afterwards. No row means undecided; `billable: false` is a decision and never reaches a draft. The agreement must be of the bill's own legal entity (`other_entity`). A decision can change while its charge is pending or "to decide" (D7).
 Tax: the sales code of the seller's pack with the same category and rate class as the bill's line on the charge's day (`findTaxCode`); none, or a purchase kind such as import or reverse charge: `tax_code_required`, a person chooses. Account: `productId`, default the setting `recurring.costProduct`; the product holds the revenue account (T18A). A credit note from the supplier for a line sets its pending charge to `issue: 'cost_credited'`; if it was billed, the person who decided gets a notification.
 The supplier's bill itself is not sent to the customer (it shows the purchase price); the charge keeps a link to it for staff.
 
 ### 5.4 Return and final bill (TRNT3)
 
-`rental.condition.start { rentalUnitId, moment }`, `.complete`, `.compare { rentalUnitId }` (pairs handover and return by section and photo of the same checklist, and lists what has no partner), `rental.evidence.linkCreate { rentalUnitId, moment }` → `{ url, expiresAt }`, `.linkRevoke`, `rental.damage.decide { id, decision, covered, charged? }`,
-`rental.finalBill.preview { id }`, `.make { id, commandId }`, `.void { id, reason }`, `rental.close { id }`. Compare and preview are `read`; the rest asks. `make` refuses with: `damage_undecided`, `open_draft` (with ids), `to_decide`, `not_returned`, `usage_missing`. `void` only while the closing invoice and the credit notes are drafts that were deleted, or were credited in full.
-Job `rental.deposit.use`, on `invoicing.document.posted` of a settlement's document: waits until all of them are posted, then calls `applyAdvances` once per open invoice with the command id `<settlement>:<invoice>`; five tries, then `failed` and a notification. Nothing owed: state `none`.
-Photos of the customer are marked as such, cannot be deleted by staff (only marked "not relevant" with a reason) and are scanned as every upload.
+`rental.condition.start { rentalUnitId, moment }`, `.complete`, `.compare { rentalUnitId }` (pairs handover and return by section and item key of the same `templateVersionId`, and lists what has no partner), `rental.evidence.linkCreate { rentalUnitId, moment }` → `{ url, until }`, `.linkRevoke`, `rental.damage.decide { id, decision, covered, charged? }` (`open` again too),
+`rental.finalBill.preview { id }`, `.make { id, commandId }`, `.void { id, reason }`, `rental.close { id }`. Compare and preview are `read`; the rest asks. `make` refuses with: `damage_undecided`, `open_draft` (with ids), `not_returned`, `usage_missing`. `void` only when no credit note is posted and each document is a deleted draft or, for the closing invoice, credited in full. `close` refuses `document_open` while a document of the settlement is not posted. The closing invoice is registered as the draft source `rental` without `moved`, so it cannot be combined with others.
+Job `rental.deposit.use`, on `invoicing.document.posted` of a settlement's document, and queued by `make` itself when there is none: waits until all are posted, writes `deposit_uses` with a `newId()` per open invoice, then calls `applyAdvances` for each; five tries, then `failed` and a notification. `none` only when nothing of the rental is open or no deposit was taken.
+**The checklists.** `startChecklist` with the stay as subject, one per moment; our action's `run` calls `addChecklistPhotos`; `make` calls `lockChecklist`, so evidence can still come after the handover and nothing after the bill. A return link made early closes when the time after the real return is over (setting, 24 hours): the `view` decides. They are not attached to the unit, whose later renters' staff need not see them.
 
 ### 5.5 Storage (TRNT4), `packages/server/src/storage/`
 
 | Procedure (feature `storage.core`) | Class |
 | --- | --- |
 | `storage.codes.resolve { code }` → set, piece, owner kind, present place; `storage.places.tree { branchId }`, `storage.places.free { branchId, kind? }`, `storage.sets.get`, `storage.counts.get` | read |
-| `storage.intake { unitId or unit, unitCommandId, pieces, placeId, fromUnitId?, commandId }`, `storage.pieces.set`, `storage.photos.add { code, fileId }`, `storage.reserve { unitId, placeId, until }`, `storage.release` | saves |
-| `storage.move { unitId, placeId, occupant?: { unitId, placeId }, commandId }`, `storage.checkout { unitId, onUnitId? or to: 'owner' }`, `storage.counts.start { branchId, placeId?, olderThan?, ownerKind? }`, `.scan { countId, code, placeId, byHand? }`, `.resolve`, `.close`, `storage.stockScan { moveId, code, quantity? }` | asks |
+| `storage.intake { unitId or unit, unitCommandId, pieces, placeId, fromUnitId?, commandId }`, `storage.pieces.set`, `storage.photos.add { code, fileId }`, `storage.reserve { unitId, placeId, until }`, `storage.release`, `storage.products.setPlace { warehouseId, productId, placeId }` | saves |
+| `storage.places.set { placeId, holds?, blocked? }`, `storage.move { unitId, placeId, occupant?: { unitId, placeId }, commandId }`, `storage.checkout { unitId, onUnitId? or to: 'owner' }`, `storage.counts.start { branchId, placeId?, olderThan?, ownerKind? }`, `.scan { countId, code, placeId, byHand? }`, `.resolve`, `.close`, `storage.stockScan { moveId, code, quantity? }` | asks |
 
 A code is what the automatic number gives (`S` and digits); the printed square code is the workspace's address with it, so any phone opens it. The code is no secret: after sign-in the caller's own rights decide. New print block `print.labels` (`packages/print/src/blocks/labels.ts`): one label per child record of the printed one, with code, chosen fields and date, on a sheet of set size; places use the existing `print.barcode`.
+**Places of products.** TRNT4 gives TWRK4's `setPartPlaces` a function that answers the usual place of a product in a warehouse, as its full name. Neither track needs the other: the later one makes the connection.
 The measurements of a class come from the pack: per piece, per group of pieces or per set. A value for a group is stored on every piece of it, so front and rear stay apart and each can be filtered.
 
 ### 5.6 Storage agreements, exchange, fit (TRNT5)
 
-`storage.agreements.create`, `.offer`, `.renew { ids ≤ 200 }`, `.end`, `.close`; `storage.agreements.due { season }` (read: not billed yet); `storage.exchange.plan { agreementId?, workOrderId, onUnitId, outUnitId, inUnitId, inPlaceId, plannedFor }` (reserves the place), `.make { id, commandId }`, `.cancel`; `storage.fit.find { unitId, branchId?, ownerKind }` (read),
+`storage.agreements.create`, `.offer`, `.renew { ids ≤ 200 }`, `.end`, `.close`; `storage.agreements.due { season }` (read: not billed yet); `storage.exchange.plan { agreementId?, workOrderId (opened with part 54's `work.orders.open`), onUnitId, outUnitId, inUnitId, inPlaceId, plannedFor }` (reserves the place), `.make { id, commandId }`, `.cancel`; `storage.fit.find { unitId, branchId?, ownerKind }` (read),
 `storage.fit.addToOffer { offerId, unitId, price }`. "Create drafts for the season" is `recurring.run` with the ids of `.due`.
-`exchange.make`, one change: lock the exchange, then both sets' stays and the place by id; check that the outgoing set stands where planned and the place is reserved for the incoming one; end the outgoing stay and open one on the unit; end the incoming set's stay on the unit and open one in the place; the exchange `done`; event `storage.exchange.done`. If the old place is wanted for the incoming set, the plan names it and no reservation is needed: the ends are written before the new rows.
+`exchange.make`, one change: lock the exchange, then both sets' stays and the place by id; check that the outgoing set stands where planned and the place is reserved for the incoming one; end the outgoing stay and open one on the unit; end the incoming set's stay on the unit and open one in the place; the exchange `done`; event `storage.exchange.done`. We listen to `work.order.moved`: a cancelled order cancels a planned exchange and frees the place. If the old place is wanted for the incoming set, the plan names it and no reservation is needed: the ends are written before the new rows.
 `storage.renewals` (daily job) asks in time: a notification `notice_days` before the end; `ask` (default) ends the agreement when nobody renews it.
 
 ### 5.7 Client
 
-Hooks `useRecurring`, `useRental`, `useStorage` in `packages/blocks` with the procedures above; no blocks, no pages (section 7). The three pack sections `rental`, `storage` and `recurring` have Zod schemas in the module (`rental/pack.ts`, `storage/pack.ts`), with neutral defaults: one piece per set, no measurements, seasons 1 April and 1 October.
+Hooks `useRecurring`, `useRental`, `useStorage` in `packages/blocks/src/hooks.ts`, each an optional member of the block runtime; blocks and pages in section 7. The pack sections `rental` and `storage` have Zod schemas in the module (`rental/pack.ts`, `storage/pack.ts`), with neutral defaults: one piece per set, no measurements, seasons 1 April and 1 October.
 
 ## 6. Isolation, sign-in and permissions
 
-**What changes.** Twenty new tenant tables; system writes from three new files; one new way in for outsiders (the link, through TPREP4); a new named action `bill` on `rental` and `storage_agreement`.
+**What changes.** Twenty new tenant tables; system writes from two new files; one new way in for outsiders (the action `rental.evidence` of TPREP4's links); a new named action `bill` on `rental` and `storage_agreement`.
 
-- Amounts of the engine are shown only to a caller for whom the invoice type is readable and its field `total` is not hidden. Cost and markup of a passed-on cost only to a caller who may read `net_amount` of the bill's line; the customer's charge never holds the cost. Hidden rental money fields are left out of terms, price, preview and settlement too, in the API, lists, export, PDF and the assistant.
+- Amounts of the engine are shown only to a caller who may read the invoice type with `net_total`, `tax_total`, `total` and the line's `net_amount`, the four T15I asks for. Cost and markup of a passed-on cost only to a caller who may read `net_amount` of the bill's line; the customer's charge never holds the cost. Hidden rental money fields are left out of terms, price, preview and settlement too, in the API, lists, export, PDF and the assistant.
 - Sets of other branches: the unit's own rules decide. `codes.resolve`, `place_taken` and `check` say "taken" without naming what the caller may not read.
-- `packages/server/src/invoicing/draft.ts`, `rental/writes.ts` and `storage/writes.ts` are the only new importers of `@erp/records/system`.
+- `rental/writes.ts` and `storage/writes.ts` are the only new importers of `@erp/records/system`.
+- **Personal data.** Names and telephone numbers carry the tag `personal`, so the platform's erasure of a person (part 12, 2.33) reaches them; T15I's posted invoices stay. Pictures of a checklist are TPREP1's: that erasure must reach them too, with an audit row, as the only way a picture from a link ever goes. How long they are kept is a line for the lawyer.
 
 | # | Case | Must hold | Track |
 | --- | --- | --- | --- |
@@ -455,25 +472,55 @@ Hooks `useRecurring`, `useRental`, `useStorage` in `packages/blocks` with the pr
 | 4 | A role with hidden `total` calls list, preview, origin, terms, statement | no amount anywhere | TRNT2, TRNT1, TRNT3 |
 | 5 | Setting `state`, `actual_end`, `rate`, a stay or a count result through `records.update` or `importCsv` | dropped or refused | TRNT1, TRNT4 |
 | 6 | Changing signed terms by any path, SQL as the app role included | refused by the trigger | TRNT2 |
-| 7 | The link of rental X with the report, file or unit of rental Y of the same tenant and of the same unit; a changed, ended or revoked link; the handover link used at return | nothing found, nothing written | TRNT3 |
-| 8 | What the link shows: price, names, remarks, staff photos, earlier customer's photos of the unit | none | TRNT3 |
+| 7 | The link of rental X with the checklist, file or unit of rental Y of the same tenant and of the same unit; a changed, ended or revoked link; the handover link used at return | nothing found, nothing written | TRNT3 |
+| 8 | What the link shows: price, names, remarks, staff photos, earlier customer's photos of the unit | none of them; nobody can remove or replace a picture from a link | TRNT3 |
 | 9 | A file through the link that is no picture, over size, over number, infected | refused; not shown before the scan | TRNT3 |
 | 10 | Someone without rights on purchasing decides or lists costs; markup read from a charge, an invoice, an export | refused; absent | TRNT6 |
 | 11 | A customer's set offered for sale, added to an offer, given a stock move, counted in stock value | refused; value 0 | TRNT4, TRNT5 |
 | 12 | A code of another tenant scanned; codes tried one after another | not found, and the same answer for "hidden" | TRNT4 |
 
-**What the independent reviewers examine** (Fable, high; `autobuild/COORDINATION.md` section 13): TRNT2: `draftNext`, `makeBill`, the triggers, amounts hidden (money). TRNT1: the price, the change at signing, the guard of `rt_rental` (money). TRNT6: cost never leaks, a line passed once (money, permissions). TRNT3: the link and its cases, the settlement, the deposit job (isolation, money). TRNT4: `storage/writes.ts` as a new system writer (permissions). TRNT5 has no such change; Opus.
+**What the independent reviewers examine** (Fable, high; `autobuild/COORDINATION.md` section 13): TRNT2: `draftNext`, `makeBill`, the triggers, amounts hidden (money). TRNT1: the price, the change at signing, the guard of `rt_rental` (money). TRNT6: cost never leaks, a line passed once (money, permissions). TRNT3: the link and its cases, the settlement, the deposit job (isolation, money). TRNT4: `storage/writes.ts` as a new system writer (permissions). TRNT5: the price fixed at signing, the cost moved at acceptance (money). TRNT7 has only screens; Opus.
 
-**Frozen clauses changed.** `docs/contracts/permissions.md` 6.1 and 6.2 and `system-importers.allow.json`: three entries (`packages/server/src/invoicing/draft.ts` by TRNT2, `packages/server/src/rental/writes.ts` by TRNT1, `packages/server/src/storage/writes.ts` by TRNT4), each with what it writes: "draft invoices and credit notes for a module whose caller was checked by it"; "the state, dates and money of rentals"; "where stored goods stand and what a count found". `docs/contracts/tenancy.md` 1.4: "no `DELETE`" on the tables of section 3, because a period, charge, signed term or stay is ended and never removed. `docs/contracts/tenancy.md` 3: two rows, "`module_stopped(key text)` | `boolean` | true while `platform.module_stops` has the key" and "`module_stop_set(key text, stopped boolean, reason text, actor uuid)`; `erp_admin` only" (TRNT2, unless part 49 added them). Each with its `- CONTRACT` line and the review of its step.
+**Frozen clauses changed.** `docs/contracts/permissions.md` 6.1 and 6.2 and `system-importers.allow.json`: two entries, `packages/server/src/rental/writes.ts` (TRNT1: "the state, dates and money of rentals") and `packages/server/src/storage/writes.ts` (TRNT4: "where stored goods stand and what a count found"). `docs/contracts/tenancy.md` 1.4: "no `DELETE`" on the tables of section 3, because a period, charge, signed term or stay is ended and never removed. `packages/blocks/src/contract.ts`: optional members `recurring`, `rental`, `storage` of the
+block runtime, because a block gets data only through hooks. The country pack's closed format gets the optional section of D9a (TRNT3). Each with its `- CONTRACT` line and the review of its step.
 
-## 7. What people notice, and how it is kept small
+## 7. Screens
 
-At release nothing: every key is off and no screen of today changes. New screens wait for the mock-ups (`docs/REQUIREMENTS.md` section 23); each spec lists them. The engine can be tried through lists, T15I's invoice page and the API. A page load makes no more requests and loads no more code (KRS6).
+At release nothing is noticed: every key is off. A page load makes no more requests and loads no more code (KRS6): each block is loaded when a page has it. The look is `autobuild/designs/vanyre/`; the boards named are its mock-ups.
+
+**The same for all.** Pages, menu lines and views are template objects of the module; words come from the catalog and the pack's terms. States: *empty* says what to do first and offers that action; *loading* is the block's skeleton; *no right* shows the platform's text and no hint of what is hidden; *error* names the refusal in words with "try again" and keeps what was typed; *module locked* is the menu's lock of the platform. A hidden amount is left out, column and all. A change that asks shows
+what will happen before it happens. On a phone lists become cards, drawers fill the screen, and the main button stays at the bottom.
+
+New blocks exist only where data is not in records or a change is more than saving a record; they are drawn with the parts of `@erp/ui` the list, detail and form blocks use.
+
+| Screen | Who | What it does | On a phone | Made of | Procedures | Step |
+| --- | --- | --- | --- | --- | --- | --- |
+| Billing of a record | sales, office | rule, lines, next periods with amounts, billed periods with invoice and state, charges; change, pause, end in a drawer | periods as cards | new block `recurring.billing`; boards 24, 25 | `recurring.agreements.*`, `.periods.*`, `.charges.*` | TRNT2S13 |
+| Billing overview | invoicing people | three tabs: due now (choose, make drafts), to decide (bill again, skip), waiting charges and tax to confirm | read and decide; no selection of many | new block `recurring.overview`; boards 13, 24 | `recurring.run`, `.bill.make`, `.periods.*`, `.charges.*` | TRNT2S14 |
+| Rentals, calendar, price lists | counter, manager | list with views (out, late, coming, to settle), calendar of rentals, price lists | list and day view | blocks `list`, `calendar`, `form`, `detail`; boards 13, 23, 25 | record store | TRNT1S11 |
+| A rental | counter | persons, terms, price and clashes while typing, offer, state, coming bills | in steps, one part at a time | new block `rental.agreement` on a `detail` page; boards 24, 25 | `rental.agreements.*`, `.terms.*`, `.price`, `.check`, `.offer` | TRNT1S12 |
+| Start, extend, exchange, return | counter, outside at the unit | one drawer each: time, reading, what follows from it | made for the phone first | the same block; board 25 | `rental.start`, `.extend`, `.exchangeUnit`, `.return` | TRNT1S13 |
+| Costs to pass on | purchasing, office | lines of posted bills without a decision; billable or not, customer, markup, tax | cards | new block `recurring.recharge`, also on the bill's page; board 13 | `recurring.recharge.*` | TRNT6S06 |
+| Handover and return side by side | counter | checklists of both moments (TPREP1's block to fill them in), pairs of pictures, "only at return", set a picture aside, link as a square code | one pair at a time | new block `rental.condition`; board 24 | `rental.condition.*`, `.evidence.*` | TRNT3S11 |
+| The customer's page | the customer, without account | the pictures asked for, take or choose, sent and checked, closed | phone only | a component in TPREP4's page `/a` | TPREP4's `view` and `run` | TRNT3S12 |
+| Damage and final bill | who has `bill` | damages with cost and decision; preview, make, undo; what is due or goes back; close | read and decide | new block `rental.final_bill`; boards 24, 26 | `rental.damage.decide`, `.finalBill.*`, `.close` | TRNT3S13 |
+| A stored set | storeroom | whose, pieces with measurements by group, place, history, pictures, labels | yes | new block `storage.set` on the unit's page; board 24 | `storage.sets.get`, `.pieces.set`, `print.render` | TRNT7S01 |
+| Take in a set | storeroom | whose, class, measurements, place, pictures, labels, in five steps; goes on after an interruption | made for the phone first | drawer of `storage.set`; board 25 | `storage.intake`, `.photos.add`, `.places.free` | TRNT7S02 |
+| Places | storeroom, manager | tree by branch, free, reserved, taken; add, rename, holds one or many; move with the question for the set that stands there | tree one level at a time | new block `storage.places`; boards 13, 25 | `storage.places.*`, `.move`, `.reserve` | TRNT7S03 |
+| Scan | storeroom | camera or typed code; opens the set and its place; then move, picture, out | phone; at a desk a hand scanner types into the field | new block `storage.scan` with TIP6's camera reader | `storage.codes.resolve`, `.move`, `.checkout` | TRNT7S04 |
+| Count | storeroom | choose a place, scan one after the other, see what is left; go on where one stopped | phone | new block `storage.count` with TIP6's reader | `storage.counts.start`, `.scan` | TRNT7S05 |
+| Result of a count | manager | differences with a decision and note each, close; products by scan into T16C's count | cards | the same block; board 13 | `storage.counts.resolve`, `.close`, `storage.stockScan` | TRNT7S06 |
+| Stored goods, own and customers' | all | lists by owner, class, place, days, missing; menu and settings of the module | cards | blocks `list`, `tabs`; boards 13, 21 | record store | TRNT7S07 |
+| Storage agreement and season | office | sets, terms, offer, seasons billed; season page: not billed yet, renewals, make drafts for many | read | new block `storage.agreement`; boards 24, 13 | `storage.agreements.*`, `recurring.run` | TRNT5S11 |
+| Exchange at the job | workshop | the job, scan what goes out and what comes in, place, one button; result and labels | phone | new block `storage.exchange` with TIP6's reader | `storage.exchange.*`, `storage.codes.resolve` | TRNT5S12 |
+| Sets that fit | sales | on a unit or offer: what fits, where it is, price, add | cards | new block `storage.fit`; board 13 | `storage.fit.*` | TRNT5S13 |
+
+The page of an invoice (TUI12) and of a supplier bill (TUI14) belong to those tracks; ours can be opened without them. The stop for all is a staff screen of TBUY6. **Browser tests:** one short path per track (`e2e/recurring.spec.ts`, `rental.spec.ts`, `rental-evidence.spec.ts`, `storage.spec.ts`, `storage-agreements.spec.ts`), each with a page for `pnpm test:a11y`; every state, right to left and the phone's width are component tests. The time limit is not raised.
 
 ## 8. Stand-ins and lines for `docs/HUMAN_TODO.md`
 
-No supplier of our own. Signing is part 52's, deposits and payments part 53's, partner links part 50's; every port has a stand-in (`ports/*.stand-in.ts`) that keeps the neighbour's promises (for example refuses a second overlapping hold). Lines: an accountant confirms, per country in use, the tax date of rent billed ahead (D9), the tax on damage, own risk and delay (I believe damages are often outside tax; the build sends them with the pack's "outside scope" code and marks it "to confirm"),
-and how a held deposit is booked; a lawyer confirms, per country, terms for private customers (own risk, delay, renewal, notice, goods not fetched); one real label printer and one real phone.
+No supplier of our own. Signing is part 52's, deposits and payments part 53's, partner links part 50's; every port has a stand-in (`ports/*.stand-in.ts`) that keeps the neighbour's promises (for example refuses a second overlapping hold). Lines: an accountant confirms, per country in use, the tax date of rent billed ahead (D9), the tax on damage, own risk and a late return (nothing is assumed: D9a),
+and how a held deposit is booked; a lawyer confirms, per country, terms for private customers (own risk, delay, renewal, notice, goods not fetched, how long pictures and names of renters are kept); one real label printer and one real phone.
 
 ## 9. Scale and reliability (`autobuild/COORDINATION.md`, section 15)
 
@@ -484,22 +531,23 @@ and how a held deposit is booked; a lawyer confirms, per country, terms for priv
 | Down for days | D8: every missed period, in order, once | KRS1 |
 | Cost for normal pages | none | KRS6 |
 | Off for one tenant | the feature key, 30 s; open links stop, jobs stop, nothing is lost: periods are made up when it is back | KRS9 |
-| Off for all | `platform.module_stops`, 10 s, no deployment | KRS9 |
+| Off for all | TBUY6's stop, 10 s, no deployment | KRS9 |
 | A neighbour is down or off | the port answers `not_available`; what does not need it goes on (a final bill without a deposit says `failed` and is repeated) | tests of each port |
 
 ### Measurements
 
 | KPI | What | Target | Track, command |
 | --- | --- | --- | --- |
-| KRS1 | 200 agreements of all rules over 24 periods, four workers at once, killed at each of 8 points, every run twice, one gap of 40 days | 0 double, 0 missing, 0 drafts without a period | TRNT2, `pnpm test packages/server/test/recurring/once.test.ts` |
-| KRS2 | 20,000 generated agreements against a slow reference that walks day by day; E1 to E3 | 0 differences | TRNT2, `pnpm test packages/recurring/test` |
+| KRS1 | 200 agreements of all rules over 24 periods, four workers at once, killed at each of 8 points, every run twice, one gap of 40 days; the draft's `net_total` equals the period's `net` | 0 double, 0 missing, 0 drafts without a period | TRNT2, `pnpm test packages/server/test/recurring/once.test.ts` |
+| KRS2 | 20,000 generated agreements against a slow reference that walks day by day; one to three changes in one period, one of them back; E1 to E3 | 0 differences | TRNT2, `pnpm test packages/recurring/test` |
 | KRS3 | The job with nothing due, tenant with 1,000 agreements | ≤ 20 ms at p95, 1 query per entity, index only | TRNT2, `pnpm kpi:recurring --only KRS3 --gate` |
 | KRS4 | One draft with 5 lines, in a database with 5,000 tenants and 100,000 agreements | ≤ 100 ms at p95 | TRNT2, `… --only KRS4 --gate` |
 | KRS5 | 10,000 generated final bills: billed − credited + closing equals the rent, usage, delay and damage of the signed terms | 0 differences | TRNT3, `pnpm test packages/rental/test` |
 | KRS6 | Normal pages | 0 more requests, 0 kB more at start; K3, K5, K6, K7 as before | every track, `pnpm kpi:k5`, `pnpm kpi:k6` |
-| KRS7 | 300 exchanges, moves and swaps on 50 places by 8 at once, killed at each point | 0 sets in two places, 0 places with two sets, 0 half exchanges | TRNT5, `pnpm test packages/server/test/storage/exchange.test.ts` |
+| KRS7 | 300 exchanges, moves and swaps on 50 places by 8 at once, killed at each point, while places change between one and many | 0 sets in two places, 0 places with two sets, 0 half exchanges | TRNT4, `…/storage/places.test.ts`; TRNT5, `…/storage/exchange.test.ts` |
 | KRS8 | 100 final bills and returns, each sent three times and killed in between | 1 settlement, 1 use of the deposit, 1 release each | TRNT3, `pnpm test packages/server/test/rental/final-bill.test.ts` |
 | KRS9 | Nothing is written later than | 30 s (one tenant), 10 s (all) after switching off | TRNT2, TRNT1, TRNT4, their `stop.test.ts` |
+| KRS11 | The list "to decide": 60,000 periods, 500 of them hinted, a page of 50 | ≤ 150 ms at p95 | TRNT2, `pnpm kpi:recurring --only KRS11 --gate` |
 | KRS10 | Scan of a code: `storage.codes.resolve` with 200,000 pieces | ≤ 60 ms at p95 | TRNT4, `pnpm kpi:storage --only KRS10 --gate` |
 
 K1, K2 and K4 stay at their gates in every track.
@@ -515,7 +563,7 @@ K1, K2 and K4 stay at their gates in every track.
 | Tyre hotel | class "wheel set": four positions in groups front and rear; size, rim, tread depth; two seasons; exchange with its job | yes |
 | Cleaning firm (not a dealer) | service contract on the customer's record: 30 days, 600.00; materials of supplier bills passed on with 10 % | **no**: TRNT2 and TRNT6 only |
 
-Without the unit record work: all of TRNT2 and TRNT6; of TRNT4 the places, their labels and `storage.stockScan`.
+Without the unit record work: all of TRNT2 and TRNT6; of TRNT4 and TRNT7 the places, their labels, the places of products and `storage.stockScan`.
 
 ## 11. What this part assumes
 
@@ -525,22 +573,25 @@ The designs of parts 49, 53, 55 and 57 share these: **A48-1** (a unit is a recor
 
 - **A48-55-1.** The record types of a module are kept as template objects in `templates/modules/<module>/objects/*.json` with permanent ids, and part 48 brings them into a workspace whose industry uses the module. (Today a workspace is made from one template; and T15D's branch adds to `docs/contracts/configuration.md` 4.2 that only a template brings a type on a typed table that is mapped in full.) Otherwise: the files move; our code finds types by their table or id, as T15I does.
 - **A48-55-2.** A pack can add fields to a module's record type that says so (`storage_piece`, `rental_person`), by class. Otherwise the measurements become rows of a record type `storage_measure` (`piece`, `key`, `number`, `text`), and only `storage/measures.ts` changes.
-- **A48-55-3.** The unit has a filterable field for the present ownership (own or not, and who), and `ownershipOf(c, unitIds)` on the server. Otherwise `ports/units.ts` computes it from the periods, and the list "own and customers' goods in one view" filters by owner only.
+- **A48-55-3.** The unit has a filterable field for the present ownership (own or not, and who), and part 54's `unitHolder(ctx, unitId, at)` (its A48-54-3) exists, also for a list of units. We use its names `addUnitCost` and `addUnitReading` too; moving a set's cost needs one more `kind`, `goods`. Otherwise `ports/units.ts` computes it from the periods, and the list "own and customers' goods in one view" filters by owner only.
 - **A48-55-4.** TIP2 has a server function that takes in a unit with a `commandId`. Otherwise `storage.intake` accepts existing units only.
+- **A48-55-5.** TIP6 gives its camera reader as a component of `@erp/ui` (`onCode(text)`; typed entry when there is no camera or no permission). Otherwise TRNT7S04 builds that component and TIP6 uses it.
 
 ### Of other parts not built yet
 
-- **T15D**: the six functions of its step T15DS08 as written there, and `documentStatus`. Its text names system tables, documents and their lines; we also need `insertSystemRows` and `writeSystemColumns` on a typed table that is no document (`rt_rental`, `rt_storage_place`). If they refuse it, the first step that needs it extends `store/documents.ts` by that one case, with a test, as part 17 plans to do. **T15I**: negative lines allowed, a total below zero refused (`compute.ts`, `total_negative`), a credit note keeps the tax of the invoice. **T17I**: `purchase_invoice_line` with `tax_code`, `tax_category`, `net_amount`; event `purchasing.invoice.posted`.
-- **TSAL1** (`rental/ports/availability.ts`): `check`, `hold { unitId, kind, from, to | null, state, expiresAt?, source }`, `change`, `release` **inside the caller's transaction**, an open end allowed, a refusal that lists the clashes, a second release answering `false`. If it commits by itself: the hold is taken first with our source id, and a sweep releases holds without a rental.
+- **T15D**: the functions of its step T15DS05 (`lockDocument`, `readChildren`, `writeSystemColumns`, `insertSystemRows`, `replaceSystemRows`, `takePostingNumber`) and `documentStatus`. Asked: that `writeSystemColumns` and `insertSystemRows` also work on a typed table that is no document, with a test. T15D owns that file; TRNT1S01 and TRNT4S01 stop when it is missing.
+- **T15I**: negative lines allowed, a total below zero refused, a credit note keeps the tax of the invoice, `buyer_*` with an empty `customer`. **T15Q**: `createDraftInChange` with the fields of 5.1. **TFIN13**: `creditInvoiceInChange` with chosen lines, `defineDraftSource`, `definePostingExtension`. **T17I**: `purchase_invoice_line` with `tax_code`, `tax_category`, `net_amount`; event `purchasing.invoice.posted`.
+- **TSAL1** (`rental/ports/availability.ts`): part 54's names `holdUnit(c, { unitId, purpose, from, to, source })` and `releaseUnit(c, { source, at })`, **inside the caller's transaction**; for us also the purposes `rental` and `offer`, an end of the hold itself, `changeHold`, a check that lists the clashes, and a second release that changes nothing. If it commits by itself: the hold is taken first with our source id, and a sweep releases holds without a rental.
 - **TSAL3, TSAL4** (`ports/agreements.ts`): an agreement of a type we name, filled from values we give, with a link's end; the event "signed" with our source for electronic and paper signing; amend and cancel.
-- **TPREP1** (`ports/condition.ts`): a report for a unit from a named checklist, tied to a subject of ours, with stable section and photo keys and readings. **TPREP4** (`ports/evidence.ts`): a link for a subject of another module with an end, a limit on files, and an uploader mark.
-- **TFIN6** (`ports/advances.ts`), names of `docs/design/part-53.md` 10.2: `requestAdvance({ kind: 'security', … })`, `receiveAdvance`, `applyAdvances` (on a posted invoice it records a payment), `payBackAdvance`, `advancesOf`; safe to repeat with the same `commandId`.
-- **TFIN9** (part 53, 4.8) puts drafts together and removes the old ones. A period of ours would then look like "draft deleted" and could be billed a second time. So its transaction that moves the links must also call our `moveBilled(c, { from: invoiceIds, to: invoiceId, lines })`; until it does, `invoicing.sources.combine` must refuse a draft that `recurring.invoices.origin` knows. Whichever of the two tracks comes second connects them and tests it. We do not register periods with `defineBillingSource`: our key must be written in the same transaction as the draft.
-- **TWRK1** (`ports/jobs.ts`): read a work order by the caller's store; it listens to `storage.exchange.done`. **TSAL2** (`ports/offers.ts`): add a line with a unit, price and cost; event "accepted" with line ids. **TIP6**: reading a code by the camera in the app; we only answer what the code is.
+- **TPREP1** (`ports/condition.ts`), names of part 50, 5.1: `startChecklist`, `checklistOf`, `lockChecklist`, `addChecklistPhotos`, permanent section and item keys. Asked: the block that fills a checklist in, the procedure to set a picture aside, and that the erasure of a person reaches its pictures.
+- **TPREP4** (`ports/evidence.ts`): `defineLinkAction`, `createActionLink` (`replaces: true`), `revokeActionLinks`, the page `/a` with our component. Our subject is a checklist, named `{ typeId: 'checklist', id }`.
+- **TFIN6** (`ports/advances.ts`), names of `docs/design/part-53.md` 10.2: `requestAdvance({ kind: 'security', … })`, `receiveAdvance`, `applyAdvances` (on a posted invoice it records a payment), `payBackAdvance`, `advancesOf`; safe to repeat with the same `commandId`. Asked: the renter may be a contact, so `applyAdvances` compares the advance's source or contact, not the invoice's empty `customer`; and a call from a job without a person.
+- **TFIN9** (part 53, 4.8) combines drafts in one transaction and calls every source: ours moves (D7). We do not use `defineBillingSource`: our key must be written in the same transaction as the draft.
+- **TWRK1** (`ports/jobs.ts`): a work order read by the caller's store, `work.orders.open`, the event `work.order.moved`. **TSAL2** (`ports/offers.ts`): add a line with a unit, price and cost; event "accepted" with line ids. **Parts 51, 56 and 57** (a listing, a marketplace, the figures of stock and age) ask `unitHolder` before they show or count a unit as own; we give them the test `notOwnStock` to run.
 
 ### For others
 
-`createBillingAgreement`, `addCharge`, `makeBill`, `terms`, `createInvoiceDraftInChange`, `module_stops` (any module); `rt_storage_place` and `storage.places.*` (TWRK4 puts its own table "product, warehouse, place" beside it); `ownKind` of `codes.resolve`; `settleBilling` (TBUY4 could use it). Events as named above; they carry ids only.
+`createBillingAgreement`, `addCharge`, `makeBill`, `terms` (any module); the usual place of a product through `setPartPlaces` (TWRK4; ids only, no foreign key between the parts); `ownKind` of `codes.resolve`; `settleBilling` (TBUY4 could use it). Events as named above; they carry ids only.
 
 ## 12. Inventory row, requirement, track
 
@@ -550,8 +601,8 @@ The designs of parts 49, 53, 55 and 57 share these: **A48-1** (a unit is a recor
 | 15.02 | A set with different sizes per group keeps each group's measurements | Q55.82, Q55.83 | TRNT4 |
 | 15.03 | An accepted sale takes one set out and changes the unit's margin, once | Q55.115 to Q55.118 | TRNT5 |
 | 15.04 | A move to an occupied place needs an answer for the set there | Q55.84 to Q55.88 | TRNT4 |
-| 15.05 | Each scan opens the right set and its present place | Q55.89 to Q55.92 | TRNT4 |
-| 15.06 | A difference in a count leaves a record of who decided what | Q55.93 to Q55.97 | TRNT4 |
+| 15.05 | Each scan opens the right set and its present place | Q55.89 to Q55.92, Q55.128 | TRNT4, TRNT7 |
+| 15.06 | A difference in a count leaves a record of who decided what | Q55.93 to Q55.97, Q55.129, Q55.130 | TRNT4, TRNT7 |
 | 15.07 | A failed exchange leaves owners and places as they were | Q55.110 to Q55.114 | TRNT5 |
 | 15.08 | A second run bills no season twice | Q55.105 to Q55.109 | TRNT5, TRNT2 |
 | 16.02 | The agreement shows every person; clashes are checked before signing | Q55.30 to Q55.37 | TRNT1 |
@@ -564,9 +615,9 @@ The designs of parts 49, 53, 55 and 57 share these: **A48-1** (a unit is a recor
 
 ## 13. Corrections
 
-1. **TRNT2** does not need TRNT1 or T17I; it needs T15I alone (which brings T15D, T14F, T15K). It is first in the part, not second. **TRNT1** needs TRNT2, because signing starts the billing.
+1. **TRNT2** does not need TRNT1 or T17I; it needs TFIN13 (which brings T15Q, T15I, T15D) and TBUY6. It is first in the part. **TRNT1** needs TRNT2, because signing starts the billing.
 2. **TRNT6** is new: costs passed on, cut out of TRNT2, because it alone waits for supplier bills.
-3. **TRNT3** needs TRNT1 (which brings TRNT2). **TRNT5** also needs TSAL4: row 15.08 asks for signing, and neither TRNT2, TRNT4 nor TSAL2 brings it.
-4. The part is 75 steps, not 57: the engine's own proofs, the link's cases and TRNT6.
-5. Every track is held by the owner's order 61 until the unit record's interface (TIP1, TIP2; TIP3 for TRNT5) is in `main` or in the lane. **TRNT2 and TRNT6 truly need nothing of part 48**, nor do the first three building steps of TRNT4 (places).
+3. **TRNT4** also needs TSAL1 and TIP3, against which row 15.01 is proven, and TBUY6. **TRNT7** is new: its screens, because together they would be 23 steps. **TRNT5** also needs TSAL4 for signing.
+4. The part is 96 steps, not 57: 21 of them for the screens that the first cut left out, the others for the engine's own proofs, the link's cases and TRNT6.
+5. Every track is held by the owner's order 61 until the unit record's interface (TIP1, TIP2; TIP3 for TRNT4 and TRNT5) is in `main` or in the lane. **TRNT2 and TRNT6 truly need nothing of part 48**, nor do the first three building steps of TRNT4 (places). TWRK4 does not need TRNT4 (part 54, A55-1: yes).
 6. `docs/design/part-15.md` lines 64 and 65 leave recurring invoices "to a workflow". A workflow cannot prove one invoice per period; this engine replaces that remark.

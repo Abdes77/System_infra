@@ -1,6 +1,6 @@
 # Spec of track TRNT6: costs passed on to a customer
 
-Part 55, rental and storage (`docs/design/part-55.md`; read D10, sections 3.3, 4 (E7), 5.3, 6). A line of a supplier's bill is marked as payable by a customer, or as not; a marked one is on that customer's next draft invoice once, with its tax and account.
+Part 55, rental and storage (`docs/design/part-55.md`; read D10, sections 3.3, 4 (E7), 5.3, 6, 7). A line of a supplier's bill is marked as payable by a customer, or as not; a marked one is on that customer's next draft invoice once, with its tax and account.
 Needs: TRNT2, T17I. Migrations 5530 to 5539. Step ids `TRNT6S01` and on. Branch `claude/final-build-trnt6`. It works for any company, with or without units.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models), 14 (context) and 15 (scale) of `autobuild/COORDINATION.md`. Step gates run the step's own checks plus
@@ -23,14 +23,14 @@ Everything is called; new is one table, two procedures, one event handler.
 
 ## Requirements
 
-- **Q55.50 The decision.** `5530`; `recurring.recharge.decide` as design 5.3: up to 200 lines in one change, all or none; line of a posted bill (`bill_not_posted`), readable by the caller; `billable: true` needs a customer (or an agreement of that customer) and writes the charge in the same change; the key refuses a line twice; a changed decision is possible while the charge is pending (the old charge is waived), else `already_billed`.
+- **Q55.50 The decision.** `5530`; `recurring.recharge.decide` as design 5.3: up to 200 lines in one change, all or none; line of a posted bill (`bill_not_posted`), readable by the caller; `billable: true` needs a customer (or an agreement of that customer) and writes the charge in the same change; the row is locked, the key refuses a line twice; the charge's `source_part` is the decision's `version`. A changed decision is possible while the charge is pending or "to decide" (design D7: its draft was deleted or its invoice credited in full): the old charge is waived and a new one written; else `already_billed`. A customer is a company or a contact; an agreement of another legal entity than the bill's: `other_entity`.
 - **Q55.51 Not billable stays out.** A line with `billable: false`, or undecided, is on no draft, preview or customer document: a test goes through draft, preview, print, export.
 - **Q55.52 Amount.** Cost net plus the markup, rounded half away from zero (E7: 198.00; 110.63), or an amount the person gives. Quantity 1 and the bill line's description, which the person can change.
 - **Q55.53 Tax kept.** The sales code with the same category and rate class on the charge's day; none, or a purchase kind that has no sales twin: `tax_code_required`. Never a typed rate. A test with the Swedish pack: 25 %, 12 %, 6 %, an import, a reverse charge.
 - **Q55.54 Account kept.** The product given, else the bill line's product, else the setting `recurring.costProduct`; without one the default of T18A holds and the answer says so.
 - **Q55.55 Seen by whom.** Cost, markup and supplier only for a caller who may read `net_amount` of the line; never in the charge, the draft, an event or the audit detail. The link to the supplier's bill only for a caller who can read it.
 - **Q55.56 Together.** Charges of one customer, with and without agreements, are on the next draft together; `recurring.bill.make` makes one at once.
-- **Q55.57 The supplier's credit.** On a posted purchase credit note: pending charge → `cost_credited` and not billed until decided again; billed → one notification to the person who decided. The handler can run twice.
+- **Q55.57 The supplier's credit.** On a posted purchase credit note: pending charge → `cost_credited` and not billed until decided again (then with a new charge); billed → one notification to the person who decided. The handler can run twice.
 - **Q55.58 The list.** `recurring.recharge.candidates`: lines of posted bills without a decision, by bill or customer, newest first, paged, through the caller's store.
 - **Q55.59 Isolation, documents.** Inputs, cases 1, 2, 10; matrix; `docs/ARCHITECTURE.md`, `docs/HUMAN_TODO.md` (accountant: when a cost is passed on as own supply and when as an outlay in the customer's name), `docs/DECISIONS.md`.
 
@@ -52,7 +52,7 @@ Nothing at release (`recurring.recharge` is off).
 
 ## Independent review
 
-S07 on Fable, high: what customers are charged, and a cost that must stay hidden.
+S08 on Fable, high: what customers are charged, and a cost that must stay hidden.
 
 ## Out of scope
 
@@ -67,11 +67,11 @@ Splitting a line over customers; sending the supplier's paper to the customer (i
 
 None.
 
-## Screens for later
+## Screens
 
-| What the screen must do | Procedures |
-| --- | --- |
-| On a supplier's bill: per line billable or not, customer, markup, tax, account | `recurring.recharge.decide`, `.candidates` |
+Rules for all screens: design section 7 (states, phone, words, hidden amounts). Each block follows `docs/BLOCKS.md` (settings, lazy component, registered in `standard.ts`), reads only through its hook, uses `start/end` and tokens, and has component tests for every state, right to left and 390 pixels of width. One browser path per track; `pnpm test:a11y` covers its pages.
+
+- The screen of Q55.58: block `recurring.recharge` with the page "Costs to pass on" and as a block for the bill's own page (TUI14 places it). Per line billable or not, customer, markup with the resulting amount, tax when a person must choose, product; several lines at once; a filter by bill and customer; who may not see costs does not see the page. Browser path: added to `e2e/recurring.spec.ts` (one line decided, it stands on the next draft).
 
 ## Step outline
 
@@ -82,8 +82,9 @@ None.
 | TRNT6S03 | Amount, tax, account | build | `recurring/recharge-tax.ts` (pure over the pack), tests | sonnet, medium | opus, high | Q55.52 to Q55.54 |
 | TRNT6S04 | Deciding and listing | build | procedures; `recharge.test.ts` | opus, high | opus, high | Q55.50, Q55.51, Q55.56, Q55.58 |
 | TRNT6S05 | The supplier's credit | build | handler, notification. `recharge-credit.test.ts` | sonnet, medium | opus, high | Q55.57 |
-| TRNT6S06 | Hidden costs, isolation | test | `recharge-hidden.test.ts`, cases, matrix | opus, high | opus, high | Q55.55, Q55.59 |
-| TRNT6S07 | Independent review | review | findings repaired. `node tools/checks/findings.mjs --closed TRNT6S07` | opus, high | **fable, high** | all |
-| TRNT6S08 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict` | sonnet, medium | sonnet, medium | Q55.59 |
+| TRNT6S06 | Screen: costs to pass on | build | block and page; `pnpm test packages/blocks/test/recurring.recharge`, `pnpm test:e2e e2e/recurring.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q55.58 |
+| TRNT6S07 | Hidden costs, isolation | test | `recharge-hidden.test.ts`, cases, matrix | opus, high | opus, high | Q55.55, Q55.59 |
+| TRNT6S08 | Independent review | review | findings repaired. `node tools/checks/findings.mjs --closed TRNT6S08` | opus, high | **fable, high** | all |
+| TRNT6S09 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict` | sonnet, medium | sonnet, medium | Q55.59 |
 
 Order: as numbered; S03 beside S02.
