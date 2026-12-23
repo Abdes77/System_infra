@@ -32,10 +32,12 @@ that comes meanwhile is lost or put off.
 
 ## Interfaces and what is settled
 
-- **The causes** are those of Q41.1424 and three the spec leaves out (DECISIONS lines), because a wrong place or a service that
-  is gone would else run on until the monthly run: `brief` (staff saved values or media, in that transaction), `facts` (the
-  event `knowledge.item.changed`, which exists, due 60 minutes after the first change, so that a whole crawl makes one run),
-  `mode` (tenant or account, by the event TADAS01 names). One table in `causes.ts`.
+- **The causes** are those of Q41.1424 and among them three that came with the plan (DECISIONS lines), because a wrong place, a
+  service or a claim that is gone would else run on until the monthly run: `brief` (staff saved values or media, in that
+  transaction), `facts` (the event `knowledge.item.changed`, which exists, due 60 minutes after the first change, so that a
+  whole crawl makes one run), `mode` (tenant or account, by TADS's event `advertising.settings.changed`; an account activated or
+  closed: `advertising.account.changed`, cause `account`). One table in `causes.ts`, to which others add a row and nothing else
+  (`stop`: TADAS12c; `challenge`: a later track).
 - **An entry has a mark.** `addCause(tx, { cause, key?, at?, takeOver?, tries?, now })`: an equal cause (same `cause` and `key`)
   gets a **new mark** and the earlier `at`; `takeOver` stays true once it was. So the same cause that comes again while its own
   run is open stays and is run again.
@@ -46,10 +48,10 @@ that comes meanwhile is lost or put off.
   transaction.
 - **The three lines in TADS** (budget in force, an account's status, `budgetShareChanged`): `await addCause(tx, { cause, now })`
   as the **last** statement of that change's `apply`, after every lock of TADS, because the state row is locked last (contract
-  file, section 5). `budgetShareChanged(db)` has no `now`: it is the `adsNow()` of that function. `causes.ts` imports
-  `./state.ts`, `@erp/db`, `@erp/jobs` and nothing of `advertising/`, so TADS's files that import it make no cycle;
-  `imports.test.ts` holds this. What needs TADS (`repairPlanDue`, the wake job, the look) stands in
-  packages/server/src/advertising/planner/wake.ts.
+  file, section 5). `budgetShareChanged(db)` splits in one `commitChange`, with its time in a variable; the watchdog runs
+  afterwards in a transaction of its own, so our line stands before it, inside `apply`. `causes.ts` imports `./state.ts`,
+  `@erp/db`, `@erp/jobs` and nothing of `advertising/`, so TADS's files that import it make no cycle; `imports.test.ts` holds
+  this. What needs TADS (`repairPlanDue`, the wake job, the look) stands in packages/server/src/advertising/planner/wake.ts.
 - `refresh` has at most 30 entries; above that `addCause` answers false and `refreshAd` says `open_already`. `swap` is one
   entry, for the running version. The others are few by their kind; none of them is ever refused.
 - **Waking.** The due table stands in the platform database, so the put cannot be in the tenant's transaction: `addCause` calls
@@ -65,9 +67,8 @@ that comes meanwhile is lost or put off.
   repaired, and a run that ended `failed` is not begun anew each day.
 - **A look that never began** (the event that should have made the due row was given up): `repairPlanDue(db, now)`: state
   `starting` or `on`, the key `advertising.planner` on, and `looked_at` null or older than 26 hours: `ads_due_put` now. It is
-  called from TADS's `advertising.sweep` (every 30 minutes, per tenant), one added line in
-  packages/server/src/advertising/watch/sweep.ts. The chain session asked TADS to cover the kind `plan` there; when TADAS01 says
-  it does, only that line and this function are left out.
+  called from TADS's `advertising.sweep` (every 30 minutes, per tenant): one added line in
+  packages/server/src/advertising/watch/sweep.ts, where TADS keeps its kinds in one list and leaves out ours.
 - `nextDue` as a table (an entry "counts" when it ends that wait, `endsWait(cause, waitingFor)`, and its mark is neither
   `cause_mark` nor `woken_by`):
 

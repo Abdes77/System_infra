@@ -34,14 +34,21 @@ its conditions, and it can tell whether a quotation really names a place the bus
 
 - `sentences.ts`: `sentencesOf(text): { text; from; to }[]`, and `finder(list)`, the matching of the rules for words and for
   signs; both are used by TADAS04c.
-- `proven.ts`, pure: `provenIn(facts, names: readonly string[]): Found<string>[]`, `offerOf(facts): Found<string> | null`,
+- `proven.ts`, pure: `provenIn(facts, names: readonly string[], most?: number): Found<string>[]` (without `most` all of them;
+  the brief takes 100), `offersIn(facts): Found<string>[]` (all) and `offerOf(facts): Found<string> | null` (the first),
   `interface Found<T> { value: T; factIds: string[] }`. `names` are the business's own names and brands, which rule 5 lets stand
   in a review.
+- **For a claim that is no longer true** (Q41.1433; TADAS12c uses both), in `proven.ts`, pure, on plain strings:
+  `claimsIn(lines: readonly string[], found: readonly Found<string>[]): Found<string>[]`, every phrase that stands whole in one
+  of the lines (case and runs of blanks aside, no letter or digit touching its ends; also one inside another: "since 1998" and
+  "Family owned since 1998"), and `stillStands(phrase, found): boolean`, true only for an equal phrase, character for character
+  but for case and blanks: "$59" is not "$49", and a phrase whose condition is new is another one.
 - `quote.ts`: `quoteHolds(fact: { title; content }, quote, place: { region; city; postalCode }): boolean` by the rules; the
   caller gives the whole fact, title included.
 - `phrases.json` holds the lists the rules name (`licence`, `superlative`, `limits`, `offer`, `orders`, `said`, `reviewSites`,
-  `numberCues`, `streets`, `abbreviations`, `cues`), each `{ words: string[], signs: string[] }` over both languages;
-  `places.json` `exclusions`, `contrast`, `openers`. The lists printed whole in the rules file are taken as they are.
+  `numberCues`, `streets`, `abbreviations`, `always`, `open`, `occasions`, `founding`, `experience`), each
+  `{ words: string[], signs: string[] }` over both languages; `places.json` `exclusions`, `contrast`, `openers`. The lists
+  printed whole in the rules file are taken as they are.
 - Linear time: a fact holds at most 4,000 characters, a tenant 500 facts; no expression that can run away (a test with 4,000
   repeated characters ends in under 100 ms).
 - What exists: `Intl.Segmenter`, `comparable`, `looksLikeInstruction`.
@@ -49,7 +56,10 @@ its conditions, and it can tell whether a quotation really names a place the bus
 ## Done when
 
 - `proven.test.ts` runs every case of the three folders: offer, each `must` present, no `never`; one test per numbered rule; and
-  for generated facts: every value stands in its fact, at most 100, equal ones once
+  for generated facts: every value stands in its fact, equal ones once, at most 100 with `most` 100; **no price, percentage or
+  offer without the whole content of its fact**
+- `claimsIn` and `stillStands`: a phrase in a headline, in two lines, across two lines (none), inside a longer word (none); a
+  fact archived, its price changed, a condition added, the same phrase in a second fact (still stands), 101 phrases
 - `quote.test.ts` runs every `quotes` entry and each sentence of the rule
 - every row of the two tables and every example of the sections you build is a test by itself, also "#1" against "unit #12" and
   a lone "1"

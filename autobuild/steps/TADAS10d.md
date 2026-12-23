@@ -33,7 +33,8 @@ it was.
   `nextDue(state, openRun, now)` the last, also of a job that found another worker's lease.
 - `stages.ts`: the ten stages of Q41.1423 as a table `name → { run, next }`; `check`, `guard`, `save` and `launch` are seams
   that TADAS11a and TADAS11b fill; until then a run ends `done` after `limits` with the plan in its summary, and saves nothing.
-- **Each slice**, in this order: the switch for all, billing, the tenant's state **and modes**; `wakeRun` with the mark of the
+- **Each slice**, in this order: the switch for all, billing, the tenant's state **and modes**; (here TADAS12c puts its stop of
+  texts that are no longer true, before any run is taken, so that no wait of a run holds it up); `wakeRun` with the mark of the
   entry that counts; `takeRun`; one thing; `storeStage`, `waitRun` or `endRun`; answer `again`. At most one counted request in a
   slice: the repair of an answer is the next slice, with `said` and `problems` from `work`.
 - `gather` looks first whether staff saved the last version: `staff_plan`, `done`, before any AI request and any limit.

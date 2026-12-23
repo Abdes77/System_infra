@@ -28,8 +28,8 @@ how to switch it off.
 
 - docs/HOWTO.md: `## Change the planner's instruction` (the one constant, the evaluation, the live run),
   `## Swap the way knowledge is read` (`readBusiness`, its test).
-- docs/RUNBOOK.md: "Switch the planner off" (one tenant, all; what goes on running); a run that hangs; `plan_waiting`,
-  `plan_invalid`, `brief_incomplete`: what staff do.
+- docs/RUNBOOK.md: "Switch the planner off" (one tenant, all; what goes on running, **also an ad whose fact was archived
+  since**); a run that hangs; `plan_waiting`, `plan_invalid`, `brief_incomplete`: what staff do.
 - docs/BUILD_REPORT.md: `## Final build, track TADA`: what it adds, what is not met or not verified, and the line: "Deploy:
   migrations 4140 and 4141 run; no variable is needed; nothing new runs until `advertising.planner` and `advertising.text` are
   on, and the first is switched on only when TADP is in `main` too." (4142 when it was written.) The readings come with

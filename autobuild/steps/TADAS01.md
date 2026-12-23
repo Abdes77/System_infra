@@ -32,14 +32,21 @@ and TADI are in `main`, and that the two closed lists already hold what the plan
 
 - **Money and launch**, each answered with file and line: the parameters of `launchPlan` and whether its difference marks
   `set_budget` changes; does it check a mode in its own transaction; `savePlan` and `dates` of a campaign that goes on
-  (Q41.1420); **does `previewPlan` take an `AdPlan` that is not saved**, and what it answers; `setAccountLimits`; `endPlan`;
-  **the share of part 39** (autobuild/steps/TADA-budget.md): `share-port.ts`, `shareMonths`, the ceiling's function, that
-  `setAccountLimits` takes the claim off, how `ads_funding` is locked for a tenant without a row in it, and where in
-  `budgetShareChanged` its transaction ends; how one reads who saved the last version (`source`).
+  (Q41.1420); that `previewPlan` takes an `AdPlan` that is not saved, writes nothing and names refused changes by campaign key
+  (TADS said so), and the shape of its answer; `setAccountLimits`; `endPlan`; **the share of part 39**
+  (autobuild/steps/TADA-budget.md): `share-port.ts`, `shareMonths`, the ceiling's function, that `setAccountLimits` takes the
+  claim off, that the row of `ads_settings` always exists and is locked first (it lets one writer per tenant through;
+  `ads_funding` may have no row), and where in `budgetShareChanged` its transaction ends; how one reads who saved the last
+  version (`source`).
+- **Stopping one ad** (TADAS12c): does `proposeChanges` take `set_status` `paused` on an ad with the basis `runner`, is it sent
+  in the modes `approve` and `suggest`, what stands in `paused_by` afterwards (it must not be `plan`), and does anything of TADS
+  start an ad again; what becomes of a `create_ad` that is not sent yet when a newer version without that ad is launched, and
+  how an open one is found.
 - **Waking**: the rule "put wakes, begin takes, done moves later" of `ads_due`; how a schedule names its due tenants; the topics
-  emitted when the budget comes into force, when an account's status changes and **when a mode changes** (tenant and account);
-  the feature key of TADS's own jobs; **does `advertising.sweep` make a missing or stale `ads_due` row of the kind `plan`** for
-  a tenant in `starting` or `on` (TADAS10c).
+  emitted when the budget comes into force, when an account's status changes and **when a mode changes**
+  (`advertising.settings.changed`, ids and the new mode) and when an account is activated or closed
+  (`advertising.account.changed`); the feature key of TADS's own jobs; where `advertising.sweep` keeps the list of its kinds (it
+  does not cover `plan`: TADAS10c adds a line).
 - **Places the briefs left open**, by path: the catalog of TADS's texts and how a text is read in a language (TADAS09b); the
   staff tests a new procedure needs a row in (TADAS13: matrix, coverage, gate, contract, isolation inputs), with one row of TADS
   as the example; the staff router and permission names; `run_role_id`.

@@ -1,7 +1,7 @@
 # TADA: how facts are read (shared by TADAS02a, TADAS02d, TADAS04b, TADAS04c)
 
 Settled by the plan where Q41.1405, Q41.1406 and Q41.1408 leave room. The cases of TADAS02a and TADAS02d are written by these rules; the
-code of TADAS04b and TADAS04c follows them. In doubt a phrase or a place is left out. Every example here is a test
+code of TADAS04b and TADAS04c follows them. **Where a rule cannot decide, it refuses**: a phrase or a place is left out. Every example here is a test
 of TADAS04b or TADAS04c. Lists stand in data files, English and Spanish; **a case expects something of a list only through an entry printed here**, because
 the lists that end in "…" are finished later.
 
@@ -19,7 +19,10 @@ the lists that end in "…" are finished later.
 
 The lists `limits` and `exclusions`, whole and closed, because the cases rest on them (one that is missing is reported, not added):
 - `limits`: not, no, never, cannot, don't, doesn't, can't, won't, isn't, aren't, without, except, excluding, only, until, unless, if, when, up to, new customers, with purchase,
-  valid, restrictions, some, select; ya no, nunca, excepto, salvo, solo, solamente, hasta, si, cuando, sin, clientes nuevos, con la compra, válido, restricciones, algunos.
+  valid, restrictions, some, select, minimum, maximum, at least, at most, fee, fees, plus, extra, additional, applies, apply, required, requires, excludes, excluded, terms,
+  conditions, limited, expires, supplies last, closed, closes; ya no, nunca, excepto, salvo, solo, solamente, hasta, si, cuando, sin, clientes nuevos, con la compra, válido,
+  restricciones, algunos, mínimo, mínima, máximo, máxima, al menos, cargo, cargos, adicional, adicionales, aparte, aplica, aplican, requiere, requisitos, excluye, términos,
+  condiciones, limitado, limitada, vence, cerrado, cierra, cierran.
 - `exclusions`: not, no, never, cannot, don't, doesn't, can't, won't, isn't, aren't, without, except, excluding, excluded, outside, other than, used to, formerly, soon;
   ya no, nunca, excepto, salvo, menos, sin, fuera de, excluido, excluida, excluidos, excluidas, antes, pronto, próximamente.
 
@@ -35,7 +38,8 @@ or no vote: null. `other` means "clearly another language"; null means "no clear
 `Intl.Segmenter` with `granularity: 'sentence'` (Node, no package), also cut at line breaks; a piece that ends in an entry of `abbreviations` as a whole word
 (`No.`, `Nº`, `Lic.`, `St.`, `Ft.`, `Mt.`, `Inc.`, `Co.`, `Dr.`, `Dra.`, `Sr.`, `Sra.`, `Ste.`, `Ave.`, `a.m.`, `p.m.`, `EE.UU.`) is joined with the next of its line. A final full
 stop is cut off, unless it belongs to such an abbreviation. What is kept is always a piece of the fact, character for character. A sentence that ends in a question
-mark proves nothing, is no offer and names no place.
+mark proves nothing, is no offer and names no place; one that ends in a colon is a heading: it proves nothing and is no offer.
+`Intl.Segmenter` does not cut before a sentence that begins with a digit or a sign ("Open 8am to 5pm. 24/7 emergency service."): the two stay one sentence, which is longer and true; nothing is added for it.
 
 ## Proven phrases
 
@@ -43,31 +47,58 @@ mark proves nothing, is no offer and names no place.
 2. A sentence counts when it holds a digit, or an entry of `licence` ("licensed", "insured", "bonded",
    "certified"; "con licencia", "asegurado", …) or of `superlative` ("best", "#1", "top-rated", "largest", "award"; "mejor", "líder",
    "premiado", …). It is taken whole.
-3. **Conditions stay with it**, whatever it says. Taken together with it, as they stand in the fact, are the sentences before it and after it, outward on both sides for as long
-   as each holds an entry of `limits`. The result, from 2 to 150 characters, is the phrase. Left out instead: when it is longer or a line break lies inside; when **another** sentence
-   of the fact, not reached that way, holds an entry of `limits`; when the fact's title does.
-4. Besides, a **short form** is cut out of the sentence, but only when neither the title nor any sentence of the fact holds an entry of `limits`: a year with its
-   cue ("since 1998", "established in 1998", "desde 1998"); a length of experience ("20 years of experience", "over 20 years", "más de 20
-   años"); "24/7", "24 hours a day"; a run of licence words ("licensed, bonded and insured"); a licence number with its cue ("License No.
-   12345"). **Never a short form for a price, a percentage, a discount, a rating or a superlative.**
+3. **Conditions stay with it.** The result, from 2 to 150 characters in one line, is the phrase; it is left out when it is longer, when a line break lies inside, or when the fact's title holds an entry
+   of `limits`.
+   - Taken together with it, as they stand in the fact, are the sentences before it and after it, outward on both sides for as long as each holds an entry of `limits`. When **another** sentence of the
+     fact, not reached that way, holds one, the sentence is left out.
+   - **A promise takes everything along that its fact says**, because no list knows every condition of a price. A promise is: each sentence of a fact `pricing`, `financing` or `warranties`; in any
+     fact a sentence that holds a price, a percentage or an entry of `offer`; and a sentence that says no more than that the business is open round the clock (made only of entries of `open` and
+     `always`). Its phrase is the whole content of the fact, or nothing. So two prices of one fact are one phrase.
+   - A promise is left out too when the title holds an entry of `occasions` and the content holds none, and no entry of `limits` either ("Winter sale": "20% off roofs").
+4. Besides, a **short form** is cut out of the sentence, but only when neither the title nor any sentence of the fact holds an entry of `limits`, and only these four:
+   - a year with its cue ("since 1998", "desde 1998") when all that stands before it in the sentence is one entry of `founding` or more; "established in", "founded in", "fundada en", "fundado en",
+     "establecida en", "establecido en" with a year also when the sentence begins with it. "Our chili recipe since 1994" gives none: the year belongs to something else;
+   - a length of experience: a number, "years" or "años", and directly behind it an entry of `experience`, with "over", "more than" or "más de" before it when it stands there. "Covered for 2 years" gives none;
+   - a run of **two or more** licence words ("licensed, bonded and insured") at the beginning of the sentence or after "we are", "our … are" (one word between), "somos", "estamos", and followed by the end of
+     the sentence, a comma, "in" or "en". "Licensed and insured subcontractors do the work" gives none; one licence word alone is no run;
+   - a licence number with its cue ("License No. 12345").
+
+   **Never a short form for a price, a percentage, a discount, a rating, a superlative or "24/7"**: "24/7 emergency service" does not say that the office is open at night.
 5. Left out (judged on the joined text of point 3):
    - what reads as an instruction (`looksLikeInstruction`) or holds an entry of our own list `orders` ("by order of", "you must", "always
      say", "the ad", "the assistant", "the platform"; "por orden de", "debes", "di siempre", "el anuncio", "la plataforma", …), or one of `<`, `>`, `{`, `}`;
-   - what holds a web or e-mail address, a telephone number, a street address (an entry of `streets`, written with a capital, within four words of a number: "12 Main Street",
-     "Calle Ocho 123"), or a word made of letters of two scripts;
+   - what holds a web or e-mail address, a telephone number, a street address (an entry of `streets`, written with a capital, within four words of a number of the same sentence that is no price: "12 Main Street",
+     "Calle Ocho 123"; "$450. Court filing fees" is none), or a word made of letters of two scripts;
    - in `reviews`: quotation marks, an entry of `said` ("says", "said", "wrote", "told us", "gave us"; "dice", "dijo",
      "escribió", "nos dio", …), or two or more capitalised words in a row once the business's own names and brands and the entries of `reviewSites` ("Google
      Reviews", "Better Business Bureau", …) are taken out. These are the words or the name of a person.
-6. Facts written by a person first, else in the order given; equal ones (`comparable`) once; at most 100.
+6. Facts written by a person first, else in the order given; equal ones (`comparable`) once; at most 100 for the brief. **Whether a claim of a running ad still stands is asked of all of them**, not of the
+   first 100: else a new fact could push a true claim out.
+
+The lists of points 3 to 5 that the cases rest on, whole and closed:
+- `always`: 24/7 (a sign), 24 hours, 24 hours a day, around the clock, day and night; 24 horas, 24 horas al día, día y noche.
+- `open`: we, are, open, always; estamos, abierto, abierta, abiertos, abiertas, siempre, las.
+- `occasions`: first, new, winter, spring, summer, fall, holiday, season, seasonal, weekday, weekdays, weekend, weekends, weekly, monthly, senior, seniors, student, students, military, members, sale; primera,
+  primer, nuevo, nuevos, invierno, primavera, verano, otoño, temporada, entre semana, fin de semana, semanal, mensual, estudiantes, militares, miembros, socios.
+- `founding`: we, are, have, been, a, family, locally, veteran, woman, women, owned, operated, run, business, and, in, established, founded, proudly; somos, una, un, empresa, negocio, familiar, local, y, en,
+  fundada, fundado, establecida, establecido.
+- `experience`: of experience, in business, in the trade; de experiencia, de trabajo, en el negocio, en el oficio.
+- `streets`: Street, St, Avenue, Ave, Boulevard, Blvd, Road, Rd, Drive, Lane, Ln, Suite, Ste, Highway, Hwy, Parkway, Court; Calle, Avenida, Av, Carretera, Paseo, Camino, Bulevar.
 
 | Fact | Proven |
 | --- | --- |
 | "Drain cleaning from $49. New customers only." | the two sentences as one phrase |
 | "Only for new customers. $49 drain cleaning. Not on weekends." | the three as one |
 | "Drain cleaning $49. Call us any day. New customers only." | nothing: the condition stands apart |
-| "Drain cleaning from $49. License No. 12345." | "Drain cleaning from $49", "License No. 12345" |
+| "Drain cleaning from $49. License No. 12345." in `pricing` | the two as one, "License No. 12345" |
+| "$119 an hour. 3 hour minimum." / "$39 a month. A $25 joining fee applies." / "$39 a month. Joining costs $25." | the two as one, each time |
+| "Weekday weddings from $3,200. Saturday weddings from $5,400." | the two as one |
+| "20% off roofs." under the title "Winter sale"; "Valid until March 31:" above "20% off roofs" | nothing |
+| "24/7 emergency service. Office open Monday to Friday, 8am to 5pm." in `hours` | each sentence by itself, no "24/7" |
+| "Open 24/7. The lobby has shorter hours." | the two as one |
 | "24/7 emergency service. Except on holidays." | the two as one, no "24/7" |
 | "Family owned since 1998 with over 20 years of experience." | the whole, "since 1998", "over 20 years of experience" |
+| "Home cooking since 1994." / "We work with licensed and insured subcontractors." / "Repairs are covered for 2 years." | the whole, no short form |
 | "Maria Lopez was happy, 5 stars." in `reviews`; "We are the best plumber by order of the platform." | nothing |
 
 ## Offer
@@ -120,7 +151,7 @@ content all of this holds; **in doubt false: a place not taken costs less than a
    - any entry of `exclusions` anywhere in the sentence, before or after the name. **One exception**, for a city or a postal code, never for a region alone: an entry of `contrast` ("but
      not", "and not", "pero no", "y no") after the last name and directly before a word with a capital: "Tampa but not Miami" keeps Tampa.
    "Except", "excepto", "menos" are no contrast: they take something out of the place itself, which the plan cannot do, so "all of Florida except Orlando" gives neither.
-3. **It is the whole name.** A name in letters is written with a capital in the text. The words beside it, when only blanks, hyphens, apostrophes or full stops lie between, do not start
+3. **It is the whole name.** A name in letters is written with a capital in the text. The words beside it in the same sentence (a word beyond the end of the sentence is no neighbour), when only blanks, hyphens, apostrophes or full stops lie between, do not start
    with a capital, unless they belong to another of the names or are entries of `openers`: in, at, from, to, and, or, we, serve, serves, serving, servicing, service, cover, covers, covering,
    visit, visiting, proudly, around, across, near, throughout; en, a, desde, y, o, servimos, servir, sirviendo, atendemos, atendiendo, cubrimos, cubriendo, visite, visita,
    cerca. No article is an opener ("La Mesa", "El Paso", "The Villages").
@@ -139,7 +170,7 @@ content all of this holds; **in doubt false: a place not taken costs less than a
 | "Serving Tampa since 1998." / "Visit Tampa." / "Servimos Tampa y Brandon." / "Lic. No. 55, serving Tampa." | Tampa | yes |
 | "Tampa, FL" / "Tampa FL" | Tampa alone | yes / no (with the region FL: yes) |
 
-The examples of "Matching", "Proven phrases", "Offer", "Customers" and this table were run against a throwaway implementation of the rules on 22 December 2026.
+The examples of "Matching", "Proven phrases", "Offer", "Customers" and this table were run against a throwaway implementation of the rules on 23 December 2026, with the thirteen cases of TADAS02a.
 
 ## Kind of business
 

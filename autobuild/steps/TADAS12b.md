@@ -51,7 +51,8 @@ A rule can ask for a new text for a tired ad; the old one runs until the platfor
 
 ## Out of scope
 
-- When a text is tired (TADP). Two texts against each other (TADX).
+- When a text is tired (TADP). Two texts against each other (TADX). A text that is no longer true (TADAS12c): there the old ad
+  does not wait for the new one.
 
 ## Review
 

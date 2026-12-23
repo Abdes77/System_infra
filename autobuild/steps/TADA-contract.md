@@ -50,7 +50,7 @@ ten minutes, one at a time, and **only** through `proof`: a direct run of `tools
 ## 3. Rules of the track
 
 - **The AI gives words, never a number that moves money.** `P/` imports none of `sendWire`, `applyChange`, `callWire`,
-  `proposeChanges`, a wire package or a funds function.
+  `proposeChanges`, a wire package or a funds function. One exception, by path: `P/stop.ts` (TADAS12c) hands TADS pauses of single ads and nothing else.
 - No call to an advertising platform or an AI provider, no real credential, no spending, no deploy, no hosted migration, no screen
   (builder rule 16: one line in the report for `autobuild/UI_DEFERRED.md`), no feature key switched on, no missing variable that
   stops the app.

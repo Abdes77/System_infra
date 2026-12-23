@@ -2,7 +2,7 @@
 
 - Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1427 Q41.1428`
-- Independent of (contract file, section 7): TADAS12b.
+- Independent of (contract file, section 7): TADAS12b, TADAS12c.
 
 ## Outcome
 

@@ -43,12 +43,15 @@ a day.
   is thrown away.
 - A changed place, goal, language or category: left out and made anew under a new key, always planned, with at most the old
   budget. None stays in the whole plan and the launch is refused: `endPlan` (point 5).
+- **What goes into the next version is decided in one function**, `nextVersion(before, again)`: campaigns, ad groups and ads
+  that go on, those that are left out by key, those that are new. TADAS12c leaves out ads by it, and a later track (TADX) its
+  decided losers. A group without an ad and a campaign without a group go with it.
 - A campaign somebody paused stays paused; its key is not used for another.
 - No figure of a platform: `imports.test.ts` refuses `figuresOf` and `adsReport`.
-- **KAD8a complete**: a rule that cuts between save and launch; a campaign with a wrong place, or for an archived service, still
-  running a day after **the correction** (`brief.save`, the fact changed or archived), not after the run; any `set_budget` of
-  the planner; the 1.2 times with a campaign left out and made anew in each run, all through the real launch on the simulated
-  platform.
+- **KAD8a, all but one count** (a text whose claim is gone: TADAS12c): a rule that cuts between save and launch; a campaign with
+  a wrong place, or for an archived service, still running a day after **the correction** (`brief.save`, the fact changed or
+  archived), not after the run; any `set_budget` of the planner; the 1.2 times with a campaign left out and made anew in each
+  run, all through the real launch on the simulated platform.
 
 ## Done when
 
@@ -57,7 +60,7 @@ a day.
   `no_money` leaves running campaigns alone; from `approve` to `automatic` with a saved version and an account whose limit is 0,
   on the same day and three weeks later; ideas tried again with 0 requests
 - the changes that call for a run: `brief.save` and an archived fact, each stopped within a day through the job
-- `node autobuild/steps/tada-checks.mjs proof KAD8a` passes with nothing left `not counted yet`
+- `node autobuild/steps/tada-checks.mjs proof KAD8a` passes with only the count of TADAS12c left `not counted yet`
 - every command of `node autobuild/steps/tada-checks.mjs gate TADAS12a` passes, last of all your `save TADAS12a` (contract file,
   section 1); the report has `Rule 14:`, `Provides:`, `KAD8a:`, `Size:` and the line `Verify: exit 0 in <s> s`
 

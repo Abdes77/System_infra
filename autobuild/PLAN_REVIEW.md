@@ -1,7 +1,7 @@
 # Plan review, track TADA
 
 Written by the planning agent on 22 December 2026. Three critics read the first plan (39 steps, commit `0f95d43e5`): A architecture, B step
-design, C model and cost. The plan has 36 steps now: 8 free, 28 after TADK, TADS and TADW
+design, C model and cost. The plan has 37 steps now: 8 free, 29 after TADK, TADS and TADW
 (until the list of part 39 came, 21 of them waited for it too).
 `node autobuild/ab.mjs validate`: no errors, no warnings. No finding was factually wrong; two are applied in part (A7, C11), with the reason.
 
@@ -96,6 +96,46 @@ It came with the second round and stands in `autobuild/steps/TADA-budget.md`. No
 - Point 3 (exports): TADAS04d, `planner/index.ts`, with `gatherBrief(db)` for others and `gather(…)` for the run. The count of usable platforms was never built.
 - Decided by default: with a free amount of 0 a run ends `done`, `no_money`, stops nothing and asks no AI; a missing rate waits 6 hours and is never read as the whole budget.
 
+# After TADAS02a, 23 December 2026
+
+One step more, TADAS12c; no other step was added, no mark changed. The brief of TADAS02a and all product code are untouched.
+
+## 1. Gaps in the rules (reports of TADAS02a and of its review)
+
+Settled in `autobuild/steps/TADA-brief-rules.md`; where a rule cannot decide, it refuses.
+
+- Conditions of a price: no list can hold them all ("$39 a month. Joining costs $25."). So a promise (every sentence of a fact `pricing`, `financing`, `warranties`, and every sentence with a price, a percentage or an offer) is the whole content of its fact or
+  nothing. `limits` also got "minimum", "fee", "applies", "plus", "closed" and their like, in both languages. A title that is a condition ("Winter sale") refuses when the content names none.
+- "24/7": never a short form. A sentence that says only "open 24/7" takes the whole fact along; "24/7 emergency service" stands by itself, because it says what is round the clock.
+- A year, a length of years and a run of licence words become a short form only where the words around them show that they are about the business. One licence word alone is no run.
+- A sentence that begins with a digit is not cut from the one before (longer, true); a line that ends in a colon proves nothing; a neighbour word counts within the sentence only; `streets` is closed, a price is no house number.
+- "Staff are in the building until 9pm" by itself: allowed, true, asked by no case.
+- Run: a throwaway script with the changed rules, about 170 examples, and all thirteen committed cases (proven phrases, offer, customers, quotations). It reads the lists out of the rules file. The examples pass. Fourteen entries of `must` in eight cases are no longer given; the brief of TADAS02d names each by
+  file and line and owns the change. `kind`, `restricted`, `language`, `what` and brands were not run.
+
+## 2. A fact behind a claim is archived (decision of the chain session; our default is withdrawn)
+
+- Q41.1433 in our copy of the spec; built by **TADAS12c** (opus, high, both; `stop.ts` is on the list of files Fable reads in TADAS17).
+- What each ad rests on: `claimsIn` (TADAS04b, free), stored in a new column `claims` of `ads_planner_state` (TADAS03a, TADAS10a: one word each), known by the ad's marker.
+- **The old ad is stopped first, then replaced.** Both waits are avoided: for the platform (the new text gets a new ad key, so the kernel does not keep the old one running until the approval, up to 14 days) and for staff (the pause has the basis `runner`, which the guard lets through in every
+  mode when it only lowers). The stop hangs on no run, so a run that waits for its allowance, the budget or staff does not hold it up. About an hour after the change, a day when the event is lost.
+- The price of it: between the stop and the approval of the new ad a group with one ad shows nothing.
+- A changed fact whose claim no longer stands word for word counts the same; a claim that a second fact holds stays.
+- Attack: `stop.test.ts` in TADAS12c, again in TADAS16 by an agent that did not see the work; KAD8a counts it. DECISIONS lines: TADAS12c.
+
+## 3. TADS's answers
+
+- Taken in: TADAS11a (`previewPlan` with an unsaved plan; the other order of stages is gone), TADAS11b (both options are ours), TADAS10c (the event names; our line in the sweep; `addCause` last in `apply`, the watchdog after it), TADAS07b and TADAS01 (`ads_settings` first; `ads_funding` may have no row).
+- Do we lock `ads_settings` first? Of TADS's tables always. Before it only the row of our own run (`ads_briefs`) is locked, because a stage's result and the money it rests on are written in one transaction; TADS never locks that row, so it cannot deadlock.
+
+## 4. Spec (our copy)
+
+TADAS17's row; Q41.1424 with `brief`, `facts`, `mode` and the daily look; Q41.1401, Q41.1413, Q41.1425, Q41.1426, KAD8a and TADAS12's row for point 2. `autobuild/specs/TADA/SPEC.md` is unchanged and differs now.
+
+## 5. TADX
+
+Nothing in the plan stands against its lines: causes are a table without a closed list in the database (`challenge` is a row), `earlier` is a parameter of `textInputFor`, and what a new version leaves out is decided in one function, `nextVersion` (TADAS12a), where the losers go.
+
 ## Decided by default (also for docs/DECISIONS.md, by the step named)
 
 - TADAS03a: `enabled` instead of `on`; a null order means the order in the code; the causes are no closed list in the database.
@@ -114,16 +154,13 @@ It came with the second round and stands in `autobuild/steps/TADA-budget.md`. No
 - A replan after TADAS01 also fills in the paths TADAS01 answered (TADAS09b, TADAS13) and, when needed, a step for `4142`.
 - `verify_timeout_s` has no effect, because every step has `skip_verify`.
 
-## Open point, not settled here
-
-- A claim whose fact is archived ("from $49") stays in a running ad: Q41.1425 leaves a campaign out only when its **service** is gone. Text 4 below asks for a word.
-
 ## Texts for the chain session
 
-1. **To TADS, before TADSS18a is built (preview of a plan that is not saved).** TADA checks the guard's answer before it saves a version (Q41.1420, stage `guard` before `save`), so it needs `previewPlan(db, { plan, now })` for an `AdPlan` that is not stored, beside the saved version: `planChanges` against the live state and the guard's verdict per change, writing nothing, with the refused changes named by campaign key. If only saved versions are possible, please say so: TADA then saves first and previews the saved version.
-2. **To TADS, TADSS18b (launch).** TADA will add two optional members to the third argument of `launchPlan`: `keepBudgets: true` leaves every `set_budget` out of the difference; `onlyInModes: readonly Mode[]` is checked inside the launch's own transaction, under the lock on `ads_settings`, for the tenant and every account of the plan, and answers `mode_changed` with nothing written. Please keep the difference in one place where changes can be filtered, and the modes readable there. Nothing has to be built for it.
-3. **To TADS, TADSS26a (mode).** A change of mode, of the tenant or of one account, should leave an event in the same commit with a topic of its own that TADA can listen to (ids and the new mode only, for example `advertising.settings.changed`), and the closing or activation of an account likewise (`advertising.account.changed`, already planned in TADSS11a). A tenant that goes from `approve` to `automatic` otherwise keeps a finished plan that never launches.
-4. **To the owner of TADA's spec (chain session).** Three causes were added to Q41.1424, because a corrected or archived fact would otherwise run on until the monthly run: `brief`, `facts`, `mode`; and the due time is never later than 24 hours, a look without any AI request, so that a lost wake-up repairs itself. One question: shall a running ad be replaced when the fact behind a **claim** in its text (a price, a year) is archived? The spec does so only for a service.
-5. **To the owner of TADA's spec (chain session).** The outline's row TADAS17 gives Fable "the whole diff". By the owner's rule of 22 December 2026 Fable reads isolation, permissions and money only; the brief names those files. Please correct the row, so that nobody widens the review again.
-6. **To TADS, TADSS24a (sweep), new in the second round.** Please let `advertising.sweep` also cover the kind `plan`, which TADA's planner uses: for a tenant whose advertising is `starting` or `on` and whose feature `advertising.planner` is on (once that key exists), a missing `ads_due` row of the kind `plan`, or one whose `due_at` is more than 2 hours in the past, is put with `due_at` now. Without it a tenant whose first wake-up was lost is never planned. If you would rather not, say so: TADA then adds one line of its own to `watch/sweep.ts`, after your merge.
-7. **To TADS, TADSS12a (`budgetShareChanged`).** Please do not import the planner and do not call `addCause`: the module does not exist when you are built. After your merge TADA adds one line there, `await addCause(tx, { cause: 'budget', now })` from `planner/causes.ts`, as it does for the budget in force and an account's status. For that, let the split after a changed share be one `commitChange` whose `apply` we can add a last statement to, after your last lock, with the time from `adsNow()` in a variable; if the watchdog runs in the same transaction, the line stands after it. TADA also needs `share-port.ts`, `shareMonths(tx, now)` and the ceiling's function importable inside `packages/server/src/advertising/`, and `ads_funding` lockable for a tenant that has no row in it.
+1. (answered) **To TADS, before TADSS18a is built (preview of a plan that is not saved).** TADA checks the guard's answer before it saves a version (Q41.1420, stage `guard` before `save`), so it needs `previewPlan(db, { plan, now })` for an `AdPlan` that is not stored, beside the saved version: `planChanges` against the live state and the guard's verdict per change, writing nothing, with the refused changes named by campaign key. If only saved versions are possible, please say so: TADA then saves first and previews the saved version.
+2. (answered) **To TADS, TADSS18b (launch).** TADA will add two optional members to the third argument of `launchPlan`: `keepBudgets: true` leaves every `set_budget` out of the difference; `onlyInModes: readonly Mode[]` is checked inside the launch's own transaction, under the lock on `ads_settings`, for the tenant and every account of the plan, and answers `mode_changed` with nothing written. Please keep the difference in one place where changes can be filtered, and the modes readable there. Nothing has to be built for it.
+3. (answered) **To TADS, TADSS26a (mode).** A change of mode, of the tenant or of one account, should leave an event in the same commit with a topic of its own that TADA can listen to (ids and the new mode only, for example `advertising.settings.changed`), and the closing or activation of an account likewise (`advertising.account.changed`, already planned in TADSS11a). A tenant that goes from `approve` to `automatic` otherwise keeps a finished plan that never launches.
+4. **To the owner of TADA's spec (chain session).** Three causes were added to Q41.1424, because a corrected or archived fact would otherwise run on until the monthly run: `brief`, `facts`, `mode`; and the due time is never later than 24 hours, a look without any AI request, so that a lost wake-up repairs itself. (Answered on 23 December 2026, the question on claims too: "After TADAS02a", 2 and 4.)
+5. (answered) **To the owner of TADA's spec (chain session).** The outline's row TADAS17 gives Fable "the whole diff". By the owner's rule of 22 December 2026 Fable reads isolation, permissions and money only; the brief names those files. Please correct the row, so that nobody widens the review again.
+6. (answered) **To TADS, TADSS24a (sweep), new in the second round.** Please let `advertising.sweep` also cover the kind `plan`, which TADA's planner uses: for a tenant whose advertising is `starting` or `on` and whose feature `advertising.planner` is on (once that key exists), a missing `ads_due` row of the kind `plan`, or one whose `due_at` is more than 2 hours in the past, is put with `due_at` now. Without it a tenant whose first wake-up was lost is never planned. If you would rather not, say so: TADA then adds one line of its own to `watch/sweep.ts`, after your merge.
+7. (answered) **To TADS, TADSS12a (`budgetShareChanged`).** Please do not import the planner and do not call `addCause`: the module does not exist when you are built. After your merge TADA adds one line there, `await addCause(tx, { cause: 'budget', now })` from `planner/causes.ts`, as it does for the budget in force and an account's status. For that, let the split after a changed share be one `commitChange` whose `apply` we can add a last statement to, after your last lock, with the time from `adsNow()` in a variable; if the watchdog runs in the same transaction, the line stands after it. TADA also needs `share-port.ts`, `shareMonths(tx, now)` and the ceiling's function importable inside `packages/server/src/advertising/`, and `ads_funding` lockable for a tenant that has no row in it.
+8. **To TADS, TADSS15b and TADSS18b (stopping one ad).** TADA pauses a running ad whose claim is no longer true, in every mode. It calls `proposeChanges` with `set_status` `paused` on one ad of ours, basis `{ kind: 'runner', day }`, reason `claim_gone`. Please let that basis through for a pause (you refuse only `safety`), send it in the modes `approve` and `suggest` as the guard's rule 7 says, and store `paused_by` `policy`, not `plan`, so that no launch and no job of yours starts the ad again. And please say what becomes of a `create_ad` that is still open when a newer version without that ad is launched: TADA needs it withdrawn.

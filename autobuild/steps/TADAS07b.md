@@ -37,10 +37,11 @@ and never below what an account must still pay for, or a proposal when staff dec
   commas and semicolons. `splitLimits` works in whole numbers, never in fractions; largest remainder, ties by `id`.
 - **`moneyForAds(tx, now): Promise<{ state: 'in_force' | 'wanted' | 'none' | 'unknown'; currency; budgetMinor; ceilingMinor;
   claimedMinor; freeMinor; freeUsdCents }>`**, the one place of the planner that reads a budget (TADA-budget.md, point 1). It
-  locks `ads_settings`, `ads_months`, `ads_funding` as TADS does, reads budget and ceiling through TADS's functions, the months
-  from `shareMonths(tx, now)`, and the claim from `budgetShare()?.view`, 0 without a port. `freeMinor` = max(0, min(budget,
-  ceiling) − claim). No budget in force yet: `wanted`, with the amount the tenant asked for. A rate that is missing: `unknown`,
-  never 0 and never the whole budget. A port that throws: the error goes up, nothing is written.
+  locks `ads_settings` first, then `ads_months` and `ads_funding` (which may have no row: the first lock already lets one writer
+  per tenant through), reads budget and ceiling through TADS's functions, the months from `shareMonths(tx, now)`, and the claim
+  from `budgetShare()?.view`, 0 without a port. `freeMinor` = max(0, min(budget, ceiling) − claim). No budget in force yet:
+  `wanted`, with the amount the tenant asked for. A rate that is missing: `unknown`, never 0 and never the whole budget. A port
+  that throws: the error goes up, nothing is written.
 - `splitFor(input): { limits: Record<string, number>; open: boolean } | null`, pure, over **all** open accounts of the tenant,
   by Q41.1410; shares by the order chosen; the total is `freeMinor`. `null` when `splitLimits` says so.
 - `setSplit(tx, { …, allow: readonly Mode[], mayReplace: number | null, now }): 'set' | 'no_budget' | 'not_allowed' |

@@ -31,7 +31,7 @@ together with what outlives it in one transaction; a kill at any point loses at 
 ## Interfaces and what is settled
 
 - Stores only: they know no stage, cause or wait by name, ask no model, queue no job, and take `now: string`. `work`, `values`,
-  `media`, `pending`, `last` are opaque JSON.
+  `media`, `pending`, `last`, `claims` are opaque JSON.
 - **`also`**: `openRun`, `storeStage`, `waitRun` and `endRun` take an optional
   `also: (tx: TenantWriteTx, run: RunRow) => Promise<void>` that runs in the same commit after the run's row was written; it
   throws: nothing is written. **Lock order: the run's row first, `ads_planner_state` last** (contract file, section 5).

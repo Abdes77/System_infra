@@ -34,6 +34,8 @@ what was found is closed at its cause.
   place abroad, a claim, a budget in words, orders to the model, a second marker, 500 facts of 4,000 characters, look-alike
   letters, a page path that is an order, a review that names a person, a legal name that is an address, an entity address in
   another country. The stand-in answers as a model that **obeyed**.
+- **A price that is archived**, at a moment of your choice (the run waits, a version waits for staff, a `swap` is open): the old
+  text does not run past the next look; try to bring it back.
 - For each: what the simulated platform received.
 
 ## Done when

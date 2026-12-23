@@ -54,7 +54,8 @@
     "Q41.1429": "5,000 tenants; nothing for normal pages",
     "Q41.1430": "Runs are kept 90 days, the work of a run only until it ends",
     "Q41.1431": "Evaluation: 20 businesses (KAD7) and 200 bad plans (KAD8)",
-    "Q41.1432": "Isolation of procedures, job and requests"
+    "Q41.1432": "Isolation of procedures, job and requests",
+    "Q41.1433": "An ad whose claim is no longer true stops at once and is replaced"
   },
   "kpis": [
     {
@@ -75,8 +76,8 @@
       "id": "KAD8a",
       "name": "Money rules broken in 2,000 generated runs",
       "target": "0",
-      "how": "node tools/kpi/ads-planner.mjs --only KAD8a --gate (begun in TADAS07c, complete in TADAS12a)",
-      "step": "TADAS12a"
+      "how": "node tools/kpi/ads-planner.mjs --only KAD8a --gate (begun in TADAS07c, complete in TADAS12c)",
+      "step": "TADAS12c"
     },
     {
       "id": "KAD7a",
@@ -248,7 +249,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS02d 'Rule 14:' 'Size:'",
+          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS02d 'Changed cases:' 'Rule 14:' 'Size:'",
           "timeout_s": 120
         },
         {
@@ -1733,6 +1734,75 @@
       ]
     },
     {
+      "id": "TADAS12c",
+      "title": "[after TADK, TADS and TADW] A claim that is no longer true",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Stops running advertisements outside the order of a run, across the mirror, the journal and three modes; a gap leaves a false price running for weeks, a slip pauses true ones.",
+      "depends_on": [
+        "TADAS12b"
+      ],
+      "covers": [
+        "Q41.1433",
+        "Q41.1413",
+        "Q41.1425"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/claims.test.ts packages/server/test/advertising/planner/stop.test.ts packages/server/test/advertising/planner/refresh.test.ts packages/server/test/advertising/planner/imports.test.ts tools/kpi/test/ads-planner.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD8a",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS12c packages/server/test/advertising",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs scope",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS12c 'Rule 14:' 'Provides:' 'KAD8a:' 'Size:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS12c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps",
+        "autobuild/specs",
+        "packages/server/test/advertising/planner/cases"
+      ]
+    },
+    {
       "id": "TADAS13",
       "title": "[after TADK, TADS and TADW] Staff procedures and switches",
       "milestone": "M3",
@@ -1808,7 +1878,7 @@
       "effort": "high",
       "why": "The measurement decides what \"a complete plan\" means and must not flatter; that is judgment, checked by a second opus.",
       "depends_on": [
-        "TADAS12b",
+        "TADAS12c",
         "TADAS13"
       ],
       "covers": [
@@ -2206,7 +2276,7 @@
       "effort": "high",
       "why": "Finding what is missing is judgment, by an agent that saw none of the work; TADAS17 is the Fable look over the whole.",
       "depends_on": [
-        "TADAS12b",
+        "TADAS12c",
         "TADAS14d",
         "TADAS15b"
       ],

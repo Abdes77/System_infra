@@ -40,10 +40,8 @@ run ends and staff are told.
   named; then `cutOut`: what is left must be a whole plan.
 - Stage `guard`, only in mode `automatic` and after the limits: `previewPlan`. A refusal for money: budgets once more from fresh
   rows, then the refused **new** campaigns are left out; the AI is never asked about money.
-- **`previewPlan` takes a plan that is not saved** (the chain session asked TADS for it). When TADAS01 says it takes saved
-  versions only, the order of the stages is `check`, `limits`, `save`, `guard`, `launch`: a version the guard refuses stays
-  saved and is not launched, the corrected plan is saved as the next one, at most once more; one DECISIONS line, and the table
-  of Q41.1423 in `stages.ts` is that order.
+- `previewPlan` takes a plan that is not saved, writes nothing and names refused changes by campaign key (TADS said so; TADAS01
+  looked), so the order of Q41.1423 stands: `guard` before `save`.
 - `failed`: alarm `plan_invalid` with codes, no text.
 
 ## Done when

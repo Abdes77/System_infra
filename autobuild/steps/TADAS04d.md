@@ -36,7 +36,7 @@ and places that are proven by quotation.
   planner's run, with `GatheredBrief` `{ brief: AdBrief; facts: Record<string, string[]>; kind: BusinessKind; language: 'en' |
   'es' | 'other' | null; services: { n; title; text; factId }[]; pages: { n; path; url }[]; areaFacts: { n; text; factId }[];
   hash: string }`. `facts` holds the ids behind each value, for staff; `hash` is over what may change a plan, not over ids or
-  order.
+  order; `proven` is `provenIn` with `most` 100.
 - **Limits and stable numbers.** A tenant may hold 500 facts of 4,000 characters. Settled: at most 40 `services` of 600
   characters each, 20 `areaFacts` of 1,000, 60 `pages` (shortest paths first), cut at a word end, facts by a person first; what
   was left out is counted for staff. The whole result is under 128 KiB as JSON (a test). It is stored in `work` at `gather` and

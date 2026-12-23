@@ -35,9 +35,10 @@ A tenant sets a budget and starts, and without a person a valid plan runs on the
 ## Interfaces and what is settled
 
 - `launchPlan(db, actor, { planId, version, keepBudgets?: true, onlyInModes?: readonly Mode[] })`. `keepBudgets` leaves out
-  every `set_budget` of the difference, up and down, and nothing else. **`onlyInModes` is checked in the launch's own
-  transaction**, under the lock on `ads_settings`, for the tenant and every account of the plan: another mode: `mode_changed`
-  and nothing written. Without the two the launch is as before (its tests unchanged).
+  every `set_budget` of the difference, up and down, and nothing else; TADS keeps the difference in one place where changes can
+  be left out. Both options are ours. **`onlyInModes` is checked in the launch's own transaction**, under the lock on
+  `ads_settings`, for the tenant and every account of the plan: another mode: `mode_changed` and nothing written. Without the
+  two the launch is as before (its tests unchanged).
 - `launch.ts` by Q41.1421: `savePlan` with `source: 'ai'` and the facts; a run launches with `onlyInModes: ['automatic']`, state
   `starting` or `on`, no error. Else `plan_waiting` and nothing else changed. A last version by staff other than `mayReplace`:
   `staff_plan`, looked at once more here for the race.
@@ -47,10 +48,12 @@ A tenant sets a budget and starts, and without a person a valid plan runs on the
 - **`launchProposed(db, actor, { runId, now })`** for `planner.launch` (TADAS13), in this order: the split again from fresh
   rows; it differs from the proposal: the new amounts are stored as the proposal (`replaceSummary` of TADAS10a, with the old
   summary as `expected`; `lost`: `CONFLICT`) and the answer is `amounts_changed` with them, nothing set; else `setSplit` with
-  `allow: ['automatic', 'approve']`; the check and the preview; the launch with `onlyInModes: ['automatic', 'approve']`.
-  **Refused at the check, the preview or the launch: the replaced limits are put back** through `setAccountLimits`, in one
-  transaction and **each only while it still has the amount this launch set** (a limit staff changed meanwhile stays), and the
-  refusal is the answer. A kill in between leaves limits within the budget and is repaired by the next try or run.
+  `allow: ['automatic', 'approve']`; the check **with today's facts, read anew, not those of the run** (a version may have
+  waited for weeks: a text whose claim is gone is refused, `facts_changed`, and leaves the cause `facts`), and the preview; the
+  launch with `onlyInModes: ['automatic', 'approve']`. **Refused at the check, the preview or the launch: the replaced limits
+  are put back** through `setAccountLimits`, in one transaction and **each only while it still has the amount this launch set**
+  (a limit staff changed meanwhile stays), and the refusal is the answer. A kill in between leaves limits within the budget and
+  is repaired by the next try or run.
 - `imports.test.ts` gets the paths of Q41.1413 as a table: every function through which the planner can change spending, and
   that it is called from one file.
 - `first-whole.test.ts`: four businesses of both languages from `setBudget` and `start` to delivery on the simulated platforms
@@ -62,8 +65,8 @@ A tenant sets a budget and starts, and without a person a valid plan runs on the
   mode, and **a mode changed between the read and the launch**; a staff plan; a second launch of the same version makes nothing;
   a kill between save and launch
 - `launchProposed`: an account that spent, and a share that changed, since the proposal; `amounts_changed`, then the second
-  click launches; two clicks at once; refused by guard and by pace: the limits are the old ones, but one that staff changed in
-  between; a kill in the middle
+  click launches; a fact archived since the proposal: `facts_changed`, nothing launched, a new run; two clicks at once; refused
+  by guard and by pace: the limits are the old ones, but one that staff changed in between; a kill in the middle
 - a takeover in `automatic` from `planner.run`'s wish to the launch
 - `first-whole.test.ts` passes: one plan, no error, spending within every limit, nobody asked
 - `node autobuild/steps/tada-checks.mjs proof KAD8a` passes

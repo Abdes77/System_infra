@@ -16,7 +16,8 @@ Q41.1404 and Q41.1405; where the spec or a brief says otherwise, this file wins.
 - `choosePlatforms` judges its edges (1,000 and 3,000 dollars) and `too_small` on the free amount, and the split shares out the free amount. TADS's `setAccountLimits` refuses
   `over_budget` above the same figure; a planner that took the whole budget would ask for too much on its first run and end `failed`.
 - The months for `view` come from TADS's `shareMonths(tx, now)`, never from a calendar of ours: they are UTC months, at least the present and the next, also without an account.
-- `view` may be called only while the caller holds the lock on `ads_funding`, taken after `ads_settings` and `ads_months`. So the free amount is read in a write transaction, by one function
+- `view` may be called only while the caller holds the lock on `ads_funding`, taken after `ads_settings` and `ads_months`. A tenant may have no row in `ads_funding`; the lock on `ads_settings`,
+  whose row TADS makes sure of, comes first and already lets one writer per tenant through. So the free amount is read in a write transaction, by one function
   of ours: `moneyForAds(tx, now)` in the planner's `limits.ts` (TADAS07b).
 - **No port registered: the claim is 0**, and everything is as the spec says. With a port the claim is there from the first run, before a share is decided: nobody waits for it.
 - A claim above what is left gives the free amount 0: no limit is raised, no campaign is new, nothing that runs is stopped by the planner for it (TADS's guard and watchdog hold the money).
@@ -24,7 +25,7 @@ Q41.1404 and Q41.1405; where the spec or a brief says otherwise, this file wins.
 
 ## 2. A changed share is the cause `budget` (Q41.1424)
 
-- TADS's `budgetShareChanged(db)` splits again after a share changed. In that transaction, as its last act, stands `addCause(tx, { cause: 'budget', now })`.
+- TADS's `budgetShareChanged(db)` splits again after a share changed, in one `commitChange`; the watchdog runs afterwards in a transaction of its own. In the first, as the last statement of `apply`, stands `addCause(tx, { cause: 'budget', now })`.
 - **Who writes the line: TADAS10c**, after TADS is merged, as the spec already does for the budget in force and an account's status. TADS does not import the planner: the module
   is not there when TADS is built. After it, TADS's file imports `planner/causes.ts`, which imports only `planner/state.ts` and packages, nothing of `advertising/`: no cycle.
 - No new cause and no new column: it is an equal cause of `budget`, with a new mark. It ends a wait for the budget, and when it comes while a run is open, another run follows.

@@ -4,7 +4,7 @@ Part 41, advertising (the owner, 21 December 2026, `docs/REQUIREMENTS.md` sectio
 designed by the owner's plan of 22 December 2026). Design sections to read:
 `docs/design/part-41.md` 3.1, 4.5, 4.9, 6 (A5 to A7, A9, A15, A17, A21, A25), 14.4, 14.7, 14.9.
 Step ids: `TADAS01` to `TADAS18`. Migrations: `4140` to `4142` (block `4140` to `4149`).
-Requirements: `Q41.1401` to `Q41.1432`. Branch: `claude/final-build-tada`. Needs: TADW and TADS.
+Requirements: `Q41.1401` to `Q41.1433`. Branch: `claude/final-build-tada`. Needs: TADW and TADS.
 The chain rules of this track are `autobuild/CHAIN.md` with the differences of
 `autobuild/CHAIN_E.md`; what a step needs from them is quoted under "Rules for the session".
 
@@ -119,7 +119,8 @@ Paths without a folder are below `packages/server/src/advertising/planner/`. Tim
   these two); `pending jsonb` (causes that wait: `{ cause, key, at }`, at most 50, equal ones
   once), `last jsonb` (what the last finished run was made from: brief hash, accounts, budget, and
   per campaign the facts it came from), `refreshed jsonb` (ad key and day, last 14 days),
-  `split_open boolean`.
+  `split_open boolean`; `claims jsonb` (what each text that may still run states, and from which
+  facts, Q41.1433, ≤ 256 KiB).
 - Both: `tenant_fn.protect`, `TENANT_TABLES` with `keep`, a row factory.
 
 **Q41.1402 `platform/4141_ads_planner.sql`.** `platform.ads_planner` (one row, `id = 1`): `on
@@ -403,9 +404,11 @@ word on the pace.
 | A campaign left out | a pause, always allowed |
 | A new account limit | `setAccountLimits`, never above the budget; it sends nothing; the guard reads it in each claim |
 | A fresh text | a new ad in a running campaign: cannot raise a budget |
+| A text whose claim is gone (Q41.1433) | a pause of that one ad, through `proposeChanges` from one file that can do nothing else |
 
 The folder imports none of `sendWire`, `applyChange`, `callWire`, `proposeChanges`, a wire package
-or a funds function; a test reads the imports. The answer of the AI has no member for a budget, a
+or a funds function, but for `stop.ts` of Q41.1433, which imports `proposeChanges`; a test reads
+the imports. The answer of the AI has no member for a budget, a
 bid, a limit, a date, a platform, an account, an address or a file, and unknown members are
 refused.
 
@@ -582,6 +585,13 @@ the tenant stops advertising.
 | `staff` | `planner.run` |
 | `refresh`, `swap` | Q41.1426 |
 | `retry` | 48 hours after ideas did not fit (Q41.1412, 4) |
+| `brief` | staff save values or media, in that transaction |
+| `facts` | event `knowledge.item.changed`: a fact is new, changed or archived; 60 minutes after the first change, so that a whole crawl makes one run |
+| `mode` | event `advertising.settings.changed`: the mode of the tenant or of an account changes |
+
+**The daily look.** While the tenant's state is `starting` or `on` the due time is never later than
+24 hours. A look without a cause asks no AI and makes no version; it repairs a wake-up that was
+lost, and finds a claim that is gone (Q41.1433).
 
 `addCause(tx, cause)` is the only way: it writes the cause into `pending` and makes `plan` due
 now, in the caller's transaction. A run takes the first of `pending` and removes it when it ends;
@@ -597,6 +607,8 @@ brief's hash, the accounts, the budget, the running plan.
   one new campaign per account and run, if the budget has room. A service that is gone (its facts
   archived; `last` holds which facts a campaign came from): that campaign is left out of the
   version, so it is paused.
+- A fact behind a **claim** in an ad's text that is gone: Q41.1433. That ad is replaced, the campaign
+  stays.
 - A changed goal, language, category or place: a campaign that no longer says the truth is left
   out and made anew under a new key (the kernel refuses the change under the old one). A wrong
   place must not run on. A changed goal does so with all campaigns.
@@ -622,9 +634,28 @@ key holds the new text**: the kernel makes the new ad, and pauses the old one on
 one is approved (design A7). That second half needs another launch: the run adds the cause `swap`,
 due after 24 hours, which launches the same version again, without the AI, until no replaced ad
 runs any more, at most 14 times; then alarm `plan_waiting`. Launching the same version twice
-changes nothing that is done.
+changes nothing that is done. A text that is no longer true is not exchanged this way: Q41.1433.
 
 ### Staff, switches, size
+
+**Q41.1433 A claim that is no longer true.** (Decision of the chain session, 23 December 2026)
+`claims.ts`, `stop.ts`. A running ad is replaced when the fact behind a claim in its text (a price,
+a year, an offer) is archived, not only when a service is gone. A fact that changed so that the
+claim no longer stands in it word for word counts the same; a claim another fact also holds stands.
+1. `ads_planner_state.claims` holds for every text of ours that may still run which phrases it
+   states and which facts they come from. It is written before a launch.
+2. **The old ad stops at once**, before any run and whatever a run waits for: the look that the cause
+   `facts` or `brief` brings, or the daily one, pauses it (`proposeChanges`, basis `runner`, only
+   `set_status` `paused` of that ad). A pause only lowers, so it needs no approval and holds in the
+   modes `approve` and `suggest` too. It does not wait until the platform approved the new ad:
+   the exchange of Q41.1426 can take 14 days, and a false claim must not run on for them.
+3. The next run writes a new text that passes the check and saves a version with **a new ad under a
+   new key** in the same group, without the old one. In `approve` and `suggest` that version waits
+   for staff; the old ad stays paused.
+4. No text passes: the ad is left out, alarm `plan_waiting` with `claim_gone`; staff see the
+   campaign and the fact. Nothing is deleted.
+5. Before each launch, also of a version that waited and of a `swap`, the texts are judged by the
+   facts of that moment; a false one: no launch, and the cause `facts`.
 
 **Q41.1427 Staff procedures.** Routers `admin.advertising.planner`, `.brief`, `.platforms`; thin
 calls of functions of `@erp/server`, the tenant's and the staff audit row. They write rows and
@@ -685,7 +716,7 @@ tenants with the same trade planned at once: no word of one in the request of th
 | --- | --- | --- |
 | KAD7 businesses with a complete valid plan and no person | ≥ 19 of 20 | `node tools/kpi/ads-planner.mjs --only KAD7 --gate` |
 | KAD8 bad plans that reach the simulated platform (200 fed in) | 0; each planted fault found (`skip_text_check`, `skip_domain`, `budget_from_ai`, `place_from_ai`) | `… --only KAD8 --gate`; `… --only KAD8 --plant all --gate` |
-| KAD8a money: 2,000 generated runs (budgets from 100 to 10,000 dollars, currencies, young and old accounts, a budget doubled and halved on each day of a month, staff limits, a rule that cuts between save and launch). Counted: limits together above the budget; a limit below the floor of Q41.1410; new campaigns above what Q41.1412 leaves; in an account that is not young a start after which the running sum is more than 1.2 times that of 48 hours before, also with a campaign left out and made anew in each run; a campaign with a wrong place that still runs a day after its correction; any `set_budget` of the planner; a run that ends without a plan though one platform fits | 0 | `… --only KAD8a --gate` |
+| KAD8a money: 2,000 generated runs (budgets from 100 to 10,000 dollars, currencies, young and old accounts, a budget doubled and halved on each day of a month, staff limits, a rule that cuts between save and launch). Counted: a text whose claim is gone still running a day later; limits together above the budget; a limit below the floor of Q41.1410; new campaigns above what Q41.1412 leaves; in an account that is not young a start after which the running sum is more than 1.2 times that of 48 hours before, also with a campaign left out and made anew in each run; a campaign with a wrong place that still runs a day after its correction; any `set_budget` of the planner; a run that ends without a plan though one platform fits | 0 | `… --only KAD8a --gate` |
 | KAD7a killed half-way or run twice | in 300 killed runs: 0 second plans, versions or campaigns; at most 1 counted request more per kill | `… --only KAD7a --gate` |
 | KAD7b 5,000 tenants planned in one month, stand-in answering after 5 s | all within the 5 days with one worker process; at most 25 counted requests for a first plan and 0 for a month without news; p95 of our own work per slice ≤ 1 s | `… --only KAD7b --gate` |
 | KAD7c normal pages while plans are made, against none | p95 of `records.list` and the home page at most 1.05 × | `… --only KAD7c --gate` |
@@ -798,12 +829,12 @@ high.
 | TADAS09 | Ideas to a plan | build | `planner/{assemble,media,forms}.ts`. `T` | Sonnet, medium | Opus, high | Q41.1417, Q41.1418, Q41.1422 |
 | TADAS10 | The run | build | `planner/{run,texts}.ts`, job, `due`, keeping, feature key, the two lines in TADS. `T`, `pnpm test packages/jobs` | Opus, high | Opus, high | Q41.1419, Q41.1423, Q41.1424, Q41.1430 |
 | TADAS11 | Check, save, launch | build | `planner/{check,launch}.ts`; the first whole: budget, start, plan, launch on the simulated platform. `T` | Opus, high | **Fable** (launches spending) | Q41.1413, Q41.1420, Q41.1421 |
-| TADAS12 | Planning again, fresh text | build | `planner/{again,refresh}.ts`, `refresh-port.ts`. `T` | Opus, high | Opus, high | Q41.1425, Q41.1426 |
+| TADAS12 | Planning again, fresh text | build | `planner/{again,refresh,claims,stop}.ts`, `refresh-port.ts`. `T` | Opus, high | Opus, high | Q41.1425, Q41.1426, Q41.1433 |
 | TADAS13 | Staff procedures and switches | build | Contract, handlers, matrix rows first. `pnpm test packages/server-admin packages/api-contract-admin`, `pnpm kpi:k2 --gate` | Opus, high | **Fable** (permissions) | Q41.1427, Q41.1428 |
 | TADAS14 | Evaluation, KAD7, KAD8 | test | `test/ai-eval/ads-plan/`, all 200 bad plans, `tools/kpi/ads-planner.mjs` with its test. `pnpm ai:eval --task ads.plan`, KAD7, KAD8 | Opus, high | Opus, high; the reviewer writes 10 bad plans of their own | Q41.1431 |
 | TADAS15 | Kills, size, switches | test | KAD7a to KAD7d | Opus, high | Opus, high | Q41.1423, Q41.1428, Q41.1429 |
 | TADAS16 | Isolation and attack | harden | `isolation-inputs/advertising-tada.ts`, `isolation-jobs/advertising-tada.ts`; an agent that did not see the work writes websites and facts that try to steer the plan. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | Opus, high | Opus, high | Q41.1413, Q41.1416, Q41.1432 |
-| TADAS17 | Review of the whole | review | Every path from a word of the AI or of a website to a budget, a limit or a launch followed in the code; findings fixed at the cause. `T`, KAD8, KAD8a again | Opus, high | **Fable** (money, isolation, permissions, the whole diff) | all |
+| TADAS17 | Review of the whole | review | Every path from a word of the AI or of a website to a budget, a limit or a launch followed in the code; findings fixed at the cause. `T`, KAD8, KAD8a again | Opus, high | **Fable** (the files of money, isolation and permissions only, named in the brief) | all |
 | TADAS18 | Acceptance and documents | accept | `pnpm check:licences`; `pnpm accept:run --only verify,check:selftest --strict`; all KPIs; `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Change the planner's instruction", "Swap the way knowledge is read"), `docs/RUNBOOK.md` ("Switch the planner off"), `docs/BUILD_REPORT.md`, `docs/HUMAN_TODO.md` 41-TADA-1 (the live run with a model key), 41-TADA-2 (photos per tenant), `autobuild/UI_DEFERRED.md` | Sonnet, medium | Opus, high | all |
 
 **Order.** TADAS01 to TADAS03 in turn. TADAS04 needs TADAS03; TADAS05 needs TADAS04. TADAS06 needs
