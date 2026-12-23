@@ -79,6 +79,9 @@ const ENTRY_FUNCTIONS = [
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
   'hostChanges',
+  // TS7AS08 (part 31, 2.10): a pure check of an error the driver raised (a refused or lost
+  // connection, not one inside a started transaction); it reaches no database.
+  'isDbUnavailable',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
   // TS6AS04a (part 30, 4.1): the registry list through `platform_api.databases_list`, read only;

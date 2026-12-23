@@ -25,6 +25,7 @@ export const ERROR_CODES = [
   'QUOTA_EXCEEDED',
   'NETWORK_NOT_ALLOWED',
   'TENANT_MOVING',
+  'SERVICE_UNAVAILABLE',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -103,6 +104,14 @@ export const quotaExceededDataSchema = z.object({
   limit: z.number(),
 });
 
+/**
+ * `SERVICE_UNAVAILABLE`: the database refused or lost the connection (a planned switch, the first
+ * minutes of a disaster; docs/design/part-31.md 2.10); the answer also carries the header
+ * `Retry-After` with the same number of seconds. Never the answer to a failure inside a
+ * transaction that had started.
+ */
+export const serviceUnavailableDataSchema = z.object({ retryAfterSeconds: z.number().int() });
+
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
   FORBIDDEN: { status: 403, message: 'Not allowed', data: forbiddenDataSchema },
@@ -132,6 +141,11 @@ export const ERRORS = {
     message: 'The workspace is being moved',
     data: tenantMovingDataSchema,
   },
+  SERVICE_UNAVAILABLE: {
+    status: 503,
+    message: 'Service briefly unavailable',
+    data: serviceUnavailableDataSchema,
+  },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -152,3 +166,4 @@ export type RateLimitedData = z.infer<typeof rateLimitedDataSchema>;
 export type TenantBusyData = z.infer<typeof tenantBusyDataSchema>;
 export type QuotaExceededData = z.infer<typeof quotaExceededDataSchema>;
 export type TenantMovingData = z.infer<typeof tenantMovingDataSchema>;
+export type ServiceUnavailableData = z.infer<typeof serviceUnavailableDataSchema>;

@@ -95,6 +95,7 @@ import {
   writeStep,
 } from './signin-step.ts';
 import type { AuthDeps, SecurityNotice } from './types.ts';
+import { noting } from './unavailable.ts';
 
 /** The context the library passes to its hooks, as far as these hooks read it. */
 export interface SessionHookContext {
@@ -310,14 +311,13 @@ export function sessionCreateHooks(
 
     // 4. The host's policy, and first the network allow-list (§6.2): one reading of the features
     // serves both.
-    const features = tenantId === null ? [] : await tenantFeaturesOf(tenantId, deps);
-    const { policy, version } = await policyOf(tenantId, {
-      ...deps,
-      tenantFeatures: async () => features,
-    });
+    const features = tenantId === null ? [] : await noting(() => tenantFeaturesOf(tenantId, deps));
+    const { policy, version } = await noting(() =>
+      policyOf(tenantId, { ...deps, tenantFeatures: async () => features }),
+    );
     if (route !== undefined && tenantId !== null) {
       const request = { headers: ctx?.request?.headers ?? ctx?.headers ?? new Headers() };
-      if (await networkRefuses({ tenantId, features, request })) {
+      if (await noting(() => networkRefuses({ tenantId, features, request }))) {
         // At the first enrolment code the library marks the person as having an authenticator
         // before it asks for the new session, and confirms the authenticator after it. Refused in
         // between, the mark alone would stay: the old session would count as absent (R-A) and no

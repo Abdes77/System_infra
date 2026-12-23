@@ -84,6 +84,8 @@ pnpm db:online
 db:online` runs the online steps (work done tenant by tenant, such as filling a new column); it
 can be stopped and run again, it continues where it stopped. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
+With a standby (`STANDBY_URLS` set) run `pnpm standby:migrate` instead: `pnpm db:migrate` refuses then ("Set up the standby"). `pnpm db:parts` on the primary is safe while a standby copies (the next sync makes the parts there), and the standby needs nothing more for them.
+A new column with `default now()`, `gen_random_uuid()` or an identity on a table with rows gets other values on each side and nothing copies them; `pnpm check:migrations` refuses it, and `pnpm standby:init --rebuild` makes a pair equal again. The migration adds the column without a default and then sets the default; the existing rows of a platform table are filled by an `update` between the two, those of a tenant table by an online step on the primary, because an `update` in a migration reaches no row there and gives no error (`docs/HOWTO.md`, "Add a migration").
 The online step `0100_launch_tenant_domain_hosts` needs both `APP_DOMAIN` and `TENANT_DOMAIN` set in the operator's shell (`export APP_DOMAIN=<the app domain>` and `export TENANT_DOMAIN=<the workspace domain>`, the values the hosts have): on a hosted database it stops with `TENANT_DOMAIN is not set` and stays not done until they are.
 A run of that step that was stopped must be finished with the `TENANT_DOMAIN` it began with; with another value it stops with `an earlier run began with TENANT_DOMAIN=<value>` and stays not done. If the first value was wrong, start the step over as the migrator role, then run `pnpm db:online` with the right value: `delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts';` and `select platform_api.job_cursor_set('online:meta:0100_launch_tenant_domain_hosts', '');`. The same two statements make a finished step run again (a step that finished with a wrong value is marked done). Rows it added under the wrong domain stay in `platform.tenant_domains`; each belongs to its own tenant, remove them by hand.
 
@@ -728,6 +730,9 @@ database-unavailable` once that database is gone, and prints how long the restor
    ```
    pnpm rehearse:hosted-restore --url "<DIRECT_URL>" --started "<time, UTC, as 2026-12-07T09:30:00Z>" --log
    ```
+   Before the application is pointed at the copy, run on each restored database as `erp_migrator`
+   (the copy carries the old database's standby role, and with it `standby:cleanup` or `standby:init --rebuild` could close or empty the live database):
+   `drop publication if exists erp_standby; update standby.state set role = 'none', pair = null, changed_at = now() where id = 1;`
 7. Replace the database variables in both hosting projects (Settings, then Environment
    Variables) with the pooled addresses of `erp_client` (client project) and `erp_admin` (admin
    project) at the new host: `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every
@@ -1672,6 +1677,8 @@ the migrator through `commitChange`, so every cursor in a browser is refused wit
 its next poll and the page re-reads what is on screen. It is safe to run again. `pnpm
 rehearse:restore` runs it on the copy and checks that every epoch is above the source's.
 
+After `pnpm standby:switch` nothing is left to run by hand: the switch runs `jobs:rebuild` and `feed:reset -- --all` itself. A `STANDBY_AFTER_SWITCH` of your own must name both.
+
 `FEED_POLL_SECONDS` (environment of the API, default 15, never below 15) lengthens the poll period
 of the browsers that are active, for everyone, without a release. Set it when the polling load
 needs to go down; idle tabs already poll every 60 s.
@@ -1975,6 +1982,8 @@ tables only with the owner's decision: the readers read both tables, so rows of 
 The hosting project `portal` (`apps/portal`) serves the portal API only: sign-in by emailed code and
 `portal.me` and `portal.profileSet`, on hosts `<workspace>.<PORTAL_DOMAIN>`. There is no sign-in page
 yet (the screens are deferred), so `GET /api/portal/bootstrap` answering 200 is the proof it works.
+
+The portal project is no target of `pnpm standby:switch` yet: after a switch it stays at the old database until its database variables are changed by hand ("Switch to the standby (lost region)").
 
 **Settings.** The same database settings as the client project, `RESEND_API_KEY`, `EMAIL_FROM`,
 `APP_DOMAIN`, `TENANT_DOMAIN`, `SENTRY_DSN` and `PORTAL_DOMAIN`. `PORTAL_DOMAIN` is `portal.<tenant
@@ -2489,3 +2498,101 @@ database whose own id is `own`, so the request was refused before any row was re
 ids and fix the URL (the environment variable, then deploy; or `pnpm db:databases set-credential
 --id <routed> --role <role>`, which the next transaction reads). Never change the
 `hosting.settings` row to make the error go away.
+
+## Set up the standby
+
+A standby is a second PostgreSQL 16 database per primary, in another region, filled by logical replication (`docs/ARCHITECTURE.md` section 15). Nothing is switched on until `STANDBY_URLS` is set. The owner's part comes first: `docs/HUMAN_TODO.md` items `9.TS7A-3` to `9.TS7A-9` (the database, logical replication on the primary's host, the roles and the database ownership, the watcher). The standby's database is new and empty, and has the roles of the primary and `erp_replicator`.
+
+1. In your shell, export the primaries' direct addresses as in "Run migrations and online steps" (`MIGRATOR_PLATFORM_DATABASE_URL`, `MIGRATOR_TENANT_DATABASE_URL`, `MIGRATOR_TENANT_DATABASE_URL_<ID>`), then three lists, each `name=url,name=url`, direct addresses only. The names are `main`, `platform` (only when the platform database is not the same one) and one for each further tenant database (its id in lower case, `_` written `-`):
+   - `STANDBY_URLS`: the standbys, as `erp_migrator`;
+   - `STANDBY_REPLICATOR_URLS`: the standbys, as `erp_replicator`;
+   - `STANDBY_SOURCE_URLS`: the primaries, as `erp_replicator`, at the address the standby's server reaches them by, with the password.
+2. `pnpm standby:check`. It names what a role lacks on either side, and a database that `erp_migrator` does not own (`erp_migrator: owner of the database`; mend it with `docs/HUMAN_TODO.md` item `9.TS7A-6`). It must print `standby:check ok <name>` for every pair.
+3. `pnpm standby:migrate`, before the first `pnpm standby:init`. It migrates the new standbys and ends `not set up yet: <pair>, run pnpm standby:init`; `standby:init` refuses a standby that is not migrated.
+4. `pnpm standby:init` (`--names a,b` for some pairs). It fences the standby (the application roles cannot connect), copies every table and waits until the copy is complete.
+5. `pnpm standby:status` must say `streaming` for every pair.
+6. In GitHub, set the secrets `STANDBY_URLS`, `STANDBY_REPLICATOR_URLS` and `STANDBY_SOURCE_URLS` together. The `migrate` job then migrates each standby before its primary. When `standby:migrate` stops half-way it says so (`run pnpm standby:migrate again ...`): run it again, and do not switch over before it has finished.
+7. Start the watcher next to the standby, a small always-on container: `docker build -f tools/standby/Dockerfile -t erp-standby-watch .` from a fresh clone, with the `STANDBY_*` variables and the migrator's database variables of the primaries (`pnpm standby:watch` is its command). Set `STANDBY_HEARTBEAT_URL` to the heartbeat `standby-lag` (`tools/uptime/monitors.json`, "Uptime from outside").
+
+**Keep these out of the hosting projects:** the addresses of `erp_replicator`, `erp_migrator` and `erp_backup`. The credential of `erp_backup` never goes into a hosting project: that role can read the replicator's password, which PostgreSQL stores in the standby's subscription. After a failed `pnpm standby:init` the log of the standby's host may hold that password too (what to do: `docs/THREAT_MODEL.md`, "Standby copy and switch-over (track TS7A)").
+
+**When `standby:init` stops.** Correct the cause and run `pnpm standby:init --names <pair> --rebuild`, never `pnpm standby:resume`. A refusal that names a slot the primary still holds means the pair's entry of `STANDBY_SOURCE_URLS` reaches another server: correct the entry, then `--rebuild`.
+
+## When the standby falls behind
+
+The uptime alert `standby-lag` fires when the watcher's heartbeat stops for two minutes: a pair is not `streaming`, or its lag is over `STANDBY_LAG_LIMIT_SECONDS` (60), or the watcher is down. While it lasts, a lost region loses more data. While the standby does not read, the primary keeps its write-ahead log for the slot and its disk fills.
+
+1. `pnpm standby:status` (`--names a,b`, `--json`), with the variables of "Set up the standby". Read the watcher's log too: `standby.status`, `standby.lag_high`, `standby.broken`, `standby.beat_failed`, `standby.sync_failed`.
+2. By state:
+   - `streaming` with a high lag: load or a long transaction on either side, or the network; it catches up by itself. Watch it.
+   - `copying`: a first copy is running; wait.
+   - `disabled`: an error stopped the copy (the standby host's log names it; often a missing column or part). Mend the cause (`pnpm standby:migrate` for a missing migration), then `pnpm standby:resume` (`--names a,b`). After an `init` that stopped use `standby:init --rebuild` instead.
+   - `broken`: the subscription or the slot is gone (a host may remove a slot that nobody read for some days): `pnpm standby:init --names <pair> --rebuild`.
+   - `unreachable`: the `error` says which side; check the variables, the hosts and the passwords.
+3. When the watcher itself is down, start the container again. `pnpm standby:watch --once` checks once by hand.
+
+## Switch to the standby (lost region)
+
+Use this when the primary's region is lost. Changes made after the standby's data-up-to time may be lost. Nobody is signed out. If the database itself can be restored in its region, see "Restore a backup or a point in time"; without a standby, "Come back at another host from the nightly copy".
+
+1. In a clone with `pnpm install` done, export the variables of "Set up the standby" step 1 and:
+   - `SWITCH_CLIENT_<VARIABLE>` and `SWITCH_ADMIN_<VARIABLE>`: the new values of `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every `TENANT_DATABASE_URL_<ID>` of each project, the pooled addresses at the standby's host of `erp_client` (client) and `erp_admin` (admin);
+   - `STANDBY_HOSTING_REGION` (the hosting region next to the standby, for example `lhr1`), `APP_DOMAIN`;
+   - `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`.
+2. Pause the deployment of `main` until you are switched back: the committed `vercel.json` files (client, admin, portal) still say `fra1`, and a deployment would move the functions away from the database. Merge nothing; to be sure, remove the GitHub secret `VERCEL_TOKEN` (the job `deploy` skips itself without it).
+3. Delete a state file (`standby-switch.json`) left by an earlier, finished switch, or give another `--state <file>` each time: it refuses a new switch, the plan too. `pnpm standby:status` shows what each standby holds. `pnpm standby:switch --disaster` prints the plan and changes nothing; `--dry-run` also runs the read-only preflight.
+4. `pnpm standby:switch --disaster --confirm main` (every pair of the run, comma separated, for example `--confirm platform,main`; `--names a,b` for some). `--log` adds the time to `docs/KPI_LOG.md`. It fences the old primary if it can, opens the standby, sets the hosting variables, redeploys in the region, runs `jobs:rebuild` and `feed:reset -- --all`, and checks `/api/health`. A `STANDBY_AFTER_SWITCH` of your own must name those two commands.
+5. Each finished stage is written to `standby-switch.json` in the working folder (`--state <file>` for another). When a run stops, mend the cause and run the same command with `--resume`. With `--driver manual` (a host without an API) the run stops after naming the variables: set them, redeploy, then `--resume`.
+6. Read the report:
+   - **Lost data.** Changes after "data up to" may be gone. A number series may issue a number again: compare the documents sent after that time with the provider's copies (email, e-invoicing) before numbered work goes on, and check payments at the payment provider.
+   - Old primary `unreachable`: run "Switch back to the first region" step 1 when it returns, before it serves anything.
+   - Old primary `failed`: it is up and may still take writes. Stop its writers now (stop whatever still points at it, or change its application passwords), then clean it up.
+   - The old primary did not answer when the standby was opened (lost after `detach`): it had been fenced; run `pnpm standby:cleanup --old-primary <name>` before it serves again. A database brought back from a copy older than the fence is not fenced at all.
+   - The standby lacks rows its applied migrations seed (a `standby:migrate` had not finished): add the rows of the named migration files by hand.
+   - Tables the standby did not copy are named: their rows are missing there.
+7. Change by hand what the switch does not reach:
+   - GitHub: point the secret `MIGRATOR_PLATFORM_DATABASE_URL` at the new primary and remove the three `STANDBY_*` secrets until a new standby exists.
+   - The watcher gets the swapped variables (an old one logs `standby.beat_failed`), and the job workers and the nightly copy (`BACKUP_DATABASES`) the new addresses.
+   - A portal project is no target yet and stays at the old database until its variables are changed by hand.
+
+**A planned switch** (`--planned`, the switch back and the staging rehearsal) pauses the app for about two minutes with "The service is briefly unavailable. Please try again in a minute.": announce it in advance and take a quiet hour. No migration and no online step runs during it. A refusal that names tables or migrations is mended with `pnpm standby:migrate`.
+
+**Giving a switch up.** Possible only until the stage `open` of the first pair has run. After it the standby is a primary, `standby:init` refuses it, and the way on is `--resume`. Before it, in this order:
+
+1. If the stage `fence` had run, the old primary refuses the application. Open it again first, so that people can work: as `erp_migrator`, on each database of the run, `grant connect on database <database> to public;`.
+2. Delete the state file. Never resume from it later.
+3. `pnpm standby:init --rebuild`.
+
+## Switch back to the first region
+
+When the first region is well again. The old primary becomes the standby of the new one, then a planned switch goes back.
+
+1. With the variables as they were before the switch, on the old primary: `pnpm standby:cleanup --old-primary <name>` for each pair. It fences it, drops the publication and the slot and marks it to be rebuilt. Running it again changes nothing. A planned switch does this itself.
+   If the old primary does not come back, or its host lost it, make a new, empty database in the first region instead, with the roles and the ownership of "Set up the standby". It takes the old primary's place in the steps below. Delete the old database at its host should it turn up later: it is not fenced.
+2. Swap the variables: `MIGRATOR_*` name the new primary, `STANDBY_URLS` and `STANDBY_REPLICATOR_URLS` the old one, `STANDBY_SOURCE_URLS` the new primary as the old host reaches it. Both hosts need the role attributes of both sides (`pnpm standby:check`). Give the watcher the same.
+3. Rebuild:
+   - the old primary: `pnpm standby:init --rebuild`. Not `pnpm standby:migrate` first: it refuses a cleaned old primary with `it has no subscription`;
+   - a new, empty database: `pnpm standby:migrate`, then `pnpm standby:init` without `--rebuild`.
+
+   If `standby:init` says of the old primary `it lacks <n> migration(s) of the primary` (`main` gained a migration while you were switched over), do not follow its hint `pnpm standby:migrate`. After a switch of some pairs only (`--names`) take a new, empty database (step 1), because the command below would also migrate the others, which are live. Otherwise:
+   1. In a clone that has those migrations, set the variables of step 1 again (before the swap) and run this, with `STANDBY_URLS` empty. It migrates every database that `MIGRATOR_*` names and leaves the old primaries fenced. If it fails on the old rows, take a new, empty database (step 1).
+
+      ```
+      STANDBY_URLS= pnpm db:migrate
+      ```
+
+   2. Swap the variables again (step 2) and run `pnpm standby:init --rebuild`. Online steps need nothing: they change rows only, and the rebuild copies them.
+4. `pnpm standby:status` until every pair is `streaming`. Then set the three `STANDBY_*` secrets in GitHub, swapped like your own, with `MIGRATOR_PLATFORM_DATABASE_URL` naming the new primary. From here `pnpm standby:migrate` with the swapped variables works again.
+5. Set `SWITCH_<TARGET>_<VARIABLE>` to the first region's pooled addresses and `STANDBY_HOSTING_REGION` to the first region again (`fra1`). `APP_DOMAIN` and the `VERCEL_*` variables of "Switch to the standby (lost region)" step 1 are needed again.
+6. Delete the state file of the earlier switch, or give a new `--state <file>`. At a quiet hour, announced in advance: `pnpm standby:switch --planned` (the plan), then `pnpm standby:switch --planned --confirm <names>`.
+7. At once, because the second region is fenced now: check both `/api/health` pages and sign in, put the portal back by hand if you moved it, and give the job workers and the nightly copy the first addresses again.
+8. Make the second region the standby again: with the original variables (those of step 1), `pnpm standby:init --rebuild`, then `pnpm standby:status` until every pair is `streaming`. Before that the job `migrate` stops with `it has no subscription` (or, with the swapped secrets, `standby.state is primary`), changes nothing, and nothing is deployed.
+9. Only then give the watcher and the GitHub secrets the first addresses again, and last switch the deployment of `main` on again.
+
+Tried on 23 December 2026 on two private PostgreSQL 16 clusters, with these commands in this order, for one database and for `platform` and `main` apart, also with a migration made while switched over, and with a new, empty database in place of the old primary (that one up to `streaming`, step 4). The hosting was done by hand (`--driver manual`) and the health check answered by a stand-in. Not tried: the steps in GitHub, at Vercel, on the job workers, the watcher and the nightly copy.
+
+## Timed rehearsal of the switch-over
+
+**On your computer:** `pnpm rehearse:standby --gate` runs the whole life of a standby on two private PostgreSQL clusters (set up, write load, a lost primary, cleanup, rebuild, planned switch back) and prints the readings: lag (KSB1), the disaster switch (KSB2, at most 300 s), the planned switch back (KSB3, pause at most 120 s). `--log` writes them into `docs/KPI_LOG.md`. It needs the PostgreSQL 16 server binaries (`PG_BINDIR` if they are elsewhere). It seeds with `pnpm seed --urls-from-env`, which seeds the database named by the environment and refuses any database that is not on this machine.
+
+**On staging, twice a year:** with a staging standby and staging hosting projects, run `pnpm standby:switch --planned --driver vercel --log` as in "Switch to the standby (lost region)", then "Switch back to the first region", and keep the times in `docs/KPI_LOG.md` (`docs/HUMAN_TODO.md` items `9.TS7A-1` and `9.TS7A-2`).

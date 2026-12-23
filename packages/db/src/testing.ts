@@ -108,6 +108,36 @@ export async function grantTenantFeature(tenantId: string, feature: string): Pro
   });
 }
 
+/**
+ * Test seam: the environment that points the connection URL `role` (default: the process role)
+ * uses for `target` elsewhere: at `to.url`, or at the database `to.database` of the same server
+ * with the same credentials. It names the role-prefixed variable, which wins over the plain one;
+ * a test hands each entry to `vi.stubEnv`, so no test outside this package names the variables
+ * (`pnpm check:db-access`). Each URL gets its own pool, so the pools of the run stay as they are.
+ */
+export function dbUrlEnv(
+  target: DbTarget,
+  to: { url: string } | { database: string },
+  role: DbRole = currentDbRole(),
+): Record<string, string> {
+  if (role === 'dispatch') throw new TypeError('dbUrlEnv: the role "dispatch" has no own names');
+  const prefix = role.toUpperCase();
+  let url: string;
+  if ('url' in to) url = to.url;
+  else {
+    const u = new URL(urlOf(role, target));
+    u.pathname = `/${to.database}`;
+    url = u.toString();
+  }
+  const name =
+    target === 'platform'
+      ? `${prefix}_PLATFORM_DATABASE_URL`
+      : target === 'tenant'
+        ? `${prefix}_TENANT_DATABASE_URL`
+        : `${prefix}_TENANT_DATABASE_URL_${target.slice('tenant:'.length).toUpperCase()}`;
+  return { [name]: url };
+}
+
 /** The tenant databases of this run: `main` alone, or `main` and `b` under `pnpm test:split`. */
 export function tenantDatabases(): TenantDatabase[] {
   const { tenantUrls } = loadDbEnv('migrator', commandEnv(undefined));

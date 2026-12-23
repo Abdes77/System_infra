@@ -17,7 +17,9 @@
 // 19, 2.36) no hand-off is redeemed: they go to the tenant's own host, so the answer is 404 and
 // the token is not spent. A `support` hand-off is redeemed only while its staff member is still allowed
 // (`handoff_staff_allowed`: not disabled, still holding `support.signin`), asked before the tenant's
-// row is written and again once the session exists (T12GS01).
+// row is written and again once the session exists (T12GS01). While the database refuses connections
+// the answer is the API's 503 only as long as the token is unspent; a connection lost after
+// `handoff_redeem` is a 500 (design part 31, 2.10).
 import { createHash } from 'node:crypto';
 import { commitChange, getTenantDb, type Handoff, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -42,6 +44,7 @@ import {
 import { depsOf, instanceOf } from '../auth/instance.ts';
 import { hasAuthenticator } from '../auth/signin-hooks.ts';
 import { sessionState } from '../auth/signin-session.ts';
+import { afterSpent } from '../auth/unavailable.ts';
 import type { AppEnv, TenantInfo } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
 import { networkRefuses } from '../network-policy.ts';
@@ -278,8 +281,14 @@ export const handoffRoute: RouteModule = {
       if (host.workspace || !tenant || !TOKEN.test(token)) return fail(c, 'NOT_FOUND');
       const handoff = await platformApi().handoff_redeem(sha256(token));
       if (!handoff) return fail(c, 'NOT_FOUND');
-      if (handoff.kind === 'support') return redeemSupport(c, tenant, handoff);
-      return redeemSelf(c, tenant, handoff, auth);
+      // The token is spent from here on: a database connection lost now is a 500, not the 503 that
+      // asks the browser to load the same address again (design part 31, 2.10); so is a refusal of the
+      // tenant's database (a move or restore), whose `TENANT_MOVING` asks for the same.
+      return afterSpent('handoff', () =>
+        handoff.kind === 'support'
+          ? redeemSupport(c, tenant, handoff)
+          : redeemSelf(c, tenant, handoff, auth),
+      );
     });
   },
 };

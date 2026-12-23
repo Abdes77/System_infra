@@ -72,6 +72,7 @@ import { deployedMethods } from './signin-methods.ts';
 import { oauthProviders } from './signin-providers.ts';
 import { widenTwoFactorAfter } from './two-factor.ts';
 import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
+import { noting, notingAuthDb, surfacingUnavailable } from './unavailable.ts';
 
 const DAY = 24 * 60 * 60;
 /**
@@ -326,7 +327,9 @@ function secondFactorPlugin(
 }
 
 function build(deps: AuthDeps, alias: AuthWorkspace | null) {
-  const tenantOf = tenantResolver(alias);
+  // The hooks read the tenant of the host on a connection of their own (./unavailable.ts).
+  const resolveTenant = tenantResolver(alias);
+  const tenantOf = (host: string) => noting(() => resolveTenant(host));
   const self: {
     instance?: {
       api: { getSession: (input: never) => Promise<unknown> };
@@ -460,7 +463,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
 
   // The counts of the rate limits live in auth.verification, shared by every instance (F-03),
   // reached through `auth_counter_hit`.
-  const limitsDb = authDb();
+  const limitsDb = notingAuthDb(authDb(), 'counters');
 
   // The methods switched on when the instance is built: only they get their providers.
   const deployed = deployedMethods(process.env, deps.builtMethods);
@@ -492,7 +495,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     // ./adapter-functions.ts). The library never extends a session (`disableSessionRefresh`
     // below); `auth_session_update` caps a raise of `expires_at` all the same, and never moves a
     // support session's later.
-    database: functionAdapter(),
+    database: functionAdapter(notingAuthDb(authDb())),
     // The library's clean-up asks for expired rows by expiry alone, which no key serves; the code
     // routes delete them through `auth_verification_delete_expired` instead (hook below).
     verification: { disableCleanup: true },
@@ -633,11 +636,13 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         await limitPasswordTries(ctx, limitsDb, 'auth');
         if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
         if (ctx.path === ACCEPT_INVITATION_PATH) {
-          await refuseForeignInvitation(
-            ctx as unknown as HookContext & InvitationLookup,
-            sessionOriginOf,
-            tenantOf,
-            alias,
+          await noting(() =>
+            refuseForeignInvitation(
+              ctx as unknown as HookContext & InvitationLookup,
+              sessionOriginOf,
+              tenantOf,
+              alias,
+            ),
           );
           return;
         }
@@ -711,7 +716,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         allowUserToCreateOrganization: false,
         disableOrganizationDeletion: true,
         invitationExpiresIn: INVITATION_SECONDS,
-        membershipLimit: async (_user, org) => seatLimit(org.id),
+        membershipLimit: async (_user, org) => noting(() => seatLimit(org.id)),
         // The library's own roles gate nothing: only allow-listed endpoints are reachable, and
         // the product's access comes from tenant.user_roles. Every member may therefore call the
         // server-side member and invitation functions; `members.*` checks `manageMembers`.
@@ -929,7 +934,7 @@ const aliases = new WeakMap<ClientAuth, AuthWorkspace | null>();
  */
 export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   const alias = aliasOf(deps.workspace);
-  const instance = build(deps, alias);
+  const instance = surfacingUnavailable(build(deps, alias));
   const api: Record<string, AuthEndpoint> = {};
   for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
     const wrapped = ((input?: { headers?: HeadersInit }) =>

@@ -155,7 +155,7 @@
       "id": "kpi:billing",
       "command": "pnpm kpi:billing",
       "step": "T06BS12",
-      "timeout": 420
+      "timeout": 370
     },
     {
       "id": "kpi:fleet",
@@ -168,7 +168,7 @@
       "id": "kpi:rollout",
       "command": "pnpm kpi:rollout --gate",
       "step": "T11ES05b",
-      "timeout": 90,
+      "timeout": 60,
       "kpi": "KF3"
     },
     {
@@ -491,7 +491,7 @@
       "id": "records:slow",
       "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
       "step": "T02BS14",
-      "timeout": 100
+      "timeout": 40
     },
     {
       "id": "workflow-permissions",
@@ -625,6 +625,18 @@
       "command": "pnpm test packages/db/test/hosting packages/server/test/isolation/hosting.test.ts",
       "step": "TS6AS10",
       "timeout": 60
+    },
+    {
+      "id": "standby",
+      "command": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test",
+      "step": "TS7AS11b",
+      "timeout": 150
+    },
+    {
+      "id": "rehearse:standby",
+      "command": "pnpm rehearse:standby --gate",
+      "step": "TS7AS10",
+      "timeout": 130
     }
   ]
 }

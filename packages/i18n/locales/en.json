@@ -15,6 +15,7 @@
     "more": "More",
     "commandTitle": "Command palette",
     "commandDescription": "Search for a command to run.",
+    "serviceUnavailable": "The service is briefly unavailable. Please try again in a minute.",
     "design": {
       "packs": {
         "default": "Standard",

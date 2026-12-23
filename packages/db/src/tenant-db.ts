@@ -17,6 +17,7 @@
 // to it, runs once more on the database itself, under the place it already holds.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
+import { markInTransaction } from './connection-failure.ts';
 import type {
   DatabaseKind,
   DbRole,
@@ -1091,6 +1092,10 @@ async function transactionOn<T>(
   } catch (failure) {
     scope.ended = true;
     disarm();
+    // Once `begin` succeeded (its callback ran) the failure belongs to a started transaction: never
+    // a connection failure a client may simply retry (`isDbUnavailable`, design part 31,
+    // 2.10). Before it, nothing of the transaction ran.
+    if (ended.startedAt !== null) markInTransaction(failure);
     if (ended.timedOut) {
       log('tx.timeout');
       throw ended.timedOut;
