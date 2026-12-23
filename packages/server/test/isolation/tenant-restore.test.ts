@@ -32,6 +32,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { listFakeCaptures, listFakeRunCopies } from '@erp/db/snapshot-fake';
+import { setRecordStorage } from '@erp/db/storage';
 import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { captureFakeSnapshot } from '../../../../tools/tenant-restore/capture.ts';
@@ -101,7 +102,7 @@ interface Place {
   a: string;
   b: string;
   tables: Table[];
-  /** What `tenant_fn.rule_of_restore` (migration 3811) says of each table. */
+  /** What `tenant_fn.rule_of_restore` (migrations 3811, 3812) says of each table for A. */
   rules: Record<string, string>;
 }
 
@@ -335,15 +336,18 @@ beforeAll(async () => {
       key: String(r.key).split(','),
       columns: (r.columns as string[]).map(String),
     }));
-    const ruled = await withConn('migrator', target, (c) =>
+    const a = (await createTestTenant({ database: id })).tenantId;
+    const b = (await createTestTenant({ database: id })).tenantId;
+    // A is in the old layout, so that its swap takes the old record tables too (migration 3812
+    // leaves those of a `split` tenant alone).
+    await setRecordStorage(a, 'legacy');
+    const ruled = await asTenant(target, a, (c) =>
       c.query(
         `select t.name, tenant_fn.rule_of_restore(t.name) as rule from unnest($1::text[]) t(name)`,
         [tables.map((t) => t.name)],
       ),
     );
     const rules = Object.fromEntries(ruled.map((r) => [String(r.name), String(r.rule)]));
-    const a = (await createTestTenant({ database: id })).tenantId;
-    const b = (await createTestTenant({ database: id })).tenantId;
     const p: Place = { id, target, a, b, tables, rules };
     // A's and B's rows of a table side by side (each in a transaction of its own).
     for (const t of tables) await Promise.all([seedRow(p, t.name, a), seedRow(p, t.name, b)]);

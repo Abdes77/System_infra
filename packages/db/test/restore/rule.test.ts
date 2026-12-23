@@ -1,8 +1,9 @@
-// The rule of the restore functions (migration 3811, tenant_fn.rule_of_restore), in every tenant
-// database of the run: `erp_admin` cannot use restore_stage_put and restore_swap to write a table
+// The rule of the restore functions (migrations 3811 and 3812, tenant_fn.rule_of_restore), in every
+// tenant database of the run: `erp_admin` cannot use restore_stage_put and restore_swap to write a table
 // it may not write itself, unless a restore needs that table; the record layout of a tenant
 // (`tenant.storage_state`) is compared and never written. What a table should get is worked out
-// here from TENANT_TABLES and the real privileges of the catalog, never from the function.
+// here from TENANT_TABLES, the real privileges of the catalog and a short list of the tables whose
+// right a trigger narrows (no privilege shows those), never from the function.
 //
 // The calls are made as erp_admin. Only the cases that need a function of their own (made in a
 // transaction that is rolled back, which no other session sees) run as the owner, erp_migrator:
@@ -45,13 +46,33 @@ const NEEDED = [
   'print_outputs',
   'legal_entities',
 ];
+/**
+ * The tables on which a trigger, and not a revoke, says what an app role may write, while the same
+ * trigger lets erp_migrator pass (so the functions could get round it): the restore functions leave
+ * them alone, the old record tables only of a tenant in the layout `split`. The notes of a move are
+ * written by the trigger named, on another table; nothing else writes them.
+ */
+const NARROWED: { table: string; trigger: string; on?: string; splitOnly?: true }[] = [
+  { table: 'record_type_placements', trigger: 'record_type_placements_transition' },
+  { table: 'record_type_columns', trigger: 'record_type_columns_transition' },
+  { table: 'record_type_move_dirty', trigger: 'records_type_moves_guard', on: 'records_v2' },
+  { table: 'records', trigger: 'records_legacy_guard_ins', splitOnly: true },
+  { table: 'record_index', trigger: 'records_legacy_guard_ins', splitOnly: true },
+];
+/** The tables left alone for a tenant whose records are in `layout`, sorted. */
+const leftAlone = (layout: string): string[] =>
+  NARROWED.filter((t) => !t.splitOnly || layout === 'split')
+    .map((t) => t.table)
+    .sort();
 /** Said with every finding of the manifest case. */
 const WHAT_TO_DO =
-  'The rule of the restore functions is tenant_fn.rule_of_restore (3811_restore_rule.sql). For a' +
-  ' new table: re-create that function (create or replace, whole) in a migration after 3811 so that' +
+  'The rule of the restore functions is tenant_fn.rule_of_restore (3811_restore_rule.sql, last' +
+  ' re-created in 3812_restore_rule_placements.sql). For a new table: re-create that function' +
+  ' (create or replace, whole, from its newest migration) in a later migration so that' +
   ' it answers `replace` for a table of kind `restore` or `counter` that erp_admin may not both' +
   ' insert into and delete from, and `compare` for one of kind `guard`; a table of kind `keep` or' +
-  ' `transient` needs nothing.';
+  ' `transient` needs nothing. A table erp_admin may write, but where a trigger refuses it some rows' +
+  ' and lets erp_migrator pass, gets `leave` whatever its kind, and a line in NARROWED of this file.';
 
 interface CatalogTable extends Record<string, unknown> {
   name: string;
@@ -251,26 +272,44 @@ describe('the record layout of a tenant (tenant.storage_state)', () => {
 });
 
 describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => {
-  const tenant = newTenantId();
+  /** One tenant in each layout, and one without a state row (`none`). */
+  const tenants = { legacy: newTenantId(), split: newTenantId(), none: newTenantId() };
+  const LAYOUTS = Object.entries(tenants) as [keyof typeof tenants, string][];
+  const tenant = tenants.legacy;
   beforeAll(async () => {
     for (const db of DBS) {
-      await inTenant(
-        'migrator',
-        db.target,
-        tenant,
-        async (c) => {
-          for (const [table, factory] of Object.entries(tenantRows)) {
-            const made = factory(tenant);
-            for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
-              await insertRow(c, p.table, p.row);
+      for (const [layout, id] of LAYOUTS) {
+        await inTenant(
+          'migrator',
+          db.target,
+          id,
+          async (c) => {
+            if (layout !== 'none') {
+              await insertRow(c, 'storage_state', { tenant_id: id, key: 'records', value: layout });
             }
-          }
-        },
-        true,
-      );
+            for (const [table, factory] of Object.entries(tenantRows)) {
+              const made = factory(id);
+              for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
+                await insertRow(c, p.table, p.row);
+              }
+            }
+          },
+          true,
+        );
+      }
     }
   });
-  afterAll(() => purgeTenant(tenant));
+  afterAll(async () => {
+    for (const id of Object.values(tenants)) await purgeTenant(id);
+  });
+  /** The layout of one of the tenants: its own, else the default of the database. */
+  const layoutIn = async (target: DbTarget, layout: keyof typeof tenants): Promise<string> => {
+    if (layout !== 'none') return layout;
+    const [row] = await withConn('migrator', target, (c) =>
+      c.query<{ value: string }>(`select value from storage.defaults where key = 'records'`),
+    );
+    return String(row?.value);
+  };
 
   it('a table erp_admin may not write is refused unless a restore needs it', async () => {
     for (const db of DBS) {
@@ -307,7 +346,11 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => 
 
   it('every table of the manifest has the treatment its kind asks for', async () => {
     const findings: string[] = [];
-    for (const db of DBS) {
+    for (const [db, [state, tenant]] of DBS.flatMap((db) =>
+      LAYOUTS.map((entry) => [db, entry] as const),
+    )) {
+      const where = `${db.id} (${state})`;
+      const left = leftAlone(await layoutIn(db.target, state));
       const tables = await catalogOf(db.target);
       const pages = await inTenant('migrator', db.target, tenant, async (c) => {
         const out: Record<string, { rows: string; n: number }> = {};
@@ -323,7 +366,7 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => 
         for (const { name, columns } of tables) {
           const code = await attempt(c, PUT, [tenant, run, name, 0, columns, pages[name]?.rows]);
           if (code === 'accepted') ok.push(name);
-          else if (code !== 'invalid_table') findings.push(`${db.id} ${name}: put: ${code}`);
+          else if (code !== 'invalid_table') findings.push(`${where} ${name}: put: ${code}`);
         }
         const merge = Object.fromEntries(
           ok.filter(isCounter).map((name) => [name, TENANT_TABLES[name]?.columns ?? []]),
@@ -342,7 +385,7 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => 
       for (const { name, writes } of tables) {
         const kind = TENANT_TABLES[name]?.restore;
         const n = pages[name]?.n ?? 0;
-        if (n === 0) findings.push(`${db.id} ${name}: no row in packages/db/test/tenant-rows.ts`);
+        if (n === 0) findings.push(`${where} ${name}: no row in packages/db/test/tenant-rows.ts`);
         const { deleted, inserted } = counts[name] ?? { deleted: -1, inserted: -1 };
         let treatment = `deleted ${deleted} and inserted ${inserted} of ${n}`;
         if (!taken.has(name)) treatment = 'refused';
@@ -350,13 +393,14 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => 
         else if (deleted === 0 && inserted === n) treatment = 'merged';
         else if (deleted === 0 && inserted === 0) treatment = 'left alone';
         let asked: string | null = null;
-        if (kind === 'restore') asked = 'replaced';
+        if (left.includes(name)) asked = 'left alone';
+        else if (kind === 'restore') asked = 'replaced';
         else if (kind === 'counter') asked = 'merged';
         else if (kind === 'guard') asked = writes ? 'replaced' : 'left alone';
         else if (!writes) asked = 'refused';
         if (asked !== null && treatment !== asked) {
           findings.push(
-            `${db.id} ${name} (kind ${kind}, erp_admin ${writes ? 'may' : 'may not'} write it):` +
+            `${where} ${name} (kind ${kind}, erp_admin ${writes ? 'may' : 'may not'} write it):` +
               ` ${treatment}, must be ${asked}`,
           );
         }
@@ -368,9 +412,14 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => 
   it('no table is named in the rule without need', async () => {
     // The rule asked for a role that may write no table of the schema: what it still replaces is
     // named in it. Each such name is one a restore needs, because erp_admin lacks a right there.
-    for (const db of DBS) {
+    // What it leaves alone is named in it too: exactly the list above, in each layout.
+    for (const [db, [state, tenant]] of DBS.flatMap((db) =>
+      LAYOUTS.map((entry) => [db, entry] as const),
+    )) {
+      const where = `${db.id} (${state})`;
+      const left = leftAlone(await layoutIn(db.target, state));
       const tables = await catalogOf(db.target);
-      const named = await inTenant('migrator', db.target, null, async (c) => {
+      const answers = await inTenant('migrator', db.target, tenant, async (c) => {
         const [rule] = await c.query<{ def: string }>(
           `select pg_get_functiondef('tenant_fn.rule_of_restore(text)'::regprocedure) as def`,
         );
@@ -389,20 +438,40 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => 
           [tables.map((t) => t.name)],
         );
         expect(rows.filter((r) => r.writes)).toEqual([]);
-        return rows.filter((r) => r.rule === 'replace').map((r) => r.name);
+        return rows;
       });
-      expect(named, db.id).toEqual(expect.arrayContaining(NEEDED));
+      const named = answers.filter((r) => r.rule === 'replace').map((r) => r.name);
+      expect(named, where).toEqual(
+        expect.arrayContaining(NEEDED.filter((name) => !left.includes(name))),
+      );
       const needless = named.filter((name) => {
         const kind = TENANT_TABLES[name]?.restore;
         const writes = tables.find((t) => t.name === name)?.writes;
         return writes || (kind !== 'restore' && kind !== 'counter');
       });
-      expect(needless, `${db.id}: ${WHAT_TO_DO}`).toEqual([]);
+      expect(needless, `${where}: ${WHAT_TO_DO}`).toEqual([]);
+      const leaves = answers.filter((r) => r.rule === 'leave').map((r) => r.name);
+      expect(leaves.sort(), `${where}: ${WHAT_TO_DO}`).toEqual(left);
+    }
+    // Each name of the list has the trigger it stands there for, switched on.
+    for (const db of DBS) {
+      const found = await withConn('migrator', db.target, (c) =>
+        c.query<{ name: string }>(
+          `select c.relname::text || '.' || g.tgname::text as name
+             from pg_trigger g join pg_class c on c.oid = g.tgrelid
+             join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname = 'tenant' and not g.tgisinternal and g.tgenabled = 'O'`,
+        ),
+      );
+      expect(
+        found.map((r) => r.name),
+        db.id,
+      ).toEqual(expect.arrayContaining(NARROWED.map((t) => `${t.on ?? t.table}.${t.trigger}`)));
     }
   });
 
   it('a table that is left alone keeps its rows', async () => {
-    // `leave` has no table yet, so the rule is replaced here, in a transaction rolled back.
+    // With tables of its own: the rule is replaced here, in a transaction rolled back.
     for (const db of DBS) {
       const t = newTenantId();
       const seen = await inTenant('migrator', db.target, t, async (c) => {

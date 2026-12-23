@@ -382,6 +382,9 @@ beforeAll(async () => {
     seedRestoreTenant('q'),
     seedRestoreTenant('u'),
   ]);
+  // The records of these three are written to the old table, so they are in the old layout: a
+  // restore leaves the old tables of a `split` tenant alone (migration 3812).
+  await Promise.all([a, r, t].map((tenant) => setRecordStorage(tenant.tenantId, 'legacy')));
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
 
@@ -1084,7 +1087,7 @@ describe('a record layout change between the check and the swap', () => {
 });
 
 describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
-  it('restore_swap puts back a placement in created with its table and a live column row, exactly', async () => {
+  it('restore_swap leaves a placement and its column rows as they are', async () => {
     const tenantId = t.tenantId;
     const typeId = newId();
     const fieldId = newId();
@@ -1139,6 +1142,23 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
         [tenantId, other, newId()],
       );
     });
+    // The rows with the version of each (`xmin`): what a write would change.
+    const versions = () =>
+      onTenant(tenantId, async (qt) => {
+        const out: unknown[] = [];
+        for (const name of [PLACEMENTS, COLUMNS]) {
+          out.push(
+            await qt(
+              `select x.xmin::text as version, to_jsonb(x) as row from tenant.${name} x
+                where x.tenant_id = $1::uuid order by to_jsonb(x)::text`,
+              [tenantId],
+            ),
+          );
+        }
+        return out;
+      });
+    const live = await versions();
+    expect(live.map((rows) => (rows as unknown[]).length)).toEqual([2, 1]);
     // Staged as the engine stages them, swapped in its order (the manifest's names, sorted).
     const runId = newId();
     for (const [name, rows] of [
@@ -1160,15 +1180,11 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
       return row?.result;
     });
     expect(result).toEqual({
-      [COLUMNS]: { deleted: 1, inserted: 1 },
-      [PLACEMENTS]: { deleted: 2, inserted: 1 },
+      [COLUMNS]: { deleted: 0, inserted: 0 },
+      [PLACEMENTS]: { deleted: 0, inserted: 0 },
     });
-    // Every value as it was, `rev` and `updated_at` included; the stage is gone.
-    const after = await onTenant(tenantId, async (qt) => ({
-      placements: await rowsOf(qt, PLACEMENTS),
-      columns: await rowsOf(qt, COLUMNS),
-    }));
-    expect(after).toEqual(snapshot);
+    // Neither the snapshot's rows nor an empty table: the live rows, not written; the stage is gone.
+    expect(await versions()).toEqual(live);
     expect(await stagePages(tenantId, runId)).toBe(0);
     // Test cleanup: the rows go again (the migrator may delete a placement in any state).
     await onTenant(tenantId, async (qt) => {

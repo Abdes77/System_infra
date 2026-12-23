@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
   "lean": true,
   "current": {
     "id": "TS10BS09a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "af92b6720ab0052d247b600a22aa8ef5f80cec35",
-    "issued": true,
-    "issued_at": "2026-12-23T14:01:13Z"
+    "issued": false,
+    "issued_at": "2026-12-23T14:01:13Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TS10BS01": {
@@ -269,6 +271,5 @@
     "TS10BS36"
   ],
   "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
-  "runner_started_at": "2026-12-23T00:09:32Z",
-  "reason": "parked by chain A (order 53); see autobuild/RUN.md"
+  "runner_started_at": "2026-12-23T00:09:32Z"
 }

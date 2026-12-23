@@ -80,11 +80,11 @@ const COLUMNS = `
 const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 /**
- * What the rule of migration 3811 says of every table of schema tenant, read as its owner
- * (`rule.test.ts` holds it against the manifest and the privileges).
+ * What the rule of migrations 3811 and 3812 says of every table of schema tenant for one tenant,
+ * read as its owner (`rule.test.ts` holds it against the manifest and the privileges).
  */
-const rulesOf = async (target: DbTarget): Promise<Record<string, string>> => {
-  const rows = await withConn('migrator', target, (c) =>
+const rulesOf = async (target: DbTarget, tenant: string): Promise<Record<string, string>> => {
+  const rows = await inTenant('migrator', target, tenant, (c) =>
     c.query<{ name: string; rule: string }>(
       `select t.name, tenant_fn.rule_of_restore(t.name) as rule from (${TABLES}) t`,
     ),
@@ -92,8 +92,8 @@ const rulesOf = async (target: DbTarget): Promise<Record<string, string>> => {
   return Object.fromEntries(rows.map((r) => [r.name, r.rule]));
 };
 /** `BAD_TABLES` and every table the rule refuses. */
-const refusedNames = async (target: DbTarget): Promise<string[]> => {
-  const rules = await rulesOf(target);
+const refusedNames = async (target: DbTarget, tenant: string): Promise<string[]> => {
+  const rules = await rulesOf(target, tenant);
   const refused = Object.keys(rules).filter((t) => rules[t] === 'refuse');
   return [...new Set([...BAD_TABLES, ...refused])];
 };
@@ -279,7 +279,7 @@ describe('tenant_fn.restore_stage_put and restore_stage_clear', () => {
     for (const db of DBS) {
       const run = newId();
       const rows = JSON.stringify([rowOf(a)]);
-      const badTables = await refusedNames(db.target);
+      const badTables = await refusedNames(db.target, a);
       const codes = await withConn('admin', db.target, async (c) => {
         const out: Record<string, string> = {};
         for (const name of [...badTables, null]) {
@@ -476,6 +476,11 @@ describe('tenant_fn.restore_swap', () => {
 
   beforeAll(async () => {
     for (const db of DBS) {
+      // A is in the old layout, so that its swap takes the old record tables too (migration 3812
+      // leaves those of a `split` tenant alone). It has no platform row: its state row is written
+      // here and not with `setRecordStorage`.
+      const pin = insertSql('storage_state', { tenant_id: a, key: 'records', value: 'legacy' });
+      await inTenant('migrator', db.target, a, (c) => c.query(pin.text, pin.params), true);
       for (const t of [a, b]) await seed(db.target, t);
     }
   });
@@ -483,7 +488,7 @@ describe('tenant_fn.restore_swap', () => {
   it('refuses every name that is no table of schema tenant, or one never rewound (invalid_table)', async () => {
     for (const db of DBS) {
       const run = newId();
-      const badTables = await refusedNames(db.target);
+      const badTables = await refusedNames(db.target, a);
       const codes = await withConn('admin', db.target, async (c) => {
         const out: string[] = [];
         for (const name of badTables) {
@@ -655,7 +660,7 @@ describe('tenant_fn.restore_swap', () => {
       const run = newId();
       const mineBefore = await fingerprint(db.target, a);
       const theirsBefore = await fingerprint(db.target, b);
-      const rules = await rulesOf(db.target);
+      const rules = await rulesOf(db.target, a);
       const restorable = Object.keys(mineBefore).filter(
         (t) => rules[t] === 'replace' && t !== 'record_counters',
       );

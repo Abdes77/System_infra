@@ -25,6 +25,7 @@ import {
   type TenantTableInfo,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setRecordStorage } from '@erp/db/storage';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { addOrganizationMember, findOrCreateUser, provisionOrganization } from '@erp/server/auth';
@@ -397,6 +398,9 @@ beforeAll(async () => {
   // A first: its seeding makes the plan B's tenant row names. Then the staff member, B and the
   // shared user, which are independent of each other: made side by side.
   a = await seedRestoreTenant('a');
+  // A's records are written to the old table, so A is in the old layout: a restore leaves the old
+  // tables of a `split` tenant alone (migration 3812).
+  await setRecordStorage(a.tenantId, 'legacy');
   [staff, b, sharedId] = await Promise.all([
     restoreStaffOwner(),
     seedTenantB(),
