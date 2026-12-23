@@ -46,7 +46,8 @@
           ["shipping state"],
           ["shipping code"],
           ["currency", "currency code", "currency iso code"],
-          ["shipping country"]
+          ["shipping country"],
+          ["exchange rate"]
         ],
         "fileNames": ["accounts"]
       },
@@ -515,7 +516,9 @@
           ["unsubscribed mode"],
           ["unsubscribed time"],
           ["full name"],
-          ["other country"]
+          ["other country"],
+          ["currency"],
+          ["exchange rate"]
         ],
         "fileNames": ["contacts"]
       },
@@ -1054,7 +1057,8 @@
           ["converted contact"],
           ["converted deal id"],
           ["converted deal"],
-          ["country"]
+          ["country"],
+          ["exchange rate"]
         ],
         "fileNames": ["leads"]
       },
@@ -1595,7 +1599,8 @@
           ["pipeline"],
           ["reason for loss"],
           ["overall sales duration"],
-          ["sales cycle duration"]
+          ["sales cycle duration"],
+          ["exchange rate"]
         ],
         "fileNames": ["deals"]
       },
@@ -2389,7 +2394,7 @@
     {
       "id": "calls",
       "recognise": {
-        "required": [["call start time"], ["call type"]]
+        "required": [["record id"], ["call start time"], ["call type"]]
       },
       "leaveOut": true,
       "reason": "Calls: they are not taken over as records."
@@ -2405,7 +2410,7 @@
     {
       "id": "quotes",
       "recognise": {
-        "required": [["quote number"], ["quote stage"]]
+        "required": [["record id"], ["quote number"], ["quote stage"]]
       },
       "leaveOut": true,
       "reason": "Quotes: they are not taken over, and a quote of the CRM template numbers itself and is made of lines."

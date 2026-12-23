@@ -411,6 +411,17 @@ A table is known by columns of its own object: for people, name, organization an
 | `Person - Update time` | | none: system | memory |
 | `Person - Visible to` | | none: system | memory |
 | `Person - Owner` | | `owner`, `ownerId` | memory |
+| `Person - Next activity date` | | none: system | memory |
+| `Person - Open deals` | | none: system | memory |
+| `Person - Closed deals` | | none: system | memory |
+| `Person - Won deals` | | none: system | memory |
+| `Person - Lost deals` | | none: system | memory |
+| `Person - Total activities` | | none: system | memory |
+| `Person - Done activities` | | none: system | memory |
+| `Person - Activities to do` | | none: system | memory |
+| `Person - Email messages count` | | none: system | memory |
+| `Person - Last email received` | | none: system | memory |
+| `Person - Last email sent` | | none: system | memory |
 
 ### organizations
 
@@ -439,6 +450,16 @@ A table is known by columns of its own object: for people, name, organization an
 | `Organization - ZIP/Postal code of Address` | | none: duplicate | memory |
 | `Organization - Full/combined address of Address` | | none: duplicate | memory |
 | `Organization - Owner` | | `owner`, `ownerId` | memory |
+| `Organization - People` | | none: system | memory |
+| `Organization - Next activity date` | | none: system | memory |
+| `Organization - Open deals` | | none: system | memory |
+| `Organization - Closed deals` | | none: system | memory |
+| `Organization - Won deals` | | none: system | memory |
+| `Organization - Lost deals` | | none: system | memory |
+| `Organization - Total activities` | | none: system | memory |
+| `Organization - Done activities` | | none: system | memory |
+| `Organization - Activities to do` | | none: system | memory |
+| `Organization - Email messages count` | | none: system | memory |
 
 ### deals
 
@@ -472,6 +493,12 @@ A table is known by columns of its own object: for people, name, organization an
 | `Deal - Currency of Weighted value` | | none: duplicate | memory |
 | `Deal - Deal closed on` | | none: duplicate | memory |
 | `Deal - Add time` | `Deal - Deal created` | none: system | `pipedrive.md` "Column headers", marked [M]; `Deal - Deal created` memory |
+| `Deal - Next activity date` | | none: system | memory |
+| `Deal - Last stage change` | | none: system | memory |
+| `Deal - Total activities` | | none: system | memory |
+| `Deal - Done activities` | | none: system | memory |
+| `Deal - Activities to do` | | none: system | memory |
+| `Deal - Email messages count` | | none: system | memory |
 
 ### activities
 
@@ -519,6 +546,7 @@ The headers of the tables left out come from memory, by the pattern of the other
 - An owner or user is found by the e-mail address. An export that writes names instead leaves the column open.
 - `Person - Marketing status` fills `email_opt_out`: only `Subscribed` may be written to. `No consent` and `Archived` count as opted out, because the vendor sends them no marketing either. The words come from memory.
 - The parts of an address (`… of Address`) say the same as `Organization - Address`. A birthday is private and is not imported.
+- `Next activity date` and the counts of deals, activities and messages stand in the usual list views (names from memory). They are sums of the old system and would be wrong the day after, so they are not imported.
 - Leads are in no table of this profile: the note knows none of their headers. They go to the rules.
 - A due time and a location of an activity are named by no page and go through the rules, like a field of the customer's own.
 
@@ -532,7 +560,7 @@ Limits:
 
 No real export file was available. The headers are the API names of the full backup (Data Export), the same in every language. The labels of a report export are no aliases: such a file has no ids and another form of dates, and the Swedish labels of the note (2.5) are guesses for reports.
 
-A table is known by `SystemModstamp` and columns of its own object, so a list of people from elsewhere is none of them. Three of these columns keep out tables that look alike: `MailingCity` the users and campaign members (both may have `LastName` and `AccountId`), `Website` the quotes and orders (both have `Name` and `BillingCity`), `IsPrivate` the posts of the feed (`Title`, `Body`, `ParentId`). An export made without one of them is not recognised and goes to the rules. Opportunities also need `IsWon`, which every full backup has: with `IsClosed` alone each won sale would be read as lost. Campaigns, campaign members and quotes need `SystemModstamp` too, events `WhoId` and `WhatId`, and cases `AccountId`, so that a calendar or a list of cases from elsewhere is not taken for this system; users are known by `Username` and `IsActive` alone.
+A table is known by `SystemModstamp` and columns of its own object, so a list of people from elsewhere is none of them. Three of these columns keep out tables that look alike: `MailingCity` the users and campaign members (both may have `LastName` and `AccountId`), `Website` the quotes and orders (both have `Name` and `BillingCity`), `IsPrivate` the posts of the feed (`Title`, `Body`, `ParentId`). An export made without one of them is not recognised and goes to the rules. Opportunities also need `IsWon`, which every full backup has: with `IsClosed` alone each won sale would be read as lost. Campaigns, campaign members and quotes need `SystemModstamp` too, events `WhoId` and `WhatId`, and cases `AccountId`, so that a calendar or a list of cases from elsewhere is not taken for this system. Users are known by `Username`, `IsActive` and `TimeZoneSidKey` or `UserType`: the first two alone are in the user list of many a program.
 
 ### accounts
 
@@ -592,6 +620,17 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `PersonGenderIdentity` | | none: private | memory |
 | `PersonPronouns` | | none: private | memory |
 | `LastName` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
+| `BillingLatitude` | | none: system | memory |
+| `BillingLongitude` | | none: system | memory |
+| `BillingGeocodeAccuracy` | | none: system | memory |
+| `ShippingLatitude` | | none: system | memory |
+| `ShippingLongitude` | | none: system | memory |
+| `ShippingGeocodeAccuracy` | | none: system | memory |
+| `PhotoUrl` | | none: system | memory |
+| `CleanStatus` | | none: system | memory |
+| `JigsawCompanyId` | | none: system | memory |
+| `LastViewedDate` | | none: system | memory |
+| `LastReferencedDate` | | none: system | memory |
 
 ### contacts
 
@@ -654,6 +693,19 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `MiddleName` | | `first_name` | memory |
 | `Suffix` | | `name_suffix` | memory |
 | `CurrencyIsoCode` | | none: system | `salesforce.md` 2.4, marked [M] |
+| `MailingLatitude` | | none: system | memory |
+| `MailingLongitude` | | none: system | memory |
+| `MailingGeocodeAccuracy` | | none: system | memory |
+| `OtherLatitude` | | none: system | memory |
+| `OtherLongitude` | | none: system | memory |
+| `OtherGeocodeAccuracy` | | none: system | memory |
+| `PhotoUrl` | | none: system | memory |
+| `CleanStatus` | | none: system | memory |
+| `JigsawContactId` | | none: system | memory |
+| `LastCURequestDate` | | none: system | memory |
+| `LastCUUpdateDate` | | none: system | memory |
+| `LastViewedDate` | | none: system | memory |
+| `LastReferencedDate` | | none: system | memory |
 
 ### leads
 
@@ -709,6 +761,15 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `MiddleName` | | `name` | memory |
 | `Suffix` | | `name` | memory |
 | `Jigsaw` | | none: system | `salesforce.md` 2.4 |
+| `Latitude` | | none: system | memory |
+| `Longitude` | | none: system | memory |
+| `GeocodeAccuracy` | | none: system | memory |
+| `PhotoUrl` | | none: system | memory |
+| `CleanStatus` | | none: system | memory |
+| `JigsawContactId` | | none: system | memory |
+| `IndividualId` | | none: system | memory |
+| `LastViewedDate` | | none: system | memory |
+| `LastReferencedDate` | | none: system | memory |
 
 ### opportunities
 
@@ -747,6 +808,14 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `IsDeleted` | | none: system | `salesforce.md` 2.4 |
 | `LastActivityDate` | | `last_activity` | `salesforce.md` 2.4 |
 | `RecordTypeId` | | none: system | `salesforce.md` 2.4, marked [M] |
+| `HasOpenActivity` | | none: system | memory |
+| `HasOverdueTask` | | none: system | memory |
+| `PushCount` | | none: system | memory |
+| `LastStageChangeDate` | | none: system | memory |
+| `LastAmountChangedHistoryId` | | none: system | memory |
+| `LastCloseDateChangedHistoryId` | | none: system | memory |
+| `LastViewedDate` | | none: system | memory |
+| `LastReferencedDate` | | none: system | memory |
 
 ### tasks
 
@@ -831,6 +900,7 @@ The headers that recognise the tables left out, and the reasons to leave them ou
 - A task is done by `IsClosed`, without it by the word `Completed` in `Status`.
 - Times of day are UTC.
 - `MiddleName` and `Suffix` (from memory) are there only when the company switched them on; a middle name joins the first name.
+- The places on a map, the address of the picture, the state of data cleaning and the times of the last look are in every full backup and are the old system's own (names from memory).
 - Birth dates, gender identity and pronouns are private and are not imported, those of person accounts included.
 - `HasOptedOutOfFax` of a lead and the opt-outs of a person account (`PersonHasOptedOutOfEmail`, `PersonDoNotCall`) have no field of their own here; the rules make one of them.
 
@@ -891,6 +961,7 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Shipping Code` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
 | `Currency` | `Currency Code`, `Currency ISO Code` | `currency` | memory |
 | `Shipping Country` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Exchange Rate` | | none: system | memory |
 
 ### contacts
 
@@ -946,6 +1017,8 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Unsubscribed Time` | | none: duplicate | memory |
 | `Full Name` | | none: duplicate | memory |
 | `Other Country` | | `other_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Currency` | | none: system | memory |
+| `Exchange Rate` | | none: system | memory |
 
 ### leads
 
@@ -1000,6 +1073,7 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Converted Deal.id` | | `converted_deal` | memory |
 | `Converted Deal` | | none: duplicate | memory |
 | `Country` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Exchange Rate` | | none: system | memory |
 
 ### deals
 
@@ -1024,7 +1098,7 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Account Name.id` | | `company` | `zoho-crm.md` 2.4, marked [M] |
 | `Account Name` | | `company` (a duplicate, read only when the id column is missing) | `zoho-crm.md` 2.4, marked [M] |
 | `Contact Name.id` | | `contact` | `zoho-crm.md` 2.4, marked [M] |
-| `Contact Name` | | `contact` | `zoho-crm.md` 2.4, marked [M] |
+| `Contact Name` | | `contact` (a duplicate, read only when the id column is missing) | `zoho-crm.md` 2.4, marked [M] |
 | `Stage` | | `stage` | `zoho-crm.md` 2.4, marked [M] |
 | `Type` | | `deal_type` | `zoho-crm.md` 2.4, marked [M] |
 | `Probability (%)` | | `probability` | `zoho-crm.md` 2.4, marked [M] |
@@ -1037,6 +1111,7 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Reason For Loss` | | `lost_reason` | `zoho-crm.md` 2.4, marked [M] |
 | `Overall Sales Duration` | | none: system | `zoho-crm.md` 2.4, marked [M] |
 | `Sales Cycle Duration` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Exchange Rate` | | none: system | memory |
 
 ### tasks
 
@@ -1057,7 +1132,7 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Subject` | | `title` | `zoho-crm.md` 2.4, marked [M] |
 | `Due Date` | | `due` | `zoho-crm.md` 2.4, marked [M] |
 | `Contact Name.id` | | `contact` | `zoho-crm.md` 2.4, marked [M] |
-| `Contact Name` | | `contact` | `zoho-crm.md` 2.4, marked [M] |
+| `Contact Name` | | `contact` (a duplicate, read only when the id column is missing) | `zoho-crm.md` 2.4, marked [M] |
 | `Related To.id` | | `deal`, `company` | `zoho-crm.md` 2.4, marked [M] |
 | `Related To` | | `deal`, `company` (a duplicate, read only when the id column is missing) | `zoho-crm.md` 2.4, marked [M] |
 | `Status` | | `done`, `status` | `zoho-crm.md` 2.4, marked [M] |
@@ -1098,7 +1173,7 @@ The headers that recognise the tables left out come from the note (2.4) or, for 
 - A link is made by the `.id` column; without it by the name, where the file of the other module has a column with that name. A `Contact Name` alone finds the person only when the file of contacts has a `Full Name` (from memory).
 - An export without `Record Id`, without the owner of accounts, leads or tasks, without the account of contacts or without the closing date of deals is not recognised and goes to the rules.
 - `Email Opt Out` is read as `true` or `false`, from memory also as `yes`, `no`, `1` and `0`. `Unsubscribed Mode` and `Unsubscribed Time` only say how and when.
-- With several currencies in use an annual revenue has its `Currency` beside it too (from memory).
+- With several currencies in use an annual revenue has its `Currency` beside it too (from memory). The `Exchange Rate` is the old system's own.
 
 Limits:
 
@@ -1172,6 +1247,7 @@ The client file is known by `J-ID`, `Is Company?` and `Last Name`. A file in the
 - The columns of an address are joined with a comma, the service address into `address`, the billing address into `billing_address`.
 - A cell with several e-mail addresses or telephone numbers cannot be read as one and is an issue of its row.
 - The comma between tags and the words `true`, `false`, `yes` and `no` of the switches come from memory.
+- The four switches `Receives automatic …?` steer messages Jobber sends itself. They are shown as open and fill no opt-out: a client who wants no reminder of a visit has not refused e-mail.
 - The customer's own fields (`CFT[…]`, `CFS[…]`, `PFT[…]`) are named by nobody and go to the rules.
 
 Limits:

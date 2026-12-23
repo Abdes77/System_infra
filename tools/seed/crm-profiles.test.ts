@@ -7,6 +7,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  type AppliedRow,
+  applyPlan,
   matchProfile,
   normalizeHeader,
   type PlanField,
@@ -27,6 +29,7 @@ import {
   mappedOf,
   type PlannedExport,
   planExport,
+  WORKSPACES,
 } from './crm-exports-run.ts';
 import { TARGETS } from './crm-exports-score.ts';
 import { NEW_FIELDS } from './crm-new-fields.ts';
@@ -522,6 +525,217 @@ const SALESFORCE_TABLES: [name: string, columns: string, profileTable: string | 
   ],
 ];
 
+/** Tables of other programs that share the headers of a table one of the profiles leaves out. */
+const FOREIGN_TABLES: [name: string, columns: string][] = [
+  ['users', 'Id,Username,First Name,Last Name,Email,IsActive'],
+  ['a calendar', 'Subject,StartDateTime,EndDateTime,Location'],
+  ['support cases', 'CaseNumber,Subject,Status,Email'],
+  ['a list of calls', 'Call Start Time,Call Type,Caller,Duration'],
+  ['quotes', 'Quote Number,Quote Stage,Title,Account,Grand Total'],
+  // With IsClosed and no IsWon every won sale would be read as lost.
+  ['sales without IsWon', 'Id,Name,StageName,IsClosed,Amount,SystemModstamp'],
+];
+
+type Values = AppliedRow['values'];
+interface Case {
+  profile: string;
+  /** The files of one export by name: a line of headers, then the rows, divided at `;`. */
+  files: Record<string, string[]>;
+  /** Of each table its type and what each row becomes; null: no record is made of it. */
+  gives: Record<string, { type: string; rows: Values[] } | null>;
+}
+const link = (object: string, key: string): Values[string] => ({ reference: { object, key } });
+const option = (optionId: string): Values[string] => ({ option: { optionId } });
+
+/** Columns known from memory only, which no fixture has: what they fill and what they must not. */
+const FROM_MEMORY: [title: string, made: Case][] = [
+  [
+    'hubspot, the flags decide whether a sale is won',
+    {
+      profile: 'hubspot',
+      files: {
+        deals: [
+          'Record ID;Deal name;Deal stage;Amount;Is closed won;Is closed lost',
+          '1;Alfa;Signed;;true;false',
+          '2;Beta;No thanks;;false;true',
+          '3;Gamma;Offer;;false;false',
+        ],
+      },
+      gives: {
+        deals: {
+          type: 'deal',
+          rows: [
+            { name: 'Alfa', stage: option('won') },
+            { name: 'Beta', stage: option('lost') },
+            { name: 'Gamma', stage: { option: { newOption: 'Offer' } } },
+          ],
+        },
+      },
+    },
+  ],
+  [
+    'hubspot, an opt-out is kept and private columns fill nothing',
+    {
+      profile: 'hubspot',
+      files: {
+        contacts: [
+          'Record ID;Last name;Email;Phone number;Contact owner;Unsubscribed from all email;Date of birth;Gender;Marital status;Relationship status;Military status;School;Degree;Field of study;Graduation date',
+          '1;Berg;berg@example.com;;;true;1980-02-03;Female;Married;Married;Veteran;Lund;Master;Law;2004-06-01',
+          '2;Lind;lind@example.com;;;false;1981-02-03;Male;Single;Single;None;Umea;Master;Art;2005-06-01',
+        ],
+      },
+      gives: {
+        contacts: {
+          type: 'contact',
+          rows: [
+            { last_name: 'Berg', email: 'berg@example.com', email_opt_out: true },
+            { last_name: 'Lind', email: 'lind@example.com', email_opt_out: false },
+          ],
+        },
+      },
+    },
+  ],
+  [
+    'pipedrive, links by its own ids and names, and projects are no interactions',
+    {
+      profile: 'pipedrive',
+      files: {
+        organizations: [
+          'Organization - ID;Organization - Name;Organization - Address;Organization - Owner;Organization - People;Organization - Open deals;Organization - Next activity date',
+          '7;Alfa Org;;;3;2;2026-05-04',
+        ],
+        people: [
+          'Person - ID;Person - Name;Person - Organization;Person - Owner;Person - Marketing status;Person - Birthday;Person - Open deals;Person - Closed deals;Person - Next activity date',
+          '8;Eva Berg;Alfa Org;;Unsubscribed;1980-02-03;1;4;2026-05-04',
+          '9;Ola Lind;Alfa Org;;Subscribed;1981-02-03;2;5;2026-05-06',
+        ],
+        deals: [
+          'Deal - ID;Deal - Title;Deal - Value;Deal - Currency of Value;Deal - Stage;Deal - Status;Deal - Organization ID;Deal - Contact person;Deal - Next activity date;Deal - Total activities',
+          '1;Roof;100;EUR;Offer;Won;7;Eva Berg;2026-05-04;6',
+        ],
+        projects: ['Project - Title;Project - Phase;Project - Start date', 'Move;Plan;2026-01-02'],
+      },
+      gives: {
+        organizations: { type: 'company', rows: [{ name: 'Alfa Org' }] },
+        people: {
+          type: 'contact',
+          rows: [
+            {
+              first_name: 'Eva',
+              last_name: 'Berg',
+              company: link('organizations', 'Alfa Org'),
+              email_opt_out: true,
+            },
+            {
+              first_name: 'Ola',
+              last_name: 'Lind',
+              company: link('organizations', 'Alfa Org'),
+              email_opt_out: false,
+            },
+          ],
+        },
+        deals: {
+          type: 'deal',
+          rows: [
+            {
+              name: 'Roof',
+              amount: { amount: 10_000, currency: 'EUR' },
+              stage: option('won'),
+              company: link('organizations', '7'),
+              contact: link('people', 'Eva Berg'),
+            },
+          ],
+        },
+        projects: null,
+      },
+    },
+  ],
+  [
+    'salesforce, middle names, private columns and its own bookkeeping',
+    {
+      profile: 'salesforce',
+      files: {
+        Contact: [
+          'Id;AccountId;FirstName;MiddleName;LastName;Suffix;MailingCity;GenderIdentity;Pronouns;PhotoUrl;CleanStatus;MailingLatitude;LastViewedDate;SystemModstamp',
+          '1;;Eva;Maria;Berg;Jr;Lund;Female;She/Her;/images/photo/1;Pending;55.7;2026-01-02;2026-01-02',
+        ],
+        Individual: [
+          'Id;LastName;FirstName;HasOptedOutProcessing;ShouldForget;SystemModstamp',
+          '2;Berg;Eva;0;0;2026-01-02',
+        ],
+      },
+      gives: {
+        Contact: {
+          type: 'contact',
+          rows: [
+            { first_name: 'Eva Maria', last_name: 'Berg', name_suffix: 'Jr', address: 'Lund' },
+          ],
+        },
+        Individual: null,
+      },
+    },
+  ],
+  [
+    'zoho-crm, an old name of deals, a contact by name and the currency of a revenue',
+    {
+      profile: 'zoho-crm',
+      files: {
+        Accounts: [
+          'Record Id;Account Name;Account Owner;Annual Revenue;Currency;Exchange Rate',
+          '1;Alfa Org;Eva;500;EUR;11.2',
+        ],
+        Contacts: ['Record Id;Last Name;Account Name;Full Name', '2;Berg;Alfa Org;Eva Berg'],
+        Potentials: [
+          'Record Id;Potential Name;Potential Owner;Stage;Closing Date;Account Name;Contact Name',
+          '3;Roof;Eva;Closed-Lost to Competition;2026-03-31;Alfa Org;Eva Berg',
+        ],
+      },
+      gives: {
+        Accounts: {
+          type: 'company',
+          rows: [{ name: 'Alfa Org', annual_revenue: { amount: 50_000, currency: 'EUR' } }],
+        },
+        Contacts: {
+          type: 'contact',
+          rows: [{ last_name: 'Berg', company: link('Accounts', 'Alfa Org') }],
+        },
+        Potentials: {
+          type: 'deal',
+          rows: [
+            {
+              name: 'Roof',
+              stage: option('lost'),
+              expected_close: '2026-03-31',
+              company: link('Accounts', 'Alfa Org'),
+              contact: link('Contacts', 'Eva Berg'),
+            },
+          ],
+        },
+      },
+    },
+  ],
+  [
+    'jobber, a report repeats the clients and is left out',
+    {
+      profile: 'jobber',
+      files: {
+        clients: ['J-ID;Is Company?;First Name;Last Name', '1_1;false;Eva;Berg'],
+        invoices: [
+          'Invoice #;Client name;Client email;Marked paid date;Days to paid',
+          '5;Eva Berg;berg@example.com;2026-01-02;3',
+        ],
+      },
+      gives: {
+        clients: {
+          type: 'contact',
+          rows: [{ is_company: false, first_name: 'Eva', last_name: 'Berg' }],
+        },
+        invoices: null,
+      },
+    },
+  ],
+];
+
 /** Google's parts of an address, in the order of a letter; its files have them in another. */
 const partsOf = (n: number) =>
   ['Street', 'Extended Address', 'PO Box', 'City', 'Region', 'Postal Code', 'Country'].map(
@@ -578,6 +792,35 @@ describe('exports the fixtures do not show', () => {
   it.each(SALESFORCE_TABLES)('look-alike: salesforce %s', (name, columns, profileTable) => {
     const match = matchProfile([{ name, columns: columns.split(' ') }], PROFILES);
     expect(match?.tables[0]?.profileTable ?? null).toBe(profileTable);
+  });
+
+  it.each(FOREIGN_TABLES)('look-alike: %s of another program', (name, columns) => {
+    expect(matchProfile([{ name, columns: columns.split(',') }], PROFILES)).toBeNull();
+  });
+
+  it.each(FROM_MEMORY)('from memory: %s', async (_, { profile, files, gives }) => {
+    const made: VendorExport = {
+      id: profile,
+      profile,
+      language: 'en',
+      files: Object.entries(files).map(([name, lines]) => ({
+        name: `${name}.csv`,
+        content: new TextEncoder().encode(lines.join('\r\n')),
+      })),
+      tables: [],
+    };
+    const { match, objects, tables } = await planExport(made);
+    expect(match?.profileId).toBe(profile);
+    expect(match?.tables.map(({ table }) => table)).toEqual(Object.keys(files));
+    const got = tables.map(({ name, columns, rows }) => {
+      const object = objects.find(({ source }) => source === name);
+      if (!object) return [name, null];
+      const applied = rows.map((row) => applyPlan(object, columns, row, WORKSPACES.en));
+      expect(applied.flatMap(({ issues }) => issues)).toEqual([]);
+      const type = 'typeKey' in object.target ? object.target.typeKey : '';
+      return [name, { type, rows: applied.map(({ values }) => values) }];
+    });
+    expect(Object.fromEntries(got)).toEqual(gives);
   });
 
   it('by name: a Zoho export without the id columns is recognised and linked by name', async () => {

@@ -33,7 +33,18 @@
           ["person person created"],
           ["person update time"],
           ["person visible to"],
-          ["person label", "person labels"]
+          ["person label", "person labels"],
+          ["person next activity date"],
+          ["person open deals"],
+          ["person closed deals"],
+          ["person won deals"],
+          ["person lost deals"],
+          ["person total activities"],
+          ["person done activities"],
+          ["person activities to do"],
+          ["person email messages count"],
+          ["person last email received"],
+          ["person last email sent"]
         ]
       },
       "object": {
@@ -393,7 +404,17 @@
           ["organization country of address"],
           ["organization zip postal code of address"],
           ["organization full combined address of address"],
-          ["organization label", "organization labels"]
+          ["organization label", "organization labels"],
+          ["organization people"],
+          ["organization next activity date"],
+          ["organization open deals"],
+          ["organization closed deals"],
+          ["organization won deals"],
+          ["organization lost deals"],
+          ["organization total activities"],
+          ["organization done activities"],
+          ["organization activities to do"],
+          ["organization email messages count"]
         ]
       },
       "object": {
@@ -615,7 +636,13 @@
           ["deal weighted value"],
           ["deal currency of weighted value"],
           ["deal deal closed on"],
-          ["deal add time", "deal deal created"]
+          ["deal add time", "deal deal created"],
+          ["deal next activity date"],
+          ["deal last stage change"],
+          ["deal total activities"],
+          ["deal done activities"],
+          ["deal activities to do"],
+          ["deal email messages count"]
         ]
       },
       "object": {

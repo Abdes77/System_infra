@@ -449,7 +449,7 @@
     {
       "id": "recurring-jobs",
       "recognise": {
-        "required": [["job title"], ["client name"], ["billing type"], ["automatic invoicing"]]
+        "required": [["job"], ["job title"], ["billing type"], ["automatic invoicing"]]
       },
       "leaveOut": true,
       "reason": "The report of recurring jobs: the CRM template has no record type for jobs, and its clients are in the client file."

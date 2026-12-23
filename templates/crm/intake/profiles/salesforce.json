@@ -60,7 +60,18 @@
           ["personbirthdate"],
           ["persongenderidentity"],
           ["personpronouns"],
-          ["lastname"]
+          ["lastname"],
+          ["billinglatitude"],
+          ["billinglongitude"],
+          ["billinggeocodeaccuracy"],
+          ["shippinglatitude"],
+          ["shippinglongitude"],
+          ["shippinggeocodeaccuracy"],
+          ["photourl"],
+          ["cleanstatus"],
+          ["jigsawcompanyid"],
+          ["lastvieweddate"],
+          ["lastreferenceddate"]
         ],
         "fileNames": ["account"]
       },
@@ -544,7 +555,20 @@
           ["pronouns"],
           ["middlename"],
           ["suffix"],
-          ["currencyisocode"]
+          ["currencyisocode"],
+          ["mailinglatitude"],
+          ["mailinglongitude"],
+          ["mailinggeocodeaccuracy"],
+          ["otherlatitude"],
+          ["otherlongitude"],
+          ["othergeocodeaccuracy"],
+          ["photourl"],
+          ["cleanstatus"],
+          ["jigsawcontactid"],
+          ["lastcurequestdate"],
+          ["lastcuupdatedate"],
+          ["lastvieweddate"],
+          ["lastreferenceddate"]
         ],
         "fileNames": ["contact"]
       },
@@ -1043,7 +1067,16 @@
           ["pronouns"],
           ["middlename"],
           ["suffix"],
-          ["jigsaw"]
+          ["jigsaw"],
+          ["latitude"],
+          ["longitude"],
+          ["geocodeaccuracy"],
+          ["photourl"],
+          ["cleanstatus"],
+          ["jigsawcontactid"],
+          ["individualid"],
+          ["lastvieweddate"],
+          ["lastreferenceddate"]
         ],
         "fileNames": ["lead"]
       },
@@ -1536,7 +1569,15 @@
           ["lastmodifiedbyid"],
           ["isdeleted"],
           ["lastactivitydate"],
-          ["recordtypeid"]
+          ["recordtypeid"],
+          ["hasopenactivity"],
+          ["hasoverduetask"],
+          ["pushcount"],
+          ["laststagechangedate"],
+          ["lastamountchangedhistoryid"],
+          ["lastclosedatechangedhistoryid"],
+          ["lastvieweddate"],
+          ["lastreferenceddate"]
         ],
         "fileNames": ["opportunity"]
       },
@@ -2301,7 +2342,7 @@
     {
       "id": "users",
       "recognise": {
-        "required": [["username"], ["isactive"]]
+        "required": [["username"], ["isactive"], ["timezonesidkey", "usertype"]]
       },
       "leaveOut": true,
       "reason": "The users of the old system: they look like a list of people, and old staff must never become contacts."

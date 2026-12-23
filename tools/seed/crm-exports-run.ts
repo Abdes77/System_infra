@@ -52,7 +52,7 @@ export function crmTargets(): TargetType[] {
 export const crmProfiles = (): Profile[] => readIntake(crm).profiles;
 
 /** The workspace the expected values are written for, by the language of the export. */
-const WORKSPACES = {
+export const WORKSPACES = {
   en: { defaultCountry: 'US', defaultCurrency: 'USD' },
   sv: { defaultCountry: 'SE', defaultCurrency: 'SEK' },
 } as const;

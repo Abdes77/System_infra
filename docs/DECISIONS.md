@@ -6164,6 +6164,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS09a, chosen, further tables left out: the reports of Jobber (each row repeats a client's name, e-mail and telephone), Salesforce's individuals and groups, Pipedrive's projects (the rules made interactions of them) and HubSpot's list of properties.
 - TIMPPS09a, chosen, tighter recognition: Zoho deals also need `Closing Date` and its products `Product Owner`; Salesforce campaigns, campaign members and quotes `SystemModstamp`, events `WhoId` and `WhatId`, cases `AccountId`. One table of another system with `CaseNumber` or two times was enough to call the upload Salesforce.
 - TIMPPS09a, chosen, Zoho accounts and leads read the `Currency` beside an annual revenue (memory): the profile took the workspace's currency even where the row named another.
+- TIMPPS09a review, chosen, the old system's own columns that every ordinary export has are named from memory as `system`, because an unnamed one becomes a new field: in Salesforce the places on a map, picture, state of cleaning and last look; in Pipedrive the next activity and the counts of the list views; in Zoho CRM the exchange rate.
+- TIMPPS09a review, chosen, Salesforce users also need `TimeZoneSidKey` or `UserType` (both in the note), and Zoho calls and quotes `Record Id`: a user list with `Username` and `IsActive`, or a list of quotes with a stage, was enough to call an upload of another program theirs. No fixture had to change.
+- TIMPPS09a review, chosen, columns known from memory are proven by small invented files in `crm-profiles.test.ts` (`from memory:`), not in the fixture exports and `timpp-noted.json`: these hold what the notes know, and KIMP1a stays a figure of that alone.
 
 ## Final build, track TADL
 
