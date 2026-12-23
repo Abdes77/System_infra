@@ -88,8 +88,8 @@ const treeHash = () => {
 // What the track may touch: autobuild/SPEC.md, "Its own folders" and "Existing files the track edits", and what those edits
 // make necessary (schema files, pinned lists, feature lists of tests).
 const ALLOWED = [
-  /^packages\/server\/src\/advertising\/(planner\/|(pace|refresh-port|jobs|index)\.ts$|plans\/|limits\/(budget|split|share)\.ts$|accounts\/|watch\/sweep\.ts$)/,
-  /^packages\/server\/test\/advertising\/(planner\/|(pace|refresh-port|exports)\.test\.ts$|plans\/|limits\/(budget|split|share)\.test\.ts$|accounts\/|managed\/)/,
+  /^packages\/server\/src\/advertising\/(planner\/|(pace|refresh-port|category-rules|jobs|index)\.ts$|plans\/|limits\/(budget|split|share)\.ts$|accounts\/|watch\/sweep\.ts$)/,
+  /^packages\/server\/test\/advertising\/(planner\/|(pace|refresh-port|category-rules|exports)\.test\.ts$|plans\/|limits\/(budget|split|share)\.test\.ts$|accounts\/|managed\/)/,
   /^packages\/server\/src\/ai\/(tasks|ask-once)\.ts$/, /^packages\/server\/src\/ai\/ads-text\/index\.ts$/,
   /^packages\/server\/src\/(index|testing)\.ts$/, /^packages\/server\/src\/jobs\/index\.ts$/,
   /^packages\/server\/test\/ai\/(tasks|ask-once)\.test\.ts$/,
@@ -292,7 +292,7 @@ const commands = {
         const path = /^(packages|tools|docs)\/[^\s*]+$/.test(w);
         const id = path ? w : /^([A-Za-z_][A-Za-z0-9_]{3,})(\(.*)?$/.exec(w)?.[1];
         // Names only: camelCase, snake_case, CONSTANTS and types; plain words are prose.
-        if (path && /advertising\/(planner|pace|refresh-port)/.test(id)) continue;
+        if (path && /advertising\/(planner|pace|refresh-port|category-rules)/.test(id)) continue;
         if (!id || (!path && !/[a-z][A-Z]|_|^[A-Z]{4}/.test(id)) || own.includes(id)) continue;
         for (const one of path ? expand(id) : [id]) used.set(one, new Set([...(used.get(one) ?? []), f.slice(0, -3)]));
       }

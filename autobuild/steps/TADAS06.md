@@ -18,9 +18,10 @@ A rule without the AI says which one to three platforms a tenant uses, which it 
 
 ## Owns
 
-- packages/server/src/advertising/planner/platforms.ts
+- packages/server/src/advertising/planner/platforms.ts, packages/server/src/advertising/category-rules.ts (when TADB2 has not
+  brought it)
 - packages/server/test/advertising/planner/platforms.test.ts, packages/server/test/advertising/planner/wanted.test.ts (only with
-  TADM)
+  TADM), packages/server/test/advertising/category-rules.test.ts
 
 ## Do not change
 
@@ -34,6 +35,12 @@ A rule without the AI says which one to three platforms a tenant uses, which it 
   the smallest platform: `use` is empty, each `too_small`. `PlatformOrder`: one list per `BusinessKind`; the default order is a
   constant here; `readOrder(settings)` takes staff's or the default and never lets a list without one of the five platforms,
   with one twice or with Amazon through.
+- **`category-rules.ts`**, beside `pace.ts` and like it one text for two tracks, owned by this one:
+  `CATEGORIES_NOT_TAKEN: Readonly<Partial<Record<AdsPlatform, readonly Category[]>>>` =
+  `{ microsoft: ['housing', 'employment', 'credit'] }` and `takesCategories(platform, categories): boolean`. It imports types of
+  `@erp/ads` and nothing else, so that a binding below `platforms/` may read it: TADB2's binding imports
+  `CATEGORIES_NOT_TAKEN.microsoft` in place of a list of its own. Whoever is merged second takes the file from `main`.
+- `choosePlatforms` skips such a platform with `category`; the next in the order takes its place. `only` is honoured: then none.
 - `accountsFor(db, …)` makes `accounts` from TADS's rows: `ready` when active, usable, payable, with an identity where the
   platform needs one and a binding; with TADM from `accountStates(db)`.
 - **`use` alone is TADM's list** (NOTES section 8): `registerWantedPlatforms` gets a provider that calls `choosePlatforms` with

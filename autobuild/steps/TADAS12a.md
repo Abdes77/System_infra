@@ -41,6 +41,7 @@ a day.
 - `last.later`: ideas that did not fit **with their finished, checked texts** and the number of tries: tried again after 48
   hours without the AI (point 4 of Q41.1412: three times, then `plan_waiting`); an entry whose brief hash is no longer today's
   is thrown away.
+- A category that becomes one a platform does not take (`takesCategories`): its campaigns there are left out and not made anew.
 - A changed place, goal, language or category: left out and made anew under a new key, always planned, with at most the old
   budget. None stays in the whole plan and the launch is refused: `endPlan` (point 5).
 - **What goes into the next version is decided in one function**, `nextVersion(before, again)`: campaigns, ad groups and ads

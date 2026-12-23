@@ -32,6 +32,8 @@ and five of them do.
 
 ## Interfaces and what is settled
 
+- Roofing, staffing agency and mortgage broker have an account at Google: Microsoft does not take their category (TADAS06), so
+  nothing else would carry a plan without photos and forms.
 - Budgets from 300 to 6,000 dollars, photos and forms only for the five that have them.
 - **Judged from the simulated platform's own rows**: a complete plan, no error, launched, nobody asked: no need of the tenant
   and no alarm.

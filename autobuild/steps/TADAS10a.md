@@ -3,7 +3,7 @@
 - Mark: free. Why `pnpm verify` is green without the missing tracks: A module without a caller passes;
   `advertising.planner.changed` needs no registration, and a test shows that the dispatcher settles it.
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1401 Q41.1423 Q41.1428 Q41.1430`
-- Independent of (contract file, section 7): TADAS02a, TADAS02d, TADAS04a, TADAS04b, TADAS04c.
+- Independent of (contract file, section 7): TADAS02a, TADAS02d, TADAS04a, TADAS04b, TADAS04c, TADAS04e.
 
 ## Outcome
 
@@ -66,6 +66,9 @@ together with what outlives it in one transaction; a kill at any point loses at 
   made**, never above `most`. `endRun(…, { status, error, set?, summary, now, also? })` empties `work` to the summary. All five
   need the run open and `lease_id` equal to ours, also after its time as long as nobody took the run; else `'lost'` (false) and
   nothing written. All but `countAsk` and `endRun` set `progress_at` = now.
+- `work` may be emptied by others: a later track deletes texts of a second source after 28 days (TADQ), also in an ended run. A
+  `work` of `{}` and a `brief` of null are therefore valid at any time and read without an error; what a run does then is the
+  caller's.
 - `replaceSummary(db, actor, { runId, expected, summary, now })` → `'stored' | 'lost'`: only for the tenant's last run, ended,
   whose summary still equals `expected`; the one way to write an ended run (the proposal of TADAS11b).
 - `readRun(db, id)`, `openRunOf(db)`, `lastRun(db)`, `clearOldRuns(db, actor, { now })` → `{ more }`: ended over 90 days ago, at

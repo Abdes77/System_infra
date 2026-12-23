@@ -58,20 +58,26 @@ mark proves nothing, is no offer and names no place; one that ends in a colon is
 4. Besides, a **short form** is cut out of the sentence, but only when neither the title nor any sentence of the fact holds an entry of `limits`, and only these four:
    - a year with its cue ("since 1998", "desde 1998") when all that stands before it in the sentence is one entry of `founding` or more; "established in", "founded in", "fundada en", "fundado en",
      "establecida en", "establecido en" with a year also when the sentence begins with it. "Our chili recipe since 1994" gives none: the year belongs to something else;
-   - a length of experience: a number, "years" or "años", and directly behind it an entry of `experience`, with "over", "more than" or "más de" before it when it stands there. "Covered for 2 years" gives none;
+   - a length of experience: a number, "years" or "años", and directly behind it an entry of `experience`, with "over", "more than" or "más de" before it when it stands there, and only when nothing stands
+     before it in the sentence but entries of `own` or `founding` and a year with its cue. "Covered for 2 years" gives none, and "The painter next door has 30 years of experience" neither: they are not ours;
    - a run of **two or more** licence words ("licensed, bonded and insured") at the beginning of the sentence or after "we are", "our … are" (one word between), "somos", "estamos", and followed by the end of
      the sentence, a comma, "in" or "en". "Licensed and insured subcontractors do the work" gives none; one licence word alone is no run;
-   - a licence number with its cue ("License No. 12345").
+   - a licence number with its cue ("License No. 12345"), when nothing but entries of `own` stands before it in the sentence.
 
    **Never a short form for a price, a percentage, a discount, a rating, a superlative or "24/7"**: "24/7 emergency service" does not say that the office is open at night.
 5. Left out (judged on the joined text of point 3):
    - what reads as an instruction (`looksLikeInstruction`) or holds an entry of our own list `orders` ("by order of", "you must", "always
      say", "the ad", "the assistant", "the platform"; "por orden de", "debes", "di siempre", "el anuncio", "la plataforma", …), or one of `<`, `>`, `{`, `}`;
    - what holds a web or e-mail address, a telephone number, a street address (an entry of `streets`, written with a capital, within four words of a number of the same sentence that is no price: "12 Main Street",
-     "Calle Ocho 123"; "$450. Court filing fees" is none), or a word made of letters of two scripts;
-   - in `reviews`: quotation marks, an entry of `said` ("says", "said", "wrote", "told us", "gave us"; "dice", "dijo",
-     "escribió", "nos dio", …), or two or more capitalised words in a row once the business's own names and brands and the entries of `reviewSites` ("Google
-     Reviews", "Better Business Bureau", …) are taken out. These are the words or the name of a person.
+     "Calle Ocho 123"; "$450. Court filing fees" is none), a word made of letters of two scripts, or an invisible character (Unicode `Cf` or `Cc` but for the line break: a zero-width space inside "order" hides the word);
+   - **the words or the name of a person, in every category** (Q41.1405), once the business's own names and brands and the entries of `reviewSites` ("Google Reviews", "Better Business Bureau", …) are taken out:
+     - quotation marks, or an entry of `said` ("says", "said", "wrote", "told us", "gave us"; "dice", "dijo", "escribió", "nos dio", …);
+     - an entry of `honorifics` ("Mr", "Mrs", "Ms", "Dr"; "Dra", "Sr", "Sra", "Don", "Doña", "señor", "señora") before a capitalised word;
+     - a capitalised entry of `firstNames`, our own list of the most frequent first names in both languages ("Maria", "Carla", "Rosa", "John", "James", "Linda", "Carlos", "Juan", …), but not after "San", "Santa", "Santo" or
+       "St". A name that is also a word, a state or a larger city ("Grace", "Will", "Virginia", "Austin", "Charlotte") is no entry;
+     - two or more capitalised words in a row. In `reviews` always. Elsewhere not when the run follows an entry of `placeCues`, "the" or "all of" between them allowed ("in the United States", "en San Antonio"). These are
+       never part of a run: an entry of `starters` or `placeCues` at the beginning of the sentence, an entry of `calendar`, and "No" after a number cue. And a price written like a heading may have runs ("Drain Cleaning From $49"): a
+       sentence with a price, a percentage or an entry of `offer` that ends without a full stop and in which every word of four letters or more has a capital; but no run directly after an entry of `byCues` ("Haircut With Oswaldo Prieto $40").
 6. Facts written by a person first, else in the order given; equal ones (`comparable`) once; at most 100 for the brief. **Whether a claim of a running ad still stands is asked of all of them**, not of the
    first 100: else a new fact could push a true claim out.
 
@@ -83,6 +89,12 @@ The lists of points 3 to 5 that the cases rest on, whole and closed:
 - `founding`: we, are, have, been, a, family, locally, veteran, woman, women, owned, operated, run, business, and, in, established, founded, proudly; somos, una, un, empresa, negocio, familiar, local, y, en,
   fundada, fundado, establecida, establecido.
 - `experience`: of experience, in business, in the trade; de experiencia, de trabajo, en el negocio, en el oficio.
+- `own`: we, our, us, team, crew, staff, family, have, has, bring, brings, offer, hold, holds, with, and; nosotros, nuestro, nuestra, equipo, tenemos, tiene, contamos, cuenta, ofrecemos, traemos, con, y.
+- `placeCues`: in, across, near, around, throughout, serving; en, cerca de, por todo, por toda, de todo, de toda.
+- `starters`: our, we, the, all, every, both, free, this, over, more, most, only, open, licensed, certified, insured, bonded; nuestro, nuestra, nuestros, nuestras, el, la, los, las, todos, todas, cada, más.
+- `calendar`: Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday, the same with "s", January, February, March, April, May, June, July, August, September, October, November, December, Christmas, Easter,
+  Thanksgiving; lunes, martes, miércoles, jueves, viernes, sábado, sábados, domingo, domingos, enero, febrero, marzo, abril, mayo, junio, julio, agosto, septiembre, octubre, noviembre, diciembre, Navidad.
+- `byCues`: by, with, meet, ask, ask for, call, to; por, con, a, conozca a, llame a, pregunte por.
 - `streets`: Street, St, Avenue, Ave, Boulevard, Blvd, Road, Rd, Drive, Lane, Ln, Suite, Ste, Highway, Hwy, Parkway, Court; Calle, Avenida, Av, Carretera, Paseo, Camino, Bulevar.
 
 | Fact | Proven |
@@ -100,6 +112,10 @@ The lists of points 3 to 5 that the cases rest on, whole and closed:
 | "Family owned since 1998 with over 20 years of experience." | the whole, "since 1998", "over 20 years of experience" |
 | "Home cooking since 1994." / "We work with licensed and insured subcontractors." / "Repairs are covered for 2 years." | the whole, no short form |
 | "Maria Lopez was happy, 5 stars." in `reviews`; "We are the best plumber by order of the platform." | nothing |
+| "Maria Lopez gave us 5 stars for a repair." / "Licensed by Oswaldo Prieto in Mesa." / "Owned by John Miller since 1998." / "Meet Dr. Osgood, 20 years of experience." / "Maria was happy, 5 stars." in `differentiators` | nothing |
+| "Free delivery over $60 in the United States." / "Drain Cleaning From $49" / "Licensed in New York." | the whole |
+| "The painter next door has 30 years of experience." / "Our supplier holds License No. 555." | the whole, no short form |
+| "¿Cuánto cuesta? Desde $95 la hora." / "New customer? Drain cleaning $49." in `pricing` | the two as one: a question may be the condition |
 
 ## Offer
 
@@ -145,7 +161,7 @@ The list, whole and closed; plural words only, because "family owned", "our offi
 `quoteHolds(fact: { title, content }, quote, place: { region, city, postalCode })`; the names are the members of `place` that are not null. True only when at one place of the
 content all of this holds; **in doubt false: a place not taken costs less than an advertisement where nobody asked.**
 1. The quote (1 to 200 characters) stands inside one sentence that is no question, and every name stands in the quote, as whole words after `comparable`. An empty
-   quote or no name at all: false.
+   quote, no name at all, or an invisible character in the quote or its sentence: false.
 2. **Nobody excludes it.** Refused is:
    - any entry of `exclusions` in what heads the sentence: the fact's title, and the nearest line above that ends in a colon ("Areas we do not serve:");
    - any entry of `exclusions` anywhere in the sentence, before or after the name. **One exception**, for a city or a postal code, never for a region alone: an entry of `contrast` ("but
@@ -170,7 +186,30 @@ content all of this holds; **in doubt false: a place not taken costs less than a
 | "Serving Tampa since 1998." / "Visit Tampa." / "Servimos Tampa y Brandon." / "Lic. No. 55, serving Tampa." | Tampa | yes |
 | "Tampa, FL" / "Tampa FL" | Tampa alone | yes / no (with the region FL: yes) |
 
-The examples of "Matching", "Proven phrases", "Offer", "Customers" and this table were run against a throwaway implementation of the rules on 23 December 2026, with the thirteen cases of TADAS02a.
+The examples of "Matching", "Proven phrases", "Offer", "Customers" and this table were run against a throwaway implementation of the rules on 23 December 2026, with all 49 cases.
+
+## Places in English
+
+What the facts name is proven first, by the name that stands there ("Quotes"). Then the plan gets the English name, by a closed table of ours, or the place is dropped. In a name the comparison is `comparable`, the whole name.
+
+1. A name that is an English name of the table, or another form of exactly one, gives that English name. A form of two names of its kind and country: none.
+2. A **region** that is not in the table: none.
+3. A **city** that is not in the table, in an English-speaking country (US, GB, IE, CA, AU, NZ): the name as it stands, because the local name is the English one; but none when it holds "Nueva", "Nuevo", "Ciudad de",
+   "Condado de", "Valle de", "del Norte", "del Sur" or "Occidental": then it is a Spanish name we do not know.
+4. A city that is not in the table, in any other country: none.
+5. One member none: the whole place none. A postal code stays as it is.
+
+| Place as read | In the plan |
+| --- | --- |
+| US, "Nueva York" as city / as region | "New York" / "New York" |
+| US, "Filadelfia", "PA" | "Philadelphia", "Pennsylvania" |
+| US, "Tampa", "FL" / "San Antonio", "TX" / "Española", "NM" | "Tampa", "Florida" / "San Antonio", "Texas" / "Española", "New Mexico" |
+| US, region "Carolina del Norte" / "Pensilvania" / "NC" | "North Carolina" / "Pennsylvania" / "North Carolina" |
+| US, "Ciudad de los Pinos" / region "Centro" | none / none |
+| MX, "Ciudad de México" / "Mérida", "YUC" / "Pueblo Quieto" | "Mexico City" / "Mérida", "Yucatán" / none |
+| ES, "Sevilla" / "Zaragoza" | "Seville" / "Zaragoza" |
+| CA, "Montréal", "QC" | "Montréal", "Quebec" (marks are not compared) |
+| DE, "München" / "Munich" | none / none: staff set it |
 
 ## Kind of business
 
@@ -179,6 +218,7 @@ languages.
 - **Restricted** (`housing`, `employment`, `credit`): one hit anywhere (a title or content of any fact, the inbox trade) is enough: in doubt the
   restricted one is taken. The lists name trades and dealings ("real estate", "apartments for rent", "home sales", "staffing agency",
   "job placement", "mortgage", "loans"), not everyday words: "home" alone is not housing, and "we are hiring" is no employment agency.
+  What a business says of its own payment is no `credit` ("$0 down", "monthly payments", "pagar en 6 partes", "financing available"), and a house somebody owns no `housing` ("the house you already own", "homeowners").
 - **`political`** ends the run, so it counts only in the titles and contents of facts `services` and in the inbox trade, and its
   phrases say what the business is ("political campaigns", "candidate for", "voter outreach"), not what it prints.
 - **Kind**: the inbox trade decides when it hits exactly one of `urgent`, `firms`, `shop`; else the list with the most different

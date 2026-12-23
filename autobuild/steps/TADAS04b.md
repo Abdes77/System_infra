@@ -3,7 +3,7 @@
 - Mark: free. Why `pnpm verify` is green without the missing tracks: A module without a caller passes; the lists are JSON, which
   `no-crm-code` does not read.
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1405 Q41.1406`
-- Independent of (contract file, section 7): TADAS03a, TADAS10a.
+- Independent of (contract file, section 7): TADAS03a, TADAS04e, TADAS10a.
 
 ## Outcome
 
@@ -36,8 +36,10 @@ its conditions, and it can tell whether a quotation really names a place the bus
   signs; both are used by TADAS04c.
 - `proven.ts`, pure: `provenIn(facts, names: readonly string[], most?: number): Found<string>[]` (without `most` all of them;
   the brief takes 100), `offersIn(facts): Found<string>[]` (all) and `offerOf(facts): Found<string> | null` (the first),
-  `interface Found<T> { value: T; factIds: string[] }`. `names` are the business's own names and brands, which rule 5 lets stand
-  in a review.
+  `interface Found<T> { value: T; factIds: string[] }`. `names` are the business's own names and brands, which rule 5 takes out
+  before it looks for a person.
+- A person's name is looked for in **every** category (rule 5), and a length of years or a licence number is a short form only
+  when it is ours (rule 4): both came from the review of the cases.
 - **For a claim that is no longer true** (Q41.1433; TADAS12c uses both), in `proven.ts`, pure, on plain strings:
   `claimsIn(lines: readonly string[], found: readonly Found<string>[]): Found<string>[]`, every phrase that stands whole in one
   of the lines (case and runs of blanks aside, no letter or digit touching its ends; also one inside another: "since 1998" and
@@ -46,9 +48,9 @@ its conditions, and it can tell whether a quotation really names a place the bus
 - `quote.ts`: `quoteHolds(fact: { title; content }, quote, place: { region; city; postalCode }): boolean` by the rules; the
   caller gives the whole fact, title included.
 - `phrases.json` holds the lists the rules name (`licence`, `superlative`, `limits`, `offer`, `orders`, `said`, `reviewSites`,
-  `numberCues`, `streets`, `abbreviations`, `always`, `open`, `occasions`, `founding`, `experience`), each
-  `{ words: string[], signs: string[] }` over both languages; `places.json` `exclusions`, `contrast`, `openers`. The lists
-  printed whole in the rules file are taken as they are.
+  `numberCues`, `streets`, `abbreviations`, `always`, `open`, `occasions`, `founding`, `experience`, `own`, `honorifics`,
+  `firstNames`, `placeCues`, `starters`, `calendar`, `byCues`), each `{ words: string[], signs: string[] }` over both languages;
+  `places.json` `exclusions`, `contrast`, `openers`. The lists printed whole in the rules file are taken as they are.
 - Linear time: a fact holds at most 4,000 characters, a tenant 500 facts; no expression that can run away (a test with 4,000
   repeated characters ends in under 100 ms).
 - What exists: `Intl.Segmenter`, `comparable`, `looksLikeInstruction`.
@@ -58,6 +60,9 @@ its conditions, and it can tell whether a quotation really names a place the bus
 - `proven.test.ts` runs every case of the three folders: offer, each `must` present, no `never`; one test per numbered rule; and
   for generated facts: every value stands in its fact, equal ones once, at most 100 with `most` 100; **no price, percentage or
   offer without the whole content of its fact**
+- a name of a person in each of the six categories, with and without a title, in both languages: none passes; and ten sentences
+  with places, days, headings and own names that must pass; `firstNames` holds 150 to 400 entries, none of them a US state or a
+  word of the other lists
 - `claimsIn` and `stillStands`: a phrase in a headline, in two lines, across two lines (none), inside a longer word (none); a
   fact archived, its price changed, a condition added, the same phrase in a second fact (still stands), 101 phrases
 - `quote.test.ts` runs every `quotes` entry and each sentence of the rule

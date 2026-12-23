@@ -42,6 +42,8 @@ run ends and staff are told.
   rows, then the refused **new** campaigns are left out; the AI is never asked about money.
 - `previewPlan` takes a plan that is not saved, writes nothing and names refused changes by campaign key (TADS said so; TADAS01
   looked), so the order of Q41.1423 stands: `guard` before `save`.
+- The kernel does not refuse a campaign at a platform that does not take its category: `checkOf` does, with `takesCategories`
+  (`category`: cut), so that no plan is made to be refused.
 - `failed`: alarm `plan_invalid` with codes, no text.
 
 ## Done when

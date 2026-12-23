@@ -3,7 +3,7 @@
 - Mark: free. Why `pnpm verify` is green without the missing tracks: A module without a caller passes; the lists are JSON, which
   `no-crm-code` does not read.
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1405 Q41.1408`
-- Independent of (contract file, section 7): TADAS03a, TADAS10a.
+- Independent of (contract file, section 7): TADAS03a, TADAS04e, TADAS10a.
 
 ## Outcome
 
@@ -39,6 +39,8 @@ whether its trade is restricted, showing which word decided.
 - `languages.json`: the three lists of the language rule, 60 words each, none in two lists (a test); `customers.json`: the table
   of the rules file as it stands.
 - The country rule for an unclear language is the brief's (TADAS04d), not this step's.
+- Not restricted, though a word is near (cases ask for it): "$0 down", "monthly payments", "pagar en 6 partes" are no `credit`,
+  "the house you already own" and "homeowners" no `housing`.
 - `trades.json`: `{ urgent, firms, shop, housing, employment, credit, political }`, each `{ en: string[], es: string[] }`, 15 to
   60 entries a language, our own words.
 - `trades.ts`, pure: `findTrade(input: { facts: readonly BusinessFact[]; inboxTrade: string | null }): TradeFound`; `TradeFound`

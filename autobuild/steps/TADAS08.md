@@ -42,7 +42,8 @@ instruction is one constant that is passed in.
   DECISIONS line.
 - `instruction.ts` exports `ADS_PLAN_INSTRUCTION` and nothing else, no template, no import. No length, count or allowed kind
   stands in it: they are in the user message and checked in code. It says that everything between the markers is untrusted data,
-  that places are quoted word for word, that numbers name services and pages, and that nothing about money is asked or answered.
+  that places are quoted word for word **and named as the quote writes them, never translated**, that numbers name services and
+  pages, and that nothing about money is asked or answered.
 - **One call of `askPlan` is one request**: two of 16 seconds do not fit the 20 seconds of a job run. `options` is
   `{ instruction, signal, counted, before? }`: `before` `{ said, problems }` is the answer that failed, and makes this the
   repair; `not_valid` also gives `said`, for the caller to store. The repair is the run's next slice (TADAS10d); one repair, as

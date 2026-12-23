@@ -36,6 +36,24 @@ get.
   0 (no port) equal to the case without it; a claim above what is left (free amount 0: none, `too_small`); `only`; a platform
   skipped for each `SkipReason` and the next in its place; goal `leads` without forms; `preparing` keeps nothing back; the call
   for TADM (every possible platform given as ready).
+- **Categories a platform does not take** (`category-rules.ts`, TADAS06): Microsoft with housing, employment or credit is
+  skipped with `category`, which stands before every other reason, and the next in the order takes its place. All platforms with
+  an account, photos there:
+
+| Business (kind, order) | Free amount | Lead forms | Used | Skipped |
+| --- | --- | --- | --- | --- |
+| roofing (`urgent`, housing: google, microsoft, meta, tiktok, linkedin) | 2,000 | none | google | microsoft `category`; meta, tiktok, linkedin `needs_form` |
+| roofing | 2,000 | meta, linkedin | google, meta | microsoft `category`; tiktok `needs_form`; linkedin `count` |
+| roofing | 4,000 | meta, linkedin | google, meta, linkedin | microsoft `category`; tiktok `needs_form` |
+| staffing agency (`firms`, employment: google, linkedin, microsoft, meta, tiktok) | 2,000 | meta, linkedin | google, linkedin | microsoft `category`; meta `count`; tiktok `needs_form` |
+| staffing agency | 4,000 | meta, linkedin | google, linkedin, meta | microsoft `category`; tiktok `needs_form` |
+| mortgage broker (`urgent`, credit) | 500 | meta, linkedin | google | microsoft `category`; meta, linkedin `count`; tiktok `needs_form` |
+| mortgage broker, `only` microsoft | 2,000 | any | none | microsoft `category` |
+| mortgage broker, an account at Microsoft alone | 2,000 | none | none | microsoft `category`; the others `no_account` |
+| plumber (`urgent`, no category), to compare | 2,000 | none | google, microsoft | meta, tiktok, linkedin `needs_form` |
+
+  Which reason stands when several fit is settled here for all cases: `category`, `no_account`, `preparing`, `goal`,
+  `needs_form`, `needs_photos`, `needs_video`, `too_small`, `count`.
 - **Split**: 100, 60/40, 50/30/20 with remainders; a floor above a share (`split_open`); a limit of staff; two currencies,
   floors rounded up and results down; `null` after a lowered budget; the monthly floor against the worst case.
 - **Split with a share**: a claim of 0; a claim; a ceiling below the budget, with a claim; a claim above what is left (nothing

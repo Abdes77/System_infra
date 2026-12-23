@@ -11,8 +11,8 @@ and places that are proven by quotation.
 ## Read
 
 - autobuild/steps/TADA-contract.md
-- packages/server/src/advertising/planner/{knowledge,facts,quote,trades}.ts (exports and comments); packages/ads/src/model.ts
-  (`PlanPlace`, `Goal`, `Category`)
+- packages/server/src/advertising/planner/{knowledge,facts,quote,trades,place-names}.ts (exports and comments);
+  packages/ads/src/model.ts (`PlanPlace`, `Goal`, `Category`)
 - packages/records/src/store/entities.ts lines 15 to 120; packages/server/src/custom-domains.ts lines 295 to 330;
   packages/server/src/inbox/ai/settings.ts lines 160 to 170 and 400 to 425 (`readAiSettings(db)`, `settings.playbook.trade`)
 - packages/server/test/advertising/planner/cases/load.ts
@@ -52,13 +52,22 @@ and places that are proven by quotation.
   unsupported language `und`.
 - `packages/server/src/advertising/planner/index.ts` exports `gatherBrief`, `readBusiness` and their types `AdBrief`,
   `BusinessKnowledge`, `BusinessFact`; `index.test.ts` holds the list. Files of ours do not import it.
+- **A second source fits in without a change of its callers.** `gather` takes its facts from **one** inner function,
+  `factsFor(db)`, which today is `readBusiness` alone; a later track (TADQ, Google Business Profile) adds its own behind it, and
+  fills phone, website and address only where all before it left them empty. So: an id of a fact is any text; every copy of a
+  fact's words that we store (`services`, `areaFacts`, `last.areas`, `claims`) stands beside that fact's id, so that it can be
+  found and emptied; `sources` is a union in one place. Nothing of that source is built here.
 - `goal`: `leads`, or `sales` for `BusinessKind` `shop`.
 - Name and address: the default entity, else `platform.tenants.name` through the way the server already reads it; `domains` are
   TADS's matter.
 - `places.ts`, pure: `placesFrom({ address, country, areaFacts, areas, restricted })`: areas are what the AI answered (Q41.1415,
   member `areas`); each passes only by `quoteHolds` with the **whole** fact, title and uncut content, and its three names as
   they are; rules of Q41.1406 for a city without region, a restricted trade, a bare country, at most 100, equal ones once. No
-  answer yet: the address alone.
+  answer yet: the address alone. **Then, for the address and each area, `englishPlace`** (TADAS04e): plans hold English names,
+  because Microsoft finds a place by nothing else. Null: the place is dropped and noted for staff with the name as it was read,
+  never guessed; none left: `place_missing`. The instruction (TADAS08) asks for names as they stand in the quote, never
+  translated. A name staff set is translated when we know it, else kept: staff answer for it. Comparing two briefs compares the
+  English names.
 - A compile-time test proves that `RestrictedTrade` fits `Category` and that the rest of the kernel's types are imported, not
   written again.
 - Nothing is read from records; no name, address or message of a person enters (a test plants all three in the CRM and in
@@ -71,7 +80,9 @@ and places that are proven by quotation.
   null gives it back; the same facts in another order give the same `hash`; no request to a model is made
 - `index.test.ts`: the exports; `gatherBrief(db)` for a tenant with nothing, before and after a run with proven areas, with a
   fact changed since, and with the key off
-- `places.test.ts`: the `quotes` cases as areas; restricted and bare country; 101 places
+- `places.test.ts`: `where` holds "Florida" where the case reads "FL" (`expected.place` is the name as read); "Atendemos Nueva
+  York y Filadelfia." gives New York and Philadelphia, each proven by its Spanish name; a model that answers "New York" for it:
+  dropped; a name we do not know: dropped and noted; the `quotes` cases as areas; restricted and bare country; 101 places
 - every command of `node autobuild/steps/tada-checks.mjs gate TADAS04d` passes, last of all your `save TADAS04d` (contract file,
   section 1); the report has `Rule 14:`, `Provides:`, `Size:` and the line `Verify: exit 0 in <s> s`
 

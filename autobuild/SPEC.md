@@ -71,6 +71,7 @@ half of the budget. The "Deploy:" line says so.
 | `packages/server/src/ai/ads-text/index.ts` | its two private helpers `askOnce` and `withoutContent` move unchanged to `packages/server/src/ai/ask-once.ts`; one import instead (Q41.1415) | nobody after TADW |
 | `advertising/plans/` (launch; and the save, if Q41.1420's exception for `dates` is missing) | `launchPlan` takes `keepBudgets` (Q41.1412) | TADP: preview and launch also list what pace holds back; merge by hand |
 | `advertising/limits/budget.ts`, `advertising/accounts/` (life of an account) | one line each: `plan` is due (Q41.1424) | nobody |
+| `advertising/category-rules.ts` (new, one file of two tracks) | platforms and the categories they do not take (Q41.1409) | TADB2: its binding reads it |
 | `advertising/jobs.ts`, `advertising/index.ts` | registration, exports | TADP, TADM: added lines |
 | `packages/config/src/features.ts` | `advertising.planner` | all: added lines |
 | `packages/db/src/{tenant-tables,platform-api,contract}.ts`, `packages/db/test/{tenant-rows.ts,client-role.extras.json}`, `packages/server/test/isolation-inputs/platform-api.ts` | the new tables and function | many: added lines |
@@ -206,6 +207,11 @@ country is never targeted, unless staff set it. A radius or coordinates only whe
 At most 100. TADS searches each place at the platform and fails the campaign when one is not clear
 (`place_unclear`).
 
+**The plan holds English names.** Microsoft finds a place by its English name only. The proof is made
+with the name as the fact writes it ("Nueva York"); then `place-names.ts` gives the English one from
+a closed table of ours ("New York", "FL": "Florida"), for the address too. A name whose English form
+is not known for certain drops the place; it is never guessed, and the model never translates.
+
 **Q41.1407 What is missing stops the run.** (design 14.9) No website, no service, no place; a
 language other than English or Spanish; a trade that is `political`. The run ends with status
 `needs` and the codes `website_missing`, `services_missing`, `place_missing`,
@@ -244,7 +250,9 @@ export type SkipReason = 'no_account' | 'preparing' | 'too_small' | 'needs_photo
 One platform under 1,000 US dollars a month, two under 3,000, then three. An account is `ready`
 when it is active, usable, can pay, has its identity where the platform needs one, and
 `adsBinding` knows the platform. `only` is honoured: that platform or none. A platform is skipped,
-never forced; the next in the order takes its place. For goal `leads` Meta, LinkedIn and TikTok
+never forced; the next in the order takes its place. Microsoft does not take housing, employment and
+credit: skipped, `category`. That list stands once, in `advertising/category-rules.ts`, owned by this
+track and read by Microsoft's binding (TADB2 Q41.1570); whoever is merged second takes it from `main`. For goal `leads` Meta, LinkedIn and TikTok
 need a lead form (`checkPlan` refuses the plan otherwise, `lead_form_unknown`): without one,
 `needs_form`; at TikTok always, because its forms are made by hand. The default order
 (`PlatformOrder`, one list per kind):
@@ -568,6 +576,7 @@ seconds on the row, does one thing, writes its result into `work` with the next 
 `commitChange`, and answers `again`. **A kill loses at most the one counted request that was
 running**; what is stored is never asked again. Two jobs: the second finds the lease and ends.
 `savePlan` and `launchPlan` repeat without a second version or object (TADS: the hash; the keys).
+A brief gathered more than 14 days ago is not used any more: `dropped`, cause kept, a new run at once.
 More than 5 failed attempts of one stage, or 48 hours without `allowance`: `failed`, alarm
 `plan_invalid`. `allowance`: the run waits for the next UTC day. The run ends as `dropped` when
 the tenant stops advertising.
@@ -636,6 +645,11 @@ due after 24 hours, which launches the same version again, without the AI, until
 runs any more, at most 14 times; then alarm `plan_waiting`. Launching the same version twice
 changes nothing that is done. A text that is no longer true is not exchanged this way: Q41.1433.
 
+**Performance Max at Google** (TADG2 Q41.1531): group and ad are one object and a second ad in a
+group is refused. There the fresh text gets **a new ad group key**; both groups stand in the version
+until the new ad is approved, then `swap` launches a version without the old group, and that launch
+pauses it. `refreshed` knows the ad under both paths; neither key is given again.
+
 ### Staff, switches, size
 
 **Q41.1433 A claim that is no longer true.** (Decision of the chain session, 23 December 2026)
@@ -650,8 +664,11 @@ claim no longer stands in it word for word counts the same; a claim another fact
    modes `approve` and `suggest` too. It does not wait until the platform approved the new ad:
    the exchange of Q41.1426 can take 14 days, and a false claim must not run on for them.
 3. The next run writes a new text that passes the check and saves a version with **a new ad under a
-   new key** in the same group, without the old one. In `approve` and `suggest` that version waits
-   for staff; the old ad stays paused.
+   new key** in the same group (Performance Max: a new group), without the old one. In `approve` and
+   `suggest` that version waits for staff; the old ad stays paused. **An ad that is only being made**:
+   TADS cancels an open `create_ad` when a version without the ad is launched, not when it is saved.
+   So while a false text has an open create, or stands in the last saved version, a look every 15
+   minutes, without an end, pauses the ad as soon as it is at the platform.
 4. No text passes: the ad is left out, alarm `plan_waiting` with `claim_gone`; staff see the
    campaign and the fact. Nothing is deleted.
 5. Before each launch, also of a version that waited and of a `swap`, the texts are judged by the

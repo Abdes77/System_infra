@@ -529,6 +529,64 @@
       ]
     },
     {
+      "id": "TADAS04e",
+      "title": "[free] Place names in English",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure function over a data file with the rules and examples written; opus reviews because a wrong pair would advertise in another place.",
+      "depends_on": [
+        "TADAS04a"
+      ],
+      "covers": [
+        "Q41.1406"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/place-names.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs scope",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS04e 'Rule 14:' 'Provides:' 'Size:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS04e",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps",
+        "autobuild/specs"
+      ]
+    },
+    {
       "id": "TADAS10a",
       "title": "[free] The two stores: a run, and what outlives it",
       "milestone": "M1",
@@ -603,6 +661,7 @@
         "TADAS04a",
         "TADAS04b",
         "TADAS04c",
+        "TADAS04e",
         "TADAS10a"
       ],
       "covers": [
@@ -1180,7 +1239,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/platforms.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/platforms.test.ts packages/server/test/advertising/category-rules.test.ts packages/server/test/advertising/planner/imports.test.ts",
           "timeout_s": 600
         },
         {

@@ -45,15 +45,17 @@ it was.
 - **`choose`** reads `moneyForAds` in `storeStage`'s `decide` and keeps the free amount in `work`; `wanted` is good enough here,
   because the run waits at `limits` until the budget is in force and the split reads it anew. `unknown`: `waitRun` for `rates`,
   6 hours. `use` empty for want of money: `done`, `no_money`, before any AI request; nothing that runs is left out for it, no
-  alarm, and the cause `budget` brings the next run. A share that changes later in the run: the platforms stay, the amounts are
-  the new ones, and the entry `budget` it left makes another run.
+  alarm, and the cause `budget` brings the next run. Empty for another reason (`category`, `no_account`, `needs_form`): `done`,
+  `no_platform`, before any AI request, alarm `plan_waiting` with each platform and its reason. A share that changes later in
+  the run: the platforms stay, the amounts are the new ones, and the entry `budget` it left makes another run.
 - **End and state in one commit**: `endRun` with `also`: `settleCause` for this run's mark, `last` (with the free amount and the
   proven `areas`), `month_done`, `split_open`.
 - **Waits and ends.** `allowance` waits for the next UTC day, no budget in force for the cause `budget` without an end: neither
   costs an attempt or the 48 hours. Attempt above 5 or the deadline passed: `failed`, `plan_invalid`, and `splitOverRunning`
   when the split was made. `idleSeconds` above 24 hours (a switch, or the key off: then no job ran at all): `dropped` **with its
-  cause kept**, no alarm, and a new run at once. The tenant stopped advertising: `dropped`, and the entries read with that state
-  go (TADAS10c).
+  cause kept**, no alarm, and a new run at once. A brief gathered more than 14 days ago, or a `work` somebody emptied (TADQ
+  deletes texts after 28 days): `dropped` with its cause kept and a new run at once, never on with old facts. The tenant stopped
+  advertising: `dropped`, and the entries read with that state go (TADAS10c).
 - **Off for all** (`planner.switch`): the job takes nothing and looks again after 60 minutes while a run is open or an entry
   waits, else the next day. A key that is off needs no line: TADS's due table offers the tenant every 10 minutes and the
   schedule leaves it out until the key is on.

@@ -3,7 +3,7 @@
 - Mark: free. Why `pnpm verify` is green without the missing tracks: Tables without a user pass `tenant-tables`, K1 and the
   catalog tests through the entries this step adds; nothing checks for unused tables.
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1401 Q41.1402`
-- Independent of (contract file, section 7): TADAS02a, TADAS02d, TADAS04a, TADAS04b, TADAS04c.
+- Independent of (contract file, section 7): TADAS02a, TADAS02d, TADAS04a, TADAS04b, TADAS04c, TADAS04e.
 
 ## Outcome
 
@@ -51,10 +51,10 @@ platforms has a platform table that the client role reads through one function a
   `media` an array of at most 20, `pending` of at most 50 (an entry is `{ id, cause, key, at, takeOver, tries }`: the id is its
   mark), `refreshed` an array of at most 32 KiB, `last` an object of at most 256 KiB (`{ made, launched, later, areas }`: what
   the last saved and the last launched version were made from, ideas with their finished texts that did not fit yet, and the
-  places the AI quoted); **`claims jsonb`**, an object of at most 256 KiB, default `{}`: every text of ours that may still run
-  and the facts its claims rest on (Q41.1433, written by TADAS12c), a column of its own, because it outlives a run that did not
-  launch and `last` is written anew by each; `split_open` default false; `version` default 1. The shapes inside are the code's,
-  not checks.
+  places the AI quoted, each with the id of its fact); **`claims jsonb`**, an object of at most 256 KiB, default `{}`: every
+  text of ours that may still run and the facts its claims rest on (Q41.1433, written by TADAS12c), a column of its own, because
+  it outlives a run that did not launch and `last` is written anew by each; `split_open` default false; `version` default 1. The
+  shapes inside are the code's, not checks.
 - These columns carry what the waiting steps need, so that no second migration follows. Part 39's list (TADA-budget.md) needs
   none. If one is missing after all, it is added to this same file (contract file, section 4).
 - No foreign key to a table of another track (`plan_id` is a plain uuid). Both `keep`: what was launched is not rewound by a

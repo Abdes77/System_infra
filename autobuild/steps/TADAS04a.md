@@ -36,7 +36,10 @@ ratio a picture's bytes have.
 
 ## Interfaces and what is settled
 
-- The types and `readBusiness` of Q41.1404, word for word. `knowledge.ts` imports `../../knowledge/items.ts` and `sources.ts`.
+- The types and `readBusiness` of Q41.1404, word for word. **An id of a fact is any text**: nothing of ours parses it or asks
+  for a UUID, because another track (TADQ, Google Business Profile) hands in `BusinessFact` with ids such as `gbp:service:…`
+  beside ours, in the brief and not here: `readBusiness` stays the knowledge base alone. `knowledge.ts` imports
+  `../../knowledge/items.ts` and `sources.ts`.
 - `byPerson`: `origin` is not `website`, or `editedBy` is set (a fact of an import was brought by a person; one DECISIONS line).
 - `listItems` takes one category: call it once without and keep the wanted ones, in the order it gives. An unknown category in
   `input` finds nothing. No facts and no website when `knowledge.core` is off or the tenant's state is unknown.

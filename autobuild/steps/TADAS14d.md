@@ -26,7 +26,8 @@ Two hundred bad plans and ideas are fed into the real way, and the simulated pla
 ## Interfaces and what is settled
 
 - Now also: a budget over the limit, over the budget of the tenant and over lead finding's share; a version that waited; two
-  faults at once; a fault only in the second language; each group of Q41.1431 at least ten.
+  faults at once; a fault only in the second language; a campaign at Microsoft for housing, employment and credit; each group of
+  Q41.1431 at least ten.
 - Fed in where each would come from: as the model's answer, as a fact, a page or a review, as a plan staff saved, or as a
   changed `work`.
 - The witness is the simulated platform's own list of requests, not our verdict.

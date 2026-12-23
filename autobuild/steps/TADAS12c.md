@@ -54,14 +54,24 @@ every mode and whatever a run waits for, and a true one takes its place.
   same key.
 - **`stop.ts` is the one file of the planner that may import `proposeChanges`**; it builds `set_status` `paused` on objects of
   kind `ad` and has no parameter for anything else. `imports.test.ts` holds the exception by path.
-- An ad whose `create_ad` is not sent or not yet in the mirror: the cause `stop` (new row; it starts no run and ends no wait),
-  due after 15 minutes, until every false text is paused, gone or withdrawn; after 8 looks alarm `plan_waiting`, and on it goes
-  daily.
+- **An ad that is only being made** when its claim goes. TADS cancels an open `create_ad` in the **launch** of a version that
+  does not hold the ad, not in its save. In `automatic` the next run launches and it is gone. But in `approve` and `suggest`
+  nobody launches for days, and in every mode a run may wait. So the stop does not count on a launch: while a false text of ours
+  has an open `create_ad` (ready, waiting, proposed, sending, unknown), or stands in the last saved version, the cause `stop` (a
+  new row of the table; it starts no run and ends no wait) looks again **every 15 minutes, without an end**, and pauses the ad
+  in the first look that finds it at the platform, in review or live. A look is one small query and asks no AI. It ends when
+  each such text is paused, its create is cancelled or failed, and no current version holds it; after 8 looks staff get the
+  alarm `plan_waiting` with `claim_gone` once.
+- In `approve` and `suggest` the next run also **saves** a version without the false text at once, so that staff cannot launch
+  the old one through any procedure (`launchPlan` takes the current version only); when that version is launched, TADS cancels
+  what is still open.
 - **The old ad does not wait for the new one.** A refresh (Q41.1426) keeps the ad key, so the kernel lets the old text run until
   the platform approved the new one, up to 14 days. A false text is replaced otherwise: the next version leaves its **ad key**
   out and holds a **new ad under a key never used**; the old one is already paused, there is no `swap`, and until the approval
-  the group may show nothing. That is the price of not saying what is untrue. A `swap` or `refresh` that is open for that ad
-  ends.
+  the group may show nothing. That is the price of not saying what is untrue. **Performance Max**: a new ad **group** key with
+  its ad, and the old group left out in the same version (`exchangeOf`, TADAS12b); there the stop of the ad pauses its group,
+  because both are one object, and `claims` finds the text by its marker as anywhere, under the new path too. A `swap` or
+  `refresh` that is open for that ad ends.
 - **The next run** (cause `facts`) writes one text for the group with today's brief; the false one is not put into `earlier`. In
   `automatic` it is launched; in `approve` and `suggest` the version waits for staff (`plan_waiting`) while the old ad stands
   still. `not_valid` or `refused`: the ad is left out (with its group and campaign when they are empty then; `endPlan` when
@@ -83,7 +93,9 @@ every mode and whatever a run waits for, and a true one takes its place.
   64 texts of the longest kind fit the column
 - **`stop.test.ts`, the attack**: a price is archived, on the simulated platform, whose own list of active ads is the witness:
   the old text is off after the next look in `automatic`, `approve` and `suggest`; while a run waits for the allowance, for the
-  budget, for staff; during a `swap`; while the platform reviews it; with its create not sent yet; with the AI off; when the
+  budget, for staff; during a `swap`; while the platform reviews it; in `approve` and `suggest` with its create ready, waiting,
+  sending and unknown and nobody launching for 20 days: the ad that comes up is off after the next look and shown to nobody
+  longer than 15 minutes; staff launch the old version by TADS's own procedure; in Performance Max; with the AI off; when the
   event was lost (within a day); and no later launch, `swap` or return of a key brings it back
 - a text that passes takes its place under a new key; no text passes: left out, one alarm, nothing deleted; the last ad of the
   plan

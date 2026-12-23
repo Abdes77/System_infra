@@ -38,10 +38,12 @@ and TADI are in `main`, and that the two closed lists already hold what the plan
   claim off, that the row of `ads_settings` always exists and is locked first (it lets one writer per tenant through;
   `ads_funding` may have no row), and where in `budgetShareChanged` its transaction ends; how one reads who saved the last
   version (`source`).
-- **Stopping one ad** (TADAS12c): does `proposeChanges` take `set_status` `paused` on an ad with the basis `runner`, is it sent
-  in the modes `approve` and `suggest`, what stands in `paused_by` afterwards (it must not be `plan`), and does anything of TADS
-  start an ad again; what becomes of a `create_ad` that is not sent yet when a newer version without that ad is launched, and
-  how an open one is found.
+- **Stopping one ad** (TADAS12c; TADS and its spec said yes, look that the code does): `proposeChanges` takes `set_status`
+  `paused` on one ad of ours with basis `runner` and reason `claim_gone`, in every mode; `paused_by` becomes `policy`; neither a
+  launch nor "going on" starts it again; a launch cancels an open `create_ad` the new version does not hold, and brings one in
+  `sending` or `unknown` to its end and pauses it. Also: how one finds an open `create_ad` by its marker, when an ad that was
+  just made stands in the mirror (at once, or with the next read), and, with TADG2 in `main`, that a pause of the ad `g<n>~ad`
+  of Performance Max pauses its group.
 - **Waking**: the rule "put wakes, begin takes, done moves later" of `ads_due`; how a schedule names its due tenants; the topics
   emitted when the budget comes into force, when an account's status changes and **when a mode changes**
   (`advertising.settings.changed`, ids and the new mode) and when an account is activated or closed
@@ -50,6 +52,12 @@ and TADI are in `main`, and that the two closed lists already hold what the plan
 - **Places the briefs left open**, by path: the catalog of TADS's texts and how a text is read in a language (TADAS09b); the
   staff tests a new procedure needs a row in (TADAS13: matrix, coverage, gate, contract, isolation inputs), with one row of TADS
   as the example; the staff router and permission names; `run_role_id`.
+- **Tracks that may be in `main` before us**: `advertising/category-rules.ts` (TADB2: TADAS06 then takes that file),
+  `advertising/platforms/` (which bindings), and **`advertising/business-profile/` (TADQ)**. TADQ is there: its points for the
+  planner are ours (its spec Q41.1543 points 1 to 5, Q41.2304 points 2 and 3 with the test of day 29): write under
+  `Plan changes needed:` one step, opus, high, reviewed on opus, after TADAS12c:
+  `packages/server/src/advertising/planner/brief-source.ts`, its one call in `gather`, the emptying of `ads_briefs` **and of
+  `ads_planner_state`**, and the source `business_profile`. TADQ is not there: it adds them itself, and nothing is written.
 - **Others**: `registerNeeds`, `adsAlarm`, `mirrorOf`; the module of `adsNow`; how packages/server/test/advertising/sim/ starts
   a world; `askOnce` and `withoutContent` of the ad text (they use module variables of that file: TADAS08); the default of
   `countDaily`.

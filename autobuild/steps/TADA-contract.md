@@ -60,6 +60,7 @@ ten minutes, one at a time, and **only** through `proof`: a direct run of `tools
   with ids and codes, never a fact, a text or a person. `commitChange` wants at least one event: where the spec names none, use
   `advertising.planner.changed` with `{ id }` (nothing listens; the dispatcher settles it). An id from outside is looked up in this
   tenant's rows; another tenant's reads as "not found". No model or HTTP call while a transaction is open.
+- **A copy of a fact's words** in our tables (a run's `work` and `brief`, `last`, `claims`) stands beside the id of its fact. A later source (TADQ) must be able to find and empty it after 28 days; an id of a fact is any text.
 - **Money** is whole minor units with a currency; what limits spending rounds against us (costs up, allowed budgets down).
 - `tools/checks/no-crm-code.mjs` refuses the words deal, contact, company, companies as identifiers or in strings of
   `packages/*/src/**/*.ts`: word lists stand in `.json` files, which it does not read.
