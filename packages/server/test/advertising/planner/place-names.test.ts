@@ -116,6 +116,29 @@ describe('englishPlace', () => {
     expect(at('US', 'Dakota', 'Fargo')).toBeNull();
   });
 
+  it('gives no larger region for a name that is also a part of it', () => {
+    // Valencia is one of three provinces of its community, Newfoundland an island without
+    // Labrador, Rioja a wine area across three communities.
+    expect(at('ES', 'Valencia')).toBeNull();
+    expect(at('ES', 'Rioja')).toBeNull();
+    expect(at('CA', 'Newfoundland')).toBeNull();
+    expect(at('CA', 'Terranova')).toBeNull();
+    expect(at('ES', 'Comunidad Valenciana', 'Valencia')).toEqual({
+      region: 'Valencian Community',
+      city: 'Valencia',
+      postalCode: null,
+    });
+    expect(at('CA', 'Terranova y Labrador')?.region).toBe('Newfoundland and Labrador');
+  });
+
+  it('leaves a Spanish name that is itself a place of the US as it stands', () => {
+    for (const city of ['San Luis', 'San Pablo', 'Valencia', 'Guadalupe', 'Córdoba']) {
+      expect(at('US', null, city)?.city).toBe(city);
+    }
+    expect(at('US', 'FL', 'Cabo Cañaveral')?.city).toBe('Cape Canaveral');
+    expect(at('US', 'FL', 'Cayo Largo')?.city).toBe('Key Largo');
+  });
+
   it.each(['US', 'CA', 'MX', 'ES', 'GB'])('has no region of an unknown name in %s', (country) => {
     expect(at(country, 'Comarca Quieta')).toBeNull();
     expect(at(country, 'Comarca Quieta', 'Madrid', '12345')).toBeNull();
