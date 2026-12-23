@@ -1,0 +1,2244 @@
+{
+ "version": 1,
+ "project": "erp-final-TADT2",
+ "branch": "claude/final-build-tadt2",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 1000,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1CiUY77xrV3cUjoH1",
+ "requirements": {
+  "Q41.1501": "Registration",
+  "Q41.1502": "Nothing goes live on an unread fact",
+  "Q41.1503": "The shared ground, built once, by a track of its own: TADR",
+  "Q41.1504": "A speaker that is not kinder than the platform",
+  "Q41.1505": "Connected accounts and identities",
+  "Q41.1506": "Managed accounts",
+  "Q41.1507": "The conformance run",
+  "Q41.1508": "A binding cannot spend past the guard",
+  "Q41.1509": "Whose account",
+  "Q41.1510": "Pacing and errors",
+  "Q41.1511": "The live check",
+  "Q41.1512": "Staff see whether a platform is ready",
+  "Q41.1513": "Leads and results",
+  "Q41.1514": "At 5,000 tenants",
+  "Q41.1515": "Killed or run twice",
+  "Q41.1516": "What it costs the app's normal pages: nothing",
+  "Q41.1517": "Switching off, without a deployment",
+  "Q41.1518": "Documents",
+  "Q41.1519": "What the core must carry for the bindings: one set of additions, made once",
+  "Q41.1572": "The button: three operations in the wire",
+  "Q41.1573": "The portfolio is kept",
+  "Q41.1574": "The order of requests",
+  "Q41.1575": "Videos and pictures",
+  "Q41.1576": "What raises, and what must be true before a start",
+  "Q41.1577": "Changes that are not what they seem",
+  "Q41.1578": "Under which TikTok account",
+  "Q41.1579": "The door lets the right ad through and stops the wrong one",
+  "Q41.1580": "TikTok's approval, account by account",
+  "Q41.1581": "Spending that TikTok does not list",
+  "Q41.1582": "The money at TikTok, with the real requests",
+  "Q41.1583": "The live check",
+  "Q41.1584": "Leads, results, and no notification yet",
+  "Q41.1585": "Pacing, errors, readiness"
+ },
+ "kpis": [
+  {
+   "id": "KAD26",
+   "name": "Differences between our tables and TikTok's truth",
+   "target": "0 in 200 histories; every planted fault found",
+   "how": "node tools/kpi/ads-bindings.mjs --platform tiktok --only KAD26 --gate, and --plant all --gate",
+   "step": "TADT2S14"
+  },
+  {
+   "id": "KAD27",
+   "name": "Account, identity, object or lead of another tenant reached or stored",
+   "target": "0 in every attack case",
+   "how": "node tools/kpi/ads-bindings.mjs --platform tiktok --only KAD27 --gate",
+   "step": "TADT2S14"
+  },
+  {
+   "id": "KAD28",
+   "name": "Limits and funds hold with the real wire",
+   "target": "0 violations in 200 histories; planted faults found; at least 80 % of raises allowed and 50 % refused",
+   "how": "node tools/kpi/ads-bindings.mjs --platform tiktok --only KAD28 --gate, and --plant all --gate",
+   "step": "TADT2S14"
+  },
+  {
+   "id": "KAD29",
+   "name": "Made twice, applied twice, lost, with killed processes and two workers",
+   "target": "0 in 200 killed runs",
+   "how": "node tools/kpi/ads-bindings.mjs --platform tiktok --only KAD29 --gate",
+   "step": "TADT2S15"
+  },
+  {
+   "id": "KAD30",
+   "name": "Tenants the pace of TikTok carries",
+   "target": "the largest number recorded; at least 1,000; 5,000 or a line in docs/HUMAN_TODO.md",
+   "how": "node tools/kpi/ads-bindings.mjs --platform tiktok --only KAD30 --gate",
+   "step": "TADT2S15"
+  },
+  {
+   "id": "KAD31",
+   "name": "Start of the server; memory",
+   "target": "at most 50 ms; at most 20 MB",
+   "how": "node tools/kpi/ads-bindings.mjs --platform tiktok --only KAD31 --gate",
+   "step": "TADT2S15"
+  },
+  {
+   "id": "KAD43",
+   "name": "Switched off: one tenant, all, sealed",
+   "target": "0 raising requests after the stop; every campaign of ours paused; 0 requests 60 s after the key; 0 sent twice; 50 tenants",
+   "how": "node tools/kpi/ads-bindings.mjs --platform tiktok --only KAD43 --gate",
+   "step": "TADT2S15"
+  },
+  {
+   "id": "KAD22",
+   "name": "TikTok's money with the real wire",
+   "target": "0 transfers made twice, 0 more sent than paid in, 0 money without a row; four planted faults found",
+   "how": "node tools/kpi/ads-bindings.mjs --platform tiktok --only KAD22 --gate, and --plant all --gate",
+   "step": "TADT2S13"
+  },
+  {
+   "id": "KAD14",
+   "name": "Fixtures of the wire's operations, the button's three included",
+   "target": "100 %",
+   "how": "node autobuild/steps/tadt2-checks.mjs tests packages/ads-wire-tiktok",
+   "step": "TADT2S02"
+  },
+  {
+   "id": "KAD2",
+   "name": "Limits hold in the server's own pipeline after this track's edits",
+   "target": "0 violations",
+   "how": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
+   "step": "TADT2S23"
+  },
+  {
+   "id": "KAD3",
+   "name": "Nothing twice, nothing lost after this track's edits",
+   "target": "0",
+   "how": "node tools/kpi/ads-server.mjs --only KAD3 --gate",
+   "step": "TADT2S23"
+  },
+  {
+   "id": "KAD17",
+   "name": "Managed accounts after this track's edits",
+   "target": "still passes",
+   "how": "node tools/kpi/ads-managed.mjs --only KAD17 --gate",
+   "step": "TADT2S23"
+  },
+  {
+   "id": "K1",
+   "name": "Isolation",
+   "target": "0 leaks",
+   "how": "pnpm kpi:k1 --gate",
+   "step": "TADT2S23"
+  },
+  {
+   "id": "K2",
+   "name": "Permissions",
+   "target": "100 % of the matrix",
+   "how": "pnpm kpi:k2 --gate",
+   "step": "TADT2S23"
+  },
+  {
+   "id": "K4",
+   "name": "Upgrade with migration 4198",
+   "target": "not worse than at the start",
+   "how": "pnpm kpi:k4 --gate",
+   "step": "TADT2S23"
+  },
+  {
+   "id": "K6",
+   "name": "Size of the browser bundle",
+   "target": "not worse than at the start",
+   "how": "pnpm kpi:k6 --gate",
+   "step": "TADT2S23"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "The free half: cases and the speaker; then the run pauses"
+  },
+  {
+   "id": "M2",
+   "title": "The binding against a simulated TikTok, whole and conforming"
+  },
+  {
+   "id": "M3",
+   "title": "Pace, live checks, breaking it, two Fable reviews, documents, acceptance"
+  }
+ ],
+ "steps": [
+  {
+   "id": "TADT2S01",
+   "title": "[free] Cases first",
+   "milestone": "M1",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "The expected order, the attacks and the errors decide what every later step may do with money and other tenants, and no command can tell that a case is wrong: opus, read by another opus that works ten cases out itself.",
+   "depends_on": [],
+   "covers": [
+    "Q41.1574",
+    "Q41.1575",
+    "Q41.1577",
+    "Q41.1578",
+    "Q41.1580"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs free",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --complete",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/cases.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S01",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S01 'Rule 14:' 'Provides:' 'Doubts:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S01",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S03",
+   "title": "[free] The speaker: accounts, objects, media, figures",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "It follows a written interface inside one folder, and every fixture of the wire judges it, so sonnet at medium is enough; opus reviews, because a speaker that is too kind would hide mistakes from every later step.",
+   "depends_on": [],
+   "covers": [
+    "Q41.1503",
+    "Q41.1504"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs free",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/speaker.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S03",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S03 'Rule 14:' 'Provides:' 'Unheard:' 'Not held:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S03",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S04",
+   "title": "[free] The speaker: leads, results",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "The second speaker after the pattern of the first, with fixtures and the real wire to prove it: sonnet at medium, reviewed by opus, because a lead lost without an error is what it must be able to show.",
+   "depends_on": [
+    "TADT2S03"
+   ],
+   "covers": [
+    "Q41.1504",
+    "Q41.1584"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs free",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/speaker-leads.test.ts packages/server/test/advertising/platforms/tiktok/speaker.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S04",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S04 'Rule 14:' 'Provides:' 'Not held:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S04",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S02",
+   "title": "[after TADM] The button and the budget in the wire",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "One package, shapes and formulas written out, fixtures first, and the old fixtures prove that nothing changed: sonnet at medium; opus reviews the bound of a budget, and Fable review 2 reads it again.",
+   "depends_on": [
+    "TADT2S03"
+   ],
+   "covers": [
+    "Q41.1572",
+    "Q41.1576"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tadm",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/ads-wire-tiktok packages/server/test/advertising/platforms/tiktok/speaker-button.test.ts packages/server/test/advertising/platforms/tiktok/speaker.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S02",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S02 'Rule 14:' 'Provides:' 'Not confirmed:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S02",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S05",
+   "title": "[after TADM, TADR] Check what was merged",
+   "milestone": "M2",
+   "kind": "docs",
+   "model": "opus",
+   "effort": "high",
+   "why": "It compares promises of four tracks with the merged code; a behaviour called present that is not costs every later step: opus, and a review that looks things up again.",
+   "depends_on": [
+    "TADT2S01",
+    "TADT2S04"
+   ],
+   "covers": [
+    "Q41.1503",
+    "Q41.1519"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm install --frozen-lockfile",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S05",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S05 'Rule 14:' 'Behaviours:' 'Plan changes needed:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S05",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S06",
+   "title": "[after TADM, TADR] The door",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Tenant isolation in the only door out, shared by five platforms: opus, an independent opus review, then Fable review 1 on the same two files.",
+   "depends_on": [
+    "TADT2S05"
+   ],
+   "covers": [
+    "Q41.1579",
+    "Q41.1509"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/door.test.ts packages/server/test/advertising/transport",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S06",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S06",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S06 'Rule 14:' 'Entries:' 'Provides:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S06",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S07",
+   "title": "[after TADM, TADR] The kept portfolio",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A migration and an edit in the core of another track, with two tenants: opus on both sides.",
+   "depends_on": [
+    "TADT2S02",
+    "TADT2S05"
+   ],
+   "covers": [
+    "Q41.1573"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/db/test/ads-asset-kinds.test.ts packages/server/test/advertising/platforms/tiktok/portfolio.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S07",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "pnpm db:migrate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm db:migrate --target test",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs kinds",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "pnpm test packages/db",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S07",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S07 'Rule 14:' 'Provides:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S07",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S08",
+   "title": "[after TADM, TADR] Registration, live.json, raising, readiness",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Values, a list and a lock that the spec writes out, in one folder with its tests named: sonnet at medium; opus reviews the lock on transfers, and Fable review 2 reads it.",
+   "depends_on": [
+    "TADT2S02",
+    "TADT2S05"
+   ],
+   "covers": [
+    "Q41.1501",
+    "Q41.1502",
+    "Q41.1508",
+    "Q41.1512",
+    "Q41.1576",
+    "Q41.1582",
+    "Q41.1585"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/binding.test.ts packages/server/test/advertising/platforms/tiktok/start.test.ts packages/server/test/advertising/platforms/tiktok/raising.test.ts packages/server/test/advertising/platforms/tiktok/live.test.ts packages/server/test/advertising/platforms/shared",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S08",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S08",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S08 'Rule 14:' 'Provides:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S08",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S09",
+   "title": "[after TADM, TADR] The order of requests",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A state machine in which one wrong place spends money: opus, reviewed by opus, then judged by the conformance run and both Fable reviews.",
+   "depends_on": [
+    "TADT2S02",
+    "TADT2S06",
+    "TADT2S07",
+    "TADT2S08"
+   ],
+   "covers": [
+    "Q41.1574",
+    "Q41.1575",
+    "Q41.1576",
+    "Q41.1508",
+    "Q41.1519"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/steps.test.ts packages/server/test/advertising/platforms/tiktok/steps-ad.test.ts packages/server/test/advertising/platforms/tiktok/starts.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S09",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S09",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S09 'Rule 14:' 'Provides:' 'Size:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S09",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S10",
+   "title": "[after TADM, TADR] Approval, failed checks",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "An edit in the record of a change, in its transaction, and events in any order: opus on both sides, with KAD2 and KAD3.",
+   "depends_on": [
+    "TADT2S09"
+   ],
+   "covers": [
+    "Q41.1580",
+    "Q41.1576",
+    "Q41.1577",
+    "Q41.1574",
+    "Q41.1519"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/approval.test.ts packages/server/test/advertising/platforms/tiktok/failed-check.test.ts packages/server/test/advertising/platforms/tiktok/made-different.test.ts packages/server/test/advertising/changes",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S10",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD2",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD3",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S10",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S10 'Rule 14:' 'Provides:' 'Failed check:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S10",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S11",
+   "title": "[after TADM, TADR] Budgets and spending nobody can read",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Edits in the input of the guard, the claim and the watchdog of another track: opus on both sides, with KAD2 and KAD3.",
+   "depends_on": [
+    "TADT2S02",
+    "TADT2S05"
+   ],
+   "covers": [
+    "Q41.1576",
+    "Q41.1581",
+    "Q41.1508"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/unseen.test.ts packages/server/test/advertising/platforms/tiktok/unknown-budget.test.ts packages/server/test/advertising/limits packages/server/test/advertising/sync",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S11",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD2",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD3",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S11",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S11 'Rule 14:' 'Provides:' 'Built here:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S11",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S12",
+   "title": "[after TADM, TADR] Accounts and identities",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Whose account and whose identity, through real procedures and tables: opus on both sides, then Fable review 1.",
+   "depends_on": [
+    "TADT2S06",
+    "TADT2S10"
+   ],
+   "covers": [
+    "Q41.1505",
+    "Q41.1506",
+    "Q41.1578",
+    "Q41.1582"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/accounts.test.ts packages/server/test/advertising/platforms/tiktok/identities.test.ts packages/server/test/advertising/platforms/tiktok/managed.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S12",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S12",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S12 'Rule 14:' 'Provides:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S12",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S13",
+   "title": "[after TADM, TADR] The money at TikTok with the real wire",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Money that can be sent twice, through the jobs of another track: opus on both sides, with KAD22 and Fable review 2.",
+   "depends_on": [
+    "TADT2S03",
+    "TADT2S08",
+    "TADT2S10"
+   ],
+   "covers": [
+    "Q41.1582",
+    "Q41.1576",
+    "Q41.1512"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/speaker-manager.test.ts packages/server/test/advertising/platforms/tiktok/transfers.test.ts packages/server/test/advertising/platforms/tiktok/portfolio-account.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S13",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD22",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD22-planted",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S13",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S13 'Rule 14:' 'Provides:' 'KAD22:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S13",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S14",
+   "title": "[after TADM, TADR] Conformance run",
+   "milestone": "M2",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "The seams of the whole pipeline, with generated histories and planted faults; it also reads the combined diff of the milestone: opus on both sides.",
+   "depends_on": [
+    "TADT2S09",
+    "TADT2S10",
+    "TADT2S11",
+    "TADT2S12"
+   ],
+   "covers": [
+    "Q41.1507",
+    "Q41.1508",
+    "Q41.1509",
+    "Q41.1577"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S14",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD26",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD26-planted",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD27",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD28",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD28-planted",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S14",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S14 'Rule 14:' 'Readings:' 'Also changed:' 'Plan changes needed:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S14",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S15",
+   "title": "[after TADM, TADR] Pace, errors, size, kills, switching off",
+   "milestone": "M3",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "Killed processes, two workers and measurements that are easy to flatter: opus on both sides.",
+   "depends_on": [
+    "TADT2S14"
+   ],
+   "covers": [
+    "Q41.1510",
+    "Q41.1514",
+    "Q41.1515",
+    "Q41.1516",
+    "Q41.1517",
+    "Q41.1585"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/errors.test.ts packages/server/test/advertising/platforms/tiktok/pace.test.ts packages/server/test/advertising/platforms/tiktok/switch-off.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S15",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD29",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD30",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD31",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD43",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "pnpm kpi:k6 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S15",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S15 'Rule 14:' 'Readings:' 'Also changed:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S15",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S16",
+   "title": "[after TADM, TADR] Leads and results",
+   "milestone": "M3",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "Personal data and an edit in the reader of another track: opus on both sides.",
+   "depends_on": [
+    "TADT2S04",
+    "TADT2S14"
+   ],
+   "covers": [
+    "Q41.1513",
+    "Q41.1579",
+    "Q41.1584"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/leads.test.ts packages/server/test/advertising/platforms/tiktok/results.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S16",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs waits",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S16",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S16 'Rule 14:' 'Leads and results:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S16",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S17",
+   "title": "[after TADM, TADR] The live check",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A tool that later talks to a real account and must be unable to spend: opus on both sides, then the money review reads its frame.",
+   "depends_on": [
+    "TADT2S09"
+   ],
+   "covers": [
+    "Q41.1511",
+    "Q41.1583",
+    "Q41.1576"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests tools/test/ads-live-tiktok.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S17",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S17 'Rule 14:' 'Provides:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S17",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S18",
+   "title": "[after TADM, TADR] The live check of a transfer",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The only command that moves real money, against kills and lost answers: opus on both sides, then Fable review 2.",
+   "depends_on": [
+    "TADT2S13",
+    "TADT2S17"
+   ],
+   "covers": [
+    "Q41.1583",
+    "Q41.1582"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests tools/test/ads-live-tiktok-transfer.test.ts tools/test/ads-live-tiktok.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S18",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S18 'Rule 14:' 'Provides:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S18",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S19",
+   "title": "[after TADM, TADR] Break it",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Finding what nobody thought of, by an agent that did not see the work; its repairs are read by another.",
+   "depends_on": [
+    "TADT2S10",
+    "TADT2S11",
+    "TADT2S12",
+    "TADT2S13",
+    "TADT2S14",
+    "TADT2S15",
+    "TADT2S16",
+    "TADT2S17",
+    "TADT2S18"
+   ],
+   "covers": [
+    "Q41.1508",
+    "Q41.1509",
+    "Q41.1578",
+    "Q41.1579",
+    "Q41.1581"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S19",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD27",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S19",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S19 'Broke:' 'Tried:' 'Rule 14:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S19",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S20",
+   "title": "[after TADM, TADR] Fable review 1: isolation",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Required on Fable by section 13 of the coordination rules (tenant isolation); written as opus so that no retry starts Fable, and the orchestrator starts it on Fable at high while under 70 % of the week. It reports only; the repair has its own step and reviewer.",
+   "depends_on": [
+    "TADT2S19"
+   ],
+   "covers": [
+    "Q41.1509",
+    "Q41.1578",
+    "Q41.1579"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/review-isolation.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs fable TADT2S20",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S20",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S20 'Ran on:' 'Findings:' 'Looked at:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S20",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": null,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S20r",
+   "title": "[after TADM, TADR] Repairs after review 1",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Findings on isolation are mended at their cause by opus and read once more by an agent that did not see the repair.",
+   "depends_on": [
+    "TADT2S20"
+   ],
+   "covers": [
+    "Q41.1509",
+    "Q41.1579"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok packages/server/test/advertising/transport",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S20r",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD27",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S20r",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S20r 'Rule 14:' 'Mended:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S20r",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts",
+    "packages/server/test/advertising/platforms/tiktok/review-isolation.test.ts"
+   ]
+  },
+  {
+   "id": "TADT2S21",
+   "title": "[after TADM, TADR] Fable review 2: money",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Required on Fable by section 13 of the coordination rules (advertising spending limits); written as opus so that no retry starts Fable, and the orchestrator starts it on Fable at high while under 70 % of the week. It reports only.",
+   "depends_on": [
+    "TADT2S20r"
+   ],
+   "covers": [
+    "Q41.1508",
+    "Q41.1576",
+    "Q41.1577",
+    "Q41.1581",
+    "Q41.1582"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/review-money.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs fable TADT2S21",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S21",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S21 'Ran on:' 'Findings:' 'Looked at:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S21",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": null,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S21r",
+   "title": "[after TADM, TADR] Repairs after review 2",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Findings on money are mended at their cause by opus and read once more by an agent that did not see the repair.",
+   "depends_on": [
+    "TADT2S21"
+   ],
+   "covers": [
+    "Q41.1508",
+    "Q41.1576",
+    "Q41.1581"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok packages/server/test/advertising/limits",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S21r",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD2",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD3",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD22",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD28",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S21r",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S21r 'Rule 14:' 'Mended:' 'For the chain session:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S21r",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts",
+    "packages/server/test/advertising/platforms/tiktok/review-money.test.ts"
+   ]
+  },
+  {
+   "id": "TADT2S22",
+   "title": "[after TADM, TADR] Documents",
+   "milestone": "M3",
+   "kind": "docs",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Text drawn from code and reports with a fixed list of places: sonnet at medium; opus follows the runbook as staff would.",
+   "depends_on": [
+    "TADT2S21r"
+   ],
+   "covers": [
+    "Q41.1518",
+    "Q41.1577",
+    "Q41.1580",
+    "Q41.1581",
+    "Q41.1584",
+    "Q41.1585"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S22",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S22 'Places:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S23",
+   "title": "[after TADM, TADR] Licences and acceptance",
+   "milestone": "M3",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Commands with a pass or a fail and a report of their readings; nothing is decided here: sonnet at medium, and opus compares every number with its record.",
+   "depends_on": [
+    "TADT2S22"
+   ],
+   "covers": [
+    "Q41.1514",
+    "Q41.1518"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "pnpm check:licences",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok packages/server/test/advertising/capacity",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD22 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD22-planted TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD26 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD26-planted TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD27 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD28 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD28-planted TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD29 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD30 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD31 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD43 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD2 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD3 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD17 TADT2S23",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k4 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "pnpm kpi:k6 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --all",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs kinds",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs clean",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+     "timeout_s": 3000
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S23",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S23 'Deploy:' 'Deleted files:' 'Leads and results:' 'Fable owed:' 'Not verified:' 'For the chain session:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S23",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  }
+ ]
+}
