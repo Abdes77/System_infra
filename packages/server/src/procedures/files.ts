@@ -9,13 +9,7 @@
 //   file `failed` and are removed. Otherwise one `commitChange` sets the detected type, the hash
 //   and status `scanning`, and queues the job `files.scan` in that transaction.
 // - pending: the caller's own files that no record holds, of the ids given.
-// - info and download (T03S17, design D14, permissions.md §5.4): a file a record holds is reached
-//   only through that record. The record is read with the caller's own store (`store.get`), so an
-//   unreadable record is no record and a hidden field has no value; only an id found in the value
-//   of an `attachment` field the caller sees is looked up, and only on a row claimed for exactly that
-//   type, record and field. A link is signed only for a `clean` file, for 60 seconds. The gate is
-//   `attachedFiles` and `fileForDownload` of the record store (T03S21), which the permission
-//   matrix of part 03 runs too.
+// - info and download: a file a record holds, `../files/held.ts`.
 // Every row is read and written through the tenant's database, which is bound to the tenant.
 import {
   type Actor,
@@ -26,14 +20,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
-import {
-  type AttachmentAccess,
-  attachedFiles,
-  fileForDownload,
-  type HeldFile,
-  NotFoundError,
-} from '@erp/records';
-import { type ObjectStore, objectStore } from '../adapters/object-store.ts';
+import { type AttachmentAccess, NotFoundError } from '@erp/records';
 import {
   attachmentType,
   cleanFileName,
@@ -43,6 +30,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   nameFitsType,
 } from '../files/detect.ts';
+import { heldFileDownload, heldFiles, storeOrConflict } from '../files/held.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
@@ -51,36 +39,11 @@ import { mapped } from './records.ts';
 export const UPLOAD_LINK_SECONDS = 10 * 60;
 /** The most unfinished uploads (status `uploading`) one user may have. */
 export const MAX_UPLOADING_PER_USER = 50;
-/** How long a download link works: 60 seconds. */
-export const DOWNLOAD_LINK_SECONDS = 60;
+export { DOWNLOAD_LINK_SECONDS } from '../files/held.ts';
 /** The job that scans a completed upload (T03S16 defines it). */
 export const FILES_SCAN_JOB = 'files.scan';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** The refusal of a missing object store (production without a bucket). */
-function storeOrConflict(errors: Record<string, unknown>): ObjectStore {
-  const store = objectStore();
-  if (store) return store;
-  const raise = errors as unknown as Record<string, (options?: { data?: unknown }) => Error>;
-  throw raise.CONFLICT?.({ data: { reason: 'files_not_configured' } });
-}
-
-/** A `CONFLICT` with `reason`. */
-function conflict(errors: Record<string, unknown>, reason: string): Error {
-  const raise = errors as unknown as Record<string, (options?: { data?: unknown }) => Error>;
-  return raise.CONFLICT?.({ data: { reason } }) ?? new Error(reason);
-}
-
-/** A held file as `files.info` answers it. */
-const infoOf = (f: HeldFile) => ({
-  id: f.id,
-  name: f.name,
-  size: f.size,
-  contentType: f.contentType,
-  status: f.status as FileStatus,
-  createdAt: f.createdAt,
-});
 
 /** What `attachedFiles` and `fileForDownload` read with: the caller's own store and policy. */
 const accessOf = (context: Parameters<typeof tenantContext>[0]): AttachmentAccess => {
@@ -303,33 +266,10 @@ export const files = {
   ),
 
   info: impl.files.info.handler(({ input, context, errors }) =>
-    mapped(errors, async () => {
-      const files = await attachedFiles(
-        accessOf(context),
-        input.typeId,
-        input.recordId,
-        input.fieldId,
-      );
-      return { files: files.map(infoOf) };
-    }),
+    mapped(errors, () => heldFiles(accessOf(context), input)),
   ),
 
   download: impl.files.download.handler(({ input, context, errors }) =>
-    mapped(errors, async () => {
-      const { db } = tenantContext(context);
-      const check = await fileForDownload(accessOf(context), input);
-      if ('refused' in check) throw conflict(errors, check.refused);
-      const store = storeOrConflict(errors);
-      // The adapter shows the file inline only for the five inline types; every other type is a
-      // download of `application/octet-stream`.
-      return store.signDownload({
-        tenantId: db.tenantId,
-        fileId: check.file.id,
-        fileName: check.file.name,
-        contentType: check.file.contentType,
-        inline: input.inline === true,
-        expiresInS: DOWNLOAD_LINK_SECONDS,
-      });
-    }),
+    mapped(errors, () => heldFileDownload(accessOf(context), input, errors)),
   ),
 };
