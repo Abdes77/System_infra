@@ -4,29 +4,29 @@ Part 41, advertising (the owner, 21 December 2026, `docs/REQUIREMENTS.md` sectio
 track reads of `docs/design/part-41.md` only 3.1 (row Microsoft), 4.8, 10.1 and 11 (points 13, 16, 19 and
 20). Where the design and this spec differ, this spec wins.
 
-- Step ids: `TADB2S01` to `TADB2S22`. Requirements: Q41.1501 to Q41.1519 (shared), Q41.1558 to Q41.1571.
+- Step ids: `TADB2S01` to `TADB2S23`. Requirements: Q41.1501 to Q41.1519 (shared), Q41.1558 to Q41.1571.
 - Migration: `packages/db/migrations/platform/4197_ads_places.sql`, the only one.
 - Branch: `claude/final-build-tadb2`.
-- Needs: TADM and TADB in `main` (TADM brings TADS and TADH). The shared ground of the five bindings
-  (Q41.1503), with the additions to TADS's core (Q41.1519), comes from its lead. TADI and TADC matter for
-  one step only, in either order.
+- Needs: TADR and TADB in `main` (TADR, the shared ground of the bindings, brings TADM, TADS and TADH). TADI
+  and TADC matter for one step only, in either order.
 - Chain rules: `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_E.md`;
   `autobuild/COORDINATION.md` wins over both.
 
 The track lets the server's advertising core work with Microsoft's search campaigns. It adds the binding, a
-table with Microsoft's places, four small groups of requests the wire does not have, and a live check for
-staff to run later. Microsoft differs from the others in three costly ways: a campaign without places is
-shown worldwide, the end day sits on the ad groups, and most requests name the account in a header only.
-Most of part B is about these three. The track calls no advertising platform, spends nothing, switches
-nothing on and builds no screen.
+table with Microsoft's places, a daily look at the places of running campaigns, four small groups of requests
+the wire does not have, and a live check for staff to run later. Microsoft differs from the others in three
+costly ways: a campaign without places is shown worldwide, the end day sits on the ad groups, and most
+requests name the account in a header only. Most of part B is about these three. The track calls no
+advertising platform, spends nothing, switches nothing on and builds no screen.
 
 <!-- shared:start -->
 ## Part A: the same in all five bindings
 
-This part, between the two marks, is **word for word the same** in the specs of TADG2, TADF2,
-TADB2, TADT2 and TADL2. `<platform>` is the platform of the spec you read: `google`, `meta`,
-`microsoft`, `tiktok` or `linkedin`. `<ID>` is the track's id. A change of this part is made in all
-five by the chain session, never by one track. What differs per platform is part B.
+This part, between the two marks, is **word for word the same** in the specs of TADG2, TADF2, TADB2, TADT2
+and TADL2, and in that of TADR, which builds what the five share. `<platform>` is the platform of the spec
+you read: `google`, `meta`, `microsoft`, `tiktok` or `linkedin`. `<ID>` is the track's id. A change of
+this part is made in all six by the chain session, never by one track. Part B holds what differs per
+platform, and in TADR's spec what TADR builds.
 
 **Words**
 
@@ -41,8 +41,8 @@ five by the chain session, never by one track. What differs per platform is part
   `createSimPlatform`; TADM adds the managers' side in `test/advertising/managed/sim/`.
 - **Speaker**: test code that reads the platform's **real** request and answers in its **real**
   form, so that the real wire can be run against the simulated platform.
-- **Shared ground**: the few files all five bindings use (Q41.1503). **Lead**: the one of the five
-  tracks that builds them.
+- **Shared ground**: the few files all five bindings use (Q41.1503). **TADR**, "Bindings: shared ground", builds
+  them; TADS builds what its own core must carry (Q41.1519).
 - **Live check**: a command staff run later with a real account. Never a step.
 - **Money point**: an unconfirmed fact about the platform that decides how much can be spent.
 
@@ -66,6 +66,8 @@ a second time.
 | `advertising/managed/` | `registerManagedExtras` 06b, `askManager` 09, creating 14, 15b, Page 16a, proof 16b | [plan TADM] TADMS.. |
 | `advertising/leads/` | `LEAD_RULES` 06a, 06b; forms 08, 09b; open route 13a; `giveUpPage`, `registerPageProof` 09a | [plan TADI] TADIS.. |
 | `advertising/transport/` | `sendWire`, `sendWireAsPage`, `sendDiscovery`, `sendManager`, `noteRate`, `MANAGER_CALLS`, `platforms.ts` | [branch tadh] |
+| `advertising/transport/accounts.ts`, `checkAccount` | every request: each id it names is compared with the row and with `objects` | [branch tadh] |
+| `advertising/transport/reach.ts`, `staysInAccount` | every request of a **managed** account besides: whether the answer can only be about that account. A closed list of paths at Meta, LinkedIn and at Microsoft outside its campaign service; closed ways out at Google and TikTok | [branch tadh, 783d0a829] |
 | `test/advertising/sim/`, `test/advertising/managed/sim/`, `test/advertising/sim/leads.ts` | `startSim`, `startWorld`, `startManagerSim`; leads | [plan TADS] 08a, 08b; [plan TADM] 08a, 08b; [plan TADI] 02c |
 | `tools/ads/platform-switch.mjs` | stop and seal for all | [plan TADS] 19b, 19c |
 | `tools/ads/manager-sign-in.mjs` | the sign-in on a staff member's own machine | [branch tadh] |
@@ -138,10 +140,10 @@ in flight, so the guard counts its money.
 not exist, a `wire.platform` or `connectorKey` that differs, `figureDays` outside 1 to 90 [plan
 TADS]. Without a binding a platform's changes wait and its accounts answer `not_available`.
 
-**Files of the five tracks.** Own folder: `packages/server/src/advertising/platforms/<platform>/`
-and `packages/server/test/advertising/platforms/<platform>/`. A binding may also add files to its
-own wire package; `src/wire.ts` never changes. Of the shared ground only the lead writes; later
-tracks add their one line in `platforms/index.ts`.
+**Files of the five tracks.** Own folder: `packages/server/src/advertising/platforms/<platform>/` and
+`packages/server/test/advertising/platforms/<platform>/`. A binding may also add files to its own wire
+package; `src/wire.ts` never changes. Of the shared ground only TADR writes; each binding adds its one
+line in `platforms/index.ts`.
 
 | Existing file | Added by each binding |
 | --- | --- |
@@ -156,11 +158,15 @@ tracks add their one line in `platforms/index.ts`.
 `templates/crm/**`, `packages/records/**`, `tools/checks/no-crm-code.mjs`. When a file of another track
 needs a line for this platform (a kind, a code, an optional member), this track adds that line itself
 after the other track is in `main`, keeps every line that is there, and names it in its report. **Several
-of the five edit the same core files** (`limits/guard-input.ts`: TADF2, TADT2, TADL2; `changes/claim.ts`:
-TADF2, TADB2, TADT2, TADL2; `changes/{record,read-back,effect,outside}.ts`: two or three each). An edit
-for one platform in a core file stands behind that platform's name and has a case that another platform
-behaves as before. The later track keeps the earlier ones' lines, runs their cases, and runs KAD2 and KAD3
-in full. TADB2, TADT2 and TADG2 add their own KPIs to `tools/kpi/ads-bindings.mjs`.
+of the five edit the same core files** (`limits/guard-input.ts`: TADT2, TADL2; `changes/claim.ts`: TADR,
+TADF2, TADB2, TADT2; `changes/effect.ts`: TADB2, TADL2; `transport/{accounts,reach}.ts`: TADB2, TADT2,
+TADL2). **A request the door does not know yet:** the binding adds the entry in
+`transport/{accounts,reach,request,platforms}.ts` itself, in a step of its own after TADH is in `main`,
+with an attack test for each entry, read in Fable review 1. If TADH's code already holds the entry, the
+step checks it with its attack test and builds nothing. An edit for one platform in a core file stands
+behind that platform's name and has a case that another platform behaves as before. The later track keeps
+the earlier ones' lines, runs their cases, and runs KAD2 and KAD3 in full. TADB2 and TADT2 add their own
+KPIs to `tools/kpi/ads-bindings.mjs`.
 
 ### A2. Requirements
 
@@ -183,32 +189,31 @@ start; a second call does nothing. Values, tested against the wires, the feature
 | `namesAlways` | false | false | **true** | false | false |
 | `wire.mediaBy` | `bytes` | `bytes` | `bytes` | `url` | `uploadUrl` |
 
-**Q41.1502 Nothing goes live on an unread fact.** `<platform>/live.json` holds what the live check
-found: `{ "apiVersion", "checkedOn": null | "YYYY-MM-DD", "everPassed": false, "points": { "<id>":
-"open" | "confirmed" | "differs" }, "money": ["<id>", …] }`. It is code: changed only by a commit
-after a live check, with no account id, name or token in it. `startAdsBindings()` registers a binding
-in a local environment always (`LOCAL_ENVS` of `packages/server/src/auth/instance.ts`), and in every
-other environment only when `everPassed` is true. `everPassed` becomes true only when every id of
-`money` is `confirmed`, and **never false again**: without its binding a platform's pauses would wait
-too, so a platform that ran once is stopped with the stop switch and never by this file. A new API
-version keeps the binding registered and shows `live_check_old` (Q41.1512). A test proves each
+**Q41.1502 Nothing goes live on an unread fact.** `<platform>/live.json` holds what the live check found:
+`{ "apiVersion", "checkedOn": null | "YYYY-MM-DD", "everPassed": false, "points": { "<id>": "open" |
+"confirmed" | "differs" }, "money": ["<id>", …] }`. It is code: changed only by a commit after a live
+check, with no account id, name or token in it. `startAdsBindings()` registers a binding in a local
+environment always (`LOCAL_ENVS` of `packages/server/src/auth/instance.ts`), and in every other
+environment only when `everPassed` is true. `everPassed` becomes true only when every id of `money` is
+`confirmed`, and **never false again**: without its binding a platform's pauses would wait too, so a
+platform that ran once is stopped with the stop switch and never by this file. **The binding stays
+registered, but nothing raises on an old fact:** while one id of `money` is not `confirmed` for the wire's
+present `apiVersion` (a new version, a point that reads `differs`, a point that was added), the claim lets
+lowering changes and pauses through and puts every raising one to `waiting`, reason `account`, with one
+staff alert for the platform, not one per tenant. TADR builds this (`moneyFactsHold(platform)`, one call
+in `changes/claim.ts`). A new API version also shows `live_check_old` (Q41.1512). A test proves each
 sentence. In this track every `live.json` ends with `everPassed: false`.
 
-**Q41.1503 The shared ground, built once.** The lead builds it and hands it in as a pull request of its
-own from its own branch through the lane (`coord.mjs lane join <pr> --what "shared ground of the five
-bindings"`), right after its reviews and before its own platform is finished; then it goes on. **The lead
-is TADF2**, unless the chain session names another when it starts the first of the five. Every other track
-takes it from `main`; until it is there, the track builds its free steps. A track that finds the shared
-ground missing after its free steps reports it and waits; it never writes a second one. The files:
+**Q41.1503 The shared ground, built once, by a track of its own: TADR.** It needs TADS and TADM in `main` and
+no platform. All five bindings need TADR in `main`; until then a binding builds its free steps. A binding never
+writes a second copy of these files. TADR also builds the capacity rule of Q41.1514. The files:
 
 | File | Holds |
 | --- | --- |
 | `platforms/index.ts` | the list, `startAdsBindings()`, `bindingReadiness()` |
 | `createApp` (`packages/server/src/app.ts`), `packages/server/src/jobs/index.ts`, the staff app's start in `packages/server-admin` | the one call of `startAdsBindings()` each |
-| `advertising/transport/{fake,page}.ts` and their tests [branch tadh] | the third argument of the fake, below: the one edit of the door in the shared ground |
+| `advertising/transport/{fake,page}.ts` and their tests [branch tadh] | the third argument of the fake, below: TADR's one edit of the door |
 | `platforms/live-file.ts` | reads and checks `live.json` |
-| `platforms/shared/refuse.ts` | `refuse(code, field?)`: an `ApplyStep` whose `build` throws a `TypeError` with a `WireError` as `cause` (class `invalid`, `not_applied`). **The one way in which a binding refuses**: the change ends `failed` with the code and nothing is sent (TADS Q41.1109) |
-| the edits of Q41.1519 in TADS's files | what the core must carry for the bindings |
 | `test/…/platforms/shared/speaker.ts` | the two types below |
 | `shared/connect.ts` | `runWith(speaker, world)`: puts a speaker between the door's `setFakeWire` and TADS's simulated platform; fates and clock are TADS's. The fake gets a third argument `{ asPage: string \| null }`, in tests only, so that a speaker sees which Page's token is used. A managed run writes a `ready` manager row with an id in the platform's own form |
 | `shared/cases/*.json`, `shared/run.ts` | the cases of Q41.1505 to Q41.1511 and their runner, the same for every platform |
@@ -294,33 +299,43 @@ objects, status, budget, end day, spending to the last minor unit. Nothing is ma
 1. No file below `platforms/` imports `advertising/transport/` (types excepted), `core/send.ts`,
    `changes/`, `managed/door.ts` or `@erp/egress`. An import test proves it. A binding returns
    steps; the core sends them, after a claim.
-2. `<platform>/raising.ts` lists **every** operation the binding can name, extras included, as
-   `read`, `setup`, `lowers` or `raises`, with the reason. An operation missing from the list fails a
-   test. One that `raises` appears only as the last step of a change of kind `set_status`,
-   `set_budget`, `set_end_day` or `set_account_cap`. Two exceptions, no third: in `set_account_cap` reads, and
-   one cap that is lower, may follow, because a cap is a net behind the guard and adds no spending by itself;
-   and LinkedIn's `open_group` (its Q41.1588). A test walks every action kind with 2,000
-   generated states of `done`.
+2. `<platform>/raising.ts` lists **every** operation the binding can name, extras included, as `read`,
+   `setup`, `lowers` or `raises`, with the reason. An operation missing from the list fails a test. One
+   that `raises` appears only as the last step of a change of kind `set_status`, `set_budget`,
+   `set_end_day` or `set_account_cap`. Two exceptions, no third: in `set_account_cap` reads, and one cap
+   that is lower, may follow, because a cap is a net behind the guard and adds no spending by itself; and
+   LinkedIn's `open_group`, whose rule is its Q41.1588 and is built by TADS (TADSS09a). A test walks every
+   action kind with 2,000 generated states of `done`.
 3. A new campaign is made paused, and what is made under it cannot run before the campaign is
    switched on by its own judged change.
 4. What the plan asks and the platform would treat as "without limit" (a missing place, end day,
    budget or cap; a 0) is refused before anything is sent.
-5. A budget that cannot be read is given to the guard as unknown, never as 0 and never left out. Spending
-   that stands in no list (TikTok, its Q41.1581) counts as the whole rest of that account's limit; a
-   managed TikTok account is stopped instead. LinkedIn's own empty group costs nothing (its Q41.1590, 3).
-   No third exception.
-6. The binding computes no limit. The account's limit, the budget less the share lead finding
+5. A budget that cannot be read is given to the guard as unknown, never as 0 and never left out. Where the
+   platform names an **upper bound**, the binding gives that: the guard needs a number that is never too
+   low, not the exact one (Microsoft's shared budget: its full amount for each campaign that uses it).
+   "The rest of the account's limit" is no such bound, because nothing holds a person's campaign to our
+   limit. What stays unknown stops the raises of the tenant in **all** accounts at **every** platform
+   (`packages/ads/src/guard.ts` [branch tadk]); so the tenant gets a need that names the campaign or the
+   spending, and how to end it: a fixed budget, or a pause. LinkedIn's own empty group costs nothing (its
+   Q41.1590, 3). A connected account that was never read stops every raise too (`no_figures`): TADS reads
+   it once before the first raise, and a case that raises right after connecting begins with that read.
+6. **A binding refuses in one way:** `nextStep` returns `refuse(code, field?)` of TADS's core as the next
+   step (Q41.1519, 4). The change ends `failed` with the code and nothing is sent.
+7. The binding computes no limit. The account's limit, the budget less the share lead finding
    claimed (`budgetShare().view`), funds and pace are the core's; a hard limit of the platform is set
    from the change's own `moreMinor`.
 
-**Q41.1509 Whose account.** (design 10.1; TADS Q41.1108) A binding takes platform ids from `ctx`,
-`facts` and earlier steps of the same change, never from a text, a name, an answer about another
-object or a payload. Every id a request names besides the account stands in `objectIds`; a test
-compares `objectIds` with the ids the speaker heard, for every step of every case. Attack cases, for
-every operation of the wire and every extra: the account id swapped in the input, in the built
-request and in the answer; an object, identity, place, picture, lead form, conversion and lead of
-tenant B used by tenant A, both under one manager and both under one sign-in; an answer that lists
-another tenant's objects among ours. Nothing is sent, or nothing is stored.
+**Q41.1509 Whose account.** (design 10.1; TADS Q41.1108) A binding takes platform ids from `ctx`, `facts`
+and earlier steps of the same change, never from a text, a name, an answer about another object or a
+payload. Every id a request names besides the account stands in `objectIds`; a test compares `objectIds`
+with the ids the speaker heard, for every step of every case, and runs the door's own two looks,
+`checkAccount` and `staysInAccount`, over every request of every case, for a managed and for a connected
+account. Two named exceptions carry `objectIds` `[]` and are checked by their caller: TikTok's reads of a
+lead file (its Q41.1579) and Google's `linkBilling` (its Q41.1536). Attack cases, for every operation of
+the wire and every extra: the account id swapped in the input, in the built request and in the answer; an
+object, identity, place, picture, lead form, conversion and lead of tenant B used by tenant A, both under
+one manager and both under one sign-in; an answer that lists another tenant's objects among ours. Nothing
+is sent, or nothing is stored.
 
 **Q41.1510 Pacing and errors.** The numbers are TADH's (requests a second for the whole app: Google 8,
 Meta 20, Microsoft 5, TikTok 8, LinkedIn 5; one tenant at most a fifth, at least 1). The binding gives
@@ -408,7 +423,11 @@ and not 200. Requests a day that one account may use at 5,000 accounts: 69 at Go
 Meta, 43 at Microsoft and LinkedIn. **When the measured number does not fit, that is said and not
 hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md` says which
 higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers its requests
-(more rows in a page, fewer levels in a read) before it closes.
+(more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by TADR): a
+staff setting per platform holds the most accounts, managed and connected together. Its default is the
+estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured. Above it
+a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at 80 % of
+our own pace.
 
 **Q41.1515 Killed or run twice.** Every state is in the journal's `steps` before the next request is
 built, so a binding keeps nothing in memory between two steps. KAD29 kills the process with `SIGKILL`
@@ -429,17 +448,17 @@ platform with the real wire:
 - *Send nothing at all:* the seal of the same command. When it is lifted nothing is sent twice.
 
 **Q41.1518 Documents.** `docs/ARCHITECTURE.md` ("Binding: <platform>": order of requests, what is
-unconfirmed, what protects the money), `docs/HOWTO.md` (the lead: "Add a platform binding", "Run a live
-check and commit its result"), `docs/RUNBOOK.md` (the platform refuses; the version ends; more tenants
-than the pace carries), `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `docs/THREAT_MODEL.md` (added
-lines), `docs/HUMAN_TODO.md` with ids `<ID>-1` and on.
+unconfirmed, what protects the money), `docs/HOWTO.md` (TADR: "Add a platform binding", "Run a live check
+and commit its result"), `docs/RUNBOOK.md` (the platform refuses; the version ends; more tenants than the
+pace carries), `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `docs/THREAT_MODEL.md` (added lines),
+`docs/HUMAN_TODO.md` with ids `<ID>-1` and on.
 
-**Q41.1519 What the core must carry for the bindings: one set of additions, made once.** TADS's contract was
-written before the bindings' needs were known. Everything below is optional and additive: a binding that uses
-none of it behaves as before, and a test proves that for TADS's five simulated wires. **Who builds it:** TADS,
-when the chain session hands this text over before TADSS07b, 09a, 10b and 17 are built; else the lead, with the
-shared ground. A binding never adds a second member for the same need. What `main` has under another name keeps
-its name.
+**Q41.1519 What the core must carry for the bindings: one set of additions, made once.** TADS's contract
+was written before the bindings' needs were known. Everything below is optional and additive: a binding
+that uses none of it behaves as before, and a test proves that for TADS's five simulated wires. **TADS
+builds all of it**, in its steps TADSS07b, 09a, 09b, 10a, 10b, 11a, 11b, 13, 14, 15c, 16, 17, 20b and 24a
+[plan TADS]; this text is what the bindings rely on. A binding never adds a second member for the same
+need. What `main` has under another name keeps its name.
 
 ```ts
 /** Added to AdsBinding. */
@@ -481,8 +500,9 @@ export type ErrorVerdict =
 export interface ApplyStep {
   /** The operation's name in `raising.ts`. Must be given for an extra: a `WireOperation` has no name. */
   name?: string;
-  /** An operation outside `AdsWire.operations` that raises. Compared with `raising.ts` by a test. */
-  raises?: true;
+  /** Must be given, with `name`, when `operation.effect` is `change` and it is not one of `wire.operations`:
+   *  true raises spending. Left out: the core throws before anything is sent. */
+  raises?: boolean;
   /** `after: 'value'`: the read that shows whether this step took effect; its `expect` decides.
    *  Default: `getObject` of the object that **this step** names, not of the change's. */
   readBack?: ApplyStep;
@@ -516,19 +536,30 @@ export interface ApplyFacts {
   /** Different phone numbers of the campaign's ads. */
   phones?: readonly string[];
   carried?: Readonly<Record<string, string>>;
+  /** Our result targets at this account: rows of `ads_assets`, kind `dataset`, key `results:…` (LinkedIn;
+   *  asked of TADS after the rest). */
+  conversions?: readonly { id: string; kind: 'qualified' | 'won' }[];
 }
 ```
 
 1. **Whose object, always.** `core/send.ts` passes `objects` with **every** request whose `objectIds` is not
-   empty, also when the request names the account. Without this the door refuses every ad that names a Page or a
-   TikTok account (`objects_missing`, `transport/accounts.ts`, `checkTenant` [branch tadh]). At Microsoft
-   (`namesAlways`) it is passed with an empty list too; an empty list proves nothing and is allowed only when
-   the door's own look finds no object. `core/owned.ts` knows a
-   report id by the account's row in `ads_reads`. **The door compares whole texts** (`known.has(id)`), and
-   Google's and TikTok's stored ids are composed. So the core first checks **our** ids with `owned`; only when
-   all are known does it hand the door the texts of `namedAs` for them, and the door's `owned` answers true for
-   exactly that set. No text of a request or an answer enters the set any other way. A read that names an id no
-   table can know (TikTok's `task_id`) carries no `objectIds` and must name the account.
+   empty, also when the request names the account: without them the door refuses every ad that names a Page or a
+   TikTok account (`objects_missing`, `checkTenant` in `transport/accounts.ts` [branch tadh]). At Microsoft
+   (`namesAlways`) an empty list is passed too. `core/owned.ts` knows a report id by the account's row in
+   `ads_reads`. The door compares whole texts and splits nothing, so a composed id would be refused as
+   `other_object`. Therefore:
+   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of this
+     tenant and account that is **equal** to it, or an id this same change recorded (the answer of a create, or
+     a read of the same object in this run). A match by `sameId` alone is no source: `12~9~S` does not pass
+     because `12~3~S` is stored.
+   - The door gets `namedAs` of the **source's** text, never of the text the binding passed, and its `owned`
+     answers true for exactly that set.
+   - The core checks that each text of `namedAs` stands in that id as a whole, with no digit directly before or
+     after it (`7` in `g7`, `22` in `22~44`, never `2` in `22~44`); else `wrong_account`.
+   - A step with effect `change` names at most one composed id.
+   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the account.
+   Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a swapped budget with
+   and without this run's read; two composed ids in one change. Each but the read one: nothing is sent.
 2. **Many requests in one change.** A run has 17 useful seconds and one tenant gets about one request a
    second, so a create of 9 to 19 requests passes the claim several times. That must not use up the five
    tries. TADS's briefs have two counters [plan TADS TADSS03b, 15a, 17]: `attempt` rises at every claim,
@@ -537,30 +568,36 @@ export interface ApplyFacts {
    `paced` and `waitWhen` never count. Where TADS's spec says "at most 5 attempts" (Q41.1154), `unapplied`
    is meant. A test makes a create of 19 requests with 3 in each run: it ends `applied`; one whose budget
    request is lost five times ends `failed`, `gave_up`, although its reads succeed each time.
-3. **`onError` cannot hide what matters.** It is asked only for errors with `outcome: 'not_applied'`,
-   never for the classes `auth` and `billing`. For a pause or another lowering request its answer decides
-   one thing only: whether the error counts toward `lost_access`. The rest stays TADS's (a pause is tried
-   again without an end). `not_the_account` is allowed for class `permission` alone. A test gives a
-   binding that answers a verdict for everything, and the pauses, the lost sign-in and the billing hold
-   still work. A need is shown through a `registerNeeds` provider (tenant) or TADM's task list (staff).
-   **None of the three verdicts ever counts toward `lost_access`.** For a read or a `callWire` `then` and
-   `holds` mean nothing: the caller gets the error and the need is shown. `holds: 'account'` is not stored
-   apart: it holds while a change of that account waits with this need, and ends when that change was sent
-   without the error.
-4. A change that `refuse(…)` ended (`onError` gave no verdict) raises no alarm `our_mistake` and never
-   counts for the breaker, because nothing was sent; when it was to lower something, the core pauses that
-   campaign instead. A change with `partial` true is the exception: something was sent, so it is settled
-   as half done (TADSS15c) and raises its alarm. `isRaising` answers true for `raises`. A step of
-   `set_account_cap` never carries `raises`, and `setAccountCap` is no raising operation in the sense of
-   `assertOrder` (Q41.1508, 2); the test against `raising.ts` exempts it. When a `readBack` says no, it is
-   asked once more after 60 seconds before the step is sent again; what its `keep` gives is stored in both
-   cases, so that a half-moved state is not forgotten. When it says yes, the step is recorded under its
-   own key with what the `keep` of the `readBack` gives (by default `{ id, status }` of `getObject`), and
-   `nextStep` is asked again: only its null makes the change `applied`.
+3. **`onError` cannot hide what matters.** It is asked only for errors with `outcome: 'not_applied'` of
+   the classes `invalid`, `permission`, `policy` and `notFound`; never for `rate`, `quota`, `conflict`,
+   `auth` or `billing`. For a pause or another lowering request its answer decides one thing only: whether
+   the error counts toward `lost_access`. The rest stays TADS's (a pause is tried again without an end).
+   `not_the_account` is allowed for class `permission` alone. A test gives a binding that answers a
+   verdict for everything, and the pauses, the lost sign-in and the billing hold still work. A need is
+   shown through a `registerNeeds` provider (tenant) or TADM's task list (staff). **None of the three
+   verdicts ever counts toward `lost_access`.** For a read or a `callWire` `then` and `holds` mean
+   nothing: the caller gets the error and the need is shown. `holds: 'account'` is not stored apart: it
+   holds while a change of that account waits with this need, and ends when that change was sent without
+   the error.
+4. **Refusals of our own.** `refuse(code, field?)` is exported by TADS's core: an `ApplyStep` whose
+   `build` throws an error class of its own, so that the core can tell it from a wire's `TypeError` with a
+   `WireError` as `cause`. A change it ended (`onError` gave no verdict) raises no alarm `our_mistake`. It
+   never counts for the breaker, and neither does a failed check before a start (`not_confirmed`), because
+   nothing was sent. When the refused change `isLowering` in the kernel's sense (a pause, a budget or an
+   end day that does not raise; never a bid), the core pauses that campaign instead. A change with
+   `partial` true is the exception: something was sent, so it is settled as half done (TADSS15c) and
+   raises its alarm. `isRaising` answers true for `raises: true`. In a change of kind `set_account_cap` a
+   step says `raises: false`: a cap is no raising request in the sense of `assertOrder` (Q41.1508, 2),
+   although `raising.ts` lists it as `raises`; the test that compares the two exempts it. When a
+   `readBack` says no, it is asked once more after 60 seconds before the step is sent again; what its
+   `keep` gives is stored in both cases, so that a half-moved state is not forgotten. When it says yes,
+   the step is recorded under its own key with what the `keep` of the `readBack` gives (by default `{ id,
+   status }` of `getObject`), and `nextStep` is asked again: only its null makes the change `applied`.
 5. `waitWhen` ends the run with `again`; the change stays in flight and its money counted. A wait without
    an end is the binding's fault. `nextStep` builds the step with `ctx.now` and the instants in `done`, so
    after a named time either the step's `expect` fails or `nextStep` returns `refuse(…)`; each wait has a
-   test of its end.
+   test of its end. A staff alarm comes when a verdict `wait` was tried on 3 days, or when the reads of a
+   start did not fit one run for 6 hours: neither may go on in silence.
 6. `carry` is lost with the process on purpose; a binding that needs the value again starts that part anew.
 7. **Where and in which order.** `onError` is asked in `applyChange`, `readWire` and `callWire` alike
    (leads and results go through the last two). For one answer: `fineWhen`, then `onError`, then the
@@ -588,9 +625,10 @@ export interface ApplyFacts {
 
 ### A3. KPIs
 
-`KAD26` to `KAD31` and `KAD43` are the bindings' numbers, given by the chain session (TADO has 32 to 35, TADC 36
-to 38, TADX 39 to 42; `KAD44` to `KAD46` are TADB2's own, `KAD47` is TADG2's). Each of the five measures them
-for its own platform. Results go to `autobuild/kpi.json` and `docs/KPI_LOG.md` with the seed.
+`KAD26` to `KAD31` and `KAD43` are the bindings' numbers, given by the chain session (TADO has 32 to 35,
+TADC 36 to 38, TADX 39 to 42; `KAD44` to `KAD46` are TADB2's own, `KAD47` is TADQ's, `KAD48` TADR's). Each
+of the five measures them for its own platform. Results go to `autobuild/kpi.json` and `docs/KPI_LOG.md`
+with the seed.
 
 | KPI | Target | How it is measured (`node tools/kpi/ads-bindings.mjs --platform <platform> …`) |
 | --- | --- | --- |
@@ -621,8 +659,7 @@ for its own platform. Results go to `autobuild/kpi.json` and `docs/KPI_LOG.md` w
 - **Fable review 1, isolation** (never "the whole diff"): can one tenant reach another tenant's account,
   identity, object or lead through this binding. It reads the files that choose ids (`nextStep`,
   `checksBeforeStart`, `sameId`, the extras' `accountOf`), the cases of Q41.1509, and what part B names.
-- **The shared ground has a Fable review of its own**, before it is handed in: Q41.1519 and the edits of
-  `transport/{fake,page}.ts`, both questions.
+- TADS has its own Fable reviews for Q41.1519, TADR its own for the shared ground.
 - **Fable review 2, money:** can a request that raises leave outside a judged change, not as its last
   step, or with a limit read wrongly. It reads `raising.ts`, `nextStep`, `joins`, `checksBeforeStart`,
   `capAvailable`, the reading of budgets and end days, and what part B names.
@@ -632,8 +669,8 @@ for its own platform. Results go to `autobuild/kpi.json` and `docs/KPI_LOG.md` w
 - A step is at most about 770 lines of code and tests and at most a dozen files. Fixtures and expected
   results are written before the code they judge. A finding of a review is repaired before the next step
   that builds on it starts. At most two agents at a time.
-- **[free]** marks a step that can be built before the needs are in `main`: it uses the wire package (from
-  `main`, or merged from its branch once that waits in the lane) and types quoted in this spec. The first
+- **[free]** marks a step that can be built before the needs are in `main`: it uses only what is in `main`
+  and types quoted in this spec. A step that needs a wire is free once that wire is in `main`. The first
   free step that imports the wire in `packages/server` adds the two dependency lines of A1. An early start
   builds only these.
 - The "ready" message to the chain session has the head commit, the "Deploy:" line of part B, the line of
@@ -647,7 +684,7 @@ for its own platform. Results go to `autobuild/kpi.json` and `docs/KPI_LOG.md` w
 ### B1. Where this platform starts
 
 `W/` is `packages/ads-wire-microsoft/`. All of it is **[branch tadb]**, pull request 132, head `303cdb56`; its
-source equals `79a9caf1`, which was read. The transport is **[branch tadh]**, read at `576191d8`; the kernel
+source equals `79a9caf1`, which was read. The transport is **[branch tadh]**, read at `783d0a829`; the kernel
 **[branch tadk]**, read at `10c66fff`. What TADS and TADM give is **[plan]**.
 
 | Fact | Where |
@@ -665,6 +702,7 @@ source equals `79a9caf1`, which was read. The transport is **[branch tadh]**, re
 | Absent: `readFigures`, `listIdentities`, lead operations, `setAccountCap`, search terms | `W/src/index.ts` |
 | `WireError.code` is Microsoft's number as text; the name stands there only when no number came | `W/src/errors.ts`, `readEntry` |
 | Refusals: `build` throws a `TypeError` with a `WireError` as `cause` | `W/src/request.ts` |
+| For a managed row `microsoft()` of `transport/reach.ts` passes everything on `campaign.`, `Account/Query`, the two report paths and downloads. It refuses `adinsight.` and `CustomerBilling` | [branch tadh] |
 | Hosts: `campaign.`, `reporting.` and `clientcenter.api.bingads.microsoft.com`, `*.blob.core.windows.net` | `W/src/constants.ts`; `transport/platforms.ts` |
 | Limits: one search kind, places 0 to 100 wanted and 0 to 100 excluded, 20 ad groups, a phone on every ad of the goal `calls` | `packages/ads/src/{capabilities,plan,plan-rules}.ts` |
 
@@ -677,6 +715,7 @@ beside `wire`, with fixtures first and notes with `confirmed: false`. `src/wire.
 | --- | --- | --- |
 | `place-rows.ts`: `microsoftPlaces` | `setRows({ campaignId, targeting, hasPlace })` → `{ criterionId, error }[]`, one per row | the request of `setTargets`, unchanged |
 | | `readRows({ campaignId, type })` → as `readTargets` | the request of `readTargets`; only code 4526 becomes an empty list, every other error stays |
+| | `readGroupRows({ adGroupId, type })` → as `readTargets`; `Location` or `Radius` | `POST …/CampaignManagement/v13/AdGroupCriterions/QueryByIds` with `AdGroupId`, `AdGroupCriterionIds: null`, `CriterionType` (one type; `Targets` is not allowed) |
 | | `placesPack({ url })` → `{ packed }`; pure helpers `cutPlaces(packed)` → parts of at most 1 MiB, each with the head line, and `readPart(part)` → `PlaceRow[]` | the request of `placesFile` |
 | `account-settings.ts`: `microsoftSettings` | `readTagging`, `setTagging` | `POST …/CampaignManagement/v13/AccountProperties/Query` and `/Set`, `MSCLKIDAutoTaggingEnabled`, value the text `"true"` |
 | | `readAutoApply`, `stopAutoApply` | `POST https://adinsight.api.bingads.microsoft.com/AdInsight/v13/AutoApplyOptInStatus/Query` and `/Set` |
@@ -692,10 +731,52 @@ beside `wire`, with fixtures first and notes with `confirmed: false`. `src/wire.
    of `accountOf` that exists keeps its result.
 4. `readPart` over all parts gives the same rows as `placesFile` over the whole file. A test compares them on
    three files, one with a line break inside quotation marks at the cut.
-5. `unheard.json` (Q41.1504) starts with: `hasPlace`; `campaignId` of `createKeywords`; of `createCampaign`
+5. Every step with a changing extra carries `name` and `raises: false` (Q41.1519); a test compares them with
+   `raising.ts`.
+6. **One form of the Ad Insight body** is fixed in a fixture before the door knows the path:
+   `{"AutoApplyOptInStatusInputs": ["MultiMediaAdsOpportunity=false", …]}`, five texts without spaces, and
+   `{"RecommendationTypesInputs": ["MultiMediaAdsOpportunity", …]}`. It is our reading of the page
+   (`confirmed: false`).
+7. `unheard.json` (Q41.1504) starts with: `hasPlace`; `campaignId` of `createKeywords`; of `createCampaign`
    `places`, `excludedPlaces`, `startDay`, `endDay`, `negativeKeywords`, `goal`, `localServices`,
    `maxClickMinor`; `bid` and `targeting` of `createAdGroup`; `name`, `phone`, `images`, `logos`, `videos` of
    `createAd`; `requestId`. Step TADB2S04 completes it from `WIRE_NOTES`.
+
+**The insertion order requests, member by member** (pages below `customer-billing-service/`:
+`addinsertionorder`, `updateinsertionorder`, `searchinsertionorders`, `insertionorder`,
+`insertionorderpendingchanges`, `paging`; read 23 December 2026). Host
+`clientcenter.api.bingads.microsoft.com`, headers `Authorization`, `DeveloperToken` and `Content-Type` only.
+Ids are texts, amounts numbers in the main unit, days `YYYY-MM-DDT00:00:00Z`. No other member is sent.
+
+| Operation | Method and path | Body |
+| --- | --- | --- |
+| `searchOrders` | `POST /CustomerBilling/v13/InsertionOrders/Search` | `Predicates: [{ Field: "AccountId", Operator: "Equals", Value: "<account>" }]`, `Ordering: [{ Field: "Id", Order: "Ascending" }]`, `PageInfo: { Index: 0, Size: 100 }` |
+| `addOrder` | `POST /CustomerBilling/v13/InsertionOrder` | `InsertionOrder: { AccountId, Name, SpendCapAmount, StartDate, EndDate }` |
+| `changeOrder` | `PUT /CustomerBilling/v13/InsertionOrder` | `InsertionOrder: { AccountId, Id, PendingChanges: { SpendCapAmount, EndDate } }` |
+| `endOrder` | `PUT /CustomerBilling/v13/InsertionOrder` | `InsertionOrder: { AccountId, Id, Status: "Canceled" }` |
+
+Answers: `{ InsertionOrders: […] }`; `{ InsertionOrderId, CreateTime }`; `{ LastModifiedTime }`. `AccountId`
+stands **inside** `InsertionOrder`, never at the top of the body. Both `PUT` name the order's `Id`, so they
+need `objects`, at the tenant's door too.
+
+**The door.** Entries for `transport/`, each with its own attack test. If the door already holds the entry,
+the step checks it with its attack test and builds nothing (TADHS16d may build those of the orders; Ad Insight
+stays out at TADH).
+
+| Where | Entry |
+| --- | --- |
+| `reach.ts`, `microsoft()` | `POST /CustomerBilling/v13/InsertionOrders/Search`, only with exactly one predicate, `AccountId`, `Equals`, a filled value |
+| | `POST /CustomerBilling/v13/InsertionOrder`, only with a filled `InsertionOrder.AccountId` and without `Id` |
+| | `PUT /CustomerBilling/v13/InsertionOrder`, only with a filled `InsertionOrder.AccountId`, and `vouched` |
+| | on `adinsight.`: `POST /AdInsight/v13/AutoApplyOptInStatus/Query` and `/Set`, only with the header `CustomerAccountId`; `/Set` only when every text ends in `=false`. They name no object |
+| `accounts.ts`, `checkTenant` | "objects must be given" (`objects_missing`) also for `PUT /CustomerBilling/v13/InsertionOrder` on `clientcenter.`; today it holds on `campaign.` only |
+| `platforms.ts` | the host `adinsight.api.bingads.microsoft.com` |
+
+That the ids are the row's own is what `checkAccount` compares before (`AccountId`, the predicate's `Field`,
+the header). The other extras need no entry: places, settings of the account, phones, conversions and results
+are on `campaign.`, the files are downloads. Attack tests: a second predicate; another operator; no predicate;
+the account at the top of the body and another one inside; a `PUT` without `objects`, and with the order of
+tenant B; `/Set` with one `=true`; no account header; any other path below the two services.
 
 **Q41.1559 Making a campaign.** (Q41.5; TADS Q41.1104) `nextStep` for `create_campaign`. `<r>` is a round, 1
 or 2.
@@ -703,8 +784,8 @@ or 2.
 | Step key | Operation | `after` | Sent | Raising |
 | --- | --- | --- | --- | --- |
 | – | `refuse` (point 6), before every other step | – | only when the plan cannot be made here; nothing is sent | – |
-| `tagging`, `autoapply` | `readTagging`, `readAutoApply` | `repeat` | always | no |
-| `tagging_on`, `autoapply_off`, `autoapply_seen` | `setTagging`, `stopAutoApply`, `readAutoApply` | `repeat` | managed accounts, only when needed (Q41.1568) | no |
+| `tagging`, `autoapply` | `readTagging`, `readAutoApply` | `repeat` | `tagging` always; `autoapply` by Q41.1568, 4 | no |
+| `tagging_on`, `autoapply_off`, `autoapply_seen` | `setTagging`, `stopAutoApply`, `readAutoApply` | `repeat` | managed accounts, only when needed (Q41.1568); the last two by its point 4 | no |
 | `campaign` | `wire.createCampaign` | `marker` | always; Microsoft makes it paused | no |
 | `places:<r>` | `microsoftPlaces.setRows`, wanted places | `repeat` | round 2 only for rows round 1 did not bring | no |
 | `excluded:<r>` | `setRows`, excluded places, `hasPlace: true` (harmless: the campaign is paused) | `repeat` | when the plan excludes places | no |
@@ -743,7 +824,10 @@ so no tenant, account or connection stands in it. No role but the owner has righ
   int`, `rows int`, `reason text`, `replaced_at`. At most one row is `in_force`: a unique partial index.
 - `platform.ads_places`: `modified`, `id text` (key of both), `label`, `kind`, `country`, `parts text[]` (the
   parts of the label from small to large, lower case, without marks). Index: `modified, country, parts[1]`.
-- `platform.ads_places_look`: one row, `looked_at`, `failed_looks int`, `lease_token uuid`, `lease_until`.
+- `platform.ads_places_look`: one row, `looked_at`, `failed_looks int`, `lease_token uuid`, `lease_until`,
+  `max_packed_mib` (8), `max_unpacked_mib` (64), `seen_mib`.
+- `platform.ads_place_checks` (`tenant_id, account_id`): `checked_at`, `due_at` (Q41.1563, daily check). Ids
+  only.
 - Functions in `platform_api`, by `docs/HOWTO.md` "How to add a definer function"; the rights are granted by
   name:
 
@@ -757,7 +841,9 @@ so no tenant, account or connection stands in it. No role but the owner has righ
 | `ads_places_part(p_token, p_modified, p_part, p_rows)`: the rows and `parts_done + 1` in one statement; nothing for another part than the next one | yes | no |
 | `ads_places_finish(p_token, p_modified)`: refuses while `parts_done < parts_all`, then the checks of Q41.1561 | yes | no |
 | `ads_places_tidy(p_token, p_now)`: at most 50,000 rows of files replaced over 30 days ago | yes | no |
-| `ads_places_accept(p_modified)` | no | yes |
+| `ads_places_accept(p_modified)`, `ads_places_limit(p_packed, p_unpacked)` | no | yes |
+| `ads_place_checks_due(p_limit, p_database_id, p_now)` → tenant ids: those with a Microsoft account in `platform.ads_routes` not checked for 24 hours; moves `due_at` 10 minutes ahead | yes | no |
+| `ads_place_checks_done(p_tenant_id, p_account_id, p_now)`: only for a route of this tenant | yes | no |
 
 - A function that takes a token does nothing without the one in force. Attack cases: the token of a worker
   that slept while another took over; no token; a guessed one; a part left out; a part twice; `finish` too
@@ -790,15 +876,19 @@ job. Cost: usually 2 requests in 14 days for the whole platform, at most 8 a day
 | Rows without a country | more than 5 % |
 | The first file | fewer than 10,000 rows or 100 countries, or id `190` is not `United States`, `Country` |
 
-6. **Also refused**: a file that cannot be unpacked, has more than 64 MiB unpacked, or has a row that cannot
-   be read. A `modified` more than 1 day ahead of `adsNow()` is not stored at all, because no later file would
-   ever be newer; the look counts as failed.
+6. **Also refused**: a file that cannot be unpacked or has a row that cannot be read. A `modified` more than 1
+   day ahead of `adsNow()` is not stored at all, because no later file would ever be newer; the look counts as
+   failed. **Size.** The two limits are staff settings (`microsoft-places.mjs --limit <packed> <unpacked>`),
+   set after the live check has measured the file. The door lets at most 8 MiB through
+   (`transport/request.ts`, `MAX_RESPONSE_BYTES`), so more than 8 packed needs a change of code. A larger file
+   raises the alarm `too_large`, and `bindingReadiness('microsoft').openPoints` holds `places_file_too_large`
+   until a file is in force: never a silent `places_not_ready`.
 7. Refused: `state` `refused`, the reason, the alarm `gave_up` and the log line `ads.places_refused`; the old
    file stays in force. Staff look and run `node tools/ads/microsoft-places.mjs --status` or `--accept
    <modified>`. Rows of an old file are deleted 30 days after it was replaced, at most 50,000 per run.
 8. **No wait without an end.** When no file is in force and the newest one is refused, or 3 looks in a row
-   failed, `findPlace` ends the change: `failed`, `places_not_ready`, a `plan_limit`, without `our_mistake`.
-   After staff accept a file, or a good one comes, the plan is launched again.
+   failed, `findPlace` answers `{ refused: 'places_not_ready' }` (Q41.1519). After staff accept a file, or a
+   good one comes, the plan is launched again.
 9. **Can one tenant poison the table for all?** The tenant gives only the sign-in. The request is fixed, goes
    to Microsoft's own host over TLS, and its answer names the file; the file is fetched without any credential
    from `*.blob.core.windows.net` only. No text of a tenant is in the request, the job or the functions'
@@ -840,6 +930,27 @@ gives three reads: `check_location`, `check_radius`, `check_intent`, all `readRo
   check cannot pass. A campaign a person made gets no check, because we never start one.
 - A failed check sends no `setStatus`: `failed`, `not_confirmed`, alarm `place_unclear`.
 - The checks run at each start, also after a pause, because a person can remove places in between.
+- **A running campaign can lose its places.** Then it is shown worldwide, inside its budget but for nothing.
+  The job `advertising.microsoft-place-check` in `advertising/places/` looks once a day at every **active**
+  campaign of ours: 3 requests for a campaign (as above) and 2 for each ad group that is not removed
+  (`readGroupRows`), because an ad group with places of its own ignores the campaign's. The structure read of
+  TADS is not changed.
+  - *Pause*, seen in two reads at least 60 seconds apart: no wanted place in force, or an ad group with places
+    of its own of which none is planned. The campaign is paused by a safety change of cause `changed_outside`,
+    with that alarm. TADS exports no way to pause one campaign so (`proposeChanges` refuses `safety`,
+    TADSS15b): asked of TADS; until then the account is stopped with `stopIn`, cause `system_places`.
+  - *Other differences* (a place more or less, a wide intent): managed: the same pause; connected: a person
+    may do that, so it is noted in the account's history and the campaign runs on.
+  - A read that fails says nothing: no pause, tried again at the next run; after 3 days without a good read
+    the alarm `gave_up`.
+  - Started by a schedule every 30 minutes with `due` (`ads_place_checks_due`), `dueLimit` 1,000; feature
+    `advertising.microsoft`, queue `bulk`. *Killed*: nothing is kept but `checked_at`, so the account is read
+    again. *Stopped*: no active campaign, no request. *Sealed or key off*: nothing is sent, and it goes on
+    afterwards. *Cost*: 21 requests a day for an account of three campaigns with two ad groups each; the share
+    of one tenant (1 a second) spreads it over some runs. Up to 24 hours can pass before a loss is seen; the
+    money limits hold meanwhile.
+  - Cases: places removed by hand; one place replaced; an ad group with a place of its own; one odd read
+    followed by a good one; a kill between two campaigns; planted `daily_check_skips_groups`.
 - Planted faults, each found by KAD28: `skip_place_check`, `empty_is_fine`, `excluded_counts_as_place`,
   `intent_not_read`, `foreign_place_ignored`.
 
@@ -847,32 +958,30 @@ gives three reads: `check_location`, `check_radius`, `check_intent`, all `readRo
 
 | Change | Steps | `after` | Raising |
 | --- | --- | --- | --- |
-| `set_end_day` | `groups:<n>`: `listObjects`, kind `ad_group`, of the campaign; 1 to 150, else the next step is `refuse('ad_groups_unclear')` | `repeat` | no |
-| | `end_day`: `setEndDay` with **every** id of the last `groups:<n>` | `value`, `readBack`: `end_day_seen` | **yes, last** |
+| `set_end_day` | `groups`: `listObjects`, kind `ad_group`, of the campaign; 1 to 150, else the next step is `refuse('ad_groups_unclear')` | `repeat` | no |
+| | `end_day`: `setEndDay` with **every** id of `groups` | `value`, `readBack`: `end_day_seen` | **yes, last** |
 | `create_ad_group` | `group`: `createAdGroup` | `marker` | no |
 
-1. `groups` is read right before, so an ad group that a person added, and a paused one, gets the end day too.
-   An entry older than 60 seconds at `ctx.now` does not count: `nextStep` asks for the next `groups:<n>`. More
-   than 150 ids would not fit into 4 KiB, and `owned` answers no above 200. The ids are known to `owned` as
-   ids this change got back in an earlier step.
+1. `groups` is read right before, in the same run (Q41.1519, 8), so an ad group that a person added, and a
+   paused one, gets the end day too. More than 150 ids would not fit into 4 KiB, and `owned` answers no above
+   200.
 2. A new ad group never moves the campaign's end: its end day is the earlier of the change's own and the
    campaign's present one. When the campaign has no ad group yet, or one without an end, it is the change's.
    Its start day is the plan's or today in the account's zone, whichever is later.
 3. The guard's end day is the latest of the ad groups, and null when one that is not removed has none (TADS
    Q41.1135, 3). Null is passed on as "no end", never as the plan's end day.
-4. **Partly applied.** One request names all ad groups; when Microsoft refuses one, the others have moved
-   and the answer is `unknown`. `end_day_seen` lists the ad groups again and keeps the **latest** end day
-   it saw, or "none" when one has no end. Its `expect`: every ad group that is not removed has the wanted
-   day. Not yet: `unapplied` grows, the ad groups are listed anew and the request is sent again; the fifth
-   time ends the change `failed`, `gave_up`, settled as below.
+4. **Partly applied.** One request names all ad groups; when Microsoft refuses one, the others have moved and
+   the answer is `unknown`. `end_day_seen` lists the ad groups again and keeps the **latest** end day it saw,
+   or "none" when one has no end. Its `expect`: every ad group that is not removed has the wanted day. Not
+   yet: `unapplied` grows, the ad groups are listed anew and the request is sent again; the fifth time ends
+   the change `failed`, `gave_up`, settled as below.
    - TADS settles a half-done change from its **finished** steps only (`applyEffect`, `changes/effect.ts`
      [plan TADS TADSS15c]). `end_day` is not finished here, so the guard would forget the raise. So the
-     transaction that stores an `end_day_seen` that said no sets `partial` true, and this track adds one
-     line there: before such a change may end `failed`, `refused` or `cancelled`, by whomever,
-     `end_day_seen` is written through `itemAfter` to the mirror and the budget days, "none" as no end.
-     The alarm is `gave_up`.
-   - The value of `end_day_seen` is stored although its `expect` said no (Q41.1519, 4); `partial` is set
-     in `changes/read-back.ts`.
+     transaction that stores an `end_day_seen` that said no sets `partial` true, and this track adds one line
+     there: before such a change may end `failed`, `refused` or `cancelled`, by whomever, `end_day_seen` is
+     written through `itemAfter` to the mirror and the budget days, "none" as no end. The alarm is `gave_up`.
+   - The value of `end_day_seen` is stored although its `expect` said no (Q41.1519, 4); `partial` is set in
+     `changes/read-back.ts`.
    - Cases: one of three refused for ever; one deleted between the two steps (applied, because it is gone);
      one added between them (listed anew); a stop, a lowered limit and a kill after the first send. After each
      the guard counts the latest end day that is really there.
@@ -930,7 +1039,13 @@ gives three reads: `check_location`, `check_radius`, `check_intent`, all `readRo
    extension is kept in `done`. A lost answer of `phone` makes a second extension that nobody sees and that
    costs nothing; `phone_at` is sent only for a campaign this change has just made, so a campaign never gets a
    second number.
-3. A budget read back as null, or with a `sharedBudgetId`, goes to the guard as unknown.
+3. **A budget that cannot be read stops every raise of the tenant, in all its accounts at every platform**
+   (`packages/ads/src/guard.ts`, `raisingReasons`, `unknown_budget` [branch tadk]). So null is given only when
+   it is truly unreadable. A **shared** budget is readable: the wire gives its amount with `sharedBudgetId`
+   (`W/src/objects.ts`, `budgetOf`), and it goes to the guard in full for **each** campaign that uses it,
+   which is never too low. For a null the tenant and staff get the need `budget_unreadable` with the
+   campaign's name and how to end it: a fixed daily budget, or a pause. Cases: two campaigns with one shared
+   budget of 50 count 100; a shared id that cannot be read; after the pause raises go again.
 4. **The answer `{}`.** Until the live check has shown what Microsoft answers to a change, the wire reads `{}`
    as `unknown` (`W/src/errors.ts`, `changeResult`). If that is Microsoft's usual answer, every change ends
    like this: status, budget and end day are read back by `value` and are then applied, one request and about
@@ -952,9 +1067,18 @@ Microsoft's own rule.
    out of use since 30 November 2022. Today the Ad Insight service holds it, by five names:
    `ResponsiveSearchAdsOpportunity`, `MultiMediaAdsOpportunity` (**on by default**),
    `RemoveConflictingNegativeKeywordOpportunity`, `FixConversionGoalSettingsOpportunity`,
-   `CreateConversionGoalOpportunity`. All five are switched off, and read back as off, before the first
-   campaign. Else an ad could run whose text nobody checked. Not off: `not_confirmed`, no campaign is made.
-3. A sixth name that Microsoft adds later is not seen by this. `docs/RUNBOOK.md` says so.
+   `CreateConversionGoalOpportunity`. All five are off before the first campaign. Else an ad could run whose
+   text nobody checked. Read by us and not off: `not_confirmed`, no campaign is made.
+3. **In a connected account an error of these two reads never stops the create.** Both steps have `fineWhen`
+   with every class but `auth`, `rate` and `quota`; the finding is then "not known". A read lost 5 times still
+   ends the change, as every read does.
+4. **Who switches it off in a managed account.** The form of the Ad Insight body is not confirmed. While the
+   live point `settings_back` is not `confirmed`, staff do it by hand when the account opens: a further staff
+   task before opening, `auto_apply_off`, in TADM's column `extra` (as TikTok's `smart_plus`; TADM Q41.1203),
+   done together with the payment method, ended with a note. `readAutoApply` and `stopAutoApply` are then not
+   sent for a managed row. So no managed campaign is blocked, and none runs unchecked. Once the point is
+   `confirmed`, the binding reads and switches by itself; the task stays as a second look.
+5. A sixth name that Microsoft adds later is not seen by this. `docs/RUNBOOK.md` says so.
 
 **Q41.1569 The hard limit: insertion orders.** (design 4.8) `capAvailable` is true only when
 `managerOf('microsoft')?.billingId` is not null **and** the point `order_amount` in `live.json` is
@@ -975,9 +1099,8 @@ Microsoft's own rule.
    **It leaves out taxes**, as the figures and the guard do; nothing is added for them.
 3. **Days**: UTC days. A new order starts **tomorrow**, because Microsoft takes no order that starts today,
    and ends 364 days later. Less than 60 days left: the same `changeOrder` moves the end to 364 days ahead.
-   The start day that was sent is kept in `done`, so a midnight between two steps changes nothing.
-   `changeOrder` sends `AccountId`, `Id` and `PendingChanges` with `SpendCapAmount` and `EndDate`; `endOrder`
-   sends `AccountId`, `Id` and `Status` alone, because Microsoft takes a status only by itself.
+   The start day that was sent is kept in `done`, so a midnight between two steps changes nothing. The bodies
+   stand in Q41.1558.
 4. **The first day.** An invoiced account without an active order shows no ads. So on the day of its first
    order campaigns may be on and show nothing; nothing is spent, the guard counts them all the same, and no
    alarm is raised. The same holds after an order was ended. `docs/RUNBOOK.md` says it.
@@ -999,23 +1122,24 @@ Microsoft's own rule.
    lives no more. An order is never added again without that read, asked twice (Q41.1519, 4). Should Microsoft
    show it late and a second one be made, `cap_extra` ends it in the same change.
 9. **How this fits Q41.1508, 2.** `addOrder` and `changeOrder` are `raises` in `raising.ts`, with the only
-   allowed kind `set_account_cap`. Their steps do **not** carry `raises: true`: that mark would make
-   `assertOrder` forbid `cap_seen`. A test proves that no step outside `set_account_cap` names one of the two.
+   allowed kind `set_account_cap`; their steps carry `raises: false` and `name` (Q41.1519, 4). A test proves
+   that no step outside `set_account_cap` names one of the two.
 10. A refusal is the alarm `cap_failed` and never a reason to raise anything else.
-11. Planted faults: `order_added_twice`, `order_amount_without_spent`, `cap_in_wrong_account`: found by
-    KAD28.
+11. Planted faults: `order_added_twice`, `order_amount_without_spent`, `cap_in_wrong_account`: found by KAD28.
 
 **Q41.1570 Refusals, errors, results.**
 1. **Housing, employment, credit.** Microsoft forbids using a person's place for these and has no field to
    declare them. The first thing `nextStep` of `create_campaign` does is `refuse('category_not_supported')`
    for such a campaign. The kernel's `checkPlan` refuses less (postal codes, and a radius below 25 km;
-   `plan-rules.ts`, `checkPlaces`), so this is the only stop. `political` is refused by `checkPlan`.
-2. **`onError`.** `plan_limit`, by what the wire refuses about a plan that is well formed: `not_supported`,
-   `unknown_language`, `unknown_country`, `unknown_time_zone`, `bad_phone`, `bad_place`, `placeholder`,
-   `too_long`, `too_many`. `not_the_account`, class `permission` only: every code but 106, 1001, 2003, 2203 and
-   `http_403`, and every one of the insertion orders and of the Ad Insight service. The wire keeps the number
-   and not the name of a code, so "this function is not open to this customer" is known by what it is not.
-   Everything else: null.
+   `plan-rules.ts`, `checkPlaces`), so this is the only stop. The three stand in one list,
+   `platforms/microsoft/categories.ts`. TADA is asked to read the same list and to leave Microsoft out with
+   the reason `category`, so that no plan is made to be refused. `political` is refused by `checkPlan`.
+2. **`onError`**, for the classes `invalid` and `permission`. `plan_limit`, by what the wire refuses about a
+   plan that is well formed: `not_supported`, `unknown_language`, `unknown_country`, `unknown_time_zone`,
+   `bad_phone`, `bad_place`, `placeholder`, `too_long`, `too_many`. `not_the_account`, class `permission`
+   only: every code but 106, 1001, 2003, 2203 and `http_403`, and every one of the insertion orders and of the
+   Ad Insight service. The wire keeps the number and not the name of a code, so "this function is not open to
+   this customer" is known by what it is not. Everything else: null.
 3. `ConcurrentRequestOverLimit` (207) limits reports only. `perObjectRate('microsoft', …)` answers true for
    it, so a pause is never held back by it; the read itself waits `retryAfterMs` (60 seconds when Microsoft
    names none). 117 holds the account: Microsoft counts it per user and customer.
@@ -1024,7 +1148,10 @@ Microsoft's own rule.
    of the whole request stands on every entry sent. When no entry is left to send, the wire still builds a
    request with an empty list: so the caller must not send when every entry would be refused. Repeats, doubt
    and the 2 hours after 5615 follow the table of Q41.1513 and TADC Q41.1716, Q41.1717: with a click id again,
-   without one `unsure`. `leads` is null: Microsoft has no lead forms.
+   without one `unsure`. An error that names no entry stands at every entry without one of its own, and with
+   more than one entry its outcome is `unknown` (`W/src/errors.ts`, `byIndex`, `isOpen`): the speaker does the
+   same, and the planted fault `unnamed_error_as_refused` is found: those entries are `unsure` without a click
+   id and sent again with one. `leads` is null: Microsoft has no lead forms.
 6. **Conversions of two accounts of one customer.** A conversion's id is its name, and the name is unique in
    the whole **customer**. TADC's name holds a marker made from our account id (its Q41.1715), so two accounts
    never choose one name. After 5317 this account's own `listConversions` is read: the name is there: taken;
@@ -1043,14 +1170,17 @@ five.
 | `day_of_row` | `--clicked-at <instant>`: the daily row of a click at an hour when the UTC day and the account's day differ. It reads only, and needs an account with such a click |
 | `order_amount` | `--with-order <amount>`, invoiced account only: add, read, change, end; it starts tomorrow and is ended at once. This run leaves the point `open`. It becomes `confirmed` only after a second run, `--order-running <amount>`, raised an order that is `Active` and has `BudgetSpent` above 0, by at most this amount, and read it back. Not in `money`; it opens `capAvailable` |
 | `settings_back` | Both settings read; what `AutoApplyOptInStatusInputs` and `AAROptInStatus` look like |
-| `places_file` | Host, size, rows, id 190; the label of a place read back equals the file's |
+| `places_file` | Host, size (it sets the two limits), rows, id 190; the label of a place read back equals the file's |
 | `phone_form` | The form of a number; a second number on one campaign |
 | `result_repeat` | Common to all (Q41.1511) |
 | `leads_column`, `unknown_id`, `bid_back` | As `docs/HUMAN_TODO.md` `TADB-1` lists them; an old `TargetCpa` |
 
 The tool removes the campaign; the phone extension it cannot remove is printed. `TADB-1` stays; new lines:
-`TADB2-1` (run the check), `TADB2-2` (a click at such an hour), `TADB2-3` (the order point once invoicing is
-granted), `TADB2-4` (ask Microsoft how many calls a minute one user may make).
+`TADB2-1` (run the check), `TADB2-2`, early, for the owner: "Our own Microsoft account must have run a small
+advertisement, and somebody must click it once at an hour when the date in UTC and in the account's time zone
+differ (in New York between 19:00 and midnight). Note the time. Without this no advertisement can be started
+at Microsoft.", `TADB2-3` (the order point once invoicing is granted), `TADB2-4` (ask Microsoft how many calls
+a minute one user may make).
 
 **`raising.ts`, the extras** (those of `wire` stand in the tables above):
 
@@ -1073,6 +1203,7 @@ granted), `TADB2-4` (ask Microsoft how many calls a minute one user may make).
 | An empty first page with a cursor | Q41.1565, 2; TADS Q41.1110 |
 | An empty report link means no rows | Q41.1566 |
 | A goal's id is its name | Q41.1570, 5 |
+| An error that names no entry of a batch is open (TADC) | Q41.1570, 5 |
 | An empty list of results is sent | Q41.1570, 5; TADC must not send it |
 | Insertion orders | Q41.1569 |
 | The download host | Q41.1561, Q41.1566 |
@@ -1099,7 +1230,7 @@ granted), `TADB2-4` (ask Microsoft how many calls a minute one user may make).
 | --- | --- | --- |
 | KAD44 filling the table of places from a file of 8 MiB packed, 63 MiB unpacked | every slice at most 4 s and every run below 20 s; at most 512 MB more memory; 0 rows lost or doubled in 50 runs killed at any point; the old file answers all the time | `node tools/kpi/ads-bindings.mjs --platform microsoft --only KAD44 --gate` |
 | KAD45 finding a place among 300,000 rows | at most 20 ms (p95) | `… --only KAD45 --gate` |
-| KAD46 a start without every planned place in force | 0 in 2,000 generated states of a campaign; each planted fault of Q41.1563 found | `… --only KAD46 --gate`; `… --plant all --gate` |
+| KAD46 a start without every planned place in force, or a loss of places not found by the next daily check | 0 in 2,000 generated states of a campaign; each planted fault of Q41.1563 found | `… --only KAD46 --gate`; `… --plant all --gate` |
 
 **Estimate for KAD30** (marked estimate; the KPI replaces it). One account a day, three campaigns, two ad
 groups each:
@@ -1111,13 +1242,15 @@ groups each:
 | `daily` figures at four levels | 4 × 4 = 16 |
 | `corrections` once a week at four levels | 2 |
 | One change, its fresh read, results (4 when Microsoft answers `{}`) | 3 |
-| **Sum** | **about 121** |
+| Daily check of places: 3 campaigns × 3, 6 ad groups × 2 | 21 |
+| **Sum** | **about 142** |
 
-The pace is 5 requests a second, 432,000 a day; half of it is 216,000. That carries **about 1,780 accounts,
-not 5,000**: 5,000 would leave 43 a day, and the watchdog alone needs 32. Near a limit the watchdog looks
-every 60 minutes: about 185 a day, so about 1,160 accounts if all were near one at the same time. The 5 a
+The pace is 5 requests a second, 432,000 a day; half of it is 216,000. That carries **about 1,520 accounts,
+not 5,000**; this is the default of the staff setting of Q41.1514 until the closing step puts the measured
+number there. 5,000 would leave 43 a day, and the watchdog alone needs 32. Near a limit the watchdog looks
+every 60 minutes: about 206 a day, so about 1,050 accounts if all were near one at the same time. The 5 a
 second is our own number (TADH): Microsoft publishes none, so `TADB2-4` asks. A cheaper reading, ads and
-keywords once a day instead of four times, saves 36 requests and gives about 2,540; TADS's reading is common
+keywords once a day instead of four times, saves 36 requests and gives about 2,040; TADS's reading is common
 to all platforms, so this track proposes it and does not build it.
 
 ## What changes for people using the app
@@ -1138,16 +1271,18 @@ Beside Q41.1519, which is common. Each after the other track is in `main`; every
 
 | File | What | Whose | Step |
 | --- | --- | --- | --- |
-| `advertising/core/send.ts` or where `perObjectRate` stands | 207 at Microsoft (Q41.1570, 3) | TADS | S07 |
-| `advertising/transport/platforms.ts`, its test's table | the host `adinsight.api.bingads.microsoft.com`; without it `stopAutoApply` cannot be sent | TADH | S07 |
+| `advertising/core/send.ts` or where `perObjectRate` stands | 207 at Microsoft (Q41.1570, 3) | TADS | S08 |
+| `advertising/transport/{platforms,reach,accounts}.ts` and their tests | the entries of Q41.1558 | TADH | S07 |
 | `connectors/types/microsoft-ads.ts`, `test/connectors/ads-connectors.test.ts` | the same host, **last** in the list: TADH's test wants every platform host there too, and only `hosts.fixed[0]` identifies a connection (`connectors/oauth/store.ts`, `openTokens`), so no stored sign-in is lost; a test opens a connection made before | TADH | S07 |
-| `advertising/changes/effect.ts` | `applyEffect` takes `end_day_seen` into account (Q41.1564, 4); `changes/read-back.ts` sets `partial` with it | TADS | S10 |
-| `advertising/jobs.ts` | registers `advertising.microsoft-places` | TADS | S08 |
-| `advertising/changes/claim.ts` | `set_account_cap` is claimed also for an account that an order paused (`usable` false), when `capAvailable`; no other raising change is; lowering ones and pauses are claimed as always | TADS | S11 |
+| `advertising/changes/effect.ts` | `applyEffect` takes `end_day_seen` into account (Q41.1564, 4); `changes/read-back.ts` sets `partial` with it | TADS | S12 |
+| `advertising/jobs.ts` | registers `advertising.microsoft-places`, `advertising.microsoft-place-check` and its schedule, and the provider of the need `budget_unreadable` (`registerNeeds`) | TADS | S09, S11 |
+| `advertising/managed/rules.ts`, the list of task codes | `extra` for Microsoft: `auto_apply_off` | TADM | S14 |
+| `advertising/changes/claim.ts` | `set_account_cap` is claimed also for an account that an order paused (`usable` false), when `capAvailable`; no other raising change is; lowering ones and pauses are claimed as always | TADS | S13 |
 | `packages/db` typed methods of `platform_api`, `RESTORE_OUTSIDE`, `isolation-inputs/platform-api.ts` | the functions and tables of 4197 | `main` | S05 |
 
-The two lines for the host are named in Fable review 1, `effect.ts` and `claim.ts` in Fable review 2; after
-S11 KAD2 and KAD3 run in full once.
+The entries of the door and the host are named in Fable review 1, `effect.ts`, `read-back.ts` and `claim.ts`
+in Fable review 2; after S13 KAD2 and KAD3 run in full once. TADR's and the other bindings' lines in the same
+files stay. Asked of TADS: a safety pause of one campaign (Q41.1563) and the alarm for `budget_unreadable`.
 
 ## Out of scope
 
@@ -1167,8 +1302,8 @@ S11 KAD2 and KAD3 run in full once.
 5. The phone belongs to the change that makes the campaign, not to the first ad.
 6. Every ad group of a campaign gets one end day, also those a person added or paused.
 7. A new ad group never lengthens a campaign.
-8. Microsoft's automatic changes are switched off in managed accounts, and a campaign is not made while that
-   is not confirmed. In connected accounts nothing is changed.
+8. Microsoft's automatic changes are switched off in managed accounts, by staff until the live check has
+   confirmed the request. In connected accounts nothing is changed.
 9. Every campaign for housing, employment or credit is refused, also one for a whole country. The wire's
    research reads the rule less strictly for a country; Microsoft's page does not settle it. Insurance,
    finance and education are named by Microsoft too, but the plan has no category for them.
@@ -1182,6 +1317,8 @@ S11 KAD2 and KAD3 run in full once.
 15. The job of the places lies outside `platforms/`, so that the rule "a binding sends nothing" has no
     exception.
 16. A refused places file uses the alarm `gave_up`: a new code would make 4197 replace the list of all tracks.
+17. The places of running campaigns are read daily by a job of this track and not in TADS's structure read,
+    which is common to all platforms and runs four times a day.
 
 ## Not verified
 
@@ -1206,7 +1343,9 @@ S11 KAD2 and KAD3 run in full once.
 - How soon a changed order shows in a search. `cap_seen` could then fail once without a fault.
 - `BudgetSpent` is explained in two ways on `/customer-billing-service/insertionorder` ("remaining balance",
   "initially 0 … increases"). The sum of Q41.1569, 1 catches a wrong reading.
-- An ad group with places of its own ignores the campaign's. We make none; one a person makes is not checked.
+- What an ad group without places of its own answers to `AdGroupCriterions/QueryByIds`: an empty list or an
+  error. Both are read as "none"; another code than an empty list's is taken only after the live check
+  (`places_in_force` reads one ad group too).
 - No page was unreachable, and no host was blocked. TADS's and TADM's files were read as specs only.
 
 ## Screens for later
@@ -1218,36 +1357,38 @@ None. The two account settings and a refused places file are for the staff page 
 | Step | Title | Kind | Produces, proven by | Build | Review | Needs |
 | --- | --- | --- | --- | --- | --- | --- |
 | TADB2S01 [free] | Cases first | test | Expected order of requests per change, the 28 places, bad files, attack and error cases as JSON with a reader: Q41.1507, Q41.1509, Q41.1559 to Q41.1569. `pnpm test packages/server/test/advertising/platforms/microsoft` | Opus high | Opus high | – |
-| TADB2S02 [free] | Wire: places, settings, phone | build | `place-rows.ts`, `account-settings.ts`, `phone-country.ts`, the host, fixtures first: Q41.1558, 1, 2, 4. `pnpm test packages/ads-wire-microsoft` | Sonnet medium | Opus high | – |
-| TADB2S03 [free] | Wire: insertion orders | build | `insertion-order.ts`, `billingRequest`, `accountOf`, fixtures first: Q41.1558, 3; Q41.1569, 1 to 3. The same command | Opus high | Opus high | S02 |
-| TADB2S04 [free] | The speaker and its check | build | The two dependency lines of A1; `speaker.ts` with `Heard` and `Speaker` in a file of its own until the shared ground replaces it; `unheard.json`, local check: Q41.1504, Q41.1558, 5 | Opus high | Opus high | S02, S03 |
+| TADB2S02 | Wire: places, settings, phone | build | `place-rows.ts` with `readGroupRows`, `account-settings.ts`, `phone-country.ts`, the host, fixtures first, the one form of the Ad Insight body: Q41.1558. `pnpm test packages/ads-wire-microsoft` | Sonnet medium | Opus high | TADB in `main` |
+| TADB2S03 | Wire: insertion orders | build | `insertion-order.ts`, `billingRequest`, `accountOf`, fixtures first: Q41.1558, 3; Q41.1569, 1 to 3. The same command | Opus high | Opus high | S02 |
+| TADB2S04 | The speaker and its check | build | The two dependency lines of A1; `speaker.ts` with `Heard` and `Speaker` in a file of its own until the shared ground replaces it; `unheard.json`, local check: Q41.1504, Q41.1558, 7 | Opus high | Opus high | S02, S03 |
 | TADB2S05 [free] | Table and functions of places | build | `4197`, typed methods, isolation inputs: Q41.1560, the checks of Q41.1561, 5. `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | Opus high | Opus high | S01 |
-| TADB2S06 | Check what was merged | docs | Names of A1 and B1 checked; the shared ground taken from `main`; differences in `docs/DECISIONS.md`; every member of Q41.1519 is there, else stop and report: Q41.1503, Q41.1519 | Opus high | Opus high | TADM, TADB, shared ground |
-| TADB2S07 | Registration and readiness | build | `index.ts`, `live.json`, `raising.ts`, `onError`, 207, the host: Q41.1501, Q41.1502, Q41.1508, Q41.1512, Q41.1570, 2 and 3 | Opus high | Opus high | S04, S06 |
-| TADB2S08 | Filling and finding places | build | `advertising/places/`, `findPlace`, the job's line, `tools/ads/microsoft-places.mjs`: Q41.1561, Q41.1562, KAD44, KAD45 | Opus high | Opus high | S05, S06 |
-| TADB2S09 | Making and starting a campaign | build | `nextStep` for `create_campaign`, `checksBeforeStart`, settings, refusals: Q41.1559, Q41.1563, Q41.1568, Q41.1570, 1, KAD46 | Opus high | Opus high | S07, S08 |
-| TADB2S10 | End days, ads, words, figures | build | Q41.1564 with the line in `effect.ts`, Q41.1566, Q41.1567 | Opus high | Opus high | S09 |
-| TADB2S11 | The hard limit | build | `set_account_cap`, `capAvailable`, the line in `claim.ts`: Q41.1569. KAD2 and KAD3 in full | Opus high | Opus high | S10 |
-| TADB2S12 | Connected and managed accounts | build | Q41.1505, Q41.1506, Q41.1565 with the real wire | Opus high | Opus high | S07 |
-| TADB2S13 | Conformance | test | Q41.1507; KAD26, KAD27, KAD28 with every planted fault | Opus high | Opus high | S11, S12 |
-| TADB2S14 | Pace, errors, size, kills | test | Q41.1510, Q41.1514, Q41.1515, Q41.1516, Q41.1570, 3 and 4; KAD29 to KAD31 | Opus high | Opus high | S13 |
-| TADB2S15 | Leads and results | test | Q41.1513, Q41.1570, 5; leads: none | Opus high | Opus high | S13 |
-| TADB2S16 | The live check command | build | `tools/ads/live-microsoft.mjs` against the speaker only: Q41.1511, Q41.1571 | Opus high | Opus high | S13 |
-| TADB2S17 | Break it | harden | Q41.1509, Q41.1517 with KAD43, Q41.1565, 4, Q41.1570, 6 by an agent that did not see the work | Opus high | Opus high | S14, S16 |
-| TADB2S18 | Fable review 1: isolation | review | A4, and: `accountOf`, the host in `platforms.ts` and the connector, the functions of 4197, the places job, two accounts of one customer | Fable high | – | S17 |
-| TADB2S19 | Fable review 2: money | review | A4, and: places before a start, end days, the order's amount and proof, the lines in `effect.ts` and `claim.ts` | Fable high | – | S17 |
-| TADB2S20 | Repairs | build | Every finding of S18 and S19, each with a test | Opus high | Opus high | S18, S19 |
-| TADB2S21 | Documents | docs | Q41.1518, `TADB2-1` to `TADB2-4`, KPI log | Sonnet medium | Opus high | S15, S20 |
-| TADB2S22 | Licences and acceptance | accept | `pnpm check:licences`, one full `pnpm verify`, every KPI of A3 and B4 once more; a repair goes to Opus high | Sonnet medium | Opus high | S21 |
+| TADB2S06 | Check what was merged | docs | Names of A1 and B1 checked; TADR's shared ground is in `main`; differences in `docs/DECISIONS.md`; every member of Q41.1519 is there, else stop and report: Q41.1503, Q41.1519 | Opus high | Opus high | TADR, TADM, TADB |
+| TADB2S07 | The door's entries | build | The table "The door" of Q41.1558 and the connector's host, last in the list; one attack test per entry; an entry TADH has is only checked. `pnpm test packages/server/test/advertising/transport` | Opus high | Opus high | S02, S03, S06 |
+| TADB2S08 | Registration and readiness | build | `index.ts`, `live.json`, `raising.ts`, `onError`, 207: Q41.1501, Q41.1502, Q41.1508, Q41.1512, Q41.1570, 2 and 3 | Opus high | Opus high | S04, S07 |
+| TADB2S09 | Filling and finding places | build | `advertising/places/`, `findPlace`, the job's line, `tools/ads/microsoft-places.mjs`: Q41.1561, Q41.1562, KAD44, KAD45 | Opus high | Opus high | S05, S06 |
+| TADB2S10 | Making and starting a campaign | build | `nextStep` for `create_campaign`, `checksBeforeStart`, settings, refusals: Q41.1559, Q41.1563, Q41.1568, Q41.1570, 1, KAD46 | Opus high | Opus high | S08, S09 |
+| TADB2S11 | Places of running campaigns, daily | build | The job, its schedule and `due`, the pause, `readGroupRows` in use: Q41.1563, KAD46 | Opus high | Opus high | S10 |
+| TADB2S12 | End days, ads, words, figures | build | Q41.1564 with the line in `effect.ts`, Q41.1566, Q41.1567 with the need `budget_unreadable` | Opus high | Opus high | S10 |
+| TADB2S13 | The hard limit | build | `set_account_cap`, `capAvailable`, the line in `claim.ts`: Q41.1569. KAD2 and KAD3 in full | Opus high | Opus high | S12 |
+| TADB2S14 | Connected and managed accounts | build | Q41.1505, Q41.1506, Q41.1565 with the real wire; the task `auto_apply_off` in TADM's `rules.ts` (Q41.1568, 4) | Opus high | Opus high | S08 |
+| TADB2S15 | Conformance | test | Q41.1507; KAD26, KAD27, KAD28 with every planted fault | Opus high | Opus high | S11, S13, S14 |
+| TADB2S16 | Pace, errors, size, kills; results | test | Q41.1510, Q41.1514, Q41.1515, Q41.1516, Q41.1570, 3 and 4; KAD29 to KAD31; Q41.1513 and Q41.1570, 5 with its planted fault; leads: none | Opus high | Opus high | S15 |
+| TADB2S17 | The live check command | build | `tools/ads/live-microsoft.mjs` against the speaker only: Q41.1511, Q41.1571 | Opus high | Opus high | S15 |
+| TADB2S18 | Break it | harden | Q41.1509, Q41.1517 with KAD43, Q41.1565, 4, Q41.1570, 6 by an agent that did not see the work | Opus high | Opus high | S16, S17 |
+| TADB2S19 | Fable review 1: isolation | review | A4, and: `accountOf`, `transport/{accounts,reach,platforms}.ts` and the connector's host, the functions of 4197, the places job, two accounts of one customer | Fable high | – | S18 |
+| TADB2S20 | Fable review 2: money | review | A4, and: places before a start, end days, the order's amount and proof, the lines in `effect.ts`, `read-back.ts` and `claim.ts`, the daily check of places | Fable high | – | S18 |
+| TADB2S21 | Repairs | build | Every finding of S19 and S20, each with a test | Opus high | Opus high | S19, S20 |
+| TADB2S22 | Documents | docs | Q41.1518, `TADB2-1` to `TADB2-4`, KPI log | Sonnet medium | Opus high | S17, S21 |
+| TADB2S23 | Licences and acceptance | accept | `pnpm check:licences`, one full `pnpm verify`, every KPI of A3 and B4 once more; the measured number of KAD30 into the staff setting's default; a repair goes to Opus high | Sonnet medium | Opus high | S22 |
 
-**Order.** S01, then S02 with S05, then S03, S04; S06 to S11 in order, S12 beside S08 to S11; S13; S14, S15
-and S16 in any order; S17; S18 with S19; S20 to S22. At most two agents at a time.
+**Order.** S01 with S05; S02, S03, S04; S06, S07, S08; S09 to S13 in order, S14 beside them; S15; S16 and S17
+in either order; S18; S19 with S20; S21 to S23. At most two agents at a time.
 
-**Free steps.** S01 to S05. S02 to S04 need the wire: from `main`, or merged from its branch once that waits
-in the lane. S05 needs only `main`.
+**Free steps.** S01 and S05: they use only what is in `main`. S02 to S04 are free as soon as TADB is in
+`main`.
 
-**Number of steps.** 22; the design says 8. Its 8 count the building of a usual binding. Added: the places
-table and its job (2), the wire's extras (2), insertion orders (1), the live check (1), and as steps of their
-own the cases, the speaker, three proofs, "Break it", two reviews and repairs.
+**Number of steps.** 23; the design says 8. Its 8 count the building of a usual binding. Added: the places
+table and its job (2), the daily check (1), the wire's extras (2), the door (1), insertion orders (1), the
+live check (1), and as steps of their own the cases, the speaker, two proofs, "Break it", two reviews and
+repairs. S02 and S03 are not merged, because S03 is about money.
 
 **Deploy:** migration `platform/4197` before the code; no variable, no key, no switch. The platform stays off.

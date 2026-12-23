@@ -2,10 +2,10 @@
 
 Part 41, advertising (the owner, 21 December 2026, `docs/REQUIREMENTS.md` section 16). Of
 `docs/design/part-41.md` the session reads sections 3.1, 4.8, 10.1 and 11 (points 13 and 17, and "Notes for
-tracks"). Where the design and this spec differ, **this spec wins**. Step ids: `TADT2S01` to `TADT2S22`.
-Migration: `tenant/4198`. Branch: `claude/final-build-tadt2`. Needs: TADM (with it TADS, TADK and TADH) in
-`main` (the TikTok wire is there since `3d3529be`); the shared ground of the bindings; TADI and TADC only for
-step TADT2S15. The chain rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_E.md`;
+tracks"). Where the design and this spec differ, **this spec wins**. Step ids: `TADT2S01` to `TADT2S23`.
+Migration: `tenant/4198`. Branch: `claude/final-build-tadt2`. Needs: TADM (with it TADS, TADK and TADH) and
+TADR (the shared ground) in `main`, where the TikTok wire is since `3d3529be`; TADI and TADC only for step
+TADT2S16. The chain rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_E.md`;
 `autobuild/COORDINATION.md` wins over both.
 
 This track connects the finished TikTok wire to the server's core. It adds the two requests TikTok needs for a
@@ -17,10 +17,11 @@ with which staff check TikTok later. It calls no platform, spends nothing, moves
 <!-- shared:start -->
 ## Part A: the same in all five bindings
 
-This part, between the two marks, is **word for word the same** in the specs of TADG2, TADF2,
-TADB2, TADT2 and TADL2. `<platform>` is the platform of the spec you read: `google`, `meta`,
-`microsoft`, `tiktok` or `linkedin`. `<ID>` is the track's id. A change of this part is made in all
-five by the chain session, never by one track. What differs per platform is part B.
+This part, between the two marks, is **word for word the same** in the specs of TADG2, TADF2, TADB2, TADT2
+and TADL2, and in that of TADR, which builds what the five share. `<platform>` is the platform of the spec
+you read: `google`, `meta`, `microsoft`, `tiktok` or `linkedin`. `<ID>` is the track's id. A change of
+this part is made in all six by the chain session, never by one track. Part B holds what differs per
+platform, and in TADR's spec what TADR builds.
 
 **Words**
 
@@ -35,8 +36,8 @@ five by the chain session, never by one track. What differs per platform is part
   `createSimPlatform`; TADM adds the managers' side in `test/advertising/managed/sim/`.
 - **Speaker**: test code that reads the platform's **real** request and answers in its **real**
   form, so that the real wire can be run against the simulated platform.
-- **Shared ground**: the few files all five bindings use (Q41.1503). **Lead**: the one of the five
-  tracks that builds them.
+- **Shared ground**: the few files all five bindings use (Q41.1503). **TADR**, "Bindings: shared ground", builds
+  them; TADS builds what its own core must carry (Q41.1519).
 - **Live check**: a command staff run later with a real account. Never a step.
 - **Money point**: an unconfirmed fact about the platform that decides how much can be spent.
 
@@ -60,6 +61,8 @@ a second time.
 | `advertising/managed/` | `registerManagedExtras` 06b, `askManager` 09, creating 14, 15b, Page 16a, proof 16b | [plan TADM] TADMS.. |
 | `advertising/leads/` | `LEAD_RULES` 06a, 06b; forms 08, 09b; open route 13a; `giveUpPage`, `registerPageProof` 09a | [plan TADI] TADIS.. |
 | `advertising/transport/` | `sendWire`, `sendWireAsPage`, `sendDiscovery`, `sendManager`, `noteRate`, `MANAGER_CALLS`, `platforms.ts` | [branch tadh] |
+| `advertising/transport/accounts.ts`, `checkAccount` | every request: each id it names is compared with the row and with `objects` | [branch tadh] |
+| `advertising/transport/reach.ts`, `staysInAccount` | every request of a **managed** account besides: whether the answer can only be about that account. A closed list of paths at Meta, LinkedIn and at Microsoft outside its campaign service; closed ways out at Google and TikTok | [branch tadh, 783d0a829] |
 | `test/advertising/sim/`, `test/advertising/managed/sim/`, `test/advertising/sim/leads.ts` | `startSim`, `startWorld`, `startManagerSim`; leads | [plan TADS] 08a, 08b; [plan TADM] 08a, 08b; [plan TADI] 02c |
 | `tools/ads/platform-switch.mjs` | stop and seal for all | [plan TADS] 19b, 19c |
 | `tools/ads/manager-sign-in.mjs` | the sign-in on a staff member's own machine | [branch tadh] |
@@ -132,10 +135,10 @@ in flight, so the guard counts its money.
 not exist, a `wire.platform` or `connectorKey` that differs, `figureDays` outside 1 to 90 [plan
 TADS]. Without a binding a platform's changes wait and its accounts answer `not_available`.
 
-**Files of the five tracks.** Own folder: `packages/server/src/advertising/platforms/<platform>/`
-and `packages/server/test/advertising/platforms/<platform>/`. A binding may also add files to its
-own wire package; `src/wire.ts` never changes. Of the shared ground only the lead writes; later
-tracks add their one line in `platforms/index.ts`.
+**Files of the five tracks.** Own folder: `packages/server/src/advertising/platforms/<platform>/` and
+`packages/server/test/advertising/platforms/<platform>/`. A binding may also add files to its own wire
+package; `src/wire.ts` never changes. Of the shared ground only TADR writes; each binding adds its one
+line in `platforms/index.ts`.
 
 | Existing file | Added by each binding |
 | --- | --- |
@@ -150,11 +153,15 @@ tracks add their one line in `platforms/index.ts`.
 `templates/crm/**`, `packages/records/**`, `tools/checks/no-crm-code.mjs`. When a file of another track
 needs a line for this platform (a kind, a code, an optional member), this track adds that line itself
 after the other track is in `main`, keeps every line that is there, and names it in its report. **Several
-of the five edit the same core files** (`limits/guard-input.ts`: TADF2, TADT2, TADL2; `changes/claim.ts`:
-TADF2, TADB2, TADT2, TADL2; `changes/{record,read-back,effect,outside}.ts`: two or three each). An edit
-for one platform in a core file stands behind that platform's name and has a case that another platform
-behaves as before. The later track keeps the earlier ones' lines, runs their cases, and runs KAD2 and KAD3
-in full. TADB2, TADT2 and TADG2 add their own KPIs to `tools/kpi/ads-bindings.mjs`.
+of the five edit the same core files** (`limits/guard-input.ts`: TADT2, TADL2; `changes/claim.ts`: TADR,
+TADF2, TADB2, TADT2; `changes/effect.ts`: TADB2, TADL2; `transport/{accounts,reach}.ts`: TADB2, TADT2,
+TADL2). **A request the door does not know yet:** the binding adds the entry in
+`transport/{accounts,reach,request,platforms}.ts` itself, in a step of its own after TADH is in `main`,
+with an attack test for each entry, read in Fable review 1. If TADH's code already holds the entry, the
+step checks it with its attack test and builds nothing. An edit for one platform in a core file stands
+behind that platform's name and has a case that another platform behaves as before. The later track keeps
+the earlier ones' lines, runs their cases, and runs KAD2 and KAD3 in full. TADB2 and TADT2 add their own
+KPIs to `tools/kpi/ads-bindings.mjs`.
 
 ### A2. Requirements
 
@@ -177,32 +184,31 @@ start; a second call does nothing. Values, tested against the wires, the feature
 | `namesAlways` | false | false | **true** | false | false |
 | `wire.mediaBy` | `bytes` | `bytes` | `bytes` | `url` | `uploadUrl` |
 
-**Q41.1502 Nothing goes live on an unread fact.** `<platform>/live.json` holds what the live check
-found: `{ "apiVersion", "checkedOn": null | "YYYY-MM-DD", "everPassed": false, "points": { "<id>":
-"open" | "confirmed" | "differs" }, "money": ["<id>", …] }`. It is code: changed only by a commit
-after a live check, with no account id, name or token in it. `startAdsBindings()` registers a binding
-in a local environment always (`LOCAL_ENVS` of `packages/server/src/auth/instance.ts`), and in every
-other environment only when `everPassed` is true. `everPassed` becomes true only when every id of
-`money` is `confirmed`, and **never false again**: without its binding a platform's pauses would wait
-too, so a platform that ran once is stopped with the stop switch and never by this file. A new API
-version keeps the binding registered and shows `live_check_old` (Q41.1512). A test proves each
+**Q41.1502 Nothing goes live on an unread fact.** `<platform>/live.json` holds what the live check found:
+`{ "apiVersion", "checkedOn": null | "YYYY-MM-DD", "everPassed": false, "points": { "<id>": "open" |
+"confirmed" | "differs" }, "money": ["<id>", …] }`. It is code: changed only by a commit after a live
+check, with no account id, name or token in it. `startAdsBindings()` registers a binding in a local
+environment always (`LOCAL_ENVS` of `packages/server/src/auth/instance.ts`), and in every other
+environment only when `everPassed` is true. `everPassed` becomes true only when every id of `money` is
+`confirmed`, and **never false again**: without its binding a platform's pauses would wait too, so a
+platform that ran once is stopped with the stop switch and never by this file. **The binding stays
+registered, but nothing raises on an old fact:** while one id of `money` is not `confirmed` for the wire's
+present `apiVersion` (a new version, a point that reads `differs`, a point that was added), the claim lets
+lowering changes and pauses through and puts every raising one to `waiting`, reason `account`, with one
+staff alert for the platform, not one per tenant. TADR builds this (`moneyFactsHold(platform)`, one call
+in `changes/claim.ts`). A new API version also shows `live_check_old` (Q41.1512). A test proves each
 sentence. In this track every `live.json` ends with `everPassed: false`.
 
-**Q41.1503 The shared ground, built once.** The lead builds it and hands it in as a pull request of its
-own from its own branch through the lane (`coord.mjs lane join <pr> --what "shared ground of the five
-bindings"`), right after its reviews and before its own platform is finished; then it goes on. **The lead
-is TADF2**, unless the chain session names another when it starts the first of the five. Every other track
-takes it from `main`; until it is there, the track builds its free steps. A track that finds the shared
-ground missing after its free steps reports it and waits; it never writes a second one. The files:
+**Q41.1503 The shared ground, built once, by a track of its own: TADR.** It needs TADS and TADM in `main` and
+no platform. All five bindings need TADR in `main`; until then a binding builds its free steps. A binding never
+writes a second copy of these files. TADR also builds the capacity rule of Q41.1514. The files:
 
 | File | Holds |
 | --- | --- |
 | `platforms/index.ts` | the list, `startAdsBindings()`, `bindingReadiness()` |
 | `createApp` (`packages/server/src/app.ts`), `packages/server/src/jobs/index.ts`, the staff app's start in `packages/server-admin` | the one call of `startAdsBindings()` each |
-| `advertising/transport/{fake,page}.ts` and their tests [branch tadh] | the third argument of the fake, below: the one edit of the door in the shared ground |
+| `advertising/transport/{fake,page}.ts` and their tests [branch tadh] | the third argument of the fake, below: TADR's one edit of the door |
 | `platforms/live-file.ts` | reads and checks `live.json` |
-| `platforms/shared/refuse.ts` | `refuse(code, field?)`: an `ApplyStep` whose `build` throws a `TypeError` with a `WireError` as `cause` (class `invalid`, `not_applied`). **The one way in which a binding refuses**: the change ends `failed` with the code and nothing is sent (TADS Q41.1109) |
-| the edits of Q41.1519 in TADS's files | what the core must carry for the bindings |
 | `test/…/platforms/shared/speaker.ts` | the two types below |
 | `shared/connect.ts` | `runWith(speaker, world)`: puts a speaker between the door's `setFakeWire` and TADS's simulated platform; fates and clock are TADS's. The fake gets a third argument `{ asPage: string \| null }`, in tests only, so that a speaker sees which Page's token is used. A managed run writes a `ready` manager row with an id in the platform's own form |
 | `shared/cases/*.json`, `shared/run.ts` | the cases of Q41.1505 to Q41.1511 and their runner, the same for every platform |
@@ -288,33 +294,43 @@ objects, status, budget, end day, spending to the last minor unit. Nothing is ma
 1. No file below `platforms/` imports `advertising/transport/` (types excepted), `core/send.ts`,
    `changes/`, `managed/door.ts` or `@erp/egress`. An import test proves it. A binding returns
    steps; the core sends them, after a claim.
-2. `<platform>/raising.ts` lists **every** operation the binding can name, extras included, as
-   `read`, `setup`, `lowers` or `raises`, with the reason. An operation missing from the list fails a
-   test. One that `raises` appears only as the last step of a change of kind `set_status`,
-   `set_budget`, `set_end_day` or `set_account_cap`. Two exceptions, no third: in `set_account_cap` reads, and
-   one cap that is lower, may follow, because a cap is a net behind the guard and adds no spending by itself;
-   and LinkedIn's `open_group` (its Q41.1588). A test walks every action kind with 2,000
-   generated states of `done`.
+2. `<platform>/raising.ts` lists **every** operation the binding can name, extras included, as `read`,
+   `setup`, `lowers` or `raises`, with the reason. An operation missing from the list fails a test. One
+   that `raises` appears only as the last step of a change of kind `set_status`, `set_budget`,
+   `set_end_day` or `set_account_cap`. Two exceptions, no third: in `set_account_cap` reads, and one cap
+   that is lower, may follow, because a cap is a net behind the guard and adds no spending by itself; and
+   LinkedIn's `open_group`, whose rule is its Q41.1588 and is built by TADS (TADSS09a). A test walks every
+   action kind with 2,000 generated states of `done`.
 3. A new campaign is made paused, and what is made under it cannot run before the campaign is
    switched on by its own judged change.
 4. What the plan asks and the platform would treat as "without limit" (a missing place, end day,
    budget or cap; a 0) is refused before anything is sent.
-5. A budget that cannot be read is given to the guard as unknown, never as 0 and never left out. Spending
-   that stands in no list (TikTok, its Q41.1581) counts as the whole rest of that account's limit; a
-   managed TikTok account is stopped instead. LinkedIn's own empty group costs nothing (its Q41.1590, 3).
-   No third exception.
-6. The binding computes no limit. The account's limit, the budget less the share lead finding
+5. A budget that cannot be read is given to the guard as unknown, never as 0 and never left out. Where the
+   platform names an **upper bound**, the binding gives that: the guard needs a number that is never too
+   low, not the exact one (Microsoft's shared budget: its full amount for each campaign that uses it).
+   "The rest of the account's limit" is no such bound, because nothing holds a person's campaign to our
+   limit. What stays unknown stops the raises of the tenant in **all** accounts at **every** platform
+   (`packages/ads/src/guard.ts` [branch tadk]); so the tenant gets a need that names the campaign or the
+   spending, and how to end it: a fixed budget, or a pause. LinkedIn's own empty group costs nothing (its
+   Q41.1590, 3). A connected account that was never read stops every raise too (`no_figures`): TADS reads
+   it once before the first raise, and a case that raises right after connecting begins with that read.
+6. **A binding refuses in one way:** `nextStep` returns `refuse(code, field?)` of TADS's core as the next
+   step (Q41.1519, 4). The change ends `failed` with the code and nothing is sent.
+7. The binding computes no limit. The account's limit, the budget less the share lead finding
    claimed (`budgetShare().view`), funds and pace are the core's; a hard limit of the platform is set
    from the change's own `moreMinor`.
 
-**Q41.1509 Whose account.** (design 10.1; TADS Q41.1108) A binding takes platform ids from `ctx`,
-`facts` and earlier steps of the same change, never from a text, a name, an answer about another
-object or a payload. Every id a request names besides the account stands in `objectIds`; a test
-compares `objectIds` with the ids the speaker heard, for every step of every case. Attack cases, for
-every operation of the wire and every extra: the account id swapped in the input, in the built
-request and in the answer; an object, identity, place, picture, lead form, conversion and lead of
-tenant B used by tenant A, both under one manager and both under one sign-in; an answer that lists
-another tenant's objects among ours. Nothing is sent, or nothing is stored.
+**Q41.1509 Whose account.** (design 10.1; TADS Q41.1108) A binding takes platform ids from `ctx`, `facts`
+and earlier steps of the same change, never from a text, a name, an answer about another object or a
+payload. Every id a request names besides the account stands in `objectIds`; a test compares `objectIds`
+with the ids the speaker heard, for every step of every case, and runs the door's own two looks,
+`checkAccount` and `staysInAccount`, over every request of every case, for a managed and for a connected
+account. Two named exceptions carry `objectIds` `[]` and are checked by their caller: TikTok's reads of a
+lead file (its Q41.1579) and Google's `linkBilling` (its Q41.1536). Attack cases, for every operation of
+the wire and every extra: the account id swapped in the input, in the built request and in the answer; an
+object, identity, place, picture, lead form, conversion and lead of tenant B used by tenant A, both under
+one manager and both under one sign-in; an answer that lists another tenant's objects among ours. Nothing
+is sent, or nothing is stored.
 
 **Q41.1510 Pacing and errors.** The numbers are TADH's (requests a second for the whole app: Google 8,
 Meta 20, Microsoft 5, TikTok 8, LinkedIn 5; one tenant at most a fifth, at least 1). The binding gives
@@ -402,7 +418,11 @@ and not 200. Requests a day that one account may use at 5,000 accounts: 69 at Go
 Meta, 43 at Microsoft and LinkedIn. **When the measured number does not fit, that is said and not
 hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md` says which
 higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers its requests
-(more rows in a page, fewer levels in a read) before it closes.
+(more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by TADR): a
+staff setting per platform holds the most accounts, managed and connected together. Its default is the
+estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured. Above it
+a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at 80 % of
+our own pace.
 
 **Q41.1515 Killed or run twice.** Every state is in the journal's `steps` before the next request is
 built, so a binding keeps nothing in memory between two steps. KAD29 kills the process with `SIGKILL`
@@ -423,17 +443,17 @@ platform with the real wire:
 - *Send nothing at all:* the seal of the same command. When it is lifted nothing is sent twice.
 
 **Q41.1518 Documents.** `docs/ARCHITECTURE.md` ("Binding: <platform>": order of requests, what is
-unconfirmed, what protects the money), `docs/HOWTO.md` (the lead: "Add a platform binding", "Run a live
-check and commit its result"), `docs/RUNBOOK.md` (the platform refuses; the version ends; more tenants
-than the pace carries), `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `docs/THREAT_MODEL.md` (added
-lines), `docs/HUMAN_TODO.md` with ids `<ID>-1` and on.
+unconfirmed, what protects the money), `docs/HOWTO.md` (TADR: "Add a platform binding", "Run a live check
+and commit its result"), `docs/RUNBOOK.md` (the platform refuses; the version ends; more tenants than the
+pace carries), `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `docs/THREAT_MODEL.md` (added lines),
+`docs/HUMAN_TODO.md` with ids `<ID>-1` and on.
 
-**Q41.1519 What the core must carry for the bindings: one set of additions, made once.** TADS's contract was
-written before the bindings' needs were known. Everything below is optional and additive: a binding that uses
-none of it behaves as before, and a test proves that for TADS's five simulated wires. **Who builds it:** TADS,
-when the chain session hands this text over before TADSS07b, 09a, 10b and 17 are built; else the lead, with the
-shared ground. A binding never adds a second member for the same need. What `main` has under another name keeps
-its name.
+**Q41.1519 What the core must carry for the bindings: one set of additions, made once.** TADS's contract
+was written before the bindings' needs were known. Everything below is optional and additive: a binding
+that uses none of it behaves as before, and a test proves that for TADS's five simulated wires. **TADS
+builds all of it**, in its steps TADSS07b, 09a, 09b, 10a, 10b, 11a, 11b, 13, 14, 15c, 16, 17, 20b and 24a
+[plan TADS]; this text is what the bindings rely on. A binding never adds a second member for the same
+need. What `main` has under another name keeps its name.
 
 ```ts
 /** Added to AdsBinding. */
@@ -475,8 +495,9 @@ export type ErrorVerdict =
 export interface ApplyStep {
   /** The operation's name in `raising.ts`. Must be given for an extra: a `WireOperation` has no name. */
   name?: string;
-  /** An operation outside `AdsWire.operations` that raises. Compared with `raising.ts` by a test. */
-  raises?: true;
+  /** Must be given, with `name`, when `operation.effect` is `change` and it is not one of `wire.operations`:
+   *  true raises spending. Left out: the core throws before anything is sent. */
+  raises?: boolean;
   /** `after: 'value'`: the read that shows whether this step took effect; its `expect` decides.
    *  Default: `getObject` of the object that **this step** names, not of the change's. */
   readBack?: ApplyStep;
@@ -510,19 +531,30 @@ export interface ApplyFacts {
   /** Different phone numbers of the campaign's ads. */
   phones?: readonly string[];
   carried?: Readonly<Record<string, string>>;
+  /** Our result targets at this account: rows of `ads_assets`, kind `dataset`, key `results:…` (LinkedIn;
+   *  asked of TADS after the rest). */
+  conversions?: readonly { id: string; kind: 'qualified' | 'won' }[];
 }
 ```
 
 1. **Whose object, always.** `core/send.ts` passes `objects` with **every** request whose `objectIds` is not
-   empty, also when the request names the account. Without this the door refuses every ad that names a Page or a
-   TikTok account (`objects_missing`, `transport/accounts.ts`, `checkTenant` [branch tadh]). At Microsoft
-   (`namesAlways`) it is passed with an empty list too; an empty list proves nothing and is allowed only when
-   the door's own look finds no object. `core/owned.ts` knows a
-   report id by the account's row in `ads_reads`. **The door compares whole texts** (`known.has(id)`), and
-   Google's and TikTok's stored ids are composed. So the core first checks **our** ids with `owned`; only when
-   all are known does it hand the door the texts of `namedAs` for them, and the door's `owned` answers true for
-   exactly that set. No text of a request or an answer enters the set any other way. A read that names an id no
-   table can know (TikTok's `task_id`) carries no `objectIds` and must name the account.
+   empty, also when the request names the account: without them the door refuses every ad that names a Page or a
+   TikTok account (`objects_missing`, `checkTenant` in `transport/accounts.ts` [branch tadh]). At Microsoft
+   (`namesAlways`) an empty list is passed too. `core/owned.ts` knows a report id by the account's row in
+   `ads_reads`. The door compares whole texts and splits nothing, so a composed id would be refused as
+   `other_object`. Therefore:
+   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of this
+     tenant and account that is **equal** to it, or an id this same change recorded (the answer of a create, or
+     a read of the same object in this run). A match by `sameId` alone is no source: `12~9~S` does not pass
+     because `12~3~S` is stored.
+   - The door gets `namedAs` of the **source's** text, never of the text the binding passed, and its `owned`
+     answers true for exactly that set.
+   - The core checks that each text of `namedAs` stands in that id as a whole, with no digit directly before or
+     after it (`7` in `g7`, `22` in `22~44`, never `2` in `22~44`); else `wrong_account`.
+   - A step with effect `change` names at most one composed id.
+   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the account.
+   Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a swapped budget with
+   and without this run's read; two composed ids in one change. Each but the read one: nothing is sent.
 2. **Many requests in one change.** A run has 17 useful seconds and one tenant gets about one request a
    second, so a create of 9 to 19 requests passes the claim several times. That must not use up the five
    tries. TADS's briefs have two counters [plan TADS TADSS03b, 15a, 17]: `attempt` rises at every claim,
@@ -531,30 +563,36 @@ export interface ApplyFacts {
    `paced` and `waitWhen` never count. Where TADS's spec says "at most 5 attempts" (Q41.1154), `unapplied`
    is meant. A test makes a create of 19 requests with 3 in each run: it ends `applied`; one whose budget
    request is lost five times ends `failed`, `gave_up`, although its reads succeed each time.
-3. **`onError` cannot hide what matters.** It is asked only for errors with `outcome: 'not_applied'`,
-   never for the classes `auth` and `billing`. For a pause or another lowering request its answer decides
-   one thing only: whether the error counts toward `lost_access`. The rest stays TADS's (a pause is tried
-   again without an end). `not_the_account` is allowed for class `permission` alone. A test gives a
-   binding that answers a verdict for everything, and the pauses, the lost sign-in and the billing hold
-   still work. A need is shown through a `registerNeeds` provider (tenant) or TADM's task list (staff).
-   **None of the three verdicts ever counts toward `lost_access`.** For a read or a `callWire` `then` and
-   `holds` mean nothing: the caller gets the error and the need is shown. `holds: 'account'` is not stored
-   apart: it holds while a change of that account waits with this need, and ends when that change was sent
-   without the error.
-4. A change that `refuse(…)` ended (`onError` gave no verdict) raises no alarm `our_mistake` and never
-   counts for the breaker, because nothing was sent; when it was to lower something, the core pauses that
-   campaign instead. A change with `partial` true is the exception: something was sent, so it is settled
-   as half done (TADSS15c) and raises its alarm. `isRaising` answers true for `raises`. A step of
-   `set_account_cap` never carries `raises`, and `setAccountCap` is no raising operation in the sense of
-   `assertOrder` (Q41.1508, 2); the test against `raising.ts` exempts it. When a `readBack` says no, it is
-   asked once more after 60 seconds before the step is sent again; what its `keep` gives is stored in both
-   cases, so that a half-moved state is not forgotten. When it says yes, the step is recorded under its
-   own key with what the `keep` of the `readBack` gives (by default `{ id, status }` of `getObject`), and
-   `nextStep` is asked again: only its null makes the change `applied`.
+3. **`onError` cannot hide what matters.** It is asked only for errors with `outcome: 'not_applied'` of
+   the classes `invalid`, `permission`, `policy` and `notFound`; never for `rate`, `quota`, `conflict`,
+   `auth` or `billing`. For a pause or another lowering request its answer decides one thing only: whether
+   the error counts toward `lost_access`. The rest stays TADS's (a pause is tried again without an end).
+   `not_the_account` is allowed for class `permission` alone. A test gives a binding that answers a
+   verdict for everything, and the pauses, the lost sign-in and the billing hold still work. A need is
+   shown through a `registerNeeds` provider (tenant) or TADM's task list (staff). **None of the three
+   verdicts ever counts toward `lost_access`.** For a read or a `callWire` `then` and `holds` mean
+   nothing: the caller gets the error and the need is shown. `holds: 'account'` is not stored apart: it
+   holds while a change of that account waits with this need, and ends when that change was sent without
+   the error.
+4. **Refusals of our own.** `refuse(code, field?)` is exported by TADS's core: an `ApplyStep` whose
+   `build` throws an error class of its own, so that the core can tell it from a wire's `TypeError` with a
+   `WireError` as `cause`. A change it ended (`onError` gave no verdict) raises no alarm `our_mistake`. It
+   never counts for the breaker, and neither does a failed check before a start (`not_confirmed`), because
+   nothing was sent. When the refused change `isLowering` in the kernel's sense (a pause, a budget or an
+   end day that does not raise; never a bid), the core pauses that campaign instead. A change with
+   `partial` true is the exception: something was sent, so it is settled as half done (TADSS15c) and
+   raises its alarm. `isRaising` answers true for `raises: true`. In a change of kind `set_account_cap` a
+   step says `raises: false`: a cap is no raising request in the sense of `assertOrder` (Q41.1508, 2),
+   although `raising.ts` lists it as `raises`; the test that compares the two exempts it. When a
+   `readBack` says no, it is asked once more after 60 seconds before the step is sent again; what its
+   `keep` gives is stored in both cases, so that a half-moved state is not forgotten. When it says yes,
+   the step is recorded under its own key with what the `keep` of the `readBack` gives (by default `{ id,
+   status }` of `getObject`), and `nextStep` is asked again: only its null makes the change `applied`.
 5. `waitWhen` ends the run with `again`; the change stays in flight and its money counted. A wait without
    an end is the binding's fault. `nextStep` builds the step with `ctx.now` and the instants in `done`, so
    after a named time either the step's `expect` fails or `nextStep` returns `refuse(…)`; each wait has a
-   test of its end.
+   test of its end. A staff alarm comes when a verdict `wait` was tried on 3 days, or when the reads of a
+   start did not fit one run for 6 hours: neither may go on in silence.
 6. `carry` is lost with the process on purpose; a binding that needs the value again starts that part anew.
 7. **Where and in which order.** `onError` is asked in `applyChange`, `readWire` and `callWire` alike
    (leads and results go through the last two). For one answer: `fineWhen`, then `onError`, then the
@@ -582,9 +620,10 @@ export interface ApplyFacts {
 
 ### A3. KPIs
 
-`KAD26` to `KAD31` and `KAD43` are the bindings' numbers, given by the chain session (TADO has 32 to 35, TADC 36
-to 38, TADX 39 to 42; `KAD44` to `KAD46` are TADB2's own, `KAD47` is TADG2's). Each of the five measures them
-for its own platform. Results go to `autobuild/kpi.json` and `docs/KPI_LOG.md` with the seed.
+`KAD26` to `KAD31` and `KAD43` are the bindings' numbers, given by the chain session (TADO has 32 to 35,
+TADC 36 to 38, TADX 39 to 42; `KAD44` to `KAD46` are TADB2's own, `KAD47` is TADQ's, `KAD48` TADR's). Each
+of the five measures them for its own platform. Results go to `autobuild/kpi.json` and `docs/KPI_LOG.md`
+with the seed.
 
 | KPI | Target | How it is measured (`node tools/kpi/ads-bindings.mjs --platform <platform> …`) |
 | --- | --- | --- |
@@ -615,8 +654,7 @@ for its own platform. Results go to `autobuild/kpi.json` and `docs/KPI_LOG.md` w
 - **Fable review 1, isolation** (never "the whole diff"): can one tenant reach another tenant's account,
   identity, object or lead through this binding. It reads the files that choose ids (`nextStep`,
   `checksBeforeStart`, `sameId`, the extras' `accountOf`), the cases of Q41.1509, and what part B names.
-- **The shared ground has a Fable review of its own**, before it is handed in: Q41.1519 and the edits of
-  `transport/{fake,page}.ts`, both questions.
+- TADS has its own Fable reviews for Q41.1519, TADR its own for the shared ground.
 - **Fable review 2, money:** can a request that raises leave outside a judged change, not as its last
   step, or with a limit read wrongly. It reads `raising.ts`, `nextStep`, `joins`, `checksBeforeStart`,
   `capAvailable`, the reading of budgets and end days, and what part B names.
@@ -626,8 +664,8 @@ for its own platform. Results go to `autobuild/kpi.json` and `docs/KPI_LOG.md` w
 - A step is at most about 770 lines of code and tests and at most a dozen files. Fixtures and expected
   results are written before the code they judge. A finding of a review is repaired before the next step
   that builds on it starts. At most two agents at a time.
-- **[free]** marks a step that can be built before the needs are in `main`: it uses the wire package (from
-  `main`, or merged from its branch once that waits in the lane) and types quoted in this spec. The first
+- **[free]** marks a step that can be built before the needs are in `main`: it uses only what is in `main`
+  and types quoted in this spec. A step that needs a wire is free once that wire is in `main`. The first
   free step that imports the wire in `packages/server` adds the two dependency lines of A1. An early start
   builds only these.
 - The "ready" message to the chain session has the head commit, the "Deploy:" line of part B, the line of
@@ -657,9 +695,10 @@ The wire was read in `main` (`3d3529be`), the door at `claude/final-build-tadh` 
 - `createAd` sends `call_to_action_list`. For a linked TikTok account TikTok's pages ask for
   `ad_configuration.call_to_action_id` instead (1843317390059522, 1847302878676994, 1843324592169986).
 - `W/errors.ts` gives every error of class `rate` `retryAfterMs` 300,000, 40100 and 40016 among them.
-- **The door refuses every TikTok ad as it stands** (`objects_missing`), and `listIdentities` for our BC:
-  `transport/accounts.ts` [branch tadh] calls `identity_id` and `identity_authorized_bc_id` identities.
-  Q41.1519 point 1 brings the first through, Q41.1579 the second.
+- **The door has two looks** [branch tadh]: `checkAccount` in `transport/accounts.ts` and, for managed
+  accounts, `staysInAccount` in `transport/reach.ts`. As they stand they refuse every TikTok ad
+  (`objects_missing`), because `identity_id` and `identity_authorized_bc_id` are identities. Q41.1519 point 1
+  brings the ad through; Q41.1579 makes the second word safe.
 
 ### B2. Requirements
 
@@ -729,7 +768,7 @@ table goes to `defaultStep`.
 | `set_status` `active` of a campaign, every start | `check_campaign`, `check_ad_group:<our id>` | `getObject` (Q41.1576) | `repeat` | no |
 | | `status` | `setStatus` | `value` | **yes**, last |
 | `set_status` `paused`, `removed` | `status` | `setStatus`, one step and no read before it | `repeat` | no |
-| `set_budget` | `budget` | `setBudget`, kind `campaign` | `value` | up: **yes**, last |
+| `set_budget` | `budget` | `setBudget`, kind `campaign`, `confirm` | `value` | up: **yes**, last |
 | `set_end_day` | `end_day:<our id of the ad group>` | `setEndDay`, exactly one ad group each | `value` | later: **yes** |
 | `set_bid` | `bid` | `setBid`, kind `ad_group` | `repeat` | no |
 | `set_account_cap`, `create_keywords`, `add_negative_keywords`, `create_lead_form` | – | `refuse('not_supported')` | – | – |
@@ -737,17 +776,17 @@ table goes to `defaultStep`.
 1. Where the merged `defaultStep` uses other keys, its keys win; `test/fixtures/tiktok/order/*.json` are
    corrected once, in the step that checks what was merged.
 2. `keep` of `words` holds TikTok's button words and their ids (at most 20 entries, under 4 KiB), nothing of a
-   person. All other steps keep ids and states.
+   person. All other steps keep ids and states. `portfolio` and `ad` say `name` (`tiktokAds.<operation>`) and
+   `raises: false`.
 3. `upload_image` and `portfolio` have an `asset` (kind `image`, `call_to_action`). A video gets its row at the
    step `video_state`, with `platformId`, because that step ends only when it is ready: no other ad meets an
    unfinished one.
 4. **A lost answer of `ad`.** Only the marker tells. How long TikTok's lists lag is not known. So "not found"
    needs two complete reads 15 minutes apart: `markerSettleMinutes: 15`. Campaigns and ad groups have their
    `request_id` as a second protection.
-5. An ad made twice costs no more: the budget is the campaign's. TADS removes a second one that its read-back
-   sees. One that shows up later is noticed by the structure read: another id under the marker of an `applied`
-   create gives the alarm `created_twice` (this track's edit in `sync/structure.ts`) and removes nothing,
-   because a person's copy of an ad has our marker too. The test has it appear 20 minutes late.
+5. An ad made twice costs no more: the budget is the campaign's. TADS builds what happens then: TADSS17 at the
+   read-back, TADSS14 for one that shows up late (alarm `created_twice`, removes nothing). The case here has it
+   appear 20 minutes late.
 
 **Q41.1575 Videos and pictures.** (Q41.2)
 1. **Every ad needs a video and a cover.** A plan without one is stopped by `checkPlan` (`media_missing`;
@@ -774,26 +813,43 @@ table goes to `defaultStep`.
    `createConversion`, `sendResults`, `manager.createAccount`, `closeAccount`. The rest is `read`,
    `listTransfers`, `transferRoom`, `listTrades` and `recommendCallToAction` among them.
 2. `createAd` is on the list as `setup`, and a test fails when a step names it.
-3. `checksBeforeStart`: `getObject` of the campaign: `status` `paused`, `dailyMinor` not null and not
-   above the mirror's; then `getObject` of each ad group that is not removed: `endDay` not null and not
-   later than the mirror's. One that differs ends the change `failed`, `not_confirmed`, and a structure
-   read is made due. **At TikTok only, in the same transaction, the campaign gets a safety change
-   `paused`**, whatever the mirror says (this track's edit in `changes/record.ts`): it was meant to be
-   paused, and at TikTok it may be running.
-4. **A budget that TikTok could raise by itself is unknown.** When the answer lacks
-   `budget_auto_adjust_strategy`, the wire gives `dailyMinor: null` (`W/objects.ts`). The guard then refuses
-   every raise in that account (`unknown_budget`), and the check of point 3 fails. Nothing guesses the missing
-   word. If TikTok never sends it, no campaign starts at TikTok until a later step finds another proof: said
-   here, and the first money point.
+3. `checksBeforeStart`: `getObject` of the campaign: `status` `paused`, `dailyMinor` not null and not above the
+   mirror's; then `getObject` of each ad group that is not removed: `endDay` not null and not later than the
+   mirror's. One that differs ends the change `failed`, `not_confirmed`, and a structure read is made due. **At
+   TikTok only, in the same transaction, the campaign gets a safety change `paused`**, whatever the mirror says
+   (this track's edit in `changes/record.ts`): it was meant to be paused, and at TikTok it may be running.
+4. **Budgets that TikTok raises by itself, and budgets nobody can read.**
+   - *An upper bound, where TikTok's pages name one* (1843312818332930, 1843312852800706, read 23 December
+     2026). `AUTO_BUDGET_INCREASE`: "increase by 20%, up to 10 times per day", back to the first value each
+     day: `budget` × 1.2^10 = 6.1918, or `current_budget` if that is higher. `SCALE_BUDGET`: `budget` +
+     `scale_budget_setting.increase_budget`. Rounded up. Today the wire gives null for both; `W/objects.ts`
+     gives the bound instead, with fixtures first and `confirmed: false`: both settings are by approval only
+     and were never seen. An amount missing: null. A campaign of ours is made with `UNSET`; with a bound above
+     the mirror's budget it fails the check of point 3.
+   - *Null for the rest:* `budget_auto_adjust_strategy` missing, or another value. While such a campaign is
+     active, **the guard refuses raises in all accounts of the tenant, at every platform** (`unknown_budget`;
+     `raisingReasons`, `packages/ads/src/guard.ts` [branch tadk]): no start, no higher budget, no later end day
+     at Google or Meta either, so their campaigns end at their end days. Running ads, pauses and lower budgets
+     go on. If TikTok never sends the word, no campaign starts at TikTok: the first money point.
+   - *The raises wait.* TADS lets `no_figures` wait (`stale`, a read is queued) and makes every other refusal
+     final (TADSS15c). `unknown_budget` needs the same line: `waiting`, `stale`, judged again after each
+     complete structure or figures read.
+   - *Nobody may have to guess why.* The need `budget_unknown` names the campaign and how to end it: a fixed
+     daily budget, or a pause. It goes to the tenant for a person's campaign, and to staff as an alarm once a
+     day for every one, **our own too**, where so far a failed check ended in silence. It ends with the first
+     read that shows a budget.
+   - The waiting and the need hold for every platform, so they are asked of TADS (TADSS15c, TADSS14). What
+     `main` lacks TADT2S11 adds, one line in `changes/claim.ts` and one place in `sync/structure.ts`.
+   - *Case:* the word vanishes after go-live, with campaigns of ours running at TikTok and Google: the raises
+     of both wait, need and alarm come within one structure read, pauses work, and what waited goes on when the
+     word returns.
 5. The hard limit is the account's balance, kept by TADM. `capAvailable` is not defined, so `set_account_cap`
    is never proposed. An account with a payment portfolio, shared or not, has no such limit: `readBalance`
    answers class `billing` (`payment_portfolio`, `shared_portfolio`), TADM sends no deposit and opens the task
    `portfolio`. **That is not enough: the account can spend the portfolio's money without any deposit of
-   ours.** So this track adds in `managed/open.ts` and `managed/deposit-job.ts`: `readBalance` is asked before
-   `open` and daily, also while `deposits.on` is false; with a portfolio the account is not opened; one that is
-   open gets `stopAdvertising` at its level, so its campaigns are paused and its raising changes wait
-   (`account`) while the task is open. A reading without a portfolio ends task and stop. Cases: before opening;
-   with running campaigns; with `deposits.on` false; an unclear reading, which ends nothing.
+   ours.** So TADM reads the balance before `open` and daily, also while `deposits.on` is false, does not open
+   such an account and stops one that is open (TADMS15b, 19b). TADT2S13 proves it with the real wire: before
+   opening; with running campaigns; with `deposits.on` false; an unclear reading, which ends nothing.
 
 Money points of `live.json`:
 
@@ -806,8 +862,8 @@ Money points of `live.json`:
 | `stop_kept` | a stop of the ad group and of the ad is named in the answer and reads back as `paused`; `paused` sent to the campaign, which is paused already, is named in `campaign_list` |
 
 **Q41.1577 Changes that are not what they seem.**
-1. `setBudget` is read back always (`value`), also after a good answer. On an ad group it never succeeds in the
-   wire; the binding never asks for it, because our budget stands on the campaign.
+1. `setBudget` is read back always (`confirm`), also after a good answer. On an ad group it never succeeds in
+   the wire; the binding never asks for it, because our budget stands on the campaign.
 2. A `200` with `error_list` is an error. A stop whose answer is `unknown` is sent again, every minute, and
    never counted as done before it reads back `paused`.
 3. `setEndDay` has one ad group in each request. Our campaigns have one ad group (`maxAdGroups` 1), a person
@@ -819,14 +875,14 @@ Money points of `live.json`:
 5. **A create that TikTok answered with something else than asked** (`answer_differs`) is `unknown`, and TADS
    would find it by its marker and call it `applied`. It may differ in what matters: an ad's identity or
    address, which the wire's object does not show, or **a campaign's status: TikTok made it running**
-   (`operation_status`, `W/create-campaign.ts`). Therefore, as this track's edit in `changes/read-back.ts`: a
-   campaign, ad group or ad whose create ended so, and every campaign found by its marker that does not read
-   `paused`, becomes `applied`, `noted.differs` true, **and gets a safety change `paused` in the same
-   transaction**, alarm `our_mistake`. Nothing is made under a campaign (reason `parent`) until that change is
-   applied and the campaign reads back `paused`; until then it counts as active for the guard.
+   (`operation_status`, `W/create-campaign.ts`). Therefore TADS builds (TADSS17): a campaign, ad group or ad
+   whose create ended so, and every campaign found by its marker that does not read `paused`, becomes
+   `applied`, `noted.differs` true, **and gets a safety change `paused` in the same transaction**, alarm
+   `our_mistake`. Nothing is made under a campaign (reason `parent`) until that change is applied and the
+   campaign reads back `paused`; until then it counts as active for the guard.
 6. Cases: a campaign that comes back `ENABLE`, with a good answer lost and with a different one; its pause lost
    twice; an ad group and an ad waiting under it meanwhile. An answer that TikTok merely writes differently
-   would pause good ads too: the live point `ad_echo` looks for that. KAD2 and KAD3 run in full afterwards.
+   would pause good ads too: the live point `ad_echo` looks for that.
 
 **Q41.1578 Under which TikTok account.** (Q41.3; design 3.1) An ad runs only under a linked TikTok account.
 1. Managed account: `BC_AUTH_TT:<id>:<our BC>` and nothing else. Connected account: `TT_USER:<id>`, or
@@ -837,10 +893,11 @@ Money points of `live.json`:
 3. `namedAs` gives the bare id, `identityRefusal` the code. The route `page` is claimed with the bare id
    (Q41.1519 point 10), because an agency's sign-in lists the TikTok accounts of several customers: who holds
    it first keeps it, the other gets `account_in_use`, and staff settle a wrong claim (TADM Q41.1230).
-4. **No machine chooses one in a managed account.** `listIdentities` there shows all TikTok accounts linked to
-   our BC. Staff name it (`identities.enter`), the route must be free, `page_check` proves it for 180 days
-   (TADM Q41.1233, Q41.1234). The binding adds nothing. Without a proof the account is not opened and no ad is
-   made.
+4. **No machine chooses one in a managed account, and a managed account never asks for the list.** Our BC's
+   list names all tenants' TikTok accounts, so only TADM asks for it, through `sendManager` (Q41.1579, 1).
+   Staff name the id (`identities.enter`), `page_check` proves it for 180 days (TADM Q41.1233, Q41.1234). The
+   binding calls `listIdentities` for connected accounts only, through discovery (Q41.1505). Without a proof
+   the account is not opened and no ad is made.
 5. **The design's `W/identity.ts` is not built.** It would make an identity from a name and a picture. TikTok's
    page on creating identities says that such identities no longer work with TikTok itself as the placement,
    for old accounts too, and our ads run only there (`docs/research/advertising-wire-tiktok.md`, "createAd"
@@ -852,22 +909,34 @@ Money points of `live.json`:
    with another BC; a stored text with a part too many; an identity of A's sign-in sent for B; an account whose
    proof ended while a create waits; an answer that names another identity than sent (Q41.1577, 5).
 
-**Q41.1579 The door lets the right ad through and stops the wrong one.** (design 10.1) That `objects` goes with
-the request and that the bare id is known, is Q41.1519 point 1. This track changes two words of `tiktok` in
-`transport/accounts.ts` and proves the whole. Fable review 1 reads both.
-1. `identity_authorized_bc_id` moves from `identity` to `manager`. It must then equal the account row's
-   `parentExternalId`, and `listIdentities` of our BC passes.
-2. `call_to_action_id` is added as `object`: a portfolio of another account is refused by us, not only by
-   TikTok. TADH's tests of the table get a sample and its swapped form for both words.
-3. `objectIds` of `ad`: the ad group, each video, each cover, the lead form, the stored identity
-   (`namedAs` gives the bare id), the portfolio. A test runs TADH's `checkAccount` over every request of
+**Q41.1579 The door lets the right ad through and stops the wrong one.** (design 10.1) Entries in
+`transport/accounts.ts` and `transport/reach.ts`, in a step of their own (TADT2S06). TADHS16d may build both
+halves of point 1 for TikTok, or neither. If the door already holds an entry, the step checks it with its
+attack test and builds nothing. Fable review 1 reads both files.
+1. `identity_authorized_bc_id` has the role `manager` and must equal the row's `parentExternalId`. In a managed
+   account it may stand only in the body of the Smart+ ad create (`POST /open_api/v1.3/smart_plus/ad/create/`),
+   with the identity vouched for (reach.ts); no other path, never in a query. `/identity/get/` with our
+   Business Center stays refused at the tenant's door, in every version. TADM asks it through `sendManager` (a
+   row of its own, also in `DISCOVERY_SHARED`, so that connected tenants still list their own identities:
+   TADMS07b), compares the answer with the one id staff entered for that tenant, whose route is free or already
+   this tenant's, and keeps, logs and returns nothing else (TADMS16a, attacked in TADMS17). Attack cases: the
+   list asked through `sendWire` for a managed row; B's identity in A's answer; the Business Center in the
+   query of the create.
+2. `call_to_action_id` is an `object`: a portfolio of another account is refused by us, not only by TikTok.
+3. **Every request of a managed row, held against `tiktok()` of `reach.ts`** (no path under `/bc/`, `/oauth2/`,
+   `/user/`; no id of the role `manager`): `/smart_plus/`, `/campaign/get/`, `/adgroup/get/`, `/ad/get/`,
+   `/advertiser/info/`, `/report/integrated/get/`, `/file/`, `/targeting/search/`, `/tool/targeting/search/`,
+   `/creative/`, `/page/`, `/crm/`, `/offline/`, `/event/track/`. All pass as they stand but the ad create,
+   which point 1 opens. `/bc/` and `/advertiser/balance/get/` go through `sendManager` or discovery only.
+   `objectIds` of `ad`: the ad group, each video, each cover, the lead form, the stored identity (`namedAs`
+   gives the bare id), the portfolio. A test runs `checkAccount` and `staysInAccount` over every request of
    every case, with and without each id. Another tenant's id: `other_object`, `other_manager` or
    `wrong_account`, and nothing is sent.
 4. **A lead file is asked for by a `task_id`**, an object in TADH's list that no table of ours knows, and the
    waiting request names form and task together (`W/leads.ts`). So `listLeads` has `objectIds` `[]` on every
-   page. In its place the reader asks `owned` for the form's id before each request and sends nothing on a no:
-   an edit in TADI's `packages/server/src/advertising/leads/read.ts`, made in TADT2S15, or by TADI when it
-   merges later.
+   page (one of the two exceptions of Q41.1509). In its place the reader asks `owned` for the form's id before
+   each request and sends nothing on a no: an edit in TADI's `packages/server/src/advertising/leads/read.ts`,
+   made in TADT2S16, or by TADI when it merges later.
 
 **Q41.1580 TikTok's approval, account by account.** Managing "Upgraded Smart+" campaigns needs TikTok's
 approval **for each advertising account**; reading and reports need none (1853452461203458). Without it a
@@ -878,8 +947,8 @@ change answers 40118, class `permission`. TADS would call that a lost sign-in af
    `setEndDay` and `setBid` only, the Smart+ paths; null for everything else. So the change waits, the account
    stays `active`, only lowering changes are claimed there, and it is tried again when the task ends, else once
    in 24 hours. Reads and figures go on.
-2. In TADM's task list the need is the task `smart_plus` (subject: our account id; one task, `count` rises).
-   TADM makes it for managed accounts only; this track adds connected ones in `managed/tasks.ts`.
+2. In TADM's task list the need is the task `smart_plus` (subject: our account id), for connected accounts too:
+   TADM's. This track only wakes the waiting change when that task ends.
 3. Managed accounts have the task before `open` (TADM Q41.1203), so a customer waits there and pays nothing. A
    connected account learns it at the first campaign.
 4. **A withdrawn approval may stop our pauses as well**, because they use the same paths. For a pause the
@@ -893,40 +962,28 @@ stand in the lists; some appear only in the account's own spending, and GMV Max 
 1. TADS reads level `account` beside `campaign` at TikTok and gives the guard the difference as one figure row
    `account:<our id>`, which the kernel counts as a paused item [plan TADS TADSS13, TADSS22b]. So it counts
    against the month. This track proves it with the real wire and adds what is missing:
-2. *It may still be running, in a connected account.* While the difference is above 0 on one of the last 3 days
-   (today included), the account has the need `unseen_spending`, a text that says what to look for ("a promoted
-   post"). Then:
-   - **Its own raising changes wait** (`waiting`, reason `account`; `changes/claim.ts`, before the guard
-     is asked). Running ads, pauses and lower budgets go on; a campaign whose end day cannot move ends
-     there. The need ends by itself after 3 days without a difference, and what waits is judged anew. A
-     change the guard judges as raising although its row does not say so (a cut can raise) goes to
-     `waiting` (`account`) too, never to `refused`; `afterRefusal` is not called.
-   - **For everybody else the account counts as if it spent its whole limit.** In every input for a
-     judgement (claim, preview, end days) the item `account:<our id>` is `active`, `ours: false`,
-     `dailyMinor: null`, and `lifetimeLeftMinor` = the account's limit less the higher of `minor` and
-     `nextMinor` that `worstCase` gives without the item (its figure rows stay in), never below 0. An item
-     with a lifetime budget is no unknown budget, so no other account's raise is refused for it.
-   - **For the watchdog** the item has `dailyMinor` = the highest difference of one of these 3 days in place of
-     a lifetime budget, and the account is looked at at least every 60 minutes. The reserve is not used there:
-     it would look like money about to be spent and pause our ads.
-
-   Why not `dailyMinor: null` alone: the guard then refuses raises in **all** accounts of the tenant
-   (`raisingReasons` asks every account's `missing`, `packages/ads/src/guard.ts` [branch tadk]), `refused` is
-   final, and `watchSpend` looks at all of them every 15 minutes. **What holds:** every other account stays
-   within its own limit, and the limits together never pass the budget (TADS Q41.1131), so no raise of ours can
-   break the total (worked out from the kernel's code, not run: KAD28 has such histories). **What does not:**
-   the tenant's own hand may spend past TikTok's share. No guard can stop that; the watchdog sees it at the
-   next figures and pauses ours by `limit` or `total`. The estimate is used nowhere else.
-3. *Managed account:* nobody but us may spend there. From the first difference on, raises wait as above; no
-   item is added, because TADM already counts all money put in (`registerHeldFunds`). A difference of at least
-   one whole unit of the currency on one day, in two reads at least 60 minutes apart: `changed_outside`, the
-   account is paused, alarm; staff end it.
-4. The difference is taken between rows of one reading, `account` asked first, and is never below 0. The wire
+2. *It may still be running, and nothing says how much it may spend.* No page names an upper bound, and our
+   limit holds nobody's promoted post. So while the difference is above 0 on one of the last 3 days (today
+   included), the item `account:<our id>` is `active`, `ours: false`, `dailyMinor: null`, its end day the
+   account's today (else a managed account would also say `no_end_day`). By Q41.1576 point 4 **the raises of
+   the tenant wait in all accounts, at every platform**; running ads, pauses and lower budgets go on.
+3. The need `unseen_spending` names what a person can end: "something spends in your TikTok account that is in
+   no campaign list, most likely a promoted post; end it in TikTok". It ends by itself after 3 days without a
+   difference, and then what waited is judged anew.
+4. *No false alarm.* With an unknown budget the kernel answers `near` for every account of the tenant and looks
+   every 15 minutes (`packages/ads/src/watch.ts` [branch tadk]). The event `advertising.limit.near` goes out
+   only when what is **known** has reached 80 % of a limit; the looks stay, because known spending is all we
+   have.
+5. *Managed account:* nobody but us may spend there. A difference of at least one whole unit of the currency on
+   one day, in two reads at least 60 minutes apart: `changed_outside`, the account is paused, alarm; staff end
+   it.
+6. The difference is taken between rows of one reading, `account` asked first, and is never below 0. The wire
    rounds each row up, so rounding alone never makes one.
-5. This track's edits are in `limits/guard-input.ts`, `changes/claim.ts`, `watch/job.ts` and `sync/figures.ts`.
-   Cases: a boosted post in one of three accounts, the other two raise and pass; a difference that ends; the
-   account's limit used up; a month's turn; never a pause of ours by the reserve. KAD2 runs in full afterwards.
-   What GMV Max spends is seen by nobody here; `docs/THREAT_MODEL.md` and the RUNBOOK say so.
+7. This track's edits: `limits/guard-input.ts` (2), `sync/figures.ts` (3, 5, 6), `watch/job.ts` (4). Cases: a
+   boosted post in one of three accounts: the raises of all three wait, none is refused, no `limit.near`; it
+   ends, and all go on; it goes on for a month, and campaigns end at their end days; the limit really reached:
+   `limit.near` once. KAD2 and KAD3 run in full afterwards. A GMV Max campaign that shows in no figure at all
+   is seen by nobody; `docs/THREAT_MODEL.md` and the RUNBOOK say so.
 
 **Q41.1582 The money at TikTok, with the real requests.** (design 4.8; TADM Q41.1206, Q41.1210 to Q41.1212,
 Q41.1240 to Q41.1244)
@@ -938,7 +995,7 @@ Q41.1240 to Q41.1244)
    the live transfer sets it to true; only a commit whose `live.json` has `transfer_in` and `transfer_back`
    both `confirmed` may do that; a test refuses true while one of them is `open`. It is never set back, also
    when a later check says `differs`, because money must always be able to come back; `bindingReadiness` then
-   shows `differs`.
+   shows `differs`. The rule of Q41.1502 for `money` does not touch transfers.
 3. With the speaker, through TADM's `askManager` and its deposit job, never past them:
    - in: `/bc/transfer/` `RECHARGE`; back: `REFUND`; balance, room and list show both sides of each;
    - `accountOf` answers the BC, `targetOf` the customer's account; equal to the row, or nothing leaves;
@@ -1035,6 +1092,8 @@ Q41.1240 to Q41.1244)
    ads) is `quota` and follows TADS's rule for it.
 4. `manager` is true when `managerOf('tiktok')` has an id; `hardLimit` when, besides, `transfersPassed` is
    true.
+5. The most accounts at TikTok (Q41.1514) start at 4,200, the estimate of B4; TADT2S23 puts the measured number
+   in its place.
 
 ### B3. Every point of NOTES section 8, answered
 
@@ -1065,7 +1124,7 @@ Q41.1240 to Q41.1244)
 | TADT (4): `from` and restart of `listLeads` | TADI Q41.1621; Q41.1584, 2 |
 | TADH: 40100 names no wait | answered by the code; Q41.1585, 2 |
 | TADI: about 400 forms every 15 minutes; confirm the notification | Q41.1584, 4; Q41.1585; B4 |
-| TADM: register `ManagedExtras`; live check of the smallest transfer | Q41.1582, Q41.1583 |
+| TADM: register `ManagedExtras` (five); live check of the smallest transfer | Q41.1582, Q41.1583 |
 | TADM: Page proof of 180 days by staff; put in, not balance; never resend; `money_left` | Q41.1578, 4; TADM, proven again in Q41.1582, 4 |
 | TADA: automatic plans at Google and Microsoft only at first; TADW: English and Spanish only | nothing to do; Q41.1573, 5 |
 
@@ -1076,8 +1135,9 @@ No new number. **KAD22 with the real wire**:
 then `--plant all` with `resend_lost`, `trust_balance`, `silence_is_proof` and `target_not_checked`. Target: 0
 in every count of TADM Q41.1282, and each planted fault found.
 
-For KAD26 the plants of the wire also hold: the plain button list in place of the id; an `error_list` read as
-success; the missing strategy read as `UNSET`; one lead region left out.
+KAD28 keeps histories with unknown money apart: there no raise may leave at all, so they do not count for its
+80 %. For KAD26 the plants of the wire also hold: the plain button list in place of the id; an `error_list`
+read as success; the missing strategy read as `UNSET`; one lead region left out.
 
 **KAD30, an estimate and no measurement.** One account, three campaigns, nine ads, one change a day:
 
@@ -1092,11 +1152,12 @@ success; the missing strategy read as `UNSET`; one lead region left out.
 
 - Half of the pace is 345,600 requests a day: about **5,900 connected or 5,200 managed** accounts when all are
   calm.
-- An account near its limit is watched every 60 minutes (99 a day) or 15 minutes (243). With 10 % and 2 % of
-  the managed accounts there, the mean is 73, and the number falls to about **4,700**: below 5,000. All at 15
-  minutes: about 1,400. So the track expects the line in `docs/HUMAN_TODO.md` (TADT2-4).
-- A launch costs about 75 once. An account with unlisted spending is watched like one near its limit, every 60
-  minutes.
+- An account near its limit is watched every 60 minutes (99 a day) or 15 minutes (243). **An unknown budget or
+  unlisted spending puts every account of that tenant at 15 minutes, at all its platforms.** With 10 % at 60
+  minutes and 7 % at 15 (2 % near a limit, 5 % for unknown money: assumed), the mean of the managed accounts is
+  82, and the number falls to about **4,200**: below 5,000. All at 15 minutes: about 1,400. So the track
+  expects the line in `docs/HUMAN_TODO.md` (TADT2-4).
+- A launch costs about 75 once.
 - **Leads eat the other half.** One form every 10 minutes is 1,296 requests a day: about **266 forms** for all
   tenants together, 400 at every 15 minutes, 1,000 at about every 38 minutes, 5,000 at about every 3 hours.
   TADI's job stretches the interval and raises its alarm. This half is also the changes' and results', so the
@@ -1106,29 +1167,29 @@ success; the missing strategy read as `UNSET`; one lead region left out.
 ## What changes for people using the app
 
 Nothing: `everPassed` is false, so outside a local environment the binding is not registered, and the feature
-key `advertising.tiktok` is off. Later a tenant may read one new text: something else is running in the TikTok
-account. Staff see readiness, and the task `smart_plus` for connected accounts too.
+key `advertising.tiktok` is off. Later a tenant may read two new texts: something in no list spends in the
+TikTok account; the budget of a campaign there cannot be read. Until that ends, nothing new starts on any
+platform. Staff see readiness.
 
 ## Frozen clauses changed
 
 None in `test/contract` or `docs/contracts`. `W/wire.ts` stays the contract file byte for byte. `ads_assets`
-gets one more allowed word. TADH's list of member names changes by two words; it is no frozen contract, but it
-is reviewed like one (Q41.1579). The members of Q41.1519 belong to TADS or the lead.
+gets one more allowed word. The door changes by two words and one entry; it is no frozen contract, but it is
+reviewed like one (Q41.1579). The members of Q41.1519 are TADS's.
 
 ## Lines this track adds to lists another track keeps
 
 | File | Line | Whose |
 | --- | --- | --- |
-| `advertising/transport/accounts.ts` | two words of `tiktok` and their samples (Q41.1579) | TADH |
-| `advertising/changes/read-back.ts`, `changes/record.ts` | the pause after `answer_differs` and after a failed check (Q41.1577, 5; Q41.1576, 3) | TADS |
-| `advertising/limits/guard-input.ts`, `sync/figures.ts`, `changes/claim.ts`, `watch/job.ts` | unlisted spending (Q41.1581) | TADS |
+| `advertising/transport/{accounts,reach}.ts` | what TADHS16d left out of Q41.1579, with attack tests | TADH |
+| `advertising/changes/record.ts` | the pause after a failed check, TikTok only (Q41.1576, 3) | TADS |
+| `advertising/limits/guard-input.ts`, `sync/figures.ts`, `watch/job.ts` | unlisted spending (Q41.1581) | TADS |
 | `advertising/leads/read.ts` | `objectIds` `[]` and the question to `owned` for TikTok (Q41.1579, 4) | TADI |
-| `advertising/sync/structure.ts` | the alarm for a second ad that shows up late (Q41.1574, 5) | TADS |
+| `advertising/changes/claim.ts`, `sync/structure.ts` | only if TADS has not: `unknown_budget` waits; the need `budget_unknown` (Q41.1576, 4) | TADS |
 | `advertising/core/assets.ts` | a portfolio is forgotten (Q41.1573, 3) | TADS |
-| `advertising/managed/tasks.ts`; `managed/open.ts`, `managed/deposit-job.ts` | `smart_plus` for a connected account; a portfolio closes the account (Q41.1576, 5) | TADM |
-| `platforms/index.ts`; `tools/kpi/ads-bindings.mjs` | `{ binding, start }`; `KAD22`, only for `tiktok` | the lead |
-| `packages/i18n/locales/en.json` | one text | shared |
-| `W/{index,notes,create-ad}.ts`, `packages/ads-wire-tiktok/test/{members,imports,conformance}.test.ts` | the three operations | TADT |
+| `platforms/index.ts`; `tools/kpi/ads-bindings.mjs` | `{ binding, start }`; `KAD22`, only for `tiktok` | TADR |
+| `packages/i18n/locales/en.json` | two texts | shared |
+| `W/{index,notes,create-ad,objects}.ts`, `packages/ads-wire-tiktok/test/{members,imports,conformance,objects}.test.ts` | the three operations; the upper bound | TADT; TADM edits `index` and `notes` first |
 
 ## Out of scope
 
@@ -1147,10 +1208,11 @@ is reviewed like one (Q41.1579). The members of Q41.1519 belong to TADS or the l
 3. "Not found" for an ad needs 15 minutes. A video may take 2 hours. Three file names per upload.
 4. A campaign, ad group or ad that came out different is paused at once, on the word `answer_differs` alone.
 5. Only linked TikTok accounts; `W/identity.ts` is not built; our BC's identities never in a connected account.
-6. An account with a portfolio is stopped until the portfolio is gone, even with `deposits.on` false.
+6. A budget TikTok raises by itself counts with the highest value its pages allow; one nobody can read is never
+   guessed.
 7. 40118 on a change is a missing approval and never a lost sign-in; tried once a day.
-8. Unlisted spending of the last 3 days holds raises in that connected account only; for the others it counts
-   as its whole limit. A tenant that boosts a post there cannot start new ads there meanwhile.
+8. Unlisted spending of the last 3 days is unknown money: the tenant's raises wait on every platform until it
+   ends. One promoted post stops all new starts; that is the price of a limit that holds.
 9. The same in a managed account pauses it from one whole currency unit on.
 10. Transfers have a lock in code besides TADM's switch; closing an account by API waits with it.
 11. The transfer points are not in `money`: connected accounts need no transfer and shall not wait for one.
@@ -1168,7 +1230,8 @@ is reviewed like one (Q41.1579). The members of Q41.1519 belong to TADS or the l
   lifetime and no example of a `CTA` body: the nesting comes from the table of members alone. `LEAD_GENERATION`
   as `promotion_type` there has no example either.
 - Whether TikTok refuses or ignores the plain list, and whether it still takes a custom identity.
-- Whether `budget_auto_adjust_strategy` comes back at all. If not, nothing starts at TikTok.
+- Whether `budget_auto_adjust_strategy` comes back at all. If not, nothing starts at TikTok. Whether the two
+  raising settings stay within what their pages say.
 - How late the lists are; how long a video takes; whether 40118 also stops a pause; whether the account's
   figures hold Promote; the smallest transfer, the form of its two sides, its codes.
 - TADS and TADM were read as specs and step briefs, not as code: names may differ. The requests in B4 are
@@ -1178,7 +1241,7 @@ is reviewed like one (Q41.1579). The members of Q41.1519 belong to TADS or the l
 
 | Step | Screen | What it shows | Procedures |
 | --- | --- | --- | --- |
-| TADT2S10 | Tenant: We need something (TADS's) | "Something else is running in your TikTok account" | `advertising.status` |
+| TADT2S11 | Tenant: We need something (TADS's) | "Something spends in your TikTok account that is in no list"; "the budget of campaign … cannot be read"; nothing new starts until then | `advertising.status` |
 
 ## Step outline
 
@@ -1188,36 +1251,38 @@ is reviewed like one (Q41.1579). The members of Q41.1519 belong to TADS or the l
 | Step | Title | Kind | Produces, proven by | Build | Review | Needs |
 | --- | --- | --- | --- | --- | --- | --- |
 | TADT2S01 | [free] Cases first | test | `order/*.json` for each row of Q41.1574; attack cases of Q41.1509, 1578, 1579, 1582; error cases of Q41.1510, 1575, 1577, 1580; their reader. Proven by `T` | Opus high | Opus high | wire |
-| TADT2S02 | [free] The button in the wire | build | `W/call-to-action.ts`, the shared body in `W/create-ad.ts`, fixtures first, notes (Q41.1572). Proven by `pnpm test packages/ads-wire-tiktok` | Sonnet medium | Opus high | wire |
-| TADT2S03 | [free] The speaker: accounts, objects, media, figures | build | The two dependency lines of A1 (first step that imports the wire in `packages/server`); `speaker.ts` with its local check against the fixtures (Q41.1504). Proven by `T` | Opus high | Opus high | 02 |
-| TADT2S04 | [free] The speaker: manager, leads, results | build | `speaker-manager.ts`, `speaker-leads.ts`: two sides of a transfer, CSV files, regions. TADM's four extras only if TADMS07 is in `main`, else in step 12. Proven by `T` | Opus high | Opus high | 03 |
-| TADT2S05 | Check what was merged, take the shared ground | docs | Names and behaviours of A1, B1 and Q41.1519 against `main`, one line each in `docs/DECISIONS.md`; the local speaker check replaced (Q41.1503). Proven by `T`, `--only check` | Opus high | Opus high | TADM, shared ground |
-| TADT2S06 | The door's two words, the kept portfolio | build | Q41.1579; `4198`, the line in `core/assets.ts` (Q41.1573). Proven by `T`, `pnpm test packages/server/test/advertising`, `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k1 --gate` | Opus high | Opus high | 05 |
-| TADT2S07 | Registration, live.json, raising, readiness | build | `index.ts`, `start.ts`, `live.json`, `raising.ts` (Q41.1501, 1502, 1508, 1512, 1576, 1582 points 1 and 2). Proven by `T`, `pnpm check` | Sonnet medium | Opus high | 05 |
-| TADT2S08 | The order of requests | build | `steps.ts`: `nextStep`, `checksBeforeStart`, names, waits, 15 minutes (Q41.1574 to 1576). Proven by `T` | Opus high | Opus high | 06, 07 |
-| TADT2S09 | Approval, and creates that came out different | build | `onError`, the task, the pause after `answer_differs` and a failed check, the late alarm (Q41.1574, 1576 point 3, 1577, 1580). Proven by `T`, `pnpm test packages/server/test/advertising`, `node tools/kpi/ads-server.mjs` with `--only KAD2 --gate` and `--only KAD3 --gate` | Opus high | Opus high | 08 |
-| TADT2S10 | Spending that is in no list | build | Q41.1581 in TADS's four files. Proven by `T`, `node tools/kpi/ads-server.mjs` with `--only KAD2 --gate` and `--only KAD3 --gate` | Opus high | Opus high | 05 |
-| TADT2S11 | Accounts and identities | build | Q41.1505, 1506, 1578 with the real wire. Proven by `T`, `pnpm kpi:k1 --gate` | Opus high | Opus high | 06, 09 |
-| TADT2S12 | The money at TikTok with the real wire | test | Q41.1582, the portfolio (Q41.1576, 5), KAD22 in the tool. Proven by `T`, `B --only KAD22 --gate`, `--plant all --gate` | Opus high | Opus high | 04, 09 |
-| TADT2S13 | Conformance run | test | Q41.1507 to 1509, 1577: KAD26, KAD27, KAD28 with plants. Proven by `B` with each and `--gate` | Opus high | Opus high | 08 to 11 |
-| TADT2S14 | Pace, errors, size, kills, switching off | test | Q41.1510, 1514 to 1517, 1585: KAD29 to KAD43. Proven by `B` with each and `--gate` | Opus high | Opus high | 13 |
-| TADT2S15 | Leads and results | test | Q41.1513, 1584, the edit in TADI's `leads/read.ts` (Q41.1579, 4), or the line "waits for". Proven by `T`, `pnpm test packages/server/test/advertising/leads` | Opus high | Opus high | 13; TADI, TADC or none |
-| TADT2S16 | The live check | build | `tools/ads/live-tiktok.mjs`, points, tidying up (Q41.1511, 1583). Proven by its tests against the speaker | Opus high | Opus high | 08 |
-| TADT2S17 | The live check of a transfer | build | `--transfer`, `--transfer-back` (Q41.1583, 2 to 4). Proven by its tests against the speaker | Opus high | Opus high | 12, 16 |
-| TADT2S18 | Break it | harden | An agent that did not see the work: Q41.1508, 1509, own cases, leaks. Proven by `T`, `B --only KAD27 --gate`, `pnpm kpi:k1 --gate` | Opus high | Opus high | 09 to 17 |
-| TADT2S19 | **Fable review 1: isolation** | review | `steps.ts`, `accountOf` of the three operations, `transport/accounts.ts`, `core/assets.ts`, `leads/read.ts`, `identityRefusal` and `namedAs`, the target of a transfer; then repairs. Proven by `T`, `pnpm kpi:k1 --gate` | – | **Fable high** | 18 |
-| TADT2S20 | **Fable review 2: money** | review | `raising.ts`, `steps.ts`, the reading of budgets, `limits/guard-input.ts` with the claim of Q41.1581 point 2, `sync/figures.ts`, `changes/{claim,read-back,record}.ts`, `managed/open.ts`, `start.ts`, step 12 and the transfer command with its file; then repairs. Proven by `T`, KAD2, KAD22, KAD28 with `--gate` | – | **Fable high** | 19 |
-| TADT2S21 | Documents | docs | Q41.1518, `UI_DEFERRED.md`, the lines below. Proven by `--only check` | Sonnet medium | Opus high | 20 |
-| TADT2S22 | Licences and acceptance | accept | `pnpm check:licences`; `pnpm accept:run --only verify,check:selftest --strict`; one full `pnpm verify`; K1, K2, K4, K6 against the start; KAD2, KAD3, KAD17 in full, because files of TADS and TADM were edited | Opus high | Opus high | 21 |
+| TADT2S02 | The button and the budget in the wire | build | `W/call-to-action.ts`, the shared body in `W/create-ad.ts`, the upper bound in `W/objects.ts` (Q41.1572; Q41.1576, 4), fixtures first, notes; the speaker's part for the three operations. Proven by `pnpm test packages/ads-wire-tiktok`, `T` | Opus high | Opus high | 03; TADM, because it edits `W/{transactions,index,notes}.ts` first |
+| TADT2S03 | [free] The speaker: accounts, objects, media, figures | build | The two dependency lines of A1 (first step that imports the wire in `packages/server`); `speaker.ts` with its local check against the fixtures (Q41.1504). Proven by `T` | Opus high | Opus high | 01 |
+| TADT2S04 | [free] The speaker: leads, results | build | `speaker-leads.ts`: CSV files, regions, results. Proven by `T` | Opus high | Opus high | 03 |
+| TADT2S05 | Check what was merged | docs | Names and behaviours of A1, B1 and Q41.1519 against `main`, one line each in `docs/DECISIONS.md`; which entries of Q41.1579 and which answers of TADS the code holds; the local speaker check replaced by TADR's. Proven by `T`, `--only check` | Opus high | Opus high | 04; TADM, TADR |
+| TADT2S06 | The door | build | Q41.1579 points 1 to 3 in `transport/{accounts,reach}.ts`, one attack test for each entry; nothing is built that TADHS16d holds. Proven by `T`, `pnpm test packages/server/test/advertising` | Opus high | Opus high | 05 |
+| TADT2S07 | The kept portfolio | build | `4198`, the line in `core/assets.ts` (Q41.1573). Proven by `T`, `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k1 --gate` | Opus high | Opus high | 02, 05 |
+| TADT2S08 | Registration, live.json, raising, readiness | build | `index.ts`, `start.ts`, `live.json`, `raising.ts` (Q41.1501, 1502, 1508, 1512, 1576, 1582 points 1 and 2). Proven by `T`, `pnpm check` | Sonnet medium | Opus high | 05 |
+| TADT2S09 | The order of requests | build | `steps.ts`: `nextStep`, `checksBeforeStart`, names, waits, 15 minutes (Q41.1574 to 1576). Proven by `T` | Opus high | Opus high | 02, 06 to 08 |
+| TADT2S10 | Approval, failed checks | build | `onError`, the retry when `smart_plus` ends, the pause after a failed check (Q41.1576, 3; Q41.1580); the cases that prove TADSS14 and TADSS17 with the real wire (Q41.1574, 5; Q41.1577, 5). Proven by `T`, `node tools/kpi/ads-server.mjs` with `--only KAD2 --gate` and `--only KAD3 --gate` | Opus high | Opus high | 09 |
+| TADT2S11 | Budgets and spending nobody can read | build | The need, the waiting, no false `limit.near` (Q41.1576, 4; Q41.1581). Proven by `T`, `node tools/kpi/ads-server.mjs` with `--only KAD2 --gate` and `--only KAD3 --gate` | Opus high | Opus high | 02, 05 |
+| TADT2S12 | Accounts and identities | build | Q41.1505, 1506, 1578 with the real wire. Proven by `T`, `pnpm kpi:k1 --gate` | Opus high | Opus high | 06, 10 |
+| TADT2S13 | The money at TikTok with the real wire | build | `speaker-manager.ts`: accounts, both sides of a transfer, TADM's five extras; Q41.1582, the case of the portfolio (Q41.1576, 5), KAD22 in the tool. Proven by `T`, `B --only KAD22 --gate`, `--plant all --gate` | Opus high | Opus high | 03, 10 |
+| TADT2S14 | Conformance run | test | Q41.1507 to 1509, 1577: KAD26, KAD27, KAD28 with plants. Proven by `B` with each and `--gate` | Opus high | Opus high | 09 to 12 |
+| TADT2S15 | Pace, errors, size, kills, switching off | test | Q41.1510, 1514 to 1517, 1585: KAD29 to KAD31, KAD43. Proven by `B` with each and `--gate` | Opus high | Opus high | 14 |
+| TADT2S16 | Leads and results | test | Q41.1513, 1584, the edit in TADI's `leads/read.ts` (Q41.1579, 4), or the line "waits for". Proven by `T`, `pnpm test packages/server/test/advertising/leads` | Opus high | Opus high | 14; TADI, TADC or none |
+| TADT2S17 | The live check | build | `tools/ads/live-tiktok.mjs`, points, tidying up (Q41.1511, 1583). Proven by its tests against the speaker | Opus high | Opus high | 09 |
+| TADT2S18 | The live check of a transfer | build | `--transfer`, `--transfer-back` (Q41.1583, 2 to 4). Proven by its tests against the speaker | Opus high | Opus high | 13, 17 |
+| TADT2S19 | Break it | harden | An agent that did not see the work: Q41.1508, 1509, own cases, leaks. Proven by `T`, `B --only KAD27 --gate`, `pnpm kpi:k1 --gate` | Opus high | Opus high | 10 to 18 |
+| TADT2S20 | **Fable review 1: isolation** | review | `steps.ts`, `accountOf` of the three operations, `transport/{accounts,reach}.ts` with every path of Q41.1579 point 3, `core/assets.ts`, `leads/read.ts`, `identityRefusal` and `namedAs`, the target of a transfer; then repairs. Proven by `T`, `pnpm kpi:k1 --gate` | – | **Fable high** | 19 |
+| TADT2S21 | **Fable review 2: money** | review | `raising.ts`, `steps.ts`, the reading of budgets, `W/objects.ts`, `limits/guard-input.ts`, `watch/job.ts`, `sync/figures.ts`, `changes/{claim,record}.ts`, `start.ts`, step 13 and the transfer command with its file; then repairs. Proven by `T`, KAD2, KAD22, KAD28 with `--gate` | – | **Fable high** | 20 |
+| TADT2S22 | Documents | docs | Q41.1518, `UI_DEFERRED.md`, the lines below. Proven by `--only check` | Sonnet medium | Opus high | 21 |
+| TADT2S23 | Licences and acceptance | accept | `pnpm check:licences`; `pnpm accept:run --only verify,check:selftest --strict`; one full `pnpm verify`; K1, K2, K4, K6 against the start; KAD2, KAD3, KAD17 in full, because files of TADS and TADM were edited | Opus high | Opus high | 22 |
 
-**Order.** 01 to 12 in order of number, and so the rest. Only 10 may run beside 07 or 08, and 12 beside 11.
-Steps that edit files of TADS (06, 09, 10) never run at the same time.
+**Order.** 01, 03, 04; then, with TADM and TADR in `main`, 02 and 05 to 13 in order of number, and so the rest.
+Only 11 may run beside 08 or 09, and 13 beside 12. Steps that edit files of TADS (07, 10, 11) never run at the
+same time.
 
-**Free steps.** 01, 02, 03 and 04 (without TADM's four extras).
+**Free steps.** 01, 03 and 04.
 
-**Number of steps.** 22; the design said 8. More, because each step ends below 770 lines; the button, the
-approval, the unlisted spending and the money with the real wire were not known then; and two Fable reviews
-stand alone. If this track is ever the lead, the shared ground adds two.
+**Number of steps.** 23; the design said 8. More, because each step ends below 770 lines; the button, the door,
+the approval, the unlisted spending and the money with the real wire were not known then; and two Fable reviews
+stand alone.
 
 **Lines of `docs/HUMAN_TODO.md`** (TADT-1 to TADT-5 exist and are named, not repeated):
 - **TADT2-1** Staff: after TADT-1 to TADT-3, run the live check with an account of our own, a linked TikTok
@@ -1226,10 +1291,12 @@ stand alone. If this track is ever the lead, the shared ground adds two.
   `--transfer-back`; hand in `live.json`. The only live command that moves money.
 - **TADT2-3** Staff: ask TikTok whether the approval can be given for all accounts of our BC at once; until
   then the task `smart_plus` asks for each.
-- **TADT2-4** Staff: ask TikTok for a higher request limit from about 4,000 accounts or 200 lead forms on; the
+- **TADT2-4** Staff: ask TikTok for a higher request limit from about 3,500 accounts or 200 lead forms on; the
   measured numbers stand in `docs/RUNBOOK.md`.
-- **TADT2-5** Staff: with an account that has spent, run `--only figures_account --yes-this-account <id>` and
-  compare it with TikTok's own page, best with one promoted post.
+- **TADT2-5** Owner, early: one question needs a TikTok advertising account of our own that has already spent a
+  little: does TikTok's report show what a post costs that somebody promotes by hand? Please let one ad and one
+  promoted post run there for a few days with the smallest budget. Staff then run
+  `--only figures_account --yes-this-account <id>`.
 - **TADT2-6** Staff: ask TikTok which signature header lead notifications carry (Q41.1584).
 
 **Deploy:** migration `tenant/4198` runs; no variable; nothing new is active, because `live.json` says
