@@ -193,6 +193,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TS9C: chain a, since 2026-12-22T21:17Z
 - TSCH2: chain a, since 2026-12-22T16:13Z
 - TSI0: chain c, since 2026-12-23T15:51Z
+- TUI01: chain a, since 2026-12-23T19:03Z
 - TVSP2: chain a, since 2026-12-23T10:11Z
 - TWS1: chain d, since 2026-12-23T16:17Z
 - TWS11: chain d, since 2026-12-23T16:17Z
@@ -203,7 +204,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T19:02Z, orders read 88 of 91; 26 places
+- a: last heard from 2026-12-23T19:03Z, orders read 88 of 91; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 91; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T18:36Z, orders read 91 of 91; 13 places
 - d: last heard from 2026-12-23T18:56Z, orders read 91 of 91; 21 places
