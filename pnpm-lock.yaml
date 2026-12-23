@@ -1257,6 +1257,9 @@ importers:
       '@erp/print':
         specifier: workspace:*
         version: link:../print
+      '@erp/purchasing':
+        specifier: workspace:*
+        version: link:../purchasing
       '@erp/records':
         specifier: workspace:*
         version: link:../records
@@ -1266,6 +1269,12 @@ importers:
       '@erp/settings-registry':
         specifier: workspace:*
         version: link:../settings-registry
+      '@erp/stock':
+        specifier: workspace:*
+        version: link:../stock
+      '@erp/tax':
+        specifier: workspace:*
+        version: link:../tax
       '@erp/workflow':
         specifier: workspace:*
         version: link:../workflow

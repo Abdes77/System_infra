@@ -76,11 +76,12 @@ const allowed = {
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
+  // Pure purchasing arithmetic (T17O): imports nothing; server and blocks may import it.
   'packages/purchasing': [],
   'packages/script-sdk': [],
   // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
   'packages/script-sandbox': [],
-  // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
+  // Pure stock valuation (T16V): imports nothing; server imports it (T17OS06a), T16C lets blocks too.
   'packages/stock': [],
   'packages/ads-wire-linkedin': [],
   'packages/tax': [],
@@ -127,6 +128,7 @@ const allowed = {
     T('tax'),
     T('country-packs'),
     T('ledger'),
+    T('purchasing'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -181,6 +183,8 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('purchasing'),
+    T('stock'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
