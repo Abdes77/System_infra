@@ -2,13 +2,18 @@
 // workers, queues and failed jobs of every tenant database, and the retry or discard of one
 // failure. The queue's tables (`jobs.*`, `pgboss.*`) are reached only through `@erp/db/queue`,
 // connected as `erp_dispatch` (the admin role has no grant there): one queue per tenant database,
-// opened on first use and kept for the process. Tenant rows are written as the admin role, through
+// opened on first use. The databases are those a worker serves (`queueDatabases`, TS6CS10). The
+// queue of a shared database is kept for the process; that of a dedicated one is closed after
+// `JOBS_QUEUE_IDLE_MS` without a use, so that the staff process does not keep it awake, and the
+// overview does not open one that sleeps. Tenant rows are written as the admin role, through
 // `commitChange` (retry) and `markEventDone` (discard); the tenant and the outbox id always come
 // from the failure row, never from the input.
 import {
   type Actor,
+  authDb,
   commitChange,
   getTenantDb,
+  listDatabases,
   markEventDone,
   TenantNotFoundError,
   type TenantWriteTx,
@@ -24,14 +29,22 @@ import {
   type ListFailuresOptions,
   openQueue,
   type Queue,
+  type QueueDatabase,
   type QueueOverview,
+  queueDatabases,
 } from '@erp/db/queue';
+import { isAsleep, readSleepNote } from '@erp/jobs';
+import { mapLimit } from '../fleet/health.ts';
 import { type AdminContext, impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_LIMIT = 50;
+/** A queue of a dedicated database is closed this long after its last use. */
+export const JOBS_QUEUE_IDLE_MS = 60_000;
+/** How many queues are opened at once. */
+const OPEN_AT_ONCE = 8;
 
 // ---- the queues of this process ----
 
@@ -42,6 +55,40 @@ const productOpener: JobsQueueOpener = (databaseId) => openQueue({ databaseId })
 let opener: JobsQueueOpener = productOpener;
 const opened = new Map<string, Promise<Queue>>();
 
+/** The uses of one dedicated database's queue, and the timer that closes it when there are none. */
+interface Idle {
+  uses: number;
+  timer: unknown;
+  schema: string;
+}
+const idle = new Map<string, Idle>();
+
+/** The timer of the idle close. */
+export interface JobsIdleTimer {
+  set(run: () => void, ms: number): unknown;
+  clear(handle: unknown): void;
+}
+const productTimer: JobsIdleTimer = {
+  set: (run, ms) => setTimeout(run, ms).unref(),
+  clear: (handle) => clearTimeout(handle as NodeJS.Timeout),
+};
+let timer = productTimer;
+
+/** Test seam: the idle close is timed by `own`; `null` restores the process's timers. */
+export function setJobsIdleTimer(own: JobsIdleTimer | null): void {
+  timer = own ?? productTimer;
+}
+
+/** The last list of databases this process read, for when the list itself fails. */
+let lastList: QueueDatabase[] | null = null;
+
+function forgetQueues(): void {
+  for (const state of idle.values()) timer.clear(state.timer);
+  idle.clear();
+  opened.clear();
+  lastList = null;
+}
+
 /**
  * Test seam: the procedures open their queues with `open` (scratch queues) instead of the
  * product's `openQueue`; `null` restores the product opener. Either way the queues opened so far
@@ -49,14 +96,14 @@ const opened = new Map<string, Promise<Queue>>();
  */
 export function setJobsQueueOpener(open: JobsQueueOpener | null): void {
   opener = open ?? productOpener;
-  opened.clear();
+  forgetQueues();
 }
 
 /** Closes the queues the product opener opened in this process. */
 export async function closeJobsQueues(): Promise<void> {
   const all = [...opened.values()];
   const own = opener === productOpener;
-  opened.clear();
+  forgetQueues();
   if (!own) return;
   for (const pending of all) {
     const queue = await pending.catch(() => null);
@@ -64,11 +111,8 @@ export async function closeJobsQueues(): Promise<void> {
   }
 }
 
-/**
- * The queue of tenant database `databaseId`, opened on first use and kept for the process (the
- * one opener of the staff process: the `jobs.*` procedures and the fleet's health pass use it).
- */
-export function jobsQueueOf(databaseId: string): Promise<Queue> {
+/** The queue as it is open now; opened when it is not. */
+function openOnce(databaseId: string): Promise<Queue> {
   let open = opened.get(databaseId);
   if (!open) {
     open = opener(databaseId);
@@ -81,12 +125,141 @@ export function jobsQueueOf(databaseId: string): Promise<Queue> {
   return open;
 }
 
-/** The queue of every tenant database, `main` first; `CONFLICT` without the dispatch URL. */
-async function allQueues(errors: unknown): Promise<Queue[]> {
+/** Runs `run` on the queue of a dedicated database, which is not closed while it runs. */
+async function use<T>(databaseId: string, run: (queue: Queue) => Promise<T>): Promise<T> {
+  let state = idle.get(databaseId);
+  if (!state) {
+    state = { uses: 0, timer: undefined, schema: '' };
+    idle.set(databaseId, state);
+  }
+  timer.clear(state.timer);
+  state.uses++;
+  try {
+    const queue = await openOnce(databaseId);
+    state.schema = queue.schema;
+    return await run(queue);
+  } finally {
+    state.uses--;
+    // A state that was forgotten meanwhile closes nothing.
+    if (state.uses === 0 && idle.get(databaseId) === state) {
+      state.timer = timer.set(() => closeIdle(databaseId), JOBS_QUEUE_IDLE_MS);
+    }
+  }
+}
+
+function closeIdle(databaseId: string): void {
+  if ((idle.get(databaseId)?.uses ?? 1) > 0) return;
+  const open = opened.get(databaseId);
+  idle.delete(databaseId);
+  opened.delete(databaseId);
+  open
+    ?.then((queue) => queue.close({ timeoutMs: 1000 }))
+    .catch((error) => warn('jobs.queue_close_failed', databaseId, error));
+}
+
+/** A queue whose every call opens the database's queue again when it was closed for idleness. */
+function idleClosing(databaseId: string): Queue {
+  const call =
+    (...path: string[]) =>
+    (...args: unknown[]) =>
+      use(databaseId, async (queue) => {
+        let owner = queue as unknown as Record<string, unknown>;
+        for (const name of path.slice(0, -1)) owner = owner[name] as Record<string, unknown>;
+        const method = owner[path.at(-1) as string] as (...a: unknown[]) => unknown;
+        return method.apply(owner, args);
+      });
+  const failures = new Proxy({}, { get: (_, name) => call('failures', String(name)) });
+  return new Proxy(
+    {},
+    {
+      get(_, name) {
+        // Not a promise: `await` asks for `then`.
+        if (name === 'then') return undefined;
+        if (name === 'databaseId') return databaseId;
+        if (name === 'schema') return idle.get(databaseId)?.schema;
+        return name === 'failures' ? failures : call(String(name));
+      },
+    },
+  ) as Queue;
+}
+
+/** Whether the registry names the database as dedicated; false when it cannot be read. */
+async function isDedicated(databaseId: string): Promise<boolean> {
+  if (databaseId === 'main') return false;
+  try {
+    const listed = await listDatabases();
+    return listed.some((entry) => entry.id === databaseId && entry.kind === 'dedicated');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The queue of tenant database `databaseId`, opened on first use (the one opener of the staff
+ * process: the `jobs.*` procedures, the fleet's parts and the rollout gate use it). A shared
+ * database's queue is kept for the process; a dedicated one's is closed when idle.
+ */
+export function jobsQueueOf(databaseId: string): Promise<Queue> {
+  return isDedicated(databaseId).then(async (dedicated) => {
+    if (!dedicated) return openOnce(databaseId);
+    await use(databaseId, async () => {});
+    return idleClosing(databaseId);
+  });
+}
+
+/** One log line: the database and a code, never a message (it may hold a URL). */
+function warn(event: string, databaseId: string | null, error: unknown): void {
+  const code = (error as { code?: unknown } | null)?.code;
+  const fields = { databaseId, code: typeof code === 'string' ? code : 'internal' };
+  console.warn(`${event} ${JSON.stringify(fields)}`);
+}
+
+/** The databases a worker serves, `main` first; the last list read, or `main`, when that fails. */
+async function databaseList(errors: unknown): Promise<readonly QueueDatabase[]> {
   if (!dispatchConfigured()) {
     throw (errors as Raise).CONFLICT?.({ data: { reason: 'dispatch_not_configured' } });
   }
-  return Promise.all(dispatchDatabaseIds().map(jobsQueueOf));
+  try {
+    lastList = await queueDatabases();
+    return lastList;
+  } catch (error) {
+    warn('jobs.databases_unlisted', null, error);
+    return lastList ?? [{ id: 'main', kind: 'shared', touchedAt: null }];
+  }
+}
+
+/** The queues of `databases`, in their order; one that cannot be opened is left out. */
+async function openQueues(databases: readonly QueueDatabase[]): Promise<Queue[]> {
+  const queues = await mapLimit(databases, OPEN_AT_ONCE, async ({ id }) => {
+    try {
+      return await jobsQueueOf(id);
+    } catch (error) {
+      warn('jobs.database_unavailable', id, error);
+      return null;
+    }
+  });
+  return queues.filter((queue) => queue !== null);
+}
+
+/** The queue of every tenant database, `main` first; `CONFLICT` without the dispatch URL. */
+async function allQueues(errors: unknown): Promise<Queue[]> {
+  return openQueues(await databaseList(errors));
+}
+
+/**
+ * The open failures noted for a database that sleeps by the client worker's note; null when it is
+ * awake, and when the note cannot be read.
+ */
+async function asleepFailures({ id, kind, touchedAt }: QueueDatabase): Promise<number | null> {
+  if (kind !== 'dedicated') return null;
+  try {
+    const note = await readSleepNote('worker', id);
+    const now = { kind, touchedAt: touchedAt?.getTime() ?? null, now: Date.now() };
+    return note && isAsleep(note, now) ? note.openFailures : null;
+  } catch (error) {
+    warn('jobs.sleep_note_unreadable', id, error);
+    return null;
+  }
 }
 
 // ---- jobs.overview ----
@@ -136,8 +309,13 @@ export function addOverviews(parts: readonly QueueOverview[]) {
 }
 
 export const jobsOverview = impl.jobs.overview.handler(async ({ errors }) => {
-  const queues = await allQueues(errors);
-  return addOverviews(await Promise.all(queues.map((q) => q.stats())));
+  const databases = await databaseList(errors);
+  // A sleeping database is not opened: its note holds what it had to show.
+  const noted = await mapLimit(databases, OPEN_AT_ONCE, asleepFailures);
+  const queues = await openQueues(databases.filter((_, i) => noted[i] === null));
+  const overview = addOverviews(await Promise.all(queues.map((q) => q.stats())));
+  for (const open of noted) overview.openFailures += open ?? 0;
+  return overview;
 });
 
 // ---- jobs.failures ----
@@ -182,6 +360,16 @@ function decodePositions(cursor: string, known: readonly string[]): Positions {
   throw new TypeError('jobs.failures: the cursor is not one this list returned');
 }
 
+/** Whether a cursor is one of several databases' positions, not a plain one of a list. */
+function holdsPositions(cursor: string): boolean {
+  try {
+    const value: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+
 /** Newest first: `failedAt`, then `id`, both descending (the order of `failures.list`). */
 const newer = (x: FailureRow, y: FailureRow): boolean =>
   x.failedAt.getTime() !== y.failedAt.getTime()
@@ -218,19 +406,21 @@ function mergeNewest(lists: readonly (readonly FailureRow[])[], limit: number) {
  * and a database that gives only the first `n` rows of what was read is asked again for a page
  * of exactly `n` rows. So what a database gives is always one page its list returned, and its
  * position is that page's cursor: no row is skipped or repeated, whatever changes between two
- * pages. Throws a `TypeError` for a cursor this function did not return.
+ * pages. Throws a `TypeError` for a cursor this function did not return. `known` holds every
+ * database id a cursor may name; one that is not among `queues` is not read and keeps its place.
  */
 export async function failuresAcross(
   queues: readonly Queue[],
   filter: Omit<ListFailuresOptions, 'cursor' | 'limit'>,
   limit: number,
   cursor?: string,
+  known: readonly string[] = [],
 ): Promise<FailurePage> {
   const ids = queues.map((q) => q.databaseId);
   const positions: Positions =
     cursor === undefined
       ? Object.fromEntries(ids.map((id) => [id, null]))
-      : decodePositions(cursor, ids);
+      : decodePositions(cursor, [...ids, ...known]);
   const list = (queue: Queue, c: string | null, n: number) =>
     queue.failures.list({ ...filter, ...(c === null ? {} : { cursor: c }), limit: n });
 
@@ -244,7 +434,11 @@ export async function failuresAcross(
     sources.map((s) => s.page.rows),
     limit,
   );
-  const next: Positions = {};
+  // A database that is not in this list (asleep, retired, unreachable) keeps its position.
+  const here = new Set(queues.map((q) => q.databaseId));
+  const next: Positions = Object.fromEntries(
+    Object.entries(positions).filter(([id]) => !here.has(id)),
+  );
   const pages: FailureRow[][] = [];
   for (const [i, s] of sources.entries()) {
     const n = taken[i] ?? 0;
@@ -264,6 +458,12 @@ export async function failuresAcross(
   };
 }
 
+/** Every id that is or was a tenant database: the registry's, retired ones too, and the environment's. */
+async function databaseIds(): Promise<string[]> {
+  const rows = await authDb('admin').query<{ id: string }>('select id from platform.databases');
+  return [...rows.map((r) => r.id), ...dispatchDatabaseIds()];
+}
+
 export const jobsFailures = impl.jobs.failures.handler(async ({ input, errors }) => {
   const raise = errors as unknown as Raise;
   if (input.tenantId !== undefined && !UUID.test(input.tenantId)) {
@@ -276,17 +476,24 @@ export const jobsFailures = impl.jobs.failures.handler(async ({ input, errors })
     ...(input.tenantId === undefined ? {} : { tenantId: input.tenantId }),
   };
   let page: FailurePage;
+  const positioned = input.cursor !== undefined && holdsPositions(input.cursor);
+  const only = queues.length === 1 && !positioned ? queues[0] : undefined;
+  // A plain cursor was given out while `main` was the whole list: it is `main`'s position.
+  const cursor =
+    input.cursor === undefined || positioned || queues[0]?.databaseId !== 'main'
+      ? input.cursor
+      : encodePositions({ main: input.cursor });
+  const known = positioned ? await databaseIds() : [];
   try {
-    page =
-      queues.length === 1
-        ? // One database: the plain page of its list.
-          await (queues[0] as Queue).failures.list({
-            ...filter,
-            ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
-            limit,
-          })
-        : // Several databases: each pages its own list; the rows are merged newest first.
-          await failuresAcross(queues, filter, limit, input.cursor);
+    page = only
+      ? // One database: the plain page of its list.
+        await only.failures.list({
+          ...filter,
+          ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+          limit,
+        })
+      : // Several databases: each pages its own list; the rows are merged newest first.
+        await failuresAcross(queues, filter, limit, cursor, known);
   } catch (error) {
     // The only argument not checked above is the cursor.
     if (error instanceof TypeError) {
