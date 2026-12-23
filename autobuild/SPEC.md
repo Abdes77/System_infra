@@ -1,5 +1,43 @@
 # Spec of track T18R: financial reports
 
+## For the orchestrator
+
+Read this at the start and at every check-in. T18R started before its need T18L exists. T18RS01, T18RS01a and T18RS01b need
+nothing; T18RS01c and everything after it need T18L merged. Steps run one after another, in plan order.
+
+**1. Pause in time.** When the review agent of **T18RS01b** has finished, and **before** you run its gate:
+`node autobuild/ab.mjs pause "waits for T18L"`. Then run the gate. It judges as usual, commits the paused state, and `next`
+answers `paused`. (A gate that passes issues the next step at once: without the pause that would be T18RS01c on a tree
+without T18L, and the merge would then count as its agent's change of protected files.) If that gate asks for another
+review, `resume`, let it run, and pause again before the next gate.
+
+**2. The wait ends** when T18L is finished. At each check-in `git fetch origin main claude/final-build-t18l`, then for
+`origin/main` first and `origin/claude/final-build-t18l` second:
+`git show <head>:autobuild/archive/T18L/state.json | grep -q '"status": "finished"'`. The first head that passes is the one to
+merge. Neither: stay paused and end the check-in. A T18L branch that is not archived yet is never merged: its own
+`plan.json`, `state.json` and `SPEC.md` would meet this run's.
+
+**3. Merge, still paused, with no step issued** (`current` in `autobuild/state.json` is `null`):
+- merge that head, and `origin/main` if it is another one; keep both sides' lines of `docs/DECISIONS.md`; keep this track's
+  `autobuild/plan.json`, `state.json`, `steps`, `SPEC.md`;
+- `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`; then "After merging main" in
+  `docs/HOWTO.md`, all six points (and `main`'s readings in `autobuild/kpi.json`);
+- run the full `pnpm verify`. **Get it green before `resume`**: a repair agent on `opus` repairs what the merge broke
+  (`autobuild/CHAIN.md`, step 6c), and a failure that is not this track's goes to `autobuild/FINDINGS.md` and to its owner; the
+  full run is repeated until it exits 0. Commit and push.
+
+**4. `node autobuild/ab.mjs resume`, then `next`:** T18RS01c is issued on the merged tree.
+
+**5. After T18RS01c's gate** nothing is issued. Put every line of `Plan changes needed:` into the briefs (and into
+`plan.json` where a file name changes), raise `MIN_PASSED` in `autobuild/steps/t18r-checks.mjs` to the count of its point
+12, send its `For the keeper:` lines on, run `node autobuild/ab.mjs replan`, then `next`.
+
+**If T18RS01c was issued too early** (its state is "already issued" before the merge): start no agent for it, or let a
+running one end. `pause`, merge as in 3, then `node autobuild/ab.mjs takeover`: it un-issues the step (the plain
+`replan` refuses). Record the check-in again with `node autobuild/ab.mjs watchdog <id>`, then `resume` and `next`.
+
+**KR1** (`T18R-KR1`): a miss is recorded as not met with a finding; it stops nothing and is never measured again for luck.
+
 Part 18 of `docs/plan/BUILD_ORDER.md`, work group M5 of `docs/plan/ROADMAP.md`: the trial balance,
 balance sheet, income statement, account statement and journal of a legal entity, as procedures,
 blocks and template pages. The design is `docs/design/part-18.md` (D8 to D10, sections 4.4, 5, 9);

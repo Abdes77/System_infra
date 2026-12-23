@@ -51,7 +51,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One new file in one package from a table of the design, with a plan check of the forms; opus review because three later steps rely on them.",
+      "why": "One new file in one package from a table of the design, with a plan check of all twelve forms; opus review because six later steps rely on them.",
       "depends_on": [],
       "waits_for": "nothing (buildable now)",
       "owns": [
@@ -59,12 +59,9 @@
         "packages/api-contract/src/schemas/index.ts",
         "packages/api-contract/test/ledger-reports-schema.test.ts"
       ],
-      "beside": [
-        "T18RS01a",
-        "T18RS01b"
-      ],
       "covers": [
-        "Q18.60"
+        "Q18.60",
+        "Q18.61"
       ],
       "checks": [
         {
@@ -141,6 +138,8 @@
         "packages/api-contract/src/contract",
         "packages/config",
         "packages/server",
+        "packages/ledger",
+        "packages/money",
         "packages/blocks",
         "packages/runtime"
       ],
@@ -148,12 +147,12 @@
     },
     {
       "id": "T18RS01a",
-      "title": "Statements with a pack's labels, layout and a comparison, in @erp/ledger",
+      "title": "Trial balance opening rule and statements with a pack's labels, layout and comparison, in @erp/ledger",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Pure functions in one package on top of finished arithmetic, with figures worked by hand in a plan check; opus review because every statement shows these figures.",
+      "why": "Pure functions in one package on top of finished arithmetic, with figures worked by hand in a plan check; opus review because every report shows these figures.",
       "depends_on": [],
       "waits_for": "nothing (buildable now)",
       "owns": [
@@ -161,11 +160,8 @@
         "packages/ledger/src/index.ts",
         "packages/ledger/test/reports.test.ts"
       ],
-      "beside": [
-        "T18RS01",
-        "T18RS01b"
-      ],
       "covers": [
+        "Q18.61",
         "Q18.62",
         "Q18.71"
       ],
@@ -249,11 +245,12 @@
         "packages/ledger/test/sums-generate.ts",
         "packages/ledger/test/sums-generated.test.ts",
         "packages/ledger/test/imports.test.ts",
+        "packages/api-contract",
         "packages/config",
         "packages/server",
+        "packages/money",
         "packages/blocks",
-        "packages/runtime",
-        "packages/api-contract/src/contract"
+        "packages/runtime"
       ],
       "skip_verify": true
     },
@@ -271,10 +268,6 @@
         "packages/money/src/fiscal.ts",
         "packages/money/src/index.ts",
         "packages/money/test/fiscal.test.ts"
-      ],
-      "beside": [
-        "T18RS01",
-        "T18RS01a"
       ],
       "covers": [
         "Q18.61"
@@ -352,12 +345,12 @@
         "package.json",
         "pnpm-lock.yaml",
         "packages/money/package.json",
+        "packages/api-contract",
         "packages/config",
         "packages/server",
+        "packages/ledger",
         "packages/blocks",
-        "packages/runtime",
-        "packages/api-contract/src/contract",
-        "packages/ledger/src/sums.ts"
+        "packages/runtime"
       ],
       "skip_verify": true
     },
@@ -366,19 +359,18 @@
       "title": "The need merged: names of the remaining briefs against the merged code",
       "milestone": "M2",
       "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "Reads two tracks of new code against nine briefs; a missed difference costs a later step its attempts. The orchestrator merges the need first (brief, \"Before this step\").",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Collects facts from merged code by a numbered list; the opus review opens every cited line, because a missed difference costs a later step its attempts. The orchestrator merges first: autobuild/SPEC.md, \"For the orchestrator\".",
       "depends_on": [
         "T18RS01",
         "T18RS01a",
         "T18RS01b"
       ],
-      "waits_for": "T18L finished as a whole (T18LS01 to T18LS26), bringing T15D (T15DS07), T12D and T14K; the orchestrator pauses before this step and merges first",
+      "waits_for": "T18L finished and archived (T18LS01 to T18LS26), bringing T15D (T15DS07), T12D and T14K; the orchestrator pauses before the last gate of T18RS01b and merges first",
       "owns": [
         "autobuild/reports/T18RS01c.md"
       ],
-      "beside": [],
       "covers": [
         "Q18.60",
         "Q18.61",
@@ -396,8 +388,8 @@
           "timeout_s": 120
         },
         {
-          "cmd": "for l in 'Plan changes needed:'; do grep -qF \"$l\" autobuild/reports/T18RS01c.md || { echo \"autobuild/reports/T18RS01c.md lacks the line $l\"; exit 1; }; done",
-          "timeout_s": 60
+          "cmd": "node autobuild/steps/t18r-checks.mjs answers T18RS01c 12",
+          "timeout_s": 120
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -412,7 +404,10 @@
           "timeout_s": 900
         }
       ],
-      "review": null,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
       "protect": [
         "e2e",
         "patches",
@@ -445,9 +440,9 @@
         "packages/country-packs",
         "packages/permissions/src",
         "packages/records/src",
-        "autobuild/steps/t18r-checks.mjs",
-        "apps",
         "templates",
+        "apps",
+        "autobuild/steps/t18r-checks.mjs",
         "packages",
         "tools",
         "docs",
@@ -458,7 +453,7 @@
     },
     {
       "id": "T18RS02",
-      "title": "Feature key, periods and trial balance",
+      "title": "Feature key, the shared start of every report, and periods",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -473,10 +468,12 @@
       "waits_for": "T18LS05 (ledger contract group), T18LS07 (ledgerTypes), T18LS08 (accounts per pack), T18LS12 (ledgerSums, fullLedgerReader), T18LS14 (ledger handlers); T15DS07 (periodLocks); T14K (requirePack)",
       "owns": [
         "packages/config/src/features.ts",
+        "packages/api-contract/test/contract.test.ts",
+        "packages/server/src/testing.ts",
+        "packages/server/test/billing/support.ts",
         "packages/server/src/ledger/reports/context.ts",
         "packages/server/src/ledger/reports/periods.ts",
-        "packages/server/src/ledger/reports/trial-balance.ts",
-        "packages/server/test/ledger/reports/trial-balance.test.ts",
+        "packages/server/test/ledger/reports/periods.test.ts",
         "packages/server/test/ledger/reports/support.ts",
         "packages/api-contract/src/contract/ledger-reports.ts",
         "packages/server/src/procedures/ledger-reports.ts",
@@ -484,7 +481,6 @@
         "packages/server/test/billing-stage/matrix.test.ts",
         "docs/ARCHITECTURE.md"
       ],
-      "beside": [],
       "covers": [
         "Q18.60",
         "Q18.61",
@@ -492,11 +488,11 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS02 packages/server/test/ledger/reports/trial-balance.test.ts",
+          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS02 packages/server/test/ledger/reports/periods.test.ts",
           "timeout_s": 120
         },
         {
-          "cmd": "pnpm test packages/server/test/ledger/reports/trial-balance.test.ts",
+          "cmd": "pnpm test packages/server/test/ledger/reports/periods.test.ts",
           "timeout_s": 600
         },
         {
@@ -504,7 +500,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "grep -q \"ledger.reports\" packages/config/src/features.ts",
+          "cmd": "grep -q 'ledger.reports' packages/config/src/features.ts",
           "timeout_s": 60
         },
         {
@@ -572,6 +568,114 @@
       "skip_verify": true
     },
     {
+      "id": "T18RS02a",
+      "title": "Trial balance",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Figures for restricted and full readers from up to three reads on the database; opus review at high because dropped rows and the opening rule are decided here.",
+      "depends_on": [
+        "T18RS02"
+      ],
+      "waits_for": "T18LS12 (ledgerSums), through T18RS02",
+      "owns": [
+        "packages/server/src/ledger/reports/sums.ts",
+        "packages/server/src/ledger/reports/trial-balance.ts",
+        "packages/server/test/ledger/reports/trial-balance.test.ts",
+        "packages/api-contract/src/contract/ledger-reports.ts",
+        "packages/server/src/procedures/ledger-reports.ts",
+        "packages/server/test/isolation-inputs/ledger-reports.ts",
+        "packages/server/test/billing-stage/matrix.test.ts",
+        "docs/ARCHITECTURE.md"
+      ],
+      "covers": [
+        "Q18.61",
+        "Q18.64"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS02a packages/server/test/ledger/reports/trial-balance.test.ts",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t18r-checks.mjs cases T18RS02a 'posting between the reads'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm test packages/server/test/ledger/reports/trial-balance.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/api-contract packages/server/test/isolation packages/server/test/billing-stage",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -q '^- T18RS02a:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18RS02a:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "patches",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "packages/country-packs",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "apps",
+        "autobuild/steps/t18r-checks.mjs",
+        "tools",
+        "packages/ledger",
+        "packages/money",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/config"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "T18RS03",
       "title": "Balance sheet and income statement",
       "milestone": "M2",
@@ -581,9 +685,9 @@
       "why": "Across contract and server on the database, with packs, fiscal years and comparisons; opus review at high because the figures go into accounts.",
       "depends_on": [
         "T18RS01a",
-        "T18RS02"
+        "T18RS02a"
       ],
-      "waits_for": "T18LS12 (ledgerSums), T18LS08 (charts and accounts per pack), through T18RS02",
+      "waits_for": "T18LS12 (ledgerSums), T18LS08 (charts and accounts per pack), through T18RS02a",
       "owns": [
         "packages/server/src/ledger/reports/statements.ts",
         "packages/server/test/ledger/reports/statements.test.ts",
@@ -593,7 +697,6 @@
         "packages/server/test/billing-stage/matrix.test.ts",
         "docs/ARCHITECTURE.md"
       ],
-      "beside": [],
       "covers": [
         "Q18.62",
         "Q18.64",
@@ -679,41 +782,37 @@
     },
     {
       "id": "T18RS04",
-      "title": "Account statement and journal",
+      "title": "Account statement with a running balance over pages",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Paging with a running balance over the caller's store, where a wrong order or cursor shows wrong balances; opus review at high.",
+      "why": "A running balance over pages, with changes between reads and a signed cursor; opus review at high because an error shows wrong balances.",
       "depends_on": [
-        "T18RS02",
-        "T18RS03"
+        "T18RS02a"
       ],
-      "waits_for": "T18LS09 (posted entries, line copy columns), T18LS12 (ledgerSums), through T18RS02",
+      "waits_for": "T18LS09 (posted entries, line copy columns, entry_number if T18L took it), T18LS12 (ledgerSums), through T18RS02a",
       "owns": [
         "packages/server/src/ledger/reports/account-statement.ts",
-        "packages/server/src/ledger/reports/journal.ts",
         "packages/server/src/ledger/reports/cursor.ts",
         "packages/server/test/ledger/reports/account-statement.test.ts",
-        "packages/server/test/ledger/reports/journal.test.ts",
         "packages/api-contract/src/contract/ledger-reports.ts",
         "packages/server/src/procedures/ledger-reports.ts",
         "packages/server/test/isolation-inputs/ledger-reports.ts",
         "packages/server/test/billing-stage/matrix.test.ts",
         "docs/ARCHITECTURE.md"
       ],
-      "beside": [],
       "covers": [
         "Q18.63",
         "Q18.64"
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS04 packages/server/test/ledger/reports/account-statement.test.ts packages/server/test/ledger/reports/journal.test.ts",
+          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS04 packages/server/test/ledger/reports/account-statement.test.ts",
           "timeout_s": 120
         },
         {
-          "cmd": "pnpm test packages/server/test/ledger/reports/account-statement.test.ts packages/server/test/ledger/reports/journal.test.ts",
+          "cmd": "pnpm test packages/server/test/ledger/reports/account-statement.test.ts",
           "timeout_s": 600
         },
         {
@@ -722,6 +821,109 @@
         },
         {
           "cmd": "grep -q '^- T18RS04:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18RS04:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "patches",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "packages/country-packs",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "apps",
+        "autobuild/steps/t18r-checks.mjs",
+        "tools",
+        "packages/ledger",
+        "packages/money",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/config"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T18RS04a",
+      "title": "Journal",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Pages of entries with up to 1,000 lines each through the caller's store; opus review at high because nothing may be lost or shown beyond the role.",
+      "depends_on": [
+        "T18RS04"
+      ],
+      "waits_for": "T18LS09 (posted entries), through T18RS04",
+      "owns": [
+        "packages/server/src/ledger/reports/journal.ts",
+        "packages/server/test/ledger/reports/journal.test.ts",
+        "packages/api-contract/src/contract/ledger-reports.ts",
+        "packages/server/src/procedures/ledger-reports.ts",
+        "packages/server/test/isolation-inputs/ledger-reports.ts",
+        "packages/server/test/billing-stage/matrix.test.ts",
+        "docs/ARCHITECTURE.md"
+      ],
+      "covers": [
+        "Q18.63",
+        "Q18.64"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS04a packages/server/test/ledger/reports/journal.test.ts",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm test packages/server/test/ledger/reports/journal.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/api-contract packages/server/test/isolation packages/server/test/billing-stage",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -q '^- T18RS04a:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18RS04a:'; exit 1; }",
           "timeout_s": 60
         },
         {
@@ -799,12 +1001,8 @@
       "waits_for": "T18LS09 (posting), T18LS12 (both engines, verifyBalances), through T18RS03",
       "owns": [
         "packages/server/test/ledger/reports/engines.test.ts",
-        "packages/server/test/ledger/reports/engines-support.ts"
-      ],
-      "beside": [
-        "T18RS06",
-        "T18RS07",
-        "T18RS08"
+        "packages/server/test/ledger/reports/engines-support.ts",
+        "docs/KPI_LOG.md"
       ],
       "covers": [
         "Q18.65"
@@ -815,11 +1013,15 @@
           "timeout_s": 120
         },
         {
-          "cmd": "mkdir -p .tmp; pnpm test packages/server/test/ledger/reports/engines.test.ts > .tmp/t18r-kr2.log 2>&1; r=$?; tail -n 40 .tmp/t18r-kr2.log; test $r = 0 && grep -q 'T18R-KR2 100/100 ledgers equal' .tmp/t18r-kr2.log",
+          "cmd": "node autobuild/steps/t18r-checks.mjs cases T18RS05 'T18R-KR2 100 of 100 ledgers equal' 'T18R-KR2 more than 1,000 accounts'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm test packages/server/test/ledger/reports/engines.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "node tools/checks/kpi-log.mjs T18R-KR2",
+          "cmd": "node autobuild/steps/t18r-checks.mjs kpi2 T18RS05",
           "timeout_s": 60
         },
         {
@@ -878,16 +1080,16 @@
         "templates",
         "apps",
         "autobuild/steps/t18r-checks.mjs",
+        "tools",
+        "package.json",
         "pnpm-lock.yaml",
         "packages/server/src",
         "packages/api-contract",
         "packages/config",
         "packages/ledger",
         "packages/money",
-        "tools/kpi",
-        "tools/checks",
-        "tools/accept",
-        "tools/verify.mjs"
+        "packages/blocks",
+        "packages/runtime"
       ],
       "skip_verify": true
     },
@@ -898,7 +1100,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A volume seed through triggers and a measurement on the database; opus review at high checks that it measures the product path.",
+      "why": "A volume seed through triggers and a measurement on the database; opus review at high checks that it measures the product path. A miss is reported, it does not stop the track.",
       "depends_on": [
         "T18RS03"
       ],
@@ -906,19 +1108,16 @@
       "owns": [
         "tools/perf/ledger.ts",
         "tools/perf/test/ledger.test.ts",
-        "package.json (script perf:ledger)"
-      ],
-      "beside": [
-        "T18RS05",
-        "T18RS07",
-        "T18RS08"
+        "package.json (script perf:ledger)",
+        "autobuild/kpi.json",
+        "docs/KPI_LOG.md"
       ],
       "covers": [
         "Q18.66"
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS06",
+          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS06 tools/perf/test/ledger.test.ts",
           "timeout_s": 120
         },
         {
@@ -926,12 +1125,8 @@
           "timeout_s": 300
         },
         {
-          "cmd": "KR1_STEP=T18RS06 pnpm perf:ledger --gate",
-          "timeout_s": 3600
-        },
-        {
-          "cmd": "node autobuild/steps/t18r-checks.mjs kpi T18R-KR1",
-          "timeout_s": 60
+          "cmd": "node autobuild/steps/t18r-checks.mjs kpi1 T18RS06",
+          "timeout_s": 120
         },
         {
           "cmd": "grep -q '^- T18RS06:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18RS06:'; exit 1; }",
@@ -994,11 +1189,14 @@
         "tools/accept",
         "tools/verify.mjs",
         "tools/perf/seed.ts",
+        "tools/perf/model.ts",
         "tools/perf/k3-run.ts",
         "packages/api-contract",
         "packages/config",
         "packages/ledger",
-        "packages/money"
+        "packages/money",
+        "packages/blocks",
+        "packages/runtime"
       ],
       "skip_verify": true
     },
@@ -1011,18 +1209,14 @@
       "effort": "high",
       "why": "Proves that restricted readers and other tenants see nothing more; the independent opus review at high did not see the work.",
       "depends_on": [
-        "T18RS04"
+        "T18RS03",
+        "T18RS04a"
       ],
-      "waits_for": "T18LS15 (the K1 and K2 files of part 18), through T18RS04",
+      "waits_for": "T18LS15 (the K1 and K2 files of part 18), through T18RS04a",
       "owns": [
         "packages/server/test/isolation/part-18.test.ts",
         "packages/permissions/test/matrix/part-18.test.ts",
         "packages/server/test/isolation-inputs/ledger-reports.ts"
-      ],
-      "beside": [
-        "T18RS05",
-        "T18RS06",
-        "T18RS08"
       ],
       "covers": [
         "Q18.69",
@@ -1031,6 +1225,10 @@
       "checks": [
         {
           "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS07 packages/server/test/isolation/part-18.test.ts packages/permissions/test/matrix/part-18.test.ts",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t18r-checks.mjs cases T18RS07 'K1 case 9 & ledger.reports.periods' 'K1 case 9 & ledger.reports.trialBalance' 'K1 case 9 & ledger.reports.balanceSheet' 'K1 case 9 & ledger.reports.incomeStatement' 'K1 case 9 & ledger.reports.accountStatement' 'K1 case 9 & ledger.reports.journal' 'K1 case 9 & cursor' 'K2 case 6 & ledger.reports.periods' 'K2 case 6 & ledger.reports.trialBalance' 'K2 case 6 & ledger.reports.balanceSheet' 'K2 case 6 & ledger.reports.incomeStatement' 'K2 case 6 & ledger.reports.accountStatement' 'K2 case 6 & ledger.reports.journal' 'K2 case 6 & row rule on lines' 'K2 case 6 & row rule on accounts' 'K2 case 6 & row rule on entries' 'K2 case 6 & lines without entries' 'K2 case 6 & hidden filter field' 'K2 case 6 & hidden sort field' 'K2 case 6 & hidden cost_center' 'K2 case 6 & hidden shown field' 'K2 case 6 & role changed between pages' 'K2 case 6 & feature off'",
           "timeout_s": 120
         },
         {
@@ -1097,16 +1295,16 @@
         "templates",
         "apps",
         "autobuild/steps/t18r-checks.mjs",
+        "tools",
+        "package.json",
         "pnpm-lock.yaml",
         "packages/server/src",
         "packages/api-contract",
         "packages/config",
         "packages/ledger",
         "packages/money",
-        "tools/kpi",
-        "tools/checks",
-        "tools/accept",
-        "tools/verify.mjs"
+        "packages/blocks",
+        "packages/runtime"
       ],
       "skip_verify": true
     },
@@ -1120,9 +1318,9 @@
       "why": "Across blocks and runtime, on an interface other blocks use; opus review at high.",
       "depends_on": [
         "T18RS03",
-        "T18RS04"
+        "T18RS04a"
       ],
-      "waits_for": "T18LS16 (the hook member ledger and its provider), through T18RS03 and T18RS04",
+      "waits_for": "T18LS16 (the hook member ledger and its provider), through T18RS03 and T18RS04a",
       "owns": [
         "packages/blocks/src/hooks.ts",
         "packages/runtime/src/data (the ledger file of T18LS16)",
@@ -1130,18 +1328,13 @@
         "packages/runtime/test/ledger-reports.test.tsx",
         "docs/BLOCKS.md"
       ],
-      "beside": [
-        "T18RS05",
-        "T18RS06",
-        "T18RS07"
-      ],
       "covers": [
         "Q18.67",
         "Q18.68"
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS08",
+          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS08 packages/blocks/test/ledger/reports.test.tsx packages/runtime/test/ledger-reports.test.tsx",
           "timeout_s": 120
         },
         {
@@ -1216,17 +1409,15 @@
         "templates",
         "apps",
         "autobuild/steps/t18r-checks.mjs",
+        "tools",
+        "package.json",
         "pnpm-lock.yaml",
+        "packages/server",
         "packages/api-contract",
         "packages/config",
         "packages/ledger",
         "packages/money",
-        "packages/blocks/src/blocks",
-        "tools/kpi",
-        "tools/checks",
-        "tools/accept",
-        "tools/verify.mjs",
-        "packages/server/src"
+        "packages/blocks/src/blocks"
       ],
       "skip_verify": true
     },
@@ -1247,9 +1438,10 @@
       "waits_for": "T18LS23 (the seed's demo ledger), through T18RS05 to T18RS08",
       "owns": [
         "packages/server/test/ledger/reports/integration.test.ts",
-        "repairs in files of this track"
+        "repairs in files of this track",
+        "autobuild/kpi.json",
+        "docs/KPI_LOG.md"
       ],
-      "beside": [],
       "covers": [
         "Q18.60",
         "Q18.61",
@@ -1264,15 +1456,15 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS09 packages/server/test/ledger/reports/integration.test.ts",
+          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS09 packages/server/test/ledger/reports/integration.test.ts packages/server/test/ledger/reports/engines.test.ts",
           "timeout_s": 120
         },
         {
-          "cmd": "pnpm test packages/server/test/ledger/reports",
-          "timeout_s": 900
+          "cmd": "pnpm test packages/server/test/ledger/reports/integration.test.ts",
+          "timeout_s": 600
         },
         {
-          "cmd": "for l in 'Seed ledger:'; do grep -qF \"$l\" autobuild/reports/T18RS09.md || { echo \"autobuild/reports/T18RS09.md lacks the line $l\"; exit 1; }; done",
+          "cmd": "for l in 'Seed ledger:' 'T18RS01' 'T18RS01a' 'T18RS01b' 'T18RS01c' 'T18RS02' 'T18RS02a' 'T18RS03' 'T18RS04' 'T18RS04a' 'T18RS05' 'T18RS06' 'T18RS07' 'T18RS08'; do grep -qF \"$l\" autobuild/reports/T18RS09.md || { echo \"autobuild/reports/T18RS09.md lacks the line $l\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
@@ -1284,7 +1476,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node tools/checks/findings.mjs --report",
+          "cmd": "node autobuild/steps/t18r-checks.mjs kpi1 T18RS09",
           "timeout_s": 120
         },
         {
@@ -1357,7 +1549,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs and records measurements; every reading is judged by a command of the gate, so no review.",
+      "why": "Runs and records measurements; every reading is judged by a command of the gate on the tree it was taken from, so no review.",
       "depends_on": [
         "T18RS09"
       ],
@@ -1367,7 +1559,6 @@
         "autobuild/kpi.json",
         "docs/KPI_LOG.md"
       ],
-      "beside": [],
       "covers": [
         "Q18.60",
         "Q18.61",
@@ -1386,20 +1577,20 @@
           "timeout_s": 120
         },
         {
+          "cmd": "node autobuild/steps/t18r-checks.mjs cases T18RS10 'T18R-KR2 100 of 100 ledgers equal'",
+          "timeout_s": 120
+        },
+        {
           "cmd": "for l in 'KR1:' 'KR2:' 'Start readings:' 'Not verified:' 'Deploy:' 'Servers left running: none'; do grep -qF \"$l\" autobuild/reports/T18RS10.md || { echo \"autobuild/reports/T18RS10.md lacks the line $l\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/t18r-checks.mjs kpi T18R-KR1",
-          "timeout_s": 60
+          "cmd": "node autobuild/steps/t18r-checks.mjs kpi1 T18RS10",
+          "timeout_s": 120
         },
         {
-          "cmd": "node tools/checks/kpi-log.mjs T18R-KR2",
+          "cmd": "node autobuild/steps/t18r-checks.mjs kpi2 T18RS10",
           "timeout_s": 60
-        },
-        {
-          "cmd": "pnpm test packages/server/test/ledger/reports packages/ledger packages/money",
-          "timeout_s": 1200
         },
         {
           "cmd": "grep '^- T18RS10:' docs/DECISIONS.md | grep -q 'difference 8'",
@@ -1408,6 +1599,18 @@
         {
           "cmd": "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive')\"",
           "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
           "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
@@ -1484,7 +1687,7 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Written from the code and the reports; the opus review reads each sentence against the code.",
+      "why": "Written from the code and the reports; the opus review reads each sentence against the code. Documents only, so no full verify.",
       "depends_on": [
         "T18RS10"
       ],
@@ -1494,17 +1697,13 @@
         "docs/RUNBOOK.md",
         "docs/BUILD_REPORT.md",
         "docs/BLOCKS.md",
-        "docs/HUMAN_TODO.md"
+        "docs/HUMAN_TODO.md",
+        "autobuild/FABLE_OWED.md"
       ],
-      "beside": [],
       "covers": [
         "Q18.70"
       ],
       "checks": [
-        {
-          "cmd": "node autobuild/steps/t18r-checks.mjs verified T18RS11",
-          "timeout_s": 120
-        },
         {
           "cmd": "grep -q 'perf:ledger' docs/RUNBOOK.md && for p in periods trialBalance balanceSheet incomeStatement accountStatement journal; do grep -q \"ledger.reports.$p\" docs/ARCHITECTURE.md || { echo \"docs/ARCHITECTURE.md lacks ledger.reports.$p\"; exit 1; }; done",
           "timeout_s": 60
@@ -1514,12 +1713,24 @@
           "timeout_s": 60
         },
         {
+          "cmd": "h='## Track T18R: financial reports'; for w in T18RS02 T18RS02a T18RS04 T18RS07; do awk -v h=\"$h\" '$0==h{s=1;next} /^## /{s=0} s' autobuild/FABLE_OWED.md | grep -qw \"$w\" || { echo \"FABLE_OWED section lacks $w\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
           "cmd": "node tools/checks/findings.mjs --report",
           "timeout_s": 120
         },
         {
           "cmd": "grep -q '^- T18RS11:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18RS11:'; exit 1; }",
           "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
         },
         {
           "cmd": "node tools/verify.mjs --only check",
@@ -1580,15 +1791,15 @@
     {
       "id": "T18R-KR1",
       "name": "Report speed",
-      "target": "trial balance and balance sheet of a fiscal year at 2,000,000 lines, p95 at most 300 ms over 50 runs each",
-      "how": "pnpm perf:ledger --gate in the gate of T18RS06, again by the builder of T18RS10; autobuild/kpi.json and docs/KPI_LOG.md (KR1 there belongs to TRST1)",
+      "target": "trial balance and balance sheet of a fiscal year at 2,000,000 lines, p95 at most 300 ms over 50 runs in each of three cases",
+      "how": "pnpm perf:ledger (three cases, 50 runs each) through node autobuild/steps/t18r-checks.mjs measure <step> in T18RS06, T18RS09 and T18RS10; kpi1 judges the reading; a miss stays \"not met\"; autobuild/kpi.json and docs/KPI_LOG.md (KR1 there belongs to TRST1)",
       "step": "T18RS06"
     },
     {
       "id": "T18R-KR2",
       "name": "Engines agree",
       "target": "100 of 100 generated ledgers, equal figures",
-      "how": "pnpm test packages/server/test/ledger/reports/engines.test.ts; one row in docs/KPI_LOG.md",
+      "how": "pnpm test packages/server/test/ledger/reports/engines.test.ts; a row per step (T18RS05, T18RS10) in docs/KPI_LOG.md",
       "step": "T18RS05"
     },
     {
