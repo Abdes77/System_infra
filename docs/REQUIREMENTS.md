@@ -301,9 +301,16 @@ The owner: "An ordinary user can change their own app to display information in 
 - **A tenant's admin**: says yes to the website or gives feedback; sets budgets and switches automations on or off; customizes the app for everyone in the company.
 - **An ordinary user**: uses the assistant, arranges their own app, shares what they choose.
 
-## 23. Screens (9 December and 22 December 2026)
+## 23. Screens (9 December, 22 and 23 December 2026)
 
-The owner reviews the screens himself and gives mock-ups. Everything in sections 17 to 21 is built as data, logic, API procedures and background work with its tests; a screen that does not exist yet waits for the mock-ups (`autobuild/UI_DEFERRED.md`). Default, an exception to the owner's rule of 9 December 2026 that he can strike (`docs/OPEN_QUESTIONS.md`, C18): where a part cannot be used at all without a screen (the assistant's button and panel, the staff pages for offers and plans), a plain working screen from the existing design system is built so that the part can be tried, and it is replaced when the mock-up comes.
+- **Screens are built now** (owner, 22 December 2026: "use the mockups as reference for the design, and you can build the screens"; asked whether that covers every screen postponed since 9 December: "B"; 23 December 2026: "just confirm all the screens even the ones I didn't see and tell the coordinator it is ok to build the screens now"). This ends the rule of 9 December 2026 that no new screen is built before a mock-up. Every screen that was put off (`autobuild/UI_DEFERRED.md`, part 59) and every screen of a new part is built with its feature.
+- **The design is his mock-ups**: `autobuild/designs/vanyre/` (shell, navigation, blocks, list, detail, form, sign-in, colours, type). A screen with no matching mock-up is built from the same parts and tokens; nothing new is invented for one screen.
+- **He is shown, not asked** ("make sure you ask me questions or explain from time to time how things will be so I can correct"): pictures of the screens that were built are put on a page for him from time to time; nothing waits for his answer, and what he corrects is changed.
+- **Settled as defaults** from the first seven screens he was shown (`https://claude.ai/artifact/EjyEpMS6K9nfapzbAcXVag`); he confirmed them without choosing between the alternatives:
+  - After sign-in a user lands on a Today page made of blocks, with the Ask button on it as on every screen; the Assistant item of the menu opens the assistant as a conversation. The home page stays a setting of the role's app (section 4.1) and of the user (section 21).
+  - A screen the assistant builds appears in the main area, with the conversation beside it, when it was asked for from a page; asked inside the conversation, it appears as a card that opens full size.
+  - A module that is not in a company's plan is shown in the menu with a lock; opening it says what it does and what it costs to add. Hidden or locked is a thing to test (section 17).
+  - A customer sees one card per automation: on or off, the budget, what was spent and what it brought, and the stop switch. The list of what the AI did and why, with undo, is for the owner's staff.
 
 ## 24. Industry packs and the modules for companies that sell or service units (added 23 December 2026)
 
