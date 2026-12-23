@@ -71,7 +71,8 @@ other designs. A step whose brief names `TAB2-money.md` or `TAB2-figures.md` (bo
 
 A brief of the later parts begins with `Needs in the tree:` and a command,
 `node autobuild/steps/tab2-checks.mjs tree <marks>`. Run it first. When it fails, report `STATUS: BLOCKED` with its
-output and write nothing else: the track session merges the branch, no builder does. **Names, signatures and paths
+output and write nothing else: the track session merges the other track, at the head the chain session named and only when
+that track is finished; no builder does. **Names, signatures and paths
 these briefs quote from TAB1 were taken from its briefs while some of its steps were not built yet: check each
 against the code first; where they differ, the code wins,** and you name the difference under `Deviations:`.
 

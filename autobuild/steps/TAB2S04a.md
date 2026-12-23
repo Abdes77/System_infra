@@ -1,6 +1,6 @@
 # TAB2S04a · From totals to a verdict: the pure part
 
-Needs in the tree: branches `claude/final-build-tab1-engine` (up to its step TAB1S06 at least) and `claude/final-build-tab7`. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S06 TAB7`. Names quoted from TAB1's unfinished steps (`TestRow` of row.ts) are to be checked against the code first; the code wins.
+Needs in the tree: tracks TAB1 (finished) and TAB7, both merged at the heads the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S06 TAB7`. Names quoted from TAB1 come from its briefs, written before some of its steps were built; they (`TestRow` of row.ts) are to be checked against the code first; the code wins.
 
 ## Outcome
 
@@ -15,7 +15,7 @@ One pure file decides everything about figures that both homes decide the same w
 
 ## Owns
 
-- packages/server/src/experiments/reading.ts, packages/server/test/experiments/reading.test.ts (new); its line in packages/server/src/experiments/index.ts; `"@erp/experiment-rules": "workspace:*"` in packages/server/package.json with its line in `.dependency-cruiser.cjs` and `pnpm-lock.yaml` (`pnpm install`)
+- packages/server/src/experiments/reading.ts, packages/server/test/experiments/reading.test.ts (new); its line in packages/server/src/experiments/index.ts; the dependency on `@erp/experiment-rules` stands in packages/server/package.json since TAB2S06c (add it, with its lines in `.dependency-cruiser.cjs` and pnpm-lock.yaml, only if it is missing)
 
 ## Do not change
 
@@ -49,6 +49,8 @@ export function sizesToKeep(units: number, kept: readonly number[]): number[];
 export function badGoalKeys(goals: readonly Goal[]): string[];
 /** What `figures_closed` holds. */
 export function closingDetail(input: ReadingInput): Json;
+/** F9, F10: the whole input, so that a test can look at every member. Null for a goal of measure `rate`. */
+export function verdictInputOf(input: ReadingInput): VerdictInput | null;
 /** F15: whether the verdict is another one than the one kept. */
 export function verdictChanged(kept: Json | null, next: Verdict): boolean;
 ```
@@ -65,19 +67,20 @@ export interface TestReport {
 ```
 
 - No clock, no database. Never a rule of its own: `verdictOf`, `verdictOfRates` and `forecast` decide. A call that these packages refuse (they throw a `RangeError` or `TypeError` on a figure that cannot be) is not caught here: the homes report it.
+- **`watching` is required** in TAB7's `VerdictInput`; it is not in design 7.2. Read the comments of `VerdictInput` in packages/experiment-rules/src/contract.ts, they are the contract: while it is true `challengers` is only the winner, `stages`, `uncut`, `guards[].stages` and `drawnCounts` hold only stages begun since the winner came into use, and `days` counts from then; otherwise `challengers` leaves out dropped versions and `stages` is all of the test, stages with a dropped version included.
 - `verdictOf` refuses an unknown measure: a guard goal of measure `rate` is left out and named in a comment (no kind has one).
 - `verdictOfRates` refuses `max_days` below the least days of `compareRates`; such a test gives `too_early` until its end, then `undecided`.
 
 ## Done when
 
-- `node autobuild/steps/tab2-checks.mjs named 'FS02|FS04|FS11..16|watching sees only stages after watch_from|both totals hold the same units' packages/server/test/experiments/reading.test.ts` passes: the numbers of these stories, and beside them: goals with equal hours; a null at 6 days 23 hours and at 7 days; a value of −1, 0.5 for a share, 12.5 for an amount; a version dropped in the middle; a rate over 6, 7 and 28 days; `complete` with and without waiting units; every value of `waitingFor`; `settledUntil`; sizes 199, 200, 850 with some kept; an ended test on day 5, on day 20 and after its units are gone; goal keys of 72 and 73 characters and one with `:`
+- `node autobuild/steps/tab2-checks.mjs named 'FS02|FS04|FS11..17|watching sees only stages after watch_from|watching filters all four places|a dropped version leaves the challengers and stays in the stages|both totals hold the same units' packages/server/test/experiments/reading.test.ts` passes: the numbers of these stories, and beside them: goals with equal hours; a null at 6 days 23 hours and at 7 days; a value of −1, 0.5 for a share, 12.5 for an amount; a version dropped in the middle; a rate over 6, 7 and 28 days; `complete` with and without waiting units; every value of `waitingFor`; `settledUntil`; sizes 199, 200, 850 with some kept; an ended test on day 5, on day 20 and after its units are gone; goal keys of 72 and 73 characters and one with `:`
 - `pnpm check:imports` exits 0
 - the three phases and one full `pnpm verify` exit 0
 - the report has `Verify: exit 0 in <n> s`, `Rule 14:`, `Settled details:`, `For later steps:`
 
 ## For the reviewer
 
-Compare each field of `VerdictInput` with the comments in contract.ts, above all the number of challengers, `watching`, the two totals and `days`. Which wrong mapping would no story and no test notice? Is there a decision here that belongs to `@erp/experiment-rules`?
+Compare each field of `VerdictInput` with the comments in contract.ts, above all the number of challengers after a drop, `watching`, the two totals and `days`. Which wrong mapping would no story and no test notice? Is there a decision here that belongs to `@erp/experiment-rules`?
 
 ## Out of scope
 

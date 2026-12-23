@@ -14,9 +14,9 @@
   "notes": {
     "parts": {
       "A": "TAB2S01a to TAB2S10b: built and proven on main as it is, without anything of TAB1 or TAB7.",
-      "B": "empty. Everything that could need TAB7 alone also needs the types of a test and a goal, which TAB1 brings (packages/experiments); a second copy of those types would be thrown away again.",
-      "C": "TAB2S01b to TAB2S12: need TAB1 and TAB7. First step: TAB2S01b.",
-      "order_of_part_C": "By what TAB1 has built. TAB1S04b (built already) and TAB7: TAB2S01b, TAB2S02b, TAB2S06a. TAB1S06: TAB2S04a, TAB2S06b. TAB1S07: TAB2S03a, S03b, S04b, S04c. TAB1S08: TAB2S07a, S07b. TAB1S09: TAB2S08. TAB1S10: TAB2S10c; TAB2S09 needs what its predecessors need. TAB1S12: TAB2S11, TAB2S12. Each step's first check says it: `tab2-checks.mjs tree <marks>`."
+      "B": "TAB2S06c: needs TAB7 and main only. It is the pure half of TAB2S06b, typed with TAB7's own GoalRules, Key and Total. Looked at and left in part C: the mapping from totals to verdictOf (TAB2S04a), because its stories (TAB2S01b) and its input are written in the types of TAB1's packages/experiments, and code before its stories or a second copy of those types would lose more than the waiting.",
+      "C": "TAB2S01b to TAB2S12: need the finished TAB1 and TAB7. First step: TAB2S01b. One merge of TAB1 serves all of it.",
+      "marks": "Each step's first check, `tab2-checks.mjs tree <marks>`, names the files it needs from another track; with a finished TAB1 in the tree every mark holds."
     },
     "session": {
       "read_first": "Follow these lists literally. ab.mjs issues the next action inside a gate, passed or failed, and once an action is issued neither may the plan change nor a branch be merged. So `pause` always comes BEFORE the gate: a paused run still runs a gate, it only issues nothing. `gate` below means `node autobuild/ab.mjs gate --wait 540`, repeated while it answers `running`. `commit \"<text>\"` below means: git add -A && git commit -q -m \"<text>\" -m \"Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\" -m \"Claude-Session: https://claude.ai/code/session_016VpDmkzSGCBLeHyPxxnwRJ\" (nothing to commit is no error).",
@@ -44,40 +44,40 @@
         ]
       },
       "2_sonnet_step": {
-        "which": "TAB2S05a, TAB2S05b, TAB2S06a, TAB2S04a, TAB2S12 (COORDINATION section 13: a step that failed once goes to Opus, high; ab.mjs would try it on sonnet again)",
+        "which": "TAB2S05a, TAB2S05b, TAB2S06c, TAB2S06a, TAB2S04a, TAB2S12 (COORDINATION section 13: a step that failed once goes to Opus, high; ab.mjs would try it on sonnet again)",
         "when_its_builder_has_ended": [
           "node autobuild/ab.mjs pause \"gate of a sonnet step\"",
           "gate",
-          "It passed: node autobuild/ab.mjs resume, then node autobuild/ab.mjs next.",
+          "It passed: node autobuild/ab.mjs resume, then node autobuild/ab.mjs next. **But after TAB2S06c stay paused**: merge point M2 stands there (3_merge_points).",
           "It failed and the answer names a next attempt: node autobuild/steps/tab2-checks.mjs opus <step>, then commit \"<step>: next attempt on opus\", node autobuild/ab.mjs resume, node autobuild/ab.mjs next. From then on it is an ordinary opus step.",
           "It failed and the answer says rescue: node autobuild/ab.mjs resume, node autobuild/ab.mjs next, then 4_rescue."
         ]
       },
       "3_merge_points": {
-        "M1": "before TAB2S01b: in the list \"when the reviewer has ended\" of TAB2S10b. Merge TAB7, then TAB1 (from main when they are there, else from their branches). Must pass afterwards: node autobuild/steps/tab2-checks.mjs tree TAB1S04b TAB7",
-        "M2": "before TAB2S04a: when the REVIEWER of TAB2S06a has ended: node autobuild/ab.mjs pause \"M2\", then gate. Failed: node autobuild/ab.mjs resume, node autobuild/ab.mjs next, and again when that reviewer has ended. Passed: merge TAB1. Must pass afterwards: node autobuild/steps/tab2-checks.mjs tree TAB1S06 TAB1S07 TAB1S08 TAB1S09 TAB1S10 TAB7. When TAB1 is not that far, stay paused and look again at each check-in (git fetch, then git log --oneline origin/claude/final-build-tab1-engine): this one merge serves every step up to TAB2S09. Then resume, next. Skip the merge when M1 brought it all.",
-        "M3": "before TAB2S11: in the list \"when the reviewer has ended\" of TAB2S09. Merge the finished TAB1, from main if it is there. Must pass afterwards: node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB1S10 TAB1S12 TAB7. When it is not finished, stay paused as at M2. Skip it when the finished TAB1 is in the tree already.",
+        "rule": "TAB1 and TAB7 are never merged while their run is not archived, and never at another head than the one the chain session names. No unfinished branch is merged, whatever it already holds.",
+        "M1": "before TAB2S06c: in the list \"when the reviewer has ended\" of TAB2S10b. Merge TAB7 at exactly 198232f0c9e8d54d1135cdcb3fc31b53bf00ca93 (branch claude/final-build-tab7, archived, pull request 146, named by the chain session). Must pass afterwards: node autobuild/steps/tab2-checks.mjs tree TAB7. Then resume, next: part B begins.",
+        "M2": "before TAB2S01b: when the builder of TAB2S06c has ended: node autobuild/ab.mjs pause \"M2: waiting for TAB1\", then gate. Failed: as in 2_sonnet_step. Passed: stay paused, git push origin claude/final-build-tab2, tell the chain session once that parts A and B are done and TAB2 waits for TAB1's head, and end the turn. A check-in changes nothing while no head was named. When the chain session has named TAB1's archived head: merge exactly that commit. Must pass afterwards: node autobuild/steps/tab2-checks.mjs tree TAB1S04b TAB1S06 TAB1S07 TAB1S08 TAB1S09 TAB1S10 TAB1S12 TAB7. When it fails, resume nothing and ask the chain session. This one merge serves all of part C. Then resume, next.",
+        "earlier": "When TAB1's head is named before M1 is reached, merge both there, TAB7 first, run both tree commands, and pass M2 without waiting.",
         "how": [
           "The run is paused and no step is in progress (`current` in autobuild/state.json is null).",
-          "git fetch -q origin main claude/final-build-tab1-engine claude/final-build-tab7",
+          "git fetch -q origin claude/final-build-tab7 (or TAB1's branch); git cat-file -e <head>^{commit} must succeed. This clone is shallow: git fetch --unshallow origin once before the first merge, so that the merge finds its common base and `frozen.mjs --reviewed` can look merges up later.",
           "commit \"TAB2: before a merge\"",
-          "For each branch, one after the other: git -c merge.renames=false -c merge.directoryRenames=false merge --no-commit --no-ff origin/<branch>   (both options are needed: with rename detection git moves THIS track's autobuild/steps into the archive of a track that archived its own)",
+          "git -c merge.renames=false -c merge.directoryRenames=false merge --no-commit --no-ff <head>   (both options are needed: with rename detection git may move THIS track's autobuild/steps into the archive of a track that archived its own)",
           "for f in plan.json state.json SPEC.md PLAN_REVIEW.md RULES.md; do git checkout -q HEAD -- autobuild/$f; done   (this track's build files stay)",
-          "git diff --name-only --diff-filter=U   (what is left; tried on 23 December 2026: .dependency-cruiser.cjs, tools/checks/layout.mjs, docs/DECISIONS.md, pnpm-lock.yaml): keep both sides, in DECISIONS.md both sections; for pnpm-lock.yaml: git checkout --theirs -- pnpm-lock.yaml. A count of tables in packages/db/test/tenant-tables.test.ts is the sum of both.",
+          "git diff --name-only --diff-filter=U names what is left. TAB7: nothing (tried on 23 December 2026). TAB1, tried with its unfinished branch: .dependency-cruiser.cjs, tools/checks/layout.mjs, docs/DECISIONS.md, pnpm-lock.yaml; expect packages/server/package.json, the lists beside billing_event_once, delete.ts and fleet/tick.ts too. Keep both sides, in DECISIONS.md both sections; for pnpm-lock.yaml: git checkout --theirs -- pnpm-lock.yaml. A count of tables or parts in a test is the sum of both.",
           "pnpm install",
           "pnpm contract:record; append the merge line it prints for packages/db/test/contract/platform-api.test.ts, if any, to docs/DECISIONS.md (before the merge is committed)",
-          "commit \"TAB2: merge <branch>\"",
-          "After the last branch: pg_ctlcluster 16 main start; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split; node tools/verify.mjs --only typecheck, then --only lint, then --only check; pnpm test packages/db packages/experiments packages/experiment-rules packages/server/test/experiments packages/server-admin/test/experiments packages/server/test/billing packages/server-admin/test/revenue. A failure: one builder agent on opus repairs it while the run stays paused; then commit.",
+          "commit \"TAB2: merge TAB7 (<head>)\" or \"TAB2: merge TAB1 (<head>)\"",
+          "Then: pg_ctlcluster 16 main start; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split; node tools/verify.mjs --only typecheck, then --only lint, then --only check; pnpm test packages/db packages/experiment-rules packages/server/test/billing packages/server-admin/test/revenue, and after TAB1 also packages/experiments packages/server/test/experiments packages/server-admin/test/experiments packages/server-admin/test/fleet packages/server-admin/test/export-delete. A failure: one builder agent on opus repairs it while the run stays paused; then commit.",
           "The tree command of the merge point must pass. Then go on in the list you came from."
-        ],
-        "their_files": "autobuild/steps/TAB1* and autobuild/reports/TAB1* that come with an unfinished TAB1 stay where they are; the merge of the finished TAB1 takes them away. At closing archive only this track's files."
+        ]
       },
       "4_rescue": {
         "when": "node autobuild/ab.mjs next answers `rescue`: a builder reported BLOCKED, or every attempt failed",
         "do": [
-          "The report says \"another branch is not in the tree yet\": node autobuild/ab.mjs pause \"merge\", merge as in 3 (`current` is not null here, but no agent runs and the builder changed only its report), then node autobuild/ab.mjs retry, node autobuild/ab.mjs resume, node autobuild/ab.mjs next.",
+          "The report says \"another branch is not in the tree yet\": a merge point was passed over. node autobuild/ab.mjs pause \"merge\", then the merge point (3_merge_points) with its rule: only the named, archived head; without one, stay paused. Afterwards node autobuild/ab.mjs retry, node autobuild/ab.mjs resume, node autobuild/ab.mjs next.",
           "The builder gave up on something that can be done here: node autobuild/ab.mjs retry. The attempt runs on opus at high, the strongest model of this plan.",
-          "Before any `block`: node autobuild/ab.mjs pause \"block <step>\", then node autobuild/ab.mjs block \"<reason>\", because `block` issues the next step at once. When TAB2S10b, TAB2S06a or TAB2S09 is blocked, its merge point (3) comes now. Then node autobuild/ab.mjs resume, node autobuild/ab.mjs next."
+          "Before any `block`: node autobuild/ab.mjs pause \"block <step>\", then node autobuild/ab.mjs block \"<reason>\", because `block` issues the next step at once. When TAB2S10b (M1) or TAB2S06c (M2) is blocked, its merge point comes now. Then node autobuild/ab.mjs resume, node autobuild/ab.mjs next."
         ]
       }
     },
@@ -87,7 +87,7 @@
       "TAB2S02 is two steps: 4312 with its functions first, 4310 and 4311 in part C. The two would apply on main, but tenant-tables.test.ts counts tables in a line that TAB1 changes too, and nothing of part A uses them.",
       "TAB2S05 is five steps: stand-in, arithmetic, webhook, daily reading, command and deletion. The arithmetic of TAB2S06 (which part of an amount counts for a unit) moved into it, so that KTB 10 and the money review see all of the money in part A.",
       "TAB2S10 is three steps: the generator with its own arithmetic before the code it judges; KTB 10 with its reading at the end of part A; the results with kills in part C, before the isolation review.",
-      "TAB2S03, TAB2S04, TAB2S06 and TAB2S07 are cut by home or by file. TAB2S08 and TAB2S11 run on opus: they work across packages and on the database at full size."
+      "TAB2S03, TAB2S04, TAB2S06 and TAB2S07 are cut by home or by file. TAB2S08 and TAB2S11 run on opus: they work across packages and on the database at full size. TAB2S06 is three steps: the arithmetic of the baseline as part B (TAB2S06c), the goals (TAB2S06a), the reading and the stored forecast (TAB2S06b)."
     ],
     "assumptions": [
       "revenue_put takes no tenant and no person: it finds both from auth.subscription and platform.signups, or from a stored row of the invoice. The spec lets the rows name them.",
@@ -104,7 +104,8 @@
       "The verdict is also worked out again when a whole day has passed or intake ended, not only when totals changed; else min_days would never let a proven winner through. An ended test stands still by one event, figures_closed.",
       "Percentiles for the caps are made from signups measured again: units keep no value and are deleted 30 days after the end.",
       "TestReport gets drop and missing beside the members of design 7.4: TAB3 builds nextMove's whole Verdict from the report ({ state: report.verdict, winner, drop, leads, leadsDiffer }), and staff must see how many results never came.",
-      "KTB 2 results, KTB 4 tick and KTB 10 are not in the acceptance list, which stands at its cap; they run in their steps, in TAB2S12 and at closing."
+      "KTB 2 results, KTB 4 tick and KTB 10 are not in the acceptance list, which stands at its cap; they run in their steps, in TAB2S12 and at closing.",
+      "TAB7's contract goes beyond design 7.2 and holds: `watching` is a required member of VerdictInput, `forecast` takes hitShare, challengers, and share and unitsPerDay of the two versions compared; a new verdict is made also after a drop."
     ],
     "full_verify_at_closing": "The track session runs pnpm verify, pnpm test:e2e, KTB10 and KTB2 results again on the merge with main."
   },
@@ -175,6 +176,10 @@
     {
       "id": "A",
       "title": "Part A: what each company paid (needs neither TAB1 nor TAB7)"
+    },
+    {
+      "id": "B",
+      "title": "Part B: the arithmetic of the baseline (needs TAB7 and main)"
     },
     {
       "id": "C1",
@@ -804,6 +809,76 @@
       "skip_verify": true
     },
     {
+      "id": "TAB2S06c",
+      "title": "The arithmetic of baseline and forecast",
+      "milestone": "B",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure file whose rules and worked numbers stand in the brief, so a cheap model is safe; the review of TAB2S06b reads it with its first caller.",
+      "depends_on": [],
+      "covers": [
+        "Q43.207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"caps are the 90th and 99th percentile|without a paying company|fewer than 50|the smallest challenger decides|share and units of the two versions compared|hitShare and challengers reach the forecast\" packages/server/test/experiments/baseline.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:imports",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S06c",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S06c 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/experiment-rules"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TAB2S01b",
       "title": "Stories first: units, totals and verdicts",
       "milestone": "C1",
@@ -823,7 +898,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"memory FS01..16: |a faulty home\" packages/server-admin/test/experiments/figure-stories.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"memory FS01..17: |a faulty home\" packages/server-admin/test/experiments/figure-stories.test.ts",
           "timeout_s": 900
         },
         {
@@ -1077,7 +1152,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"FS02|FS04|FS11..16|watching sees only stages after watch_from|both totals hold the same units\" packages/server/test/experiments/reading.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"FS02|FS04|FS11..17|watching sees only stages after watch_from|watching filters all four places|a dropped version leaves the challengers and stays in the stages|both totals hold the same units\" packages/server/test/experiments/reading.test.ts",
           "timeout_s": 900
         },
         {
@@ -1145,13 +1220,14 @@
     },
     {
       "id": "TAB2S06b",
-      "title": "Baseline, spread, caps, and the forecast stored at the start",
+      "title": "The baseline read from history, and the forecast stored at the start",
       "milestone": "C1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Statistics read from three places and one line in the start of both homes; a wrong baseline bends every later verdict, so it is reviewed.",
+      "why": "Statistics read from three places and one line in the start of both homes; a wrong baseline bends every later verdict, so it is reviewed, together with the arithmetic of TAB2S06c.",
       "depends_on": [
+        "TAB2S06c",
         "TAB2S02b",
         "TAB2S06a",
         "TAB2S04a"
@@ -1165,7 +1241,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"caps are the 90th and 99th percentile|without a paying company|fewer than 50|a start whose forecast fails still starts|the smallest challenger decides|a goal key that cannot be measured\" packages/server-admin/test/experiments/baseline.test.ts packages/server/test/experiments/baseline.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"the sample is made again from signups|a start whose forecast fails still starts|the stored forecast knows hitShare and challengers|a goal key that cannot be measured\" packages/server-admin/test/experiments/baseline.test.ts packages/server/test/experiments/tenant-baseline.test.ts",
           "timeout_s": 900
         },
         {
@@ -1511,7 +1587,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"platform FS11..16: |tenant FS11..16: |an ended test stands still|nextMove takes the report as a verdict\" packages/server-admin/test/experiments packages/server/test/experiments",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"platform FS11..17: |tenant FS11..17: |an ended test stands still|nextMove takes the report as a verdict\" packages/server-admin/test/experiments packages/server/test/experiments",
           "timeout_s": 900
         },
         {
@@ -1609,7 +1685,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"a verdict within five minutes|every test gets a slice before one gets two|a kind that fails does not stop the others|nothing changed, nothing worked out|the rest at the next tick|missing results raise the alert|tests without measure do not block the others|an ended test is closed once\" packages/server-admin/test/experiments/figures.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"a verdict within five minutes|every test gets a slice before one gets two|a kind that fails does not stop the others|nothing changed, nothing worked out|a drop brings a new verdict at the next pass|the rest at the next tick|missing results raise the alert|tests without measure do not block the others|an ended test is closed once\" packages/server-admin/test/experiments/figures.test.ts",
           "timeout_s": 900
         },
         {

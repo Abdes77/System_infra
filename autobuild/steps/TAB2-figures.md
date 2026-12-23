@@ -38,12 +38,16 @@ that decide are in `@erp/experiment-rules`; this track feeds them and writes non
 
 ## The verdict
 
-- **F9** Input of `verdictOf`: the goal with the role `winner`; the goals `guard` as `guards`, in their order; `shown`
+- **F9** `verdictOf` is always told whether the test is watched: `watching` is a required member. While the test is not
+  `watching`, it is false and the input is all of the test: the goal with the role `winner`; the goals `guard` as `guards`, in their order; `shown`
   goals never decide. `stages` are the test's stages with their shares and the summed totals; `uncut` the same from the
-  second total, only for an `amount`. `challengers` are the versions other than `a` without `droppedAt`. `days` are the
+  second total, only for an `amount`. `challengers` are the versions other than `a` without `droppedAt`: a dropped
+  version is left out, its figures stay in `stages` (from the stages the rules still count how many challengers the test
+  began with, so the bound does not get narrower by a drop). `days` are the
   days since the start, fractions included. `drawnCounts` are the kept counts (F11).
-- **F10** While `watching`: `watching` is true, `challengers` is the winner alone, only stages that began at or after
-  `watch_from` are given (in `stages`, `uncut`, `guards` and `drawnCounts`), and `days` count from `watch_from`.
+- **F10** While the test is `watching`, `watching` is true, `challengers` is only the winner, `stages`, `uncut`,
+  `guards[].stages` and `drawnCounts` hold only stages begun since the winner came into use (`from` at or after
+  `watch_from`), and `days` count from `watch_from`. Older figures would hide that the winner became worse.
 - **F11** When the units drawn in a stage first reach 200, 400, 800, … the number per version among the **first** 200,
   400, 800 by `seen_at` is kept as an event `split_counts` `{ stage, units, counts }`, once each, however late the tick
   is. Only units the engine keeps itself with
@@ -54,7 +58,8 @@ that decide are in `@erp/experiment-rules`; this track feeds them and writes non
 - **F14** More than 2 % missing (`missing / (n + missing)` over all versions of the winner goal): a verdict `winner`
   becomes `too_early`, or `undecided` when `complete`; the alert `experiment_figures_missing` is raised.
 - **F15** The verdict is worked out at most every five minutes per test, and only when something changed: a total, the
-  number of whole days, `complete`, or the test's `rev`. It is kept as an event `verdict` `{ state, winner, drop, leadsDiffer }` when
+  number of whole days, `complete`, **the dropped versions**, or the test's `rev`. A drop brings a new verdict although no
+  total changed: whether the last challenger is gone, or another one is now ahead, is told by it. It is kept as an event `verdict` `{ state, winner, drop, leadsDiffer }` when
   one of these four differs from the newest such event.
 - **F16** In this track a verdict moves nothing. Track TAB3 acts on it.
 

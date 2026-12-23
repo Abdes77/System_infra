@@ -1,6 +1,6 @@
 # TAB2S02b · Migrations 4310 and 4311: the tables of totals
 
-Needs in the tree: branch `claude/final-build-tab1-engine` (up to its step TAB1S04b at least). Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S04b`. Names quoted from TAB1 are to be checked against the code; the code wins.
+Needs in the tree: track TAB1 (finished), merged at the head the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S04b`. Names quoted from TAB1 come from its briefs, written before some of its steps were built; they are to be checked against the code first; the code wins.
 
 ## Outcome
 

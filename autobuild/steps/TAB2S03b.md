@@ -1,6 +1,6 @@
 # TAB2S03b · Results of units, inside a tenant
 
-Needs in the tree: branches `claude/final-build-tab1-engine` (up to its step TAB1S07 at least) and `claude/final-build-tab7`. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S07 TAB7`. Names quoted from TAB1's unfinished steps are to be checked against the code first; the code wins.
+Needs in the tree: tracks TAB1 (finished) and TAB7, both merged at the heads the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S07 TAB7`. Names quoted from TAB1 come from its briefs, written before some of its steps were built; they are to be checked against the code first; the code wins.
 
 ## Outcome
 

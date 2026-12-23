@@ -1,6 +1,6 @@
 # TAB2S09 · Isolation: attacks by someone who did not build it, K1, and the required review
 
-Needs in the tree: branches `claude/final-build-tab1-engine` (up to its step TAB1S09 at least) and `claude/final-build-tab7`. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB7`.
+Needs in the tree: tracks TAB1 (finished) and TAB7, both merged at the heads the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB7`.
 
 ## Outcome
 

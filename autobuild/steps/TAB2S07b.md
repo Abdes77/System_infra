@@ -1,6 +1,6 @@
 # TAB2S07b · The tenant's tick, and the whole path in both homes
 
-Needs in the tree: branches `claude/final-build-tab1-engine` (up to its step TAB1S08 at least) and `claude/final-build-tab7`. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S08 TAB7`. Names quoted from TAB1's unfinished steps are to be checked against the code first; the code wins.
+Needs in the tree: tracks TAB1 (finished) and TAB7, both merged at the heads the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S08 TAB7`. Names quoted from TAB1 come from its briefs, written before some of its steps were built; they are to be checked against the code first; the code wins.
 
 ## Outcome
 
@@ -28,7 +28,7 @@ export function tickTenantTest(db: TenantDb, actor: Actor, testId: string, now: 
 ```
 
 - The job still ends after **one** query when the tenant has no open test and no old units (TAB1's test counts the statements; it stays green).
-- The step goes over the tests of `dueTenantTests` (only kinds with `measure`), the one that waits longest first, one slice each in turn, at most 10 seconds and until `ctx.signal` ends; a test whose slice failed is left out for the rest of the run and reported by its kind and a code. Then `keepTenantVerdict` once per open test, and once for one that ended.
+- The step goes over the tests of `dueTenantTests` (only kinds with `measure`), the one that waits longest first, one slice each in turn, at most 10 seconds and until `ctx.signal` ends; a test whose slice failed is left out for the rest of the run and reported by its kind and a code. Then `keepTenantVerdict` once per open test, also when no total changed (a day may have passed or a version been dropped), and once for one that ended.
 - It answers `{ again: true }` **only when this run settled or postponed at least one unit and a test that did not fail still has due units**. The units themselves say where to go on, so no position is kept. Without that rule a kind that always throws would run the job again without a pause, for ever.
 - **Missing results are told here too** (Q43.202): when a tenant's test has more than 2 % missing, the step reports it with `throttledReport`, the kind and the code `experiment_figures_missing`, once per test and day. No figure, name, unit or tenant is in it. There is no fleet alert for a tenant's test, because the platform holds no figure of a tenant; write that as a decision.
 - `tickTenantTest` measures at most 10 slices, keeps the verdict and answers `tenantReportOf`. Track TAB3's watch belongs after the verdict: leave one clear place there and in the platform's verdicts step.

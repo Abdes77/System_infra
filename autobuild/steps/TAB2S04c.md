@@ -1,6 +1,6 @@
 # TAB2S04c · The verdict, kept as an event, and the report
 
-Needs in the tree: branches `claude/final-build-tab1-engine` (up to its step TAB1S07 at least) and `claude/final-build-tab7`. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S07 TAB7`. Names quoted from TAB1's unfinished steps are to be checked against the code first; the code wins.
+Needs in the tree: tracks TAB1 (finished) and TAB7, both merged at the heads the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S07 TAB7`. Names quoted from TAB1 come from its briefs, written before some of its steps were built; they are to be checked against the code first; the code wins.
 
 ## Outcome
 
@@ -15,7 +15,7 @@ Any open or ended test of either home can be asked what its figures say (`report
 
 ## Owns
 
-- packages/server-admin/src/experiments/report.ts, packages/server/src/experiments/tenant-report.ts, index lines; the members `report`, `keep`, `kept` and `end` in both figure homes and the group `verdict` in both story files; packages/server-admin/test/experiments/report.test.ts, packages/server/test/experiments/{tenant-report.test.ts,report-as-verdict.ts} (new)
+- packages/server-admin/src/experiments/report.ts, packages/server/src/experiments/tenant-report.ts, index lines; the members `report`, `keep`, `kept`, `drop` and `end` in both figure homes and the group `verdict` in both story files; packages/server-admin/test/experiments/report.test.ts, packages/server/test/experiments/{tenant-report.test.ts,report-as-verdict.ts} (new)
 
 ## Interfaces
 
@@ -36,14 +36,15 @@ export function keepTenantVerdict(db: TenantDb, commit: typeof commitChange, act
 - **The first 200, 400, 800** by `seen_at`, then `unit` (F11): `select … order by seen_at, unit limit <size>` and count per version; only for sizes `sizesToKeep` names, so a stage is read at most once per size. Show with 100,000 units of one test that this stays under a second; if it needs an index, it is a new migration in 4313 to 4319 on `platform.experiment_units` and its tenant twin only when the plan proves it.
 - **Kept once.** Two calls at once keep one event: `keepVerdict` locks the test's row (`for share` is not enough) before it compares with the newest event. The row's `rev` does not change. An event's `detail` is at most 4,096 bytes: no leads in it.
 - **The report is a verdict.** One helper of the tests (`verdictOfReport` in packages/server/test/experiments/report-as-verdict.ts, used by both test files) builds `{ state: report.verdict, winner: report.winner, drop: report.drop, leads: report.leads, leadsDiffer: report.leadsDiffer }` with the declared type `Verdict` of `@erp/experiment-rules`, without `as`. The two test files give it to TAB7's `nextMove` as `verdict`. Track TAB3 does exactly this; no name may differ.
+- **After a drop** `keepVerdict` works the verdict out again although no total changed (F15): it never compares totals itself, it compares the verdict with the newest kept one. Until TAB3 drops versions, the figure homes set `droppedAt`, `dropCode` and a new `rev` on the test's row, and a new stage whose share is at `a`, as design 5.6 does. While `watching` the test's `watch_from` and `winner` decide what is read (F10).
 - In the tenant a change is made only when there is something to keep (action `experiments.verdict`, audit `{ state, winner }`).
 - **An ended test stands still** (figures file, "The report"): `keepVerdict` given a test that ended and has no `figures_closed` keeps that event once, with `ended_at` as its clock; `openForVerdict(now)` (and its tenant twin) answers the open tests and those that ended in the last 30 days without it, so that the tick reaches them. `reportOf` of an ended test never uses today's date. For `watchedBy: 'kind'` the report is exactly the same as for the engine's. A test without any total answers `too_early` with empty `leads`, never an error.
 - A figure `@erp/experiment-rules` refuses is reported (`throttledReport`, the test's kind and the package's message, which names a path and no figure), `reading` is null, and nothing is kept; `reportOf` throws `ExperimentError` `invalid` with that path.
 
 ## Done when
 
-- `node autobuild/steps/tab2-checks.mjs named 'platform FS11..16: |tenant FS11..16: |an ended test stands still|nextMove takes the report as a verdict' packages/server-admin/test/experiments packages/server/test/experiments` passes. The last title stands in both report test files, each for a winner, a version to drop, two leads that differ, and a test with `watchedBy: 'kind'`; `node autobuild/steps/tab2-checks.mjs types packages/server/test/experiments/report-as-verdict.ts` checks the types
-- `report.test.ts` and `tenant-report.test.ts`: each value of `waitingFor`; an ended test asked on the day, 20 days later, and after `purgeUnits` took its units, with and without `figures_closed`: the same answer but for `settledUntil`; a kind that watches itself with handed-in totals of 300 sources; a verdict that stays the same keeps no second event; ten calls at once keep one; a slice of units committed while the report reads; a stage that jumps from 150 to 900 units keeps 200, 400 and 800; B's test through A's `TenantDb` is `not_found`
+- `node autobuild/steps/tab2-checks.mjs named 'platform FS11..17: |tenant FS11..17: |an ended test stands still|nextMove takes the report as a verdict' packages/server-admin/test/experiments packages/server/test/experiments` passes. The last title stands in both report test files, each for a winner, a version to drop, two leads that differ, and a test with `watchedBy: 'kind'`; `node autobuild/steps/tab2-checks.mjs types packages/server/test/experiments/report-as-verdict.ts` checks the types
+- `report.test.ts` and `tenant-report.test.ts`: each value of `waitingFor`; an ended test asked on the day, 20 days later, and after `purgeUnits` took its units, with and without `figures_closed`: the same answer but for `settledUntil`; a kind that watches itself with handed-in totals of 300 sources; a verdict that stays the same keeps no second event; a drop without a new total keeps one; a watched test whose old stages say `winner` and whose new ones say worse; ten calls at once keep one; a slice of units committed while the report reads; a stage that jumps from 150 to 900 units keeps 200, 400 and 800; B's test through A's `TenantDb` is `not_found`
 - `pnpm test packages/server-admin/test/experiments packages/server/test/experiments` passes; the three phases and one full `pnpm verify` exit 0
 - the report has `Verify: exit 0 in <n> s`, `Rule 14:`, `Settled details:`, `For later steps:` (for TAB3: how to get `drop`, `leadsDiffer` and `days` for `nextMove`)
 

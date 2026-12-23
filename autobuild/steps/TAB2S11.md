@@ -1,6 +1,6 @@
 # TAB2S11 · KTB 4, the ticks at full size
 
-Needs in the tree: branches `claude/final-build-tab1-engine` (finished: its step TAB1S12 made the seed and docs/acceptance/experiments.json) and `claude/final-build-tab7`. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB1S10 TAB1S12 TAB7`. Names quoted from TAB1's unfinished steps are to be checked against the code first; the code wins.
+Needs in the tree: tracks TAB1 (finished) and TAB7, both merged at the heads the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB1S10 TAB1S12 TAB7`. Names quoted from TAB1 come from its briefs, written before some of its steps were built; they are to be checked against the code first; the code wins.
 
 ## Outcome
 
