@@ -3,8 +3,9 @@
 // from https://github.com/Abdes77/customer-support, branch claude/autobuild, commit
 // 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/scheduling/src/server/event-text.ts
 // (`defang` and the replaced angle brackets of its `plainLine`). Changes: built on `plainLine` of
-// this file; every `://` is broken, not only one after a scheme name; the result, marks included,
-// is never longer than asked.
+// this file; every `://` is broken, not only one after a scheme name; invisible and
+// direction-changing characters are removed first; the result, marks included, is never longer than
+// asked.
 
 /** The longest title and customer name written; the record store takes 500 for a text. */
 const MAX_TEXT = 200;
@@ -20,6 +21,11 @@ export function plainLine(value: string | null | undefined, max = MAX_TEXT): str
   return Array.from(line).slice(0, max).join('').trim();
 }
 
+/**
+ * Zero-width characters and marks that change the direction of a text: they hide what a value says,
+ * and one inside a host name would keep it from being seen as one.
+ */
+const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g;
 const SCHEME = /:\/\//g;
 const WWW = /\bwww\./gi;
 /** A host name a calendar could turn into a link ("evil.com", "login.evil.co"), not an email's. */
@@ -32,11 +38,12 @@ function defang(text: string): string {
 }
 
 /**
- * `value` as `plainLine`, safe to show as data where a program renders HTML or makes links: angle
- * brackets replaced by look-alikes, web addresses broken. At most `max` UTF-16 code units.
+ * `value` as `plainLine`, safe to show as data where a program renders HTML or makes links:
+ * invisible and direction-changing characters removed, angle brackets replaced by look-alikes, web
+ * addresses broken. At most `max` UTF-16 code units.
  */
 export function inertLine(value: string | null | undefined, max = MAX_TEXT): string {
-  let line = plainLine(value, max);
+  let line = plainLine(value?.replace(INVISIBLE, ''), max);
   for (;;) {
     const text = defang(line.replace(/</g, '\u2039').replace(/>/g, '\u203a'));
     const over = text.length - max;

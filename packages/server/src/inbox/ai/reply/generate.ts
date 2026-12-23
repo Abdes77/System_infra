@@ -321,6 +321,7 @@ export async function decideTurn(
   const guard = guardReply(result.text, {
     input,
     situation,
+    parts: provided.parts,
     leadKeys: context.leadKeys,
   });
   const handoff = actions.some((a) => a.type === 'handoff_to_human');
