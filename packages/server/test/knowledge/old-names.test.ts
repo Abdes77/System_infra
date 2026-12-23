@@ -90,6 +90,30 @@ const CAPPED: readonly SetFact[] = [
  */
 const REWRITTEN = [10, 35 + 25];
 
+/**
+ * Core facts of four categories, seeded in another order than the display order, of all three
+ * origins: the cut of `coreFacts` falls inside `licenses`, among its manual and import facts, so
+ * that the order of the categories and the equal standing of manual and import facts decide it.
+ */
+const MIXED: readonly SetFact[] = (
+  [
+    ['financing', 20],
+    ['licenses', 20],
+    ['hours', 30],
+    ['service_area', 25],
+  ] as const
+).flatMap(([category, length]) =>
+  Array.from(
+    { length },
+    (_, i): SetFact => ({
+      category,
+      title: `Fact ${i} of ${category}`,
+      content: `Number ${i}.`,
+      origin: (['website', 'manual', 'import'] as const)[i % 3] as SetFact['origin'],
+    }),
+  ),
+);
+
 const LIMITS = [1, 3, 20, 100, 0, -5, 2.7];
 /** Six questions of the set, asked with every limit: by word, by asked category and by both. */
 const LIMITED = [
@@ -158,9 +182,11 @@ async function withRoles(t: KnowledgeTenant): Promise<void> {
 
 let facts: KnowledgeTenant;
 let capped: KnowledgeTenant;
+let mixed: KnowledgeTenant;
 let empty: KnowledgeTenant;
 let factIds: string[];
 let cappedIds: string[];
+let mixedIds: string[];
 const sessions = {} as Record<'administrator' | 'member', TestSession>;
 let cappedOwner: TestSession;
 /** A workspace without `knowledge.core`. */
@@ -191,6 +217,7 @@ const cases = new Map<string, () => Promise<string>>();
 for (const [name, tenant, ids] of [
   ['facts', () => facts, () => factIds],
   ['capped', () => capped, () => cappedIds],
+  ['mixed', () => mixed, () => mixedIds],
   ['empty', () => empty, () => [] as string[]],
 ] as const) {
   cases.set(`coreFacts ${name}`, async () => shown(await coreFacts(tenant().tenantId), ids()));
@@ -222,6 +249,21 @@ for (const question of CAPPED_QUESTIONS) {
 }
 // More than 20 facts match: a limit above the maximum is cut to it.
 cappedRetrieval('retrieve capped: zinc limit=100', 'zinc', 100);
+// No number of facts: the default limit, neither the least nor the most.
+for (const limit of [Number.NaN, Number.POSITIVE_INFINITY]) {
+  cappedRetrieval(`retrieve capped: zinc limit=${limit}`, 'zinc', limit);
+}
+// Several asked categories, each with more facts than one may add.
+cases.set('retrieve mixed: hours, licenses and financing limit=20', async () =>
+  shown(
+    await retrieveKnowledge(
+      mixed.tenantId,
+      'When are you open, are you insured and can I pay monthly?',
+      { limit: 20 },
+    ),
+    mixedIds,
+  ),
+);
 cases.set('retrieve empty: What are your hours?', async () =>
   shown(await retrieveKnowledge(empty.tenantId, 'What are your hours?'), []),
 );
@@ -248,15 +290,17 @@ for (const query of [SEARCHED[0], SEARCHED[1]]) {
 }
 
 beforeAll(async () => {
-  [facts, capped, empty] = await Promise.all([
+  [facts, capped, mixed, empty] = await Promise.all([
     knowledgeTenant('kof', 1),
     knowledgeTenant('koc'),
+    knowledgeTenant('kom'),
     knowledgeTenant('koe'),
   ]);
   factIds = await seedFacts(facts, FACTS);
   cappedIds = await seedFacts(capped, CAPPED);
+  mixedIds = await seedFacts(mixed, MIXED);
   // Ties fall by id: the ids rise in the order of the facts, in every run.
-  for (const ids of [factIds, cappedIds]) expect([...ids].sort()).toEqual(ids);
+  for (const ids of [factIds, cappedIds, mixedIds]) expect([...ids].sort()).toEqual(ids);
   await inChange(capped.db, (tx) =>
     tx.query(
       `update tenant.knowledge_items set title = title
