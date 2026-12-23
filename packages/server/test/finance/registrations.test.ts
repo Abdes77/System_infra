@@ -34,6 +34,7 @@ import {
   sql,
   stale,
   taxEvents,
+  useXaWith,
 } from './support.ts';
 
 const DAY = '2026-12-23';
@@ -427,6 +428,24 @@ describe('updateRegistration and removeRegistration', () => {
     expect([await holdings(f), await holdings(other)]).toEqual(before);
   });
 
+  it('a registration whose scheme the pack dropped can be ended, and no other made', async () => {
+    const f = await fresh();
+    useXaWith('2026-01-01.1');
+    const id = await applied(f, 'XA');
+    const german = vat(id, { country: 'DE', vatNumber: DE_NUMBER });
+    const row = await createRegistration(f.ctx, german);
+    useXaWith('2026-01-01.2', [], (pack) => {
+      if (pack.tax) pack.tax.registrationSchemes = ['oss'];
+    });
+    expect(await refusalOf(() => createRegistration(f.ctx, { ...german, country: 'SE' }))).toEqual(
+      issue('scheme', 'scheme_not_in_pack'),
+    );
+    const patch = { validTo: '2026-06-30' };
+    expect(
+      await updateRegistration(f.ctx, { id: row.id, expectedVersion: 1, patch }),
+    ).toMatchObject({ ...patch, vatNumber: DE_NUMBER, version: 2 });
+  });
+
   it('a removed registration is gone, and its key free again', async () => {
     const f = await fresh();
     const id = await sweden(f);
@@ -609,5 +628,38 @@ describe('changes at once', () => {
       { status: 'rejected', reason: { code: 'NOT_FOUND' } },
     ]);
     expect(await financeAudit(f, row.id)).toHaveLength(2);
+  });
+
+  it('an update before a removal of the same row: the audit of the removal holds the updated days', async () => {
+    const f = await fresh();
+    const id = await sweden(f);
+    const row = await createRegistration(f.ctx, vat(id));
+    const patch = { validFrom: '2026-02-01', validTo: '2027-01-01' };
+    expect(
+      await inOrder(f, [
+        () => updateRegistration(f.ctx, { id: row.id, expectedVersion: 1, patch }),
+        () => removeRegistration(f.ctx, { id: row.id }),
+      ]),
+    ).toMatchObject([{ status: 'fulfilled' }, { status: 'fulfilled' }]);
+    expect((await financeAudit(f, row.id)).at(-1)).toMatchObject({
+      action: 'finance.tax.registration.remove',
+      detail: patch,
+    });
+  });
+
+  it('an update and a removal that wait behind an archive of the entity are refused', async () => {
+    const f = await fresh();
+    const id = await sweden(f);
+    const row = await createRegistration(f.ctx, vat(id));
+    const refused = { status: 'rejected', reason: { issues: issue('legalEntityId', 'archived') } };
+    const patch = { validTo: '2027-01-01' };
+    expect(
+      await inOrder(f, [
+        () => setEntityArchived(f.ctx, { id, archived: true }),
+        () => updateRegistration(f.ctx, { id: row.id, expectedVersion: 1, patch }),
+        () => removeRegistration(f.ctx, { id: row.id }),
+      ]),
+    ).toMatchObject([{ status: 'fulfilled' }, refused, refused]);
+    expect(await listRegistrations(f.db, id)).toEqual([row]);
   });
 });
