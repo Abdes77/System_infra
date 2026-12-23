@@ -367,12 +367,18 @@
           "cmd": "node autobuild/steps/t15d-checks.mjs quick",
           "timeout_s": 1200
         },
+        "pnpm db:migrate",
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/registry.test.ts 'registry rule=13' 'registry helpers=4' 'registry status=3' packages/records/test/documents/formulas.test.ts 'registry formulas=5' packages/records/test/documents/triggers.test.ts 'registry triggers=3' packages/config/test/typed-tables.test.ts 'typed stack=7' tools/documents/test/typed-check.test.ts 'typed check=4' --with packages/records/test/documents packages/records/test/formula packages/records/test/rollup packages/records/test/via packages/records/test/model packages/records/test/contract packages/config packages/server-admin/test/contract tools/perf/test tools/documents",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/registry.test.ts 'registry rule=13' 'registry helpers=4' 'registry status=3' packages/records/test/documents/formulas.test.ts 'registry formulas=5' packages/records/test/documents/triggers.test.ts 'registry triggers=3' packages/config/test/typed-tables.test.ts 'typed stack=7' tools/documents/test/typed-check.test.ts 'typed check=4' --with packages/db/test/documents packages/db/test/tenant-tables.test.ts packages/records/test/documents packages/records/test/formula packages/records/test/rollup packages/records/test/via packages/records/test/model packages/records/test/contract packages/config packages/server-admin/test/contract tools/perf/test tools/documents",
           "timeout_s": 1500
         }
       ],
       "protect": [
+        "packages/db/migrations/tenant/1510_documents_guards.sql",
+        "packages/db/migrations/tenant/1511_period_locks.sql",
+        "packages/db/migrations/tenant/1512_invoicing_tables.sql",
+        "packages/db/migrations/tenant/1513_document_renders.sql",
+        "packages/db/test/client-role.extras.json",
         "e2e",
         "apps",
         "templates",
@@ -404,8 +410,7 @@
         "packages/blocks/test/contract",
         "packages/server/test/contract",
         "packages/db/test/contract",
-        "docs/contracts/tenancy.md",
-        "packages/db"
+        "docs/contracts/tenancy.md"
       ],
       "review": {
         "model": "opus",

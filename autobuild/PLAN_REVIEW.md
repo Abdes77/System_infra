@@ -159,3 +159,7 @@ Checked against the code of the need (9e3ecdf78; T14NS02 is not there yet, so fi
 - Run in this checkout or a scratch clone with the need merged by a stand-in merge (no database): `surface`, `waits`, `owed`, `lines`, `record`, `docs` and every usage error; `surface`, `waits`, `owed` and `lines` with passing and failing input, `record` and `docs` only failing.
 - Run with stand-ins for `pnpm` and `pgrep`: `verify` (waits, prunes, a failing prune is no condition), `verified`, `cases` (enough, too few, a skipped case in a named file, a failure and an empty path under `--with`).
 - Not run: the real prune, `verify` and `cases` against the database, `titles`, `k1`, `measure`, `acceptance`.
+
+## Added after the review
+
+- T15I asked (23 December 2026) for the tax code a line was posted with. Taken: `posted_tax_code`, a system column of `rt_invoice_line`, migration 1514 in T15DS04, beside the registry that must agree with the trigger. The repair file, if one is needed, is now 1515.
