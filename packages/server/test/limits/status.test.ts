@@ -122,6 +122,7 @@ describe('limits.status', () => {
       'storage.bytes',
       'ai.tokens_month',
       'api.calls_month',
+      'datasources.calls_month',
     ]);
     expect(itemOf(status, 'api.calls_month')).toEqual({
       key: 'api.calls_month',
