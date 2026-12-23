@@ -1,0 +1,67 @@
+{
+  "small": {
+    "sv": "och att är det som en ett på i av för med till den har inte om vi ni er era ert jag kan men från hos eller så där när vad hur också vår våra vårt skulle vill bli blir oss man alla mycket de detta dessa under efter in",
+    "fi": "ja on ei ole että se ovat me te teidän meidän teille meille olemme voimme voi jos kun tai mutta myös kuin niin joka vain sekä tämä sen hän oli olisi mitä miten kanssa kuten jo nyt haluamme teitä meitä teillä meillä ne",
+    "nb": "og å er det som en et på i av for med til den har ikke om vi dere deres jeg kan men fra hos eller så der når hva hvordan også vår våre vårt ville vil bli blir oss man alle mye de dette disse under etter at noen nå",
+    "fr": "le la les de des du un une et est vous votre vos nous notre nos pour dans avec que qui sur pas en au aux ce cette par plus il elle je ou où sont avons si ne se on à a être cela",
+    "en": "the and of to a in is you your we our for it that this with are be on as at by from have has or an can will not if would which i us what how they their but was do so about"
+  },
+  "numbers": {
+    "sv": "1 en ett|2 två|3 tre|4 fyra|5 fem|6 sex|7 sju|8 åtta|9 nio|10 tio|11 elva|12 tolv dussin|13 tretton|14 fjorton|15 femton|16 sexton|17 sjutton|18 arton|19 nitton|20 tjugo|30 trettio|40 fyrtio|50 femtio|60 sextio|70 sjuttio|80 åttio|90 nittio|100 hundra|1000 tusen ettusen|1000000 miljon miljoner milj|1000000000 miljard miljarder",
+    "fi": "0 toista|1 yksi|2 kaksi kahden kahta kahdessa kahdella kahdelle kahdesta kahteen|3 kolme kolmen kolmea kolmessa kolmella kolmelle kolmesta kolmeen|4 neljä neljän neljää neljässä neljällä neljälle neljästä neljään|5 viisi viiden viittä viidessä viidellä viidelle viidestä viiteen|6 kuusi kuuden kuutta kuudessa kuudella kuudelle kuudesta kuuteen|7 seitsemän seitsemää seitsemässä seitsemällä seitsemälle seitsemästä seitsemään|8 kahdeksan kahdeksaa kahdeksassa kahdeksalla kahdeksalle kahdeksasta kahdeksaan|9 yhdeksän yhdeksää yhdeksässä yhdeksällä yhdeksälle yhdeksästä yhdeksään|10 kymmenen kymmentä kymmenessä kymmenellä kymmenelle kymmenestä kymmeneen|12 tusina|100 sata sadan sataa sadassa sadalla sadalle sadasta sataan|1000 tuhat tuhannen tuhatta tuhannessa tuhannella tuhannelle tuhannesta tuhanteen|1000000 miljoona miljoonan miljoonaa milj|1000000000 miljardi miljardin miljardia",
+    "nb": "1 en ett et én ei|2 to|3 tre|4 fire|5 fem|6 seks|7 sju syv|8 åtte|9 ni|10 ti|11 elleve|12 tolv dusin|13 tretten|14 fjorten|15 femten|16 seksten|17 sytten|18 atten|19 nitten|20 tjue tyve|30 tretti tredve|40 førti|50 femti|60 seksti|70 sytti|80 åtti|90 nitti|100 hundre|1000 tusen|1000000 million millioner mill|1000000000 milliard milliarder",
+    "fr": "1 un une|2 deux|3 trois|4 quatre|5 cinq|6 six|7 sept|8 huit|9 neuf|10 dix|11 onze|12 douze douzaine|13 treize|14 quatorze|15 quinze|16 seize|20 vingt vingts|30 trente|40 quarante|50 cinquante|60 soixante|100 cent cents|1000 mille|1000000 million millions|1000000000 milliard milliards",
+    "en": "1 one|2 two|3 three|4 four|5 five|6 six|7 seven|8 eight|9 nine|10 ten|11 eleven|12 twelve dozen|13 thirteen|14 fourteen|15 fifteen|16 sixteen|17 seventeen|18 eighteen|19 nineteen|20 twenty|30 thirty|40 forty|50 fifty|60 sixty|70 seventy|80 eighty|90 ninety|100 hundred|1000 thousand|1000000 million|1000000000 billion"
+  },
+  "and": {
+    "en": "and",
+    "nb": "og",
+    "fr": "et"
+  },
+  "joiners": "to till til and och og ja et or eller tai ou à",
+  "percent": "%|procent|procents|procentig|procentigt|procentiga|prosent|prosents|prosentti|prosenttia|prosentin|prosentilla|prosenttiin|prosentista|prosenttinen|prosenttisesti|percent|per cent|pour cent",
+  "currencies": {
+    "kr": "kr|kr.|krona|kronor|kronors|kronan|krone|kroner|kronen|kruunu|kruunua|kruunun|couronne|couronnes",
+    "SEK": "sek|svenska kronor|svenska kr|svenske kroner|ruotsin kruunua|swedish kronor|swedish krona|swedish kroner|couronnes suédoises",
+    "NOK": "nok|norska kronor|norske kroner|norske kr|norjan kruunua|norwegian kroner|norwegian kronor|couronnes norvégiennes",
+    "DKK": "dkk|danska kronor|danske kroner|tanskan kruunua|danish kroner|couronnes danoises",
+    "EUR": "€|eur|euro|euros|euron|euroa|eurolla|eurosta|euroon|d'euros",
+    "GBP": "£|gbp|pound|pounds|pund|punta|puntaa|livre sterling|livres sterling|pounds sterling",
+    "$": "$|dollar|dollars|dollari|dollaria|dollarin|de dollars",
+    "USD": "usd|us$|us dollar|us dollars|dollars américains|amerikanska dollar|amerikanske dollar",
+    "CAD": "cad|c$|ca$|cad$|$ca|canadian dollar|canadian dollars|dollars canadiens|kanadensiska dollar|kanadiske dollar",
+    "CHF": "chf|francs suisses|swiss francs",
+    "PLN": "pln|zł",
+    "JPY": "¥|jpy",
+    "AUD": "aud|a$",
+    "NZD": "nzd|nz$",
+    "ISK": "isk",
+    "INR": "₹|inr"
+  },
+  "claims": {
+    "free": "gratis|kostnadsfri|kostnadsfritt|kostnadsfria|avgiftsfri|avgiftsfritt|avgiftsfria|utan kostnad|utan extra kostnad|ilmainen|ilmaisen|ilmaista|ilmaiset|ilmaisia|ilmaisten|ilmaiseksi|ilmaisella|ilmaiseen|ilmaisessa|ilmaisesta|maksuton|maksuttoman|maksutonta|maksuttomat|maksuttomia|maksuttomaan|maksuttomasti|maksutta|veloituksetta|veloitukseton|veloituksettoman|kuluitta|ilman kustannuksia|ilman lisäkustannuksia|kostnadsfrie|vederlagsfri|vederlagsfritt|vederlagsfrie|gebyrfri|gebyrfritt|uten kostnad|uten ekstra kostnad|gratuit|gratuite|gratuits|gratuites|gratuitement|offert|offerte|offerts|offertes|gracieusement|à titre gracieux|sans frais|sans coût|free|no cost|no extra cost|no charge|without charge|complimentary",
+    "number one": "nummer ett|nummer 1|nr ett|nr 1|nr. 1|no 1|no. 1|numero yksi|numero 1|nro yksi|nro 1|nro. 1|ykkönen|ykkösen|ykköstä|ykkösenä|ykköseksi|nummer én|nummer en|nr én|nr. én|numéro un|numéro une|numéro 1|n° 1|n°un|number one|number 1|#1|# one",
+    "first": "först|första|förste|ensimmäinen|ensimmäisen|ensimmäistä|ensimmäisenä|ensimmäiseksi|ensimmäisessä|ensimmäisestä|ensimmäiseen|ensimmäisellä|ensimmäiselle|ensimmäiset|ensimmäisiä|ensimmäisten|ensimmäisinä|først|første|premier|première|premiers|premières|first",
+    "best": "bäst|bästa|bäste|allra bästa|paras|parhaan|parasta|parhaat|parhaita|parhaiden|parhaimmat|parhaimpia|parhaana|parhaina|parhaaksi|parhaalla|parhaassa|parhain|parhaimman|parhaiten|best|beste|aller beste|meilleur|meilleure|meilleurs|meilleures",
+    "better": "bättre än|parempi kuin|parempia kuin|paremmin kuin|parempaa kuin|bedre enn|mieux que|meilleur que|meilleure que|meilleurs que|meilleures que|better than",
+    "leading": "ledande|marknadsledande|marknadsledare|marknadsledaren|johtava|johtavan|johtavaa|johtavat|johtavia|johtavien|johtavana|johtavista|johtavalla|markkinajohtaja|markkinajohtajan|markkinajohtajana|markkinajohtajia|ledende|markedsledende|markedsleder|markedslederen|leader|leaders|chef de file|leading|foremost",
+    "largest": "störst|största|suurin|suurimman|suurinta|suurimmat|suurimpia|suurimpien|suurimpana|isoin|isoimman|isoimmat|størst|største|le plus grand|la plus grande|les plus grands|les plus grandes|le plus gros|la plus grosse|largest|biggest",
+    "fastest": "snabbast|snabbaste|nopein|nopeimman|nopeinta|nopeimmat|nopeimmin|raskest|raskeste|hurtigst|hurtigste|le plus rapide|la plus rapide|les plus rapides|fastest|quickest",
+    "cheapest": "billig|billigt|billiga|billigare|billigast|billigaste|lägst pris|lägsta pris|lägsta priset|lägsta priser|lägsta priserna|halpa|halvan|halpaa|halvat|halpoja|halvalla|halvempi|halvemman|halvempaa|halvemmat|halvemmalla|halvin|halvimman|halvinta|halvimmat|halvimmalla|halvimpia|edullisempi|edullisempaa|edullisemmin|edullisin|edullisimman|edullisinta|edullisimmat|edullisimmin|alin hinta|alimman hinnan|alimmat hinnat|billige|billigere|billigst|billigste|lavest pris|laveste pris|laveste prisen|laveste priser|laveste prisene|moins cher|moins chère|moins chers|moins chères|pas cher|pas chère|pas chers|pas chères|bon marché|meilleur marché|prix le plus bas|prix les plus bas|cheap|cheaper|cheapest|cheaply|lowest price|lowest prices|lowest cost|lowest rates",
+    "only": "enda|ende|endaste|ainoa|ainoan|ainoaa|ainoat|ainoita|ainoana|ainoina|ainoiden|ainut|ainoalla|ainoassa|eneste|seul|seule|seuls|seules|only",
+    "unique": "unik|unikt|unika|ainutlaatuinen|ainutlaatuisen|ainutlaatuista|ainutlaatuiset|ainutlaatuisia|unike|unique|uniques|uniquely",
+    "guaranteed": "garanti|garantin|garantier|garantera|garanterar|garanterat|garanterad|garanterade|årsgaranti|nöjdhetsgaranti|prisgaranti|kvalitetsgaranti|takuu|takuun|takuuta|takuut|takuulla|taattu|taatun|taattua|taatut|taatusti|taata|taataan|takaa|takaamme|takaavat|tyytyväisyystakuu|tyytyväisyystakuun|hintatakuu|hintatakuun|laatutakuu|laatutakuun|garantien|garantere|garanterer|garantert|garanterte|fornøydhetsgaranti|garantie|garantis|garanties|garantit|garantir|garantissons|garantissent|garantissant|guarantee|guarantees|guaranteed|guaranteeing",
+    "certified": "certifierad|certifierat|certifierade|certifiering|certifieringen|certifieringar|certifikat|miljöcertifierad|miljöcertifierat|miljöcertifierade|sertifioitu|sertifioidun|sertifioitua|sertifioidut|sertifioituja|sertifioitujen|sertifioituna|sertifiointi|sertifioinnin|sertifiointia|sertifikaatti|sertifikaatin|sertifikaattia|sertifikaatit|sertifisert|sertifiserte|sertifisering|sertifiseringen|sertifiseringer|sertifikat|sertifikater|miljøsertifisert|miljøsertifiserte|certifié|certifiée|certifiés|certifiées|certification|certifications|certificat|certificats|certified|certify|certifies|certificate|certificates",
+    "awarded": "prisbelönt|prisbelönta|prisbelönad|prisbelönade|prisvinnande|prisad|prisade|utmärkelse|utmärkelsen|utmärkelser|palkittu|palkitun|palkittua|palkitut|palkittuja|palkittujen|palkittuna|palkinto|palkinnon|palkintoa|palkinnot|palkintoja|prisbelønt|prisbelønte|prisvinnende|kåret|utmerkelse|utmerkelsen|utmerkelser|primé|primée|primés|primées|récompensé|récompensée|récompensés|récompensées|distinction|distinctions|lauréat|lauréate|award|awards|awarded|award winning|prize winning",
+    "always": "alltid|aina|toujours|always",
+    "never": "aldrig|koskaan|milloinkaan|ikinä|aldri|jamais|never",
+    "hundreds": "hundratals|tusentals|miljontals|dussintals|satoja|tuhansia|miljoonia|kymmeniä|hundrevis|tusenvis|millionvis|dusinvis|centaine|centaines|millier|milliers|dizaine|dizaines|hundreds|thousands|millions of|dozens"
+  },
+  "allow": "först och främst|i första hand|första steg|första steget|första möte|första mötet|första samtal|första samtalet|första gången|först när|först då|först efter|bästa hälsningar|bästa hälsning|i bästa fall|passar er bäst|passar dig bäst|passar bäst|bäst passar|en enda|ett enda|största delen|till största del|alltid välkommen|alltid välkomna|som alltid|ensimmäinen askel|ensimmäinen tapaaminen|ensimmäinen keskustelu|ensimmäisen kerran|ensimmäisellä kerralla|parhain terveisin|parhaat terveiset|parhaassa tapauksessa|sopii parhaiten|sopii teille parhaiten|parhaiten sopii|parhaiten sopiva|suurin osa|suurimman osan|suurimmaksi osaksi|aina kun|aina tervetullut|aina tervetulleita|kuten aina|først og fremst|i første omgang|i første rekke|første steg|første skritt|første møte|første samtale|første samtalen|første gang|først når|først da|først etter|beste hilsen|beste hilsener|i beste fall|passer best|passer dere best|passer deg best|best passer|en eneste|et eneste|største delen|alltid velkommen|alltid velkomne|som alltid|premier pas|premier échange|premier appel|premier rendez-vous|premier entretien|première étape|première fois|première rencontre|première discussion|première vue|en premier lieu|dans un premier temps|meilleures salutations|meilleurs sentiments|meilleurs vœux|un seul|une seule|interlocuteur unique|comme toujours|toujours pas|toujours le bienvenu|toujours la bienvenue|toujours les bienvenus|à neuf|tout neuf|mille mercis|first of all|at first|first name|first step|first hand|first glance|first time|first meeting|first call|first conversation|first chat|best regards|best wishes|all the best|at best|best suits|suits you best|suit you best|works best for you|work best for you|leading to|leading up to|not only|only if|only when|feel free|free to|free time|free from|free up|hands free|hassle free|stress free|gluten free|lactose free|sugar free|smoke free|as always|always welcome|never mind|b2b|b2c|m2|m3|co2|a3|a4",
+  "harmless": {
+    "sv": "offert|offerten",
+    "nb": "enda|ende|offert",
+    "en": "premier"
+  },
+  "endings": "ab oy oyj as asa ltd limited plc llc inc sas sarl sa abp hb kb ky tmi enk"
+}
