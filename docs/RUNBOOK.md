@@ -2259,7 +2259,7 @@ host and the reason:
 **Look.** `webhooks.list` shows each endpoint with `status`, `pausedReason`, `consecutiveFailures` and the
 delivered and failed counts of seven days. `webhooks.deliveries { endpointId }` lists the deliveries;
 read `lastStatus` and `lastCode` of each. `http_<status>` is the receiver's answer. Codes of the
-call: `timeout`, `connect_failed`, `tls`, `dns_failed`, `address_not_public`, `host_not_allowed`,
+call: `timeout`, `connect_failed`, `tls`, `dns_failed`, `address_not_public`, `host_not_allowed`, `host_blocked`,
 `response_too_large`, `self_host` (the address is a workspace or the platform). Other codes:
 `not_visible`, `quota`, `workspace_off`, `endpoint_off`, `held_too_long`, `event_gone`, `stuck`,
 `interrupted`, `body_too_large`, `secrets_unavailable` (the sealing key of this environment cannot
@@ -2286,7 +2286,8 @@ override. A plan can set the same keys.
 every call carries both signatures, so the receiver switches without a gap. Have the receiver drop the
 old secret **at once**: whoever holds it can forge calls for as long as the receiver accepts it. When a
 token in the address leaked, change the address with `webhooks.update`. To stop everything,
-`webhooks.update { status: 'disabled' }` or `webhooks.remove`.
+`webhooks.update { id, expectedVersion, status: 'disabled' }` (`version` of `webhooks.list`) or
+`webhooks.remove { id }`.
 
 **Webhooks without a worker host.** Today the calls are made by the every-minute cron call, in a pass of
 their own with what is left of its time after the other jobs and the sweep. A busy minute (more than
@@ -2294,5 +2295,6 @@ about 8 seconds of other work) sends none. One receiver that hangs leaves one ca
 workspaces together until its endpoint pauses. Nothing is lost: deliveries wait. Hosting `apps/worker`
 ends both limits.
 
-**After a tenant restore**, deliveries that were waiting then have no job left: they end `expired`,
-`stuck`, at the next daily cleanup, and are sent again with `webhooks.redeliver`.
+**After a tenant restore**, a waiting delivery whose job was made after the restore point has lost it (the
+swap sets those events aside): it ends `expired`, `stuck`, at the first daily cleanup more than 24 hours
+after it was due, and is then sent again with `webhooks.redeliver`.

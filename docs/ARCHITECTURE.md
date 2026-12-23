@@ -7740,7 +7740,8 @@ never the call.
 15 h: seven attempts over about 24 hours. A `2xx` sets the endpoint's failure count to 0. Ten
 deliveries in a row that failed for good pause the endpoint (`failing`); a role that no longer
 exists pauses it at once (`role_gone`). Not counted: `secrets_unavailable`, `body_too_large`,
-`interrupted`, and ends without a call. New events of a paused endpoint are `held`. `webhooks.resume`
+`interrupted`, and the ends decided before an attempt is claimed (`not_visible`, `quota`, `event_gone`,
+`endpoint_off`, `workspace_off`); `self_host` counts like any failure. New events of a paused endpoint are `held`. `webhooks.resume`
 checks the caller again, activates the endpoint, queues what was held in the last 24 hours (older
 rows end `expired`, `held_too_long`) and starts one `{ resume }` job that gives the rows their jobs,
 200 a run.
@@ -7760,10 +7761,11 @@ in `LAG_QUEUES` (`health/facts.ts`): a customer's slow receiver must not make th
 after the sweep, with what is left of its 20 s: at least 12 s must be left for the pass, and a job
 starts only with 11 s left (`DrainOptions.minStartMs`).
 
-**Every state change** locks the endpoint first, then the delivery (`for update` when the endpoint
-may change, else `for share`), reads again under the locks, takes times from the database's clock,
-and changes a delivery only while it is `queued` with the job's own id. So of two jobs, or a job and
-a person, one wins and the other writes nothing.
+**State changes** by a delivery job or a person lock the endpoint first, then the delivery (`for update`
+when the endpoint may change, else `for share`), read again under the locks and take times from the
+database's clock. A delivery job changes a delivery only while it is `queued` with that job's own id, so
+of two jobs, or a job and a person, one wins and the other writes nothing. The cleanup locks no endpoint:
+it takes delivery rows `for update skip locked`.
 
 Endpoint states (contract `autobuild/steps/T09E-contract.md`, section 7):
 

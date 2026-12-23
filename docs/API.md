@@ -189,6 +189,7 @@ body as a UTF-8 string.
 - Delivery is at least once. Every attempt has the same `webhook-id`, and so has a redelivery: keep the
   ids you have handled and drop repeats (a redelivery you asked for is then dropped too).
 - No order is guaranteed. Use `data.version` and ignore a record older than the one you have.
+  `record.deleted` has no version: a deleted record stays deleted.
 - After ten deliveries in a row that failed for good the address is paused; an administrator fixes the
   receiver and resumes it. Events that happen meanwhile are kept for 24 hours.
 - A body above 256 KiB is not sent.

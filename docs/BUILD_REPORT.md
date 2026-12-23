@@ -4463,7 +4463,7 @@ come from two places, and neither is a complete accepted run of this branch:
 | K1 | 0 leaks | 0: 2571 cases; tenant tables 98 of 98, procedures 235 of 235, jobs 53 of 53 | timed out twice at 240 s; 290 s without the limit, exit 0 | no leak; the suite is over its time limit |
 | K2 | 100 % | 13153 of 13153 (payload matrix included) | suite passes, 71.4 s (`docs/acceptance/suites.json`) | pass |
 | K3 | not worse; 0 extra statements in a save | list p95 47.7 ms, grouped total 553.3 ms (older reading) | list p95 71.3 ms, grouped total 759.3 ms, 106.7 s | inside 300 ms and 1000 ms; higher than the older reading; `extraStatements=0` |
-| K4 | 0 failed of >= 5000 | 0 of 5112, no job lost or run twice | 0 of 5838, no job lost or run twice | pass |
+| K4 | 0 failed of >= 5000 | 0 of 5112, no job lost or run twice | 0 of 5838, no job lost or run twice; latency p95 14,725 ms (148 ms in the recorded run; no target) | pass |
 | K5 | not worse | signup 6.11 s, provisioning 1.3 s (older reading) | signup 6.67 s, provisioning 3.6 s | inside 60 s and 5 s; higher than the older reading |
 | K6 | not worse | navigation p95 98.9 ms, shell 319.71 kB (older reading) | 86.1 ms, 319.75 kB | pass |
 | K7 | not worse | 100 % (69 of 69) | 100 % (69 of 69) | pass |
