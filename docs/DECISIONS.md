@@ -6058,3 +6058,4 @@ Choices of the step:
 - TADSS15a: `isCapUnderWay` is false for a change that ended: a finished cap has the key `cap` in `steps` for good and would else forbid every later one.
 - TADSS15a: `holds_account` true is taken in `waiting` only, as the table wants it; in `failed` a need may stand without it. A cancelled change must say why; the first cancel reasons are `stopped`, `plan_moved_on`, `rejected` and `expired`; `cancelOpen` takes an optional `reason`, else `stopped`.
 - TADSS15a: the `reason` in the audit row is a code: why it waits, was cancelled or failed, else the change's own `reason.code`; a text that is no code of ours is left out.
+- TADSS15a (review): `noteUnapplied` throws for a change still `sending`: by Q41.1150 `sending → ready` is for `again` only, and a worker whose claim still holds may be about to send. A read-back moves it to `unknown` first.

@@ -60,6 +60,9 @@ beforeAll(async () => {
   t2 = (await createTestTenant()).tenantId;
   db = getTenantDb(t1);
   db2 = getTenantDb(t2);
+  // Several connections, open and used: on a cold pool a second transaction beside an open one waits
+  // for the first, and a test of two at once would pass only after another test.
+  await Promise.all([1, 2, 3].map(() => db.read((tx) => tx.query('select pg_sleep(0.05)'))));
 });
 afterAll(async () => {
   for (const id of [t1, t2]) if (id !== undefined) await purgeTenant(id);
@@ -539,13 +542,16 @@ describe('one worker at a time', () => {
 
   it('cancelOpen waits for a claim that is not committed yet and leaves its change alone', async () => {
     const account = newId();
-    const [claimed, other] = await write(async (tx) => [
+    const [claimed, other, woken] = await write(async (tx) => [
       await put(tx, 'ready', { account_id: account }),
       await put(tx, 'ready', { account_id: account }),
+      await put(tx, 'waiting', { account_id: account }),
     ]);
     let cancelling: Promise<string[]> | undefined;
     await write(async (tx) => {
       await moveChange(tx, given(claimed as string, 'ready', 'sending'));
+      // Moved too, but not sent: a stop must not miss it.
+      await moveChange(tx, given(woken as string, 'waiting', 'ready'));
       const [me] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
       cancelling = write((second) =>
         cancelOpen(second, { accountId: account, exceptSafety: true, by: 'tenant' }),
@@ -558,7 +564,8 @@ describe('one worker at a time', () => {
         return (seen?.n ?? 0) > 0;
       });
     });
-    expect(await cancelling).toEqual([other]);
+    expect(await cancelling).toEqual([other, woken].sort());
+    expect((await read(woken as string)).state).toBe('cancelled');
     expect((await read(claimed as string)).state).toBe('sending');
   });
 });
@@ -806,6 +813,22 @@ describe('tries', () => {
       expect(await look(tx, id)).toMatchObject({ state: 'unknown', unapplied: 4, partial: true });
       const end = await noteUnapplied(tx, { id, attempt, now: NOW, set: { partial: false } });
       expect(end).toMatchObject({ state: 'failed', unapplied: 5, partial: false });
+    });
+  });
+
+  it('a change that is still being sent is not judged by a read-back, until it is in doubt', async () => {
+    await write(async (tx) => {
+      const open = { open_step: { key: 'create', at: NOW } };
+      for (const unapplied of [0, 4]) {
+        const id = await put(tx, 'sending', { ...open, unapplied });
+        const note = { id, attempt: 1, now: NOW };
+        expect(await why(noteUnapplied(tx, note))).toBe('only a change in doubt is read back');
+        // Its worker still has it, with the step it may be sending.
+        expect(await stillMine(tx, id, 1)).toBe(true);
+        expect(await look(tx, id)).toMatchObject({ state: 'sending', unapplied, ...open });
+        await moveChange(tx, given(id, 'sending', 'unknown'));
+        expect((await noteUnapplied(tx, note))?.unapplied).toBe(unapplied + 1);
+      }
     });
   });
 

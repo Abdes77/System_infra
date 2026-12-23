@@ -364,3 +364,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADS | TADSS03b | second look at the tables `ads_plans`, `ads_plan_versions`, `ads_changes` (tenant isolation, a change sent twice) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS03b'` |
 | TADS | TADSS04 | second look at the tables `ads_objects`, `ads_budget_days`, `ads_assets`, `ads_figures`, `ads_reads` (tenant isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS04'` |
 | TADS | TADSS05a | second look at `ads_due`, the clock check (`ads_test_clock`) and their definer functions (ids over all tenants) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS05a'` |
+| TADS | TADSS15a | second look at the transitions of the journal (a change sent twice or lost) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15a'` |

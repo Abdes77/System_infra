@@ -619,7 +619,8 @@ export function endsUnapplied(row: Pick<ChangeRow, 'basis' | 'unapplied'>): bool
  * fifth time, `failed` with `gave_up`. A safety change is neither counted nor ended. Never called
  * for an `again`, a wait or a paced request. `partial` in `set`: true when some of it is done now;
  * false when `endsUnapplied` said that this ends it and `settlePartial` counted its steps. Null: the
- * change is no longer ours.
+ * change is no longer ours. Throws for one still `sending`: its worker may be about to send, so it
+ * goes to `unknown` first, and out of `sending` only an `again` leads to `ready` (Q41.1150).
  */
 export async function noteUnapplied(
   tx: TenantWriteTx,
@@ -638,6 +639,9 @@ export async function noteUnapplied(
     [tx.tenantId, input.id, IN_FLIGHT, input.attempt],
   );
   if (row === undefined) return null;
+  if (row.state !== 'unknown') {
+    throw new JournalError(row.state, 'ready', 'only a change in doubt is read back');
+  }
   const { partial, ...rest } = input.set ?? {};
   const base = { id: row.id, from: row.state, attempt: input.attempt, now: input.now } as const;
   const set = { ...rest, open_step: null };
