@@ -35,6 +35,7 @@ import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
+import { sharedScreens } from './screens-shared.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
 import { signin } from './signin.ts';
@@ -82,6 +83,7 @@ export const procedures = {
   portalUsers,
   print,
   reports,
+  screens: sharedScreens,
   settings,
   notifications,
   push,

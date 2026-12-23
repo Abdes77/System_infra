@@ -58,6 +58,18 @@ export type RecipientState =
   | 'cancelled'
   | 'unconfirmed';
 
+/** What `screens.sharedList` calls a share and one of its recipients (`publicState`). */
+export type PublicShareState =
+  | 'open'
+  | 'sending'
+  | 'sent'
+  | 'partly_sent'
+  | 'not_sent'
+  | 'rights_changed'
+  | 'taken_back'
+  | 'expired';
+export type PublicRecipientState = 'waiting' | 'sent' | 'not_sent' | 'unconfirmed';
+
 export interface ShareRecipient {
   /** 1 to 5; never changes, so a mail's idempotency key can name it. */
   n: number;
@@ -383,6 +395,52 @@ function positionOf(cursor: string): { at: string; id: string } {
     if (!(error instanceof EmailLogRefused)) throw error;
   }
   throw refuse('cursor', 'invalid_cursor');
+}
+
+/** What the sender is told of one address: whether its mail went out, never why it did not. */
+const RECIPIENT_WORDS = {
+  queued: 'waiting',
+  sending: 'waiting',
+  sent: 'sent',
+  held: 'not_sent',
+  limited: 'not_sent',
+  suppressed: 'not_sent',
+  paused: 'not_sent',
+  invalid: 'not_sent',
+  failed: 'not_sent',
+  cancelled: 'not_sent',
+  unconfirmed: 'unconfirmed',
+} as const satisfies Record<RecipientState, PublicRecipientState>;
+
+/** The state of a share in the words of `screens.sharedList`; `sent` counts confirmed mails only. */
+function shareWord(share: ShareRow, now: Date): PublicShareState {
+  if (share.revokedAt !== null) return 'taken_back';
+  if (Date.parse(share.expiresAt) <= now.getTime()) return 'expired';
+  if (share.state === 'rights_changed') return 'rights_changed';
+  if (share.state === 'queued') return 'sending';
+  // The addresses are emptied after 30 days: the link still works, and of its mails nothing is known.
+  const mailless = share.kind === 'link' && share.recipients.length === 0;
+  if (share.state === 'ready' || mailless) return 'open';
+  const sent = share.recipients.filter((r) => r.state === 'sent').length;
+  if (sent === 0) return 'not_sent';
+  return sent === share.recipients.length ? 'sent' : 'partly_sent';
+}
+
+/** What the sender sees of a share's state and of its recipients: no reason, no audience, no id. */
+export function publicState(
+  share: ShareRow,
+  o: ShareClock = {},
+): {
+  state: PublicShareState;
+  recipients: { address: string; state: PublicRecipientState }[];
+} {
+  return {
+    state: shareWord(share, o.now ?? new Date()),
+    recipients: share.recipients.map((r) => ({
+      address: r.address,
+      state: RECIPIENT_WORDS[r.state],
+    })),
+  };
 }
 
 /** One page of a person's own shares, ended ones too, newest first by `(created_at desc, id)`. */

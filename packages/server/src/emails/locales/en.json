@@ -228,5 +228,8 @@
   },
   "platformNotice": {
     "linkHint": "Or open this link: {{link}}"
+  },
+  "sharedScreen": {
+    "defaultTitle": "Shared screen"
   }
 }

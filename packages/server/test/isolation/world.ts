@@ -24,7 +24,8 @@
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
-// its own (T14ES05, T14ES06).
+// its own (T14ES05, T14ES06). Each tenant's owner shared two screens as links nobody was mailed
+// (TAS5S05).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -67,6 +68,7 @@ import { portalHostFor } from '../../src/portal/domain.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
+import { createShare } from '../../src/share/store.ts';
 import {
   portalSignIn,
   seedTenant,
@@ -1124,6 +1126,33 @@ async function buildTenant(
   };
   const reportPdfOutputId = await reportOutput('pdf');
   const reportXlsxOutputId = await reportOutput('xlsx');
+  // Two screens the owner shared as links (part 46). No address: a queued share would wait for a
+  // job that does not exist before TAS5S12r.
+  const sharedLink = async (name: string): Promise<string> => {
+    const share = await createShare(
+      db,
+      { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+      {
+        kind: 'link',
+        title: `${sentinel} ${name}`,
+        note: `${sentinel} ${name} note`,
+        screen: {
+          format: 1,
+          title: `${sentinel} ${name}`,
+          root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} ${name}`) } },
+        },
+        typeIds: [],
+        permissionsVersion: null,
+        lang: 'en',
+        timeZone: 'UTC',
+        addresses: [],
+        commandId: newId(),
+      },
+    );
+    return share.id;
+  };
+  const sharedScreenId = await sharedLink('shared screen');
+  const spareSharedScreenId = await sharedLink('spare shared screen');
   // A CSV import of the owner (T06CS05b), `running`, with one chunk whose cell is the sentinel.
   const importId = newId();
   await seedWorkflowRows(seeded.tenantId, [
@@ -1249,6 +1278,8 @@ async function buildTenant(
     reportPageId: own.reportPageId,
     reportPdfOutputId,
     reportXlsxOutputId,
+    sharedScreenId,
+    spareSharedScreenId,
     importId,
     offlineDeviceId,
     scheduleBookingId: schedule.bookingId,
@@ -1321,6 +1352,8 @@ async function buildTenant(
       ids.reportPageId,
       ids.reportPdfOutputId,
       ids.reportXlsxOutputId,
+      ids.sharedScreenId,
+      ids.spareSharedScreenId,
       ids.importId,
       ids.offlineDeviceId,
       ids.scheduleBookingId,
