@@ -227,6 +227,15 @@ describe('the run of the speed', () => {
     };
   };
 
+  it('loads and measures in no other database than its own', () => {
+    const url = (name: string) => `postgres://someone:secret@localhost:5432/${name}`;
+    const own = { CLIENT_TENANT_DATABASE_URL: url(speed.DATABASE), HOME: '/root' };
+    expect(() => speed.assertOwnDatabase(own)).not.toThrow();
+    const mixed = { ...own, MIGRATOR_TENANT_DATABASE_URL: url('erp_test') };
+    expect(() => speed.assertOwnDatabase(mixed)).toThrow(/only: MIGRATOR_TENANT_DATABASE_URL$/);
+    expect(() => speed.assertOwnDatabase({ HOME: '/root' })).toThrow('no database URL is set');
+  });
+
   it('drops the database before and after', async () => {
     const p = parts({ run: async () => 'result' });
     expect(await speed.runParts(p, 1000)).toBe('result');

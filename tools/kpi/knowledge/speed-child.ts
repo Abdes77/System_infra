@@ -1,6 +1,7 @@
 // The child processes of TWS5-SPEED (tws5-speed.mjs), started as
 // `node --import tsx tools/kpi/knowledge/speed-child.ts <mode> <tenants>` with every database URL
-// pointed at the measurement's own database. Each prints `RESULT {json}`. Modes:
+// pointed at the measurement's own database (any other is refused). Each prints `RESULT {json}`.
+// Modes:
 //
 //   load     the tenants `kws-<n>`, all on a plan with `knowledge.core`: 500 active facts of the
 //            shape of `manyFacts()` in packages/server/test/knowledge/retrieve.test.ts (100 of them
@@ -38,7 +39,7 @@ import {
   KNOWLEDGE_MODULE,
 } from '../../../packages/server/src/knowledge/settings.ts';
 import { RUNTIME_TTL_MS } from '../../../packages/server/src/middleware/tenant-state.ts';
-import { ACTIVE_FACTS, ASKS, CALLS, SHARED_INDEX } from './tws5-speed.mjs';
+import { ACTIVE_FACTS, ASKS, assertOwnDatabase, CALLS, SHARED_INDEX } from './tws5-speed.mjs';
 
 const PLAN = 'kws-speed';
 const WARM_UP = 50;
@@ -386,6 +387,7 @@ async function measure(tenants: number) {
 
 const [mode, tenants] = [process.argv[2], Number(process.argv[3])];
 try {
+  assertOwnDatabase(process.env);
   if (!Number.isInteger(tenants) || tenants <= LARGE_EVERY) throw new Error('too few tenants');
   if (mode !== 'load' && mode !== 'measure') throw new Error(`unknown mode "${mode}"`);
   const result = mode === 'load' ? await load(tenants) : await measure(tenants);

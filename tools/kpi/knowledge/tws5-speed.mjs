@@ -1,5 +1,5 @@
 // TWS5-SPEED: how long an answer of `readKnowledge` takes with 5,000 tenants of 500 active facts
-// (Q45.508). `KWS_STEP=<step> node tools/kpi/knowledge.mjs --only TWS5-SPEED`, about ten minutes.
+// (Q45.508). `KWS_STEP=<step> node tools/kpi/knowledge.mjs --only TWS5-SPEED`, about two minutes.
 //
 //  1. A leftover database `erp_knowledge_kpi` is dropped. Less than 15 GB free where PostgreSQL
 //     keeps its data: refused before anything is made.
@@ -36,6 +36,19 @@ export const target =
   'readKnowledge p95 <= 20 ms with at most 3 queries (500 facts a tenant, 5,000 tenants)';
 
 const tenth = (n) => Math.round(n * 10) / 10;
+
+/**
+ * Throws unless every database URL of `env` leads to `DATABASE`: the load drops an index all
+ * tenants share and writes thousands of tenants, which may happen in no other database.
+ */
+export function assertOwnDatabase(env) {
+  const urls = Object.entries(env).filter(([name, url]) => name.includes('DATABASE_URL') && url);
+  const other = urls.filter(([, url]) => new URL(url).pathname !== `/${DATABASE}`);
+  if (urls.length === 0 || other.length > 0) {
+    const names = other.map(([name]) => name).join(', ') || 'no database URL is set';
+    throw new Error(`this runs in the database ${DATABASE} only: ${names}`);
+  }
+}
 
 /**
  * The reading of a run. Throws when it is none: too few tenants, facts or calls, or a plan that
