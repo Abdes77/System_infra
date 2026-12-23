@@ -24,6 +24,27 @@ function portalUserRow(tenantId: string): JsonObject & { id: string } {
   return { tenant_id: tenantId, id, email: `person-${id}@example.test`, name: 'Portal user' };
 }
 
+/** A new payment of `tenantId`, `started`, 10.00 EUR (TWS9, migration 4531). */
+function paymentRow(tenantId: string): JsonObject & { id: string } {
+  return {
+    tenant_id: tenantId,
+    id: newId(),
+    purpose: 'test',
+    reference_id: newId(),
+    command_id: newId(),
+    amount_minor: 1000,
+    currency: 'EUR',
+    lines: [{ name: 'A thing', quantity: 1, unitMinor: 1000 }],
+    automatic_tax: false,
+    success_url: 'https://shop.example.test/thanks',
+    cancel_url: 'https://shop.example.test/cart',
+    account_id: 'acct_test',
+    opens_until: '2030-01-07T22:00:00Z',
+    expires_at: '2030-01-07T23:00:00Z',
+    state: 'started',
+  };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -573,6 +594,49 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  // Tenant payments (TWS9, migrations 4531 to 4533). The refund is one made at the provider: an own
+  // one is refused while its payment is not paid, and a new payment never is.
+  payments: (tenantId) => ({ row: paymentRow(tenantId) }),
+  payment_tokens: (tenantId) => {
+    const payment = paymentRow(tenantId);
+    return {
+      parents: [{ table: 'payments', row: payment }],
+      row: {
+        tenant_id: tenantId,
+        token_hash: createHash('sha256').update(newId()).digest('hex'),
+        payment_id: payment.id,
+      },
+    };
+  },
+  payment_events: (tenantId) => {
+    const payment = paymentRow(tenantId);
+    return {
+      parents: [{ table: 'payments', row: payment }],
+      row: {
+        tenant_id: tenantId,
+        event_id: `evt_${newId()}`,
+        payment_id: payment.id,
+        type: 'checkout.session.completed',
+        outcome: 'changed',
+        at: '2030-01-07T09:00:00Z',
+      },
+    };
+  },
+  payment_refunds: (tenantId) => {
+    const payment = paymentRow(tenantId);
+    return {
+      parents: [{ table: 'payments', row: payment }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        payment_id: payment.id,
+        source: 'provider',
+        amount_minor: 100,
+        state: 'succeeded',
+        provider_refund_id: `re_${newId()}`,
+      },
+    };
+  },
   // Knowledge base (TKNW, migrations 3700 to 3702).
   knowledge_sources: (tenantId) => {
     const id = newId();
