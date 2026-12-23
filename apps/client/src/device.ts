@@ -9,7 +9,7 @@
 // support session wipes it, new versions drop the old entries), a sign-out or a refused session lets
 // the boot go, and the tenant's mode is asked again when the page is shown and about every 15
 // minutes: `memory`, or a refusal that is no time-out, network error, 5xx or `TENANT_LOCKED`, wipes
-// every profile and stops writing.
+// every profile and stops writing. A `me.get` that refuses the user does the same (`followRefusals`).
 //
 // Without a connection a device with offline use starts from its copy alone (`bootOffline`,
 // docs/design/part-21.md 2.15; Q21.44): it seeds as any boot does, and `device.open` is asked again
@@ -127,13 +127,37 @@ async function releaseBoot(again: boolean, refused = false): Promise<boolean> {
 /**
  * `memory`, or a refusal, while the app is open: every profile goes and nothing is written. With
  * `refused` offline use goes too (`releaseBoot`). After any other answer `offline.check` still tells
- * what becomes of it (`not_eligible` after `memory`), and the binding applies that.
+ * what becomes of it (`not_eligible` after `memory`), and the binding applies that. `again` as for
+ * `releaseBoot`; false when the wipe of a refusal failed.
  */
-async function stopCopy(refused = false): Promise<void> {
+async function stopCopy(refused = false, again = false): Promise<boolean> {
   stopped += 1;
   stopBackground?.();
   stopBackground = null;
-  if (await releaseBoot(false, refused)) await wipeAllDeviceCopies().catch(() => undefined);
+  if (!(await releaseBoot(again, refused))) return false;
+  await wipeAllDeviceCopies().catch(() => undefined);
+  return true;
+}
+
+/**
+ * `me.get` refused the user (`refusesUser`): the same as a refused re-check, once until a `me`
+ * answers again. Every start asks `me.get`, and the shell goes on asking; `device.open` is asked
+ * only for a profile row or a current boot, and a copy that went for another reason leaves working
+ * sets without either. After a start without a connection `openAgain` (offline.ts) hears it. The
+ * next `me` that allows a copy still opens one: somebody may sign in on this page.
+ */
+function followRefusals(client: QueryClient): void {
+  let done = false;
+  client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || !sameKey(event.query.queryKey, ME_KEY)) return;
+    const { action } = event;
+    if (action.type === 'success') done = false;
+    if (action.type !== 'error' || done || current?.offline || !refusesUser(action.error)) return;
+    done = true;
+    void stopCopy(true, true).then((wiped) => {
+      if (!wiped) done = false;
+    });
+  });
 }
 
 // Signed out, or a session the server refused: the boot belongs to that session (api.ts wipes
@@ -279,6 +303,7 @@ export async function startDevice(client: QueryClient = queryClient): Promise<vo
       return;
     }
     appClient = client;
+    followRefusals(client);
     const boot = await bootDevice({
       open: (input) => api.device.open(input),
       offline: async () => {

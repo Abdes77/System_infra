@@ -15,6 +15,7 @@ import {
   createWorkingSets,
   enrollDevice,
   forgetGrant,
+  idbQueueStorage,
   importDeviceKey,
   loadGrant,
   type OfflineBinding,
@@ -549,6 +550,36 @@ const sets = async () => {
 const wrapped = async () => (await loadGrant(PROFILE))?.wrap != null;
 const SET = { typeId: TASK, filter: null, maxRows: 100 };
 const ROWS = { rows: [row('a', 'A'), row('b', 'B')], nextCursor: null };
+/** Puts the working set of `t1:u1` on the device, as a past visit did. */
+async function storeSets(): Promise<void> {
+  const deviceKey = (await unwrapDeviceKey(PROFILE)) as CryptoKey;
+  const stored = createWorkingSets({
+    api: { records: { list: async () => ROWS } },
+    profile: PROFILE,
+    deviceKey,
+    now: () => Date.now(),
+  });
+  const types = [{ typeId: TASK, digest: DIGEST, offDevice: [] }];
+  const guard = { permissionsVersion: 1, confirm: async () => {} };
+  await stored.syncAll({ eligible: true, workingSets: [SET] }, types, guard);
+  expect(await sets()).toBe(2);
+}
+/** Draws the app as main.tsx does. */
+async function render(app: Awaited<ReturnType<typeof loadApp>>): Promise<HTMLElement> {
+  const { router } = await import('../src/router.tsx');
+  await router.load();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  unmount = () => {
+    root.unmount();
+    host.remove();
+  };
+  const routes = createElement(RouterProvider, { router });
+  const queries = createElement(QueryClientProvider, { client: app.queryClient }, routes);
+  await act(async () => root.render(createElement(I18nextProvider, { i18n }, queries)));
+  return host;
+}
 
 describe('a user the server refuses while the app is open', () => {
   /** The app started with a connection, its working set not downloaded yet. */
@@ -718,6 +749,189 @@ describe('a user the server refuses while the app is open', () => {
   });
 });
 
+// T21CREPAIR1 review, S1: a copy that went without a refusal leaves working sets and a wrap but no
+// profile row, so no start asks `device.open` for them. `me.get` is what such a page asks.
+describe('a user the server refuses at me.get', () => {
+  /** An enrolled device with a working set and an unsent change, whose copy and profile row went. */
+  async function withoutRow(): Promise<void> {
+    await enrolled();
+    await storeSets();
+    const { key } = (await loadGrant(PROFILE)) as NonNullable<
+      Awaited<ReturnType<typeof loadGrant>>
+    >;
+    const item = {
+      seq: 1,
+      commandId: 'c1',
+      kind: 'create' as const,
+      typeId: TASK,
+      recordId: 'new-1',
+      base: null,
+      after: null,
+      values: { title: 'x' },
+      madeAt: new Date().toISOString(),
+      tenantId: TENANT,
+      userId: 'u1',
+      state: 'pending' as const,
+      attempts: 0,
+      nextAttemptAt: null,
+      problem: null,
+    };
+    await idbQueueStorage({ profile: PROFILE, key }).write([item], []);
+    await wipeAllDeviceCopies();
+    expect(await wrapped()).toBe(true);
+  }
+  const unsent = async () => {
+    const grant = await loadGrant(PROFILE);
+    if (!grant) return null;
+    const items = await idbQueueStorage({ profile: PROFILE, key: grant.key }).load();
+    return items.map((item) => item.recordId);
+  };
+  /** The page asks who the user is, as its loaders and the shell's poll do. */
+  const askMe = async (app: Awaited<ReturnType<typeof loadApp>>) => {
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 }).catch(() => undefined);
+    await quiet();
+  };
+  /** Counts the writing transactions from here on. */
+  function writes(): () => number {
+    const spy = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    return () => spy.mock.calls.filter(([, mode]) => mode === 'readwrite').length;
+  }
+
+  it.each([
+    ['FORBIDDEN', 403],
+    ['NOT_FOUND', 404],
+    ['SIGNIN_REQUIRED', 403],
+  ])(
+    '%s on the first load: the sets and the wrap go, the queue and the grant stay',
+    async (code, status) => {
+      await withoutRow();
+      call('me.get').mockRejectedValue(apiError(code, status));
+      const app = await loadApp();
+      await start(app);
+      const { router } = await import('../src/router.tsx');
+      await router.load();
+      await quiet();
+      expect(call('device.open')).not.toHaveBeenCalled();
+      expect(await sets()).toBe(0);
+      expect(await wrapped()).toBe(false);
+      expect((await loadGrant(PROFILE))?.deviceId).toBe('d1');
+      expect(await unsent()).toEqual(['new-1']);
+    },
+  );
+
+  it.each([
+    ['a network error', networkError()],
+    ['REFRESH_REQUIRED', apiError('REFRESH_REQUIRED', 409)],
+    ['a 403 page of something in between', apiError('FORBIDDEN', 403, false)],
+    ['a 503 answer', apiError('SERVICE_UNAVAILABLE', 503)],
+    ['TENANT_LOCKED', apiError('TENANT_LOCKED', 402)],
+  ])('%s is no refusal: everything stays', async (_name, error) => {
+    await withoutRow();
+    call('me.get').mockRejectedValue(error);
+    const app = await loadApp();
+    await start(app);
+    await askMe(app);
+    expect(await sets()).toBe(2);
+    expect(await wrapped()).toBe(true);
+    expect(await unsent()).toEqual(['new-1']);
+  });
+
+  it('is wiped once, and anew only after a me that answered', async () => {
+    await withoutRow();
+    call('me.get').mockRejectedValue(apiError('FORBIDDEN', 403));
+    const app = await loadApp();
+    await start(app);
+    const written = writes();
+    await askMe(app);
+    const first = written();
+    expect(first).toBeGreaterThan(0);
+    await askMe(app);
+    await askMe(app);
+    expect(written()).toBe(first);
+    // Admitted again (no device copy for them, so that nothing else writes), then refused again.
+    call('records.create').mockRejectedValue(apiError('SERVICE_UNAVAILABLE', 503));
+    call('me.get').mockResolvedValue(meOf({ features: ['core'] }));
+    await askMe(app);
+    await until(() => app.offlineView().held !== null, 'the queue has its binding again');
+    await quiet();
+    const second = written();
+    call('me.get').mockRejectedValue(apiError('FORBIDDEN', 403));
+    await askMe(app);
+    expect(written()).toBeGreaterThan(second);
+    expect(app.offlineView().held).toBeNull();
+    expect(await unsent()).toEqual(['new-1']);
+  });
+
+  it('a wipe that failed is tried again with the next refusal', async () => {
+    await withoutRow();
+    call('me.get').mockRejectedValue(apiError('FORBIDDEN', 403));
+    const app = await loadApp();
+    await start(app);
+    const real = IDBDatabase.prototype.transaction;
+    const spies = [
+      vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+        this: IDBDatabase,
+        ...args: Parameters<typeof real>
+      ) {
+        if (args[1] === 'readwrite') throw new DOMException('no', 'AbortError');
+        return real.apply(this, args);
+      }),
+      vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation(() => {
+        throw new DOMException('no', 'UnknownError');
+      }),
+    ];
+    await askMe(app);
+    for (const spy of spies) spy.mockRestore();
+    expect(await sets()).toBe(2);
+    await askMe(app);
+    expect(await sets()).toBe(0);
+    expect(await wrapped()).toBe(false);
+  });
+
+  it('a page left open without its copy hears it at the shell’s next me', async () => {
+    const raw = await enrolled();
+    await storeSets();
+    call('device.open').mockResolvedValue(answer(raw));
+    call('offline.policy').mockResolvedValue({ eligible: true, workingSets: [SET] });
+    call('records.list').mockResolvedValue(ROWS);
+    const app = await loadApp();
+    await start(app);
+    await rechecked(1);
+    await render(app);
+    // The build is too old: the copy and its row go, offline use goes on.
+    call('device.open').mockRejectedValue(apiError('REFRESH_REQUIRED', 409));
+    await app.recheckDeviceMode();
+    await act(quiet);
+    expect((await rawRows()).profiles).toEqual([]);
+    expect(await sets()).toBe(2);
+    expect(app.offlineView().held).not.toBeNull();
+    for (const path of ['device.open', 'me.get', 'offline.check', 'offline.policy']) {
+      call(path).mockRejectedValue(apiError('FORBIDDEN', 403));
+    }
+    await act(() => pass(30_000));
+    expect(lastBinding().stop).toHaveBeenCalled();
+    expect(app.offlineView().held).toBeNull();
+    expect(await sets()).toBe(0);
+    expect(await wrapped()).toBe(false);
+    expect((await loadGrant(PROFILE))?.deviceId).toBe('d1');
+  });
+
+  it('whoever signs in next in this page gets a copy as before', async () => {
+    call('me.get').mockRejectedValue(apiError('FORBIDDEN', 403));
+    const { raw } = rawKey();
+    call('device.open').mockResolvedValue(answer(raw, { fresh: true }));
+    const app = await loadApp();
+    await start(app);
+    await askMe(app);
+    expect(app.currentDeviceBoot()).toBeNull();
+    call('me.get').mockResolvedValue(ME);
+    await askMe(app);
+    await until(() => app.currentDeviceBoot() !== null, 'a copy was opened');
+    await quiet();
+    expect((await rawRows()).profiles).toHaveLength(1);
+  });
+});
+
 describe('the shell', () => {
   it('hands the binding to the runtime from the first render, and the next user a client only once it ended', async () => {
     await enrolled();
@@ -726,19 +940,8 @@ describe('the shell', () => {
     const app = await loadApp();
     await start(app);
     await bound();
-    const { router } = await import('../src/router.tsx');
     const { offlineOf } = await import('../../../packages/runtime/src/data/cache.ts');
-    await router.load();
-    const host = document.createElement('div');
-    document.body.append(host);
-    const root = createRoot(host);
-    unmount = () => {
-      root.unmount();
-      host.remove();
-    };
-    const routes = createElement(RouterProvider, { router });
-    const queries = createElement(QueryClientProvider, { client: app.queryClient }, routes);
-    await act(async () => root.render(createElement(I18nextProvider, { i18n }, queries)));
+    const host = await render(app);
     expect(host.textContent).toContain('Stored Acme');
     const client = app.heldRuntimeClient(ME);
     expect(client && offlineOf(client)).toBe(lastBinding());
@@ -901,17 +1104,7 @@ describe('a start without a connection', () => {
   // T21CREPAIR1 review: the refusal after a start without a connection.
   it('on a refusal ends the binding first, then lets the working sets and the wrap go', async () => {
     const { app } = await startsOffline();
-    const deviceKey = (await unwrapDeviceKey(PROFILE)) as CryptoKey;
-    const stored = createWorkingSets({
-      api: { records: { list: async () => ROWS } },
-      profile: PROFILE,
-      deviceKey,
-      now: () => Date.now(),
-    });
-    const types = [{ typeId: TASK, digest: DIGEST, offDevice: [] }];
-    const guard = { permissionsVersion: 1, confirm: async () => {} };
-    await stored.syncAll({ eligible: true, workingSets: [SET] }, types, guard);
-    expect(await sets()).toBe(2);
+    await storeSets();
     let ended = () => {};
     vi.mocked(lastBinding().stop).mockImplementationOnce(
       () =>
@@ -936,6 +1129,34 @@ describe('a start without a connection', () => {
     expect(app.offlineView().held).toBeNull();
     // For the day the session is the profile's again.
     expect((await loadGrant(PROFILE))?.deviceId).toBe('d1');
+  });
+
+  it('leaves a refusal of me.get to device.open, which also takes away what was shown', async () => {
+    const { app } = await startsOffline();
+    const client = createRuntimeQueryClient();
+    app.holdRuntimeClient(client, ME);
+    app.currentDeviceBoot()?.hydrate(client);
+    const { registerRuntimeClient } = await import('../../../packages/runtime/src/data/cache.ts');
+    registerRuntimeClient(client);
+    let refuse = () => {};
+    call('device.open').mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          refuse = () => reject(apiError('FORBIDDEN', 403));
+        }),
+    );
+    await returns();
+    await opened(1);
+    call('me.get').mockRejectedValue(apiError('FORBIDDEN', 403));
+    const asked = app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+    await asked.catch(() => undefined);
+    await quiet();
+    expect(app.currentDeviceBoot()?.offline).toBe(true);
+    refuse();
+    await until(() => app.currentDeviceBoot() === null, 'the copy was let go');
+    await quiet();
+    expect(client.getQueryData(LIST)).toBeUndefined();
+    expect(await wrapped()).toBe(false);
   });
 
   it('gives way to another user whom the answer names', async () => {

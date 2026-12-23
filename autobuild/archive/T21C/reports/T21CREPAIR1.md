@@ -70,3 +70,45 @@ Residual: another open tab ends its own offline use only when it hears the refus
 15 minutes); until then it may write. It is in the threat model's row.
 
 Searched for existing code: nothing; the change is specific to this product. Nothing was copied, no dependency added.
+
+## S1
+
+A refusal at `me.get` now takes the path of a refused re-check. Not committed.
+
+- `followRefusals` in `apps/client/src/device.ts`: one subscription on the app's client, made in `startDevice` before
+  its first wait and before the router loads, so the first `me.get` of a start is heard. An error of the `me` query with
+  `refusesUser(error)` calls `stopCopy(true, true)`: offline use ends in this page, then the working sets and every
+  `wrap` go, then the copy. Queue and grant stay.
+- The page left open: the shell's own poll of `me` (30 seconds; 5 minutes with the change feed) is heard by the same
+  subscription.
+- Once: further refusals do nothing until a `me` answers again. A wipe that failed is tried again with the next refusal.
+- Two differences from the re-check, on purpose. The page still waits for the next `me` that allows a copy, because
+  somebody may sign in on the same page (as today). While a start without a connection is shown, `me.get` is left to
+  `device.open`, which is asked at that moment and also takes away what is on screen.
+- `docs/DECISIONS.md`: one line at the end. `docs/THREAT_MODEL.md`: the sentence "hears that refusal only through
+  `device.open`" was no longer true and is corrected; nothing else changed there.
+
+Tests, all in `apps/client/test/offline-start.test.ts`, run before the change:
+
+- Failed before: no profile row but sets, `wrap` and an unsent change, refused on the first load through the real router
+  (`FORBIDDEN`, `NOT_FOUND`, `SIGNIN_REQUIRED`); "is wiped once, and anew only after a me that answered"; "a wipe that
+  failed is tried again with the next refusal"; "a page left open without its copy hears it at the shell's next me" (the
+  drawn shell, after a `REFRESH_REQUIRED` re-check).
+- Passed before, they guard: a network error, `REFRESH_REQUIRED`, a 403 page, a 503 and `TENANT_LOCKED` wipe nothing;
+  whoever signs in next in the page gets a copy; a start without a connection leaves the refusal to `device.open`.
+- After the first run one test's setup was corrected: `records.create` now answers 503 instead of the mock's undefined.
+  No assertion changed. Two existing tests use new shared helpers (`storeSets`, `render`), with the same assertions.
+
+| Command (final tree) | Exit code |
+| --- | --- |
+| `pnpm test packages/runtime apps/client` | 0 (96 files, 1587 tests) |
+| `node tools/verify.mjs --only typecheck` | 0 |
+| `node tools/verify.mjs --only lint` | 0 |
+| `node tools/verify.mjs --only check` | 0 |
+| `pnpm bundle:report` | 0; shell 329.48 kB gzip (at most 329.71) |
+
+Not covered: an address that no longer reaches our server (a custom domain taken away after the tenant closed) answers
+without `defined`, so nothing is wiped. It is in the DECISIONS line; the review also proposes it as a residual in the
+threat model, which I left alone because the brief limits that file to the untrue sentence.
+
+Skipped: the full `pnpm verify` and the browser suites, as before.

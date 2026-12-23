@@ -140,3 +140,105 @@ Smallest repair: after F1, one sentence each: the start takes the asked profile'
 - That `jsonSerializer.deserialize` of oRPC does not throw on a body that is not JSON (F1, second case) is read
   from the library's code, not tried.
 - T13A's own rule (`keepsProfile`, `store.wipe`) and the server were read only as far as the repair leans on them.
+
+## Second look
+
+Reviewed: commit 3fda8f8c4, `git show HEAD -- packages apps docs`, with its report `T21CREPAIR1.md`. Read only
+again: nothing run, no file changed but this one. The verdict in the first line stands for this section: F1 to F4
+are closed, one new finding (S1) is open. It comes from the narrowing I proposed for F1, not from a mistake in
+carrying it out.
+
+### The four findings
+
+- **F1, closed.** `refusesUser` (`boot.ts`): `defined === true` and `FORBIDDEN`, `NOT_FOUND` or `SIGNIN_REQUIRED`.
+  The start, the re-check (`device.ts`) and the question asked again after a start without a connection
+  (`offline.ts`) use it for the extra wipe; `keepsProfile` and T13A's wipe of its copy are untouched. Every refusal
+  the request path writes goes through `errorResponse` with `defined: true` (session, host, tenant state, feature,
+  `app.notFound`), and the client keeps the flag. `refuses-user.test.ts` proves this with the real `RPCLink` on the
+  wire shapes, and that an HTML or JSON page of 403, 404, 408 does not count; that settles what I had only read.
+  `wipe.test.ts` and `offline-start.test.ts` show `REFRESH_REQUIRED`, `VALIDATION` and the pages keeping the working
+  sets, the `wrap` and the binding; with the code of 8064f3f49 they give `sets: 0`, so they fail there.
+- **F2, closed.** `boot.ts`: `wipeOnRefusal(row.profile)`, then `store.wipe()`. `releaseBoot`: `wipeOnRefusal()`,
+  then `boot.wipe()`, then `wipeAllDeviceCopies()`; when the first rejects, the other two are skipped and the profile
+  row stays. The tests cut the wipe after its first transaction and fail it for the working sets, then start again:
+  `device.open` is asked once more and everything goes. With the old order the first assertion (`sets` gone, copy
+  still there) cannot hold.
+- **F3, closed.** `releaseBoot(…, true)` emits `user-refused` (synchronous), `offline.ts` answers with `leave()`
+  (`left` rises, `binding.stop()`), the end is waited for (at most `STOP_LIMIT_MS`), then the wipe. `openAgain` does
+  the same before `bootDevice` wipes. The three tests hold a download while it seals, a `begin` behind a binding that
+  is still starting, and the binding's `stop` after a start without a connection; each asserts that nothing is
+  written after the wipe, and each needs the binding to end.
+- **F4, closed.** The row of `docs/THREAT_MODEL.md` and the line of `docs/DECISIONS.md` say what the code does: which
+  answers, the asked profile at a start, every profile in an open page, the order, when an open page hears it, each
+  tab for itself. See S1 for one sentence that is now missing.
+
+### What the coordinator asked above all
+
+- **No unsent change is lost by ending the binding.** `binding.stop(false)` writes nothing to the queue but what was
+  already being written, which it waits for; a send under way is aborted and its item stays, to be verified by its
+  command id at the next start, as after `unauthenticated`. A change asked of the writing tab and not yet taken is
+  rejected to its caller, not dropped silently. `wipeOnRefusal` does not touch `queue` and deletes no grant
+  (`wipe.test.ts`, both forms). From the moment of `leave()` the page has no offline use, so a further edit goes to
+  the server and is refused there instead of being queued. A sign-out afterwards still asks about unsent changes
+  (`onDevice`).
+- **Nobody else's use is stopped.** A page has one binding, and the refusal is of the browser's one session. Other
+  tabs are not told (`stop(false)` posts no `over`); each hears its own refusal. `left` and `started = null` end only
+  what began before: a later `startOfflineApp` binds again. After a refusal on the way back from a start without a
+  connection the page waits for the next `me` (`releaseBoot(true, true)`), and I followed the case "only `device.copy`
+  left the tenant" (`NOT_FOUND`, the user still a member): `me.get` answers, `offlineWithoutCopy` binds anew,
+  `offline.check` says `not_eligible`, the queue is sent and then wiped, as 2.16 wants.
+- **The wipe before the profile row.** Interrupted or failed, it leaves the profile row and the copy; the next start
+  asks `device.open`, is refused and wipes again; a start without a connection shows nothing (no `wrap`); a user who
+  is a member again starts as usual and gets `wrap` and sets back. No state of the page or the device is stuck.
+
+### New finding
+
+**S1, low to medium, open: after a copy wipe that is no refusal, a later refusal is never heard.** The refusal is
+heard only through `device.open`, and `device.open` is asked only for a stored profile row (the start) or a current
+boot (the re-check). Since F1's repair, `REFRESH_REQUIRED`, `VALIDATION` and a 4xx page of something in between
+delete the profile row and leave the working sets and the `wrap`. Sequence:
+1. An enrolled device has its page open, or starts from a cached shell. The owner raises `MIN_CLIENT_BUILD` (or a
+   filter answers 403 once). The re-check or the start gets that answer: T13A's copy and the profile row go, the
+   working sets, the `wrap` and the grant stay, as intended.
+2. Before the device completes a start with a connection as a member (the user closes the app at the reload
+   prompt), the member is removed or the tenant is closed.
+3. Every later start: `listDeviceProfiles()` is empty, `bootDevice` answers null without asking,
+   `followWithoutCopy` waits for a successful `me`, `me.get` answers `FORBIDDEN`. Nothing wipes. The working sets
+   (up to 50 MB of what the user could read), the `wrap` and the offline key stay until a sign-out or another
+   user's sign-in: the end state T21CSECURITY F1 was raised for.
+In the page of step 1 that stays open it is wider: `stopCopy(false)` leaves no current boot, so no re-check asks
+again, the binding goes on, and without a connection it answers reads from the working sets until the window ends,
+whatever happened to the user meanwhile. At a start nothing is shown (no profile row, no binding); what stays is
+sealed and reachable only by a script in that browser profile. No device can enrol yet. Before F1's repair every
+copy wipe took the working sets with it, so this window was a fraction of a second, not days.
+Smallest repair: let `me.get` carry the refusal too, since every start asks it first and the same stages of the
+request path refuse it (`FORBIDDEN`, `NOT_FOUND`, `SIGNIN_REQUIRED`, each with `defined`). In `device.ts`, one
+subscription on the app's client made in `startDevice`: an error of `ME_KEY` with `refusesUser(error)` calls
+`stopCopy(true)` (which already ends the binding, wipes first and lets a current boot go). A test: a device with
+working sets, a `wrap` and no profile row, `me.get` refused with `FORBIDDEN`: the sets and the `wrap` are gone, the
+queue and the grant stay; and one where `me.get` fails with `REFRESH_REQUIRED` or a network error: nothing goes.
+What then remains is an address that no longer reaches our server at all (a custom domain taken away after the
+tenant closed answers the host's own 404, without `defined`): one sentence for the residuals of the threat model's
+row.
+
+### Notes, not blocking
+
+- After a refusal heard by the re-check (`stopCopy(true)`, `releaseBoot(false, true)`) the page does not wait for a
+  next `me`, unlike after a start without a connection. If the same user is admitted again while that page stays
+  open, or the refusal was only `device.copy` leaving the tenant, no binding runs there: a kept queue is sent at
+  the next start, not before. Nothing is lost. T13A's copy behaved this way already. Passing `true` for `again` on
+  a refusal would make both paths the same.
+- `docs/DECISIONS.md`: the line of commit 8064f3f49 was rewritten in place, where the rule is new lines at the end.
+  It is the file's last line and this repair's own, not yet merged; the text is right.
+- In `openAgain`, `leave()` is skipped when the start is no longer the page's own, while `bootDevice` still wipes
+  the asked profile: a session that began in that same moment and is refused at once keeps its binding through the
+  wipe. I found no way to reach this outside a race of two sign-ins.
+- The report's residual (another open tab writes until it hears the refusal itself) is in the threat model's row
+  and is the one I described under F3.
+
+### Not checked
+
+- Nothing was run. That each new test fails on 8064f3f49 is the repair report's statement and my reading; that the
+  suites pass is the repair report's and the running verify's.
+- The runtime's handling of offline use taken away under a page that stays mounted (`useOfflineApp` answering
+  `undefined` for the same `me`) was read only as far as the shell; the support-session case already takes this path.
