@@ -53,7 +53,7 @@ If the agent has not started yet: `pause`, merge, `resume`, `next` (the same ste
 
 2. When the chain session says that TS10S is in `main`: `git fetch origin main && git merge --no-edit origin/main`. When it is finished and waits in the lane:
    `git fetch origin claude/final-build-ts10s && git merge --no-ff --no-edit FETCH_HEAD`. Then `pnpm install` and the rules of `autobuild/CHAIN.md` for merges of `main`. In `docs/DECISIONS.md` both sides are kept;
-   in `tools/accept/suites.json` both tracks changed time limits: keep every suite and the larger limit (`S33a` checks the caps). A new skip on `main` in a folder the gates run: "Tests main skips" below.
+   in `tools/accept/suites.json` both tracks changed time limits: keep every suite and the larger limit (`S33a` checks the caps). A new skip on `main` in a folder the gates run: "Tests main skips" below. Run `pnpm test packages/db/test/restore/rule.test.ts` on the merged tree: a new table a restore must replace needs one more migration after 3813, made with the merge as 3813 was, and reviewed (`S33a` writes none).
 3. `validate`, as in the first hold; 4. `resume`, then `next`: it issues `S33a`, on Opus. Its gate and those of `S34` to `S36` ask for TS10S (archived, or its branch merged, with the finished procedures).
    `S33a` is an integrate step: after its gate read `Plan changes needed:`, set `S34` to Fable ("Fable", 2), and `next`.
 
@@ -261,6 +261,19 @@ TS10A is merged; `reports/TS10BS08.md` found no missing name. One line per corre
 4. **S28** (deviation in `S07a`: a `pg_dump` beside the tests made `feed.expire` meet a lock): its restore tests use a scratch layout of their own, not the shared `moved`, where a capture would hold up the generated phase of another test file.
 5. **S11, S12, S13** (`S08`, a precision): "met a lock" is a lock timeout (55P03) alone. The other notes of `S07a` and its review touch no later brief: the changed `definer-temp-types.test.ts` makes no call weaker, the dropped `errors.test.ts` is covered by case U, and 0250's trigger is the only one of its kind besides those of 3301, both in `S09a`.
 
+## Round seven (23 December 2026, after the merge of `main` `7e4746361` as `c74b6ade9`)
+
+`main` changed neither the generated phase (`packages/db/src/generated`) nor `packages/jobs`, `packages/records/src/move` and the alert rules. Every file, name and line number of the briefs from `S10` on was looked up in the merged tree. One line per point:
+
+1. **The ground under the briefs.** `S10`: the prologue is now `transactionOn` with `hosting.enter`, still two statements for a read and three for a write (`hosting/round-trips.test.ts` pins them and is protected). **Standbys exist** (TS7A), take no transaction of the application and get placements by the copy; **reporting copies exist** (TS9A) and run the same prologue on data that may be old, so the cache is keyed by the transaction's own database key; a title for it in `S10`, one in `S14` for a store on such a handle.
+   `S12`: with a standby the phase is not run, so a waiting type is no error; tables come from rows alone, with a primary key, logged. The order of the two sides, `STANDBY_SKIP`, `standby:init` and the hourly workflow stay with TS7C. `S36` writes it into the runbook.
+   `S14`, `S19`: `actions.ts` and `audit-detail.ts` use `tableOf` too. `S17`: the global setup migrates three targets side by side. `S18`: new isolation files. `S27`: a workspace that itself moves (`TenantMovingError`) costs no attempt and no failed window. `S28`: `exportTenant` takes the database handle. `S32`: both caps are full (12,585 s and 16,195 s), with the air counted anew. `S34`: TS10A-F6 is closed.
+   **New and not in any note: members read the audit log now** (`audit.list`). `S20`: every audit detail of a move names `typeId` and holds its counts at the top level, so that `auditDetailsFor` cuts them for who may not see all records; tests in `S20` and `S30`.
+2. **3813**: on the list of isolation review 1 (`S19`) with the merge commit, its remerge diff and its report; a hole in the rule is closed in 3813, the last file that makes the function. K4, the `Deploy:` line of `S35` and `SPEC.md` name it.
+3. **Skips**: none new in a folder our gates run; the replica tests are left out of `pnpm test` by its configuration, not skipped. `KNOWN_SKIPS` and its hash stay.
+4. **`repeatable read`** (note 1 of the review of `S09a`): `S19`, question 2, for 0255 and for 3302, which reads the placement in the same way. No repair is planned: no product code writes tenant rows in that isolation level, and `erp_admin` gains no right by it; the review says whether 3302 must refuse it all the same.
+5. **`S33a`**: only TS10S is missing; its look at the merge starts from `c74b6ade9`. Its gate's test for `autobuild/archive/TS10A` holds, the archive is in `main`. A new tenant table that the restore rule refuses is met with the merge itself ("The second hold", 2).
+
 ## Warnings `ab.mjs validate` still gives
 
 - "the last step should be kind accept": the documents (S36) come last, because they quote the readings of the acceptance run (S35); S36 changes no code and its gate proves it.
@@ -272,3 +285,7 @@ TS10A is merged; `reports/TS10BS08.md` found no missing name. One line per corre
 - For `autobuild/FINDINGS.md` at closing (TS10B-F1): `packages/db/test/records-split-plan.test.ts`, "the catch-up copy looks up
   its ids in both tables", failed once in a full `pnpm verify` (Bitmap Heap Scan instead of an index scan) and passed alone 3 of
   3 times; cause not proven (`reports/TS10BS01.md`).
+
+- Merge of main (c74b6ade9), reviewed and approved (`reports/TS10BmergemainA.review.md`). Its one full `pnpm verify` ended red on
+  `tools/db/prune-test-tenants.test.ts`, case (d), at its 120 s limit (known; passes alone). For the closing report:
+  `request-path.test.ts`, "a locked tenant answers 402", sits near its 5 s limit, on main too (order 19 on the board).

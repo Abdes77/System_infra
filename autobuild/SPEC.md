@@ -5,7 +5,7 @@ design is `docs/design/part-33.md` (sections 2.1, 2.5 to 2.12, 2.15, 3.3, 4.3, 5
 holds the exact names, states and shapes, and this spec points at its sections. Requirement ids
 `Q33.40` to `Q33.69`; the 40 steps are `autobuild/plan.json` (`TS10BS01` to
 `TS10BS36`; `06a` and `07a` in place of `06` and `07`; `09a`, `16a`, `28a` and `33a` between them). Migrations: tenant
-`3302`, and `3811` and `3812` in the block of part 38; no platform migration, no online step.
+`3302`, and `3811` to `3813` in the block of part 38; no platform migration, no online step.
 Branch `claude/final-build-ts10b`.
 
 Words: a *json type* has `storage: 'json'`; its records live in `tenant.records_v2`. A *placement*
@@ -17,13 +17,16 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
 
 ## Where the track starts
 
-- Tracks T02A, T01B and T02B are in `main`. The seven steps of milestone M1 ("Early: ...") need nothing of
-  TS10A and TS10S. **TS10A** is finished (its last commit `f491564bc`, 23 December 2026) and waits in the
-  merge lane; by the chain's rule that counts as met, so its branch is merged into this one after TS10BS07a
-  and TS10BS08 checks it. The steps to TS10BS33 need TS10A alone: a staff request is written into
-  `platform.record_type_moves` as staff code writes it. **TS10S** is not finished; TS10BS33a is the first
-  step that needs it. The run is held twice: `autobuild/PLAN_REVIEW.md`, "The hold after TS10BS07a" and
-  "The second hold, after TS10BS33".
+- Tracks T02A, T01B, T02B and, since 23 December 2026, **TS10A** are in `main`; `main` with TS6A, TS7A, TS9A, T12G and
+  T14K is merged into this branch (`c74b6ade9`). The steps to TS10BS33 need nothing more: a staff request is written into
+  `platform.record_type_moves` as staff code writes it. **TS10S** is not finished; TS10BS33a is the first step that needs
+  it: `autobuild/PLAN_REVIEW.md`, "The second hold, after TS10BS33".
+- **Standbys and copies.** A standby (TS7A) takes no transaction of the application, and with one configured the generated
+  phase is not run at all; the four open points of the finding "bundle of TS7A and TS10A" are track TS7C's. A reporting
+  copy (TS9A) serves reads with `copy: 'reporting'` and may be behind: a transaction there uses the copy's own
+  placements. `hosting.enter` (TS6A) runs first in every transaction of an app role and may refuse a workspace that moves.
+- **The workspace's audit log** is read by its members (`audit.list`, T12G): the rows of a move name the type and hold counts
+  only where the reader's rights cut them.
 - If merged code differs from a design in a detail, this track follows the code and keeps the behaviour
   described.
 - From T02B (`docs/design/part-02.md` section 10 and its spec): `tenant.records_v2` (32 parts, with
@@ -206,7 +209,8 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   `erp_admin` has no `INSERT` or no `DELETE` right is refused with `invalid_table`, unless a restore must
   replace it (ten tables of kind `restore`). `storage_state` is left as it is, and a swap whose staged
   `storage_state` is not the live one is refused with `changed_since:storage_state`. A test walks the whole
-  manifest. Built early (TS10BS07, finished in TS10BS07a), with failing tests first and an independent review.
+  manifest. Built early (TS10BS07, finished in TS10BS07a), with failing tests first and an independent review. 3813 adds `country_pack_entities`,
+  which came with `main`, to the tables a restore must replace.
 
 ## KPIs of this track
 
