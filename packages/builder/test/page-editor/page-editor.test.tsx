@@ -630,13 +630,19 @@ describe('preview', () => {
     await selectPage(host, 'Dashboard');
     await addBlock(host, 'text');
     await click(buttonNamed(host, 'Preview'));
-    await settle(100);
+    // The text block's code is loaded lazily: how long that takes is the machine's business.
+    await vi.waitFor(
+      async () => {
+        await settle();
+        expect(host.textContent).toContain('Draft intro');
+      },
+      { timeout: 4000 },
+    );
     expect(host.querySelector('[data-slot="preview-banner"]')?.textContent).toContain('Preview');
     expect(previewApi.config.resolved).toHaveBeenCalledTimes(1);
     expect(host.querySelector('[data-slot="preview-page"]')?.getAttribute('data-preview-rev')).toBe(
       String(source.state().rev),
     );
-    expect(host.textContent).toContain('Draft intro');
     expect(host.querySelector('[data-slot="page-editor"]')).toBeNull();
 
     await click(buttonNamed(host, 'Back to the editor'));
