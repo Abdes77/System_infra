@@ -343,6 +343,19 @@ describe('the lookup of a value', () => {
     expect(second.rows[0]?.table).toBe('t1');
   });
 
+  it('answer: takes a name where it stands in the same letter case before any other', () => {
+    const shown = doc('Ask by telephone about the price list.', 'Price list', 'Telephone: 0123');
+    const { tables, notices } = opening(shown, [
+      { name: 'Price list', columns: ['Telephone', 'ASK', 'PRICE LIST'] },
+    ]);
+    expect(tables).toEqual([
+      { id: 't1', name: 'Price list', columns: ['Telephone', 'Ask', 'price list'] },
+    ]);
+    expect(notices).toEqual({});
+    const result = check(shown, ['Telephone'], [{ lines: [3], cells: ['0123'] }], []);
+    expect(result.tables[0]?.columns).toEqual(['Telephone']);
+  });
+
   it('answer: takes a column name from the document, else the model word with a notice', () => {
     const shown = doc('PRICE list', 'Cake 40 big');
     const result = check(

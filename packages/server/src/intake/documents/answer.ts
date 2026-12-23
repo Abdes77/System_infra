@@ -665,9 +665,14 @@ function count(notices: Notices, code: NoticeCode, by = 1): void {
 
 const NOTHING_HELD = { others: [], taken: [] } as const;
 
-/** The name as the lines shown have it (letter case aside), or null. */
+/**
+ * The name as the lines shown have it, or null: where it stands in the same letter case, else in any
+ * other. A label `Phone:` keeps its name when a sentence before it says "phone".
+ */
 function nameInDocument(name: string, shown: readonly ShownLine[]): string | null {
-  const found = lookUp(name, shown, (at) => at + 1 < shown.length, NOTHING_HELD, true);
+  const follows = (at: number): boolean => at + 1 < shown.length;
+  const found =
+    lookUp(name, shown, follows, NOTHING_HELD) ?? lookUp(name, shown, follows, NOTHING_HELD, true);
   return found && cutName(found.text);
 }
 
