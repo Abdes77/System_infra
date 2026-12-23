@@ -44,6 +44,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 7. Pull request 128, chain E: records of 23 December (accepted specs of part 41, tracks TADR and TADQ in the catalog; documents only), chain e. Deploy: nothing
 8. Pull request 135, TLFR, chain e. Deploy: nothing
 9. Pull request 136, T14K, chain c. Deploy: tenant migration 1420_money_country_packs.sql (additive, run by CI's migrate job); no new variable, no start-up check, no online step
+10. Pull request 137, TINB2, chain a. Deploy: tenant migrations 3610 to 3617 and platform migration 3610, all additive; new variables META_APP_ID, META_APP_SECRET, META_WEBHOOK_VERIFY_TOKEN: the app starts without them and refuses Meta's webhooks; no start-up check; CORS of the file bucket for uploads (HUMAN_TODO 2.11)
 
 ## Who builds what
 
@@ -139,7 +140,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T02:10Z, orders read 26 of 28; 20 places
+- a: last heard from 2026-12-23T02:45Z, orders read 26 of 28; 20 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 28; 10 places
 - c: last heard from 2026-12-23T02:25Z, orders read 26 of 28; 13 places
 - d: last heard from 2026-12-23T02:21Z, orders read 26 of 28; 15 places
