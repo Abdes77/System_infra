@@ -2513,3 +2513,218 @@ export const adsChanges = tenantSchema.table(
     index('ads_changes_holds_idx').on(t.tenantId, t.accountId).where(sql`${t.holdsAccount}`),
   ],
 );
+
+// Advertising: the mirror of what exists at a platform, budgets per day, found and uploaded assets
+// (part 41, migration 4113_ads_objects).
+export const adsObjects = tenantSchema.table(
+  'ads_objects',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    kind: text('kind').notNull(),
+    externalId: text('external_id').notNull(),
+    parentId: uuid('parent_id'),
+    marker: text('marker'),
+    ours: boolean('ours').notNull(),
+    planId: uuid('plan_id'),
+    planKey: text('plan_key'),
+    status: text('status').notNull(),
+    review: text('review').notNull().default('unknown'),
+    reviewReasons: jsonb('review_reasons').notNull().default(sql`'[]'::jsonb`),
+    dailyMinor: bigint('daily_minor', { mode: 'number' }),
+    lifetimeMinor: bigint('lifetime_minor', { mode: 'number' }),
+    sharedBudgetId: text('shared_budget_id'),
+    endDay: date('end_day'),
+    planLastDay: date('plan_last_day'),
+    budgetSince: date('budget_since'),
+    budgetPreviousMax: bigint('budget_previous_max', { mode: 'number' }),
+    endDayMoved: boolean('end_day_moved').notNull().default(false),
+    edits: jsonb('edits').notNull().default(sql`'[]'::jsonb`),
+    pausedBy: text('paused_by'),
+    finalUrl: text('final_url'),
+    contentHash: text('content_hash'),
+    data: jsonb('data').notNull().default(sql`'{}'::jsonb`),
+    firstSeenAt: at('first_seen_at').notNull(),
+    seenAt: at('seen_at'),
+    changedAt: at('changed_at'),
+    unconfirmedSince: at('unconfirmed_since'),
+    budgetAlarmOn: date('budget_alarm_on'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ads_objects_external_key').on(t.tenantId, t.accountId, t.kind, t.externalId),
+    check(
+      'ads_objects_kind_check',
+      sql`${t.kind} in ('campaign', 'ad_group', 'ad', 'keyword', 'lead_form', 'conversion')`,
+    ),
+    check('ads_objects_external_id_length', sql`char_length(${t.externalId}) between 1 and 200`),
+    check('ads_objects_marker_check', sql`${t.marker} ~ '^[a-z2-7]{12}$'`),
+    check('ads_objects_plan_key_length', sql`char_length(${t.planKey}) between 1 and 300`),
+    check('ads_objects_status_check', sql`${t.status} in ('active', 'paused', 'removed', 'ready')`),
+    check('ads_objects_ready_kind', sql`${t.status} <> 'ready' or ${t.kind} = 'conversion'`),
+    check(
+      'ads_objects_review_check',
+      sql`${t.review} in ('pending', 'approved', 'limited', 'rejected', 'unknown')`,
+    ),
+    check(
+      'ads_objects_review_reasons_check',
+      sql`jsonb_typeof(${t.reviewReasons}) = 'array' and octet_length(${t.reviewReasons}::text) <= 65536`,
+    ),
+    check('ads_objects_daily_min', sql`${t.dailyMinor} >= 0`),
+    check('ads_objects_lifetime_min', sql`${t.lifetimeMinor} >= 0`),
+    check(
+      'ads_objects_shared_budget_id_length',
+      sql`char_length(${t.sharedBudgetId}) between 1 and 200`,
+    ),
+    check(
+      'ads_objects_budget_since_together',
+      sql`num_nulls(${t.budgetSince}, ${t.budgetPreviousMax}) in (0, 2)`,
+    ),
+    check('ads_objects_budget_previous_max_min', sql`${t.budgetPreviousMax} >= 0`),
+    check(
+      'ads_objects_end_day_moved_since',
+      sql`not ${t.endDayMoved} or ${t.budgetSince} is not null`,
+    ),
+    check(
+      'ads_objects_edits_check',
+      sql`jsonb_typeof(${t.edits}) = 'array' and octet_length(${t.edits}::text) <= 65536`,
+    ),
+    check(
+      'ads_objects_paused_by_check',
+      sql`${t.pausedBy} in ('plan', 'policy', 'staff', 'safety', 'platform')`,
+    ),
+    check('ads_objects_final_url_length', sql`char_length(${t.finalUrl}) between 1 and 8192`),
+    check('ads_objects_content_hash_check', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'ads_objects_data_check',
+      sql`jsonb_typeof(${t.data}) = 'object' and octet_length(${t.data}::text) <= 65536`,
+    ),
+    index('ads_objects_parent_idx').on(t.tenantId, t.accountId, t.parentId),
+    index('ads_objects_marker_idx').on(t.tenantId, t.accountId, t.marker),
+  ],
+);
+
+export const adsBudgetDays = tenantSchema.table(
+  'ads_budget_days',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    objectId: uuid('object_id').notNull(),
+    day: date('day').notNull(),
+    maxMinor: bigint('max_minor', { mode: 'number' }).notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.objectId, t.day] }),
+    check('ads_budget_days_max_min', sql`${t.maxMinor} >= 0`),
+  ],
+);
+
+export const adsAssets = tenantSchema.table(
+  'ads_assets',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    kind: text('kind').notNull(),
+    assetKey: text('asset_key').notNull(),
+    platformId: text('platform_id'),
+    label: text('label').notNull().default(''),
+    state: text('state').notNull(),
+    foundAt: at('found_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.accountId, t.kind, t.assetKey] }),
+    check(
+      'ads_assets_kind_check',
+      sql`${t.kind} in ('place', 'target', 'image', 'video', 'dataset', 'lead')`,
+    ),
+    check('ads_assets_asset_key_length', sql`char_length(${t.assetKey}) between 1 and 200`),
+    check('ads_assets_platform_id_length', sql`char_length(${t.platformId}) between 1 and 200`),
+    check('ads_assets_label_length', sql`char_length(${t.label}) <= 500`),
+    check('ads_assets_state_check', sql`${t.state} in ('ready', 'running', 'none')`),
+    check(
+      'ads_assets_platform_id_state',
+      sql`case ${t.state} when 'ready' then ${t.platformId} is not null when 'none' then ${t.platformId} is null else true end`,
+    ),
+  ],
+);
+
+// Advertising: figures per day and how far a reading got (part 41, migration 4114_ads_figures).
+// numeric(14,4) as PostgreSQL prints it; drizzle's own `numeric` spells it with a space.
+const leadCount = customType<{ data: string; driverData: string }>({
+  dataType: () => 'numeric(14,4)',
+});
+
+export const adsFigures = tenantSchema.table(
+  'ads_figures',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    day: date('day').notNull(),
+    level: text('level').notNull(),
+    externalId: text('external_id').notNull(),
+    spendMinor: bigint('spend_minor', { mode: 'number' }).notNull(),
+    impressions: bigint('impressions', { mode: 'number' }).notNull(),
+    clicks: bigint('clicks', { mode: 'number' }).notNull(),
+    platformLeads: leadCount('platform_leads').notNull(),
+    platformValueMinor: bigint('platform_value_minor', { mode: 'number' }),
+    readAt: at('read_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.accountId, t.day, t.level, t.externalId] }),
+    check(
+      'ads_figures_level_check',
+      sql`${t.level} in ('account', 'campaign', 'ad_group', 'ad', 'keyword')`,
+    ),
+    check('ads_figures_external_id_length', sql`char_length(${t.externalId}) between 1 and 200`),
+    check('ads_figures_spend_min', sql`${t.spendMinor} >= 0`),
+    check('ads_figures_impressions_min', sql`${t.impressions} >= 0`),
+    check('ads_figures_clicks_min', sql`${t.clicks} >= 0`),
+    check(
+      'ads_figures_platform_leads_check',
+      sql`${t.platformLeads} >= 0 and ${t.platformLeads} < 'NaN'`,
+    ),
+    check('ads_figures_platform_value_min', sql`${t.platformValueMinor} >= 0`),
+    index('ads_figures_day_idx').on(t.tenantId, t.day),
+  ],
+);
+
+export const adsReads = tenantSchema.table(
+  'ads_reads',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    kind: text('kind').notNull(),
+    cursor: jsonb('cursor'),
+    day: date('day'),
+    wantedUntil: date('wanted_until'),
+    leaseUntil: at('lease_until'),
+    completeAt: at('complete_at'),
+    failures: integer('failures').notNull().default(0),
+    lastError: text('last_error'),
+    reportId: text('report_id'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.accountId, t.kind] }),
+    check(
+      'ads_reads_kind_check',
+      sql`${t.kind} in ('structure', 'watch', 'daily', 'corrections', 'terms')`,
+    ),
+    check(
+      'ads_reads_cursor_check',
+      sql`jsonb_typeof(${t.cursor}) = 'object' and octet_length(${t.cursor}::text) <= 65536`,
+    ),
+    check('ads_reads_failures_min', sql`${t.failures} >= 0`),
+    check('ads_reads_last_error_length', sql`char_length(${t.lastError}) between 1 and 200`),
+    check('ads_reads_report_id_length', sql`char_length(${t.reportId}) between 1 and 500`),
+  ],
+);

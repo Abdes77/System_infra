@@ -742,4 +742,49 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       state: 'ready',
     },
   }),
+  // Migrations 4113 and 4114: a person's campaign as a list showed it, a budget and a figure of one
+  // day, a place that was found, and a reading not begun.
+  ads_objects: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      account_id: newId(),
+      kind: 'campaign',
+      external_id: newId(),
+      ours: false,
+      status: 'active',
+      first_seen_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  ads_budget_days: (tenantId) => ({
+    row: { tenant_id: tenantId, object_id: newId(), day: '2030-01-01', max_minor: 2_000 },
+  }),
+  ads_assets: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      account_id: newId(),
+      kind: 'place',
+      asset_key: newId(),
+      platform_id: '1014895',
+      state: 'ready',
+      found_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  ads_figures: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      account_id: newId(),
+      day: '2030-01-01',
+      level: 'campaign',
+      external_id: newId(),
+      spend_minor: 1_250,
+      impressions: 900,
+      clicks: 14,
+      platform_leads: 1.5,
+      read_at: '2030-01-02T00:00:00Z',
+    },
+  }),
+  ads_reads: (tenantId) => ({
+    row: { tenant_id: tenantId, account_id: newId(), kind: 'structure' },
+  }),
 };

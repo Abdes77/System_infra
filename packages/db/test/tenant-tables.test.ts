@@ -96,18 +96,20 @@ describe('the kinds of design part 38, 2.4', () => {
   // merge of main (T05)").
   // TADSS03a adds the four advertising tables `ads_settings`, `ads_accounts`, `ads_limits` and
   // `ads_months`, all `keep`; TADSS03b adds the plans, their versions and the journal of changes
-  // (`ads_plans`, `ads_plan_versions`, `ads_changes`), all `keep`.
+  // (`ads_plans`, `ads_plan_versions`, `ads_changes`), all `keep`; TADSS04 adds the mirror, the
+  // budgets per day, the assets, the figures and the readings (`ads_objects`, `ads_budget_days`,
+  // `ads_assets`, `ads_figures`, `ads_reads`), all `keep`.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 45 keep in all (T06A, T11A, T19A, T20A, T05, TADS)', () => {
+  it('keeps the change log and the feed epoch, 50 keep in all (T06A, T11A, T19A, T20A, T05, TADS)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(45);
+    expect(of('keep')).toHaveLength(50);
   });
 
-  it('has 53 restore, 43 keep, two counters, two transient and one guard', () => {
+  it('has 53 restore, 48 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(53);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(43);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(48);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
@@ -172,5 +174,11 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(
       ['ads_plans', 'ads_plan_versions', 'ads_changes'].map((t) => TENANT_TABLES[t]?.restore),
     ).toEqual(['keep', 'keep', 'keep']);
+    // Nor is the picture of the platform and of the money spent there.
+    expect(
+      ['ads_objects', 'ads_budget_days', 'ads_assets', 'ads_figures', 'ads_reads'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['keep', 'keep', 'keep', 'keep', 'keep']);
   });
 });

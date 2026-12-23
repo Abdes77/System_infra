@@ -147,5 +147,10 @@
   "SELECT, INSERT, UPDATE on tenant.ads_months",
   "SELECT, INSERT, UPDATE, DELETE on tenant.ads_plans",
   "SELECT, INSERT, DELETE on tenant.ads_plan_versions",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_changes"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_changes",
+  "SELECT, INSERT, UPDATE on tenant.ads_objects",
+  "SELECT, INSERT, UPDATE on tenant.ads_budget_days",
+  "SELECT, INSERT, UPDATE on tenant.ads_assets",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_figures",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_reads"
 ]
