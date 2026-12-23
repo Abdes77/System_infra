@@ -1050,7 +1050,8 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 
 **The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the feature is on, make a
 step call an `import_*` operation and keep a page in the run. The `http` connector gives that person the same
-ability today. TIMPVH closes it.
+ability today. TIMPVH closes it. A data source and a scheduled import (part 9) cannot call one: they refuse an
+operation that does not say it gives rows (`ConnectorOperation.rows`), and no `import_*` operation does.
 
 **Rights.** `openSource` checks the tenant, the connection and the features, not the person. TIMPVW must check the
 person's right to use the connection and the project at the start of a read and again in each job slice.

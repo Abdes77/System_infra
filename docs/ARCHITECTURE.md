@@ -8799,8 +8799,8 @@ In `packages/server/src/intake/sources/`:
 | `pipedrive.ts` | the source `pipedrive` |
 | `index.ts` | loads the connectors, then one import line per source |
 
-The connector is `packages/server/src/connectors/types/pipedrive.ts`; `'import'` is one more word of
-`ConnectorCallSource` in `connectors/call.ts`, the track's only change there.
+The connector is `packages/server/src/connectors/types/pipedrive.ts`; its calls carry the source
+`'import'` of `ConnectorCallSource`, which scheduled imports use too. The track changes nothing in `connectors/call.ts`.
 
 ### A source and its runner
 
