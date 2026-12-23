@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:41:39Z",
   "runner": "01Mqro98HbBuRYWnrgBjP1qV",
   "lean": true,
-  "current": {
-    "id": "T18AS06a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d14301b6cac7c831ccd0b34dfbc8eec95fbb6151",
-    "issued": false,
-    "issued_at": "2026-12-23T08:58:03Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18AS02": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "T18AS06a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:29:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T18AS03b": {
       "status": "todo",
@@ -126,5 +121,6 @@
     "T18AS17"
   ],
   "watchdog": "trig_01GGyzWjYUPt1ffpxaQWvheR",
-  "runner_started_at": "2026-12-23T02:41:41Z"
+  "runner_started_at": "2026-12-23T02:41:41Z",
+  "reason": "waits for T18L and T15I"
 }
