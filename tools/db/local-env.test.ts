@@ -35,6 +35,19 @@ describe('the local environments and localDbEnv', () => {
     expect(rehearsalDbEnv()).toEqual(localDbEnv('rehearsal'));
   });
 
+  it('pnpm db:setup creates the databases of every local target, moved included', () => {
+    const named = new Set<string>();
+    for (const target of ['test', 'split', 'moved'] as const) {
+      const env = loadDbEnv('migrator', localDbEnv(target));
+      for (const url of [env.platformUrl, ...Object.values(env.tenantUrls)]) {
+        named.add(new URL(url).pathname.slice(1));
+      }
+    }
+    expect(named).toContain('erp_moved_platform');
+    expect(named).toContain('erp_moved_tenant');
+    for (const name of named) expect(databases, name).toContain(name);
+  });
+
   it('.env.example names the dispatch URL of the dev target', () => {
     const env = parseEnv(readFileSync(join(root, '.env.example'), 'utf8'));
     expect(env.DISPATCH_TENANT_DATABASE_URL).toBe(localDbEnv('dev').DISPATCH_TENANT_DATABASE_URL);
@@ -57,6 +70,7 @@ describe('the local environments and localDbEnv', () => {
       'perf',
       'rehearsal',
       'multi',
+      'moved',
     ] as MigrateTarget[]) {
       for (const url of Object.values(loadDbEnv('dispatch', localDbEnv(target)).tenantUrls)) {
         const u = new URL(url);

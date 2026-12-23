@@ -184,3 +184,14 @@ export {
   type StaffChangeRefusal,
   staffCovers,
 } from './staff-rules.ts';
+export {
+  STAFF_ACCESS_TOPIC,
+  STAFF_TENANT_ACCESS,
+  type StaffTenantAccess,
+  type StaffTenantAccessEntry,
+  type StaffTenantAccessSeam,
+  type StaffTenantRole,
+  setStaffTenantAccessForTests,
+  staffProcessRole,
+  staffTenantDb,
+} from './tenant-access.ts';

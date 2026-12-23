@@ -4,8 +4,11 @@ import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/
 import type { AccessBranch, AccessPolicy, AccessRule, TypePolicy } from '@erp/records/model';
 import {
   CONFIG_GRANT_KEYS,
+  EXPORT_ACTION,
   GRANT_KEYS,
   type Grants,
+  NAMED_ACTION_PATTERN,
+  NAMED_ACTIONS_MAX,
   type PolicyUser,
   type RoleDef,
   RULE_ACTIONS,
@@ -116,7 +119,11 @@ function conditionOf(r: Record<string, unknown>, attrs: UserAttributes | null): 
  * (absent for an unconditional action). A refused condition or a malformed `via` allows nothing.
  */
 function effect(rule: TypeRule, action: RuleAction, attrs: UserAttributes | null): Effect {
-  const r: unknown = Object.hasOwn(rule, action) ? rule[action] : undefined;
+  return effectOf(Object.hasOwn(rule, action) ? rule[action] : undefined, attrs);
+}
+
+/** What one role's action rule `r` (one of the four, or a named action) allows; see `effect`. */
+function effectOf(r: unknown, attrs: UserAttributes | null): Effect {
   if (!isObject(r) || r.allow !== true) return null;
   const via = viaFields(r);
   if (via === null) return null;
@@ -193,6 +200,67 @@ function combine(effects: Effect[]): AccessRule {
   return { allow: true, when: base.when, via: branches };
 }
 
+/**
+ * A role's named actions for one type (§1.3; design part 12, 2.14): `undefined` when the rule has
+ * none, `null` when the map is malformed (not a plain object, more than `NAMED_ACTIONS_MAX` keys,
+ * or a key not matching `NAMED_ACTION_PATTERN`). A malformed map gives the role no named action,
+ * `export` included (fail closed).
+ */
+export function actionMap(rule: TypeRule): Record<string, unknown> | null | undefined {
+  if (!has(rule as unknown as Record<string, unknown>, 'actions')) return undefined;
+  const map: unknown = rule.actions;
+  if (!isObject(map) || Array.isArray(map)) return null;
+  const keys = Object.keys(map);
+  if (keys.length > NAMED_ACTIONS_MAX) return null;
+  if (!keys.every((key) => NAMED_ACTION_PATTERN.test(key))) return null;
+  return map;
+}
+
+/**
+ * The named actions of one type (§2.2; design part 12, 2.14): `undefined` when no role of `rows`
+ * has `actions`, so a policy of roles without them is what it always was. Otherwise `export` and
+ * every key of a well-formed map, ascending, each the union (`combine`) of the roles' effects for
+ * it: a role's own rule for the key; without one, for `export` its `read` effect, for any other
+ * key nothing. `rows` are in role-id order.
+ */
+function namedActions(
+  rows: readonly { rule: TypeRule; of: Record<RuleAction, Effect> }[],
+  attrs: UserAttributes | null,
+): Record<string, AccessRule> | undefined {
+  const maps = rows.map((row) => actionMap(row.rule));
+  if (maps.every((map) => map === undefined)) return undefined;
+  const keys = new Set<string>([EXPORT_ACTION]);
+  for (const map of maps) if (map) for (const key of Object.keys(map)) keys.add(key);
+  return Object.fromEntries(
+    [...keys].sort(byCode).map((key) => [
+      key,
+      combine(
+        rows.map((row, i): Effect => {
+          const map = maps[i];
+          if (map === null) return null;
+          if (map !== undefined && Object.hasOwn(map, key)) return effectOf(map[key], attrs);
+          // A copy: the read rule of the policy keeps its own objects.
+          return key === EXPORT_ACTION ? structuredClone(row.of.read) : null;
+        }),
+      ),
+    ]),
+  );
+}
+
+/**
+ * The rule of a named action of a type policy (permissions.md §1.3; design part 12, 2.14): its
+ * entry in `actions`; without one, `export` is the type's `read` and any other key allows nothing.
+ * Every reader of a named action goes through this.
+ */
+export function namedRule(policy: TypePolicy, key: string): AccessRule {
+  const actions: unknown = policy.actions;
+  if (isObject(actions) && Object.hasOwn(actions, key)) {
+    const rule: unknown = actions[key];
+    return isObject(rule) ? (rule as unknown as AccessRule) : { allow: false };
+  }
+  return key === EXPORT_ACTION ? policy.read : { allow: false };
+}
+
 /** The field ids of a rule marked with one of `marks`. */
 function marked(rule: TypeRule, marks: readonly string[]): Set<string> {
   const out = new Set<string>();
@@ -236,8 +304,10 @@ export function buildAccessPolicy(roles: readonly RoleDef[], user: PolicyUser): 
     const ruleSets: TypeRule[] = [];
     for (const role of unique) {
       if (!isObject(role.rules) || !Object.hasOwn(role.rules, typeId)) continue;
+      // Unexpanded tag rules (§1.4): which fields they hide is unknown, so the rule gives nothing.
+      if (has(role as unknown as Record<string, unknown>, 'tagRules')) continue;
       const rule = role.rules[typeId];
-      if (isObject(rule)) ruleSets.push(rule);
+      if (isObject(rule) && !has(rule, 'tags')) ruleSets.push(rule);
     }
     // Each role's effect is computed once per action: an expansion walks up to 10,000 ids.
     const rows = ruleSets.map((rule) => {
@@ -246,6 +316,7 @@ export function buildAccessPolicy(roles: readonly RoleDef[], user: PolicyUser): 
       return { rule, of };
     });
     const [read, create, update, del] = RULE_ACTIONS.map((a) => combine(rows.map((r) => r.of[a])));
+    const actions = namedActions(rows, attrs);
 
     const readers = rows.filter((r) => r.of.read !== null).map((r) => r.rule);
     const writers = rows
@@ -264,6 +335,7 @@ export function buildAccessPolicy(roles: readonly RoleDef[], user: PolicyUser): 
         create: create as AccessRule,
         update: update as AccessRule,
         delete: del as AccessRule,
+        ...(actions === undefined ? {} : { actions }),
         hidden,
         readonly,
       },
@@ -295,20 +367,37 @@ function copyRule(rule: AccessRule): AccessRule {
   return out;
 }
 
+/** The keys of a policy's named actions; none when it has no (well-formed) `actions`. */
+const namedKeys = (p: TypePolicy): string[] =>
+  isObject(p.actions) && !Array.isArray(p.actions) ? Object.keys(p.actions) : [];
+
 /**
  * permissions.md §2.9. The policy with every write refused: `create`, `update` and `delete` are
  * `{ allow: false }` for every type and for `all` when the policy has it; `read` (with its
- * branches, design part 12, 2.10), `hidden` and `readonly` are kept. The argument is not changed.
+ * branches, design part 12, 2.10), `hidden` and `readonly` are kept. Of the named actions (design
+ * part 12, 2.14) `export` is kept and every other key is `{ allow: false }`; a policy without
+ * `actions` gets none. The argument is not changed.
  */
 export function readOnlyPolicy(policy: AccessPolicy): AccessPolicy {
-  const readOnly = (p: TypePolicy): TypePolicy => ({
-    read: copyRule(p.read),
-    create: { allow: false },
-    update: { allow: false },
-    delete: { allow: false },
-    hidden: [...p.hidden],
-    readonly: [...p.readonly],
-  });
+  const readOnly = (p: TypePolicy): TypePolicy => {
+    const out: TypePolicy = {
+      read: copyRule(p.read),
+      create: { allow: false },
+      update: { allow: false },
+      delete: { allow: false },
+      hidden: [...p.hidden],
+      readonly: [...p.readonly],
+    };
+    if (isObject(p.actions) && !Array.isArray(p.actions)) {
+      out.actions = Object.fromEntries(
+        namedKeys(p).map((key) => [
+          key,
+          key === EXPORT_ACTION ? copyRule(namedRule(p, key)) : { allow: false },
+        ]),
+      );
+    }
+    return out;
+  };
   const types: Record<string, TypePolicy> = Object.fromEntries(
     Object.entries(policy.types).map(([typeId, p]) => [typeId, readOnly(p)]),
   );
@@ -388,7 +477,7 @@ function intersectType(a: TypePolicy, b: TypePolicy): TypePolicy {
     .sort(byCode);
   const rule = (action: RuleAction): AccessRule =>
     bothAllow(a[action], b[action], aHidden, bHidden);
-  return {
+  const out: TypePolicy = {
     read: rule('read'),
     create: rule('create'),
     update: rule('update'),
@@ -396,6 +485,15 @@ function intersectType(a: TypePolicy, b: TypePolicy): TypePolicy {
     hidden,
     readonly,
   };
+  // Named actions (design part 12, 2.14): per key of either side, each side read by `namedRule`.
+  const withActions = [a, b].some((p) => isObject(p.actions) && !Array.isArray(p.actions));
+  if (withActions) {
+    const keys = [...new Set([...namedKeys(a), ...namedKeys(b)])].sort(byCode);
+    out.actions = Object.fromEntries(
+      keys.map((key) => [key, bothAllow(namedRule(a, key), namedRule(b, key), aHidden, bHidden)]),
+    );
+  }
+  return out;
 }
 
 /**
@@ -418,4 +516,77 @@ export function intersectPolicies(a: AccessPolicy, b: AccessPolicy): AccessPolic
   }
   const types: Record<string, TypePolicy> = Object.fromEntries(entries);
   return a.all && b.all ? { types, all: intersectType(a.all, b.all) } : { types };
+}
+
+/**
+ * A rule as `actionPolicy` keeps it, every object new: its `when` after `parseExpr` (a rule with
+ * `via` and no `when` gets the false condition, fail closed), its branches checked (a list of at
+ * most 20 `{ field, when? }`, each `when` after `parseExpr`). Throws on anything else.
+ */
+function checkedRule(rule: AccessRule): AccessRule {
+  if (rule.allow !== true) return { allow: false };
+  const out: AccessRule = { allow: true };
+  const when = whenOf(rule);
+  if (when !== undefined) out.when = when;
+  if (has(rule as unknown as Record<string, unknown>, 'via')) {
+    const via: unknown = rule.via;
+    if (!Array.isArray(via) || via.length > VIA_BRANCHES_MAX) throw new Error('via');
+    out.via = via.map((branch: unknown): AccessBranch => {
+      if (!isObject(branch) || typeof branch.field !== 'string' || branch.field === '') {
+        throw new Error('via');
+      }
+      return branch.when === undefined
+        ? { field: branch.field }
+        : { field: branch.field, when: parseExpr(branch.when) };
+    });
+  }
+  return out;
+}
+
+/**
+ * The join of a type's `read` and one named action (§2.10's join of one action, design part 12,
+ * 2.14): `{ allow: false }` unless both allow; an unconditional side (no `when`, no `via`) gives
+ * the other; two equal rules give that rule; two conditions without branches give their `and`
+ * (`read`'s first). Branches cannot be joined that way, so a rule with `via` beside a different
+ * conditional rule gives `{ allow: false }` (fail closed), as does a condition or branch that
+ * `parseExpr` refuses. Never more than either side allows.
+ */
+function joinRules(read: AccessRule, named: AccessRule): AccessRule {
+  if (read.allow !== true || named.allow !== true) return { allow: false };
+  try {
+    const [a, b] = [checkedRule(read), checkedRule(named)];
+    const unconditional = (r: AccessRule): boolean => r.when === undefined && r.via === undefined;
+    if (unconditional(a)) return b;
+    if (unconditional(b)) return a;
+    if (JSON.stringify(a) === JSON.stringify(b)) return a;
+    if (a.via !== undefined || b.via !== undefined) return { allow: false };
+    const root: ExprNode = { op: 'and', args: [(a.when as Expr).root, (b.when as Expr).root] };
+    return { allow: true, when: parseExpr({ v: 1, root }) };
+  } catch {
+    return { allow: false };
+  }
+}
+
+/**
+ * permissions.md §2.13 (design part 12, 2.14). The policy of doing the named action `key` with
+ * what one reads: per type (and `all`) `read` is what both `read` and `namedRule(key)` allow
+ * (`joinRules`), `create`, `update` and `delete` are `{ allow: false }`, `hidden` and `readonly`
+ * are kept, and the result has no `actions` (so its `export` is its `read`). A link-rule branch of
+ * the result follows the target type's joined `read`, so related records follow their own type's
+ * rule for `key`. Never allows more than `policy` reads. Pure; the argument is not changed and the
+ * result shares no object with it.
+ */
+export function actionPolicy(policy: AccessPolicy, key: string): AccessPolicy {
+  const one = (p: TypePolicy): TypePolicy => ({
+    read: joinRules(p.read, namedRule(p, key)),
+    create: { allow: false },
+    update: { allow: false },
+    delete: { allow: false },
+    hidden: [...p.hidden],
+    readonly: [...p.readonly],
+  });
+  const types: Record<string, TypePolicy> = Object.fromEntries(
+    Object.entries(policy.types).map(([typeId, p]) => [typeId, one(p)]),
+  );
+  return policy.all === undefined ? { types } : { types, all: one(policy.all) };
 }

@@ -174,6 +174,11 @@ beforeAll(async () => {
   scratch = await createScratch('erp_ts6a_dispatch_');
   keys = loadSecretKeys({ DATABASE_SECRET_KEYS: RING });
   env = { ...envFor(scratch), DATABASE_SECRET_KEYS: RING };
+  // Under `pnpm test:split` the environment of the run names a second tenant database (`b`), which
+  // the registry of this platform does not know: this file's processes know `main` only.
+  for (const name of Object.keys(env)) {
+    if (name.startsWith('DISPATCH_TENANT_DATABASE_URL_')) delete env[name];
+  }
   owner = postgres(platformUrlFor('migrator', scratch).toString(), { max: 1, onnotice: () => {} });
   setRegistryClock(() => now);
 }, SCRATCH_TIMEOUT_MS);

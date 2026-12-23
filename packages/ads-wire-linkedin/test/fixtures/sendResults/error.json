@@ -1,0 +1,45 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page names the status and the text, which names no element.",
+  "ctx": {},
+  "input": {
+    "conversionId": "104012",
+    "results": [
+      {
+        "key": "res_01",
+        "kind": "qualified",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "status": 422,
+      "message": "ERROR :: /user/lead :: Invalid Urn format. Invalid prefix."
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "422",
+      "message": "ERROR :: /user/lead :: Invalid Urn format. Invalid prefix.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

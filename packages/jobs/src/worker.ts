@@ -113,7 +113,9 @@ export interface StartWorkerOptions {
    * Test seam: dispatch only the pointers of these tenants, and queue scheduled jobs only for
    * them (tests share one database). With `tenantIds` and no `scheduleNames` no schedule runs.
    * With `tenantIds` the worker deletes no old row of `jobs.failures`: the table is shared, and a
-   * test that plants an old failure deletes it itself.
+   * test that plants an old failure deletes it itself. Its queues are opened scoped to them
+   * (TS10AS16): its work loops, its dead consumer and its supervise timer take and expire the
+   * jobs of these tenants only.
    */
   tenantIds?: readonly string[];
   /** Sync and claim only these of the registered schedules (with `dispatch`, client only). */

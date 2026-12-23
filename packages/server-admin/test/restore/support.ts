@@ -5,9 +5,10 @@
 //   `no_owner_after` guard of TRST1S07 passes for it), its `platform.tenants.created_at` set back
 //   by 10 minutes as the migrator, so a restore point a few minutes ago is not before it;
 // - `restoreStaffOwner`: a staff user of the role `owner` and the actor of its requests;
-// - `restoreKit(tag)`: one fake capture (`captureFakeSnapshot`, taken at a moment before the
+// - `restoreKit(tag, env?)`: one fake capture (`captureFakeSnapshot`, taken at a moment before the
 //   restore point the test uses), the fake source of the tag for the engine, and the clean-up of
-//   the tag's captures and copies (`cleanUp`, and `leftovers` to check it);
+//   the tag's captures and copies (`cleanUp`, and `leftovers` to check it); all of them over the
+//   databases of `env` (a scratch layout's, TS10AS13), the process environment's when absent;
 // - `dropRunCopies(tag)` (also `kit.dropRunCopies()`): drops the tag's run copies only, never its
 //   captures, for an `afterEach` that must leave the next case no copy of a failed or timed-out
 //   one (TRST1S10b).
@@ -72,19 +73,22 @@ export async function restoreStaffOwner(): Promise<RestoreStaff> {
   };
 }
 
+/** The environment whose databases a kit captures; the process environment when absent. */
+export type RestoreKitEnv = Record<string, string | undefined>;
+
 /** The fake source of a tag, for the engine (`opts.source`). */
-export function fakeSource(opts: { tag: string }): RestoreSource {
-  return fakeSourceOf({ tag: opts.tag });
+export function fakeSource(opts: { tag: string; env?: RestoreKitEnv }): RestoreSource {
+  return fakeSourceOf({ tag: opts.tag, env: opts.env });
 }
 
 /**
  * Drops every run copy of `tag` (its pools closed first), never a capture and never a database of
  * another tag; answers how many were dropped.
  */
-export async function dropRunCopies(tag: string): Promise<number> {
-  const names = (await listFakeRunCopies({ tag })).map((c) => c.name);
+export async function dropRunCopies(tag: string, env?: RestoreKitEnv): Promise<number> {
+  const names = (await listFakeRunCopies({ tag, env })).map((c) => c.name);
   for (const database of names) await closeSnapshot({ database });
-  return dropFakeDatabases(names, { tag });
+  return dropFakeDatabases(names, { tag, env });
 }
 
 export interface RestoreKit {
@@ -100,9 +104,12 @@ export interface RestoreKit {
   dropRunCopies(): Promise<number>;
 }
 
-/** The helpers of one test file's tag. */
-export function restoreKit(tag: string): RestoreKit {
-  const source = fakeSource({ tag });
+/**
+ * The helpers of one test file's tag, over the databases of `env` (the process environment when
+ * absent).
+ */
+export function restoreKit(tag: string, env?: RestoreKitEnv): RestoreKit {
+  const source = fakeSource({ tag, env });
   return {
     tag,
     source,
@@ -112,7 +119,7 @@ export function restoreKit(tag: string): RestoreKit {
       // what it made, so it is simply taken again (at most three times).
       for (let attempt = 1; ; attempt++) {
         try {
-          return await captureFakeSnapshot({ tag, takenAt });
+          return await captureFakeSnapshot({ tag, takenAt, env });
         } catch (error) {
           if (attempt >= 3) throw error;
           await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
@@ -123,9 +130,9 @@ export function restoreKit(tag: string): RestoreKit {
       await source.sweep(FAR_AHEAD());
     },
     leftovers: async () => [
-      ...(await listFakeCaptures({ tag })).map((c) => c.name),
-      ...(await listFakeRunCopies({ tag })).map((c) => c.name),
+      ...(await listFakeCaptures({ tag, env })).map((c) => c.name),
+      ...(await listFakeRunCopies({ tag, env })).map((c) => c.name),
     ],
-    dropRunCopies: () => dropRunCopies(tag),
+    dropRunCopies: () => dropRunCopies(tag, env),
   };
 }

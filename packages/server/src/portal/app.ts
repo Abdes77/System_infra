@@ -16,7 +16,7 @@
 // 20, 2.18).
 // The gate runs before the host routes and before usage (DECISIONS, T20AS04): a portal that is off
 // answers 404 on bootstrap and sign-in too, and a refused request records no usage.
-import { TenantBusyError } from '@erp/db';
+import { isDbUnavailable, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
@@ -31,7 +31,12 @@ import {
   settingsRefusalStage,
 } from '../middleware/common.ts';
 import type { AppEnv } from '../middleware/context.ts';
-import { errorResponse, internalError, tenantBusyResponse } from '../middleware/errors.ts';
+import {
+  errorResponse,
+  internalError,
+  serviceUnavailable,
+  tenantBusyResponse,
+} from '../middleware/errors.ts';
 import {
   hostingRefusal,
   hostingRefusalResponse,
@@ -149,7 +154,9 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
     if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
     logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
-    return internalError(requestId);
+    // A connection failure of the database outside a handler (the host, the gate, a sign-in route,
+    // the session read) is `SERVICE_UNAVAILABLE` (design part 31, 2.10), as in the member API.
+    return isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId);
   });
   app.notFound((c) => errorResponse('NOT_FOUND', undefined, c.get('requestId')));
 

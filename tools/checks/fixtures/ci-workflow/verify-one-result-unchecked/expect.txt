@@ -1,0 +1,1 @@
+job verify must have "run: test "$STATIC" = success && test "$TESTS" = success" where it has "run: test "$STATIC" = success"

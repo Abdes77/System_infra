@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   type NextWorkOptions,
+  openQueue,
   type Queue,
   type QueueJobData,
   type QueueName,
@@ -177,6 +178,27 @@ describe('nextWork', () => {
     expectIn(await next(), 10 * MINUTE);
     expectIn(await next({ schedules: [] }), 20 * MINUTE + 1_000);
     expectIn(await next({ schedules: [], queues: [] }), 30 * MINUTE);
+  });
+
+  it('next-scoped: a queue opened for one tenant sees no pointer and no job of another', async () => {
+    const own = await openQueue({ schema: scratch.schema, tenantIds: [tenant] });
+    try {
+      const ask = (over: Partial<NextWorkOptions> = {}) =>
+        own.nextWork({ queues: ALL, schedules: [], ...over });
+      await pointer(other, -60);
+      await queue.send('interactive', { ...data(), tenantId: other });
+      expect(await ask()).toBeNull();
+      // Naming the other one widens nothing.
+      expect(await ask({ tenantIds: [tenant, other] })).toBeNull();
+      expect(await next({ tenantIds: [other] })).toBeLessThanOrEqual(0);
+
+      await pointer(tenant, 20 * 60);
+      expectIn(await ask(), 20 * MINUTE);
+      await queue.send('interactive', data());
+      expect(await ask()).toBeLessThanOrEqual(0);
+    } finally {
+      await own.close({ timeoutMs: 1000 });
+    }
   });
 
   it('refuses a queue it does not know and tenant ids that are not UUIDs', async () => {

@@ -4,8 +4,10 @@
 // as the migrator) and `platform.tenants.database_id` becomes `b`. Each role's cached database id
 // still names `main`, so its next transaction is refused there once, looks the tenant up and runs
 // on `b`. Lookups of `tenant_runtime` are counted through a module mock of platform-api.ts.
+import { createServer } from 'node:net';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isDbUnavailable, raisedInTransaction } from '../../src/connection-failure.ts';
 import {
   type Change,
   type DbRole,
@@ -203,6 +205,34 @@ describe('a tenant that moved from main to b', () => {
     expect(calls.read).toBe(1);
   });
 
+  it('a read of a reporting handle is refused by the copy as well, then finds b; its function runs once', async () => {
+    // The stand-in for main's copy: main itself under another application_name (TS9A). It has the
+    // tenant's hosting row, so a stale route is refused there before a row of the tenant is read.
+    const copy = new URL(loadDbEnv('client', env).tenantUrls.main ?? '');
+    copy.searchParams.set('application_name', 'erp_reporting_moved');
+    const reporting = { ...env, REPORTING_TENANT_DATABASE_URL: copy.toString() };
+    const t = await writtenOnMain();
+    const db = tenantDbFor(t.tenantId, 'client', reporting, { copy: 'reporting' });
+    const where = async (tx: TenantReadTx) => ({ ...(await seen(tx)), source: tx.source });
+    expect(await db.read(where)).toEqual({
+      database: NAMES.main,
+      requests: ['on main'],
+      source: 'reporting',
+    });
+    await setState('main', t, 'moved', 'b');
+    calls.read = 0;
+    lookups.n = 0;
+    // Without the platform update both refuse, and the database's own refusal is thrown.
+    expect(await rejection(db.read(where))).toBeInstanceOf(TenantMovedError);
+    expect(calls.read).toBe(0);
+    await route(t, 'b');
+    lookups.n = 0;
+    // `b` has no copy, so its rows come from the database itself.
+    expect(await db.read(where)).toEqual({ database: NAMES.b, requests: [], source: 'main' });
+    expect(lookups.n).toBe(1);
+    expect(calls.read).toBe(1);
+  });
+
   it('a refusal that reaches the transaction from its function is thrown, the function never runs twice', async () => {
     const t = await writtenOnMain();
     // The route changed while the read ran on main, and its function ends with a refusal it got
@@ -235,5 +265,63 @@ describe('a tenant that moved from main to b', () => {
     expect(w).toBeInstanceOf(TenantNotHostedError);
     expect(lookups.n).toBe(1);
     expect(calls).toEqual({ read: 0, change: 0 });
+  });
+});
+
+// Independent review of the merge of TS6A and TS7A: the mark of a started transaction
+// (`markInTransaction`, docs/design/part-31.md 2.10) belongs to each attempt. The refusal on `main`
+// marks the first attempt's error only; what the second attempt on `b` meets is judged by itself.
+describe('the started-transaction mark on the second attempt', () => {
+  /** A written tenant whose move to `b` the caches do not know yet. */
+  async function movedToB(): Promise<MultiTenant> {
+    const t = await writtenOnMain();
+    await setState('main', t, 'moved', 'b');
+    await route(t, 'b');
+    return t;
+  }
+
+  it('b refuses the connection: unmarked, so "try again" is right, and nothing of the caller ran', async () => {
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    const down: Env = {
+      ...env,
+      CLIENT_TENANT_DATABASE_URL_B: `postgres://erp_client:x@127.0.0.1:${port}/x`,
+    };
+    for (const run of [
+      (db: TenantDb) => db.read(seen),
+      (db: TenantDb) => commitChange(db, change('never')),
+    ]) {
+      const t = await movedToB();
+      const e = await rejection(run(tenantDbFor(t.tenantId, 'client', down)));
+      expect(lookups.n).toBe(1);
+      expect(e.code).toBe('ECONNREFUSED');
+      expect(raisedInTransaction(e)).toBe(false);
+      expect(isDbUnavailable(e)).toBe(true);
+      expect(calls).toEqual({ read: 0, change: 0 });
+    }
+  });
+
+  it('b loses the connection inside the transaction: marked, never "try again"', async () => {
+    const lose = (tx: TenantReadTx) => tx.query('select pg_terminate_backend(pg_backend_pid())');
+    for (const run of [
+      (db: TenantDb) => db.read(lose),
+      (db: TenantDb) =>
+        commitChange(db, {
+          ...change('lost'),
+          apply: async (tx) => {
+            await lose(tx);
+            return 'not reached';
+          },
+        }),
+    ]) {
+      const t = await movedToB();
+      const e = await rejection(run(handle(t, 'client')));
+      expect(lookups.n).toBe(1);
+      expect(e).not.toBeInstanceOf(TenantMovedError);
+      expect(raisedInTransaction(e)).toBe(true);
+      expect(isDbUnavailable(e)).toBe(false);
+    }
   });
 });

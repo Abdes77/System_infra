@@ -6,13 +6,13 @@
 // queue of a shared database is kept for the process; that of a dedicated one is closed after
 // `JOBS_QUEUE_IDLE_MS` without a use (and every one once its database is not served any more), so that the staff process does not keep it awake, and the
 // overview does not open one that sleeps. Tenant rows are written as the admin role, through
-// `commitChange` (retry) and `markEventDone` (discard); the tenant and the outbox id always come
-// from the failure row, never from the input.
+// `commitChange` (retry) and `markEventDone` (discard), on the database `staffTenantDb` hands out
+// after the tenant's own log row (`staff_access.job_retry`, `staff_access.job_discard`); the
+// tenant and the outbox id always come from the failure row, never from the input.
 import {
   type Actor,
   authDb,
   commitChange,
-  getTenantDb,
   listDatabases,
   markEventDone,
   TenantNotFoundError,
@@ -35,6 +35,7 @@ import {
 } from '@erp/db/queue';
 import { isAsleep, readSleepNote } from '@erp/jobs';
 import { mapLimit } from '../fleet/health.ts';
+import { staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -632,7 +633,8 @@ export const jobsRetry = impl.jobs.retry.handler(async ({ input, context, errors
   if (failure.tenantId === null) throw raise.CONFLICT?.({ data: { reason: 'tenant_gone' } });
   const { tenantId, outboxId, job } = failure;
   try {
-    await commitChange(getTenantDb(tenantId, 'admin'), {
+    const db = await staffTenantDb(context, tenantId, 'job_retry', 'admin');
+    await commitChange(db, {
       actor: actorOf(context),
       action: 'job.retry',
       object: { kind: 'job', id: outboxId },
@@ -667,12 +669,8 @@ export const jobsDiscard = impl.jobs.discard.handler(async ({ input, context, er
   if (failure.outboxId !== null && failure.tenantId !== null) {
     try {
       // This job only, and never `processed_at`: other jobs of the event may still be open.
-      await markEventDone(
-        getTenantDb(failure.tenantId, 'admin'),
-        failure.outboxId,
-        failure.job,
-        null,
-      );
+      const db = await staffTenantDb(context, failure.tenantId, 'job_discard', 'admin');
+      await markEventDone(db, failure.outboxId, failure.job, null);
     } catch (error) {
       // A tenant that is gone has nothing left to mark; the failure is still given up.
       if (!isTenantGone(error)) throw error;

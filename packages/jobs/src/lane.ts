@@ -548,6 +548,7 @@ export function startLane(
         ? {}
         : { superviseIntervalSeconds: settings.superviseIntervalSeconds }),
       ...(settings.schema === undefined ? {} : { schema: settings.schema }),
+      ...(settings.tenantIds === undefined ? {} : { tenantIds: settings.tenantIds }),
     });
     try {
       // A scratch schema of a test has its queues already, with the test's short limits.

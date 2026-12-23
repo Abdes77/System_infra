@@ -105,13 +105,16 @@ export function backupSecrets(env) {
   return [...list, ...registrySecrets(env)];
 }
 
-/** `name=url,name=url` to `[{ name, url }]`. Error messages never repeat an entry's text. */
-export function parseDatabases(text) {
+/**
+ * `name=url,name=url` to `[{ name, url }]`. Error messages never repeat an entry's text; they name
+ * the variable as `label` (the standby's maps reuse this parser, tools/standby/config.mjs).
+ */
+export function parseDatabases(text, label = 'BACKUP_DATABASES') {
   const entries = String(text ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  if (entries.length === 0) throw new BackupError('BACKUP_DATABASES names no database');
+  if (entries.length === 0) throw new BackupError(`${label} names no database`);
   const seen = new Set();
   return entries.map((entry, i) => {
     const at = entry.indexOf('=');
@@ -119,14 +122,16 @@ export function parseDatabases(text) {
     const url = at > 0 ? entry.slice(at + 1).trim() : '';
     if (!NAME.test(name)) {
       throw new BackupError(
-        `BACKUP_DATABASES entry ${i + 1} is not name=url with a name matching ^[a-z0-9][a-z0-9-]*$`,
+        `${label} entry ${i + 1} is not name=url with a name matching ^[a-z0-9][a-z0-9-]*$`,
       );
     }
     if (!/^postgres(ql)?:\/\//.test(url)) {
-      // By number: the "name" may be a piece of a password that holds an unencoded comma.
-      throw new BackupError(`BACKUP_DATABASES entry ${i + 1} has no postgres:// URL`);
+      // From the second entry on by number: there the "name" may be a piece of the password before
+      // it, when that holds an unencoded comma. Nothing stands before the first one.
+      const which = i === 0 ? `"${name}"` : i + 1;
+      throw new BackupError(`${label} entry ${which} has no postgres:// URL`);
     }
-    if (seen.has(name)) throw new BackupError(`BACKUP_DATABASES names "${name}" twice`);
+    if (seen.has(name)) throw new BackupError(`${label} names "${name}" twice`);
     seen.add(name);
     return { name, url };
   });

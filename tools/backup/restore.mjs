@@ -129,7 +129,7 @@ export async function assertRole(sql) {
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
 /** Host, port and database name of a URL as one comparable text; null when it is not a URL. */
-function placeOf(url) {
+export function placeOf(url) {
   let env;
   try {
     env = pgEnv(url);

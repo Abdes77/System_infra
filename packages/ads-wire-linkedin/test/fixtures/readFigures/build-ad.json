@@ -1,0 +1,24 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting-schema?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An ad is a creative; one day at a time.",
+  "ctx": {},
+  "input": {
+    "cursor": "2026-12-02",
+    "level": "ad",
+    "from": "2026-12-01",
+    "to": "2026-12-20"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CREATIVE&timeGranularity=DAILY&dateRange=(start:(year:2026,month:12,day:2),end:(year:2026,month:12,day:2))&accounts=List(urn%3Ali%3AsponsoredAccount%3A510000001)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,oneClickLeads,conversionValueInLocalCurrency",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0"
+    },
+    "secrets": ["oauthAccessToken"],
+    "maxResponseBytes": 8388608
+  }
+}

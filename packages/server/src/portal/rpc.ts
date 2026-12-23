@@ -8,11 +8,16 @@
 // host. The member API never reads `erp_portal`, and this stage never reads the sign-in library's
 // cookie (tenancy §6.7).
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
-import { getTenantDb, TenantBusyError } from '@erp/db';
+import { getTenantDb, isDbUnavailable, TenantBusyError } from '@erp/db';
 import { implement, ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
-import { errorResponse, retryAfterOfBusy, tenantBusyError } from '../middleware/errors.ts';
+import {
+  errorResponse,
+  retryAfterOf,
+  serviceUnavailableError,
+  tenantBusyError,
+} from '../middleware/errors.ts';
 import {
   hostingRefusal,
   hostingRefusalError,
@@ -83,6 +88,8 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
               // A reporter that throws at once changes no answer.
             }
           }
+          // A connection failure of the database is `SERVICE_UNAVAILABLE` (design part 31, 2.10).
+          if (isDbUnavailable(error)) throw serviceUnavailableError();
           throw error;
         }
       },
@@ -138,7 +145,7 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     });
     if (!matched) return errorResponse('NOT_FOUND', undefined, requestId);
     response.headers.set('x-request-id', requestId);
-    await retryAfterOfBusy(response);
+    await retryAfterOf(response);
     return withRetryAfter(context, response);
   };
 }
