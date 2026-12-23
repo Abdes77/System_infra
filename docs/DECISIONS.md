@@ -6626,3 +6626,11 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPU2S03: a line cited by any answered row counts as used, also by a row that is then dropped; the drop has its own notice.
 - TIMPU2S03: review: a hyphen at a line end is not left out between two digits (against "whichever the value has" of the brief): `5-` and `10` would give `510`, a number the document does not have; a soft hyphen may be left out.
 - TIMPU2S03: review: the Arabic decimal and thousands separators (U+066B, U+066C) count as `.` and `,` in the number rules, else `٥٠` would be a value of `١٫٥٠`.
+- TIMPU2S05: `minutes` is rounded up to whole minutes, the opening counting as a round of its own; 0 without turns.
+- TIMPU2S05: past 400 turns `tokensIn` and `tokensOut` count the opening and the first 399 pieces; `pages`, `lines` and `characters` still tell all pieces.
+- TIMPU2S05: `over` counts the lines of the pieces in `plan.over`; lines of white space alone past a limit are in no piece and are not counted.
+- TIMPU2S05: the chosen lines are taken from the plan (lines of the pages asked, without those in `over`), so a plan made with a raised limit is estimated too.
+- TIMPU2S05: each piece's request is built from the lines it can show only (nearest heading, context, own), which gives the same request without going through the document once a piece.
+- TIMPU2S05: in `textTokens` white space counts as a space, a character past U+FFFF as 1, punctuation of Han, kana and Thai as 1.
+- TIMPU2S05: a column without a name is named `_<position>`; a numbered name passes over names already there; table names are made different the same way.
+- TIMPU2S05: a continuation of a found table takes the first entry's columns by position, missing cells `null`; an extracted table joins only a found table with as many columns, each matched once.
