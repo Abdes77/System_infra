@@ -31,7 +31,7 @@ export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promi
 ```
 
 Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket?for=<rule name>` (`no-store`) when a field is first touched.
-Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id and refuses the second sending. `usedBy: 'caller'` only where the
+Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id last of all and answers a second sending with `confirm` and a fresh ticket. `usedBy: 'caller'` only where the
 caller writes a row whose command id is the ticket's id in its own change (form, booking, order): the second sending then gets the first answer.
 Counting strangers: `countDoor(key, rule)` of the same folder, never `countRequest`, whose rows lie in the table of the sign-in.
 
@@ -52,15 +52,16 @@ recorded beside it, but the lead the entry makes or finds is written into that o
 ```ts
 export interface SiteOutcome {
   siteId: string; versionId: string; pageKey: string; sectionId: string;
+  via: 'form' | 'booking' | 'shop' | 'chat'; sourceId: string;   // the id of the entry, booking, order or chat
   kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;
   visitorId: string | null; amount: { minor: number; currency: string } | null;
   landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
 }   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
-// one row per (kind, recordId); event site.outcome.recorded { id }
+// one row per (via, sourceId), so a second form by the same lead is a second outcome with its own campaign and consent; event site.outcome.recorded { id }
 // The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
 // or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
-export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null; consent?: 'denied';
   customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
 ```
 
@@ -122,10 +123,12 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.1006 The button** in every language of the catalog says that the order obliges to pay; before it stand products, total, delivery, seller, withdrawal right and terms.
 - **Q45.1007 Withdrawal.** Two ways to the same function `withdrawOrder(tx, orderId)`, which writes the state `withdrawn` with the time once. (a) On every page of a site for as long as one of its orders is within its period, also when the part `shop` or `sites.shop` has been switched off or the tenant is restricted: order number and e-mail → the same answer whether found or not → "confirm withdrawal".
   (b) **Without the site**: the order's confirmation mail carries a link to `/api/withdraw/<token>` on the tenant's own workspace host (the client app), a plain page of ours that names the company and the order, with "confirm withdrawal". It works for the whole period when the site is paused, stopped by staff, switched off for all, or the tenant is restricted or shut: the route asks neither the feature nor the stage. The host gives the tenant;
-  the token is the order's id and an HMAC over tenant and order with a key derived from `authSecret()` under a label of its own (form as in `auth/signin-step.ts`), so a mail sent twice has the same link and nothing secret is stored; it opens this one order and nothing else, and pressing twice is one withdrawal. A GET changes nothing.
-  Both ways answer with a mail with content, date and time, and a notice to the tenant. Refunding is the tenant's press (`sites.orders.refund`), with a reminder before the 14 days end; `sites.withdrawals.list|answer` show what is open.
-- **Q45.1011 In `restricted`** (`siteMode` of TWS1, Q45.115) the shop shows its products and takes no basket and no order; `preparePayment` refuses too. A payment begun before is finished. `sites.orders.list|get|sent|cancel|refund` and `sites.withdrawals.list|answer` carry `lockExempt`, also in `shut`: the customer has paid and the law's periods run on.
-- **Q45.1008 The tenant's side**: `sites.orders.list|get|sent|cancel|refund`, `sites.withdrawals.list|answer` (grant `customize`, refund with a fresh sign-in).
+  the token is the order's id and an HMAC over tenant and order with a key of its own, `WITHDRAW_LINK_KEY` (project `client` only; `WITHDRAW_LINK_KEY_PREVIOUS` is accepted too, so that a changed key kills no link; not the sign-in's secret, which is changed after a leak); without the key the shop stays a presentation. The form is that of `auth/signin-step.ts`, so a mail sent twice has the same link and nothing secret is stored; it opens this one order and nothing else, and pressing twice is one withdrawal. A GET changes nothing.
+  Both ways answer with a mail with content, date and time, and a notice to the tenant. Refunding is the tenant's press (`sites.orders.refund`), with a reminder before the 14 days end; `sites.withdrawals.list|answer` show what is open. The limit: when a tenant's account is **closed**, every address of it is a 404; so the mail also names the company's address and e-mail for a withdrawal, and closing an account with orders in their period tells staff and the admins how many there are.
+- **Q45.1012 The mail must really go out.** `email/tenant-mail.ts` refuses mail to outsiders finally as `held` while `email.external` is 0 (the default in a trial), and as `paused` or `limited`. **As long as outsiders cannot be written to (`held`, `paused`), the shop is a presentation** and takes no order, and the admins read why. If the mail of an order or a withdrawal is refused all the same, the admins are told at once with what it said, and a job sends it again
+  under a new key when it may go. The mail with the withdrawal link goes out as soon as the customer's order is binding: at `paid`, and also at `waiting` and `check` ("we have your order; the payment is still open"), not only at `paid`.
+- **Q45.1011 In `restricted`** (`siteMode` of TWS1, Q45.115) the shop shows its products and takes no basket and no order; `preparePayment` refuses too. A payment begun before is finished. `sites.orders.list|get|sent|accept|cancel|refund` and `sites.withdrawals.list|answer` carry `lockExempt`, also in `shut`: the customer has paid and the law's periods run on.
+- **Q45.1008 The tenant's side**: `sites.orders.list|get|sent|accept|cancel|refund` (`accept`: an order in `check`, by `acceptPayment`), `sites.withdrawals.list|answer` (grant `customize`, refund and accept with a fresh sign-in). They name the feature `core`, **not** `sites.shop`: switched off, the shop takes nothing new, but orders and withdrawals that exist must still be seen, answered and paid back.
 - **Q45.1009 Tax**: every price and the delivery fee include tax, and are sent so (TWS9, Q45.910); the sum shown is the sum charged in every case. `automaticTax` when the tenant switched Stripe Tax on in its own account, which then only says how much of the price is tax; else the price is final and the tenant's rate from the binding is shown. Posting to the books waits for T15I: event `site.order.paid`.
 - **Q45.1010 Erasing**: personal data of an order 7 years after it (bookkeeping), then emptied; joins `eraseSitePerson`, which answers "kept by law until".
 
@@ -133,7 +136,7 @@ the example sites, which KWS1 and KWS2 measure.
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS21 orders | 1,000 histories with price changes, two orders at once, killed processes, late events: 0 charged other than shown, 0 orders lost or doubled, 0 withdrawals without confirmation, 0 orders of another person shown; with the site paused, stopped, off, restricted and shut: 0 withdrawals by the mail's link that fail, 0 new orders in `restricted` | `node tools/kpi/payments.mjs --only KWS21 --gate` |
+| KWS21 orders | 1,000 histories with price changes, two orders at once, killed processes, late events: 0 charged other than shown, 0 orders lost or doubled, 0 withdrawals without confirmation, 0 orders of another person shown; with the site paused, stopped, off, restricted and shut: 0 withdrawals by the mail's link that fail, 0 new orders in `restricted` or while mail to outsiders is held, 0 orders without their mail | `node tools/kpi/payments.mjs --only KWS21 --gate` |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
@@ -175,7 +178,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWS10S04 | Basket | build | the signed cookie | sonnet, medium | opus, high | Q45.1003 |
 | TWS10S05 | The order | build | prices, sum, terms, button | opus, high | fable, high | Q45.1004, Q45.1006 |
 | TWS10S06 | Paying | build | the purpose, lead, outcome, mail | opus, high | fable, high | Q45.1005 |
-| TWS10S07 | Withdrawal | build | the function on the site and by the mail's link, its mail | opus, high | opus, high | Q45.1007, Q45.1011 |
+| TWS10S07 | Withdrawal | build | the function on the site and by the mail's link, its mail, mail that is refused | opus, high | opus, high | Q45.1007, Q45.1011, Q45.1012 |
 | TWS10S08 | The tenant's side | build | procedures, refund, reminder | sonnet, medium | opus, high | Q45.1008 |
 | TWS10S09 | Tax and erasing | build | both rules | opus, high | opus, high | Q45.1009, Q45.1010 |
 | TWS10S10 | Measuring and browser test | test | KWS21; a purchase against the stand-in | opus, high | opus, high | KPIs |

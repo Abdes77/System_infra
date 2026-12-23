@@ -25,7 +25,7 @@ export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promi
 ```
 
 Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket?for=<rule name>` (`no-store`) when a field is first touched.
-Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id and refuses the second sending. `usedBy: 'caller'` only where the
+Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id last of all and answers a second sending with `confirm` and a fresh ticket. `usedBy: 'caller'` only where the
 caller writes a row whose command id is the ticket's id in its own change (form, booking, order): the second sending then gets the first answer.
 Counting strangers: `countDoor(key, rule)` of the same folder, never `countRequest`, whose rows lie in the table of the sign-in.
 
@@ -46,15 +46,16 @@ recorded beside it, but the lead the entry makes or finds is written into that o
 ```ts
 export interface SiteOutcome {
   siteId: string; versionId: string; pageKey: string; sectionId: string;
+  via: 'form' | 'booking' | 'shop' | 'chat'; sourceId: string;   // the id of the entry, booking, order or chat
   kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;
   visitorId: string | null; amount: { minor: number; currency: string } | null;
   landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
 }   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
-// one row per (kind, recordId); event site.outcome.recorded { id }
+// one row per (via, sourceId), so a second form by the same lead is a second outcome with its own campaign and consent; event site.outcome.recorded { id }
 // The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
 // or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
-export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null; consent?: 'denied';
   customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
 ```
 
@@ -108,9 +109,9 @@ the example sites, which KWS1 and KWS2 measure.
 ## Requirements
 
 - **Q45.802 The part `form`** (feature `sites.forms`): name, e-mail or phone, message, up to 8 questions of the kinds text, long text, choice, yes or no, date. Not offered and refused by the check: passwords, card numbers, national identity numbers, files. Labels, errors beside the field, the privacy link, no tick box for consent to answer.
-- **Q45.803 Entries.** 4510 `tenant.site_entries`: `id`, `site_id`, `version_id`, `page_key`, `section_id`, `answers jsonb`, `kind`, `reference`, `state` (`held`, `received`, `suspect`, `done`, `failed`), `person_keys` (hashed), `visitor_id`, `landing`, `consent`, `type_id`, `record_id` (the lead), `outcome_id` (of a booking or a sale, from `releaseEntry`), `error_code`, `created_at`. `POST /_s/form` stores the entry in one `commitChange` (`storeEntry`) and answers 303 to a page that thanks. The ticket's
+- **Q45.803 Entries.** 4510 `tenant.site_entries`: `id`, `site_id`, `version_id`, `page_key`, `section_id`, `answers jsonb`, `kind`, `reference`, `state` (`held`, `received`, `done`, `failed`), `suspect boolean` (apart from the state), `person_keys` (hashed), `visitor_id`, `landing`, `consent`, `type_id`, `record_id` (the lead), `outcome_id` (of a booking or a sale, from `releaseEntry`), `error_code`, `created_at`. `POST /_s/form` stores the entry in one `commitChange` (`storeEntry`) and answers 303 to a page that thanks. The ticket's
   own id is the command id: sent twice, stored once; two visitors never share one. `landing` comes from the `Referer` of the sending, which on the same host holds the page's whole address: with consent to *advertising* as it is, otherwise only path and `utm` values. It is emptied once the outcome is recorded; `visitor_id` when consent is taken back.
-- **Q45.804 The lead.** Job `sites.entry`: a lead with the same e-mail, else the same phone → attached, **no field changed** (of several the one changed last); none → a new lead with the id fixed in the entry. In the same change as `done`: for the kind `form` `recordSiteOutcome` (`lead`); for a booking or an order `changeSiteOutcome(tx, outcomeId, { lead })`. So every outcome gets its lead exactly once, whether the lead was made or found. An entry marked `suspect` **stays an entry until an admin accepts it** (`sites.entries.accept|discard`); it never becomes a lead by itself. The admins hear of them at most once a day, with a number. After 30 days it is deleted. If no record type is bound, the entry stays and the admins are told; its outcome gets its lead when one is bound.
+- **Q45.804 The lead.** Job `sites.entry`: a lead with the same e-mail, else the same phone → attached, **no field changed** (of several the one changed last); none → a new lead with the id fixed in the entry. In the same change as `done`: for the kind `form` `recordSiteOutcome` (`lead`); for a booking or an order `changeSiteOutcome(tx, outcomeId, { lead })`. So every outcome gets its lead once, whether the lead was made or found; a form nobody accepted has no outcome at all. `suspect` holds back **forms only**: a booking that was made or an order that was paid clears the mark when it is released, since the calendar's own limits or the money have answered the doubt. A form marked `suspect` **stays an entry until an admin accepts it** (`sites.entries.accept|discard`); it never becomes a lead by itself. The admins hear of them at most once a day, with a number. After 30 days it is deleted. If no record type is bound, the entry stays and the admins are told; its outcome gets its lead when one is bound.
 - **Q45.805 Binding.** Setting `sites`/`binding`: `{ lead: { typeId, name, email, phone } }`; the CRM template brings it (`templates/crm`), nothing CRM-specific outside.
 - **Q45.810 In `restricted`** (TWS1, Q45.115) forms go on and entries become leads as before; `sites.entries.accept|discard` carry `lockExempt`.
 - **Q45.806 Reading.** `sites.entries.list|get` (grant `customize`) and `sites.entries.forRecord(typeId, recordId)`, which first reads the record with the caller's own store. New entries tell the person the lead is assigned to, else the admins, at most once in 5 minutes.

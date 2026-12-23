@@ -20,15 +20,16 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 ```ts
 export interface SiteOutcome {
   siteId: string; versionId: string; pageKey: string; sectionId: string;
+  via: 'form' | 'booking' | 'shop' | 'chat'; sourceId: string;   // the id of the entry, booking, order or chat
   kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;
   visitorId: string | null; amount: { minor: number; currency: string } | null;
   landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
 }   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
-// one row per (kind, recordId); event site.outcome.recorded { id }
+// one row per (via, sourceId), so a second form by the same lead is a second outcome with its own campaign and consent; event site.outcome.recorded { id }
 // The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
 // or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
-export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null; consent?: 'denied';
   customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
 ```
 
@@ -52,7 +53,7 @@ export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promi
 ```
 
 Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket?for=<rule name>` (`no-store`) when a field is first touched.
-Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id and refuses the second sending. `usedBy: 'caller'` only where the
+Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id last of all and answers a second sending with `confirm` and a fresh ticket. `usedBy: 'caller'` only where the
 caller writes a row whose command id is the ticket's id in its own change (form, booking, order): the second sending then gets the first answer.
 Counting strangers: `countDoor(key, rule)` of the same folder, never `countRequest`, whose rows lie in the table of the sign-in.
 
@@ -87,9 +88,9 @@ Counting strangers: `countDoor(key, rule)` of the same folder, never `countReque
 - **Q45.305 Beacons.** `POST /_s/v` `{ page, version }`: at most 60 a minute a visitor, counted by `routeLimiter` in the process and again when folding, which drops what is above; no counter in the database, since every page view would write one; writes one row to `site_beacons` by one named helper in `packages/db` (`insertBeacon`, a plain insert as the tenant), without audit row. The exception to "writes only through `commitChange`" is one line in `docs/DECISIONS.md` with its reason (one audit row per page view) and is in the review.
 - **Q45.306 Folding.** Job `sites.visits`, every minute for tenants that have beacons: at most 5,000 rows, read with `for update skip locked`, folded and deleted **in one `commitChange`** with one audit row. A visit ends after 30 minutes of silence. A list `onVisitsFolded(tx, rows)` lets TWS6 add its units.
 - **Q45.307 The reader** `setVisitorReader`: cookie → hash → visitor of this site, kept 60 s.
-- **Q45.308 Origin of an outcome.** The visit gets its `outcome` on `site.outcome.recorded`. The origin is written by a job on `site.outcome.lead`: `recordOrigin(tx, { typeId: lead_type_id, recordId: lead_record_id, … })` **on the lead, for all three kinds** (`website_form`, `website_booking`, `website_sale`, new entries in `sources.json`), never on the booking and never on an order,
-  which is no record. Source key = the outcome's id, `at` = the outcome's time, `granted` only with *advertising*, else `denied`; then `landing` of the outcome is emptied, at the latest 30 days after it, lead or not. A lead with two outcomes has two origins, as TADI allows.
-- **Q45.309 Taking it back.** `/_s/c` with a refusal, or a request through the tenant: visitor and visits deleted, `visitor_id` of outcomes emptied, `visitor_id` of entries emptied, `setOriginConsent(…, 'denied')` for the leads of these outcomes (`lead_type_id`, `lead_record_id`), `__Host-vs_v` ended; `__Host-vs_c` now holds the refusal, so that the question does not come back at once. The consent rows stay as proof.
+- **Q45.308 Origin of an outcome.** The visit gets its `outcome` on `site.outcome.recorded`. The origin is written by a job on `site.outcome.lead`: `recordOrigin(tx, { typeId: lead_type_id, recordId: lead_record_id, … })` **on the lead, for all three kinds** (by `via`: `website_form`, `website_booking`, `website_sale`, and `website_chat` for a lead from the chat, new entries in `sources.json`), never on the booking and never on an order,
+  which is no record. Source key = the outcome's id, `at` = the outcome's time, `granted` only with *advertising*, else `denied`; then `landing` of the outcome is emptied, at the latest 30 days after it, lead or not. A lead with two outcomes (two forms, or a form and a sale) has two origins, as TADI allows.
+- **Q45.309 Taking it back.** `/_s/c` with a refusal, or a request through the tenant: visitor and visits deleted; on **every outcome and every entry** of the visitor, also one that still waits for its payment, its binding or an admin, `consent` becomes `denied`, `landing` and `visitor_id` are emptied, so that nothing worked off later can be recorded as granted; taking back only *advertising* does the same to `consent` and `landing`; `setOriginConsent(…, 'denied')` for the leads of these outcomes (`lead_type_id`, `lead_record_id`), `__Host-vs_v` ended; `__Host-vs_c` now holds the refusal, so that the question does not come back at once. The consent rows stay as proof.
 - **Q45.310 Kept**: beacons a day, visits 90 days (13 months with an outcome), consents 25 months, sums as long as the site. The cleaning is spread by tenant over the day.
 - **Q45.311 Never**: the visitor's address in a row or log, a fingerprint, a script or picture of another company.
 
@@ -97,7 +98,7 @@ Counting strangers: `countDoor(key, rule)` of the same folder, never `countReque
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS11 consent | 5,000 generated visits without, with and with withdrawn consent, with and without script: 0 cookies beyond those named, 0 rows or beacons without consent, 0 rows of the visitor left after withdrawal, `site_consents` apart; 0 answers, addresses, landing addresses or visitor ids in the audit log and the events, read as `erp_admin`; the question not asked again too early | `node tools/kpi/sites.mjs --only KWS11 --gate` |
+| KWS11 consent | 5,000 generated visits without, with and with withdrawn consent, with and without script: 0 cookies beyond those named, 0 rows or beacons without consent, 0 rows of the visitor left after withdrawal, `site_consents` apart; consent taken back between an order and its payment or lead: 0 origins `granted`; 0 answers, addresses, landing addresses or visitor ids in the audit log and the events, read as `erp_admin`; the question not asked again too early | `node tools/kpi/sites.mjs --only KWS11 --gate` |
 | KWS12 visits at scale | 10 million beacons of 5,000 tenants with killed jobs: every beacon in exactly one visit; p95 at most 5 s a tenant and tick | `… --only KWS12 --gate` (10,000 in `pnpm verify`) |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 

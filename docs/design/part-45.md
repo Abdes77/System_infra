@@ -74,7 +74,7 @@ Terms: a **visitor** is anyone who opens a site; an **outcome** is what a visit 
 | D14 | The shop is bound to a record type (name, price, description, picture), like bookings are | `product` comes with T15I; a second product table would be a double |
 | D15 | A model writes texts and chooses; arithmetic makes colours readable; code checks each claim against the fact it names | A site with an invented certificate is a legal problem of the tenant |
 | D16 | Reviews and quotes appear only word for word from a fact | Invented reviews are forbidden by EU consumer law |
-| D17 | A tenant that does not pay keeps its site while access is *restricted*, **but shop and booking take nothing new then**, and loses it when access is *shut*. What only ends, gives back or hands over (pause, refund, cancel, mark as sent, a withdrawal) stays allowed in both | The stages of REQUIREMENTS section 9; "only some features keep working" allows it. While restricted the admin's changes are refused, so a site that went on selling would take money its owner could not give back. Open point C45-6 |
+| D17 | A tenant that does not pay keeps its site while access is *restricted*, **but shop and booking take nothing new then**, and loses it when access is *shut*. What only ends, gives back or hands over (pause, refund, cancel an order or a booking, mark as sent, a withdrawal) stays allowed in both | The stages of REQUIREMENTS section 9; "only some features keep working" allows it. While restricted the admin's changes are refused, so a site that went on selling would take money its owner could not give back. Open point C45-6 |
 | D18 | Beacons go into a small working table without audit and are folded into visits by a job, which writes with one `commitChange` for many | One audit row per page view would bury the audit log. This changes clause 5.1 of `docs/contracts/tenancy.md`, which names the only exceptions (none covers it): one more is named there, with a line in `docs/DECISIONS.md` and an independent review |
 | D19 | Finding a business on the web by itself needs a search provider; until there is one, the addresses come from the old site's own links and from the tenant | No provider is in use; a paid one is the owner's choice. Open point C45-5 |
 | D20 | `apps/site` uses the app's database role and holds **no key** for payments, models or connections; a payment is opened by the client app, on the tenant's own workspace host, from the stored row | Forms, consent, bookings and orders need the whole write path. Rejected: a role of its own, which would need rights on every table of that path in each later track |
@@ -124,7 +124,7 @@ export interface PartDef<C> {
 
 ## 4. Data
 
-Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, an entry in `TENANT_TABLES`, a Drizzle definition, a row factory, its line in `client-role.extras.json`. All migrations are additive. **After a restore** (`RestoreKind`): `site_versions`, `site_approvals`, `site_flags`, `site_images` (a kept version must keep its pictures), `sites`, `site_visitors`, `site_consents`, `site_entries`, `payments`, `payment_events`, `site_orders`, `site_order_lines`, `site_outcomes`, `site_chats` are `keep` (a stop, a withdrawal or a payment is never rewound); `site_beacons`, `site_previews` and `site_builds` `transient`; the rest `restore`.
+Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, an entry in `TENANT_TABLES`, a Drizzle definition, a row factory, its line in `client-role.extras.json`. All migrations are additive. **After a restore** (`RestoreKind`): `site_versions`, `site_approvals`, `site_flags`, `site_images` (a kept version must keep its pictures), `sites`, `site_visitors`, `site_consents`, `site_entries`, `payments`, `payment_events`, `payment_refunds`, `site_orders`, `site_order_lines`, `site_outcomes`, `site_chats` are `keep` (a stop, a withdrawal or a payment is never rewound); `site_beacons`, `site_previews` and `site_builds` `transient`; the rest `restore`.
 
 | Number | Table | Holds | Track |
 | --- | --- | --- | --- |
@@ -134,13 +134,13 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 4503 | `tenant.site_versions` | `id`, `site_id`, `number`, `origin` (`automation`, `person`, `test`), `doc`, `sha256`, `based_on`; never updated | TWS1 |
 | tenant 4504 | `tenant.site_approvals` | `id`, `site_id`, `version_id`, `sha256`, `decision` (`yes`, `feedback`, `withdrawn`, `staff_cleared`), `purpose` (`go_live`, `test`), `feedback`, `user_id`, `at`; insert only, by trigger; `staff_cleared` only as `erp_admin`; deleted only by the purge of a tenant (`erp_migrator`) | TWS1 |
 | tenant 4505 | `tenant.site_previews` | `token_hash`, `version_id`, `expires_at` | TWS1 |
-| tenant 4506 | `tenant.site_outcomes` | `id`, `site_id`, `version_id`, `page_key`, `section_id`, `kind`, `at`, `visitor_id`, `type_id`, `record_id`, `lead_type_id`, `lead_record_id` (the lead the outcome belongs to, for all three kinds), `amount_minor`, `currency`, `landing`, `consent`, `state`, `customer_at`, `customer_minor`, `customer_currency` | TWS1 |
+| tenant 4506 | `tenant.site_outcomes` | `id`, `site_id`, `version_id`, `page_key`, `section_id`, `via`, `source_id` (unique together), `kind`, `at`, `visitor_id`, `type_id`, `record_id`, `lead_type_id`, `lead_record_id` (the lead the outcome belongs to, for all three kinds), `amount_minor`, `currency`, `landing`, `consent`, `state`, `customer_at`, `customer_minor`, `customer_currency` | TWS1 |
 | tenant 4507 | `tenant.site_images` | `id`, `sha256`, `width`, `height`, `sizes`, `source`, `source_url` | TWS1 |
 | tenant 4508 | `tenant.site_flags` | what the look at suspicious sites found in a version: `id`, `site_id`, `version_id`, `codes`, `source` (`saved`, `nightly`), `at`; insert only | TWS1 |
 | tenant 4510 | `tenant.site_entries` | what a form received: `id`, `site_id`, `version_id`, `section_id`, `kind`, `reference`, `answers`, `state`, `visitor_id`, `landing`, `consent`, `type_id`, `record_id`, `outcome_id`, `error_code` | TWS8 |
 | tenant 4520 to 4524 | `tenant.site_visitors`, `site_consents`, `site_beacons` (working rows, `transient`), `site_visits`, `site_days` | section 7 | TWS3 |
 | platform 4530 | `platform.payment_accounts` | `account_id` (key), `tenant_id`, `state`; one open account a tenant | TWS9 |
-| tenant 4531, 4532 | `tenant.payments`, `tenant.payment_events` | section 8; the columns in Q45.903, with `pay_token_hash`, `pay_until`, `lines`, `received_minor`, `refunded_minor` | TWS9 |
+| tenant 4531 to 4533 | `tenant.payments`, `payment_events`, `payment_refunds` | section 8; the columns in Q45.903, with `pay_token_hash`, `pay_until`, `lines`, `received_minor`, `refunded_minor` | TWS9 |
 | tenant 4535, 4536 | `tenant.site_orders`, `site_order_lines` | section 8 | TWS10 |
 | tenant 4540 | `tenant.knowledge_items` gets `audience`, `taken_at`; its list of origins grows by `file`, `public`, `answer` | | TWS5 |
 | tenant 4541, 4542 | `tenant.knowledge_profile`, `knowledge_images` | section 6 | TWS5 |
@@ -176,6 +176,7 @@ A deleted record: a job on `record.deleted` empties `record_id`, or the pair of 
 // packages/server/src/sites/outcomes.ts
 export interface SiteOutcome {
   siteId: string; versionId: string; pageKey: string; sectionId: string;
+  via: 'form' | 'booking' | 'shop' | 'chat'; sourceId: string;   // one outcome per entry, booking, order or chat
   kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;  // typeId null: a sale, the order's id
   visitorId: string | null; amount: { minor: number; currency: string } | null;
   landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
@@ -254,9 +255,9 @@ All are `Secure`, `SameSite=Lax` and bound to the one host; all but the first ar
 
 **A visit.** With consent the page sends a beacon: page, time, and for the first page the landing address and the referring host. A job folds beacons into `site_visits` (a visit ends after 30 minutes of silence) and adds up `site_days`. A visitor's address (IP) is never stored; limits use a hash with a key that changes daily.
 
-**From visit to customer.** A form, a booking and a sale all make or find a lead, and the outcome points at it. When it does (`site.outcome.lead`), a job calls `recordOrigin` **for that lead**, with source `website_form`, `website_booking` or `website_sale`; a booking or an order gets no origin of its own. The consent passed is `granted` only with the purpose *advertising*, else `denied`, which makes TADI drop click ids, landing and referrer. Without any consent the lead still arrives, with the campaign's name if the form was on the page the advertisement led to (read from the page address the form was sent from, `utm` values only). TWS13 adds the last link, lead to customer, by the same pair and from the same binding TADC uses. A paid sale is a customer by itself and one result for TADC (section 20).
+**From visit to customer.** A form, a booking and a sale all make or find a lead, and the outcome points at it. When it does (`site.outcome.lead`), a job calls `recordOrigin` **for that lead**, with source `website_form`, `website_booking`, `website_sale` or `website_chat`; a booking or an order gets no origin of its own. The consent passed is `granted` only with the purpose *advertising*, else `denied`, which makes TADI drop click ids, landing and referrer. Without any consent the lead still arrives, with the campaign's name if the form was on the page the advertisement led to (read from the page address the form was sent from, `utm` values only). TWS13 adds the last link, lead to customer, by the same pair and from the same binding TADC uses. A paid sale is a customer by itself and one result for TADC (section 20).
 
-**Taking consent back** deletes the visitor and its visits, empties `visitor_id` of its outcomes, and calls `setOriginConsent` with `denied`.
+**Taking consent back** deletes the visitor and its visits, empties visitor and landing address and sets `denied` on its outcomes and entries, those still waiting included, and calls `setOriginConsent` with `denied`.
 
 **Kept**: beacons at most a day, visits 90 days (13 months when an outcome hangs on them), consents 25 months as proof, daily sums without persons for as long as the site exists.
 
@@ -270,7 +271,7 @@ All are `Secure`, `SameSite=Lax` and bound to the one host; all but the first ar
 
 **Taking money (TWS9).** A tenant connects its own Stripe account. `preparePayment` writes the payment with the order; the browser goes to `/api/pay/<token>` **on the tenant's own workspace host**, so the host names the tenant as everywhere else; there the client app, which alone holds the key, finds the row by the token's hash and opens Stripe's page in that account; the event that says "paid" is stored **in the same transaction** as its effect. The account is always read from the tenant, and an event whose account is not the tenant's is refused. The platform creates the account for the tenant and stores its id before it asks for the connecting link, so nothing that comes back decides whose it is. Each event has one line in a table (TWS9, Q45.905): `paid` only when Stripe says it is paid; refunds and disputes made in Stripe itself count too; a sum that is not ours gets a state of its own, `differs`, tells the admin and can be paid back in full. Refunds go the same way back.
 
-**Shop (TWS10).** Bound products, a basket, one delivery fee, the order. Prices are read by the server at the moment of ordering. The button says "Order with obligation to pay" in the site's language (Consumer Rights Directive art. 8(2)). The withdrawal function, required since 19 June 2026 (art. 11a), is on every page of a site with a shop: withdraw here, confirm, confirmation by mail with date and time. The mail that confirms an order carries a withdrawal link of its own, on the tenant's workspace host, which works for the whole period also when the site is paused, stopped or gone.
+**Shop (TWS10).** Bound products, a basket, one delivery fee, the order. Prices are read by the server at the moment of ordering. The button says "Order with obligation to pay" in the site's language (Consumer Rights Directive art. 8(2)). The withdrawal function, required since 19 June 2026 (art. 11a), is on every page of a site with a shop: withdraw here, confirm, confirmation by mail with date and time. The mail that confirms an order carries a withdrawal link of its own, on the tenant's workspace host, which works for the whole period also when the site is paused, stopped or the company's access is shut; it ends only with the company's account. As long as the platform may not send the company's mail to outsiders (a trial), the shop takes no orders.
 
 **Chat (TWS17)** puts the client of TWEM on a page. Nothing is stored in the browser before the visitor opens it.
 
@@ -421,7 +422,7 @@ None is built (`docs/REQUIREMENTS.md` section 23). Lines for `autobuild/UI_DEFER
 
 ## 17. What the owner has to do
 
-In `docs/HUMAN_TODO.md`, "Part 45": 12.TWS1-1 the domain for sites, 12.TWS1-2 the hosting project, 12.TWS3-1 the texts of consent and privacy, 12.TWS9-1 Stripe Connect, 12.TWS10-1 the sales terms, 12.TWS12-1 the Public Suffix List, 12.TWS12-2 the main domain for the owner's own website. Until then everything runs against stand-ins and stays off.
+In `docs/HUMAN_TODO.md`, "Part 45": 12.TWS1-1 the domain for sites, 12.TWS1-2 the hosting project, 12.TWS3-1 the texts of consent and privacy, 12.TWS9-1 Stripe Connect, 12.TWS10-1 the sales terms, 12.TWS10-2 the key of the withdrawal links, 12.TWS12-1 the Public Suffix List, 12.TWS12-2 the main domain for the owner's own website. Until then everything runs against stand-ins and stays off.
 
 ## 18. Open points only the owner can settle
 

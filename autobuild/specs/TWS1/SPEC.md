@@ -22,15 +22,16 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 ```ts
 export interface SiteOutcome {
   siteId: string; versionId: string; pageKey: string; sectionId: string;
+  via: 'form' | 'booking' | 'shop' | 'chat'; sourceId: string;   // the id of the entry, booking, order or chat
   kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;
   visitorId: string | null; amount: { minor: number; currency: string } | null;
   landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
 }   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
-// one row per (kind, recordId); event site.outcome.recorded { id }
+// one row per (via, sourceId), so a second form by the same lead is a second outcome with its own campaign and consent; event site.outcome.recorded { id }
 // The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
 // or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
-export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null; consent?: 'denied';
   customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
 ```
 
@@ -100,7 +101,7 @@ export function setVersionPicker(pick: VersionPicker): void;
 - **Q45.114 Is this one of our sites?** `isOwnSite(hostname): Promise<boolean>` in `sites/host.ts`, by `site_host` and `SITES_DOMAIN`, for others to ask. The crawler asks it (TWS11, Q45.1114); this track changes nothing in `knowledge/` or `packages/egress`.
 - **Q45.115 A tenant in `restricted`** (from the failed payment's day 14 to 30). `middleware/stage.ts` then refuses every procedure that is not a read, so the site must not take what its owner cannot serve. `siteMode(site): 'open' | 'presentation'` (`serve.ts`) is `presentation` while the tenant is restricted; pages get it in `base`, routes ask it.
   Presentation and forms go on. **The parts shop and booking take nothing new**: the shop shows its products without a basket, the booking part shows the contact details, and their endpoints answer `site_presentation_only` with a sentence. What was begun before goes on: an order being paid, a booking being cancelled by the visitor, a withdrawal.
-  These procedures stay allowed, by the existing mark `lockExempt: true`, because each only ends, gives back or hands over something: `sites.get`, `sites.pause`, `sites.withdraw` (here), `sites.entries.accept|discard` (TWS8), `sites.orders.list|get|sent|cancel|refund` and `sites.withdrawals.list|answer` (TWS10). The mark holds in `shut` too, where an order already paid can still be sent or paid back.
+  These procedures stay allowed, by the existing mark `lockExempt: true`, because each only ends, gives back or hands over something: `sites.get`, `sites.pause`, `sites.withdraw` (here), `sites.entries.accept|discard` (TWS8), `sites.orders.list|get|sent|accept|cancel|refund` and `sites.withdrawals.list|answer` (TWS10), and `schedule.cancel` of the calendar (TWS2), so that the company can cancel bookings made before. The mark holds in `shut` too, where an order already paid can still be sent or paid back.
   Everything else of the sites stays refused, `approve` and `resume` first of all. No change to `stage.ts`.
 - **Q45.113 The walking skeleton**: a site made by a procedure, previewed, approved, served, paused, switched off, in `e2e/`.
 

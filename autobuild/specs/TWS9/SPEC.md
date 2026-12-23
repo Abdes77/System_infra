@@ -23,6 +23,7 @@ export interface PaymentPurpose { key: string; paid(tx: TenantWriteTx, p: Paymen
 export function definePaymentPurpose(p: PaymentPurpose): PaymentPurpose;
 export function preparePayment(tx: TenantWriteTx, input: { purpose: string; referenceId: string; commandId: string; currency: string;
   lines: { name: string; quantity: number; unitMinor: number; kind: 'item' | 'delivery' }[]; email: string | null; automaticTax: boolean; successUrl: string; cancelUrl: string }): Promise<{ ok: true; paymentId: string; payUrl: string } | { ok: false; code: 'account_not_ready' | 'tenant_restricted' }>;   // all prices with tax inside
+export function acceptPayment(db: TenantDb, actor: Actor, input: { paymentId: string; commandId: string }): Promise<PaymentRow>;   // from differs to paid
 export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: string; amountMinor: number; commandId: string }): Promise<PaymentRow>;
 ```
 
@@ -54,7 +55,7 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
 - **Q45.903 Payments.** Tenant 4531 `tenant.payments`: `id`, `purpose`, `reference_id`, `command_id` (unique with the tenant), `account_id`, `amount_minor`, `currency`, `lines jsonb` (name, quantity, unit price, kind), `email`, `automatic_tax`, `success_url`, `cancel_url`,
   `pay_token_hash` (unique with the tenant), `pay_until`, `state` (`started`, `waiting`, `paid`, `expired`, `differs`, `partly_refunded`, `refunded`), `dispute` (null, `open`, `won`, `lost`), `received_minor`, `refunded_minor` (default 0; a check keeps it between 0 and `received_minor`), `session_id`, `intent_id`, `created_at`, `paid_at`;
   4532 `tenant.payment_events`: primary key `(tenant_id, event_id)`, `type`, `payment_id`, `at`. `email` is emptied with the order it belongs to (`eraseSitePerson`).
-- **Q45.904 Starting.** `preparePayment(tx, input)` (below) writes the row inside the caller's own change and calls nobody. It answers with an address on **the tenant's own workspace host** of the client app, `https://<subdomain>.<tenant domain>/api/pay/<token>` (made as `tenantOrigin(tenantId)` in `packages/server/src/domain.ts` does; 32 random bytes, only the hash is stored). The host names the tenant, as for every other
+- **Q45.904 Starting.** `preparePayment(tx, input)` (below) writes the row inside the caller's own change and calls nobody. It answers with an address on **the tenant's own workspace host** of the client app, `https://<subdomain>.<tenant domain>/api/pay/<token>` (made as `tenantOrigin(tenantId)` in `packages/server/src/domain.ts` does). **The token** is an HMAC over the word `pay`, the tenant and the payment's id with `SITES_SIGNING_KEY`, which the site app holds; only its hash is stored, and the client app needs no key, since it compares hashes. So a repeated call with the same `commandId` finds the row and answers with the **same** `payUrl`: a buyer whose first answer was lost goes on with the same order. The host names the tenant, as for every other
   request of the client app; the row is then read by `pay_token_hash` through `getTenantDb` of that tenant. A token on another tenant's host is an unknown token: a plain 404. No table of the platform knows tokens and no other tenant is looked at. The route needs no sign-in, counts by `countDoor`, opens Stripe's page **from the stored row alone** with our payment id as
   Stripe's idempotency key, stores `session_id` and sends the browser on; opened twice, it is the same page. After `pay_until` (1 hour), or in any state but `started`, it shows a sentence and the way back (`cancel_url`). `success_url` and `cancel_url` must lie on an active address of the tenant's own sites, checked when they are stored. It answers while the tenant is
   `restricted`, for a payment begun before; `preparePayment` itself refuses then. So the app of the public sites never holds the key that can act on every connected account. Amounts are whole minor units and at least Stripe's minimum.
@@ -69,7 +70,7 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
   | `checkout.session.async_payment_succeeded` | as the first line | `paid` |
   | `checkout.session.async_payment_failed` | `waiting` → `expired` | `expired` |
   | `checkout.session.expired` | `started` → `expired` | `expired` |
-  | paid, but sum or currency is not ours | → `differs`; `received_minor` is what came in | `differs`: the admins are told at once; nothing is delivered; it can be paid back in full or accepted (`payments.accept`, then `paid`) |
+  | paid, but sum or currency is not ours | → `differs`; `received_minor` is what came in | `differs`: the admins are told at once; nothing is delivered; it can be paid back in full or accepted (`acceptPayment`, then `paid`) |
   | `charge.refunded`, whoever made it, also in Stripe's own dashboard | `refunded_minor` = Stripe's total for the charge; → `partly_refunded` or `refunded` | `refunded` with the difference to what we knew, so our own refund counts once |
   | `refund.failed` | `refunded_minor` lowered to Stripe's total | `refunded` with a negative difference; the admins are told |
   | `charge.dispute.created`, `charge.dispute.closed` | state unchanged; `dispute` `open`, then `won` or `lost` | `disputed`; the admins are told with the last day to answer in Stripe |
@@ -79,10 +80,13 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
 
   An event before the one it follows (a refund before `paid`) asks Stripe for the present state of the payment instead of guessing.
 - **Q45.910 Tax is always inside the price.** Every line and the delivery fee go to Stripe with `tax_behavior: 'inclusive'`, with Stripe Tax on or off, so Stripe's sum is our sum and tax never comes on top. A test with Stripe Tax on, in three countries, proves it against the recorded answers and in `pnpm test:live payments`.
+- **Q45.911 A payment nobody opens ends too.** A row `started` without `session_id` has nothing Stripe could tell about: after `pay_until` the job sets it to `expired` and calls the purpose's `expired`, under the lock the pay route takes before it opens a session.
 - **Q45.906 Looking again.** A job asks Stripe about payments `started` for over 30 minutes and once a day about yesterday's, so that a lost event is found.
-- **Q45.907 Refunds.** `refundPayment(db, actor, { paymentId, amountMinor, commandId })`: never more than `received_minor` less `refunded_minor`, read under a row lock, also with two calls at once; the grant `customize` and a fresh sign-in (the list of grants is a frozen contract; a grant of its own is not worth changing it).
+- **Q45.907 Refunds.** `refundPayment(db, actor, { paymentId, amountMinor, commandId })`: never more than `received_minor` less `refunded_minor`, read under a row lock, also with two calls at once; the grant `customize` and a fresh sign-in (the list of grants is a frozen contract; a grant of its own is not worth changing it). **In steps that survive a crash**: 4533 `tenant.payment_refunds` (`id`, `payment_id`, `command_id` unique with the tenant, `amount_minor`, `state` (`asked`, `done`, `failed`), `error_code`, times). One change writes the row `asked`, counting under the lock what is `asked` and not yet in Stripe's total against the limit; a job calls Stripe with `commandId` as
+  idempotency key and repeats until Stripe answers; `refunded_minor` is only ever set from Stripe's total.
+- **Q45.912 A sum that differs** is accepted by `acceptPayment(db, actor, { paymentId, commandId })` (grant `customize`, a fresh sign-in): `differs` → `paid`, with the purpose's `paid`. The caller's own procedure offers it (`sites.orders.accept`).
 - **Q45.908 Never.** No card data, no key and no full event in logs, audit rows or answers. The platform takes no fee; the field for one (`application_fee_amount`) is not sent.
-- **Q45.909 Switched off** for a tenant: no new payment starts; events of running ones are still worked off.
+- **Q45.909 Switched off** for a tenant: no new payment starts; events of running ones are still worked off, and refunds and `acceptPayment` go on: they ask neither the feature `payments.tenant` nor the billing stage.
 
 ## KPIs of this track
 
@@ -125,12 +129,12 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TWS9S01 | The adapter and its stand-in | build | connected accounts, Checkout, refunds, events; recorded answers | opus, high | opus, high | Q45.902, Q45.908 |
-| TWS9S02 | Tables | build | 4530 to 4532, functions, grants | opus, high | opus, high | Q45.901, Q45.903 |
+| TWS9S02 | Tables | build | 4530 to 4533, functions, grants | opus, high | opus, high | Q45.901, Q45.903 |
 | TWS9S03 | Connecting | build | procedures, states | opus, high | opus, high | Q45.902 |
 | TWS9S04 | Starting a payment | build | `preparePayment`, `/api/pay/:token`, crash cases | opus, high | opus, high | Q45.904 |
 | TWS9S05 | Events | build | the route, one transaction, each line of the table, foreign events | opus, high | fable, high | Q45.905, Q45.910 |
-| TWS9S06 | Looking again | build | the two jobs | sonnet, medium | opus, high | Q45.906, Q45.909 |
-| TWS9S07 | Refunds | build | limits under a lock | opus, high | fable, high | Q45.907 |
+| TWS9S06 | Looking again | build | the jobs | sonnet, medium | opus, high | Q45.906, Q45.909, Q45.911 |
+| TWS9S07 | Refunds | build | limits under a lock, killed between the steps | opus, high | fable, high | Q45.907, Q45.912 |
 | TWS9S08 | Measuring | test | KWS20 | opus, high | opus, high | KPIs |
 | TWS9S09 | Independent review | review | the list above | opus, high | fable, high | all |
 | TWS9S10 | Acceptance | accept | documents, `docs/HUMAN_TODO.md` 12.TWS9-1, the live check with a test account | sonnet, medium | opus, high | all |

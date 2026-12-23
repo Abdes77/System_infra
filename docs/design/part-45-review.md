@@ -74,3 +74,18 @@ Done on Fable by an agent that had not seen the work (`autobuild/COORDINATION.md
 | 18 | should | The lawyer was not told that `utm` values are kept after a refusal | 12.TWS3-1 |
 
 What the reviewer did not check stands as open in the design, section 18, with the place where each will be proven.
+
+### The check of the four must-repairs (23 December 2026)
+
+By an agent (Opus, high) that had not seen the repairs, at `190e2972f`: all four solved, each with a gap; 3 must, 13 should, and four contradictions. All accepted and repaired; these last repairs were checked by their author only.
+
+| Repair | Gap | Repaired |
+| --- | --- | --- |
+| 1 | **must**: a repeated order could not get its pay address again | The token is derived, its hash stored: TWS9 Q45.904 |
+| 1 | should: a payment nobody opens never ended; a refund could be lost in a crash | TWS9 Q45.911, Q45.907 (`payment_refunds`, 4533) |
+| 2 | **must**: the mail with the withdrawal link can be held (a trial) | No orders while mail to outsiders is held; a refused mail is told and sent again: TWS10 Q45.1012 |
+| 2 | should: the shop's key hid orders and withdrawals; the company could not cancel bookings; links died with the sign-in's secret; the limit of a closed account; no link before `paid` | TWS10 Q45.1007, Q45.1008, Q45.1012; TWS9 Q45.909; TWS2 Q45.208; 12.TWS10-2 |
+| 3 | **must**: consent taken back before the lead exists was ignored | TWS3 Q45.309, a case in KWS11 |
+| 3 | should: the sale did not fit TADC's table; one set of columns for two facts; a second form left no trace; `suspect` and `held` shared one state | TWS13 Q45.1301, Q45.1305; `via` and `source_id` of an outcome; TWS8 Q45.803, Q45.804 |
+| 4 | should: the ticket was used up before the sum; KWS9 (e) could pass without testing | TWS18 Q45.1801, Q45.1802, KWS9 |
+| | contradictions: TADC's spec, suspect entries and outcomes, accepting a differing sum, the origin of a chat | TWS13; TWS8 Q45.804; TWS9 Q45.912 and TWS10 Q45.1008; TWS3 Q45.308 |
