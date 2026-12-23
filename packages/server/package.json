@@ -45,6 +45,7 @@
     "@orpc/server": "catalog:",
     "ai": "catalog:",
     "better-auth": "catalog:",
+    "csv-parse": "catalog:",
     "hono": "catalog:",
     "htmlparser2": "catalog:",
     "image-dimensions": "catalog:",

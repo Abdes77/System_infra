@@ -365,3 +365,100 @@ export function* hostilePictures(): Generator<Case> {
     yield { name: `png exif: ${name}`, bytes: insert(png, 33, chunk('eXIf', body)) };
   }
 }
+
+// Hostile texts and tables (TAS9S03)
+
+export interface Document extends Case {
+  contentType: 'text/plain' | 'text/csv';
+  /** False when the bytes are only the start of the file. */
+  complete: boolean;
+}
+
+const MB = 1_048_576;
+const utf8 = (value: string): Buffer => Buffer.from(value, 'utf8');
+const fill = (part: string, size = MB): Buffer => {
+  const bytes = utf8(part);
+  return Buffer.alloc(Math.floor(size / bytes.length) * bytes.length, bytes);
+};
+
+/** Contents made to be slow, large or unreadable; each is read as a text and as a table. */
+function hostileContents(): Record<string, () => Buffer> {
+  return {
+    empty: () => Buffer.alloc(0),
+    'one long line': () => fill('a'),
+    'line ends only': () => fill('\n'),
+    'returns only': () => fill('\r'),
+    'returns and line ends': () => fill('\r\n'),
+    'spaces only': () => fill(' '),
+    'quotes only': () => fill('"'),
+    'quote pairs': () => fill('""'),
+    'open quote, then text': () => Buffer.concat([utf8('"'), fill('a,b\n', MB - 1)]),
+    'quote and letter': () => fill('"a'),
+    'quoted then letter': () => fill('"a"b,'),
+    'quoted then letter on rows': () => fill('"a"b\n'),
+    'quotes after separators': () => fill(',"'),
+    'commas only': () => fill(','),
+    'semicolons only': () => fill(';'),
+    'tabs only': () => fill('\t'),
+    'short rows': () => Buffer.concat([utf8('a,b,c,d\n'), fill('1\n', MB - 8)]),
+    'long rows': () => Buffer.concat([utf8('a\n'), fill('1,', MB - 2)]),
+    'one quoted cell of line ends': () => Buffer.concat([utf8('"'), fill('\n', MB - 2), utf8('"')]),
+    'control characters': () => fill('\x01\x02\x1b\x7f'),
+    'control characters between lines': () => fill('\x07\n'),
+    'direction marks': () => fill('‮⁦‏'),
+    'tag characters': () => fill('\u{E0001}\u{E0041}'),
+    'joined emoji': () => fill('\u{1F468}‍\u{1F469}'),
+    'pairs at every split': () => Buffer.concat([utf8('a'), fill('\u{1F600}', MB - 4)]),
+    'many short lines': () => fill('x\n'),
+    'lines of 2001': () => fill(`${'x'.repeat(2001)}\n`),
+    'nul at the end': () => Buffer.concat([fill('a', MB - 1), Buffer.from([0])]),
+    'bytes that are no utf-8': () => Buffer.alloc(MB, 0xff),
+    'continuation bytes': () => Buffer.alloc(MB, 0x80),
+    'far over the limit': () => fill('word ', 4 * MB),
+  };
+}
+
+const HIGH_HALF = [0x00, 0xd8] as const;
+const LOW_HALF = [0x00, 0xdc] as const;
+const utf16 = (body: Uint8Array, big = false): Buffer => {
+  const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), body]);
+  return big ? bytes.swap16() : bytes;
+};
+
+/** The hostile texts and tables, one at a time so that only one is in memory. */
+export function* hostileDocuments(): Generator<Document> {
+  const types = ['text/plain', 'text/csv'] as const;
+  for (const [name, make] of Object.entries(hostileContents())) {
+    for (const contentType of types) {
+      for (const complete of [true, false]) {
+        yield {
+          name: `${name} (${contentType}, ${complete})`,
+          bytes: make(),
+          contentType,
+          complete,
+        };
+      }
+    }
+  }
+  const halves = {
+    'lone high halves': Buffer.alloc(MB, Buffer.from(HIGH_HALF)),
+    'lone low halves': Buffer.alloc(MB, Buffer.from(LOW_HALF)),
+    'halves around a control': Buffer.alloc(MB, Buffer.from([0x40, 0xdb, 1, 0, 0x41, 0xdc])),
+    'cut in a pair': Buffer.from([0x61, 0, ...HIGH_HALF, 0x62]),
+    'one byte': Buffer.from([0x61]),
+  };
+  for (const [name, body] of Object.entries(halves)) {
+    for (const contentType of types) {
+      for (const big of [false, true]) {
+        const even = body.length % 2 === 0 || !big;
+        const bytes = utf16(even ? body : Buffer.concat([body, Buffer.alloc(1)]), big);
+        yield {
+          name: `utf-16 ${name} (${contentType}, ${big})`,
+          bytes,
+          contentType,
+          complete: true,
+        };
+      }
+    }
+  }
+}
