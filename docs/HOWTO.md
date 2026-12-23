@@ -1611,3 +1611,35 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+
+## Make a heavy read use the reporting copy
+
+**When.** A large export or report that may show data a few minutes old. Never an interactive read
+(a list, totals, search, one record: a person expects to see their own save), and never a read that
+decides a write.
+
+**How** (as `records.exportCsv` does it, `packages/server/src/procedures/csv.ts`):
+
+1. Take a second handle, `getTenantDb(db.tenantId, undefined, { copy: 'reporting' })`, and keep the
+   request's `db` for everything that writes (the audit of the export included): a reporting handle
+   never writes.
+2. Read record data through a second record store built with the request's own dependencies and only
+   the handle changed: `createRecordStore({ ...storeDeps, db: copy.db })`. Never build the policy or
+   the actor again. Other queries of the same result go through the same reporting handle.
+3. `fn` of `read` can run twice (once more on the database itself after a recovery conflict or a lost
+   connection), so it only reads and starts no side effect.
+4. Answer with `asOf`: the earliest `tx.asOf` over all the transactions of the result, as
+   `trackingAsOf` in `csv.ts` keeps it (move it where both callers can use it rather than writing it
+   again). Show "Data as of" where the result is shown or in the file.
+5. Handle what a copy that is behind may refuse: `records.exportCsv` reads again from the database
+   itself on `field_not_ready` or `FILTER_INDEX_FILLING`.
+6. A wrapper of a handle keeps `TenantDb.copy` (`{ ...db }`). Keep no answer of the copy in a
+   process-wide memory that reads of the database itself use.
+
+**Test it.** `reportingStandInEnv()` (`@erp/db/testing`) with `vi.stubEnv` points the copy at the test
+database under `application_name=erp_reporting`; `current_setting('application_name')` or
+`tx.source` shows where a read ran; `setReportingProbeForTests` forces `lag` or `error` (pass `null`
+afterwards) and `endReportingPools()` closes the pools. Compare the result through the copy with the
+result on the database itself for a caller with a hidden field and a read condition. Put the
+isolation cases beside the K1 cases in `packages/server/test/isolation/reporting-copy.test.ts`, and
+run `pnpm kpi:k1 --gate`. A real standby: `pnpm test:replica`.

@@ -4,7 +4,16 @@
   "started_at": "2026-12-18T06:34:57Z",
   "runner": "016VpDmk2rLkBb6BY7pTjP86",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS9AS09",
+    "phase": "review",
+    "attempt": 1,
+    "base": "f35b221c6b46b0fb6c2945d576a9a9a13626a671",
+    "issued": false,
+    "issued_at": "2026-12-23T06:13:00Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS9AS01": {
       "status": "done",
@@ -69,7 +78,7 @@
     },
     "TS9AS09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS9AS03a": {
       "status": "done",
