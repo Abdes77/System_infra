@@ -102,6 +102,8 @@ interface Cursor {
   due: string;
   id: string;
 }
+/** Before every candidate. A plain comparison lets each batch start at its place in the index. */
+const FIRST: Cursor = { due: '-infinity', id: '00000000-0000-0000-0000-000000000000' };
 
 interface Candidate extends Record<string, unknown> {
   row_id: string;
@@ -118,7 +120,7 @@ async function noLiveJob(tx: TenantWriteTx, jobId: string | null): Promise<boole
 
 /** Ends the stuck deliveries, batch after batch, until none is left or the run's time is up. */
 async function expireStuck(ctx: JobContext, before: Date, until: number): Promise<void> {
-  let after: Cursor | null = null;
+  let after = FIRST;
   let more = true;
   while (more && Date.now() < until && !ctx.signal.aborted) {
     await commitCleanup(ctx, 'stuck', async (tx) => {
@@ -126,9 +128,9 @@ async function expireStuck(ctx: JobContext, before: Date, until: number): Promis
         `select id::text as row_id, next_at::text as due, outbox_id::text as job_id
            from tenant.webhook_deliveries
           where tenant_id = $1::uuid and status = 'queued' and next_at < $2::timestamptz
-            and ($3::timestamptz is null or (next_at, id) > ($3::timestamptz, $4::uuid))
+            and (next_at, id) > ($3::timestamptz, $4::uuid)
           order by next_at, id limit $5 for update skip locked`,
-        [tx.tenantId, before, after?.due ?? null, after?.id ?? null, WEBHOOK_STUCK_BATCH],
+        [tx.tenantId, before, after.due, after.id, WEBHOOK_STUCK_BATCH],
       );
       const last = rows.at(-1);
       if (last) after = { due: last.due, id: last.row_id };

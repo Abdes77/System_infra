@@ -2,11 +2,17 @@
 // those of an endpoint that is gone are deleted in slices; a queued delivery more than a day past
 // its time that no job will take up ends `expired`, `stuck`, and can be redelivered, while one
 // whose job is still open is left alone, however old.
-import { commitChange, getTenantDb, platformApi, type TenantDb, updateOutboxRow } from '@erp/db';
+import {
+  getTenantDb,
+  platformApi,
+  registerPreCommitCheck,
+  type TenantDb,
+  updateOutboxRow,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
-import { enqueueJob, type JobContext, registeredSchedules } from '@erp/jobs';
+import { enqueueJob, registeredSchedules } from '@erp/jobs';
 import { runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WEBHOOKS_CLEANUP_JOB, webhooksCleanupRun } from '../../src/jobs/webhooks-cleanup.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { redeliver } from '../../src/webhooks/store.ts';
@@ -19,6 +25,7 @@ import {
   type DeliverBench,
   deliverBench,
   deliveriesOf,
+  jobContext,
   newDelivery,
   patchRow,
   runDirectly,
@@ -54,21 +61,8 @@ const clearDeliveries = (db: TenantDb) =>
 const actor = () => ({ userId: null, staffId: null, requestId: `job:${newId()}` });
 
 /** One run of the job at `now`, as the runner calls it. */
-function cleanup(now?: Date, db: TenantDb = b.db) {
-  const ctx: JobContext = {
-    job: WEBHOOKS_CLEANUP_JOB,
-    tenantId: db.tenantId,
-    attempt: 1,
-    lastAttempt: false,
-    signal: new AbortController().signal,
-    db,
-    actor: actor(),
-    event: { id: newId(), topic: 'job.webhooks.cleanup', payload: {}, createdAt: new Date() },
-    idempotencyKey: newId(),
-    commit: (change) => commitChange(db, change),
-  };
-  return webhooksCleanupRun(ctx, now ? { now } : {});
-}
+const cleanup = (now?: Date, db: TenantDb = b.db) =>
+  webhooksCleanupRun(jobContext(db, WEBHOOKS_CLEANUP_JOB), now ? { now } : {});
 
 const idsLeft = async (db: TenantDb = b.db) => new Set((await deliveriesOf(db)).map((d) => d.id));
 /** The audit rows the job wrote. */
@@ -203,6 +197,31 @@ describe('a queued delivery more than a day past its time', () => {
     });
     const rows = await deliveriesOf(b.db);
     expect(rows.filter((r) => r.status === 'queued').map((r) => r.id)).toHaveLength(open.length);
+  });
+
+  it('waits for the next run when this one has looked for 15 seconds', async () => {
+    const endpointId = await b.endpoint();
+    const nextAt = new Date(Date.now() - 25 * HOUR);
+    await seedDeliveries(b.db, { endpointId, rows: 250, nextAt });
+    const ended = async () =>
+      (await deliveriesOf(b.db)).filter((d) => d.status === 'expired' && d.lastCode === 'stuck');
+    const clock = Date.now;
+    let commits = 0;
+    // The clock passes the limit while the first batch of 200 is written, the second commit.
+    const stop = registerPreCommitCheck(async (change) => {
+      if (change.action !== 'webhook.cleanup') return;
+      commits += 1;
+      if (commits === 2) vi.spyOn(Date, 'now').mockImplementation(() => clock() + 15_000);
+    });
+    try {
+      expect(await cleanup()).toBeUndefined();
+    } finally {
+      stop();
+      vi.restoreAllMocks();
+    }
+    expect(await ended()).toHaveLength(200);
+    expect(await cleanup()).toBeUndefined();
+    expect(await ended()).toHaveLength(250);
   });
 
   it('is not one that is due in 15 hours or less than a day late', async () => {

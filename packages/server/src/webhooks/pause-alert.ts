@@ -2,11 +2,12 @@
 // of `webhook.pause` `{ endpointId, reason }`, which `webhooks.deliver` writes once per pause.
 // Each admin of the tenant (`tenantAdmins`) gets one mail, as tenant mail to a member, so a trial
 // does not hold it. Every admin is tried; a failed send makes the outbox retry the event, and the
-// idempotency key (event and user) keeps a second copy away from those who have theirs. The mail
-// names the endpoint, its host and the reason: never the path of the address, a secret or
-// anything of a record. An endpoint removed meanwhile is nothing to tell about.
+// idempotency key (event and user) keeps a second copy away from those who have theirs. An address
+// the provider refuses for good is over: its row in the email log says so, and no retry would
+// change it. The mail names the endpoint, its host and the reason: never the path of the address, a
+// secret or anything of a record. An endpoint removed meanwhile is nothing to tell about.
 import { getTenantDb, type OutboxDelivery, type OutboxHandler, platformApi } from '@erp/db';
-import { sendEmail } from '../adapters/email.ts';
+import { EmailSendError, sendEmail } from '../adapters/email.ts';
 import { cleanName } from '../email/sender.ts';
 import { webhookPausedMessage } from '../emails/index.ts';
 import { tenantAdmins } from '../tenant-admins.ts';
@@ -57,6 +58,7 @@ export const webhookPauseAlert: OutboxHandler = async (event: OutboxDelivery): P
         },
       });
     } catch (error) {
+      if (error instanceof EmailSendError && !error.transient) continue;
       failures.push(error);
     }
   }

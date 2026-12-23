@@ -35,14 +35,18 @@ import {
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { pollUntil, withConn } from '@erp/db/testing';
-import { defineJob, onEvent } from '@erp/jobs';
+import { defineJob, enqueueJob, onEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { insertSql } from '../../../db/test/contract/support.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { formatCursor } from '../../../server/src/feed/cursor.ts';
 import { changesSince } from '../../../server/src/feed/since.ts';
+import { webhooksCleanupRun } from '../../../server/src/jobs/webhooks-cleanup.ts';
+import { redeliver } from '../../../server/src/webhooks/store.ts';
 import {
   type AdvanceOptions,
   advanceRun,
@@ -137,6 +141,7 @@ const A = {
   y: newId(),
   w: newId(),
   z: newId(),
+  hook: { id: '', jobId: '' },
   /** The loader's answer once warm at version 2. */
   warm: { version: 0, ids: [] as string[] },
 };
@@ -325,6 +330,40 @@ async function writeMail(tenant: RestoreTestTenant): Promise<string> {
   });
 }
 
+/** A webhook delivery that waits for its job, as the fan-out leaves one, and its endpoint. */
+async function queueWebhook(tenant: RestoreTestTenant): Promise<{ id: string; jobId: string }> {
+  const { tenantId } = tenant;
+  const endpoint = { ...tenantRows.webhook_endpoints?.(tenantId).row, id: newId() };
+  const id = newId();
+  const jobId = await commitChange(getTenantDb(tenantId), {
+    actor: actorOf(tenant),
+    action: 'swaptest.webhook',
+    object: { kind: 'test', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => enqueueJob(tx, 'webhooks.deliver', { deliveryId: id }),
+    audit: () => ({}),
+    events: () => [{ topic: 'swaptest.webhook', payload: {} }],
+  });
+  const delivery = {
+    ...tenantRows.webhook_deliveries?.(tenantId).row,
+    id,
+    endpoint_id: endpoint.id,
+    next_at: new Date().toISOString(),
+    outbox_id: jobId,
+  };
+  await onTenant(tenantId, async (qt) => {
+    for (const [table, row] of [
+      ['webhook_endpoints', endpoint],
+      ['webhook_deliveries', delivery],
+    ] as const) {
+      const { text, params } = insertSql(table, row);
+      await qt(text, params);
+    }
+  });
+  return { id, jobId };
+}
+
 const insertEvent = (
   qq: (t: string, p?: unknown[]) => Promise<unknown>,
   tenantId: string,
@@ -457,6 +496,8 @@ beforeAll(async () => {
   const warm = await loadConfigInput(a.tenantId);
   A.warm = { version: warm.version, ids: idsOf(warm.doc) };
   A.e2 = await writeMail(a);
+  // A webhook delivery that waits for its job, queued after the point.
+  A.hook = await queueWebhook(a);
   // B: a pending mail event, which stays pending.
   await writeMail(b);
   bBefore = await tenantState(b.tenantId);
@@ -672,6 +713,46 @@ describe('A real run of A', () => {
     onEvent(MAIL_TOPIC, job);
     await runJobsUntilIdle({ tenantIds: [a.tenantId] });
     expect(delivered).toEqual([A.e1]);
+  });
+
+  it('T09ES07: a webhook delivery that waited has no job left: stuck at the next cleanup, then sent again', async () => {
+    const db = getTenantDb(a.tenantId);
+    const delivery = async () => {
+      const [row] = await onTenant(a.tenantId, (qa) =>
+        qa(
+          `select status, attempts, last_code, outbox_id::text as job from tenant.webhook_deliveries
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [a.tenantId, A.hook.id],
+        ),
+      );
+      return row;
+    };
+    const clean = (now: Date) =>
+      webhooksCleanupRun(
+        {
+          job: 'webhooks.cleanup',
+          tenantId: a.tenantId,
+          attempt: 1,
+          lastAttempt: false,
+          signal: new AbortController().signal,
+          db,
+          actor: actorOf(a),
+          idempotencyKey: newId(),
+          commit: (change) => commitChange(db, change),
+        },
+        { now },
+      );
+    // Kept as it was; its job is among the events set aside, so nothing will take it up.
+    expect((run.report.outbox as { ids: string[] }).ids).toContain(A.hook.jobId);
+    expect(await delivery()).toMatchObject({ status: 'queued', job: A.hook.jobId });
+    await clean(new Date());
+    expect(await delivery()).toMatchObject({ status: 'queued' });
+    await clean(new Date(Date.now() + 25 * 3_600_000));
+    expect(await delivery()).toMatchObject({ status: 'expired', last_code: 'stuck', job: null });
+    await redeliver(db, actorOf(a), A.hook.id);
+    const again = await delivery();
+    expect(again).toMatchObject({ status: 'queued', attempts: 0, job: expect.any(String) });
+    expect(again?.job).not.toBe(A.hook.jobId);
   });
 
   it('T06AS04b: writes one feed.all subject row in the swap transaction; an old cursor answers all', async () => {

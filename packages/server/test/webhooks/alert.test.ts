@@ -7,7 +7,7 @@ import { newId } from '@erp/db/id';
 import { registerOutboxHandlers } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { type EmailMessage, readFakeInbox, sendEmail } from '../../src/adapters/email.ts';
+import { type EmailMessage, readFakeInboxSince, sendEmail } from '../../src/adapters/email.ts';
 import { outboxHandlers } from '../../src/cron.ts';
 import { dropTenant, messageRows, setLimits } from '../email/tenant-support.ts';
 import { DEAL, NAME, ROLE_IDS, STAGE } from '../procedures/support.ts';
@@ -23,14 +23,21 @@ import {
 
 // The send to these addresses fails once, as a provider that does not answer would.
 const failing = vi.hoisted(() => new Set<string>());
+// The provider refuses these for good, each time.
+const refused = vi.hoisted(() => ({ addresses: new Set<string>(), times: 0 }));
 vi.mock('../../src/adapters/email.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/adapters/email.ts')>();
   return {
     ...real,
-    sendEmail: (message: EmailMessage) =>
-      failing.delete(message.to)
+    sendEmail: (message: EmailMessage) => {
+      if (refused.addresses.has(message.to)) {
+        refused.times += 1;
+        return Promise.reject(new real.EmailSendError('injected', false, 'invalid_to'));
+      }
+      return failing.delete(message.to)
         ? Promise.reject(new real.EmailSendError('injected', true, 'network_error'))
-        : real.sendEmail(message),
+        : real.sendEmail(message);
+    },
   };
 });
 
@@ -39,6 +46,8 @@ const PATH = 'path-token-9f2c';
 
 const alertHandler = outboxHandlers['webhook.pause'] as OutboxHandler;
 
+/** Only mail written since is read: the inbox holds that of all the run's files. */
+const since = Date.now();
 let b: DeliverBench;
 let recordId: string;
 /** The addresses of the two administrators, and of the three other members. */
@@ -61,6 +70,7 @@ beforeAll(async () => {
 
 afterEach(async () => {
   failing.clear();
+  refused.addresses.clear();
   b.receiver.reset();
   await clearEndpoints(b.db);
 });
@@ -80,7 +90,7 @@ async function endpoint(name: string, input: Parameters<DeliverBench['endpoint']
 
 /** The mails about the endpoint `name` to one address. */
 const mailsTo = async (address: string, name: string) =>
-  (await readFakeInbox(address)).filter((m) => m.text.includes(`"${name}"`));
+  (await readFakeInboxSince(address, since)).filter((m) => m.text.includes(`"${name}"`));
 const countFor = async (addresses: string[], name: string) =>
   Promise.all(addresses.map(async (a) => (await mailsTo(a, name)).length));
 
@@ -170,6 +180,17 @@ describe('a pause after ten failures', () => {
     failing.add(admins[1] as string);
     await expect(handle(event)).rejects.toThrow('1 of 2 emails failed');
     expect(await countFor(admins, 'Ledger')).toEqual([1, 1]);
+  });
+});
+
+describe('an administrator whose address the provider refuses for good', () => {
+  it('gets no mail and keeps the others from none; the event is over', async () => {
+    const id = await endpoint('Refused');
+    refused.addresses.add(admins[0] as string);
+    const ran = await failTen(id);
+    expect(ran.filter((r) => r.job === 'on.webhook.pause').map((r) => r.outcome)).toEqual(['done']);
+    expect(refused.times).toBe(1);
+    expect(await countFor(admins, 'Refused')).toEqual([0, 1]);
   });
 });
 

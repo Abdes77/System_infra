@@ -9,7 +9,12 @@ import { expect } from 'vitest';
 import { type TestSession, testApp } from '../../src/testing.ts';
 import { grantFeatures, inChange } from '../inbox/support.ts';
 import { HOOK_HOST } from '../webhooks/receiver.ts';
-import { clearEndpoints, type DeliverBench, deliverBench } from '../webhooks/support.ts';
+import {
+  asTableOwner,
+  clearEndpoints,
+  type DeliverBench,
+  deliverBench,
+} from '../webhooks/support.ts';
 import { AMOUNT, DEAL, NAME, PROBABILITY, STAGE } from './support.ts';
 
 const id = (n: number) => `0190f300-0000-7000-8000-0000009e40${String(n).padStart(2, '0')}`;
@@ -186,13 +191,7 @@ export function ownerRows(
   sql: string,
   params: unknown[] = [],
 ): Promise<Record<string, unknown>[]> {
-  return withConn('migrator', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [db.tenantId]);
-    const rows = await c.query(sql, [db.tenantId, ...params]);
-    await c.query('commit');
-    return rows;
-  });
+  return asTableOwner(db, (c) => c.query(sql, [db.tenantId, ...params]));
 }
 
 /** The audit entries `webhook.*` a person made, as `action` and `detail`, oldest first. */

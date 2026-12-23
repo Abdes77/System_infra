@@ -12,6 +12,7 @@ import {
   makeDue,
   newDelivery,
   outcomesOf,
+  runDirectly,
 } from './support.ts';
 
 let b: DeliverBench;
@@ -33,11 +34,12 @@ afterAll(async () => {
 }, 30_000);
 
 /** Refuses the commits of `action` as a busy workspace does, `times` times. */
-function refuse(action: string, times: number): { refused: number } {
+function refuse(action: string, times: number, then = () => {}): { refused: number } {
   const seen = { refused: 0 };
   stopCheck = registerPreCommitCheck(async (change) => {
     if (change.action !== action || seen.refused >= times) return;
     seen.refused += 1;
+    then();
     throw new TenantBusyError();
   });
   return seen;
@@ -67,10 +69,18 @@ describe('a workspace that is busy', () => {
 
   it('until every run is cut: seven calls, then interrupted, and nothing counted', async () => {
     const d = await newDelivery(b);
-    refuse('webhook.deliver', Number.POSITIVE_INFINITY);
+    let cut = new AbortController();
+    refuse('webhook.deliver', Number.POSITIVE_INFINITY, () => cut.abort(new Error('cut off')));
+    // The runner's own limit cuts the first run off; the run after it waits for the claim's time.
+    expect(outcomesOf(await b.run({ timeLimitMs: 400 }), d.jobId)).toEqual(['failed', 'again']);
     for (let attempt = 1; attempt <= 7; attempt += 1) {
-      // The run is cut off, the one after it waits for the claim's time.
-      expect(outcomesOf(await b.run({ timeLimitMs: 400 }), d.jobId)).toEqual(['failed', 'again']);
+      if (attempt > 1) {
+        // The later ones are cut off by their signal, which is all the runner's limit does.
+        cut = new AbortController();
+        const run = () => runDirectly(b.db, d.jobId, { deliveryId: d.id }, cut.signal);
+        await expect(run()).rejects.toMatchObject({ name: 'AbortError' });
+        expect(await run()).toMatchObject({ again: { afterSeconds: expect.any(Number) } });
+      }
       expect(b.receiver.received).toHaveLength(attempt);
       expect(await b.delivery(d.id)).toMatchObject({ status: 'queued', attempts: attempt });
       await makeDue(b.db, d.id);

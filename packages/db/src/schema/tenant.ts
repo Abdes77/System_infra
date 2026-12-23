@@ -2172,7 +2172,7 @@ export const webhookEndpoints = tenantSchema.table(
   ],
 );
 
-/** One row per event and endpoint (docs/design/part-09.md §3.2, 0930_webhooks). */
+/** One row per event and endpoint (docs/design/part-09.md §3.2, 0930_webhooks, 0931). */
 export const webhookDeliveries = tenantSchema.table(
   'webhook_deliveries',
   {
@@ -2208,5 +2208,8 @@ export const webhookDeliveries = tenantSchema.table(
     index('webhook_deliveries_record_idx')
       .on(t.tenantId, t.endpointId, t.recordId)
       .where(sql`${t.deliveredAt} is not null`),
+    index('webhook_deliveries_due_idx')
+      .on(t.tenantId, t.nextAt, t.id)
+      .where(sql`${t.status} = 'queued'`),
   ],
 );

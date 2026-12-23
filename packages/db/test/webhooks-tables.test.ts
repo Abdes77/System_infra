@@ -286,7 +286,7 @@ describe('both webhook tables and two tenants', () => {
     }
   });
 
-  it('has the indexes of design 3.2 and the one for deleted records', async () => {
+  it('has the indexes of design 3.2, the one for deleted records and the one for what is due', async () => {
     const tenant = newTenantId();
     for (const { id, target } of tenantDatabases()) {
       const rows = await inTenant('client', target, tenant, (c) =>
@@ -302,6 +302,7 @@ describe('both webhook tables and two tenants', () => {
       );
       expect(defs, id).toEqual({
         webhook_deliveries_age_idx: '(tenant_id, created_at)',
+        webhook_deliveries_due_idx: "(tenant_id, next_at, id) WHERE (status = 'queued'::text)",
         webhook_deliveries_list_idx: '(tenant_id, endpoint_id, created_at DESC, id)',
         webhook_deliveries_once_idx: '(tenant_id, endpoint_id, event_id)',
         webhook_deliveries_pkey: '(tenant_id, id)',

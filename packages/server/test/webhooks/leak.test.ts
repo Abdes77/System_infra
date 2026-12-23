@@ -9,8 +9,8 @@
 // in its error, commits that fail, a job that fails for good, a pause with its mail, a cleanup.
 // Then every form of the planted values (../connectors/needles.ts, and the key's own bytes) is
 // searched in every sink: the answers, the requests the receiver got, console, stdout and stderr,
-// the error reports, the mails, and every row of every table of the database, the sealed box and
-// the queue included. Each sink is shown to be live by something that must be found in it. The
+// the error reports, the mails, and every table of the database, the sealed box and the queue
+// included: each row version written since before the first secret was made, whoever wrote it. Each sink is shown to be live by something that must be found in it. The
 // captures are those of ../connectors/leak.test.ts, which keeps them to itself; the search of the
 // database is this file's own: all schemas at once, a partitioned table by its partitions.
 //
@@ -23,7 +23,7 @@ import { configureJobs, enqueueJob, registerOutboxHandlers } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
-import { readFakeInbox } from '../../src/adapters/email.ts';
+import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { outboxHandlers } from '../../src/cron.ts';
 import { withholdJobMessage } from '../../src/jobs/index.ts';
 import { envelopeOf } from '../../src/middleware/report.ts';
@@ -44,6 +44,19 @@ import {
   seedDeliveries,
 } from './support.ts';
 
+/** Every signing secret the process made, those of a `create` or a rotation that failed included. */
+const made = vi.hoisted((): string[] => []);
+vi.mock('../../src/webhooks/sign.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/webhooks/sign.ts')>();
+  const newWebhookSecret = () => {
+    made.push(real.newWebhookSecret());
+    return made.at(-1) as string;
+  };
+  return { ...real, newWebhookSecret };
+});
+
+/** Before the first mail about these endpoints: what the inbox held until then is not read. */
+const startedAt = Date.now();
 const run = newId().replaceAll('-', '').slice(-12);
 /** In the path and the query of every endpoint; short, so no rule for long keys hides it. */
 const PATH_TOKEN = `kc2p${run}`;
@@ -51,6 +64,9 @@ const CANARY = `kc2-canary-${run}`;
 const FAKE_DSN = 'https://kc2public@sentry.example.test/4242';
 const urlAt = (host: string) => `https://${host}/in/${PATH_TOKEN}?key=${PATH_TOKEN}`;
 const URL_HERE = urlAt(HOOK_HOST);
+
+const TARGETS = ['platform', 'tenant'] as const;
+type Target = (typeof TARGETS)[number];
 
 interface Sink {
   where: string;
@@ -62,6 +78,8 @@ const answers: Sink[] = [];
 const logLines: string[] = [];
 const reports: string[] = [];
 
+/** Per target, the oldest transaction still open before anything was planted (`openSince`). */
+const since = new Map<Target, string>();
 let b: DeliverBench;
 let app: ReturnType<typeof testApp>;
 
@@ -136,6 +154,7 @@ beforeAll(async () => {
       return text.includes(CANARY) ? true : write(chunk, ...rest);
     }) as never);
   }
+  for (const target of TARGETS) since.set(target, await openSince(target));
   b = await deliverBench();
   registerOutboxHandlers({ 'webhook.pause': outboxHandlers['webhook.pause'] as never });
   const report = (error: unknown, { requestId }: { requestId: string }) => {
@@ -172,6 +191,15 @@ function rootsOfSecret(secret: string): string[] {
   return [...rootsOf(parts[0] as string), Buffer.from(core, 'base64').toString('hex')];
 }
 
+/** The oldest transaction still open: whatever an older one wrote is there already. */
+const openSince = (target: Target): Promise<string> =>
+  withConn('client', target, async (c) => {
+    const [row] = await c.query(
+      'select pg_snapshot_xmin(pg_current_snapshot())::xid::text as oldest',
+    );
+    return String(row?.oldest);
+  });
+
 interface ScannedTable {
   table: string;
   /** The rows (lower case) that hold one of the roots: the only ones a needle can be in. */
@@ -180,8 +208,10 @@ interface ScannedTable {
   live: number;
 }
 /**
- * Every row of every table of the database, read as the superuser, whoever owns it. Of
- * `webhook_endpoints` the column `url` is left out. A table that another file of the run dropped
+ * Every table of the database, read as the superuser, whoever owns the rows. Left out are the row
+ * versions that were there before the first secret and the token's first use (`since`): the values
+ * are random and of this run, so an older version cannot hold one, and the test database keeps
+ * what earlier runs left. Of `webhook_endpoints` the column `url` is left out. A table that another file of the run dropped
  * after it was listed holds nothing any more.
  */
 async function scanDatabase(roots: string[], ids: string[]): Promise<ScannedTable[]> {
@@ -189,7 +219,7 @@ async function scanDatabase(roots: string[], ids: string[]): Promise<ScannedTabl
   const scanned = new Set<string>();
   const out: ScannedTable[] = [];
   try {
-    for (const target of ['platform', 'tenant'] as const) {
+    for (const target of TARGETS) {
       await withConn('client', target, async (c) => {
         const [me] = await c.query(
           `select current_database()::text as db, current_setting('is_superuser') as super`,
@@ -214,8 +244,9 @@ async function scanDatabase(roots: string[], ids: string[]): Promise<ScannedTabl
                     count(*) filter (where exists (
                       select 1 from unnest($2::text[]) as n where strpos(y.s, n) > 0))::int as live
                from "${String(t.schema)}"."${String(t.name)}" x
-              cross join lateral (select lower((${row})::text) as s offset 0) y`,
-            [roots, ids],
+              cross join lateral (select lower((${row})::text) as s offset 0) y
+              where age(x.xmin) <= age($3::xid)`,
+            [roots, ids, since.get(target)],
           );
           const [found] = await read.catch(async (error: unknown) => {
             const left = await c.query('select 1 from pg_class where oid = $1::oid', [t.oid]);
@@ -450,9 +481,13 @@ describe('KC2: a signing secret and the token of an address', () => {
     await ok('remove', { id: second.id });
 
     const token = formsOf('path token', PATH_TOKEN);
-    const ofSecrets = secrets.flatMap((s, i) => needlesOf(`secret ${i + 1}`, s));
+    // With those no answer ever gave: of the receiver, two failed creates and a failed rotation.
+    const unseen = made.filter((s) => !secrets.includes(s));
+    expect(unseen.length).toBeGreaterThanOrEqual(4);
+    const planted = [...secrets, ...unseen];
+    const ofSecrets = planted.flatMap((s, i) => needlesOf(`secret ${i + 1}`, s));
     const needles = [...ofSecrets, ...token];
-    const roots = [...secrets.flatMap(rootsOfSecret), ...rootsOf(PATH_TOKEN)];
+    const roots = [...planted.flatMap(rootsOfSecret), ...rootsOf(PATH_TOKEN)];
     const rootless = needles.filter((n) => !roots.some((r) => n.value.toLowerCase().includes(r)));
     expect(rootless.map((n) => n.label)).toEqual([]);
     const leaks = (sinks: Sink[], of = needles) =>
@@ -463,7 +498,7 @@ describe('KC2: a signing secret and the token of an address', () => {
       { where: 'address of a call', text: url },
       { where: 'a call', text: JSON.stringify(rest) },
     ]);
-    const mails = (await readFakeInbox(b.ws.members.admin.email)).map((mail) => ({
+    const mails = (await readFakeInboxSince(b.ws.members.admin.email, startedAt)).map((mail) => ({
       where: 'mail',
       text: JSON.stringify(mail),
     }));
@@ -534,7 +569,7 @@ describe('KC2: a signing secret and the token of an address', () => {
     expect(String(kept?.box)).toContain('"kid"');
 
     // The search finds what it looks for, in each of its forms, and so does the one of the database.
-    for (const [i, secret] of secrets.entries()) {
+    for (const [i, secret] of planted.entries()) {
       const key = Buffer.from(secret.slice('whsec_'.length), 'base64');
       for (const text of [
         secret,

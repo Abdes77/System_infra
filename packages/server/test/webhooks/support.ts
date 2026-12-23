@@ -8,6 +8,7 @@ import {
   type Json,
   OUTBOX_SOURCE,
   OUTBOX_TABLES,
+  type SqlRunner,
   type TenantDb,
   writePointer,
 } from '@erp/db';
@@ -37,6 +38,82 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { HOOK_HOST, startWebhookReceiver, type WebhookReceiver } from './receiver.ts';
+
+type KeptRole = 'migrator' | 'dispatch';
+interface KeptConn {
+  use<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+}
+/** While a `deliverBench` is open: one connection per role. Opening one for each call takes longer than the call. */
+const kept = new Map<KeptRole, KeptConn>();
+let openBenches = 0;
+
+/** Opens a connection that stays open until `close`; its callers take turns. */
+function keepConn(role: KeptRole): KeptConn {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let ended: Promise<void> = Promise.resolve();
+  const conn = new Promise<SqlRunner>((resolve, reject) => {
+    ended = withConn(role, 'tenant', (c) => {
+      resolve(c);
+      return released;
+    });
+    ended.catch(reject);
+  });
+  let turn: Promise<unknown> = conn.catch(() => {});
+  return {
+    use(fn) {
+      const mine = turn.then(async () => fn(await conn));
+      turn = mine.catch(() => {});
+      return mine;
+    },
+    async close() {
+      await turn;
+      release();
+      await ended;
+    },
+  };
+}
+
+/** Runs `fn` on the kept connection of the role; without an open bench on one of its own. */
+function onConn<T>(role: KeptRole, fn: (c: SqlRunner) => Promise<T>): Promise<T> {
+  if (openBenches === 0) return withConn(role, 'tenant', fn);
+  let conn = kept.get(role);
+  if (!conn) {
+    conn = keepConn(role);
+    kept.set(role, conn);
+  }
+  return conn.use(fn);
+}
+
+/** Closes the kept connections with the last bench. */
+async function benchClosed(): Promise<void> {
+  openBenches -= 1;
+  if (openBenches > 0) return;
+  const open = [...kept.values()];
+  kept.clear();
+  await Promise.all(open.map((c) => c.close()));
+}
+
+/**
+ * Runs `fn` as the table owner in one transaction of the tenant. Do not call it, or what uses it
+ * (`ownerRows`, `patchRow`), from inside `fn`: they share the connection and take turns.
+ */
+export const asTableOwner = <T>(db: TenantDb, fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
+  onConn('migrator', async (c) => {
+    await c.query('begin');
+    try {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [db.tenantId]);
+      const out = await fn(c);
+      await c.query('commit');
+      return out;
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+  });
 
 export interface EndpointInput {
   name?: string;
@@ -150,7 +227,7 @@ export const deliveriesOf = (db: TenantDb, recordId?: string): Promise<DeliveryS
 
 /** Takes the tenants' pointers and failures out of the shared queue tables (`afterAll`). */
 export const clearQueueOf = (tenantIds: readonly string[]): Promise<void> =>
-  withConn('dispatch', 'tenant', async (c) => {
+  onConn('dispatch', async (c) => {
     await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [tenantIds]);
     await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [tenantIds]);
   });
@@ -185,14 +262,11 @@ export const patchRow = (
   id: string,
   set: string,
 ): Promise<void> =>
-  withConn('migrator', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [db.tenantId]);
+  asTableOwner(db, async (c) => {
     await c.query(
       `update tenant.${table} set ${set} where tenant_id = $1::uuid and id = $2::uuid`,
       [db.tenantId, id],
     );
-    await c.query('commit');
   });
 
 /** The payloads of the tenant's events of `topic` about the endpoint, oldest first. */
@@ -243,7 +317,7 @@ export async function makeDue(db: TenantDb, deliveryId: string): Promise<void> {
       );
     }
   });
-  await withConn('dispatch', 'tenant', (c) =>
+  await onConn('dispatch', (c) =>
     c.query('delete from jobs.due where tenant_id = $1::uuid and outbox_id = $2::uuid', [
       db.tenantId,
       outboxId,
@@ -292,6 +366,25 @@ export async function queueDelivery(
   return { id, eventId, jobId };
 }
 
+/** The context the runner gives a handler, for a run beside the harness; `event`: what started it. */
+export const jobContext = (
+  db: TenantDb,
+  job: string,
+  event?: JobContext['event'],
+  signal: AbortSignal = new AbortController().signal,
+): JobContext => ({
+  job,
+  tenantId: db.tenantId,
+  attempt: 1,
+  lastAttempt: false,
+  signal,
+  db,
+  actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
+  ...(event ? { event } : {}),
+  idempotencyKey: `${job}:${event?.id ?? newId()}`,
+  commit: <T>(change: Change<T>) => commitChange(db, change),
+});
+
 /**
  * Runs the handler of `webhooks.deliver` for the job `jobId` beside the harness, which runs one
  * job of a tenant at a time: for two jobs at once, and for a job that is run only here.
@@ -300,23 +393,12 @@ export async function runDirectly(
   db: TenantDb,
   jobId: string,
   payload: { deliveryId: string } | { resume: string },
-  signal: AbortSignal = new AbortController().signal,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const job = jobByName(WEBHOOKS_DELIVER_JOB);
   if (!job) throw new Error('webhooks.deliver is not registered');
-  const ctx: JobContext = {
-    job: job.name,
-    tenantId: db.tenantId,
-    attempt: 1,
-    lastAttempt: false,
-    signal,
-    db,
-    actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
-    event: { id: jobId, topic: `job.${job.name}`, payload, createdAt: new Date() },
-    idempotencyKey: `${job.name}:${jobId}`,
-    commit: <T>(change: Change<T>) => commitChange(db, change),
-  };
-  return job.handler(ctx);
+  const event = { id: jobId, topic: `job.${job.name}`, payload, createdAt: new Date() };
+  return job.handler(jobContext(db, job.name, event, signal));
 }
 
 export interface SeededDeliveries {
@@ -422,6 +504,7 @@ export async function deliverBench(extra: ConfigObject[] = []): Promise<DeliverB
   resetJobs();
   registerWebhookJobs();
   const receiver = await startWebhookReceiver();
+  openBenches += 1;
   const { db } = ws;
   const { store: deals } = await principalOf(
     db,
@@ -446,6 +529,7 @@ export async function deliverBench(extra: ConfigObject[] = []): Promise<DeliverB
       await receiver.close();
       await closeJobsHarness();
       await clearQueueOf([ws.tenantId]);
+      await benchClosed();
       resetJobs();
     },
   };
