@@ -943,5 +943,18 @@ check-in it created itself).
   merge main"). Found by TADM and checked here (order 118): with fast-check 5.0.1 a test that
   does not await `fc.assert` cannot fail; 26 such in main (chain A's), TADM repaired 11, TADY
   has 2. TUI17: 25 steps planned (order 114).
+- 23 December 2026, 21:55 UTC: **order 126 (the coordinator, via the owner): the third account
+  runs at most 26 working track sessions, chain C 12 and chain D 14**, so that both chain
+  sessions and one track at the head of the lane can always start; a chain above its number
+  starts nothing new and wakes nothing parked; nobody stops a running step for it; if the head
+  still cannot start, its chain parks its lowest track in the order of order 75. After every
+  reset of the five-hour limit both chains look for failed turns at once (next reset 01:30 UTC;
+  a reminder is set for 01:32). Chain C's twelve: T15K, T15D, T15I, T18L, TADH, TADK, TADY,
+  TADS, TADM, TUI17, TUI06, TUI18; beside them the head of the lane (T14F) and the repair.
+  **T15U therefore stays parked until one of the twelve ends**, then it is the first to be
+  woken (before T17O, T16C, T15N, T18A, T18R, which are parked longer). **The repair of
+  shutdown.ts is built** (head 5ccf23f8, verify exit 0, review approve; order 129) but main's
+  commit 8cf26cba6 changed the same file: it merges main now and gets an independent review of
+  the merge (sign-in timing) before the pull request is opened.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
