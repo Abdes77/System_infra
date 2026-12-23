@@ -6483,3 +6483,5 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPL1S04: `rename` works in every state, also `retired` and `withdrawn`: `intake_profile_offers_of` still shows the name beside a withdrawn offer, so a name that should not have been given can always be corrected.
 - TIMPL1S04: the familiar words of the template are the keys of its live types and fields and their labels in every language (a type's plural too), from the newest published version, never a draft; the options of a choice field are values and are not among them.
 - TIMPL1S04: the issues of a refused publish say where in `body`, `signatures`, `unfamiliar` or `confirmHeaders` and a code; the check stops at its first step that fails.
+- TIMPL1S05: after a deletion the profile stays published with no offer behind it (L9: it holds nothing of the workspace); only a later withdrawal of another workspace's offer can take it back.
+- TIMPL1S05: the `restoring:` and `case 25:` titles also assert that `RESTORE_OUTSIDE` says `keep` for `platform.intake_profile_offers`: the restore engine does not read that list, so comparing rows alone would still pass with the line taken out.
