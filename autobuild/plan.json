@@ -12,16 +12,16 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmm1KqkSweCScQZq6uH",
   "notes": [
-    "1. ORDER (replan of 23 December 2026): TS7CS01 (done), TS7CS02a, 03, 04, 08, 09a, 09b need TS6A and TS7A only; TS7CS02b joins TS6B, and 05a, 05b, 06, 07, 10 to 14 come after it. These notes are for the running session; ab.mjs never prints them. The full text of the stops is autobuild/steps/ORCHESTRATOR_NOTES.md.",
+    "1. ORDER (replan of 23 December 2026): TS7CS01 (done), TS7CS02a, 03, 04, 08, 09a need TS6A and TS7A only; TS7CS09c, then 09b need main of 23 December too (TS9A, TS10A), which is merged while no step is current, after 09a and before 09c; TS7CS02b joins TS6B, and 05a, 05c, 05b, 06, 07, 10 to 14 come after it. These notes are for the running session; ab.mjs never prints them. The full text of the stops is autobuild/steps/ORCHESTRATOR_NOTES.md.",
     "2. NOW (stop 1): the run is paused after TS7CS01 and another agent merges TS6A (1d8fa6c3a) and TS7A (3e2d258fb). When the merge is closed on a green full pnpm verify, committed and pushed: put this plan and the briefs in place, node autobuild/ab.mjs replan while paused, push, resume, commit and push state.json, next. It issues TS7CS02a, which is the independent review of that merge.",
     "3. HOLD before TS7CS02b (stop 2), also when TS6B is ready already. When autobuild/reports/TS7CS09b.review.md is written: node autobuild/ab.mjs pause \"waiting for TS6B\", then node autobuild/ab.mjs gate --wait 540 until it is not running; the gate commits and pushes the step together with status paused. Wait until the chain session says that TS6B is in main or in the lane and names its head. Merge that head WHILE PAUSED, repairs and the CI join by an agent on opus, an independent review into autobuild/reports/TS7C-merge-2.md, one full pnpm verify; only when it is green: commit, push, resume, next. Never run next before the merge: TS7CS02b would report BLOCKED and use up its one rescue.",
     "4. After TS7CS02b the run is HELD again (stop 3): pause before its last gate (without the pause a check-in, a compaction or a new container issues TS7CS05a with the uncorrected brief, and replan is then refused). Read Open: in its report, put the reviewed copies of autobuild/reports/TS7CS02b-briefs/ in place (plan.json, briefs, ts7c-checks.mjs), run node autobuild/ab.mjs replan while paused, commit, push, resume, next. The step cannot do it itself, because ab.mjs takes back every edit of plan.json and steps/*.md an agent makes.",
     "5. After TS7CS11 a fourth stop: pause, start the Fable review by hand with autobuild/steps/TS7C-security-review.prompt.md, commit its report, resume, next (stop 4); after TS7CS12 a fifth: when its repairs touched the isolation path, a second look at that diff only (stop 5; ts7c-checks.mjs relook says whether). plan.models leaves fable out on purpose: ab.mjs accepts a model for a step or a review only when it is listed, and a listed fable would also be the top of the retry ladder. If Fable is not available or its usage is at 70 % or more, the review runs on Opus at high with a line in autobuild/FABLE_OWED.md.",
-    "6. Never merge main or a track while a step is current; after stop 2 the next merge is main at closing, after TS7CS14.",
-    "7. TS7CS03, TS7CS08 and TS7CS09a need only TS7CS02a, so a block of one does not stop the others; TS7CS09b needs TS7CS04, 08 and 09a. After TS7CS02b: TS7CS05a and TS7CS06 are independent. ab.mjs runs the steps one after another; a blocked one leaves out only what needs it.",
+    "6. Never merge main or a track while a step is current. Main is merged once between TS7CS09a and TS7CS09c (ready main fails without it); after stop 2 the next merge is main at closing, after TS7CS14.",
+    "7. TS7CS03, TS7CS08 and TS7CS09a need only TS7CS02a, so a block of one does not stop the others; TS7CS09c needs 08 and 09a, TS7CS09b needs 04, 08, 09a and 09c. After TS7CS02b: TS7CS05a and TS7CS06 are independent; TS7CS05c follows 05a, TS7CS05b follows 05c. ab.mjs runs the steps one after another; a blocked one leaves out only what needs it.",
     "8. Gates follow autobuild/CHAIN_C.md difference 8: the step's own checks, node tools/verify.mjs --only typecheck, --only lint and --only check (run side by side by ts7c-checks.mjs static: 88 to 106 s instead of 166 s, measured on 22 December 2026), and the builder's report line Verify: exit 0 from one full pnpm verify. The full pnpm verify is run to its end in TS7CS13, whose gate reads its record.",
-    "9. Changes against the outline of SPEC.md (7 steps there, 17 here): TS7CS01 of the outline is TS7CS01, 03 and 04; its TS7CS02 is TS7CS05a and 05b; its TS7CS03 is TS7CS06 and 07; its TS7CS04 is TS7CS08, 09a and 09b; its TS7CS05 is TS7CS10; the review of the first merge (TS7CS02a), the join of TS6B (TS7CS02b), isolation cases with the whole run (TS7CS11) and the repairs of the review (TS7CS12) are new. The two Fable step reviews of the outline are one Fable review of the finished code (section 13 of COORDINATION.md on branch claude/fervent-bell-si90zv, quoted in ORCHESTRATOR_NOTES.md). The one warning of validate (the last step is not of kind accept) stands: autobuild/CHAIN.md puts the documents after the acceptance run.",
-    "10. The CI interim agreed between the chains (TS6BS08): job migrate runs pnpm standby:migrate --all, then pnpm db:versions --gate, required exactly so by ci-workflow.mjs. TS7CS02b verifies what was really merged; TS7CS05b replaces it by pnpm db:migrate --all.",
+    "9. Changes against the outline of SPEC.md (7 steps there, 19 here): TS7CS01 of the outline is TS7CS01, 03 and 04; its TS7CS02 is TS7CS05a, 05c and 05b; its TS7CS03 is TS7CS06 and 07; its TS7CS04 is TS7CS08, 09a, 09c and 09b; its TS7CS05 is TS7CS10; the review of the first merge (TS7CS02a), the join of TS6B (TS7CS02b), isolation cases with the whole run (TS7CS11) and the repairs of the review (TS7CS12) are new. The two Fable step reviews of the outline are one Fable review of the finished code (section 13 of COORDINATION.md on branch claude/fervent-bell-si90zv, quoted in ORCHESTRATOR_NOTES.md). The one warning of validate (the last step is not of kind accept) stands: autobuild/CHAIN.md puts the documents after the acceptance run.",
+    "10. The CI interim agreed between the chains (TS6BS08): job migrate runs pnpm standby:migrate --all, then pnpm db:versions --gate, required exactly so by ci-workflow.mjs. TS7CS02b verifies what was really merged; TS7CS05b replaces it by pnpm db:migrate --all, and gives the hourly workflow generated-migrations.yml the same secrets.",
     "11. The retry ladder is left as ab.mjs prints it; why is in ORCHESTRATOR_NOTES.md and PLAN_REVIEW.md (cost 3)."
   ],
   "requirements": {
@@ -103,11 +103,11 @@
     },
     {
       "id": "M3",
-      "title": "Migrations and the release reach every standby first; roles and hosts for a standby"
+      "title": "Migrations, the generated ones too, and the release reach every standby first"
     },
     {
       "id": "M4",
-      "title": "A database is made with its standby; the whole registry rehearsed; isolation"
+      "title": "Roles and hosts for a standby; a database is made with its standby; the whole registry rehearsed; isolation"
     },
     {
       "id": "M5",
@@ -395,6 +395,59 @@
       ]
     },
     {
+      "id": "TS7CS09c",
+      "title": "The reporting copy after a switch-over",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides whether a tenant's read may come from a copy after its database moved, in the process and at the hosting; a wrong proof serves frozen data as current: opus at high, an opus review, and the track's Fable review reads it again.",
+      "depends_on": [
+        "TS7CS09a",
+        "TS7CS08"
+      ],
+      "covers": [
+        "Q31.34",
+        "Q31.36"
+      ],
+      "checks": [
+        "node autobuild/steps/ts7c-checks.mjs ready main",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs tests packages/db/test/reporting-identity.test.ts packages/db/test/registry/reporting-switched.slow.test.ts:3 packages/db/test/reporting.test.ts packages/db/test/reporting-fallback.test.ts packages/db/test/reporting-cap.test.ts packages/server/test/isolation/reporting-copy.test.ts packages/db/test/registry/fenced.slow.test.ts tools/standby/test/targets.test.ts:25 tools/standby/test/hosting.test.ts tools/standby/test/switch.test.ts tools/standby/test/no-leak.test.ts tools/standby/test/no-leak.slow.test.ts tools/rehearse/test/standby.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/ts7c-checks.mjs report TS7CS09c",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs static",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts7c-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/db/test/reporting.test.ts",
+        "packages/db/test/reporting-fallback.test.ts",
+        "packages/server/test/isolation/reporting-copy.test.ts",
+        "packages/db/src/registry.ts",
+        "tools/db",
+        "packages/db/src/migrate.ts",
+        ".github",
+        "tools/checks/ci-workflow.mjs"
+      ]
+    },
+    {
       "id": "TS7CS09b",
       "title": "The switch-over of a region and the swap of the credentials",
       "milestone": "M2",
@@ -405,14 +458,15 @@
       "depends_on": [
         "TS7CS04",
         "TS7CS08",
-        "TS7CS09a"
+        "TS7CS09a",
+        "TS7CS09c"
       ],
       "covers": [
         "Q31.34",
         "Q31.36"
       ],
       "checks": [
-        "node autobuild/steps/ts7c-checks.mjs ready early",
+        "node autobuild/steps/ts7c-checks.mjs ready main",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs tests tools/standby/test/switch-registry.test.ts:18 tools/standby/test/switch-registry.slow.test.ts:10 tools/standby/test/switch-region-lost.slow.test.ts:5 tools/standby/test/switch.test.ts tools/standby/test/switch.slow.test.ts tools/standby/test/switch-back.slow.test.ts tools/standby/test/switch-lost-primary.slow.test.ts tools/standby/test/cleanup.test.ts tools/standby/test/hosting.test.ts packages/db/test/registry/fenced.slow.test.ts",
           "timeout_s": 1800
@@ -528,7 +582,7 @@
       "checks": [
         "node autobuild/steps/ts7c-checks.mjs ready all",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs tests packages/db/test/migrate/standby-order.slow.test.ts:9 packages/db/test/migrate/standby-lost.slow.test.ts:4 tools/db/migrate.test.ts:6 packages/db/test/migrate/migrate.test.ts packages/db/test/migrate/standby-refusal.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts tools/standby/test/migrate.test.ts tools/standby/test/migrate.slow.test.ts tools/standby/test/migrate-seeds.slow.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs tests packages/db/test/migrate/standby-order.slow.test.ts:10 packages/db/test/migrate/standby-lost.slow.test.ts:4 tools/db/migrate.test.ts:6 packages/db/test/migrate/migrate.test.ts packages/db/test/migrate/standby-refusal.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts tools/standby/test/migrate.test.ts tools/standby/test/migrate.slow.test.ts tools/standby/test/migrate-seeds.slow.test.ts",
           "timeout_s": 1500
         },
         {
@@ -560,15 +614,65 @@
       ]
     },
     {
+      "id": "TS7CS05c",
+      "title": "Generated migrations on a pair: the standby first",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Tables made from rows on two servers in a fixed order, with stops between them and a ledger on each side; a mistake stops the copy of a live database or drops a table on the wrong side: opus at high with an opus review.",
+      "depends_on": [
+        "TS7CS05a"
+      ],
+      "covers": [
+        "Q31.32"
+      ],
+      "checks": [
+        "node autobuild/steps/ts7c-checks.mjs ready all",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs tests packages/db/test/migrate/standby-generated.slow.test.ts:9 packages/db/test/generated packages/db/test/migrate/standby-order.slow.test.ts packages/db/test/migrate/standby-lost.slow.test.ts packages/db/test/migrate/standby-refusal.test.ts tools/db/migrate.test.ts tools/standby/test/tables.test.ts tools/standby/test/migrate.test.ts tools/standby/test/migrate.slow.test.ts tools/standby/test/migrate-seeds.slow.test.ts tools/standby/test/setup.slow.test.ts tools/standby/test/sync.slow.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate --generated && pnpm db:migrate --all && pnpm db:migrate --generated",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/ts7c-checks.mjs report TS7CS05c",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs static",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts7c-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/db/test/migrate/migrate.test.ts",
+        "packages/db/test/migrate/standby-order.slow.test.ts",
+        "packages/db/src/generated/render.ts",
+        "packages/db/src/generated/plan.ts",
+        "tools/standby/seeds.mjs",
+        ".github",
+        "tools/checks"
+      ]
+    },
+    {
       "id": "TS7CS05b",
-      "title": "Standbys in pnpm db:versions, and the release in CI",
+      "title": "Standbys in pnpm db:versions, the release in CI and the hourly generated migrations",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
       "why": "Decides whether a release may go out, reading every pair with a side that may be gone, across a package, a tool and the workflow with its check: opus at high; an opus reviewer checks that no rule of the two older checks is lost.",
       "depends_on": [
-        "TS7CS05a"
+        "TS7CS05c"
       ],
       "covers": [
         "Q31.32"
@@ -601,13 +705,14 @@
         "packages/server/test/contract",
         "docs/contracts",
         "packages/db/migrations",
-        "packages/db/src/migrate.ts"
+        "packages/db/src/migrate.ts",
+        "packages/db/src/generated"
       ]
     },
     {
       "id": "TS7CS06",
       "title": "Roles and hosts for a standby",
-      "milestone": "M3",
+      "milestone": "M4",
       "kind": "build",
       "model": "opus",
       "effort": "high",
@@ -751,7 +856,7 @@
       "checks": [
         "node autobuild/steps/ts7c-checks.mjs ready all",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs tests tools/standby/test/isolation-registry.slow.test.ts:9 tools/standby packages/db/test/hosts packages/db/test/migrate packages/db/test/registry packages/db/test/platform/database-standbys.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs tests tools/standby/test/isolation-registry.slow.test.ts:11 tools/standby packages/db/test/hosts packages/db/test/migrate packages/db/test/registry packages/db/test/generated packages/db/test/platform/database-standbys.test.ts packages/db/test/reporting-identity.test.ts tools/checks/test/ci-workflow/ci-workflow.test.ts",
           "timeout_s": 2400
         },
         {

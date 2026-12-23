@@ -5,7 +5,7 @@ files join a switch-over. Nothing changes for people using the app while no stan
 
 **Which text wins:** the code on this branch; then this file and your brief; then `autobuild/SPEC.md`; then
 `docs/design/part-31.md`. The briefs were written on 22 December 2026 against `claude/final-build-ts6a`, `claude/final-build-ts7a`
-and TS6B's briefs. The early ones (TS7CS03, 04, 08, 09a, 09b) were compared on 23 December with the finished code of TS6A (1d8fa6c3a) and TS7A (3e2d258fb); the later ones TS7CS02b compares with TS6B's; what still differs goes under `Deviations:`.
+and TS6B's briefs. The early ones (TS7CS03, 04, 08, 09a, 09b) were compared on 23 December with the finished code of TS6A (1d8fa6c3a) and TS7A (3e2d258fb); TS7CS09c and TS7CS05c came on 23 December with main b97228fce (TS9A's reporting copy, TS10A's generated tables); the later ones TS7CS02b compares with TS6B's; what still differs goes under `Deviations:`.
 
 ## 1. Working rules
 
@@ -69,7 +69,7 @@ Name every changed frozen file by its full path.
 4. **The registry is read from the side of the platform's pair that is the primary now**; in a disaster, and as long as the old region is gone, that is the standby: see TS7CS03.
 5. **A registry credential is remembered for 5 minutes** in a running process (`CREDENTIAL_TTL_MS` of `registry.ts`), not 60 seconds as design 2.14 says. TS7CS09a reads it again as soon as the old side refuses or does not answer.
 6. **`erp_replicator` is only made with a standby**, because it reads every tenant's rows. Both sides of a pair then get the rights of both sides, because they change places at a switch (TS7CS06). Roles belong to the **server**: its password is never reset while another pair uses the same server (TS7CS07).
-7. **A standby is migrated like TS7A does it**: the rows migrations insert there are deleted again (`seeds.mjs`), then the primary is migrated. `migrate()` of `@erp/db` may not import `tools/`, so the command passes the standby steps in.
+7. **A standby is migrated like TS7A does it**: the rows migrations insert there are deleted again (`seeds.mjs`), then the primary is migrated. Tables that migrations make from rows (TS10A) follow the same order, item by item (TS7CS05c). `migrate()` of `@erp/db` may not import `tools/`, so the command passes the standby steps in.
 8. **A `switched` side is no standby** until it is rebuilt: it protects nothing, holds back no migration, gate or disaster switch, and is loaded only for cleanup, rebuild and `--resume`. This holds for environment pairs too.
 9. **Exact states.** `platform.database_standbys.state` has six values; TS7A's status has `broken` and `unreachable` too. TS7CS04 holds the mapping.
 

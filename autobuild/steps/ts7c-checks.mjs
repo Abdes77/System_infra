@@ -5,14 +5,15 @@
 //
 //   node autobuild/steps/ts7c-checks.mjs early            step TS7CS01 touched its own files only
 //   node autobuild/steps/ts7c-checks.mjs ready early      tracks TS6A and TS7A are merged here
-//   node autobuild/steps/ts7c-checks.mjs ready all        tracks TS6A, TS7A and TS6B are merged here
+//   node autobuild/steps/ts7c-checks.mjs ready main       those and main with TS9A and TS10A are merged here
+//   node autobuild/steps/ts7c-checks.mjs ready all        those and TS6B are merged here
 //   node autobuild/steps/ts7c-checks.mjs merge <name>     the review of a merge judged every file it must
 //   node autobuild/steps/ts7c-checks.mjs briefs           the corrected copies of TS7CS02b are valid
 //   node autobuild/steps/ts7c-checks.mjs static           typecheck, lint and check, side by side
 //   node autobuild/steps/ts7c-checks.mjs report <step>    the report line of a full `pnpm verify`
 //   node autobuild/steps/ts7c-checks.mjs tests <file>[:<min>] | <folder> ...
 //                                                         they exist, ran, passed, skipped nothing
-//   node autobuild/steps/ts7c-checks.mjs ci               the job migrate of the workflow
+//   node autobuild/steps/ts7c-checks.mjs ci               the job migrate and the hourly generated migrations
 //   node autobuild/steps/ts7c-checks.mjs frozen [<step>]  tools/checks/frozen.mjs --reviewed, full history;
 //                                                         with a step whose review is not written yet, without it
 //   node autobuild/steps/ts7c-checks.mjs findings <step> [relook]  every finding of the (second) review is answered
@@ -101,14 +102,28 @@ const NEEDS = {
     'tools/standby/targets.json',
     'tools/rehearse/standby.mjs',
   ],
+  TS9A: ['autobuild/archive/TS9A', 'packages/db/src/reporting.ts', 'tools/db/reporting.mjs'],
+  TS10A: [
+    'autobuild/archive/TS10A',
+    'packages/db/src/generated/apply.ts',
+    'packages/db/src/generated/replay.ts',
+    '.github/workflows/generated-migrations.yml',
+  ],
 };
 
-/** The two moments of the track: its first group builds on TS6A and TS7A, the rest on TS6B as well. */
-const MOMENTS = { early: ['TS6A', 'TS7A'], all: ['TS6A', 'TS7A', 'TS6B'] };
+/**
+ * The moments of the track: its first steps build on TS6A and TS7A; TS7CS09c and TS7CS09b on main of
+ * 23 December 2026 too (TS9A's reporting copy, TS10A's generated tables); the rest on TS6B as well.
+ */
+const MOMENTS = {
+  early: ['TS6A', 'TS7A'],
+  main: ['TS6A', 'TS7A', 'TS9A', 'TS10A'],
+  all: ['TS6A', 'TS7A', 'TS9A', 'TS10A', 'TS6B'],
+};
 
 function ready(moment) {
   if (!Object.hasOwn(MOMENTS, moment ?? '')) {
-    console.error('usage: node autobuild/steps/ts7c-checks.mjs ready early | all');
+    console.error('usage: node autobuild/steps/ts7c-checks.mjs ready early | main | all');
     process.exit(2);
   }
   const bad = [];
@@ -445,9 +460,25 @@ function ci() {
   for (const s of ['STANDBY_URLS', 'STANDBY_REPLICATOR_URLS', 'STANDBY_SOURCE_URLS', 'DATABASE_SECRET_KEYS']) {
     if (!job.includes(`${s}: \${{ secrets.${s} }}`)) bad.push(`job migrate has no ${s} from the secrets`);
   }
+  // The hourly workflow makes tables: it must see the standbys too, in the step that runs the phase only.
+  const hourly = text('.github/workflows/generated-migrations.yml') ?? '';
+  const lines = hourly.split('\n').filter((l) => !l.trim().startsWith('#'));
+  const phaseAt = lines.findIndex((l) => /^ {6}- name: Run the generated migrations\s*$/.test(l));
+  const phase = phaseAt < 0 ? '' : lines.slice(phaseAt).join('\n');
+  const before = lines.slice(0, Math.max(phaseAt, 0)).join('\n');
+  if (!/run: pnpm db:migrate --generated\s*$/m.test(phase)) bad.push('generated-migrations.yml: the step "Run the generated migrations" does not run "pnpm db:migrate --generated"');
+  for (const s of ['STANDBY_URLS', 'STANDBY_REPLICATOR_URLS', 'STANDBY_SOURCE_URLS', 'DATABASE_SECRET_KEYS']) {
+    if (!phase.includes(`${s}: \${{ secrets.${s} }}`)) bad.push(`generated-migrations.yml: the step that runs the phase has no ${s} from the secrets`);
+    if (before.includes(s)) bad.push(`generated-migrations.yml names ${s} outside the step that runs the phase`);
+  }
+  const folder = 'tools/checks/fixtures/ci-workflow';
+  const known = git('ls-tree', '--name-only', lastMerge(), `${folder}/`).split('\n').filter((f) => f.includes('/generated-'));
+  for (const f of [...known, ...['generated-without-standby-secret', 'generated-without-secret-keys', 'generated-standby-secret-in-gate', 'generated-standby-secret-outside'].map((n) => `${folder}/${n}`)]) {
+    if (!existsSync(at(`${f}/expect.txt`))) bad.push(`${f} is missing: each rule on the hourly workflow keeps its fixture`);
+  }
   const run = spawnSync('node', ['tools/checks/ci-workflow.mjs'], { cwd: root, encoding: 'utf8' });
   if (run.status !== 0) bad.push(`ci-workflow.mjs: ${run.stdout}${run.stderr}`);
-  finish(bad, 'the release migrates every standby and every database, then waits for the gate');
+  finish(bad, 'the release migrates every standby and every database, then waits for the gate; the hourly workflow sees the standbys');
 }
 
 function frozen(step) {
@@ -468,6 +499,7 @@ const REVIEWED = [
   'packages/db/src/standby-registry.ts',
   'packages/db/src/registry-write.ts',
   'packages/db/src/tenant-db.ts',
+  'packages/db/src/reporting.ts',
   'packages/db/src/hosts/roles.ts',
   'tools/standby/registry.mjs',
   'tools/standby/switch.mjs',
@@ -587,6 +619,8 @@ function suites() {
       'packages/db/test/migrate/standby-order.slow.test.ts',
       'packages/db/test/migrate/standby-lost.slow.test.ts',
       'packages/db/test/migrate/standby-versions.slow.test.ts',
+      'packages/db/test/migrate/standby-generated.slow.test.ts',
+      'packages/db/test/registry/reporting-switched.slow.test.ts',
       'packages/db/test/hosts/standby-roles.slow.test.ts',
       'packages/db/test/hosts/standby-hosts.slow.test.ts',
       'packages/db/test/hosts/standby.slow.test.ts',
@@ -630,7 +664,7 @@ function docs() {
   const want = {
     'docs/ARCHITECTURE.md': ['platform.database_standbys', 'platform.standby_credentials', 'erp-standby-credential:v1', 'tools/standby/registry.mjs', '--with-standby'],
     'docs/HOWTO.md': ['## Create a database with its standby', '--with-standby', '--allow-restart', 'pnpm standby:init --registry'],
-    'docs/RUNBOOK.md': ['pnpm standby:switch --region', 'pnpm standby:watch --registry', 'SWITCH_WORKER_', 'SWITCH_CLIENT_FILES_S3_BUCKET', 'pnpm db:migrate --all', '--retire', '--no-workers', 'BACKUP_DATABASES'],
+    'docs/RUNBOOK.md': ['pnpm standby:switch --region', 'pnpm standby:watch --registry', 'SWITCH_WORKER_', 'SWITCH_CLIENT_FILES_S3_BUCKET', 'pnpm db:migrate --all', '--retire', '--no-workers', 'BACKUP_DATABASES', 'SWITCH_CLIENT_DISPATCH_TENANT_DATABASE_URL', 'SWITCH_ADMIN_DISPATCH_TENANT_DATABASE_URL', 'SWITCH_CLIENT_REPORTING_TENANT_DATABASE_URL', 'estart the watcher'],
     'docs/HUMAN_TODO.md': ['9.TS7C-', 'SWITCH_ADMIN_FILES_S3_BUCKET', '--with-standby --standby-region', 'second place for the job worker'],
     'docs/THREAT_MODEL.md': ['TS7C', 'platform.standby_credentials'],
     'docs/BUILD_REPORT.md': ['TS7C', 'KSB6'],
@@ -641,7 +675,22 @@ function docs() {
     const body = text(file) ?? '';
     for (const p of parts) if (!body.includes(p)) bad.push(`${file} does not say "${p}"`);
   }
-  // A line of main or of a track that was merged must still be there; this track's own lines may be corrected.
+  // Lines of main that became wrong with this track; TS7CS14 corrects these and no other in place.
+  const outdated = {
+    'docs/RUNBOOK.md': [
+      /^\s*- The reporting copy: unset `REPORTING_TENANT_DATABASE_URL`/,
+      /^\s*A refusal for the role, user, database name or cluster is kept until the process restarts/,
+      /^\s*correcting the server under the same URL, restart or redeploy\./,
+      /standby:switch --planned --driver vercel/,
+    ],
+    'docs/HUMAN_TODO.md': [/standby:switch --planned( --dry-run)? --driver vercel/],
+  };
+  for (const [file, wrong] of Object.entries(outdated)) {
+    for (const l of (text(file) ?? '').split('\n')) {
+      if (wrong.some((w) => w.test(l))) bad.push(`${file} still gives advice that is wrong now: ${l.trim().slice(0, 90)}`);
+    }
+  }
+  // Every other line of main or of a track that was merged must still be there; this track's own lines may be corrected.
   const from = lastMerge();
   const sources = [
     git('merge-base', 'origin/main', 'HEAD').trim(),
@@ -653,10 +702,10 @@ function docs() {
   };
   for (const file of ['docs/ARCHITECTURE.md', 'docs/HOWTO.md', 'docs/RUNBOOK.md', 'docs/THREAT_MODEL.md', 'docs/HUMAN_TODO.md', 'docs/DECISIONS.md']) {
     const theirs = new Set(sources.flatMap((ref) => fileAt(ref, file)).filter((l) => l.trim()));
-    const removed = git('diff', '-U0', from, '--', file).split('\n').filter((l) => /^-(?!-- )/.test(l)).map((l) => l.slice(1)).filter((l) => theirs.has(l));
+    const removed = git('diff', '-U0', from, '--', file).split('\n').filter((l) => /^-(?!-- )/.test(l)).map((l) => l.slice(1)).filter((l) => theirs.has(l) && !(outdated[file] ?? []).some((w) => w.test(l)));
     if (removed.length > 0) bad.push(`${file} lost or changed ${removed.length} line(s) of main or another track; this track only adds lines (first: ${removed[0].slice(0, 80)})`);
   }
-  finish(bad, 'the lines of Q31.37 are there, no line was changed');
+  finish(bad, 'the lines of Q31.37 are there, no other line was changed');
 }
 
 const commands = {
