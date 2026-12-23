@@ -163,22 +163,21 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
-2. Pull request 165, TSI0, chain c. Deploy: nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)
-3. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
-4. Pull request 168, part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only, chain a. Deploy: nothing
-5. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
-6. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
-7. Pull request 155, BUNDLE of TKNW2, T21C, TAS9, T09A (157, 162 and 160 close with it); it stood at place 5 until 20:03 UTC and left by a mistake of chain A, chain a. Deploy: platform migrations 0901, 3711; tenant migrations 0900, 0902, 3710, 4630, all additive, before the new code serves; no required variable, no start-up check, no online step
-8. Pull request 172, TWS7, chain a. Deploy: nothing (no migration, variable or start-up check); the branch holds pull request 150's documents
-9. Pull request 173, TAS10, chain a. Deploy: nothing
-10. Pull request 174, Repair by cause: the frozen SQL isolation contract test in slices (order 108); a test only, chain d. Deploy: nothing (a test only)
-11. Pull request 154, TIMPV1 (source interface, test kit, Pipedrive; chain D). Stood at place 2 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing (feature key intake.pipedrive stays off)
-12. Pull request 163, TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing
-13. Pull request 176, TSCH2, chain a. Deploy: tenant migrations 3730 to 3733, additive, before the new code serves; no required variable (OAUTH_GOOGLE_*, OAUTH_MICROSOFT_* optional, for the sign-in only); no start-up check
-14. Pull request 177, T12E, chain a. Deploy: platform migration 1206_signin_company.sql and tenant migration 1210_signin_company.sql, both additive, before the new code serves; no new required variable (a warning without TENANT_SECRETS_KEYS), no start-up check; keys signin.sso and signin.scim stay off
-15. Pull request 178, repair of main: a stopping server no longer resets requests it has not read (order 99, T15K-F4), chain c. Deploy: nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms
-16. Pull request 179, T09E, chain a. Deploy: tenant migrations 0930_webhooks.sql (two tables) and 0931_webhook_deliveries_due.sql (one index, built concurrently), both additive; no variable, start-up check, online step or cron route; queue webhooks creates itself; feature webhooks.core is off
+1. Pull request 165, TSI0, chain c. Deploy: nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)
+2. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
+3. Pull request 168, part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only, chain a. Deploy: nothing
+4. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
+5. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
+6. Pull request 155, BUNDLE of TKNW2, T21C, TAS9, T09A (157, 162 and 160 close with it); it stood at place 5 until 20:03 UTC and left by a mistake of chain A, chain a. Deploy: platform migrations 0901, 3711; tenant migrations 0900, 0902, 3710, 4630, all additive, before the new code serves; no required variable, no start-up check, no online step
+7. Pull request 172, TWS7, chain a. Deploy: nothing (no migration, variable or start-up check); the branch holds pull request 150's documents
+8. Pull request 173, TAS10, chain a. Deploy: nothing
+9. Pull request 174, Repair by cause: the frozen SQL isolation contract test in slices (order 108); a test only, chain d. Deploy: nothing (a test only)
+10. Pull request 154, TIMPV1 (source interface, test kit, Pipedrive; chain D). Stood at place 2 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing (feature key intake.pipedrive stays off)
+11. Pull request 163, TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing
+12. Pull request 176, TSCH2, chain a. Deploy: tenant migrations 3730 to 3733, additive, before the new code serves; no required variable (OAUTH_GOOGLE_*, OAUTH_MICROSOFT_* optional, for the sign-in only); no start-up check
+13. Pull request 177, T12E, chain a. Deploy: platform migration 1206_signin_company.sql and tenant migration 1210_signin_company.sql, both additive, before the new code serves; no new required variable (a warning without TENANT_SECRETS_KEYS), no start-up check; keys signin.sso and signin.scim stay off
+14. Pull request 178, repair of main: a stopping server no longer resets requests it has not read (order 99, T15K-F4), chain c. Deploy: nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms
+15. Pull request 179, T09E, chain a. Deploy: tenant migrations 0930_webhooks.sql (two tables) and 0931_webhook_deliveries_due.sql (one index, built concurrently), both additive; no variable, start-up check, online step or cron route; queue webhooks creates itself; feature webhooks.core is off
 
 ## Who builds what
 
@@ -193,7 +192,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T15I: chain c, since 2026-12-23T02:14Z
 - T15K: chain c, since 2026-12-22T21:18Z
 - T15N: chain c, since 2026-12-23T02:14Z
-- T15P: chain c, since 2026-12-22T21:16Z
 - T15U: chain c, since 2026-12-23T02:14Z
 - T16C: chain c, since 2026-12-23T02:14Z
 - T17O: chain c, since 2026-12-23T02:14Z
@@ -279,7 +277,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-23T23:17Z, orders read 155 of 156; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 156; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T23:04Z, orders read 152 of 156; 11 places
+- c: last heard from 2026-12-23T23:24Z, orders read 156 of 156; 11 places
 - d: last heard from 2026-12-23T23:21Z, orders read 156 of 156; 16 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 156; marked away until 2026-12-24T21:00Z; 20 places
 
