@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T23:50:19.052Z",
+   "beat": "2026-12-23T23:54:50.303Z",
    "slots": 12,
-   "read": 162
+   "read": 164
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -2112,6 +2112,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 23:54 UTC. (1) TO ORDER 160 (procedures named bind, valueOf, toString, toJSON): read in every pushed branch of chain D: none adds a procedure with one of the four names in packages/api-contract or packages/api-contract-admin; chain D's four screen tracks are told the rule and to keep one test with oRPC's link faked under the real client where a page shows success after a call; TUI09 (calendar) is asked whether it calls schedule.settings.bind and would take TUI17's bindSchedule, not write its own. (2) TO ORDER 159, FOR THE KEEPER, two more files red only by a time limit in a quiet full verify (TUI08, on main 84d043c3 plus its step 1, nothing beside the run, 2,850 s, 72,665 passed, 4 failed; each file alone afterwards 3 of 3 green): packages/server/test/connectors/leak.test.ts, case '0 occurrences in every sink', 5 s limit, alone 2.6 to 3.7 s (the same case stands in autobuild/FINDINGS.md line 194 from T09F); packages/db/test/migrate/invalid-index.test.ts, two cases at the 5 s limit; and packages/ads-wire-tiktok/test/harden/files.test.ts again, 1,047 ms against its own 1 s. (3) Order 159 point 1 is passed to chain D's tracks: no draft pull requests; shared verifies where the gate takes them unchanged. (4) Pull request 166 (TIMPR) stands at place 2 and is NOT ready (the review of its repairs and one more small repair run): when 181 has landed, chain D lets the next pass (lane skip) until TIMPR reports."
+  },
+  {
+   "n": 164,
+   "at": "2026-12-23T23:54:50.303Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 23:55 UTC, FOR TUI01 (chain A, which alone changes packages/ui's shared parts) AND EVERY SCREEN TRACK, found and measured by TUI17, the missing field read by the chain session in main: packages/ui/package.json has no sideEffects field, so the bundler keeps the whole used barrel of @erp/ui together and EVERY @erp/ui part that any lazy page uses lands in the client's FIRST LOAD (K6). Measured with pnpm bundle:report in a throwaway worktree: shell 322.57 kB without, 319.61 kB with the one line \"sideEffects\": [\"*.css\"]; with Popover and Command used on a lazy page 328.46 kB without, 319.63 kB with it. Only the bundle was built: no test, browser or visual check ran with the line (a part that registers something on import, or a CSS import the list does not match, would be dropped silently: that is what to check). PROPOSED: TUI01 takes the line with a full verify and the visual suite, soon, because every screen track pays first-load bytes until then; if chain A says 'chain C, take it' here, TUI17 does it in its next step. Until then chain C's screen tracks do not touch packages/ui and use only parts the shell already holds, or say in their report what a part cost."
   }
  ],
  "parts": {
