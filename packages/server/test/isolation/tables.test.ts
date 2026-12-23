@@ -53,27 +53,29 @@ beforeAll(async () => {
   a = newTenantId();
   b = newTenantId();
   for (const { id: db, target } of tenantDatabases()) {
-    const here = await withConn('migrator', target, (c) => c.query(KEYS));
-    for (const { name, key } of here as { name: string; key: string }[]) {
-      if (!tenantRows[name]) continue;
-      const seed = (t: string) =>
-        withConn('migrator', target, async (c) => {
+    // One connection of the migrator seeds every table; the cases open their own as erp_client.
+    await withConn('migrator', target, async (c) => {
+      const here = await c.query<{ name: string; key: string }>(KEYS);
+      for (const { name, key } of here) {
+        if (!tenantRows[name]) continue;
+        const seed = async (t: string) => {
           await c.query('begin');
           await c.query(SET, [t]);
           const { json } = await insertRow(c, name, t);
           await c.query('commit');
           return json;
+        };
+        const list = seeded.get(name) ?? [];
+        list.push({
+          target,
+          db,
+          row: sameRow(name, key.split(',')),
+          mine: await seed(a),
+          theirs: await seed(b),
         });
-      const list = seeded.get(name) ?? [];
-      list.push({
-        target,
-        db,
-        row: sameRow(name, key.split(',')),
-        mine: await seed(a),
-        theirs: await seed(b),
-      });
-      seeded.set(name, list);
-    }
+        seeded.set(name, list);
+      }
+    });
   }
 }, 120_000);
 afterAll(async () => {
