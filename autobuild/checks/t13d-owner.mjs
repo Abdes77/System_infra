@@ -5,7 +5,7 @@
 //   adapter; the loop in ai/loop.ts calls the model only through askModel of adapters/model.ts;
 // - migrations of this track only in the block 1320 to 1329, tenant, additive files.
 import { readdirSync, statSync } from 'node:fs';
-import { addedSince, bad, changedSince, finish, has, ok, read } from './t13d-lib.mjs';
+import { addedSince, atBase, bad, changedSince, finish, has, ok, read } from './t13d-lib.mjs';
 
 // No browser test, no screen.
 const e2e = changedSince([
@@ -38,7 +38,8 @@ for (const f of manifests) {
 ok(!has('packages/server/src/adapters/model'), 'packages/server/src/adapters/model/ exists: no second adapter');
 ok(/generateText/.test(read('packages/server/src/adapters/model.ts')), 'adapters/model.ts no longer calls generateText');
 // Every file of packages/server/src/ai/ and procedures/ai.ts reaches the model only through
-// askModel: no SDK call, no provider package, no network call of its own.
+// askModel: no SDK call, no provider package, no network call of its own. A file that is exactly
+// main's (another track's, merged in) is not this track's work and is left to main's own checks.
 const aiFiles = [
   ...readdirSync('packages/server/src/ai', { recursive: true })
     .map(String)
@@ -48,6 +49,7 @@ const aiFiles = [
 ].filter((f) => has(f) && statSync(f).isFile());
 for (const f of aiFiles) {
   const text = read(f);
+  if (text === atBase(f)) continue;
   for (const banned of ['generateText(', 'streamText(', 'runModelSteps(', 'fetch(', '@ai-sdk/', "from 'ai'", "from 'ai/", '@anthropic-ai/']) {
     ok(!text.includes(banned), `${f} uses ${banned}: the model is called only through askModel of adapters/model.ts`);
   }
