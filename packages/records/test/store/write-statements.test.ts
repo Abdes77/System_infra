@@ -171,6 +171,33 @@ function computedSchema(formulas: boolean): SchemaView {
   );
 }
 
+/**
+ * What the system writes set in typed columns of the table type: `text` as a numbered field (with
+ * `numbered`), `reference`, and `multi_choice` as a `multiReference`; and beside them the `save`
+ * formulas that read those, in a column (`number`, `boolean`) and in `data` or `extra`.
+ */
+const typedSchema = (numbered: boolean): SchemaView =>
+  schemaOf(
+    (f): FieldDef => {
+      if (f.key === 'text') return { ...f, ...(numbered ? { autoNumber: { prefix: 'T' } } : {}) };
+      if (f.key === 'multi_choice') {
+        const { options: _options, ...rest } = f;
+        return { ...rest, type: 'multiReference', targetTypeId: JSON_TYPE };
+      }
+      if (f.key === 'number') return { ...f, computed: { formula: 'IF(ISBLANK(text), 0, 1)' } };
+      if (f.key === 'boolean') return { ...f, computed: { formula: 'ISBLANK(reference)' } };
+      return f;
+    },
+    (_storage, id) => [
+      {
+        id: id(0x20),
+        key: 'extra_text',
+        type: 'text',
+        computed: { formula: 'IF(ISBLANK(reference), "free", "linked") & text' },
+      },
+    ],
+  );
+
 const eur = (amount: number) => ({ amount, currency: 'EUR' });
 
 /** A value of every sample field; `n` picks one of two different sets. */
@@ -254,15 +281,16 @@ async function updateFull(w: World, patch: Record<string, unknown>): Promise<voi
 async function deleteRule(
   w: World,
   point: (target: string, other: string) => Record<string, unknown>,
+  schema: SchemaView = plain,
 ): Promise<void> {
-  const type = typeIn(plain, w.storage);
-  const store = storeOf(w.db, plain);
+  const type = typeIn(schema, w.storage);
+  const store = storeOf(w.db, schema);
   const gone = await target(w);
   const other = await target(w);
   await store.create(type.id, { values: byKey(type, point(gone, other)) });
   await store.remove(JSON_TYPE, gone, { expectedVersion: 1 });
   const done = await record(() =>
-    applyDeleteRules({ db: w.db, schema: plain }, { typeId: JSON_TYPE, recordId: gone, limit: 10 }),
+    applyDeleteRules({ db: w.db, schema }, { typeId: JSON_TYPE, recordId: gone, limit: 10 }),
   );
   expect(done).toMatchObject({ handled: 1 });
 }
@@ -398,6 +426,25 @@ const CASES: Record<string, (w: World) => Promise<unknown>> = {
       recalcComputed({ db: w.db, schema }, { typeId: type.id, limit: 10 }),
     );
     expect(done).toEqual({ more: false });
+  },
+  // The system writes with every value in a typed column, and computed values after them.
+  'delete rule on typed columns with save formulas': (w) =>
+    deleteRule(
+      w,
+      (gone, other) => ({ reference: gone, multi_choice: [gone, other] }),
+      typedSchema(false),
+    ),
+  'number fill of a typed column with save formulas': async (w) => {
+    const before = typedSchema(false);
+    const type = typeIn(before, w.storage);
+    await storeOf(w.db, before).create(type.id, { values: {} });
+    const done = await record(() =>
+      fillNumbers(
+        { db: w.db, schema: typedSchema(true) },
+        { fieldId: fieldOf(type, 'text'), limit: 10 },
+      ),
+    );
+    expect(done).toEqual({ handled: 1, more: false });
   },
 };
 
