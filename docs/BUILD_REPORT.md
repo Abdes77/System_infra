@@ -167,10 +167,6 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 of the AI evaluation (track T13C); reading of `docs/acceptance/suites.json` of 2026-12-22, row added by track TINB2 because the report check reads every entry |
-| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI KPI (track T13C; reading of `docs/acceptance/suites.json`, row added by track T14K because the report check reads every entry) |
-| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 (track T11A): the dated log tables; reading of `docs/acceptance/suites.json` |
-| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables (track T11A); reading of `docs/acceptance/suites.json` |
-| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the log tables in the dated layout (track T11A); reading of `docs/acceptance/suites.json` |
 
 ## Requirements
 
