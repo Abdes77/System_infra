@@ -42,6 +42,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 10. Pull request 129, part 45, websites and the shared knowledge base: design and specs (documents only); after 121, chain d. Deploy: nothing
 11. Pull request 130, part 39, lead finding with advertising: redesign and specs (documents only); after 121, chain e. Deploy: nothing
 12. Pull request 132, TADB, chain e. Deploy: nothing
+13. Pull request 134, T12D, chain a. Deploy: nothing
 
 ## Who builds what
 
@@ -119,7 +120,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T01:11Z, orders read 23 of 23; 20 places
+- a: last heard from 2026-12-23T01:12Z, orders read 23 of 23; 20 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 23; 10 places
 - c: last heard from 2026-12-22T21:25Z, orders read 17 of 23; 14 places
 - d: last heard from 2026-12-22T22:50Z, orders read 19 of 23; 16 places
