@@ -6596,7 +6596,7 @@ A transient failure is thrown and the queue tries again. A failure that is about
 
 ### Booking for a caller (`schedule/booking-callers.ts`)
 
-One module books for three kinds of caller and imports nothing of `inbox/`: `offerTimes(caller, input, now)`, `bookOffered(caller, input, now)`, `cancelBookings(caller, input, now)` and, to read, `liveBooking(caller, now)`. A refusal is an answer, `{ status: 'refused', code }`; the codes are `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
+One module books for three kinds of caller and imports nothing of `inbox/`: `offerTimes(caller, input, now)`, `bookOffered(caller, input, now)`, `cancelBookings(caller, input, now)` and, to read, `liveBooking(caller, now)`, which leaves out a booking whose record says it is over. `bookingSeenBy(db, store, bookingId, now)` answers one booking as a member's own store gives it. A refusal is an answer, `{ status: 'refused', code }`; the codes are `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
 
 | Caller | Known by | Acts through | Offers last | Books | Cancels |
 | --- | --- | --- | --- | --- | --- |

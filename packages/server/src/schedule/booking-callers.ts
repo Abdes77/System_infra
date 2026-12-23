@@ -574,15 +574,19 @@ export async function cancelBookings(
 
 // ---------- read ----------
 
+/** Whether the booking's own time is over: a member may have moved the record and not its hold. */
+const isOver = ({ endsAt }: CallerBooking, now: Date): boolean =>
+  endsAt !== null && Date.parse(endsAt) <= now.getTime();
+
 /**
- * The live future booking the system made for a lead or a visitor, read now; none for a user, who
- * reads bookings through their own store.
+ * The live future booking the system made for a lead or a visitor, read now, by the times of its
+ * record; none for a user, who reads bookings through their own store.
  */
 export async function liveBooking(caller: BookingCaller, now: Date): Promise<Live | Refused> {
   const reach = await reachOf(caller);
   if (reach === null) return refused('schedule_unavailable');
-  const [own] = await ownBookings(reach, now);
-  return { status: 'live', booking: own ? bookingOf(reach, own) : null };
+  const own = (await ownBookings(reach, now)).map((record) => bookingOf(reach, record));
+  return { status: 'live', booking: own.find((booking) => !isOver(booking, now)) ?? null };
 }
 
 /**
@@ -603,7 +607,7 @@ export async function bookingSeenBy(
   const status = record?.values[fields.status];
   if (!record || !(BUSY_STATUSES as readonly unknown[]).includes(status)) return null;
   const booking = bookingOf({ bindings, settings: await readScheduleSettings(db) }, record);
-  return booking.endsAt !== null && Date.parse(booking.endsAt) <= now.getTime() ? null : booking;
+  return isOver(booking, now) ? null : booking;
 }
 
 /**

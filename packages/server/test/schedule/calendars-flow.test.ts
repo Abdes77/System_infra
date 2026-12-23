@@ -722,6 +722,30 @@ describe('a handover with a live booking', () => {
     expect(await toldMember(conversationId)).toBe(`${BODY} ${namedToMembers(when.label)}`);
   });
 
+  it('a booking a member moved into the past is over: neither the customer nor a member is told', async () => {
+    const conversationId = await writes(w, 'moved');
+    await reply(w, conversationId, booking({ label: '' }));
+    const [hold] = await live(conversationId);
+    const bookingId = hold?.booking_id as string;
+    // The record alone is moved: its hold keeps the old time until the sweep.
+    const { store, bindings } = await scheduleRecords(w.t.tenantId);
+    const { starts_at, ends_at } = bindings.schedule_booking.fields;
+    const row = await store.get(BOOKING, bookingId);
+    const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    await store.update(BOOKING, bookingId, {
+      expectedVersion: row?.version as number,
+      values: { [starts_at]: ago(3), [ends_at]: ago(2) },
+    });
+    await writes(w, 'moved', 'What does it cost?');
+    await reply(w, conversationId, [REFUSED]);
+    expect((await sent(conversationId)).at(-1)?.text).toBe(NOTICE);
+    expect(
+      await meetingForMember({ bookingId }, w.t.tenantId, memberOf(w.schedule).store),
+    ).toBeNull();
+    // The hold gives its time back for the next case.
+    await call(w, 'schedule.cancel', { bookingId });
+  });
+
   it("the AI's own handover names the meeting after its reply, and no time it does not have", async () => {
     const when = { label: '' };
     const conversationId = await writes(w, 'own-handover');
