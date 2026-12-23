@@ -1,0 +1,20 @@
+#!/bin/bash
+# join.sh <lane> <step>: brings a step built in a lane into the main checkout, uncommitted (TADM-contract.md section 3), then makes
+# its one full pnpm verify with the machine to itself. The step must be the one ab.mjs has issued.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+n=$1; s=$2; W=${LANE_BASE:-/var/tmp/tadm-lanes}/$n; R=autobuild/reports/$s.md
+grep -q "\"id\": \"$s\"" <(node -e 'console.log(JSON.stringify(JSON.parse(require("fs").readFileSync("autobuild/state.json")).current,null,1))') || { echo "$s is not the current step"; exit 1; }
+[ "$(head -1 "$W/$R")" = 'STATUS: DONE' ] || { echo "$W/$R does not say DONE"; exit 1; }
+if [ ! -e "$R" ]; then
+  git -C "$W" add -A -N .
+  git -C "$W" diff --binary HEAD -- . ':!autobuild/reports' > .tmp/$s.patch
+  git apply --3way .tmp/$s.patch
+  git reset -q
+  cp "$W/$R" "$R"
+  for f in docs/DECISIONS.md autobuild/FINDINGS.md; do
+    awk -v h="Lines for $f:" 'index($0,h)==1{on=1;next} on&&/^(- |  )/{print;next} on&&/^[[:space:]]*$/{next} {on=0}' "$R" >> "$f"
+  done
+  git diff --stat; pnpm install --frozen-lockfile | tail -1
+fi
+exec autobuild/steps/lane.sh full sh -c "runuser -u postgres -- vacuumdb --full --analyze -q -d erp_test; node autobuild/steps/tadm-checks.mjs save $s --report"
