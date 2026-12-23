@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
   "lean": true,
-  "current": {
-    "id": "TAB2S03a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6b4b0b23794275b7446e25bf0c6bff0845dca3d9",
-    "issued": false,
-    "issued_at": "2026-12-23T16:53:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB2S01a": {
       "status": "done",
@@ -128,8 +119,12 @@
       "review": "applied"
     },
     "TAB2S03a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:39:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB2S03b": {
       "status": "todo",
@@ -209,5 +204,6 @@
     "TAB2S12"
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
-  "runner_started_at": "2026-12-23T07:34:35Z"
+  "runner_started_at": "2026-12-23T07:34:35Z",
+  "reason": "repair of a flaky test of TAB2S06b"
 }
