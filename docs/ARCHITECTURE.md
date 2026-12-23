@@ -8530,6 +8530,12 @@ state and writes the line with reason `error`; a recovery conflict writes no lin
 tenant's cap (`TENANT_BUSY`) is no failure of the copy. **So the `fn` of a reporting read can run
 twice and must only read.**
 
+`hosting.enter` (track TS6A) runs on the copy as on the database itself. When the copy refuses the
+tenant (a move it has not replayed yet, or a wrong database) before the function ran, the read runs on
+the database itself, which decides and looks a moved tenant up again; a refusal as another database also
+drops the kept state and writes `reporting.fallback` with reason `error`. Pools of copies count towards
+`TENANT_POOL_MAX`; their URLs come from the environment only, never from the registry.
+
 ### What reads the copy, and what never does
 
 `records.exportCsv` (feature `records.csv`) reads its rows on the copy through a second record store
