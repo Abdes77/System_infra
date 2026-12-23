@@ -1,0 +1,1 @@
+packages/server/src/inbox/reply.ts:1: uses searchReader, which may give internal facts; read facts with readKnowledge (docs/HOWTO.md, "Read the knowledge base")
