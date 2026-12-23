@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T02:24:32Z",
   "runner": "016VpDmmfq6pRV3EiFMQnfkD",
   "lean": true,
-  "current": {
-    "id": "T09ES08a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "c46230109f81dd196b7bb36ddef0bb6a7d5f4e05",
-    "issued": false,
-    "issued_at": "2026-12-23T13:07:27Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T09ES01": {
       "status": "done",
@@ -90,9 +81,13 @@
       "attempts": 0
     },
     "T09ES08a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-23T14:33:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T09ES08b": {
       "status": "todo",
@@ -115,13 +110,5 @@
   ],
   "watchdog": "trig_01DatRcbpn7wYYc3sgqSi183",
   "runner_started_at": "2026-12-22T02:24:36Z",
-  "taken_over_at": "2026-12-23T09:55:16Z",
-  "last_failure": {
-    "id": "T09ES08a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/T09ES08b.md; .github (protected for this step: make the code satisfy these files instead of changing them); packages/db/online (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/kit (protected for this step: make the code satisfy these files instead of changing them); autobuild/steps (protected for this step: make the code satisfy these files instead of changing them); autobuild/CHAIN.md (protected for this step: make the code satisfy these files instead of changing them); autobuild/tracks.json (protected for this step: make the code satisfy these files instead of changing them); autobuild/UI_DEFERRED.md (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/verify-run.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/accept/run.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/accept/test (protected for this step: make the code satisfy these files instead of changing them); tools/contract-pending.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); tools/test (protected for this step: make the code satisfy these files instead of changing them); tools/checks/index.json (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); contracts (protected for this step: make the code satisfy these files instead of changing them); package.json (protected for this step: make the code satisfy these files instead of changing them); pnpm-lock.yaml (protected for this step: make the code satisfy these files instead of changing them); pnpm-workspace.yaml (protected for this step: make the code satisfy these files instead of changing them); turbo.json (protected for this step: make the code satisfy these files instead of changing them); biome.json (protected for this step: make the code satisfy these files instead of changing them); tsconfig.base.json (protected for this step: make the code satisfy these files instead of changing them); .dependency-cruiser.cjs (protected for this step: make the code satisfy these files instead of changing them); .env.test (protected for this step: make the code satisfy these files instead of changing them); .env.test.split (protected for this step: make the code satisfy these files instead of changing them); .env.e2e (protected for this step: make the code satisfy these files instead of changing them); packages/builder (protected for this step: make the code satisfy these files instead of changing them); packages/runtime (protected for this step: make the code satisfy these files instead of changing them); packages/blocks (protected for this step: make the code satisfy these files instead of changing them); packages/blocks-staff (protected for this step: make the code satisfy these files instead of changing them); packages/ui (protected for this step: make the code satisfy these files instead of changing them); packages/i18n (protected for this step: make the code satisfy these files instead of changing them); packages/jobs (protected for this step: make the code satisfy these files instead of changing them); packages/records (protected for this step: make the code satisfy these files instead of changing them); packages/egress (protected for this step: make the code satisfy these files instead of changing them); packages/workflow (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/workflows (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/connectors (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/email/provider-resend.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/email/provider-fake.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/db/migrations/tenant/0930_webhooks.sql (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/src (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them); tools/accept (protected for this step: make the code satisfy these files instead of changing them); docs/BUILD_REPORT.md (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-23T13:07:27Z"
-  }
+  "taken_over_at": "2026-12-23T09:55:16Z"
 }
