@@ -2,6 +2,7 @@
 // and the window that is reckoned from a timed sample. Each case has tenants of its own.
 import { describe, expect, it } from 'vitest';
 import type { Row, SqlRunner } from '../../src/contract.ts';
+import { copiedTables } from '../../src/copy/bulk.ts';
 import {
   estimateWindow,
   measureTenant,
@@ -11,7 +12,8 @@ import {
   WINDOW_FLOOR_SECONDS,
 } from '../../src/copy/plan.ts';
 import { type TableName, WHOLE_MAX_ROWS } from '../../src/copy/policies.ts';
-import { type CopySide, writeTenant } from '../../src/copy/session.ts';
+import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.ts';
+import { rowHashSql } from '../../src/copy/verify.ts';
 import { newTenantId } from '../../src/testing.ts';
 import {
   addRows,
@@ -235,6 +237,48 @@ describe('estimateWindow', () => {
     // Two of 8 s on each lane, then one of 4 s.
     expect(window.seconds).toBeCloseTo(20 + WINDOW_FLOOR_SECONDS, 6);
     expect(window.minutes).toBe(1);
+  });
+
+  it('finds the bucket of every row and hashes those of ten buckets only', async () => {
+    const tenantId = newTenantId();
+    await addRecords(tenantId, 3_000, 32);
+    const source = only('tenant.records');
+    const answers: Row[] = [];
+    const lane: SqlRunner = {
+      async query<R extends Row = Row>(text: string, params?: readonly unknown[]) {
+        const rows = await pair.source.lane.query<R>(text, params);
+        if (text.includes('t.ctid')) answers.push(...rows);
+        return rows;
+      },
+    };
+    const { tables } = await measureTenant({ source, tenantId });
+
+    await estimateWindow({
+      source: withOneCatalog({ ...source, lanes: [lane] }, ['tenant.records']),
+      tenantId,
+      tables,
+    });
+
+    const [table] = await copiedTables({ source, target: source, tenantId });
+    if (!table) throw new Error('no tenant.records');
+    // The buckets are written out here: `bucketSql` is not checked with itself.
+    const [sample] = await readTenant(pair.source.lane, tenantId, (tx) =>
+      tx.query<{ rows: string; sum: string }>(
+        `select count(*)::text as rows, sum(${rowHashSql(table)}::numeric)::text as sum
+           from tenant.records t
+          where tenant_id = $1::uuid
+            and (hashtextextended(row(t.tenant_id, t.id)::text, 0) & 1023) < 10`,
+        [tenantId],
+      ),
+    );
+    expect(Number(sample?.rows)).toBeGreaterThan(0);
+    const counting = { rows: '3000', sum: sample?.rows };
+    const hashing = { rows: '3000', sum: sample?.sum };
+    // One untimed pass, then both in turn.
+    expect(answers).toEqual([
+      counting,
+      ...Array.from({ length: TIMED_PASSES }, () => [counting, hashing]).flat(),
+    ]);
   });
 
   it('gives an empty tenant one minute', async () => {
