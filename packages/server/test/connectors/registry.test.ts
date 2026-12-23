@@ -44,6 +44,7 @@ describe('registry', () => {
       'slack',
       'calendly',
       'google_calendar',
+      'microsoft_calendar',
     ]);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
@@ -69,12 +70,13 @@ describe('registry', () => {
       'slack',
       'calendly',
       'google_calendar',
+      'microsoft_calendar',
     ]);
   });
 
-  it('only google_calendar has oauth; the built-in connectors keep clear of the platform OAuth secret names', () => {
+  it('only the two calendars have oauth; the built-in connectors keep clear of the platform OAuth secret names', () => {
     for (const c of connectorTypes()) {
-      const oauth = c.key === 'google_calendar';
+      const oauth = c.key === 'google_calendar' || c.key === 'microsoft_calendar';
       expect(c.oauth !== undefined, c.key).toBe(oauth);
       expect(oauthUsable(c, [c.feature])).toBe(!oauth);
       expect(oauthUsable(c, [c.feature, 'connectors.oauth'])).toBe(true);
@@ -111,6 +113,7 @@ describe('registry', () => {
       'slack',
       'calendly',
       'google_calendar',
+      'microsoft_calendar',
     ]);
   });
 
@@ -198,6 +201,7 @@ describe('registry', () => {
       'slack',
       'calendly',
       'google_calendar',
+      'microsoft_calendar',
     ]);
     expect(published.getConnector('slack')).toBe(slack);
     const pkg = JSON.parse(readFileSync('packages/server/package.json', 'utf8')) as {

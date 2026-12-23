@@ -14,6 +14,14 @@ export {
   isGoogleBookingEvent,
   normalizeGoogleEvent,
 } from './calendars/google.ts';
+export {
+  allDayDate,
+  type GraphDateTime,
+  type GraphEvent,
+  normalizeGraphEvent,
+  statusOf as graphStatusOf,
+  utcInstant,
+} from './calendars/microsoft.ts';
 export { type HoursValues, hoursOn, type SpecialDay, usFederalHolidays } from './hours.ts';
 export { type Preference, parsePreference, type SlotMoment } from './preference.ts';
 export {

@@ -5,15 +5,23 @@
 // `cancelled` and answers 410 to a second delete; failures per operation; every event is answered
 // whole, with its title and its guests' addresses, whatever `fields` asks, so a test that finds
 // none of them in an answer proves the platform's side.
+// The Microsoft Graph part is ported from the same file (the Microsoft part), with the same
+// changes: paging by `@odata.nextLink`, the booking's extended property (answered only when
+// `$expand` names it), and a delete that removes the event, so a create after it makes a new one.
 //
-// The fake of the outside calendars (TSCH2): Google Calendar API v3 at www.googleapis.com
-// (Microsoft Graph is added by TSCH2S03), and a tenant's signed-in connection to it, its tokens
-// put in with the token store of the OAuth connectors.
+// The fake of the outside calendars (TSCH2): Google Calendar API v3 at www.googleapis.com,
+// Microsoft Graph v1.0 at graph.microsoft.com, and a tenant's signed-in connections to them,
+// their tokens put in with the token store of the OAuth connectors.
 import type { Actor, TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestEgress, type RecordedRequest, type TestReply } from '@erp/egress/testing';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
-import { createConnection, GOOGLE_CALENDAR_HOST, storeTokens } from '../../src/connectors/index.ts';
+import {
+  createConnection,
+  GOOGLE_CALENDAR_HOST,
+  MICROSOFT_GRAPH_HOST,
+  storeTokens,
+} from '../../src/connectors/index.ts';
 import { type Harness, startHarness } from '../connectors/support.ts';
 
 /** The features a call to a calendar connection needs. */
@@ -21,6 +29,8 @@ export const CALENDAR_FEATURES = ['schedule.calendars', 'connectors.core', 'conn
 /** The access token every fake calendar accepts at first. */
 export const GOOGLE_TOKEN = 'google-access-planted/5f1c+77e0=';
 export const GOOGLE_REFRESH_TOKEN = 'google-refresh-planted/90ab+13d4=';
+export const MICROSOFT_TOKEN = 'graph-access-planted/8e2a+41b7=';
+export const MICROSOFT_REFRESH_TOKEN = 'graph-refresh-planted/c3d9+65f0=';
 
 export type CalendarFakeOp =
   | 'list_calendars'
@@ -52,6 +62,29 @@ export interface FakeGoogleCalendar {
   events: FakeGoogleEvent[];
 }
 
+export interface FakeGraphEvent {
+  id: string;
+  showAs?: string;
+  isAllDay?: boolean;
+  isCancelled?: boolean;
+  start: { dateTime: string; timeZone?: string };
+  end: { dateTime: string; timeZone?: string };
+  responseStatus?: { response?: string };
+  subject?: string;
+  body?: { contentType: string; content: string };
+  location?: { displayName: string };
+  attendees?: { emailAddress: { address: string; name?: string } }[];
+  transactionId?: string;
+  singleValueExtendedProperties?: { id: string; value: string }[];
+}
+
+export interface FakeGraphCalendar {
+  name: string;
+  isDefaultCalendar?: boolean;
+  canEdit?: boolean;
+  events: FakeGraphEvent[];
+}
+
 export interface CalendarFake {
   harness: Harness;
   /** Every request received, in order, with its operation. */
@@ -63,6 +96,20 @@ export interface CalendarFake {
     calendars: Map<string, FakeGoogleCalendar>;
     /** The most events on a page. */
     pageSize: number;
+  };
+  microsoft: {
+    /** The access tokens it accepts. */
+    tokens: Set<string>;
+    /** The calendars by id; `default` is the default calendar's path `/me/calendar`. */
+    calendars: Map<string, FakeGraphCalendar>;
+    /** The most events on a page. */
+    pageSize: number;
+    /** The parameter a next page is named with. */
+    paging: '$skiptoken' | '$skip';
+    /** Answered as `@odata.nextLink` of every page, when set. */
+    nextLink: string | null;
+    /** A repeated create is answered with the earlier event marked cancelled. */
+    repeatCancelled: boolean;
   };
   /** A status answered instead of the normal answer, per operation. */
   fail: Partial<Record<CalendarFakeOp, number>>;
@@ -171,6 +218,132 @@ function googleAnswer(
   return failure(404, 'Not Found');
 }
 
+/** A skip token with every character a query could be broken with. */
+export const graphSkipToken = (offset: number): string => `s=${offset}&$top=1#x?/%2F+é`;
+
+/** The id the default calendar is listed with. */
+export const GRAPH_DEFAULT_ID = 'AAMkDefault';
+
+const GRAPH_PATH = /^\/v1\.0\/me\/(?:calendar|calendars\/([^/]+))\/(calendarView|events)$/;
+const GRAPH_EVENT = /^\/v1\.0\/me\/events\/([^/]+)$/;
+
+function graphOp(req: RecordedRequest): {
+  op: CalendarFakeOp;
+  calendarId: string;
+  eventId: string;
+} {
+  const none = { op: 'other' as const, calendarId: '', eventId: '' };
+  if (req.path === '/v1.0/me/calendars' && req.method === 'GET') {
+    return { ...none, op: 'list_calendars' };
+  }
+  const event = GRAPH_EVENT.exec(req.path);
+  if (event !== null) {
+    const eventId = decodeURIComponent(event[1] ?? '');
+    if (req.method === 'GET') return { ...none, op: 'get_event', eventId };
+    if (req.method === 'DELETE') return { ...none, op: 'delete_event', eventId };
+    return none;
+  }
+  const match = GRAPH_PATH.exec(req.path);
+  if (match === null) return none;
+  const calendarId = match[1] === undefined ? 'default' : decodeURIComponent(match[1]);
+  if (match[2] === 'calendarView' && req.method === 'GET') {
+    return { ...none, op: 'free_busy', calendarId };
+  }
+  if (match[2] === 'events' && req.method === 'POST') {
+    return { ...none, op: 'create_event', calendarId };
+  }
+  return none;
+}
+
+const graphFailure = (status: number, code: string, message: string): TestReply =>
+  json({ error: { code, message } }, status);
+
+/** A Graph time without an offset is in UTC. */
+const graphInstant = (value: { dateTime: string }): number =>
+  Date.parse(`${value.dateTime.slice(0, 19)}Z`);
+
+function graphAnswer(
+  fake: CalendarFake,
+  req: RecordedRequest,
+  at: ReturnType<typeof graphOp>,
+): TestReply {
+  const { microsoft } = fake;
+  const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+  if (token === undefined || !microsoft.tokens.has(token)) {
+    return graphFailure(401, 'InvalidAuthenticationToken', 'Access token is empty.');
+  }
+  const missing = () =>
+    graphFailure(404, 'ErrorItemNotFound', 'The specified object was not found.');
+  if (at.op === 'list_calendars') {
+    return json({
+      value: [...microsoft.calendars].map(([id, { events: _events, ...entry }]) => ({
+        id: id === 'default' ? GRAPH_DEFAULT_ID : id,
+        ...entry,
+      })),
+    });
+  }
+  if (at.op === 'get_event' || at.op === 'delete_event') {
+    for (const { events } of microsoft.calendars.values()) {
+      const index = events.findIndex((e) => e.id === at.eventId);
+      if (index < 0) continue;
+      if (at.op === 'get_event') return json(events[index]);
+      events.splice(index, 1);
+      return { status: 204 };
+    }
+    return missing();
+  }
+  const calendar = microsoft.calendars.get(at.calendarId);
+  if (calendar === undefined) return missing();
+  const { events } = calendar;
+  if (at.op === 'create_event') {
+    const draft = JSON.parse(req.body) as FakeGraphEvent;
+    const earlier = events.find(
+      (e) => e.transactionId !== undefined && e.transactionId === draft.transactionId,
+    );
+    if (earlier !== undefined) {
+      return json(microsoft.repeatCancelled ? { ...earlier, isCancelled: true } : earlier, 201);
+    }
+    const made: FakeGraphEvent = {
+      showAs: 'busy',
+      isAllDay: false,
+      isCancelled: false,
+      ...draft,
+      id: `AAMk${newId()}=`,
+    };
+    events.push(made);
+    return json(made, 201);
+  }
+  if (at.op !== 'free_busy') return missing();
+  const from = Date.parse(req.query.startDateTime ?? '');
+  const to = Date.parse(req.query.endDateTime ?? '');
+  let offset = Number(req.query.$skip ?? 0);
+  if (req.query.$skiptoken !== undefined) {
+    offset = Number(/^s=(\d+)&/.exec(req.query.$skiptoken)?.[1] ?? Number.NaN);
+    if (req.query.$skiptoken !== graphSkipToken(offset)) {
+      return graphFailure(400, 'ErrorInvalidPagingToken', 'Invalid skip token');
+    }
+  }
+  const found = events.filter((e) => graphInstant(e.end) > from && graphInstant(e.start) < to);
+  const next = offset + microsoft.pageSize;
+  const value = next.toString();
+  const paging = microsoft.paging === '$skip' ? value : encodeURIComponent(graphSkipToken(next));
+  const link =
+    microsoft.nextLink ??
+    (next < found.length
+      ? `https://${MICROSOFT_GRAPH_HOST}${req.path}?%24top=${microsoft.pageSize}&${encodeURIComponent(microsoft.paging)}=${paging}`
+      : null);
+  return json({
+    value: found.slice(offset, next).map(({ singleValueExtendedProperties, ...event }) => ({
+      ...event,
+      // Graph answers an extended property only when `$expand` names it.
+      ...(singleValueExtendedProperties?.some((p) => req.query.$expand?.includes(`'${p.id}'`))
+        ? { singleValueExtendedProperties }
+        : {}),
+    })),
+    ...(link === null ? {} : { '@odata.nextLink': link }),
+  });
+}
+
 /** The offset a page token of the fake names; null for any other text. */
 function pageOffset(token: string): number | null {
   const offset = Number(/^next=(\d+)&/.exec(token)?.[1] ?? Number.NaN);
@@ -186,12 +359,26 @@ export async function startCalendarFake(): Promise<CalendarFake> {
     harness: undefined as unknown as Harness,
     requests: [],
     google: { tokens: new Set([GOOGLE_TOKEN]), calendars: new Map(), pageSize: 250 },
+    microsoft: {
+      tokens: new Set([MICROSOFT_TOKEN]),
+      calendars: new Map(),
+      pageSize: 250,
+      paging: '$skiptoken',
+      nextLink: null,
+      repeatCancelled: false,
+    },
     fail: {},
     reset() {
       fake.requests.length = 0;
       fake.google.tokens = new Set([GOOGLE_TOKEN]);
       fake.google.calendars.clear();
       fake.google.pageSize = 250;
+      fake.microsoft.tokens = new Set([MICROSOFT_TOKEN]);
+      fake.microsoft.calendars.clear();
+      fake.microsoft.pageSize = 250;
+      fake.microsoft.paging = '$skiptoken';
+      fake.microsoft.nextLink = null;
+      fake.microsoft.repeatCancelled = false;
       fake.fail = {};
     },
     async close() {
@@ -199,29 +386,32 @@ export async function startCalendarFake(): Promise<CalendarFake> {
       await fake.harness.server.close();
     },
   };
-  fake.harness = await startHarness([GOOGLE_CALENDAR_HOST], (req) => {
-    const at = googleOp(req);
+  const hosts = [GOOGLE_CALENDAR_HOST, MICROSOFT_GRAPH_HOST];
+  fake.harness = await startHarness(hosts, (req) => {
+    const graph = req.headers.host === MICROSOFT_GRAPH_HOST;
+    const at = graph ? graphOp(req) : googleOp(req);
     fake.requests.push({ op: at.op, req });
     const failed = fake.fail[at.op];
     if (failed !== undefined) return failure(failed, `Failed for ${at.calendarId}`);
-    return googleAnswer(fake, req, at);
+    return graph ? graphAnswer(fake, req, at) : googleAnswer(fake, req, at);
   });
   const { port } = fake.harness.server;
   setEgressForTests(
     createTestEgress({
-      resolve: { [GOOGLE_CALENDAR_HOST]: ['127.0.0.1'] },
+      resolve: Object.fromEntries(hosts.map((h) => [h, ['127.0.0.1']])),
       allowAddresses: ['127.0.0.1'],
-      connect: { [GOOGLE_CALENDAR_HOST]: { address: '127.0.0.1', port } },
+      connect: Object.fromEntries(hosts.map((h) => [h, { address: '127.0.0.1', port }])),
     }),
   );
   return fake;
 }
 
-/** Adds a `google_calendar` connection of the tenant, signed in with the test tokens; its id. */
-export async function addGoogleConnection(
+/** Adds a signed-in connection of the tenant with the test tokens; its id. */
+async function addConnection(
   db: TenantDb,
   actor: Actor,
-  accessToken = GOOGLE_TOKEN,
+  connector: { key: string; name: string; scope: string; refreshToken: string },
+  accessToken: string,
 ): Promise<string> {
   const id = newId();
   await createConnection(
@@ -229,9 +419,9 @@ export async function addGoogleConnection(
     actor,
     {
       id,
-      key: `gcal_${id.replaceAll('-', '').slice(-12)}`,
-      name: 'Google Calendar',
-      connector: 'google_calendar',
+      key: `cal_${id.replaceAll('-', '').slice(-12)}`,
+      name: connector.name,
+      connector: connector.key,
       settings: {},
     },
     { features: CALENDAR_FEATURES },
@@ -242,10 +432,44 @@ export async function addGoogleConnection(
     kind: 'connect',
     tokens: {
       accessToken,
-      refreshToken: GOOGLE_REFRESH_TOKEN,
+      refreshToken: connector.refreshToken,
       expiresAt: new Date(Date.now() + 3_600_000),
-      scopes: ['https://www.googleapis.com/auth/calendar.events'],
+      scopes: [connector.scope],
     },
   });
   return id;
 }
+
+export const addGoogleConnection = (
+  db: TenantDb,
+  actor: Actor,
+  accessToken = GOOGLE_TOKEN,
+): Promise<string> =>
+  addConnection(
+    db,
+    actor,
+    {
+      key: 'google_calendar',
+      name: 'Google Calendar',
+      scope: 'https://www.googleapis.com/auth/calendar.events',
+      refreshToken: GOOGLE_REFRESH_TOKEN,
+    },
+    accessToken,
+  );
+
+export const addMicrosoftConnection = (
+  db: TenantDb,
+  actor: Actor,
+  accessToken = MICROSOFT_TOKEN,
+): Promise<string> =>
+  addConnection(
+    db,
+    actor,
+    {
+      key: 'microsoft_calendar',
+      name: 'Microsoft Outlook Calendar',
+      scope: 'Calendars.ReadWrite',
+      refreshToken: MICROSOFT_REFRESH_TOKEN,
+    },
+    accessToken,
+  );

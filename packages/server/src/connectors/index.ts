@@ -98,4 +98,9 @@ export {
   readDeclared,
   readPointer,
 } from './types/http.ts';
+export {
+  MICROSOFT_BOOKING_PROPERTY,
+  MICROSOFT_GRAPH_HOST,
+  microsoftCalendar,
+} from './types/microsoft-calendar.ts';
 export { isSlackWebhookPath, SLACK_HOST, slack } from './types/slack.ts';

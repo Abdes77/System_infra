@@ -8,6 +8,7 @@ import {
   CalendarCallError,
   type CalendarInfo,
   type CalendarProvider,
+  createEventInput,
   readBusyEvents,
   unlessGone,
 } from './provider.ts';
@@ -28,16 +29,7 @@ export const googleCalendarProvider: CalendarProvider = {
     // The id is chosen from the booking's, so it is known whatever the answer holds.
     const eventId = googleEventId(bookingId);
     try {
-      const made = await call('create_event', {
-        calendarId,
-        bookingId,
-        title: event.title,
-        description: event.description,
-        location: event.location,
-        start: event.start.toISOString(),
-        end: event.end.toISOString(),
-        timeZone: event.timeZone,
-      });
+      const made = await call('create_event', createEventInput(calendarId, bookingId, event));
       return { id: typeof made.id === 'string' ? made.id : eventId };
     } catch (error) {
       if (!(error instanceof CalendarCallError) || error.code !== 'http_409') throw error;

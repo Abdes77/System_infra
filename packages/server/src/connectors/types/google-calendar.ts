@@ -15,123 +15,46 @@
 // texts go only in the JSON body. What comes back is reduced to ids, times and statuses: `fields`
 // asks Google for nothing else, and `read` keeps nothing else.
 import type { Json, JsonObject } from '@erp/config';
-import type { EgressResponse } from '@erp/egress';
-import {
-  googleEventId,
-  isGoogleBookingEvent,
-  isValidTimeZone,
-  normalizeGoogleEvent,
-} from '@erp/scheduling';
+import { googleEventId, isGoogleBookingEvent, normalizeGoogleEvent } from '@erp/scheduling';
 import { z } from 'zod';
-import { type ConnectorField, ConnectorInputError, defineConnector } from '../registry.ts';
+import { defineConnector } from '../registry.ts';
+import {
+  AUTH,
+  answerOf,
+  bodyOf,
+  bookingIdOf,
+  calendarFields,
+  descriptionOf,
+  JSON_HEADERS,
+  MAX_CALENDAR_ID,
+  MAX_DESCRIPTION,
+  MAX_EVENT_ID,
+  MAX_LOCATION,
+  MAX_PAGE_BYTES,
+  MAX_PAGE_TOKEN,
+  MAX_TITLE,
+  optionalText,
+  segment,
+  spanOf,
+  textOf,
+  timeZoneOf,
+} from './calendar-inputs.ts';
 
 export const GOOGLE_CALENDAR_HOST = 'www.googleapis.com';
 const API = `https://${GOOGLE_CALENDAR_HOST}/calendar/v3`;
 const SCOPE = 'https://www.googleapis.com/auth/';
 
-const MAX_CALENDAR_ID = 500;
-const MAX_PAGE_TOKEN = 2048;
-/** Google's own limit of an event id. */
-const MAX_EVENT_ID = 1024;
-const MAX_TITLE = 1024;
-const MAX_DESCRIPTION = 8192;
-const MAX_LOCATION = 1024;
 /** Google's most events on one page. */
 const PAGE_SIZE = 2500;
-/** A full page of times is over the gate's default of 1 MiB. */
-const MAX_PAGE_BYTES = 4 * 1024 * 1024;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** RFC 3339 with an offset: a time without one would be read in the server's zone. */
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 const L = (key: string) => `connectors:google_calendar.${key}`;
-
-const AUTH = { authorization: 'Bearer {{secret:oauthAccessToken}}' };
-const JSON_HEADERS = { ...AUTH, 'content-type': 'application/json' };
-
-/** A text of 1 to `max` characters. */
-function textOf(input: JsonObject, name: string, max: number): string {
-  const value = input[name];
-  if (typeof value !== 'string' || value === '' || value.length > max) {
-    throw new ConnectorInputError('invalid_text', name);
-  }
-  return value;
-}
-
-/** The description: a text of at most `MAX_DESCRIPTION` characters, which may be empty. */
-function descriptionOf(input: JsonObject): string {
-  return input.description === '' ? '' : textOf(input, 'description', MAX_DESCRIPTION);
-}
-
-/** A text of 1 to `max` characters, or null when it is left out. */
-function optionalText(input: JsonObject, name: string, max: number): string | null {
-  const value = input[name];
-  return value === undefined || value === null ? null : textOf(input, name, max);
-}
-
-/**
- * An id as exactly one encoded path segment. `.` and `..` are refused: they need no encoding, and
- * a URL parser reads them as a step up the path (also when written `%2E%2E`).
- */
-function segment(input: JsonObject, name: string, max: number): string {
-  const value = textOf(input, name, max);
-  if (value === '.' || value === '..') throw new ConnectorInputError('invalid_id', name);
-  try {
-    return encodeURIComponent(value);
-  } catch {
-    // A lone surrogate has no encoded form.
-    throw new ConnectorInputError('invalid_id', name);
-  }
-}
+const { field, output } = calendarFields(L);
 
 const eventsUrl = (input: JsonObject): string =>
   `${API}/calendars/${segment(input, 'calendarId', MAX_CALENDAR_ID)}/events`;
 
 const eventUrl = (input: JsonObject): string =>
   `${eventsUrl(input)}/${segment(input, 'eventId', MAX_EVENT_ID)}`;
-
-/** Whether the day of an instant exists: `Date.parse` reads 30 February as 2 March. */
-function dayExists(instant: string): boolean {
-  const day = instant.slice(0, 10);
-  const at = Date.parse(`${day}T00:00:00Z`);
-  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(day);
-}
-
-/** An instant with its offset, written back in UTC. */
-function instantOf(input: JsonObject, name: string): string {
-  const value = input[name];
-  const at =
-    typeof value === 'string' && INSTANT.test(value) && dayExists(value)
-      ? Date.parse(value)
-      : Number.NaN;
-  if (Number.isNaN(at)) throw new ConnectorInputError('invalid_time', name);
-  return new Date(at).toISOString();
-}
-
-/** Two instants, the second after the first. */
-function spanOf(input: JsonObject, from: string, to: string): [string, string] {
-  const start = instantOf(input, from);
-  const end = instantOf(input, to);
-  if (Date.parse(end) <= Date.parse(start)) throw new ConnectorInputError('invalid_time', to);
-  return [start, end];
-}
-
-function timeZoneOf(input: JsonObject): string {
-  const value = input.timeZone;
-  if (typeof value !== 'string' || !isValidTimeZone(value)) {
-    throw new ConnectorInputError('invalid_time_zone', 'timeZone');
-  }
-  return value;
-}
-
-function bookingIdOf(input: JsonObject): string {
-  const value = input.bookingId;
-  if (typeof value !== 'string' || !UUID.test(value)) {
-    throw new ConnectorInputError('invalid_id', 'bookingId');
-  }
-  return value.toLowerCase();
-}
 
 const CalendarPage = z.object({
   items: z
@@ -170,25 +93,6 @@ const EventPage = z.object({
 
 const EventRef = z.object({ id: z.string().optional(), status: z.string().optional() });
 
-/** The JSON of an answer's body; undefined when it is not JSON. */
-function bodyOf(res: EgressResponse): unknown {
-  try {
-    return JSON.parse(new TextDecoder().decode(res.body));
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * The answer in its documented shape. One that has another is refused, never read as empty: an
- * unread page of events would offer times the calendar shows busy.
- */
-function answerOf<T extends z.ZodType>(schema: T, res: EgressResponse): z.output<T> {
-  const parsed = schema.safeParse(bodyOf(res));
-  if (!parsed.success) throw new ConnectorInputError('invalid_answer', 'body');
-  return parsed.data;
-}
-
 /** The roles that may add an event (Google's `accessRole` of a calendar list entry). */
 const WRITE_ROLES: readonly (string | undefined)[] = [
   'owner',
@@ -196,21 +100,9 @@ const WRITE_ROLES: readonly (string | undefined)[] = [
   'writerWithoutPrivateAccess',
 ];
 
-const field = (
-  name: string,
-  max: number | undefined,
-  over: Partial<ConnectorField> = {},
-): ConnectorField => ({
-  name,
-  type: 'text',
-  labelKey: L(`operations.fields.${name}`),
-  required: true,
-  ...(max === undefined ? {} : { max }),
-  ...over,
-});
 const calendarIdField = field('calendarId', MAX_CALENDAR_ID);
 const eventIdField = field('eventId', MAX_EVENT_ID);
-const idOutput = { name: 'id', type: 'text' as const, labelKey: L('operations.fields.eventId') };
+const idOutput = output('id', 'eventId');
 
 export const googleCalendar = defineConnector({
   key: 'google_calendar',

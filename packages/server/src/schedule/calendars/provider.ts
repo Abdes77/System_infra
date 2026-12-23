@@ -12,8 +12,9 @@ import type { Actor, TenantDb } from '@erp/db';
 import type { CalendarEvent } from '@erp/scheduling';
 import { callConnector } from '../../connectors/index.ts';
 import { googleCalendarProvider } from './google.ts';
+import { microsoftCalendarProvider } from './microsoft.ts';
 
-export type CalendarProviderKey = 'google_calendar';
+export type CalendarProviderKey = 'google_calendar' | 'microsoft_calendar';
 
 /**
  * A call to the calendar that failed. The message and the fields hold a code only (`http_401`,
@@ -83,6 +84,24 @@ export interface CalendarProvider {
     call: CalendarCall,
     input: { readonly calendarId: string; readonly eventId: string },
   ): Promise<void>;
+}
+
+/** The input of the `create_event` operation of both vendors. */
+export function createEventInput(
+  calendarId: string,
+  bookingId: string,
+  event: CalendarEventDraft,
+): JsonObject {
+  return {
+    calendarId,
+    bookingId,
+    title: event.title,
+    description: event.description,
+    location: event.location,
+    start: event.start.toISOString(),
+    end: event.end.toISOString(),
+    timeZone: event.timeZone,
+  };
 }
 
 /** The most pages of events `busyEvents` reads. */
@@ -157,5 +176,7 @@ export function calendarCall(
 /** The provider of a connector key (`tenant.schedule_calendars.provider`); undefined for another. */
 export function calendarProvider(key: string): CalendarProvider | undefined {
   // Read when it is asked for: the providers import this module.
-  return [googleCalendarProvider].find((provider) => provider.key === key);
+  return [googleCalendarProvider, microsoftCalendarProvider].find(
+    (provider) => provider.key === key,
+  );
 }

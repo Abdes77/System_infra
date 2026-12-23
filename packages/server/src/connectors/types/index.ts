@@ -5,6 +5,7 @@ import './http.ts';
 import './slack.ts';
 import './calendly.ts';
 import './google-calendar.ts';
+import './microsoft-calendar.ts';
 
 export {
   type ConnectionView,
