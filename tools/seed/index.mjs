@@ -87,6 +87,8 @@ export function valueFor(field, type, i, ctx) {
   const n = i + 1;
   switch (field.type) {
     case 'text':
+      // A country is its two-letter code: a type may have a rule that refuses anything else.
+      if (field.key.replace(/^x_/, '') === 'country') return 'SE';
       return field.id === ctx.labelFieldId
         ? `${cap(type.key.replace(/^x_/, ''))} ${n}`
         : `${field.key.replace(/^x_/, '')} ${n}`;
