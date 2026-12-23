@@ -208,3 +208,11 @@ Question put: way A, screens only for the new parts; or way B, every screen post
 "B but first ask me questions from most important to least until I say that is enough questions then go for it"
 
 My reading (mine): way B. Before anything about screens is written into the plan, he is asked questions about the screens, the most important first, in rounds, until he says it is enough; then the plan is corrected and posted without further asking.
+
+## Message 25 (verbatim) — two documents about dealership features
+With two attached PDFs: "Dealership-features.pdf" (27 pages) and "Dealership-build-report.pdf" (28 pages).
+
+"compare these 2 documents to determine which one will work best for creating the build plan for those of these features we don't already have. Features should work for all kind of companies that could use them, not just car companies, but modules should be customizable by selecting an industry so the words and fields adapt, a car becomes a boat etc
+go"
+
+My reading (mine): (1) compare the two documents and say which is the better base for a build plan; (2) the plan covers only the features the app does not already have; (3) every feature is built for any kind of company that could use it; (4) a module adapts to an industry chosen for the company: its words and its fields change (a car becomes a boat); (5) "go": do it without waiting. The screen questions of round 1 stay open.
