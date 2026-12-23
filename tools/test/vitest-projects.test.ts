@@ -557,6 +557,23 @@ describe('a file that undoes what it changes', () => {
     }
   });
 
+  it('finds the job options put back in the shared files that call the cron route of the staff API', () => {
+    // the route registers the staff jobs in product code, which the detector does not search
+    const callers = nodeTestFiles().filter((f) => {
+      const text = readFileSync(f, 'utf8');
+      return (
+        projectsOf(f)[0] === 'node' &&
+        text.includes('createAdminApp') &&
+        text.includes('/api/internal/cron')
+      );
+    });
+    expect(callers).toContain('packages/server-admin/test/cron/cron.test.ts');
+    for (const f of callers) {
+      const hooks = scanTopLevel(readFileSync(f, 'utf8'))?.afterHooks.join('\n') ?? '';
+      expect(hooks, f).toMatch(/resetJobs\(\)[\s\S]*configureJobs\(\{\}\)/);
+    }
+  });
+
   it('shares a file that starts and ends with fresh modules, and only then', () => {
     const reasonsOf = (name: string, text: string) => nodeIsolationReasons(file(name, text));
     const start = 'vi.hoisted(() => vi.resetModules());\n';
@@ -592,6 +609,25 @@ describe('a file that undoes what it changes', () => {
       ['stubs what a module keeps'],
     );
     expect(reasonsOf('kept-env-fresh.ts', `${head}${start}${unstub}${kept}`)).toEqual([]);
+    // the same by a computed name: the variable is a key or an item of what the file stubs
+    const loop = 'for (const [name, value] of Object.entries(values)) vi.stubEnv(name, value);\n';
+    for (const [name, values, why] of [
+      ['key', "{ APP_DOMAIN: 'x' }", ['stubs what a module keeps']],
+      ['shorthand', '{ APP_ENV: 1, AUTH_SECRET, X: 2 }', ['stubs what a module keeps']],
+      ['item', "[['STRIPE_SECRET_KEY', 'x']]", ['stubs what a module keeps']],
+      ['other', "{ FILES_DIR: 'x', from: process.env.APP_DOMAIN }", []],
+    ] as const) {
+      const stubs = `const values = ${values};\n${loop}`;
+      const undone = `${head}afterAll(() => vi.unstubAllEnvs());\n${stubs}`;
+      expect(reasonsOf(`kept-loop-${name}.ts`, undone), name).toEqual(why);
+      expect(reasonsOf(`kept-loop-fresh-${name}.ts`, `${head}${start}${unstub}${stubs}`)).toEqual(
+        [],
+      );
+    }
+    // the files whose client instance would keep the test hosting's addresses for later files
+    for (const f of ['auth/deploy-mode-session', 'tenant-domain/deploy-mode', 'portal/host']) {
+      expect(projectsOf(`packages/server/test/${f}.test.ts`), f).toEqual(['node-fresh']);
+    }
     // a clock set ahead: `newId()` never goes back, so putting the clock back is not enough
     for (const [name, moves] of [
       ['clock-spy.ts', "vi.spyOn(Date, 'now').mockReturnValue(ahead);"],

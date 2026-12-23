@@ -21,7 +21,7 @@ import {
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
-import { defineJob, type JobDef } from '@erp/jobs';
+import { configureJobs, defineJob, type JobDef } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { DRAIN_BUDGET_MS } from '@erp/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,8 @@ import { ADMIN_TEST_HOST } from '../../src/testing.ts';
 afterAll(() => {
   vi.unstubAllEnvs();
   resetJobs();
+  // the cron route hands the runner a reporter (registerStaffJobs), which resetJobs leaves
+  configureJobs({});
   vi.restoreAllMocks();
 });
 

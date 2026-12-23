@@ -78,8 +78,10 @@ export const ISOLATION_PATTERNS: Record<string, RegExp> = {
   'stubs env or globals': /\bvi\s*\.\s*(stubEnv|stubGlobal)\b/,
   // Clients, sign-in instances and gates the product makes once per process, on first use, from
   // these variables: the module keeps the values after the environment is put back.
+  // Second half: a file that stubs by a computed name (`for (const [name, value] of …)`) and lists
+  // one of them, as a key or an item.
   'stubs what a module keeps':
-    /\bvi\s*\.\s*stubEnv\s*\(\s*['"](?:STRIPE_MOCK_URL|STRIPE_SECRET_KEY|AUTH_SECRET|APP_DOMAIN|SIGNIN_METHODS|EGRESS_BLOCKED_HOSTS)['"]/,
+    /\bvi\s*\.\s*stubEnv\s*\(\s*['"](?:STRIPE_MOCK_URL|STRIPE_SECRET_KEY|AUTH_SECRET|APP_DOMAIN|SIGNIN_METHODS|EGRESS_BLOCKED_HOSTS)['"]|^(?=[\s\S]*?\bvi\s*\.\s*stubEnv\s*\(\s*[^'"\s)])[\s\S]*?(?<![.\w$])(?:STRIPE_MOCK_URL|STRIPE_SECRET_KEY|AUTH_SECRET|APP_DOMAIN|SIGNIN_METHODS|EGRESS_BLOCKED_HOSTS)['"]?\s*[:,\]]/,
   'writes process.env':
     /process\.env(\.[\w$]+|\[[^\]]+\])\s*(=(?!=)|\?\?=|\|\|=|&&=)|delete\s+process\.env|Object\.assign\(\s*process\.env|process\.env\s*=(?!=)/,
   'changes the working directory': /process\.(chdir|umask)\s*\(/,
