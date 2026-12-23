@@ -12,6 +12,7 @@ import { withConn } from '@erp/db/testing';
 import { type Egress, EgressError, type EgressErrorCode, type EgressPolicy } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
+import { connectionSource } from '../../../src/advertising/transport/connected.ts';
 import {
   type AccountRef,
   noteRate,
@@ -496,6 +497,23 @@ describe('a pause or a removal at every billing stage', () => {
       expect(world.tokens).toHaveLength(0);
     });
 
+    // The features can go between the first check, which reads them from a cache, and this one.
+    it('is held for a request that only reduces, and for no other', async () => {
+      const { db, actor } = await staged.at(stage);
+      const { connectionId, access } = await signedIn(60 * MINUTE);
+      const first = (reduces?: boolean) =>
+        connectionSource({
+          db,
+          actor,
+          platform: 'google',
+          connectionId,
+          ...(reduces === undefined ? {} : { reduces }),
+        }).first();
+      expect(await first()).toEqual(refused('feature_off'));
+      expect(await first(false)).toEqual(refused('feature_off'));
+      expect(await first(true)).toMatchObject({ value: access });
+    });
+
     // `refreshConnection` (`connectors/oauth/refresh.ts`) renews nothing without the features.
     it('is not renewed once it has run out, or was refused', async () => {
       const over = await signedIn(-1_000);
@@ -628,10 +646,15 @@ describe('line 4: the request and the account', () => {
   it('answers the same when the alarm cannot be noted', async () => {
     database.noteFails = true;
     const before = await alarmsOf(tenant.tenantId);
-    expect(await send('meta', { accountOf: throws })).toEqual(refused('wrong_account'));
+    const row = own('meta');
+    const input = inputFor(tenant, row, { accountOf: throws });
+    expect(await sendWire(input)).toEqual(refused('wrong_account'));
     expect(await alarmsOf(tenant.tenantId)).toEqual(before);
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(log.mock.calls)).not.toContain('999');
+    // The whole line, and no search for the number in what was thrown: a random id can hold it.
+    const { tenantId } = tenant;
+    expect(log.mock.calls).toEqual([
+      ['ads.wrong_account', { tenantId, accountId: row.id, platform: 'meta' }],
+    ]);
     nothingSent();
   });
 
