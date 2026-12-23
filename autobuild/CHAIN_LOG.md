@@ -404,3 +404,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 23:29 UTC: 181 approved on the second look; main 2caa447f5 (T15P, 90) merged into it, head ff0256d04; GitHub's checks running; 165 at the head.
 - 2026-12-23 23:38 UTC: T11F: both Fable reviews done, no open must; the question about the missing store found a real fault (a deletion day mailed and Stripe cancelled although nothing could be deleted), repaired fd9b8a0c5; last small repairs, then ready.
 - 2026-12-23 23:41 UTC: bundle 4: points A to F closed (64dcb4102), 2,060 tests of the touched areas green on the database; whole verify running; TINB4 told.
+- 2026-12-23 23:42 UTC: third look at bundle 4: A to F closed, OK to merge.
