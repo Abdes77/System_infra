@@ -15,6 +15,7 @@ its running daily budgets added up to over time, and one function builds the inp
 
 ## Read
 
+- autobuild/reports/TADPS05a.review.md, "For later steps", and the TADPS05a lines of docs/DECISIONS.md
 - autobuild/steps/TADP-contract.md, all of it (gate, free and waiting steps, rules of the track)
 - autobuild/SPEC.md, with `req`: Q41.1302 to Q41.1306; decision 13
 - autobuild/steps/TADP-types.md section 2
@@ -64,6 +65,9 @@ its running daily budgets added up to over time, and one function builds the inp
 
 ## Done when
 
+- the instant of a noted sum: a confirmed start, raise or end day is noted at the latest `sent_at` of all applied changes of that
+  campaign, and no earlier than somebody else's change the mirror took after our start was sent; a test for each (else room opens
+  too early)
 - every case of `pace.json` passes: 60,000 at Google gives 1,714. For limits of 0, 1, 1,000, 60,000 and 500,000 and each of the 12
   months: at Google a campaign running with `fullDaily` since the 1st may have its end day moved on the 3rd, and with one unit
   more the guard refuses that move in at least one month; at the other platforms a start on the 1st passes, and with one unit more

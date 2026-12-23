@@ -23,6 +23,9 @@ constant with its hash.
 
 ## Owns
 
+- packages/server/test/advertising/policies/cases.test.ts, one line only: the literal `attackCase('A-0')` becomes a call with the id
+  in a variable, because the `attacks` check reads the literal as a case that does not exist (TADP-F2 of autobuild/FINDINGS.md; mark
+  it mended there). The assertion stays: an unknown id throws.
 - packages/server/src/advertising/policies/format.ts, packages/server/src/advertising/policies/defaults.ts
 - packages/server/test/advertising/policies/format.test.ts, packages/server/test/advertising/policies/defaults.test.ts
 - one line each: .dependency-cruiser.cjs (`T('ads-signals')` in the list of `packages/server`), packages/server/package.json
@@ -58,6 +61,7 @@ constant with its hash.
 
 ## Done when
 
+- `cases.test.ts` passes, and holds no literal id that is no case
 - every case of `rule-sets.json` passes, and 2,000 broken variants of rule set 1 (a member removed, renamed, of another type)
   never make the check throw
 - `RULE_SET_1` passes `checkRuleSet`; every signal accepts `paramsOf(...).signal` of its rules

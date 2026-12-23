@@ -15,6 +15,7 @@ named instant; one that can never fit is refused with the largest budget that wo
 
 ## Read
 
+- autobuild/reports/TADPS05a.review.md, "For later steps", and the TADPS05a lines of docs/DECISIONS.md
 - autobuild/steps/TADP-contract.md, all of it (gate, free and waiting steps, rules of the track)
 - autobuild/SPEC.md, with `req`: Q41.1301, Q41.1304, Q41.1305, Q41.1306, Q41.1329
 - autobuild/steps/TADP-types.md section 2
@@ -61,6 +62,10 @@ named instant; one that can never fit is refused with the largest budget that wo
 
 ## Done when
 
+- while `known` is false (a running campaign of ours without a known budget, which stands as 0 in the pace) no start, no raise and no
+  end day that lets a campaign run again is sent, whether the guard (`unknown_budget`) or the claim refuses it; a test for each of
+  the three; what happens when it stays unknown (wait, then cancelled as stale) gets a DECISIONS line
+- a raise of a campaign that is not ours never reaches `judgePace` (it would throw `pace: wrong id`); a test
 - 20 workers on real connections with 20 raises of one campaign: exactly one is sent; two starts of 850 with a half of 857: one;
   two of 850 with past end days, both moved: one
 - every row of the table of Q41.1304 once through the real claim, with basis, journal row and `next_at`
