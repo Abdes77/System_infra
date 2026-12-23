@@ -69,6 +69,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 22. Pull request 151, T09F, chain a. Deploy: tenant migrations 0950_import_schedules.sql and 0952_imports_schedule_idx.sql, additive (the index is built concurrently), run by CI's migrate job; no new variable, no start-up check
 23. Pull request 152, TS10A, chain a. Deploy: platform migration 3300 and tenant migration 3301 (additive, usual migration run); new hourly GitHub workflow generated-migrations with the existing secret MIGRATOR_PLATFORM_DATABASE_URL; no new variable, no start-up check, no online step
 24. Pull request 127, TIMPD1, chain d. Deploy: nothing
+25. Pull request 153, TIMPK, chain d. Deploy: nothing
 
 ## Who builds what
 
@@ -177,7 +178,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-23T12:10Z, orders read 38 of 38; 28 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 38; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T02:52Z, orders read 29 of 38; 13 places
-- d: last heard from 2026-12-23T12:20Z, orders read 38 of 38; 17 places
+- d: last heard from 2026-12-23T12:21Z, orders read 38 of 38; 17 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 38; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
