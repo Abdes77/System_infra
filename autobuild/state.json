@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T00:58:41Z",
   "runner": "01LiNex1VNaA1EefeMrQ1pXp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADOS02b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0926f965e89804805dc1d4795e4152823cf5901a",
+    "issued": false,
+    "issued_at": "2026-12-23T03:19:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADOS03": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TADOS02b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADOS01": {
       "status": "todo",

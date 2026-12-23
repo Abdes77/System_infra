@@ -1,0 +1,17 @@
+{
+ "step": "TADOS02b",
+ "at": "2026-12-23T03:19:33.621Z",
+ "exit": 0,
+ "seconds": 1626,
+ "files": 1605,
+ "tests": 64149,
+ "failedTests": 0,
+ "hash": "398a4a9ace0c939bf9ebe859fccc68d6bd3a3f2bd8f961247d4ce71b57a2a298",
+ "head": "0926f965e89804805dc1d4795e4152823cf5901a",
+ "code": {
+  "packages/server-admin/test/advertising/overview/cases-switch.test.ts": "11e3d99686f871d8e529d7351e67f470f1df4a74",
+  "packages/server-admin/test/advertising/overview/cases/permissions.ts": "15a3f2b214d0a095e3b0f71f824dbbd224ea22a1",
+  "packages/server-admin/test/advertising/overview/cases/stops.ts": "913a066e384de1fb5159aed14dc64a7994760fc0",
+  "packages/server-admin/test/advertising/overview/cases/switches.ts": "7b83ae7beea37360afc870a53f39a3f1e2c7037a"
+ }
+}

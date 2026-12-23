@@ -6138,3 +6138,37 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADOS04: `ADS_HEALTH_REASONS` is a list of `{ reason, weight: 'watch' | 'bad' }` in the order of the table of Q41.1911; `unreadable` weighs `watch`. `adsHealth` answers `reasons` as `AdsHealthReason[]`, narrower than the contract's `string[]`.
 - TADOS04: an alarm counts when its day is exactly today or yesterday (UTC); a day after today does not count.
 - TADOS04: the shares (90 %, 80 %, 10 %, 1 %) are compared by multiplying whole numbers, so no limit is rounded; a share of lead finding above the budget gives a limit below 0, so any spending is `near_budget`.
+- TADOS02b: every moment lies at or after every stop of its case, so that each can be written as rows; "the next stop" is a case of its own or a
+  later stop of `all`.
+- TADOS02b: a tenant that is not active is confirmed by points 1, 2 and 4 of Q41.1922; the whole third point is waived, not only its 150
+  minutes. No job of it reads structure, so otherwise a tenant closed before a stop would hold it open for ever.
+- TADOS02b: `campaigns` also counts pairs of closed tenants and the last stored number of a pair that is not read; `keyOff` counts active
+  tenants only, as it is a part of `running` and `notRead`.
+- TADOS02b: a stored `problem` takes a confirmation back at once, though `read_at` and the numbers are still good.
+- TADOS02b: a route released before the stop comes back into the set when the latest try failed (`problem` not null), as the rule's words ask; a
+  `kept_closed` pair that was quiet before the stop stays out, because its rule names `quiet_since` only.
+- TADOS02b: equal times: `quiet_since` equal to the stop leaves the set; `read_at` equal to `released_at` does not; exactly 60 s after the stop
+  is not later; exactly 90 and 150 minutes are too old.
+- TADOS02b: "running" asks nothing of the structure, so a tenant without the key whose campaigns run is `running`, not `notRead`.
+- TADOS02b: a live route beside a row that has been quiet for long stays in the set (an account connected anew).
+- TADOS02b: ending what is ended already (start, unseal, close, on again) is `changed: false`, not `stale`, whatever value was seen: what the
+  caller wanted is so (Q41.1925 "says so"). It wakes nobody and is audited with 0. Only a repeated stop wakes again.
+- TADOS02b: the ceiling is stricter, as Q41.1923 says "another one now: CONFLICT": a retry with the value first seen is `stale`, even when the
+  ceiling already is what was asked for. With the present value seen it is `changed: false`.
+- TADOS02b: `seenAt` is compared only for a breaker that is open for ever; one with an end is named by `breakerUntil` alone.
+- TADOS02b: `infinity` in the row is `breakerUntil` null in the call; null in the row is closed. The two are never compared as equal.
+- TADOS02b: `still_running` counts routes, not tenants, and also those of closed tenants; `whileRunning: false` is as not said; a standing stop
+  does not replace it.
+- TADOS02b: a stop wakes tenants with a live route only; `kept_closed` is not live (as in the seal's definition). Two routes, one wake.
+- TADOS02b: a seal, the ceiling and the smaller switches wake nobody; start, unseal and closing a breaker wake in the same order as a stop.
+- TADOS02b: any first ceiling needs `confirmLarge`, also a small one, and any above 0 after 0; taking the ceiling away (null) needs none.
+- TADOS02b: a refusal writes no audit row; every other call writes one, also when nothing changed.
+- TADOS02b: `VALIDATION` has the refused member of the input as its reason (`platform`, `reason`, `maxUsdCents`); the spec names none.
+- TADOS02b: `tenants` stands in the answer of stop, start, seal (0) and unseal, as in the table of Q41.1940; for the others the number is in the
+  audit row only.
+- TADOS02b: the cases use the functions' words: `seal` and `unseal` are two commands where the procedure says `on`; command cases have no seen
+  value and no `confirmLarge`. `NOW` is the row's time, `STAFF` the caller's id; `updated_at` is among the changed columns.
+- TADOS02b: times are PostgreSQL's text in UTC with microseconds, as `tenants.list` keeps them.
+- TADOS02b: the paths are those in the staff contract, `advertising.platforms.stop` and so on (router `advertising`, Q41.1940).
+- TADOS02b: no permission contains another: `manage` or `money` alone cannot read, because the gate compares one name.
+- TADO (session), points TADOS02b left open, for TADOS10, TADOS11 and TADOS19: (1) a pair without an open account needs a `structure_at` more than 60 seconds after the stop, as every other pair; (2) a tenant that is not active stays as Q41.1922 says, "not asked for": a campaign of ours that a person switches on again at the platform after the tenant was closed is not seen, so this is a second limit said openly; TADOS19 names it in the runbook and the Fable review of TADOS11 judges it; (3) a route released at exactly the time of the stop counts as released after it, so it is in the set; (4) sealing what is sealed already is `changed: false`, with or without live routes; (5) `events` and `public` with a platform other than `all` are refused (`VALIDATION`).
