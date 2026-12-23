@@ -138,6 +138,9 @@ export interface PrintContext {
 
 // ---------- the definition ----------
 
+/** Who a block is made for. */
+export type BlockAudience = 'members' | 'portal';
+
 export interface BlockDefinition<S> {
   /** Matches `BLOCK_TYPE_PATTERN`; the `type` of the nodes that use the block. */
   type: string;
@@ -145,6 +148,11 @@ export interface BlockDefinition<S> {
   version: number;
   /** A key of `FEATURES`; a tenant without it does not see the block at all. */
   feature: FeatureKey;
+  /**
+   * For whom the block is made (spec Q20.26): `members` of the tenant, `portal` users, or both.
+   * Absent: members only, so a new block never reaches outsiders until its author says so.
+   */
+  audiences?: readonly BlockAudience[];
   /** Settings validation; the builder generates the settings form from it. */
   settings: z.ZodType<S>;
   /** Upgrades settings written for `fromVersion` (older than `version`) to the current form. */
@@ -198,6 +206,16 @@ function uniqueNames(type: string, what: string, names: readonly unknown[], patt
   }
 }
 
+const AUDIENCE_PATTERN = /^(members|portal)$/;
+const MEMBERS_ONLY: readonly BlockAudience[] = ['members'];
+
+/** For whom the block is made: its `audiences`, or members only when it names none. */
+export function blockAudiences(def: {
+  audiences?: readonly BlockAudience[] | undefined;
+}): readonly BlockAudience[] {
+  return def.audiences ?? MEMBERS_ONLY;
+}
+
 /** Checks a definition against the contract and returns it; throws `BlockDefinitionError`. */
 export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
   const raw = def as unknown as Record<string, unknown>;
@@ -216,6 +234,12 @@ export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
   }
   if (typeof raw.version !== 'number' || !Number.isInteger(raw.version) || raw.version < 1) {
     throw new BlockDefinitionError(type, 'the version must be an integer of at least 1');
+  }
+  if (raw.audiences !== undefined) {
+    if (!Array.isArray(raw.audiences) || raw.audiences.length === 0) {
+      throw new BlockDefinitionError(type, "audiences must be a list of 'members' and 'portal'");
+    }
+    uniqueNames(type, 'audience', raw.audiences, AUDIENCE_PATTERN);
   }
   if (!(raw.settings instanceof z.ZodType)) {
     throw new BlockDefinitionError(type, 'the settings must be a Zod schema');
