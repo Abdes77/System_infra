@@ -233,6 +233,36 @@ describe('the limits, for every reader', () => {
     expect(content.notices).toEqual(['marks_removed']);
   });
 
+  it('makes a line or paragraph separator a space: only the server ends a line', async () => {
+    const type = giving(['a\u20282: b\u20293: c']);
+    const content = await read(type);
+    expect(content.lines.map((line) => line.text)).toEqual(['a 2: b 3: c']);
+    // Nothing was left out.
+    expect(content.notices).toEqual([]);
+  });
+
+  it('page numbers and notices the table would refuse are damaged, not an error with the row', async () => {
+    const line = { n: 1, page: 1, text: 'text' };
+    const sound = { kind: 'document' as const, pages: 1, lines: [line], notices: ['said'] };
+    const answers = async (content: FileContent) =>
+      readContent(
+        bytes,
+        register(async () => content),
+        'a',
+      );
+    expect(await answers(sound)).toEqual(sound);
+    const page = '1"><b>' as unknown as number;
+    for (const broken of [
+      ...[-1, 1.5, Number.NaN, 2 ** 31, page].flatMap((n) => [
+        { ...sound, pages: n },
+        { ...sound, lines: [line, { ...line, page: n }] },
+      ]),
+      { ...sound, notices: Array.from({ length: 200 }, (_, i) => `notice_${i}`) },
+    ]) {
+      expect(await answers(broken)).toEqual({ kind: 'other', code: 'damaged' });
+    }
+  });
+
   it('makes half a pair U+FFFD, also when marks between two halves are removed', async () => {
     const type = giving(['a\uD800b\uDC00', '\uDB40\x01\uDC41', '\u{1F600}']);
     const content = await read(type);

@@ -50,9 +50,24 @@ export function registerFileReader(r: FileReader): void {
   for (const kind of kinds) readers.set(kind, r);
 }
 
+/** The longest `notices` as JSON, well below what `tenant.assistant_files` takes. */
+const MAX_NOTICES_BYTES = 1000;
+const isPage = (page: number): boolean =>
+  Number.isInteger(page) && page >= 0 && page <= 2_147_483_647;
+
+/**
+ * The content within the limits. Page numbers or notices the assistant's table would refuse throw
+ * here, without a word of the file: the database's own error would quote the row, lines included.
+ */
 function limited(content: FileContent): FileContent {
   if (content.kind === 'picture' || content.kind === 'other') return content;
-  return { ...content, ...limitContent(content.lines, content.notices) };
+  const { lines, notices } = limitContent(content.lines, content.notices);
+  const sound =
+    isPage(content.pages) &&
+    lines.every((line) => isPage(line.page)) &&
+    Buffer.byteLength(JSON.stringify(notices)) <= MAX_NOTICES_BYTES;
+  if (!sound) throw new Error('a file reader broke its contract');
+  return { ...content, lines, notices };
 }
 
 /** Whether a reader for the content type is registered; without one its bytes need not be read. */

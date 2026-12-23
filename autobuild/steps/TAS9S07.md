@@ -104,3 +104,7 @@ pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists 
 ```
 
 The gate prepares the database in the same way before its K1.
+
+## Note from the review of TAS9S05
+
+Lines of a file may still hold U+2028 and U+2029. They cannot break out of the `<file>` block, but they can imitate a further numbered line. Decide it here: repair it with a case, or record why it stays.

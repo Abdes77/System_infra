@@ -22,6 +22,8 @@ const LONE_HALF = /\p{Cs}/gu;
 export const TAG_CHARS = /[\u{E0000}-\u{E007F}]+/gu;
 /** The marks of a file name (C0, C1, DEL, direction marks) but for the tab, in runs. */
 const MARKS = new RegExp(`(?:(?!\\t)${UNSAFE_CHARS.source})+`, 'g');
+/** The two line ends that are no control characters. */
+const LINE_ENDS = /[\u2028\u2029]/g;
 
 /** Where a slice from 0 to `end` may end so that no surrogate pair is cut in two. */
 function pairEnd(text: string, end: number): number {
@@ -34,7 +36,8 @@ function pairEnd(text: string, end: number): number {
 const CLEAN_CHARS = 65_536;
 
 /**
- * The text without the marks. It stops once more is kept than a content holds, so the time does
+ * The text without the marks, and with a space for each line end inside it, so that only the
+ * server's numbers start a line. It stops once more is kept than a content holds, so the time does
  * not grow with what is left out anyway.
  */
 function cleaned(text: string): { text: string; removed: boolean } {
@@ -43,7 +46,7 @@ function cleaned(text: string): { text: string; removed: boolean } {
   for (let at = 0; at < text.length && out.length <= MAX_CONTENT_CHARS; ) {
     const end = pairEnd(text, at + CLEAN_CHARS);
     // Halves first: removing a mark between two lone halves must not make a pair of them.
-    const whole = text.slice(at, end).replace(LONE_HALF, '\uFFFD');
+    const whole = text.slice(at, end).replace(LONE_HALF, '\uFFFD').replace(LINE_ENDS, ' ');
     const kept = whole.replace(MARKS, '').replace(TAG_CHARS, '');
     if (kept.length !== whole.length) removed = true;
     out += kept;
