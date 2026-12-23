@@ -1183,3 +1183,8 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: the text's version is noted.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
+
+## Lead finding (part 39)
+
+39-1 (**owner, with a lawyer**, before the first letter) **A lawyer answers the ten questions of section 6.4 of `docs/design/part-39.md`.** Then staff enter the approval, country by country and channel by channel (`approvals.set`), with the name of the document. Until a country is approved nothing goes there, on any system. The rows to approve, each with its sources: `packages/finder/src/data/law.json` (first e-mail: Sweden, Finland, Norway, France, Ireland, the United Kingdom, the United States, Canada; calls by a person: Sweden, Finland, Norway, France).
+   - Confirm: each approval names the lawyer's document; a country without one stays shut.
