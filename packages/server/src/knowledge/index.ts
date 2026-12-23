@@ -13,7 +13,13 @@ export type {
   RobotsVerdict,
 } from './crawl.ts';
 export { crawlSlice, DEFAULT_CRAWL_LIMITS, readPage } from './crawl.ts';
+export type { KnowledgeFact } from './retrieve.ts';
+export { coreFacts, retrieveKnowledge } from './retrieve.ts';
+export type { Site } from './site.ts';
+export { siteOf, sitePolicy } from './site.ts';
+
 // The one way to read the facts, the profile, the pictures and the website (docs/design/part-45.md).
+
 export type { KnowledgeAudience } from './items.ts';
 export type { MayLeave } from './may-leave.ts';
 export { mayLeave } from './may-leave.ts';
@@ -33,7 +39,3 @@ export {
   replyReader,
   websiteReader,
 } from './readers.ts';
-export type { KnowledgeFact } from './retrieve.ts';
-export { coreFacts, retrieveKnowledge } from './retrieve.ts';
-export type { Site } from './site.ts';
-export { siteOf, sitePolicy } from './site.ts';

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T03:59:53Z",
   "runner": "016VpDmna8pLcaZQ8EC4eVau",
   "lean": true,
-  "current": {
-    "id": "TWS5S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5258a0881296d704b5544dd92cbdf4f35f8230a8",
-    "issued": false,
-    "issued_at": "2026-12-23T12:33:27Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS5S01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TWS5S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T14:41:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS5S06": {
       "status": "todo",
@@ -116,5 +111,6 @@
   ],
   "watchdog": "trig_01HVQ8c6qdQpPzoaizZ35QaK",
   "runner_started_at": "2026-12-23T03:59:56Z",
-  "taken_over_at": "2026-12-23T07:11:37Z"
+  "taken_over_at": "2026-12-23T07:11:37Z",
+  "reason": "order 41: merging the repaired design of part 45 between two steps"
 }
