@@ -213,6 +213,14 @@ const SURFACE: Record<string, Surface> = {
   // the tenant id the server passes.
   experiment_policy: at('CF-8'),
   experiment_touch_counts: at('CF-8'),
+  // CF-8 too: the tests with real visitors of track TAB1 (migration 4303; pg_temp last): the open
+  // tests of the platform, data of no tenant; which version a unit of one got, by the unit and user
+  // the server passes; the staff index row of a tenant's test by tenant and test id; whether testing
+  // is off, one yes or no.
+  experiments_open: at('CF-8'),
+  experiment_unit_note: at('CF-8'),
+  experiment_index_put: at('CF-8'),
+  experiment_off: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),

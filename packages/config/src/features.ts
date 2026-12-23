@@ -307,6 +307,11 @@ export const FEATURES = [
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
+  {
+    key: 'experiments.core',
+    description:
+      "Things of this workspace may be tested, and it takes part in tests of the platform's texts; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

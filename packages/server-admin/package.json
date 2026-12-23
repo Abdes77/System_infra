@@ -18,6 +18,7 @@
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/experiment-rules": "workspace:*",
+    "@erp/experiments": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",

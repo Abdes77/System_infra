@@ -149,6 +149,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   schedule_calendly: { restore: 'keep' },
   // TAB3: what a test put into use, and its undo; a restore must not forget it.
   experiment_applies: { restore: 'keep' },
+  // TAB1: a test with real visitors or cases and who saw which version are a record of what
+  // happened outside; rewound, a unit would be drawn anew and see another version.
+  experiments: { restore: 'keep' },
+  experiment_units: { restore: 'keep' },
+  experiment_events: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

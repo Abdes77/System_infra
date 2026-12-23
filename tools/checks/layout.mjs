@@ -9,6 +9,7 @@ const expected = {
   packages: [
     'ads-signals',
     'experiment-rules',
+    'experiments',
     'ui',
     'i18n',
     'db',

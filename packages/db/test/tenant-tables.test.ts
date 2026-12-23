@@ -94,18 +94,20 @@ describe('the kinds of design part 38, 2.4', () => {
   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
   // merge of main (T05)").
+  // TAB1S03 adds the three tables of tests with real visitors or cases as `keep`: a test and who saw
+  // which version are a record of what happened outside.
   // TAB3S02a adds `experiment_applies` as `keep`: what a test put into use is not forgotten.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 39 keep in all (T06A, T11A, T19A, T20A, T05, TAB3)', () => {
+  it('keeps the change log and the feed epoch, 42 keep in all (T06A, T11A, T19A, T20A, T05, TAB1, TAB3)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(39);
+    expect(of('keep')).toHaveLength(42);
   });
 
-  it('has 53 restore, 37 keep (TAB3), two counters, two transient and one guard', () => {
+  it('has 53 restore, 40 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(53);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(37);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(40);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
@@ -161,5 +163,11 @@ describe('the kinds of design part 38, 2.4', () => {
         (t) => TENANT_TABLES[t]?.restore,
       ),
     ).toEqual(['restore', 'restore', 'keep']);
+    // A test, who saw which version of it and its events are what happened outside.
+    expect(
+      ['experiments', 'experiment_units', 'experiment_events'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['keep', 'keep', 'keep']);
   });
 });
