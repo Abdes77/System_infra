@@ -36,7 +36,9 @@ comes with TS6DS07b.
   earlier hosting row (none, or `moved`) saved in `stats.targetHostingBefore` and `setHosting(…, 'incoming')`,
   before any row is written; `replayGenerated`; the target's dated parts from the tenant's oldest audit and outbox
   id on (`maintainDatedPartsOn(sql, { from })`, so rows do not land in the default part). Every later run calls
-  `replayGenerated` again before it copies.
+  `replayGenerated` again before it copies. It is called only after `copying` is committed (TS6DS01c relies on it).
+  `generated_failed` with detail `lock_busy` (the hourly phase holds its lock for longer than 60 s) means nothing
+  has run: the move stays `copying` with that `error`, never `failed`, and the next run or turn tries again.
 - **Copy**: the horizon `h0` saved before the first read; `copyTenant` with its progress in `cursor`; rounds until
   `enough`; then one online pass, `verifyAndRepair` with `rounds = 1`, repairs what the rounds cannot see (rows a
   daily clean-up deleted), so the window does not copy it; `ready`. Counts go to `stats` (`tables`, `tablesDone`,
@@ -83,7 +85,9 @@ comes with TS6DS07b.
   has ended the next run copies; an app-role transaction for the tenant on the target is refused while `incoming`;
   a dated row of last month lands in its month's part on the target; a lane lost in the middle of a batch: no
   cursor or count moves on, and the next run copies the batch; a raised epoch and an old horizon start the bulk
-  copy anew; an online pass past its limit; a tenant with a generated table reaches `ready` with it
+  copy anew; an online pass past its limit; a tenant with a generated table reaches `ready` with it;
+  the phase's lock held by another session: `copying` with `lock_busy`, and after its release the next run copies
+  (the wait shortened through a parameter of the test, not by changing the limit)
 - no error, log line or `error` column holds a URL or a password (a case with a wrong password)
 - `pnpm test packages/db/test/copy packages/db/test/write-path` passes; no case over 5 s
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`
