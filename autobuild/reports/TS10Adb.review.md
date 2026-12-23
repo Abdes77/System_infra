@@ -1,3 +1,82 @@
+VERDICT: APPROVED WITH FINDINGS
+
+## Second look
+
+Second look at commit 211785d3b ("TS10AS17: Repair the findings of the independent database review"), the head of `claude/final-build-ts10a`. M1 is repaired and no MUST remains. Two new SHOULD, both opened by the repairs; neither can be reached before a track writes plans. The first review is below, unchanged.
+
+How it was tested: the probes of the first review were run again against the repaired code on two new scratch databases (`rev_database_a`, `rev_database_b`, copies of the template `erp_tpl_95d643c1fdde60d4`), and four new ones were written: `p10_honest.ts` (honest ledgers through the replay), `p11_metlock.ts` (the rule "one lock wait per tenant and run"), `p12_release.ts` and `p12b_release.ts` (the phase beside a release). All are in `/tmp/claude-0/s/820769409203/scratchpad/rev-database/`. Not run this time: any test file of the repository. The builder's statements about its tests were not checked; what follows rests on the probes. The checks `record-tables` and `ci-workflow` were run as they stand (both ok on the repository; the two new `record-tables` fixtures are refused). The workflow was read, not run on GitHub.
+
+### Each finding
+
+| Finding | State | Proof on 211785d3b |
+| --- | --- | --- |
+| M1 platform row | repaired | `p3_harm.ts platformRowLock`, `erp_client` transaction open after a report for A, `lockTimeoutMs` 1000: the phase ended in about 1.1 s, `applied` both tables, `failed: [A's item, ddl_failed]`, no session waiting, no advisory lock left, `B placement=created platform=created/pending=false` |
+| M1 tenant side | repaired | `tableLock` (an app role holds `access exclusive` on the placements table): no throw, `"migrate: generated ok, 0 applied, 4 failed"`; before: `THROWN 55P03` |
+| S1 lost connection | repaired for the phase and the replay | `p7b_lostconn.ts`: `{"THROWN":"CONNECTION_LOCK_LOST the connection that held the migration lock was lost"}`, both placements still `planned`, no table. The file runner keeps the gap, as the builder says |
+| S2 `applied` | repaired | `p9_misc.ts A`: `{"applied":["g_3d2288_create_1"],"failed":[{"name":"g_1e2774_create_1","error":"ddl_failed"}]}`, no "applied" line for A |
+| S3 waiting phase | repaired for the phase as the one that waits | `p7d_wait.ts`: `waiting phase: []`, the holder's concurrent index `built in 1 ms` twice. The file runner as the one that waits is N2 below |
+| S4 workflow | done as asked; the own group opened N2 | read: `timeout-minutes: 15`, group `generated-migrations`, the secret in the `env:` of the gate step and the run step only; `ci-workflow ok` |
+| S5 skipped rows | first half repaired | `p3b_mass.ts`: `run 1: 6203 ms … skippedLines=5000`, `run 2: 55 ms … skippedLines=0`, `still pending rows: 0`. `tablesInDatabase` still counts reports (5000 against 200): left for TS10B, which is where the limit is enforced |
+| S6 restore functions | not repaired, left for TS10B | `p9_misc.ts D` again: `erp_admin` still inserts the forged placement; the phase still refuses it (`table_mismatch` twice) and B's table got only its own parity |
+| S7 `kind`, `text_class`, `rev` | not repaired, left for TS10B | no change in 3301; still no reader |
+| S8 checker and replay | repaired | `p1_render.ts`: the no-transaction `alter table`, the lone `comment`, the lone money check are refused. `p6_replay.ts` cases 7 to 12: `order_mismatch`, `order_mismatch`, `kind_mismatch`, `sql_refused`, `sql_refused`, `sql_refused`, each with `target: ledger=[] tables=[]` |
+| S9 stop point (c) | repaired | `p7c_stops.ts`: checks dropped, granted to PUBLIC, app roles revoked, a trigger, unlogged: each `table_mismatch`; the rendered table is still recorded without DDL |
+| S10 invalid leftover | repaired | `(b) an invalid leftover of a killed build: {"applied":["g_1e2774_index_2","g_1e2774_index_3"],"failed":[]} col=ready/0` |
+| S11 system column | repaired | `boolean not null default false`: `{"applied":["g_1e2774_parity_2","g_3d2288_parity_2"],"failed":[]}`. `text … default 'x'` and `smallint` are still refused by the renderer with exit 0 in a release, but `record-tables` now refuses the migration file that would add them (`adds label to tenant.records_v2 with the default "'x'", which the renderer of generated tables does not hold`) |
+| S12 database id | repaired | `skipped: database constructor is not among the tenant URLs`, B's table made, no throw |
+| S13 long text | not repaired, left for TS10B | not isolation |
+
+### New findings
+
+#### N1 (SHOULD). A build that waits for someone else's old snapshot is counted as the tenant's own lock
+
+`packages/db/src/generated/apply.ts` (`applyOne`, `fail`: `metLock ||= isLockTimeout(e)`; `applyIndexes`: `if (isLockTimeout(e)) return`). A concurrent index build that gives up after its tries ends with 55P03 whether the tenant holds a lock or any other session of the database holds a snapshot. The new rule treats both alike.
+
+Proof (`p11_metlock.ts`, part 1): a session of tenant A holds only a snapshot (`begin isolation level repeatable read; select …`), no lock on anything of B. B has one index asked (type `…100`) and two `planned` placements (`…200`, `…300`).
+
+```
+{"applied":[],"failed":[{"name":"g_a80b68_index_2","error":"ddl_failed"}]}
+migrate: generated g_a80b68_index_2 failed: ddl_failed (55P03)
+migrate: generated …00002/…00200 left for the next run: an item of its tenant met a lock
+migrate: generated …00002/…00300 left for the next run: an item of its tenant met a lock
+1b. second run, snapshot still held: the same; b/200=planned b/300=planned
+1c. after A's transaction ended: {"applied":["g_a80b68_index_2","g_2d636a_create_1","g_747f84_create_1"],"failed":[]}
+```
+
+A `create` waits for no snapshot; before the repair B's two tables were made in such a run (first review, "tried and not broken" 9: only the index waited). Now they wait as long as any transaction older than the build is open at each run, whoever opened it: another tenant's session, a backup, a tool that switched the transaction limit off. The app's own tenant transactions are limited to 5 s by default (`packages/db/src/tenant-db.ts:32`), so this is a delay, not a way to hold a tenant for ever; it is logged, and the index item is in `failed`. Second half of the same cause (part 3): with a snapshot held, every tenant with an index asked still costs its full tries (`A one index, B four indexes: 3049 ms`, two waits), so a release waits one item's tries per such tenant, about 37 s each with the defaults. Parity also visits again a tenant that already met a lock in its items.
+
+Repair: do not set `metLock` for a 55P03 of a concurrent build; instead, after the first build of a database gave up that way, leave the other index builds of that database for the next run and go on with the `create` and `columns` items. Test first: part 1 above, expecting both tables of B made and one index item in `failed`.
+
+#### N2 (SHOULD). The hourly job now runs beside a release, and the release can be the deadlock victim
+
+`.github/workflows/generated-migrations.yml` (group `generated-migrations`) with `packages/db/src/migrate.ts:120` (`withAdvisoryLock` of the file runner, a waiting statement that holds a snapshot). This follows from my own advice in S4, which took S3's repair to cover both directions; it covers the phase as the one that waits, not the file runner. While the two jobs shared GitHub's group they never ran together.
+
+Proof (`p12_release.ts` with the bare lock statement, four runs of four; `p12b_release.ts` with the real `migrate()`, one run): the phase holds the migration lock (kept busy by a row lock on A's item); `migrate({ env, generated: 'skip' })` starts and waits for the lock; less than a second later the phase starts B's concurrent index.
+
+```
+phase beside a waiting release: 2292 ms {"applied":["g_83722b_create_1","g_a80b68_index_2","g_2d636a_create_1"],"failed":[]}
+release: migrate() of the files THREW 40P01 deadlock detected
+```
+
+The build waits for the release's snapshot, the release waits for the build's lock; whichever checks first is ended. A release that began to wait within the second before the build's wait is the one, and `pnpm db:migrate` exits 1. Outside that second the build is ended instead and retried, and the release only waits for the phase (at most the 15 minutes of the job). So a release fails only when it arrives in that second while the hourly phase is building an index; a second run of the pipeline passes. It cannot happen while nothing asks for an index, that is before TS10B.
+
+Repair: `migrateDatabase` takes the lock with `withTryLock` too (the helper is in the same file since this commit). Until then, the hourly job back in the group of `migrate` is the other way, with the cost S4 describes. Test first: the probe above, expecting `migrate()` to end with 0 applied.
+
+### The questions of the second look
+
+1. Probes run again: `p3_harm`, `p7b_lostconn`, `p9_misc` (with the S11 and S12 parts), `p7d_wait`, `p3b_mass`, `p6_replay`, `p7c_stops`, `p1_render`; results in the table. The builder's "Deviations" and "Limits that remain" hold as written: a `lock table` on the placements table fails every tenant's item and ends nothing (seen); `platform.record_type_moves` locked as a whole would end the run, and only `erp_admin` or the migrator can do that (`erp_client` has no privilege on it; read, not run).
+2. M1: no lock, value or state of one tenant was found that ends the phase or keeps it waiting without a limit, on either database. Every statement of the phase on a table an app role can lock now has the lock timeout; the waits left are bounded by tries. What remains is N1 (a delay through someone else's snapshot) and N2 (a release failing in one second's window). Can the new rule starve a tenant: only as N1 says, and by the tenant's own lock: while a session of A holds a lock on A's first type at every run, A's other types are left each time (`p11_metlock.ts` part 2). Can it hide a failure: it puts it off. In part 2 A's second type has a refused plan; with the first type locked the run reports `failed: [A's first item]`, logs "left for the next run" for the second, and the second's platform row stays `pending=true, err=null`; the refusal shows at the first run without the lock. The run is never green meanwhile, because the locked item is in `failed`.
+3. The order rule of the replay (`p10_honest.ts`). Accepted: a ledger of `create_1 parity_2 columns_3 index_4 parity_5 columns_6 index_7 index_8` (parity between column migrations, a money check, a text index of two variants) beside a second type; that ledger replayed to B and from B back to an emptied A; every row with one `applied_at` (the counter decides); a replay in two parts (`applied=4`, then `applied=5 present=4`); a second type recorded years before the first. The restart points write the counter in the transaction that records, so they keep the order. Two databases with different clocks do not matter: the rule reads one ledger, and the replay never copies `applied_at`. Refused, as the builder says: the clock of one server set back between two entries of one table (`5 clock set back 1 s before columns_3: REFUSED order_mismatch`); nothing runs, and that tenant cannot be replayed until a person corrects the ledger. Entries of one table can be milliseconds apart (a column and its index in one run), so a small step back is enough. Acceptable as a written limit.
+4. What the repairs opened: the own concurrency group, N2. The rule added to M1, N1. The try-lock loop: nothing found; a release holding the lock builds its index while the phase polls. The backend check: nothing found; the one instant the builder names in `runAlone` is real and would leave a statement without the lock and without its timeout, on a lost connection in that instant only. The wider default set: `false`, `true` and `''::text` are accepted only as a whole default, the empty string nowhere else; the changed-copy cases of `p1_render.ts` are refused as before. The narrowed `env`: the two steps that need the secret have it; the installation does not.
+5. `/home/user/System_infra/docs/contracts/tenancy.md` 8.4 now says what the code does. Two things it does not say and that are true of the code: after an item of a tenant met a lock, the tenant's other items are neither applied nor failed in that run but left; and parity compares columns by name only. Neither sentence of 8.4 is false. `/home/user/System_infra/docs/contracts/records.md` 1.5 is unchanged and still right.
+6. S6, S7 and S13 can wait for TS10B, each on the condition the first review gives: nothing on this branch reads a placement to choose a table, reads `kind` or `text_class`, or copies a value into an indexed text column. S6 must be closed in TS10B before the record store reads placements; until then a forged placement only makes the phase refuse the item.
+
+### Clean-up
+
+No probe file is in the repository and none was put there. `rev_database_a` and `rev_database_b` are dropped. The repository file `autobuild/reports/TS10Adb.review.md` was not edited in this round; this text was written to `/tmp/claude-0/s/820769409203/scratchpad/TS10Adb.review.md`.
+
+## First review (head 416ce601), unchanged
+
 VERDICT: NOT APPROVED
 
 Independent review of track TS10A, database side (`docs/REQUIREMENTS.md` section 12), head 416ce601 on `claude/final-build-ts10a`. The reviewer did not see the work. One MUST, thirteen SHOULD. Nothing in the repository was changed but this file.

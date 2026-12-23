@@ -30,7 +30,8 @@
     "Q33.11": "The K1 cases of design 5.1 exist and pass",
     "Q33.12": "pnpm db:typemoves status; records.md §1.5 and tenancy.md §3, §8.4 with record lines; documents and the HUMAN_TODO line",
     "REP.6": "Independent database review (TS10Adb.review.md): M1 and S1 to S5, S8 to S12 repaired with a test each; no tenant's lock or value stops the phase for another tenant",
-    "REP.7": "Independent permissions review (TS10Amerge.review.md): findings 1, 3, 4 and 5 repaired with a test each"
+    "REP.7": "Independent permissions review (TS10Amerge.review.md): findings 1, 3, 4 and 5 repaired with a test each",
+    "REP.8": "Second look of the database review: N1 (someone else's snapshot is not the tenant's own lock) and N2 (a release waits for the migration lock without a snapshot) repaired with a test each"
   },
   "kpis": [
     {
@@ -1671,6 +1672,87 @@
       "review": null
     },
     {
+      "id": "TS10AS19",
+      "title": "Repair the two findings of the database reviewer's second look (snapshot wait, release lock)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Lock and deadlock behaviour of a release beside the hourly phase: opus at high. Gates as CHAIN_C.md difference 8: pnpm verify takes 1,666 s here since the merge of main, over its 1,000 s limit, which is not raised; so the step runs its own checks and the builder one full verify to its end. review is null in the tool because the owner's rule of 22 December 2026 (order 14, COORDINATION.md section 13) puts this review on Fable, which plan.models leaves out so that no retry runs on it: the Fable reviewer that wrote the findings checks the repairs, outside the loop, before TS10AS10 starts.",
+      "depends_on": [
+        "TS10AS17",
+        "TS10AS18"
+      ],
+      "covers": [
+        "REP.8"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check",
+        {
+          "cmd": "pnpm test packages/db packages/server/test/isolation/record-type-moves.test.ts tools/db",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "for i in 1 2 3; do pnpm test packages/db/test/generated packages/db/test/migrate || exit 1; done",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm db:migrate --target moved && pnpm db:migrate --generated --target moved",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q '^- TS10AS19' docs/DECISIONS.md && grep -Eq 'Verify: exit 0 in [0-9]+(\\.[0-9]+)? s' autobuild/reports/TS10AS19.md"
+      ],
+      "protect": [
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/kpi",
+        "tools/test/under-load.mjs",
+        "tools/test/count.mjs",
+        "tools/test/count-baseline.json",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        ".env.test",
+        ".env.test.split",
+        "tools/db/global-setup.mjs",
+        "packages/db/migrations",
+        "tools/db",
+        "package.json",
+        "vitest.config.ts",
+        ".github/workflows/ci.yml",
+        "docs/contracts/records.md",
+        "docs/contracts/configuration.md",
+        "packages/config",
+        "packages/jobs",
+        "packages/db/src/queue.ts",
+        "packages/server/src",
+        "autobuild/reports/TS10Adb.review.md",
+        "autobuild/reports/TS10Amerge.review.md",
+        "docs/contracts",
+        "tools",
+        ".github"
+      ],
+      "review": null
+    },
+    {
       "id": "TS10AS10",
       "title": "Acceptance: the track's commands and KPI readings",
       "milestone": "M3",
@@ -1685,7 +1767,8 @@
         "TS10AS15",
         "TS10AS16",
         "TS10AS17",
-        "TS10AS18"
+        "TS10AS18",
+        "TS10AS19"
       ],
       "covers": [
         "Q33.10",

@@ -71,3 +71,5 @@ stood at 0.12): `TS10Adb.review.md` NOT APPROVED with one MUST, `TS10Amerge.revi
 SHOULDs. They also settle the Fable reviews this track owed. Replan: TS10AS17 and TS10AS18 repair the
 findings, each checked again by the same Fable reviewer outside the tool's loop; TS10AS10 and TS10AS11
 get gates as `CHAIN_C.md` difference 8, because `pnpm verify` takes 1,666 s here since the merge.
+
+TS10AS19 added by replan (23 December 2026): the second look approved the database part (no MUST) and named two SHOULDs the repairs had opened (N1, N2).
