@@ -16,7 +16,8 @@ is, without a list somebody must remember to extend; `pnpm backup:verify --regis
    **Loading `seal.ts`** (settled by trying it): plain `node` cannot (`contract.ts` uses parameter properties), so load it only in registry
    mode with `tsImport` of `tsx/esm/api`, as packages/db/src/online.ts does. The commands stay plain `node`; package.json does not change.
 2. `pnpm backup:verify --registry`: `staleCopies` for `platform` and every registry database, whatever `BACKUP_DATABASES` holds;
-   exit 1 naming each without a copy younger than 26 hours and the time of its newest; it restores nothing and needs
+   exit 1 naming each without a copy younger than 26 hours and the time of its newest; ask `staleCopies` for one name at a time, since it rejects when a
+   sidecar is no JSON: that database is named as one whose copy cannot be read, the others are still judged, exit 1. It restores nothing and needs
    neither a scratch database nor a database's credential. All fresh: it requests `BACKUP_HEARTBEAT_URL`, as the nightly run does
    (it can pass only when that run succeeded). The usage line becomes `usage: pnpm backup:verify [--log] [--registry]`. Without the option
    the monthly restore check works for both forms.
@@ -55,7 +56,7 @@ the template (`createFromScratchTemplate`), never `b` of target `multi`. Never c
 - `registry-copies:` platform and two tenant databases get their dump and sidecar, one address from a variable, one sealed
 - `registry-kinds:` restore, preparing, disabled and retired databases are not copied
 - `registry-env-wins:` · `registry-one-fails:` no credential for one: the others are copied, exit 1, no heartbeat, the name in the output
-- `registry-verify:` all fresh: 0 and the heartbeat; one 27 h old and one never copied: 1, both named with their times, no heartbeat
+- `registry-verify:` all fresh: 0 and the heartbeat; one 27 h old, one never copied and one with a broken sidecar: 1, all three named, no heartbeat
 - `registry-missing-url:` a clear message that names the variable · `registry-list-form:` works without any new variable, and loads no TypeScript
 - `registry-restore-down:` a restore by name works while the platform is unreachable
 - `registry-template:` every new secret, right and schedule stands under a condition that is false when its parameter is empty

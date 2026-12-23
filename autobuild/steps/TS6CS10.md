@@ -41,6 +41,8 @@ awake, and a database without a usable credential disappears without a word.
 
 - packages/jobs/**, packages/db/**, existing cases of alert-rules.test.ts and jobs.test.ts, packages/server-admin/src/fleet/{health,tick,isolation}.ts, any procedure's contract, apps/admin
 
+Tests pass `databaseIds` or use a platform of their own: the shared test platform holds rows of other tracks without a credential, and each would be a `worker_down` condition.
+
 ## Tags
 
 - `asleep-not-down:` worker seen an hour ago, note says asleep: no alert; a shared one with the same heartbeat alerts

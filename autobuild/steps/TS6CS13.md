@@ -16,7 +16,8 @@ packages/server-admin/test/databases/capacity.test.ts, each written by the step 
 a lane, timer or connection that outlives its database's place in the list; a tenant-visible delay longer than an hour; a database nobody
 serves and nobody reports; a log line or error with an address or key; a new start-up condition for an app or worker; a loop over all
 tenants per database; a second implementation of something the registry already does; what 300 dedicated databases cost one worker and the
-platform (take `Load:` of TS6CS08; platform calls a minute). Repair what is wrong, with a test. A fault in a definer function is repaired by a
+platform (take `Load:` of TS6CS08; platform calls a minute); what still queries a sleeping database and how often (`feed-expire` must not, TS6CS09b); a transaction
+cut short because its pool was pushed out (TS6CS07). Repair what is wrong, with a test. A fault in a definer function is repaired by a
 new migration from `3024` on. Security findings that stay open go to `docs/security/findings.json` with the next free `F-<nn>`.
 
 ## Read
@@ -37,10 +38,10 @@ new migration from `3024` on. Security findings that stay open go to `docs/secur
 ## Done when
 
 - `node autobuild/steps/ts6c-checks.mjs cases TS6CS13` passes, and the tests of every package you repaired
-- `pnpm kpi:k1 --gate` exits 0; `node tools/checks/frozen.mjs --reviewed` exits 0
-- the report has the common lines, `Findings:` and `Verify: exit 0`
+- `node tools/checks/frozen.mjs --reviewed` exits 0
+- the report has the common lines, `Findings:`, `K1 run:` (section 1 of the common file; 0 failed) and `Verify: exit 0`
 
-The gate also runs `pnpm kpi:k2 --gate`.
+The gate also runs `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate`.
 
 ## Out of scope
 

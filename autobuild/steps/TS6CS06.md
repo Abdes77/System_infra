@@ -17,7 +17,9 @@ cost of one small platform call a minute per process and database, and never at 
    - at most once per 60 s per process and database (keyed by platform URL and id), one call in flight at a
      time. A call is given up after 5 s and then counts as failed; a failed call logs `db.touch_failed` (database id and
      error code only) and counts for 5 s only, so a later write tries again;
-   - not awaited: the caller has its result first; no unhandled rejection.
+   - not awaited: the caller has its result first; no unhandled rejection. The portal's sign-in start and verify open a write transaction for
+     every well-formed request and roll it back when there is nobody (TS6A's second head): a known address touches, an unknown one does
+     not, so nothing of the touch may show in the answer or before it.
    The timers use a clock a test can set (`setTouchClock`, as `setRegistryClock`).
 4. **It must really be sent.** The API runs as functions that freeze after the answer. `packages/server/src/auth/after-answer.ts`
    holds the lookup of the platform's `waitUntil`. Move that lookup to `packages/db/src/keep-alive.ts` (`keepAlive(promise)`, exported from
@@ -31,7 +33,7 @@ The 60 s limit has a price TS6CS09a must pay for: a write may follow a touch wit
 ## Read
 
 - autobuild/steps/TS6C-common.md (all of it); docs/design/part-30.md 2.15 (first bullet) and 3.4
-- packages/db/src/tenant-db.ts: `inTenantTransaction`, `runWriteTransaction`, `endTenantPools`, `storageScopes`
+- packages/db/src/tenant-db.ts: `inTenantTransaction`, `routedTransaction`, `onDatabase` (only these two know the database the transaction really ran on), `runWriteTransaction`, `endTenantPools`, `storageScopes`
 - packages/db/src/registry.ts: `listDatabases`, `knownDatabaseKind`, `setRegistryClock`
 - packages/server/src/auth/after-answer.ts and packages/server/test/auth/signin-reset-timing.test.ts
 - packages/db/migrations/platform/3000_database_registry.sql (a definer function of the registry with its grants)
@@ -45,11 +47,11 @@ The 60 s limit has a price TS6CS09a must pay for: a write may follow a touch wit
 
 ## Do not change
 
-- packages/db/test/hosting/round-trips.test.ts (KDB1: no statement is added to a tenant transaction), packages/db/test/contract/**, applied migrations, signin-reset-timing.test.ts
+- packages/db/test/hosting/round-trips.test.ts (KDB1: no statement is added to a tenant transaction), packages/db/test/contract/**, applied migrations, signin-reset-timing.test.ts, packages/server/test/portal/**
 
 ## Tests
 
-On target `multi` the row `b` is shared by other files: never change its kind. Use a scratch platform database
+On target `multi` the row `b` (kind `shared`, registered by the test setup) is shared by other files: never change its kind. Use a scratch platform database
 (packages/server-admin/test/staff-roles/scratch.ts shows how) or a registry seam, and count the calls.
 
 ## Tags
@@ -68,7 +70,7 @@ On target `multi` the row `b` is shared by other files: never change its kind. U
 - `node autobuild/steps/ts6c-checks.mjs cases TS6CS06`, `migrations TS6CS06` and `contract TS6CS06` pass
 - `pnpm db:migrate` twice, `pnpm db:migrate --target multi` and `--target split` exit 0
 - `pnpm test:contract packages/db/test/contract` passes
-- the report has the lines of the common file, `Verify: exit 0` among them
+- the report has the lines of the common file, `K1 run:` (its section 1) and `Verify: exit 0` among them
 
 The gate also runs `pnpm kpi:k1 --gate` and `pnpm kpi:k4 --gate`.
 

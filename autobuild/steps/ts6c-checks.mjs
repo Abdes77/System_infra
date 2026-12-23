@@ -8,7 +8,9 @@
 //   migrations <step> the step's platform files exist, none of a later step does, none of an earlier one was edited
 //   names [dir]       prints what the later briefs rely on and does not find; fails nothing
 //   cases <step>      the step's paths pass, hold a passed test for each tag, and its new files keep their time budget
-//   suites            the three new suites fit the caps, no suite is gone, no minPassed was lowered
+//   suites            the three new suites fit the caps, no suite is gone, no minPassed was lowered, every new or changed
+//                     timeout and K1's are at least 1.5 times the recorded time
+//   split             .tmp/ts6c-split.json is a full split run newer than the last commit; only main's nine tests failed
 //   accepted          the recorded runs of TS6CS14 pass, and the report compares every KPI with main's
 //   fullrun <step>    .tmp/verify/vitest.json is a complete green run newer than the last commit
 //   docs              the added lines of Q30.46 are there and the shared documents lost no line
@@ -21,7 +23,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 process.chdir(root);
 const bad = [];
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
-const json = (f) => { try { return JSON.parse(read(f)); } catch { return null; } };
+const json0 = (text) => { try { return JSON.parse(text); } catch { return null; } };
+const json = (f) => json0(read(f));
 const run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28 });
 const git = (...a) => run('git', a);
 const [cmd, arg] = process.argv.slice(2);
@@ -31,10 +34,12 @@ const BASIC = [V, 'Rule 14:', 'Decided:'];
 const LABELS = {
   TS6CS03: [...BASIC, 'Schedules that wait:'],
   TS6CS05: [...BASIC, 'Names compared:', 'Plan changes needed:'],
+  TS6CS06: [...BASIC, 'K1 run:'],
+  TS6CS07: [...BASIC, 'K1 run:'],
   TS6CS08: [...BASIC, 'Load:'],
   TS6CS09a: [...BASIC, 'KDB9:'],
-  TS6CS13: [...BASIC, 'Findings:'],
-  TS6CS14: [V, 'Whole suite:', 'Readings:', 'Before (main):', 'Worse than main:', 'Not verified:', 'Deploy:'],
+  TS6CS13: [...BASIC, 'Findings:', 'K1 run:'],
+  TS6CS14: [V, 'K1 run:', 'Split run:', 'Whole suite:', 'Readings:', 'Before (main):', 'Worse than main:', 'Not verified:', 'Deploy:'],
   TS6CS15: ['Shared documents:', 'For the chain session:'],
 };
 
@@ -56,11 +61,11 @@ const CASES = {
     ['sources-list:', 'sources-malformed:', 'sources-unset:', 'sources-one-place:', 'sources-one-fails:', 'fresh-young:', 'fresh-old:', 'fresh-none:', 'fresh-half:'],
     ['tools/backup/test/databases.test.ts', 'tools/backup/test/fresh.test.ts'], 10],
   TS6CS05: [['packages/jobs/test/lanes-multi.test.ts'], [], ['packages/jobs/test/lanes-multi.test.ts'], 8],
-  TS6CS06: [['packages/db/test/registry', 'packages/db/test/hosting', 'packages/db/test/write-path', ISO, 'packages/server/test/isolation/client-functions.test.ts', 'packages/server/test/auth/signin-reset-timing.test.ts'],
+  TS6CS06: [['packages/db/test/registry', 'packages/db/test/hosting', 'packages/db/test/write-path', ISO, 'packages/server/test/isolation/client-functions.test.ts', 'packages/server/test/auth/signin-reset-timing.test.ts', 'packages/server/test/portal/signin.test.ts', 'packages/server/test/portal/tenant-moving.test.ts'],
     ['touch-shared:', 'touch-once:', 'touch-after-60:', 'touch-read:', 'touch-failed:', 'touch-hangs:', 'touch-rollback:', 'touch-not-waited:', 'touch-wait-until:', 'touch-without:', 's6c-2:'],
     ['packages/db/test/registry/touch.test.ts'], 8],
   TS6CS07: [['packages/db/test/registry', 'packages/db/test/queue.test.ts', 'packages/db/test/jobs-roles.test.ts', 'packages/db/test/write-path', 'packages/server/test/isolation/client-functions.test.ts', ISO],
-    ['dispatch-restore:', 'dispatch-sealed:', 'dispatch-env-wins:', 'dispatch-bad-one:', 'dispatch-platform-down:', 'dispatch-no-key:', 'dispatch-rotated:', 'dispatch-states:', 'dispatch-one-tenant:', 'dispatch-no-leak:', 'database-size:', 's6c-3:'],
+    ['dispatch-restore:', 'dispatch-sealed:', 'dispatch-env-wins:', 'dispatch-bad-one:', 'dispatch-platform-down:', 'dispatch-no-key:', 'dispatch-rotated:', 'dispatch-states:', 'dispatch-one-tenant:', 'dispatch-no-leak:', 'database-size:', 'pool-evicted:', 's6c-3:'],
     ['packages/db/test/registry/dispatch.test.ts'], 12],
   TS6CS08: [[JOBS, 'packages/server/test/background/cron-drain.test.ts', 'packages/server/test/background/records-index-fill.test.ts', 'packages/server-admin/test/cron'],
     ['registry-added:', 'registry-retired:', 'registry-restore:', 'registry-down:', 'registry-drain:', 'drain-live-worker:', 'registry-interval:'],
@@ -68,14 +73,14 @@ const CASES = {
   TS6CS09a: [[JOBS],
     ['kdb9-zero:', 'sleep-product-schedules:', 'kdb9-due:', 'kdb9-touch:', 'kdb9-none-lost:', 'sleep-late-write:', 'sleep-shared:', 'sleep-log:', 'sleep-off-all:', 'sleep-off-one:', 'sleep-note-bad:', 'sleep-list-fails:'],
     ['packages/jobs/test/sleep.test.ts'], 15],
-  TS6CS09b: [[JOBS, 'tools/db'],
-    ['sleep-drain:', 'sleep-drain-due:', 'sleep-start:', 'sleep-staff:', 'sleep-staff-writes:', 'sleep-staff-dead:', 'sleep-late-write-staff:', 'sleep-command:'],
+  TS6CS09b: [[JOBS, 'tools/db', 'packages/server/test/feed/expire-job.test.ts'],
+    ['sleep-drain:', 'sleep-drain-due:', 'sleep-start:', 'sleep-staff:', 'sleep-staff-writes:', 'sleep-staff-dead:', 'sleep-late-write-staff:', 'sleep-command:', 'feed-expire-asleep:'],
     ['packages/jobs/test/sleep-others.test.ts'], 12],
   TS6CS10: [['packages/server-admin/test/fleet', 'packages/server-admin/test/jobs.test.ts', 'packages/server-admin/test/rollouts'],
     ['asleep-not-down:', 'asleep-no-query:', 'asleep-overview:', 'asleep-failures:', 'asleep-touched-down:', 'alert-no-credential:', 'alert-one-unreachable:', 'staff-registry:', 'staff-paging:', 'staff-queue-closes:'],
     ['packages/server-admin/test/fleet/asleep.test.ts'], 8],
   TS6CS11: [['packages/server-admin/test/databases', 'packages/server-admin/test/cron', 'packages/server-admin/test/fleet'],
-    ['capacity-writes:', 'capacity-hourly:', 'capacity-cut-off:', 'capacity-reserve:', 'capacity-asleep:', 'capacity-full-tenants:', 'capacity-full-bytes:', 'capacity-last-open:', 'alert-last-open:', 'capacity-never-opens:', 'capacity-dedicated:', 'capacity-one-fails:', 's6c-4:'],
+    ['capacity-writes:', 'capacity-hourly:', 'capacity-cut-off:', 'capacity-reserve:', 'capacity-asleep:', 'capacity-full-tenants:', 'capacity-full-bytes:', 'capacity-last-open:', 'alert-last-open:', 'capacity-never-opens:', 'capacity-dedicated:', 'capacity-one-fails:', 'capacity-no-credential:', 's6c-4:'],
     ['packages/server-admin/test/databases/capacity.test.ts'], 10],
   TS6CS12: [['tools/backup'],
     ['registry-copies:', 'registry-kinds:', 'registry-env-wins:', 'registry-one-fails:', 'registry-verify:', 'registry-missing-url:', 'registry-list-form:', 'registry-restore-down:', 'registry-template:', 'registry-no-leak:'],
@@ -86,19 +91,33 @@ const CASES = {
 // Which step made which migration, and the shared documents that only ever get new lines.
 const MADE = { TS6CS01: ['3021', '3022'], TS6CS06: ['3020'], TS6CS07: ['3023'] };
 const DOCS = ['docs/ARCHITECTURE.md', 'docs/RUNBOOK.md', 'docs/HOWTO.md', 'docs/HUMAN_TODO.md', 'docs/THREAT_MODEL.md', 'docs/DECISIONS.md', 'docs/KPI_LOG.md', '.env.example'];
-const STRICT = ['sleep', 'worker-registry', 'backup-registry', 'test:split', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'kpi:jobs', 'frozen:reviewed', 'e2e-gate:reviewed'];
+const STRICT = ['sleep', 'worker-registry', 'backup-registry', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'kpi:jobs', 'frozen:reviewed', 'e2e-gate:reviewed'];
 const SUITES = { sleep: 'TS6CS09a', 'worker-registry': 'TS6CS08', 'backup-registry': 'TS6CS12' };
+// The tests that fail in `pnpm test:split` on main itself (finding TS6A-F5).
+const SPLIT_KNOWN = {
+  'packages/db/test/contract/sql-isolation.test.ts': ['no tenant set, on a fresh connection', 'no tenant set, on a connection that just served a tenant', 'tenant A set', 'a tenant without rows set'].map((c) => `with ${c}, only rows of that tenant are reached (§2.4, R29)`),
+  'packages/server/test/health/ready-route.test.ts': [
+    'a queue whose reads never answer is closed at its deadline',
+    'lag is the oldest wait of the client queues and the due pointers; dead jobs are the last hour outside staff',
+    'a rejected queue read gives null for both, logged once and scrubbed, and the queue is closed',
+  ],
+  'packages/server/test/online/1415_money_default_entity.test.ts': ['a run stopped on B resumes after A, finishes B and writes nothing twice'],
+  'tools/money/test/default-entities.test.ts': ['runs as a command against the test target for one tenant'],
+};
 
 // What the later briefs rely on: file, then the texts it must hold (`names`).
 const NAMES = [
   ['packages/db/src/registry.ts', ['export async function listDatabases(', 'export async function tenantDatabaseIds(', 'export async function databaseUrl(', 'export function cachedDatabaseUrl(', 'export function forgetCredential(', 'export function knownDatabaseKind(', 'export function environmentUrl(', 'export function setRegistryClock(', 'export function resetRegistryCaches(', 'REGISTRY_LIST_TTL_MS', "role === 'dispatch'"]],
-  ['packages/db/src/tenant-db.ts', ['export async function openTenantPool(', 'export async function tenantStatement(', 'async function inTenantTransaction<', 'export async function runWriteTransaction<', 'export async function endTenantPools(', 'function storageScopes(', 'TENANT_POOL_MAX']],
+  ['packages/db/src/tenant-db.ts', ['export async function openTenantPool(', 'export async function tenantStatement(', 'async function inTenantTransaction<', 'async function routedTransaction<', 'async function onDatabase<', 'function endPool(', 'export async function runWriteTransaction<', 'export async function endTenantPools(', 'function storageScopes(', 'TENANT_POOL_MAX']],
   ['packages/db/src/seal.ts', ['export function loadSecretKeys(', 'export function openSecret(', 'export function sealSecret(', 'credentialAad']],
   ['packages/db/src/url-scrub.ts', ['scrubUrlError']],
   ['packages/db/src/platform-api.ts', ['databases_list()', 'database_endpoint(', 'job_cursor_get(', 'job_cursor_set(', 'sweep_tenants(', 'tenant_runtime(']],
   ['packages/db/src/contract.ts', ['DatabaseEntry', 'touchedAt', 'DatabaseKind', 'DatabaseState']],
   ['packages/db/src/change-feed.ts', ['export function configuredDatabaseIds(']],
   ['packages/db/src/queue.ts', ['export function dispatchDatabaseIds(', 'export function dispatchConfigured(', 'export async function openQueue(', 'export function workOptionsFor(', 'QUEUE_SETTINGS', 'openCounts(', 'nextWork(']],
+  ['packages/jobs/src/lane.ts', ['export function startLane(', 'await openQueue({', 'runSchedules(']],
+  ['packages/jobs/src/schedules.ts', ['export async function runSchedules(', 'queue.claimSchedules(']],
+  ['packages/server/src/feed/expire-job.ts', ['export interface FeedExpireOptions', "'feed-expire'", 'tenantDatabaseIds(']],
   ['packages/db/src/testing.ts', ['export function createFromScratchTemplate(', 'export async function scratchQueue(']],
   ['packages/db/migrations/platform/3000_database_registry.sql', ['kind text', 'state text', 'accepts_new', 'max_tenants', 'max_bytes', 'size_bytes', 'size_measured_at', 'touched_at', 'platform.database_credentials']],
   ['packages/db/migrations/platform/3002_database_placement.sql', ['NO_DATABASE']],
@@ -127,7 +146,7 @@ function verifyLine(id) {
 // Without a merge base (a shallow clone) there is nothing to compare with, and no check may pass for that.
 // While TS6A waits in the lane its merged head is the later common point: its changes are not this track's.
 // Once main holds TS6A and was merged here, the merge base with main is the later one again.
-const TS6A_HEAD = '1d8fa6c3a99b8e8c02fd47b90c420dd859ffca0e';
+const TS6A_HEAD = '97c0c027dcaf269cd59636b351426141cf6204a6';
 const isIn = (a, b) => git('merge-base', '--is-ancestor', a, b).status === 0;
 const base = () => {
   const found = git('merge-base', 'HEAD', 'origin/main').stdout.trim();
@@ -237,6 +256,33 @@ const commands = {
       const after = now.find((x) => x.id === s.id);
       if (!after) bad.push(`suite "${s.id}" was removed`);
       else if ((after.minPassed ?? 0) < (s.minPassed ?? 0)) bad.push(`minPassed of "${s.id}" was lowered`);
+    }
+    // A timeout main has too was set by another track; suites with one command share their measurement.
+    const main = json0(git('show', 'origin/main:tools/accept/suites.json').stdout)?.suites ?? [];
+    const records = (json('docs/acceptance/suites.json') ?? []).filter((x) => Date.parse(x.at) > lastCommit());
+    for (const s of now) {
+      const k1 = s.command === 'pnpm kpi:k1';
+      if (s.id === 'test:split' && s.timeout !== old.find((x) => x.id === s.id)?.timeout) bad.push('the timeout of "test:split" changed');
+      if (!k1 && [...old, ...main].some((x) => x.id === s.id && x.timeout === s.timeout)) continue;
+      const took = records.filter((x) => x.command === s.command && x.result === 'pass').map((x) => x.seconds);
+      if (!took.length) bad.push(`suite "${s.id}" has no passed run newer than the last commit to judge its timeout by`);
+      else if (s.timeout < 1.5 * Math.max(...took)) bad.push(`suite "${s.id}": ${s.timeout} s is under 1.5 times its ${Math.max(...took)} s`);
+    }
+  },
+  split() {
+    const j = json('.tmp/ts6c-split.json');
+    if (!j) return bad.push('.tmp/ts6c-split.json is missing: run pnpm test:split as the brief of TS6CS14 says');
+    if (j.startTime < lastCommit()) bad.push('the split run is older than the last commit');
+    if (j.testResults.length < 1200) bad.push(`only ${j.testResults.length} test files ran: not the whole suite`);
+    for (const f of j.testResults) {
+      const file = f.name.replace(`${root}/`, '');
+      const failed = f.assertionResults.filter((a) => a.status === 'failed');
+      if (f.status !== 'passed' && !failed.length) bad.push(`${file} failed to run`);
+      for (const a of failed) {
+        const known = SPLIT_KNOWN[file]?.includes(a.title);
+        console.log(`${known ? 'fails on main too' : 'NEW'}: ${file}: ${a.title}`);
+        if (!known) bad.push(`split run: ${file}: ${a.title} fails, and does not on main`);
+      }
     }
   },
   // The record of the runs of TS6CS14: nothing is measured again here.

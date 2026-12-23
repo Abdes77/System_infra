@@ -83,6 +83,35 @@ Two rounds. The first plan had 15 steps, this one has 16. The orchestrator ruled
 | The independent review of the track runs on Fable at high when the account is under 70 % | review of TS6CS13, switched on just before that step (a plan that lists `fable` would let failed build steps climb to it); SPEC "The Fable review"; replaces the ruling of C9 |
 | TS6A is merged from its pull request in the lane, not from main; the probes `merged` and `base()` follow | SPEC "What happened"; `ts6c-checks.mjs` |
 
+## Changes after TS6CS05 (23 December 2026)
+
+Sources: `Plan changes needed:` of TS6CS05, its review, the reviews of TS6CS01 to 04, findings TS6A-F3, F5 and F6, TS6A's second head, the
+orchestrator's rulings. Each was compared with the code first.
+
+| Change | Where |
+| --- | --- |
+| `routedTransaction` and `onDatabase` named: only they know the database really used | TS6CS06, Read |
+| The portal's sign-in now opens a write transaction for unknown addresses too: the touch may not show in the answer; two portal tests in `cases`, the folder protected | TS6CS06 (second head) |
+| Credentials are read one at a time; only the one `dispatch` case of registry.test.ts changes | TS6CS07 |
+| An evicted pool gets the transaction limit of the process instead of 5 s; tag `pool-evicted:` | TS6CS07 (F3) |
+| lane.ts named; the list of databases gets a time limit of 30 s; how a lane learns the kind | TS6CS08 |
+| An attempt used in a read-only window is left to TS6D: nothing sets that state before moves | TS6CS08, SPEC "Out of scope" (F3) |
+| lane.ts and schedules.ts named. **Not as the review proposed:** `runSchedules` gets an option `onClaimed` instead of a new field in its answer, since tests compare the answer whole | TS6CS09a |
+| The 20 s of an idle pool, a handler that outlives the grace, the real 70 minutes of a `mayWait` schedule | TS6CS09a |
+| lane.ts named; the switch is written behind one advisory lock | TS6CS09b |
+| `feed-expire` leaves a sleeping database out, through one function of sleep.ts; tag `feed-expire-asleep:`; its files owned, its test in `cases` | TS6CS09b, SPEC Q30.42 (g) and "Decisions taken by default" (ruling; replaces the report's lines for TS6CS09a, 13 and 15 that called it a known cost) |
+| Leftover rows of `platform.databases`: tests speak about their own ids only | common file, TS6CS10 (F6) |
+| Two reads at once; the hour stays open when the registry cannot be read; a failing database goes last; no credential is one log line; tag `capacity-no-credential:` | TS6CS11 (report, second head, F6) |
+| The cron route runs no capacity look in an app that was given a test's list of databases; `capacityTick: false` in the other tests that call it | TS6CS11 (F6; the tests of test/cron count reports and stay unchanged) |
+| `staleCopies` is asked for one name at a time, since a sidecar that is no JSON makes it reject | TS6CS12 (review of TS6CS04) |
+| K1: the builder runs the folder and keeps the report, line `K1 run:`; a failed assertion is never called flaky | common file, TS6CS06, 07, 13, 14 (ruling) |
+| K1 gate checks 600 s instead of 400 s | plan.json, TS6CS06, 07, 13 (the finished steps stay) |
+| `test:split` out of the strict suites; run once beside them, new probe `split` with the nine names, line `Split run:` | TS6CS14 (F5, ruling) |
+| Room: K1 measured first, 1.5 times its time, also for the two extras suites with the same command; where the room is; probe `suites` compares timeouts with the recorded times | TS6CS14 (ruling) |
+| The values compared with are those of the commit `base` prints | TS6CS14 |
+| Section 20.8 and the table of narrow functions, the HOWTO sentence "Until TS6C", the pool sentence, `feed-expire`, 70 minutes | TS6CS15 |
+| TS6CS12: nothing in the report; the setup of `multi` and `parts-tick.ts` as exemplar still hold with the lines above | checked |
+
 ## Warnings of `node autobuild/ab.mjs validate`
 
 | Warning | Answer |

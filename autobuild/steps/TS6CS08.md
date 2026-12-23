@@ -8,8 +8,10 @@ of the every-minute cron routes) serves the same databases, and costs nothing wh
 
 1. `startWorker` takes its list from `queueDatabases()` (TS6CS07) through the lanes of TS6CS02. At start it must not wait for the
    platform: `main` is opened at once, **and only `main`**. Every other id of the environment waits for the first list that answers, since only the
-   registry knows whether it is a restored copy or disabled. Later a list that fails keeps the open lanes and opens none. At most 8
-   lanes are opened at once. A dedicated database is opened with `oneTenant`.
+   registry knows whether it is a restored copy or disabled. Later a list that fails keeps the open lanes and opens none; one that has not answered after 30 s counts
+   as failed, or a hanging platform would end the looks for good (nothing limits the list today). At most 8
+   lanes are opened at once. A dedicated database is opened with `oneTenant`: `openQueue` is called in `startLane` (packages/jobs/src/lane.ts), so the kind has to get
+   there; the seam `databases` of the pinned tests stays a list of ids, and an id without a kind is `shared`.
 2. **A sign of life on the platform.** Every `BEAT_MS` the worker writes the job cursor `jobs.serves:<kind>` (kinds `worker`, `staff`), JSON
    `{ at, worker, serves: [ids] }`, the ids whose lane is open (from TS6CS09a on also those it put to sleep). One write for all
    databases. Two workers of a kind overwrite each other; each names what it serves. A worker started with `tenantIds` or `schema` serves
@@ -28,13 +30,13 @@ dedicated lane, and what that makes for 300 dedicated databases (all awake) in o
 ## Read
 
 - autobuild/steps/TS6C-common.md (all of it)
-- packages/jobs/src/worker.ts, packages/jobs/src/drain.ts; `queueDatabases` and `oneTenant` in packages/db/src/queue.ts
+- packages/jobs/src/{worker,lane,drain}.ts; `queueDatabases` and `oneTenant` in packages/db/src/queue.ts
 - the helpers at the top of packages/jobs/test/worker-lanes.test.ts and packages/jobs/test/drain.test.ts; packages/jobs/test/fixtures/worker-child.ts from `interface ChildConfig` on
 - packages/server-admin/test/staff-roles/scratch.ts; packages/server/src/routes/cron.ts lines 30 to 50 and 95 to 112
 
 ## Owns
 
-- packages/jobs/src/{worker,drain,index}.ts
+- packages/jobs/src/{worker,lane,drain,index}.ts
 - packages/jobs/test/registry-databases.test.ts (new, with its fixture under packages/jobs/test/fixtures), added cases in drain.test.ts
 
 ## Do not change
@@ -68,6 +70,8 @@ The gate also runs `pnpm test:split packages/jobs/test`.
 ## Out of scope
 
 - Sleep (TS6CS09a, TS6CS09b); the staff procedures and alert rules (TS6CS10); the readiness route (it keeps the environment's list, by the spec).
+- A job refused because its tenant's database is read-only for a move (`TENANT_MOVING`) uses an attempt (finding TS6A-F3). Nothing sets that state before moves
+  exist: TS6D's, in run.ts, which stays as it is.
 
 ## For the reviewer
 

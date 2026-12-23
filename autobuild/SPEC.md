@@ -54,7 +54,8 @@ shallow clone, which does not have it. So at the start of the run, after the mer
 **What happened (23 December 2026).** TS6A finished and waits in the lane as pull request 140. A need in the lane counts as met
 (`autobuild/COORDINATION.md` section 2), so its head `9b907688` was merged here in place of steps 2 and 3 below; `main` itself is merged
 again before TS6CS14 only if TS6A is in it by then, else at the head of the lane. The probes of `ts6c-checks.mjs` compare with that head until `main` holds it. If TS6A gets
-further commits, they are merged between two steps and `TS6A_HEAD` in the probes is moved.
+further commits, they are merged between two steps and `TS6A_HEAD` in the probes is moved. That happened after TS6CS05: `1d8fa6c3` (portal sign-in, setup of
+target `multi`, `parts-tick.ts`), then `97c0c027` (migration 3000). The later briefs were corrected after it; the list is in `autobuild/PLAN_REVIEW.md`, "Changes after TS6CS05".
 
 TS6CS01 to TS6CS04 need nothing of TS6A. TS6CS05 and every later step do. `ab.mjs` starts the next step by itself when a gate
 passes, so the orchestrator stops it in this order; nobody waits for TS6CS05 to fail:
@@ -112,6 +113,7 @@ only needs `pnpm test:e2e`; the other readings of TS6CS14 already hold on the cu
   or on two databases of the test's own copied from the scratch template, with the second added to
   the registry while the worker runs: a job of a tenant in it runs within 70 s (the 60 s interval
   is a constant the test checks; the test itself runs with a short one).
+  A pool that is pushed out by `TENANT_POOL_MAX` gives its running transactions the limit of the process (30 s in a worker), not 5 s (finding TS6A-F3).
   A schedule finds the tenants of its own database only: `platform_api.database_tenants(p_database_id
   text, p_after uuid, p_lim int)` (platform `3022`) with the index `platform.tenants (database_id,
   status, id)` (platform `3021`, handed over by TS6A), in place of a walk over every tenant of the
@@ -147,6 +149,8 @@ only needs `pnpm test:e2e`; the other readings of TS6CS14 already hold on the cu
   unreadable means off. It is switched on only after the worker, the drain and the staff side with TS6CS10 run
   (`docs/HUMAN_TODO.md` gets the line in TS6CS15). (f) A wrong note never counts: a kind other than `dedicated`, a start in the future or an
   end more than an hour away mean awake.
+  (g) The expiry of the change feed (`feed-expire`, client cron route, every 10 minutes; since TS6A over every registry database) leaves a sleeping database out and does it
+  at the next run that finds it awake (TS6CS09b).
 - **Q30.43 Capacity.** `databaseCapacityTick()` in
   `packages/server-admin/src/databases/capacity.ts`, hourly in the admin cron route (cursor
   `databases.capacity`): for each `active` shared or dedicated database, `size_bytes` from
@@ -212,6 +216,7 @@ Each with a `- CONTRACT` line and the review report of the step.
   section 11: a known cost).
 - Moves (TS6D), restores (TS6E), creating databases and the staff page (TS6B).
 - The alert rule for a closed database (TS6D, with part 11's alerts).
+- A job refused because its tenant's database is read-only for a move uses an attempt (finding TS6A-F3): TS6D's, since nothing sets that state before moves exist.
 
 ## Decisions taken by default
 
@@ -224,6 +229,8 @@ Each with a `- CONTRACT` line and the review report of the step.
   the mail poll) takes effect at the next wake, at most one hour later. Accepted; the runbook says so.
 - The health pass of part 11 reads every tenant every 15 minutes in the code (the design says hourly), so a sleeping database is woken
   that often by the staff process. Out of scope as the design's known cost; the documents give the true figure.
+- On a sleeping database the rows of the change feed go later than the 14th day after theirs: by about 1 h 15 min, or 2 h 30 min when a run just misses the waking (a sleep lasts an
+  hour at most, runs are 10 to 11 minutes apart). The rows hold ids and no field value, their part is used again only two days later, and readers do not depend on it.
 - The process that runs the queue reads the `dispatch` credential, not `erp_dispatch` itself.
   Rejected: opening the platform database to `erp_dispatch` (it sees the queue of every tenant, and
   §1.8 is frozen). The processes that may call the function already hold the dispatch URL in their

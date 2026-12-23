@@ -14,7 +14,8 @@ is lost. Shared databases never sleep. Sleeping is **off** until an operator swi
    itself. The staff worker does **not**: its jobs make work for the client lane (a restore ends with `rebuildPointers({ role: 'client' })`),
    so they touch as the API does.
    On a dedicated lane that may sleep, each schedule with `mayWait` is claimed only when `mayWaitDue` (TS6CS03) allows that one; the lane keeps the
-   time of its last real claim, from what `runSchedules` got back. Without that a database would never be idle for ten minutes.
+   time of its last real claim: `runSchedules` gets an option `onClaimed(names)`, called right after `claimSchedules`, so also when what follows fails. Its
+   result keeps exactly its three fields, which existing tests compare whole. Without that a database would never be idle for ten minutes.
 3. **Falling asleep**, for a lane of kind `dedicated` that is allowed to, when `mayAsk` says so, in this order:
    a. read `touched_at` fresh (`databases_list()`). **If it differs from the last value seen, that is activity now**: the ten minutes
       start again. (A write up to 60 s after a touch sends none of its own; the open lane must still be there for it.)
@@ -33,17 +34,21 @@ is lost. Shared databases never sleep. Sleeping is **off** until an operator swi
 6. **Log lines** `db.sleep` (`databaseId`, `until`, `reason`) and `db.wake` (`databaseId`, `reason`: `due`, `touched`, `check` or `off`).
 
 A change that only the platform sees while a database sleeps (staff switch on a feature or a plan with a schedule that wakes)
-takes effect after at most one hour. Accepted in `autobuild/SPEC.md`; build nothing for it.
+takes effect after at most one hour. Accepted in `autobuild/SPEC.md`; build nothing for it. A schedule with `mayWait` can wait about 70 minutes (claimed at the
+opening, ten idle minutes, an hour asleep); accepted too.
+
+After a lane closed two things may still reach the database: the pool of `getTenantDb` keeps idle connections for 20 s, and a handler that outlived the grace goes on. The
+first is over long before ten idle minutes are; the second is a job that runs, so such a lane is not idle until it ended.
 
 ## Read
 
 - autobuild/steps/TS6C-common.md (all of it); autobuild/SPEC.md Q30.42; docs/design/part-30.md 2.15
-- packages/jobs/src/{sleep,worker,schedules}.ts; `nextWork` and `queueDatabases` in packages/db/src/queue.ts; packages/db/src/touch.ts
+- packages/jobs/src/{sleep,worker,lane,schedules}.ts; `nextWork` and `queueDatabases` in packages/db/src/queue.ts; packages/db/src/touch.ts
 - packages/jobs/test/registry-databases.test.ts and its fixture (two scratch databases; reuse them)
 
 ## Owns
 
-- packages/jobs/src/{sleep,worker,index}.ts, packages/jobs/test/sleep.test.ts (new), fixtures under packages/jobs/test/fixtures
+- packages/jobs/src/{sleep,worker,lane,schedules,index}.ts (schedules.ts: the option `onClaimed` only), packages/jobs/test/sleep.test.ts (new), fixtures under packages/jobs/test/fixtures
 - docs/THREAT_MODEL.md: one new row on the cursors `jobs.sleep`, `jobs.sleep:…` and `jobs.serves:…` (writable by `erp_client`; what a forged one can and cannot do)
 
 ## Do not change
@@ -78,7 +83,8 @@ The gate also runs `pnpm kpi:jobs --gate` (delivery and delay of a shared databa
 ## Out of scope
 
 - The drain pass, a starting worker, the staff worker, the operator command (TS6CS09b): until then they keep opening every database, which is safe.
-- Alert rules and staff queues (TS6CS10). The 15-minute health pass and the hourly loops that wake a database (a known cost of the design).
+- Alert rules and staff queues (TS6CS10). The 15-minute health pass and the hourly loops that wake a database (a known cost of the design). The cron job
+  `feed-expire`, which since TS6A opens every registry database every 10 minutes: TS6CS09b makes it leave a sleeping one alone. `KDB9` counts the worker's queries only.
 
 ## For the reviewer
 

@@ -26,7 +26,7 @@ to. *Asleep*: nothing queries the database, so its host suspends it.
   may still edit the file that step made; after the step it is never edited, a later repair is a new file from `3024` on.
   After such an edit the local databases refuse (`MigrationChangedError`). Rebuild them, all but the large `erp_perf`:
   `node -e "import('./tools/db/lib.mjs').then(({databases,psql})=>{for(const d of databases)if(d!=='erp_perf')psql('drop database if exists '+d+' with (force)')})"`,
-  then `pnpm db:setup`, `pnpm db:migrate` and `pnpm db:migrate --target <t>` for `test`, `split`, `e2e` (and `multi`).
+  then `pnpm db:setup`, `pnpm db:migrate` and `pnpm db:migrate --target <t>` for `test`, `split` and `multi` (the browser suite makes `erp_e2e` itself).
 - A new `platform_api` function follows `docs/HOWTO.md` "How to add a definer function" and is wired like
   its neighbours in: `packages/db/src/contract.ts` (`PlatformApi`), `packages/db/src/platform-api.ts`,
   `packages/db/test/client-role.extras.json`, `packages/server/test/isolation/client-functions.test.ts`
@@ -39,6 +39,9 @@ to. *Asleep*: nothing queries the database, so its host suspends it.
   whole suite"): own tenants, own scratch queue, own ids; no sleep on a wall clock where a clock can be
   injected; no test over 5 s; never raise a timeout to get a pass. The step's new test files have a time budget,
   which `cases` prints and checks; when it is over, make them faster.
+- The shared test platform holds rows of `platform.databases` that tests of other tracks left (finding TS6A-F6: `shared`,
+  `active`, without a credential; up to 131 seen). Say nothing about a whole list, only about ids of your own or on a platform of your own, and
+  delete the rows your tests make.
 - Sleeping has an off switch without a deployment (platform cursor `jobs.sleep`, `autobuild/SPEC.md` Q30.42) and is **off for
   everybody** until an operator switches it on; whatever cannot be read means "awake".
 - No screen, no feature key, no browser test. Nothing you add may stop an app or worker from starting
@@ -50,7 +53,13 @@ to. *Asleep*: nothing queries the database, so its host suspends it.
   looks for tags in the names of passed tests: for each tag of the brief at least one test name contains
   it, colon included, and that test really proves the sentence beside it. A tag `s6c-<n>:` is an isolation case and
   goes through the real path, not through a helper that is itself the rule.
-- "The gate also runs" names long suites the gate runs for you: do not run them, unless the gate failed on one.
+- "The gate also runs" names long suites the gate runs for you: do not run them, unless the gate failed on one. K1 is the exception, below.
+- **K1.** `pnpm kpi:k1` deletes the report of its run, so nobody learns which case failed. The builder of a step whose "Done when" names the
+  line `K1 run:` therefore runs the folder itself once, when the work is complete, with nothing beside it (about 240 s; tool timeout 600,000 ms):
+  `mkdir -p .tmp; ERP_CONTRACT=1 pnpm exec vitest run packages/server/test/isolation --reporter=json --outputFile=.tmp/k1-<step>.json > .tmp/k1-<step>.log 2>&1`
+  and reports `K1 run: <cases> cases, <failed> failed`, then file, name and first line of the message of **every** failed case. A failed isolation
+  assertion is never called flaky, nor run again until it passes: repair it, or `STATUS: BLOCKED`. Only a case that ended at its time limit (the message
+  says so) may be run once more, its file alone; it is named all the same.
 
 ## 2. The full verify
 

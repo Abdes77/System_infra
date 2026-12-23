@@ -10,15 +10,19 @@ to the code: check each statement against the file it describes.
   60 s list; `dispatch_endpoint` and why `erp_dispatch` still reaches no platform database; `database_tenants` and its index; the
   touch (`database_touch`, once a minute, after the commit, kept alive with `waitUntil`); the sleep rule with its four times, `mayWait`,
   the switch `jobs.sleep`, the note `jobs.sleep:<kind>:<id>` and `jobs.serves:<kind>`, and who reads them; what still wakes a database (the health pass every 15 minutes, the hourly loops, the
-  nightly copy; the design said hourly) and which feature keeps one awake (`inbox.email.poll`); `databaseCapacityTick`;
-  `BACKUP_DATABASES=registry`. One added sentence in section 20.7 that points there.
+  nightly copy; the design said hourly), that the expiry of the change feed (`feed-expire`) leaves a sleeping one alone and what that does to the lifetime of its rows, how long
+  a `mayWait` schedule can really wait (about 70 minutes; the line in HOWTO says an hour), and which feature keeps one awake (`inbox.email.poll`); `databaseCapacityTick`;
+  `BACKUP_DATABASES=registry`. One added sentence in section 20.7 that points there; one in section 20.8: schedules ask
+  `database_tenants`, and `sweep_tenants`, which the text there names, is only the fallback before migration `3022`; a row each for `database_tenants`, `database_touch` and
+  `dispatch_endpoint` in the table of narrow functions (the one with `sweep_tenants(after, limit)`); one sentence where TS6A says that a pool pushed out gets 5 s: it gets the transaction limit of the process.
 - `docs/RUNBOOK.md`: "A dedicated database is asleep" (how to see it: the log lines, the note; how to wake it: any write, or
   restart nothing and wait at most an hour; that a feature or plan changed by staff can take an hour to be noticed; when it is a fault:
   `worker_down`, also for a database without a usable credential), "Switch sleeping on or off" (`pnpm db:databases sleep on|off [--id <id>]`, within
   10 s, no deployment; off for everybody until switched on), "Open a closed shared database to new tenants again"
   (`db.capacity_full`, raise the limit or `pnpm db:databases set --id <id> --accepts-new true`, and that the next look closes it again
   while it is over 90 %; the last open one of a region is never closed, `lastOpen` and the alert `database_last_open`, and needs a new database), and the registry mode of the copies with `pnpm backup:verify --registry` and the names of the copies.
-- `docs/HOWTO.md`: where TS6A says how to register a database, one line each for the roles `dispatch` and `backup`; the two
+- `docs/HOWTO.md`: where TS6A says how to register a database, one line each for the roles `dispatch` and `backup`, and one that the sentence "Until TS6C the worker reaches only databases named by
+  `DISPATCH_TENANT_DATABASE_URL_<ID>`" no longer holds; the two
   sentences on `mayWait` are there since TS6CS03.
 - `docs/HUMAN_TODO.md`: once databases are registered: `BACKUP_DATABASES=registry`, `BACKUP_PLATFORM_URL`, `DATABASE_SECRET_KEYS` in
   the copy job (its secrets, never a hosting project: the parameters `PlatformSecretArn` and `DatabaseKeysSecretArn` of the template), the command that proves it (`pnpm backup:verify --registry` the next

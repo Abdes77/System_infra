@@ -14,7 +14,7 @@
   "requirements": {
     "Q30.40": "Platform 3020 database_touch; after a committed write on a dedicated database inTenantTransaction calls it once per 60 s per process and database, not waited for, a failure only logged",
     "Q30.41": "openQueue resolves the dispatch credential through the registry (3023 dispatch_endpoint, erp_dispatch unchanged); worker and drain pass keep one queue per registry database, refreshed every 60 s, never on a restore copy; schedules find their own database's tenants (3021, 3022); staff side lists the same databases",
-    "Q30.42": "Idle dedicated databases sleep after 10 minutes and wake at their next work or within 10 s of a touch; 0 worker queries while asleep, 0 pointers lost (KDB9); drain pass, staff worker, staff pages and alert rules respect it; off for everybody until pnpm db:databases sleep on, off again for one or all within 10 s",
+    "Q30.42": "Idle dedicated databases sleep after 10 minutes and wake at their next work or within 10 s of a touch; 0 worker queries while asleep, 0 pointers lost (KDB9); drain pass, staff worker, staff pages, alert rules and the feed's expiry (feed-expire) respect it; off for everybody until pnpm db:databases sleep on, off again for one or all within 10 s",
     "Q30.43": "databaseCapacityTick hourly in the admin cron route: size and time per active database, a sleeping one skipped, a shared one at 90 % closed to new tenants and logged, but never the last open one of its region; never opened again; reads no tenant table",
     "Q30.44": "BACKUP_DATABASES=registry copies the platform and every shared or dedicated database; pnpm backup:verify --registry exits 1 naming each without a copy younger than 26 hours; optional parameters in the hosted template",
     "Q30.45": "The isolation cases of design 5.3 and those of the added functions pass; K1 0 leaks",
@@ -391,7 +391,7 @@
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
-          "timeout_s": 400
+          "timeout_s": 600
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
@@ -418,7 +418,8 @@
         "packages/db/test/contract",
         "packages/db/test/hosting/round-trips.test.ts",
         "packages/db/migrations/tenant",
-        "packages/server/test/auth"
+        "packages/server/test/auth",
+        "packages/server/test/portal"
       ],
       "skip_verify": true
     },
@@ -457,7 +458,7 @@
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
-          "timeout_s": 400
+          "timeout_s": 600
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -480,7 +481,9 @@
         "packages/db/test/contract",
         "packages/jobs",
         "packages/db/test/jobs-roles.test.ts",
-        "packages/db/migrations/tenant"
+        "packages/db/migrations/tenant",
+        "packages/db/test/registry/pools.test.ts",
+        "packages/db/test/registry/hardening.test.ts"
       ],
       "skip_verify": true
     },
@@ -605,12 +608,12 @@
     },
     {
       "id": "TS6CS09b",
-      "title": "Sleep in the drain pass, a starting worker, the staff worker, and the operator's switch (needs TS6A in main)",
+      "title": "Sleep in the drain pass, a starting worker, the staff worker and the feed's expiry, and the operator's switch (needs TS6A in main)",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The same rule kept across processes that share only a note on the platform; concurrency over two packages; Opus review.",
+      "why": "The same rule kept across processes that share only a note on the platform; concurrency over two packages, and the feed's expiry of a third asks the same function; Opus review.",
       "depends_on": [
         "TS6CS09a"
       ],
@@ -652,7 +655,9 @@
         "packages/jobs/test/builds.test.ts",
         "packages/jobs/test/worker-limit.test.ts",
         "packages/jobs/test/worker-cleanup.test.ts",
-        "packages/jobs/test/tenant-drain.test.ts"
+        "packages/jobs/test/tenant-drain.test.ts",
+        "packages/server/src/cron.ts",
+        "packages/server/test/isolation"
       ],
       "skip_verify": true
     },
@@ -839,7 +844,7 @@
         "node tools/checks/frozen.mjs --reviewed",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
-          "timeout_s": 400
+          "timeout_s": 600
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
@@ -892,6 +897,7 @@
         "node autobuild/steps/ts6c-checks.mjs report TS6CS14",
         "node autobuild/steps/ts6c-checks.mjs fullrun TS6CS14",
         "node autobuild/steps/ts6c-checks.mjs suites",
+        "node autobuild/steps/ts6c-checks.mjs split",
         "node autobuild/steps/ts6c-checks.mjs accepted",
         "node tools/checks/kpi-log.mjs KDB9"
       ],
