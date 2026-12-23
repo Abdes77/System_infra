@@ -7931,3 +7931,6 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TIMPVMS03: `empty: true` comes only from an empty 204 or 304; a 200 whose body is the word `null` is `bad_answer`, although `readAnswer` gives `pick(null)` for both.
 - TIMPVMS03: the test of the connection counts only status 200 as success (Pipedrive: every 2xx), since an empty 204 names no account.
 - TIMPVMS03: the small input checks of `connectors/types/pipedrive.ts` (`only`, `whole`, `textLike`) are written again in `microsoft.ts`: that file exports none of them and belongs to track TIMPV1. A shared file for both is work for whoever may change it.
+- TIMPVMS04: the place has one member more than the brief names, `w` (only while `sub` walks `up`): the number of folders walked before, without which the folders that `up` brings could not be found again.
+- TIMPVMS04: `markOf` gives the mark as a value (the caller writes it with `JSON.stringify`), and `none` also for a mark over 60,000 characters or with neither `home` nor `me`; `writeGroupPlace` is the writer of the group place.
+- TIMPVMS04: a birthday of year 0 means none, as year 1 does; `queue` passes over what is no id; the id and token patterns of connectors/types/microsoft.ts are written again in the parts file, which exports none.
