@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:45:09Z",
   "runner": "01Mqro96R6a23LRMS9X7hfej",
   "lean": true,
-  "current": {
-    "id": "T15US03",
-    "phase": "review",
-    "attempt": 2,
-    "base": "2499bebd900ef3115481dd4dc91672e256efb1e2",
-    "issued": false,
-    "issued_at": "2026-12-23T12:46:36Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15US01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "T15US03": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T12:56:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15US04": {
       "status": "todo",
@@ -108,12 +103,5 @@
   ],
   "watchdog": "trig_01FBcqCoCdZn1PcxesXBgfqG",
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "last_failure": {
-    "id": "T15US03",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/T15US06.md; autobuild/steps/T15US08.md; autobuild/steps/T15US09.md; autobuild/steps/T15US10.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-23T12:46:36Z"
-  }
+  "reason": "merge of T15K between steps"
 }
