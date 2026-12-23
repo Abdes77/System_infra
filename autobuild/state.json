@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T19:33:18Z",
   "runner": "016VpDmky8NhL3fXqE3f5RfH",
   "lean": true,
-  "current": {
-    "id": "TUI01S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "89f4a3a53d5107cb70d2ed7ebe333b59e4aee885",
-    "issued": false,
-    "issued_at": "2026-12-23T21:53:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI01S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TUI01S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:57:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI01S03": {
       "status": "todo",
@@ -68,5 +63,6 @@
     "TUI01S09"
   ],
   "watchdog": "trig_01JBnXYtz4C8ykBNMfrQ7Kzu",
-  "runner_started_at": "2026-12-23T19:33:20Z"
+  "runner_started_at": "2026-12-23T19:33:20Z",
+  "reason": "take in orders 134 and 148 between step 2 and step 3"
 }
