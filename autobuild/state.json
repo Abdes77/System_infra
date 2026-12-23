@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T02:41:39Z",
+  "runner": "01Mqro98HbBuRYWnrgBjP1qV",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T18AS02",
+    "T18AS03a",
+    "T18AS01",
+    "T18AS06a",
+    "T18AS03b",
+    "T18AS10",
+    "T18AS04",
+    "T18AS05",
+    "T18AS06b",
+    "T18AS07",
+    "T18AS08a",
+    "T18AS08b",
+    "T18AS09",
+    "T18AS11",
+    "T18AS12",
+    "T18AS13",
+    "T18AS14",
+    "T18AS16",
+    "T18AS17"
+  ],
+  "watchdog": null
+}
