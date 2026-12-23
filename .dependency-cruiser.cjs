@@ -187,6 +187,9 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('intake'),
+    // Types only (`import type`): the package loads pdf.js and a canvas.
+    T('intake-docs'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [

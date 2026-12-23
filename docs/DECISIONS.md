@@ -6599,3 +6599,11 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPU1S09: pictures in a PDF that do not fit into `maxMemory` so either are `picture_too_large`: a CMYK JPEG at 600 dots an inch (35 megapixels); colour that is no JPEG (Flate), which is at the limit there and over it near 50 megapixels; a one-bit mask near 50. A JPEG with a CalRGB colour space of 35 megapixels ends with `time`, not `picture_too_large`: pdf.js converts it pixel by pixel.
 - TIMPU1S09: pdf.js only warns when it cannot decode a picture, and leaves it out. A page that came out blank after such a warning is `corrupt`; one with other content is given as it is.
 - TIMPU1S09: a photo that is cut off is `corrupt`, though the canvas would give it with empty rows: a value missing in silence is worse. The turn mark of a JPEG is read and applied here, because the canvas needs three times the memory for it (655 MB at 48.8 megapixels). A WebP is turned by the canvas; the rare mark in a PNG (`eXIf`) is not read. Formats other than PDF and pictures are `unknown_format` for `drawPage`.
+
+## Final build, track TIMPU2
+
+- TIMPU2S01: `intake.ai` is not added here (it is the key of track TIMPA); the design wants it on as well as `intake.documents` before a model reads a document, so until both tracks are merged that condition is the caller's.
+- TIMPU2S01: `LIMITS.openingChars` is 6,000, a limit the design does not name: 60 long lines would not fit a turn.
+- TIMPU2S01: `LIMITS.contextLineChars` is 300 characters for one context line; the design does not name it.
+- TIMPU2S01: `LIMITS.contextBefore` and `contextAfter` are 7, not in the design: a row has at most 8 lines, so 7 lines around a piece show every row that crosses its border; without them 3 of the 24 made-up text documents lose a row.
+- TIMPU2S01: `LIMITS.namesCharsInAll` is 8,000, not in the design: the names of tables and columns go with every request and stand in the state, and 50 tables of 50 long names would be 200,000 characters.

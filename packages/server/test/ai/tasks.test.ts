@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe('the task settings', () => {
   it('start with chat, workflow.step and builder.propose on the default model at high effort, with 1024 output tokens for the first two', () => {
-    expect(AI_TASKS).toEqual(['chat', 'workflow.step', 'builder.propose']);
+    expect(AI_TASKS).toEqual(['chat', 'workflow.step', 'builder.propose', 'intake.extract']);
     expect(AI_TASK_SETTINGS.chat).toEqual({
       model: 'default',
       effort: 'high',
@@ -49,6 +49,14 @@ describe('the task settings', () => {
       maxOutputTokens: 4096,
     });
     expect(taskSettings('chat')).toEqual(AI_TASK_SETTINGS.chat);
+  });
+
+  it('give intake.extract the default model at high effort and 4000 output tokens (TIMPU2S01)', () => {
+    expect(AI_TASK_SETTINGS['intake.extract']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 4000,
+    });
   });
 
   it('merge the task entry of AI_TASK_OVERRIDES over the row, field by field', () => {

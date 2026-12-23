@@ -78,12 +78,12 @@ const HALF_PAIR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC0
  * `<` and `>` become look-alikes, so page text can neither close nor open a tag of the prompt;
  * a lone half of a surrogate pair (a page title cut inside one) becomes U+FFFD.
  */
-function neutral(value: string): string {
+export function neutral(value: string): string {
   return value.replaceAll('<', '‹').replaceAll('>', '›').replace(HALF_PAIR, '\uFFFD');
 }
 
 /** The first `max` characters, never ending inside a surrogate pair. */
-function cut(value: string, max: number): string {
+export function cut(value: string, max: number): string {
   if (value.length <= max) return value;
   const code = value.charCodeAt(max - 1);
   return value.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);

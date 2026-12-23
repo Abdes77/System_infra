@@ -1331,6 +1331,12 @@ importers:
       '@erp/formula':
         specifier: workspace:*
         version: link:../formula
+      '@erp/intake':
+        specifier: workspace:*
+        version: link:../intake
+      '@erp/intake-docs':
+        specifier: workspace:*
+        version: link:../intake-docs
       '@erp/jobs':
         specifier: workspace:*
         version: link:../jobs
