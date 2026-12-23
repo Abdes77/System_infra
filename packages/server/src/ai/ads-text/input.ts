@@ -19,7 +19,10 @@ export const ADS_TEXT_INPUT_LIMITS = {
 } as const;
 
 /** Control and format characters and all that shows as nothing, but for what an emoji needs. */
-const UNSEEN = /(?!\n|\t|\uFE0E|\uFE0F)[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+const UNSEEN =
+  /(?!\n|\t|\uFE0E|\uFE0F|(?<=\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F)\u200D(?=\p{Extended_Pictographic}))[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+/** Every way to end a line. Left out, they would make one word of the last and the first one. */
+const LINE_BREAK = /\r\n?|[\v\f\u0085\u2028\u2029]/g;
 /**
  * What the model gets of a string: what a person would see of it. A website can hold orders in
  * characters nobody sees (tags, zero-width letters), and "＜/brief＞" with the brackets of another width
@@ -27,7 +30,7 @@ const UNSEEN = /(?!\n|\t|\uFE0E|\uFE0F)[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Po
  */
 const seen = (value: string): string =>
   value
-    .replace(/[\u2028\u2029]/g, '\n')
+    .replace(LINE_BREAK, '\n')
     .replace(UNSEEN, '')
     .replace(/[＜﹤]/g, '<')
     .replace(/[＞﹥]/g, '>');

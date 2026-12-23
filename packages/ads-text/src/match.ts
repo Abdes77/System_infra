@@ -39,15 +39,17 @@ const NAME_MARK = /^[™℠]/u;
 
 /** The most units one unit may become: "㎏" is two, "½" three, "℡" three, "㏂" four. */
 const LONGEST_FOLD = 4;
+/** "㍿" is four letters of another script: no word of a list, and four times the work. */
+const READ_HERE = /[\p{Script=Latin}\p{N}]|^\P{L}*$/u;
 
 /** Apostrophes come first: NFKC makes a space and a mark of "´". */
 function foldPart(part: string): string {
   if (NAME_MARK.test(part)) return part;
   const folded = part.replace(APOSTROPHE, "'").normalize('NFKC');
   // "ﷺ" is eighteen letters. No word of a list is written so, and a line of them would grow with it.
-  return (folded.length > LONGEST_FOLD * part.length ? part : folded)
-    .toLowerCase()
-    .replace(HYPHEN, '-');
+  const isLonger = folded.length > part.length;
+  const isKept = folded.length > LONGEST_FOLD * part.length || !READ_HERE.test(folded);
+  return (isLonger && isKept ? part : folded).toLowerCase().replace(HYPHEN, '-');
 }
 
 /** What a character is, each looked up once: a pattern for each of them is slow in a long line. */

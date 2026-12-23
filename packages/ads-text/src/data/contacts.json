@@ -145,7 +145,15 @@
     "tv",
     "us",
     "app",
-    "me"
+    "me",
+    "info",
+    "online",
+    "site",
+    "website",
+    "shop",
+    "store",
+    "uk",
+    "ca"
   ],
   "pointWords": ["point", "period", "punkt"],
   "shorteners": [

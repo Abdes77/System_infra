@@ -51,14 +51,20 @@ const plainLetters = rememberedAt((char) => {
     .normalize('NFC');
 });
 
+/** The pictures of a line that are read as words: a line of "🆓" alone would be six times as long. */
+const MOST_PICTURES = 10_000;
+
 /** A compared line in plain letters: without accents, with look-alikes as the letters they show. */
 export function lettersOf(line: FoldedLine): FoldedLine {
   if (isAscii(line.text)) return line;
   const builder = new LineBuilder(line.text.length);
   const { text, from, to } = line;
+  let pictures = 0;
   for (let unit = 0; unit < text.length; ) {
     const codePoint = text.codePointAt(unit) as number;
-    builder.add(plainLetters(codePoint), from[unit] as number, to[unit] as number);
+    let plain = plainLetters(codePoint);
+    if (plain[0] === ' ' && plain.length > 1 && ++pictures > MOST_PICTURES) plain = ' ';
+    builder.add(plain, from[unit] as number, to[unit] as number);
     unit += codePoint > 0xffff ? 2 : 1;
   }
   return builder.line();
@@ -187,6 +193,8 @@ interface Joined {
   hardSeams: number[];
   /** Whether a word begins at a unit only by its capital or digit, as the "R" of "BestRoofer". */
   isInner: boolean[];
+  /** Whether what begins at a unit is the ending behind an apostrophe, as the "s" of "it's". */
+  isEnding: boolean[];
 }
 
 /** The ending of "he'll" and "we're": without the apostrophe they would be other words. */
@@ -201,14 +209,20 @@ const NO_SEAM = 0;
 const SOFT = 1;
 const HARD = 2;
 
+/** Whether the ending of a word begins at `unit`, with its apostrophe behind the character at `last`. */
+function isEndingAt(text: string, last: number, unit: number): boolean {
+  if (unit !== last + 2 || text[last + 1] !== "'") return false;
+  ENDING.lastIndex = unit;
+  return ENDING.test(text);
+}
+
 /** What lies between the character at `last` and the next one, at `unit`, of a compared text. */
 function gapBetween(text: string, last: number, unit: number): typeof SOFT | typeof HARD {
   const gap = unit - last - 1;
   if (gap === 1 && text[last + 1] === ' ') return SOFT;
   if (gap > LONGEST_GAP) return HARD;
   const between = text.slice(last + 1, unit);
-  ENDING.lastIndex = unit;
-  return BREAK.test(between) || (between === "'" && ENDING.test(text)) ? HARD : SOFT;
+  return BREAK.test(between) || isEndingAt(text, last, unit) ? HARD : SOFT;
 }
 
 /** `given` is the line as given: its capitals say where a word begins ("BestRoofer"). */
@@ -233,6 +247,7 @@ function joinedOf(line: FoldedLine, given: string): Joined {
   const hardSeams: number[] = [];
   const isSeam: boolean[] = [];
   const isInner: boolean[] = [];
+  const isEnding: boolean[] = [];
   let last = -1;
   for (let unit = 0; unit < text.length; unit++) {
     const isHalf = isSecondHalf(text, unit);
@@ -248,6 +263,7 @@ function joinedOf(line: FoldedLine, given: string): Joined {
     places.to.push(to[unit] as number);
     isSeam.push(kind !== NO_SEAM);
     isInner.push(kind !== NO_SEAM && unit === last + 1);
+    isEnding.push(kind === HARD && isEndingAt(text, last, unit));
     seams.push((at === 0 ? 0 : (seams[at - 1] as number)) + (kind === NO_SEAM ? 0 : 1));
     hardSeams.push((at === 0 ? 0 : (hardSeams[at - 1] as number)) + (kind === HARD ? 1 : 0));
     last = unit;
@@ -258,7 +274,7 @@ function joinedOf(line: FoldedLine, given: string): Joined {
     borders.wordBefore[unit] = 0;
     borders.wordAfter[unit] = 0;
   }
-  return { line: { ...places, ...borders }, seams, hardSeams, isInner };
+  return { line: { ...places, ...borders }, seams, hardSeams, isInner, isEnding };
 }
 
 /** The least letters of a word that is pulled apart, of one between capitals, and of a phrase. */
@@ -298,6 +314,8 @@ function isWordOf(
   const apart = inside(seams);
   // "t o p", "f, r, e, e": single letters say it by themselves.
   if (apart === length - 1 && length >= SHORTEST.whole) return true;
+  // The ending of a word before it: "it's even" is no "seven".
+  if (joined.isEnding[start]) return false;
   if (inside(hardSeams) > 0 || isOrdinary(joined, start, end)) return false;
   if (phrases !== undefined) {
     // "no-cost" and "NoCost", or "moneyback", but not "a shell" for "as hell", nor "measured" for

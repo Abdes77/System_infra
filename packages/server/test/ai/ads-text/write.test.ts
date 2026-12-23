@@ -473,6 +473,13 @@ describe('the repairs (point 6)', () => {
     expect(output).toMatchObject({ ok: true, texts: [{ text: named(one), tries: 3 }] });
   });
 
+  it('do not take for a copy what the prompt itself tells to write', async () => {
+    const line = 'Call us today, book online or send us a message.';
+    script(answering(adText({ headlines: ['Slow drains'], descriptions: [line] })));
+    const output = await write(brief({ variants: 1 }));
+    expect(textsOf(output)).toMatchObject([{ text: { descriptions: [line] }, tries: 1 }]);
+  });
+
   it('name a repeated line by the line it repeats', async () => {
     const text = adText({ headlines: ['Slow drains', 'Slow drains'], descriptions: ['Ask.'] });
     script(answering(text), answering(one));

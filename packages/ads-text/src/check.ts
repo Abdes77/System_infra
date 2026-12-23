@@ -10,10 +10,18 @@
 //   They name the field and the index themselves.
 // A check gives its issues in any order, with UTF-16 offsets that do not split a surrogate pair.
 import { offsetBeyond, textLength } from './count.ts';
+import smallWords from './data/small-words.json' with { type: 'json' };
 import { type Facts, factsOf, figuresIn } from './facts.ts';
 import { hiddenCharacters } from './hidden.ts';
 import { FIELD_ORDER, lengthRules } from './lengths.ts';
-import { type FoldedLine, isSpaceAt, placesInside, placesOf, placesTouching } from './match.ts';
+import {
+  type FoldedLine,
+  isSpaceAt,
+  type Place,
+  placesInside,
+  placesOf,
+  placesTouching,
+} from './match.ts';
 import { disguiseFinder, type ReadLine, readAcross, readLine } from './readings.ts';
 import styleRules from './rules/style.json' with { type: 'json' };
 import wordsEn from './rules/words.en.json' with { type: 'json' };
@@ -267,6 +275,9 @@ const unreadable: LineCheck = ({ field, text, folded, read, most }, { facts }) =
 
 /** "{{product.name}}", "{keyword:roofs}": the platform would put words there nobody has checked. */
 const FILLED_IN = /[{}]+/gu;
+/** "🈚" and "㊙" are words of another script in a frame. */
+const FRAMED =
+  /[\u3220-\u3247\u3280-\u32B0\u32C0-\u32CB\u32D0-\u32FE\u3300-\u3370\u337B-\u337F\u{1F200}-\u{1F265}]+/gu;
 /** Signs that make another part of the address of a path. */
 const NO_PATH = /[/\\?#:@=]+/gu;
 /** Four stars and more: what guests gave, and no decoration. */
@@ -274,7 +285,9 @@ const RATING = /(?:[⭐🌟★☆✭✮✯]\uFE0F?\s?){4,}/gu;
 const planted: LineCheck = (line) => [
   ...foundIn(line, 'symbols', FILLED_IN),
   ...(line.field === 'paths' ? foundIn(line, 'symbols', NO_PATH) : []),
-  ...(line.field === 'businessName' ? [] : foundIn(line, 'superlative_unproven', RATING)),
+  ...(line.field === 'businessName'
+    ? []
+    : [...foundIn(line, 'symbols', FRAMED), ...foundIn(line, 'superlative_unproven', RATING)]),
 ];
 
 /** A brand that must not be named, in a name too. No proven claim lifts it; an own brand does. */
@@ -381,9 +394,12 @@ function firstWord(text: string): string {
   }
   return text.slice(0, end);
 }
+/** "Worth your money" and "Back in May": two words of two lines that would be a listed one together. */
+const NOT_ACROSS = new Set(smallWords.notAcross);
 /**
  * A word that begins at the end of a line and goes on in the next one of the field: "Guaran" and
- * "teed roofs". The error stands on the second line.
+ * "teed roofs", and the name of another brand so, as the paths "rapid" and "rooter" show it. The
+ * error stands on the second line.
  */
 const splitWord: TextCheck = (context) =>
   FIELDS.flatMap((field) =>
@@ -393,17 +409,32 @@ const splitWord: TextCheck = (context) =>
       const after = firstWord(text);
       if (!LETTER.test(before) || !LETTER.test(after)) return [];
       const seam = before.length;
-      return findWords(readAcross(before, after), context.isAsked(field))
-        .filter(({ list, from, to }) => {
-          const isOver = from < seam && to > seam + 1;
-          return isOver && WORD_RULES[list]?.match !== 'phrase';
+      const across = readAcross(before, after);
+      const isOver = ({ from, to }: Place) => from < seam && to > seam + 1;
+      const endOf = (to: number) => to - seam - 1;
+      const wordOf = ({ from, to }: Place) => before.slice(from) + after.slice(0, endOf(to));
+      const words = findWords(across, context.isAsked(field))
+        .filter((place) => {
+          const { from, to } = place;
+          if (!isOver(place) || WORD_RULES[place.list]?.match === 'phrase') return false;
+          return !NOT_ACROSS.has(across.text.slice(from, to).toLowerCase());
         })
-        .map(({ list, from, to }) => {
-          const { code, severity, id: ruleId } = WORD_RULES[list] as WordsRule;
-          const end = to - seam - 1;
-          const word = before.slice(from) + after.slice(0, end);
-          return { field, index, code, severity, from: 0, to: end, ruleId, params: { word } };
+        .map((place) => {
+          const { code, severity, id: ruleId } = WORD_RULES[place.list] as WordsRule;
+          return {
+            code,
+            severity,
+            from: 0,
+            to: endOf(place.to),
+            ruleId,
+            params: { word: wordOf(place) },
+          };
         });
+      const brands = context.facts
+        .otherBrands(across)
+        .filter(isOver)
+        .map((place) => coreError('other_brand', 0, endOf(place.to), { word: wordOf(place) }));
+      return [...words, ...brands].map((found) => ({ ...found, field, index }));
     }),
   );
 

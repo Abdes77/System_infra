@@ -420,6 +420,6 @@ file behind them:
 
 | Rule | What the page says | Page | Confirmed |
 | --- | --- | --- | --- |
-| `core.symbols` | S-general and G-punct forbid letters replaced by signs, T-format "symbols incorrectly among the letters". That a word in another script, or one that mixes scripts, is refused on every platform is ours: the checker knows English and Spanish and cannot say what such a word claims. So is the refusal of `{…}`, which a platform would fill in, and of `/ \ ? # : @ =` in a path | G-punct, S-general, T-format | **no** (not for all) |
+| `core.symbols` | S-general and G-punct forbid letters replaced by signs, T-format "symbols incorrectly among the letters". That a word in another script, or one that mixes scripts, is refused on every platform is ours: the checker knows English and Spanish and cannot say what such a word claims, nor what a framed one ("🈚") does. So is the refusal of `{…}`, which a platform would fill in, and of `/ \ ? # : @ =` in a path | G-punct, S-general, T-format | **no** (not for all) |
 | `core.superlative_unproven` | four stars or more in a row say how guests rated; the proof the law asks for any claim | FTC-ads | **no** |
 | `core.repeats_prompt` (`packages/server`, not a rule of the checker) | no page: a line that copies seven words in a row of our own prompt is no ad | – | **no** |

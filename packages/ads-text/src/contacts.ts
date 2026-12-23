@@ -173,7 +173,8 @@ const BRACKETED = `[([{<]\\s?(?:[.。]|${oneOf([...dotWords, ...pointWords])})\\
 const DISGUISES: { words: ReadonlySet<string>; before: RegExp }[] = [
   { words: domains, before: `(?:\\s[.。]\\s?|\\s?${BRACKETED}\\s?)` },
   { words: commonDomains, before: `(?:[.。]\\s|,|\\s?[·•∙‧]\\s?)` },
-  { words: spokenDomains, before: `[\\s([{<_-]{1,3}${DOT}[\\s)\\]}>_-]{1,3}` },
+  // "Polka dot shop" sells dresses.
+  { words: spokenDomains, before: `(?<!polka)[\\s([{<_-]{1,3}${DOT}[\\s)\\]}>_-]{1,3}` },
   // "com" is no word of either language: "example com", "example:com".
   { words: ['com'], before: `(?:[\\s_-]${oneOf(pointWords)}[\\s_-]|[^\\p{L}\\p{N}\\p{M}'.]{1,3})` },
   { words: dotcomWords, before: '\\s' },

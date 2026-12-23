@@ -54,13 +54,15 @@ const wordsOf = (text: string): string[] =>
     .normalize('NFKC')
     .toLowerCase()
     .match(/[\p{L}\p{N}]+/gu) ?? [];
-/** So many words in a row are a copy. The examples the prompt gives to be used are shorter. */
+/** So many words in a row are a copy. */
 const COPIED_WORDS = 7;
 const runsOf = (text: string): string[] => {
   const words = wordsOf(text);
   return words.slice(COPIED_WORDS - 1).map((_, at) => words.slice(at, at + COPIED_WORDS).join(' '));
 };
-const promptRuns = new Set(runsOf(ADS_TEXT_SYSTEM));
+/** What the prompt quotes are words to use or to leave: "Call us today", "Book online". */
+const QUOTED = /"[^"\n]*"/g;
+const promptRuns = new Set(ADS_TEXT_SYSTEM.split(QUOTED).flatMap(runsOf));
 
 /** The lines that copy the prompt: a brief may ask for it, and a sentence of it breaks no other rule. */
 const promptLines = (text: AdText): TextIssue[] =>

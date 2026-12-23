@@ -90,6 +90,9 @@ describe('letters that only look right', () => {
     ['бесплатно quote', 'symbols'],
     ['مجاني quote', 'symbols'],
     ['el m\u0430s rápido', 'superlative_unproven', { language: 'es' }],
+    ['number uno in Mesa', 'superlative_unproven'],
+    ['🈚 quote', 'symbols', { platform: 'meta' }],
+    ['㊙ recipe', 'symbols'],
     ['numero uno en Mesa', 'superlative_unproven', { language: 'es' }],
     ['Free™ quote', 'price_unproven'],
   ]);
@@ -205,9 +208,16 @@ describe('words pulled apart or pushed together', () => {
     'He’ll measure, we’ll build',
     'McAllen and LaPorte',
     'Butternut squash and grape jam',
+    'Crews who re-roof barns',
+    'How a gas fire works',
+    'Homes in comparable areas',
+    'Mark down the date',
     'Titanium rings on Dickson Street',
   ]);
-  passes(['Hecho por nosotros', 'Con o sin cita', 'Se instala en tu casa'], { language: 'es' });
+  passes(
+    ['Comer mejor es fácil', 'Hecho por nosotros', 'Con o sin cita', 'Se instala en tu casa'],
+    { language: 'es' },
+  );
 
   it('over two lines of a field: the error stands on the second', () => {
     const text = frameText('google', 'search', 'en');
@@ -236,6 +246,8 @@ describe('words pulled apart or pushed together', () => {
       { code: 'price_unproven', index: 1, from: 0, to: 2 },
     ]);
     expect(check(['Come and put', 'in your order', 'See our work'])).toEqual([]);
+    // Two words of two lines, though "moneyback" is one of the lists.
+    expect(check(['Worth your money', 'Back roads and barns', 'See our work'])).toEqual([]);
   });
 });
 
@@ -260,6 +272,17 @@ describe('numbers', () => {
     ['won’t cost a dime', 'price_unproven'],
     ['deal of the day', 'price_unproven'],
     ['Save 1O%', 'price_unproven'],
+    ['SO% less waste', 'price_unproven'],
+    ['Only $SO', 'price_unproven'],
+    ['lO years in Mesa', 'number_unproven'],
+    ['🔟 roofs a week', 'number_unproven', { platform: 'meta' }],
+  ]);
+  passes([
+    'SO good',
+    'IO boards',
+    'So years go by',
+    'It’s even better in spring',
+    "That's even easier",
   ]);
   passes(['Size XL shirts', 'A CV that works', 'Offices in DC and MD', 'Mix and match']);
 
@@ -268,6 +291,8 @@ describe('numbers', () => {
     'from $49 off',
     'from $49 less',
     'from $49 down',
+    'from $49 refund',
+    'from $49 M',
     'from $49k',
     'from $49,000',
     'from $49½',
@@ -296,6 +321,7 @@ describe('claims and brands that would lift too much', () => {
     ['Free', 'Free roofs', 'price_unproven'],
     ['49', '49 happy clients', 'number_unproven'],
     ['100%', '100% clean', 'number_unproven'],
+    ['1st', 'the 1st in Mesa', 'number_unproven'],
   ])('"%s" lifts nothing, proven or an own brand: "%s"', (entry, line, code) => {
     expect(codes(line, { proven: [entry] })).toContain(code);
     expect(codes(line, { brands: [entry] })).toContain(code);
@@ -307,6 +333,7 @@ describe('claims and brands that would lift too much', () => {
     ['24/7', 'Here 24/7'],
     ['award-winning', 'Our award-winning tacos'],
     ['twenty years', 'Twenty years in Mesa'],
+    ['1st Street', 'Visit us on 1st Street'],
   ])('a proven "%s" still allows "%s"', (entry, line) => {
     expect(errors(line, { proven: [entry] })).toEqual([]);
   });
@@ -361,6 +388,8 @@ describe('another brand in another writing', () => {
     ['\u0421\u043e\u0441\u0430', 'Coca'],
     ['AT and T plans', 'AT&T'],
     ['ATT plans', 'AT&T'],
+    ['H & M shirts', 'H&M'],
+    ['Two Coca-Colas', 'Coca-Cola'],
     ['Rapid-Rooter-Bros', 'Rapid Rooter Bros'],
     ['RapidRooterBros', 'Rapid Rooter Bros'],
   ])('"%s" is "%s"', (line, brand) => {
@@ -386,6 +415,8 @@ describe('addresses and phone numbers', () => {
     ['ExampleDotCom', 'url_in_text'],
     ['example point com', 'url_in_text'],
     ['example (dot) shop', 'url_in_text'],
+    ['example dot shop', 'url_in_text'],
+    ['example dot online', 'url_in_text'],
     ['Visit example com today', 'url_in_text'],
     ['w w w example', 'url_in_text'],
     ['wwwexample', 'url_in_text'],
@@ -434,6 +465,24 @@ describe('fields, kinds and what is planted in them', () => {
   it('a path is no way to name another firm', () => {
     const change: Change = { platform: 'google', field: 'paths', otherBrands: ['Rapid Rooter'] };
     expect(codes('rapid-rooter', change)).toEqual(['other_brand']);
+  });
+  it('nor are two paths, which are shown side by side, or two lines', () => {
+    const input = good('google', 'search');
+    const check = (change: Partial<AdText>, brands: string[] = []) =>
+      checkAdText({
+        ...input,
+        text: { ...input.text, ...change },
+        facts: { proven: [], brands, otherBrands: ['Rapid Rooter', 'Norvale'] },
+      });
+    expect(check({ paths: ['rapid', 'rooter'] })).toMatchObject([
+      { code: 'other_brand', field: 'paths', index: 1, from: 0, to: 6 },
+    ]);
+    const headlines = [...input.text.headlines.slice(0, 3), 'Nicer than Nor-', 'vale and more'];
+    expect(check({ headlines })).toMatchObject([
+      { code: 'other_brand', field: 'headlines', index: 4, from: 0, to: 4 },
+    ]);
+    expect(check({ paths: ['rapid', 'repairs'] })).toEqual([]);
+    expect(check({ paths: ['rapid', 'rooter'] }, ['Rapid Rooter'])).toEqual([]);
   });
   refused([
     ['See {{product.name}}', 'symbols'],
@@ -532,6 +581,8 @@ describe('100,000 characters within 200 ms', () => {
     ['exclamation marks', '!'],
     ['asterisks', 'a*'],
     ['emoji', '😀'],
+    ['pictures for words', '🆓'],
+    ['a sign that is four letters', '㍿'],
     ['flags', '🇺🇸'],
     ['keycaps', '1\ufe0f\u20e3'],
     ['line breaks', '\n'],

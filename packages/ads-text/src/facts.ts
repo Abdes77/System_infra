@@ -38,6 +38,8 @@ const isUsable = (entry: string): boolean => {
 
 const SMALL_WORDS = new Set([...smallWords.words, ...smallWords.counting]);
 const FIRST = /(?:#|n[or]\.?|nº|number|número|numero)\s?1(?!\d)/iu;
+/** "1st" and "1er" by themselves, not "1st Street". */
+const ONLY_FIRST = /^[^\p{L}\p{N}]*1\s?(?:st|er|era|ero|ra|ro|[ªº°])[^\p{L}\p{N}]*$/iu;
 /**
  * "best", "the best", "#1": not more than one word that says something, and no figure. "TopTile" is a
  * name of two.
@@ -47,18 +49,21 @@ const isBareWord = (entry: string): boolean =>
   (lettersOf(foldLine(entry)).text.match(/\p{L}+/gu) ?? []).filter(
     (word) => word.length > 1 && !SMALL_WORDS.has(word),
   ).length < 2;
-/** "49", "100%", not "$49" and not "24/7". */
+/** "49", "100%" and "1st", not "$49" and not "24/7" or "1st Street". */
 const isBareNumber = (entry: string): boolean =>
+  ONLY_FIRST.test(entry) ||
   /^[^\p{L}\p{N}\p{Sc}]*\p{N}[\p{N}.,]*[^\p{L}\p{N}\p{Sc}]*$/u.test(entry);
 
 /**
  * The other ways a brand is commonly written: "Peinália" as "Peinalia", "Corner-Fit" as "Corner Fit",
- * "Barnaby's" as "Barnabys", "B&T Roofs" as "B and T Roofs". Not "A's" or "L'A": they would be the
- * words "as" and "la".
+ * "Barnaby's" as "Barnabys", "B&T Roofs" as "B and T Roofs", "H&M" as "H & M". Not "A's" or "L'A":
+ * they would be the words "as" and "la".
  */
 function spellingsOf(entry: string): string[] {
   const { text: written } = foldLine(entry);
-  const signs = written.includes('&') ? [' and ', ' y ', /\s/.test(written) ? ' & ' : ''] : [];
+  const signs = written.includes('&')
+    ? [' and ', ' y ', ' & ', ...(/\s/.test(written) ? [] : [''])]
+    : [];
   const others = signs.map((sign) => written.replace(/\s?&\s?/g, sign));
   return [written, ...others.filter((one) => one.length > 2)].flatMap(spellingsOfText);
 }
@@ -87,10 +92,10 @@ export function factsOf({ proven, brands, otherBrands }: TextFacts): Facts {
   ) as [Finder, Finder];
   const findOwn = wordFinder(own, 'phrase');
   const spellings = others.flatMap(spellingsOf);
-  // "Norvales". A short name in the plural is a common word: "bolts" for "Bolt".
+  // "Norvales", "Coca-Colas". A short name in the plural is a common word: "bolts" for "Bolt".
   const plurals = others
     .map((entry) => foldLine(entry.trim()).text)
-    .filter((entry) => /[a-z]{4}[a-rt-z]$/.test(entry))
+    .filter((entry) => /(?:[a-z]{4}|[^a-z][a-z]{3})[a-rt-z]$/.test(entry))
     .map((entry) => `${entry}s`);
   const findOther = disguiseFinder(
     [
@@ -170,7 +175,10 @@ const DISCOUNT_BEFORE = new RegExp(
 );
 const DISCOUNT_AFTER = new RegExp(`^(?:\\s\\p{L}{1,20})?\\s${oneOf(discounts.after)}${END}`, 'u');
 const MAY_TURN = /^[\s-]/;
-const TURNED = new RegExp(`^\\s?-?${oneOf([...discounts.after, 'down'])}${END}`, 'u');
+const TURNED = new RegExp(
+  `^\\s?-?${oneOf([...discounts.after, 'down', 'refund', 'credit'])}${END}`,
+  'u',
+);
 /** "Prime + 2", "rate of 9", "24 easy payments", "250 monthly". */
 const CREDIT_BEFORE = new RegExp(
   `(?<!\\p{L})${oneOf(credit.before)}(?:\\s[\\p{L}+]{1,12}){0,2}\\s$`,
@@ -194,6 +202,17 @@ const ROMAN = new RegExp(
   'gu',
 );
 const HAS_ROMAN = /[MDCLXVI]{2}|\p{Nl}/u;
+/** Letters that look like digits, where only a number can stand: "SO%", "$SO", "lO years". */
+const DIGIT_LETTERS = new RegExp(
+  [
+    '(?<![\\p{L}\\p{N}\\p{M}])[OIlSBZ]{1,4}\\s?[%‰]',
+    '\\p{Sc}[OIlSBZ]{1,4}(?![\\p{L}\\p{N}\\p{M}])',
+    `(?<![\\p{L}\\p{N}\\p{M}])[IlSBZ]O{1,3}(?=\\+?[\\s-]${MEASURE})`,
+  ].join('|'),
+  'gu',
+);
+const HAS_DIGIT_LETTERS = /[OIlSBZ](?:\s?[%‰]|O)|\p{Sc}[OIlSBZ]/u;
+const IS_AMOUNT = /[%‰\p{Sc}]/u;
 const MINUS = /^[-−]/u;
 const NUMBER = /\p{N}/u;
 /** Characters around a figure that say what it is; a bound that keeps the search linear. */
@@ -243,5 +262,14 @@ export function figuresIn({ folded: line, text: given }: ReadLine, isCredit: boo
   const romans = (HAS_ROMAN.test(given) ? placesOf(given, ROMAN) : []).map(
     (place): Figure => ({ code: 'number_unproven', ...place, whole: place }),
   );
-  return romans.length === 0 ? figures : [...figures, ...romans];
+  const looks = (HAS_DIGIT_LETTERS.test(given) ? placesOf(given, DIGIT_LETTERS) : []).map(
+    (place): Figure => ({
+      code: IS_AMOUNT.test(given.slice(place.from, place.to))
+        ? 'price_unproven'
+        : 'number_unproven',
+      ...place,
+      whole: place,
+    }),
+  );
+  return romans.length + looks.length === 0 ? figures : [...figures, ...romans, ...looks];
 }

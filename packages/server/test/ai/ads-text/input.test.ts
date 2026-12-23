@@ -70,6 +70,15 @@ describe('boundedInput', () => {
     expect(boundedInput(input)).toEqual(input);
   });
 
+  it('keeps a line break of any kind and a joined emoji, and leaves out other joiners', () => {
+    const input = eachFree(
+      adsInput(),
+      () => 'Sinks\rdrains\vpipes\u0085 👩‍🔧 👩🏽‍🔧 ❤️‍🔥 fr\u200dee \u200d',
+    );
+    const plain = 'Sinks\ndrains\npipes\n 👩‍🔧 👩🏽‍🔧 ❤️‍🔥 free ';
+    expect(boundedInput(input)).toEqual(eachFree(adsInput(), () => plain));
+  });
+
   it('counts the limit after what is left out', () => {
     const input = eachFree(adsInput(), () => `${'\u200b'.repeat(500)}${'a'.repeat(2000)}b`);
     expect(boundedInput(input)).toEqual(eachFree(adsInput(), () => 'a'.repeat(2000)));
