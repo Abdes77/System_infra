@@ -4563,7 +4563,7 @@ Track T14K put country packs into a workspace: the table `tenant.country_pack_en
 - T14KS07: acceptance run, replaced by T14KS07a because one of its gate checks matched its own shell.
 - T14KS08: these documents.
 
-The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51,998 tests passed, 48 skipped). The gate of T14KS07a then ran `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1` (217.4 s), `kpi:k2`, `kpi:k4`, `kpi:k6`, `test:a11y` (29 passed) and `test:e2e`; all passed (readings recorded at commit e174d698b; `docs/acceptance/suites.json` now holds those of the closing run). `kpi:k1` took 211 to 247 s during this track, close to or above its 240 s limit in `accept:run`.
+The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51,998 tests passed, 48 skipped). The gate of T14KS07a then ran `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1` (217.4 s), `kpi:k2`, `kpi:k4`, `kpi:k6`, `test:a11y` (29 passed) and `test:e2e`; all passed (readings recorded at commit e174d698b; `docs/acceptance/suites.json` held those of the closing run at commit 491485be2). `kpi:k1` took 211 to 247 s during this track, close to or above its 240 s limit in `accept:run`.
 
 | KPI | Start | End (T14KS07a) | Verdict |
 | --- | --- | --- | --- |

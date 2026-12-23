@@ -67,3 +67,11 @@ and the suite still has to run to its end with 0 leaks.
 3. A US credit note holds only lines of the invoice it credits, with that invoice's tax.
 4. Tax quotes on drafts: 2,000 per workspace and day, changeable per workspace. Posting is never limited.
 5. A draft edited while it waits ends its wait without a message; the person posts it again.
+
+## Edits of briefs and merges: only while the run is paused
+
+The gate restores every file under `autobuild/steps/` that changed while a step was open and counts a failed attempt
+(T15US03, attempt 1, was lost that way on 23 December 2026 and not through its builder). So run
+`node autobuild/ab.mjs pause <reason>` before the review gate that ends a step, then gate, merge or edit, commit, push,
+`resume`, `next`. Compact the test database before a full verify, while no test runs:
+`su postgres -c "vacuumdb --full --analyze -q -d erp_test"`.

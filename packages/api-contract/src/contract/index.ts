@@ -16,6 +16,7 @@ import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
+import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
@@ -52,6 +53,7 @@ export const contract = {
   records,
   members,
   money,
+  finance,
   org,
   builder,
   ai,

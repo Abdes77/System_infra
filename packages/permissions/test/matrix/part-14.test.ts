@@ -542,6 +542,18 @@ describe('part 14 K2 packs: who may reach the country packs of a workspace', () 
       await c.query('commit');
       return row as { rows: Record<string, unknown>[]; audit: number; events: number };
     });
+  /** The topics of the `n` newest events of the workspace, by name. */
+  const newestTopics = (n: number) =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const rows = await c.query<{ topic: string }>(
+        'select topic from tenant.outbox order by id desc limit $1',
+        [n],
+      );
+      await c.query('commit');
+      return rows.map((row) => row.topic).sort();
+    });
   const rowOf = async (id: string) => (await written()).rows.find((r) => r.legal_entity_id === id);
 
   const send = (who: Member, path: string, input?: unknown) =>
@@ -564,12 +576,14 @@ describe('part 14 K2 packs: who may reach the country packs of a workspace', () 
     }
     expect(await rowOf(id)).toBeUndefined();
     expect(await written()).toEqual(before);
-    // The control: the same call by the admin writes one of each, so the reading sees them.
+    // The control: the same call by the admin writes one row, one audit row and two events (the
+    // apply's own and that of the tax applier, T15K), so the reading sees them.
     const own = await send(ws.members.admin, 'money.packs.apply', { legalEntityId: id });
     expect(own.status, JSON.stringify(own.data)).toBe(200);
     const after = await written();
     expect(after.rows).toHaveLength(before.rows.length + 1);
-    expect([after.audit, after.events]).toEqual([before.audit + 1, before.events + 1]);
+    expect([after.audit, after.events]).toEqual([before.audit + 1, before.events + 2]);
+    expect(await newestTopics(2)).toEqual(['finance.tax.changed', 'money.pack.applied']);
   });
 
   it('part 14 K2 packs: a member whose role holds customize and nothing else may apply', async () => {
