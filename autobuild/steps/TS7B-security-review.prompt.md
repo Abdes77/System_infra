@@ -48,3 +48,5 @@ Not checked: what you could not check (real Vercel and Neon behaviour, for examp
 Your final message is at most three lines: the number of findings by severity, and the path of the report.
 
 Two things came in with merges and had no review of their own; look at both: `beforeAcceptInvitation` in packages/server/src/auth/instance.ts (merge of T12D, 6c0367db: a lost connection there is a 503 and the invitation stays usable), and `ready`, `placeOf` and the handler `status` in packages/server/src/procedures/signup.ts, where the founder repair of T12D meets the regions (autobuild/reports/TS7B-merge-T12D.md).
+
+Also judge what the builder of TS7BS12 left: a retired database that the control plane's environment still names counts as `eu`, because `databases_list` leaves retired rows out (packages/db/src/registry.ts).
