@@ -849,7 +849,7 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/timpl1-checks.mjs report TIMPL1S07 'KIMP54:' 'K4:' 'Deploy: one additive platform migration' 'Deleted files:' 'For the chain session:'",
+          "cmd": "node autobuild/steps/timpl1-checks.mjs report TIMPL1S07 'KIMP54:' 'K4:' 'Deploy: three additive platform migrations (4030, 4031, 4032), no variable' 'Deleted files:' 'For the chain session:'",
           "timeout_s": 60
         },
         {
@@ -862,7 +862,7 @@
         },
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
         "out=$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive') && test -z \"$out\"",
-        "git diff --quiet 305157db -- packages/intake && out=$(git status --porcelain -uall -- packages/intake) && test -z \"$out\"",
+        "git diff --quiet 21abb65dc -- packages/intake && out=$(git status --porcelain -uall -- packages/intake) && test -z \"$out\"",
         {
           "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || git fetch -q --unshallow origin; node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
           "timeout_s": 600

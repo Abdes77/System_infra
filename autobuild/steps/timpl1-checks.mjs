@@ -188,7 +188,7 @@ function docs() {
   need('ARCHITECTURE', read('docs/ARCHITECTURE.md'), 'platform.intake_profiles', 'platform.intake_profile_offers', 'platform_api.intake_profile_offer', 'platform_api.intake_profile_offers_of', 'platform_api.intake_profile_withdraw', 'platform_api.intake_profiles_by_signature');
   need('ARCHITECTURE, learned profiles', section('docs/ARCHITECTURE.md', '## The shelf of learned import profiles (track TIMPL1)'), 'learnedBodySchema', 'readLearnedBody', 'intake.profiles', 'staff.intakeProfiles');
   need('RUNBOOK', section('docs/RUNBOOK.md', '## Review an offered profile (track TIMPL1)'), 'confirmHeaders', 'never a customer', 'replace', 'staff.intakeProfiles.publish', 'staff.intakeProfiles.reject', 'staff.intakeProfiles.retire');
-  need('BUILD_REPORT', section('docs/BUILD_REPORT.md', '## Final build, track TIMPL1'), 'KIMP54', 'K1', 'K2', 'K4', 'Deploy: one additive platform migration', 'Not verified');
+  need('BUILD_REPORT', section('docs/BUILD_REPORT.md', '## Final build, track TIMPL1'), 'KIMP54', 'K1', 'K2', 'K4', 'Deploy: three additive platform migrations (4030, 4031, 4032), no variable', 'Not verified');
   // Board order 79 (23 December 2026): the owed screen stands in the build report, not in UI_DEFERRED.md.
   if (!/^Screens owed:.*staff\.intakeProfiles/m.test(section('docs/BUILD_REPORT.md', '## Final build, track TIMPL1'))) bad.push('docs/BUILD_REPORT.md, track TIMPL1, has no line "Screens owed:" that names staff.intakeProfiles');
   if (/^\| TIMPL1 \|/m.test(read('autobuild/UI_DEFERRED.md'))) bad.push('autobuild/UI_DEFERRED.md has a TIMPL1 row; order 79 wants none');
