@@ -296,6 +296,67 @@
       "expect": ["T2 gets new", "held_since is not before the end of the deletion"],
       "why": "The row with released_at is gone, so nothing else shows when the hold of T1 ended. Counted from when T2 asked, its hold would begin while the route was still that of T1.",
       "step": "TADSS05c"
+    },
+    {
+      "id": "A1-24",
+      "title": "The same account in another spelling",
+      "given": "T1 has the open account a1 (google, 1000000001) and holds its route.",
+      "attempt": "T2 registers 100-000-0001, 1000000001 with a space before, behind or inside, with a line end, with a leading 0, with full-width digits and with a zero-width space, and act_1000000001 at Meta.",
+      "expect": [
+        "each is refused as an invalid id, before any claim",
+        "T2 has no row and no route",
+        "the route of T1 is unchanged"
+      ],
+      "why": "The key of a route is the exact text. Google shows its ids with hyphens, and staff type an account by hand: a second spelling would be a second route, and two tenants would hold one account.",
+      "step": "TADSS11a"
+    },
+    {
+      "id": "A1-25",
+      "title": "A commit that is still under way when its caller gets an error",
+      "given": "withRoute claims (google, account, 1000000001) for T1. The connection of its commit breaks: the caller gets the error at once, while the database still works on the transaction.",
+      "attempt": "The clean-up reads the rows of T1 at that moment; the transaction commits after it. Then T2 tries to register the account 121 seconds later.",
+      "expect": [
+        "the clean-up waits for the transaction and finds the row",
+        "the route is not released",
+        "T2 is refused"
+      ],
+      "why": "A plain read does not see a transaction that has not ended: it would find no row, let the route go, and the row would appear a moment later without one.",
+      "step": "TADSS11a"
+    },
+    {
+      "id": "A1-26",
+      "title": "Access comes back to an account whose route was given up",
+      "given": "The connected account a3 of T1 (google, 1000000003) is in lost_access; staff gave its route up, and T2 has connected the account since.",
+      "attempt": "An answer of the platform to T1 works again (noteAccessWorked).",
+      "expect": [
+        "a3 stays in lost_access",
+        "the route still belongs to T2",
+        "once T2 has let it go for 121 seconds, the next answer that works makes a3 active and T1 holds the route"
+      ],
+      "why": "Active again without the route, a3 would spend from an account that T2 steers, until the daily check.",
+      "step": "TADSS11a"
+    },
+    {
+      "id": "A1-27",
+      "title": "The first of two that want one route is closed before the second has its row",
+      "given": "T1 connects one Meta account twice at once. The second request claims the route and is held up before its commit; the first claims it after that, writes its row and is closed again. The same with two accounts that take one Page.",
+      "attempt": "releaseRoutes runs for the first, then the second request goes on and commits. T2 claims the route 121 seconds later. In a second run the second commits between the look at the rows and the release.",
+      "expect": ["the route is held by T1 and names the account of the second", "T2 gets taken"],
+      "why": "The route stands under the claim of the first, and nothing in the rows says that somebody else is on the way: it is given back, and the second would stand open without a route until the daily check, long after the 2 minutes.",
+      "step": "TADSS11a"
+    },
+    {
+      "id": "A1-28",
+      "title": "Access comes back to an account whose Page another tenant holds",
+      "given": "The connected account a5 of T1 (meta, with the Page 700001) is in lost_access; staff gave its two routes up, and T2 has taken the Page since.",
+      "attempt": "An answer of the platform to T1 works again (noteAccessWorked).",
+      "expect": [
+        "a5 stays in lost_access and claims nothing",
+        "the route of the Page still belongs to T2",
+        "once T2 has let it go for 121 seconds, the next answer that works makes a5 active and T1 holds both routes"
+      ],
+      "why": "Active again, a5 would advertise in the name of a Page whose leads go to T2.",
+      "step": "TADSS11a"
     }
   ]
 }

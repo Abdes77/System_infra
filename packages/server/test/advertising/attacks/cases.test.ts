@@ -16,6 +16,10 @@ const MUST_TRY: Readonly<Record<string, readonly string[]>> = {
   'two connects of one tenant, both commit orders': ['A1-10', 'A1-16'],
   'a route taken right after its release, and the leads from before': ['A1-2', 'A1-6'],
   'a route left behind by a crash': ['A1-11'],
+  'the same account in another spelling': ['A1-24'],
+  'a commit whose end nobody has seen': ['A1-12', 'A1-25'],
+  'an account that comes back after its route was given up': ['A1-26', 'A1-28'],
+  'a route given back while a second one of the tenant is on its way': ['A1-27'],
   // 2. An id of another account or tenant.
   'a file': ['A2-8', 'A2-14'],
   'a place': ['A2-7'],
