@@ -54,7 +54,49 @@
     "untitled": "Conversation without a subject"
   },
   "lead": {
-    "unknown": "Unknown sender"
+    "unknown": "Unknown sender",
+    "assess": {
+      "fact": {
+        "name": "name",
+        "phone": "phone",
+        "email": "email",
+        "address": "address",
+        "service": "service",
+        "urgency": "urgency",
+        "budget": "budget",
+        "phone_or_email": "phone or email"
+      },
+      "category": {
+        "spam": "spam",
+        "solicitation": "solicitation",
+        "job_seeker": "job seeker",
+        "wrong_number": "wrong number"
+      },
+      "area": {
+        "zipExcluded": "The ZIP code is one the business does not serve.",
+        "stateNotServed": "The job is in {state}, outside the states served.",
+        "zipServed": "The ZIP code is one the business serves.",
+        "placeServed": "The place is one the business serves.",
+        "noRestriction": "No service area is set: every location is accepted.",
+        "stateUnknown": "The state could not be told from the location.",
+        "stateServed": "The job is in {state}, a state the business serves.",
+        "radius": "The location could not be checked against the {km} km service radius.",
+        "zipNotServed": "The ZIP code is not one the business serves.",
+        "zipMissing": "No ZIP code was given to check against the ZIP codes served.",
+        "zipOnly": "Only a ZIP code was given; the business lists places it serves.",
+        "placeNotServed": "The place is not one the business serves.",
+        "judged": "The assistant found the job is outside the service area."
+      },
+      "outOfArea": "Outside the service area. {why}",
+      "serviceNotOffered": "The service asked for is one the business does not take.",
+      "serviceUnlisted": "The service is not clearly one of the services the business lists.",
+      "budgetBelowMinimum": "The budget ({amount}) is below the business's minimum ({minimum}).",
+      "notALead": "Not a lead: {category}.",
+      "declined": "Required detail not given: {detail}.",
+      "review": "The assistant judged this person not a fit; the team should review it.",
+      "qualified": "Every required detail is known and the score reaches the qualifying score.",
+      "scoreTooLow": "The score is below the qualifying score."
+    }
   },
   "message": {
     "attachmentsLeftOut": "{count} attachments were left out.",

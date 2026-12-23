@@ -123,3 +123,5 @@ member's edit. Do not read `autobuild/reports/TINB4S07a.md` before you have form
 After this review, add to the track's `autobuild/FABLE_OWED.TINB4.md`: `| TINB4S07a | independent review of
 the lead writes (system store writes, member edits) done on Opus at high; Fable second look owed |
 git log --oneline --grep '^TINB4S07a' |`.
+
+**From the build of TINB4S05:** `LeadAssessment.facts` holds only the facts the rules used (quoted, firm, with a value); a declined answer is not in it. A lead can be `qualified` while a finding is only `unverified` or `contact_later` (it adds a reason): write both.

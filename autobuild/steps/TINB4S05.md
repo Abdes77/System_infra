@@ -110,6 +110,14 @@ only facts with a quote from the conversation):
 
 ## For the reviewer
 
+**The scores (added by the orchestrator, 23 December):** the source weighs facts this product does not have (35 of its 95 points) and score adjustments, so its numbers cannot be kept as they are, and the builder computed new expectations. Tests whose numbers come from the code's own author prove little, so check them against the source itself, not by reading alone:
+
+1. In the scratchpad clone (`TINB4-common.md`; run it there, outside this repository), call the source's own `assessLead` with every left-out criterion weighted 0, no adjustments and the same settings otherwise, on every case of `leads.test.ts` and `rules.test.ts` that has a score. Its score must equal the expectation here. Then do the same on at least 200 generated leads and settings (seeded; every fact present, missing, guessed, declined; the budget below, at and above the minimum; each action; service offered or not; area inside, outside, unverified).
+2. A difference is a fault in our code or in our expectation, unless the brief asks for it. List each allowed difference in your report with its reason, and repair the others.
+3. For the status, compare against the brief's three conditions (`qualified`, `not_a_fit`, null), and list where that differs from the source's outcome.
+
+Write the numbers in the report: cases compared, equal, different and why. Nothing of the source is copied into this repository for it.
+
 Check the cuts against the source case by case (no kept case with a changed expectation without a
 reason in the report), that no fact without a quote counts, and that nothing duplicates main's
 text, amount, ZIP or state data (a MUST).
