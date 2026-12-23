@@ -880,6 +880,92 @@
     }
   },
   {
+    "type": "print.button",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Print button",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:printButton.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "recordId": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "title": "Record id",
+                  "x-label": "records:printButton.settings.recordValue",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "var": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "title": "Page variable",
+                  "x-label": "records:printButton.settings.recordVar"
+                }
+              },
+              "required": [
+                "var"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "title": "Record id",
+          "x-label": "records:printButton.settings.recordId",
+          "x-widget": "operand"
+        },
+        "templatePageId": {
+          "title": "Print template",
+          "x-label": "records:printButton.settings.templatePageId",
+          "x-widget": "page",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "label": {
+          "title": "Button text",
+          "x-label": "records:printButton.settings.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 35
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "typeId",
+        "recordId"
+      ]
+    }
+  },
+  {
     "type": "tabs",
     "feature": "core",
     "version": 1,

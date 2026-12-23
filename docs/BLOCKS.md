@@ -17,7 +17,7 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`detail`, `figure`, `form`, `list`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`detail`, `figure`, `form`, `list`, `print.button`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -83,6 +83,20 @@ date-time type) holding an ISO instant with `Z` or an offset.
   focusable and open with Enter, a board card moves with Space and the arrow keys (announced
   in a live region), tabs follow the arrow keys in the reading direction and Home/End, and a
   chart carries a visually hidden table of its numbers.
+
+## Print button
+
+`print.button` (feature `print.templates`) makes the PDF of a print template for one record and
+downloads it. Settings `{ typeId, recordId: operand, templatePageId?, label? }`; no events, left out
+of a printed page. It shows nothing without printing in the runtime, without a record, while the
+templates load, and when the person has no template (or not the named one). One template is a button
+(`label`, else "Download PDF"), several are a menu of their titles.
+
+`ProgressDialog.tsx` follows one file and serves every "Download PDF": props
+`{ outputId, refusal?, onRetry, onClose }` (`outputId` null while the file is asked for, `refusal`
+the code of a refused `render`). It downloads once when the file is ready, takes the text of an error
+from `print:error.<code>` and leaves focus to its caller: return it to the pressed button after
+`onClose`.
 
 ## Calendar
 

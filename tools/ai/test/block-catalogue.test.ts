@@ -15,12 +15,13 @@ const STANDARD = [
   'figure',
   'form',
   'list',
+  'print.button',
   'tabs',
   'text',
 ];
 
 describe('block catalogue', () => {
-  it('holds the 11 standard types, sorted, each with feature, version, title and settings', () => {
+  it('holds the 12 standard types, sorted, each with feature, version, title and settings', () => {
     const list = buildCatalogue();
     expect(list.map((e) => e.type)).toEqual(STANDARD);
     for (const e of list) {
@@ -30,6 +31,8 @@ describe('block catalogue', () => {
       expect(e.settings).toMatchObject({ type: 'object' });
     }
     expect(list.find((e) => e.type === 'list')?.title).toBe('List');
+    // A dotted type finds its nested name.
+    expect(list.find((e) => e.type === 'print.button')?.title).toBe('Print button');
   });
 
   it('names the child lists of a block with slots', () => {
