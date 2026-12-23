@@ -10,7 +10,7 @@
 import type { Json, JsonObject } from '@erp/config';
 import type { Actor, TenantDb } from '@erp/db';
 import type { CalendarEvent } from '@erp/scheduling';
-import { ConnectorInputError, callConnector } from '../../connectors/index.ts';
+import { callConnector } from '../../connectors/index.ts';
 import { googleCalendarProvider } from './google.ts';
 
 export type CalendarProviderKey = 'google_calendar';
@@ -141,21 +141,14 @@ export function calendarCall(
   return async (operation, input) => {
     const { calendarId } = input;
     const address = typeof calendarId === 'string' && calendarId.includes('@');
-    let result: Awaited<ReturnType<typeof callConnector>>;
-    try {
-      result = await callConnector(db, actor, {
-        connectionId: options.connectionId,
-        operation,
-        input,
-        source: 'schedule',
-        features: options.features,
-        ...(address ? { clean: [calendarId] } : {}),
-      });
-    } catch (error) {
-      // An answer the operation refused to read (it is not the vendor's documented shape).
-      if (error instanceof ConnectorInputError) throw new CalendarCallError(error.code, false);
-      throw error;
-    }
+    const result = await callConnector(db, actor, {
+      connectionId: options.connectionId,
+      operation,
+      input,
+      source: 'schedule',
+      features: options.features,
+      ...(address ? { clean: [calendarId] } : {}),
+    });
     if (!result.ok) throw new CalendarCallError(result.code, result.transient);
     return result.output;
   };

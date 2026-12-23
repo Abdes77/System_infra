@@ -506,7 +506,16 @@ export async function callConnector(
       transient: isTransientStatus(res.status),
     };
   }
+  let read: Record<string, Json>;
+  try {
+    read = op.read(res, c.declared);
+  } catch (error) {
+    // An answer the operation refuses (not the vendor's shape). No `status`: the caller of a
+    // connection test takes a 200 for a success.
+    if (!(error instanceof ConnectorInputError)) throw error;
+    return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
+  }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
-  const output = cleanJson(op.read(res, c.declared), clean) as Record<string, Json>;
+  const output = cleanJson(read, clean) as Record<string, Json>;
   return { ok: true, status: res.status, output, ms: res.ms };
 }

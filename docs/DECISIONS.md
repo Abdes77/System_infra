@@ -5933,3 +5933,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TSCH2S02: a calendar id that is exactly `.` or `..` is refused, because a URL parser reads it as a step in the path in every encoding; an id that only contains `..` is one encoded segment.
 - TSCH2S02: `calendarCall` cleans a calendar id that is an address from the call record (`clean` of `callConnector`), because Google's calendar ids are email addresses and the record keeps the path.
 - TSCH2S02: the role `writerWithoutPrivateAccess` counts as able to write (Google's documentation of 16 December 2026; the source did not know it).
+- TSCH2S02 (review): an answer an operation's `read` refuses (`ConnectorInputError`) is `invalid_answer` of `callConnector`, not transient and without a status, for every caller: until now it left `callConnector` as an exception, so a connection test answered an internal error and a workflow step was retried without a code.

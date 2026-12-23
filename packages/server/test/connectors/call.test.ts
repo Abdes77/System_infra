@@ -18,6 +18,7 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   boxOwner,
   type ConnectorCallInput,
+  ConnectorInputError,
   callConnector,
   defineConnector,
   getConnector,
@@ -60,6 +61,28 @@ defineConnector({
       output: [],
       build: () => ({ method: 'GET', url: `https://${SLOW}/hang`, policy: { timeoutMs: 300 } }),
       read: () => ({}),
+    },
+  ],
+});
+
+// A connector of this test only: its operation refuses the answer it gets.
+defineConnector({
+  key: 'calltest_unread',
+  feature: 'connectors.http',
+  nameKey: 'connectors:calltest.name',
+  hosts: { fixed: [API] },
+  settings: [],
+  secrets: [],
+  operations: [
+    {
+      key: 'get',
+      labelKey: 'connectors:calltest.get',
+      input: [],
+      output: [],
+      build: () => ({ method: 'GET', url: `https://${API}/v1/ping` }),
+      read: () => {
+        throw new ConnectorInputError('invalid_answer', 'body');
+      },
     },
   ],
 });
@@ -659,6 +682,22 @@ describe('callConnector: audit and outbox', () => {
       expect(Object.keys(o.payload as object).sort()).toEqual(['callId', 'connectionId']);
     }
     expectNoPlanted({ audit, outbox });
+  });
+});
+
+describe('callConnector: an answer the operation refuses', () => {
+  it('is a failure with a code and no status, recorded once, never an exception', async () => {
+    const id = await addConnection({ connector: 'calltest_unread', host: API });
+    const res = await call(id, { operation: 'get', input: {} });
+    // No `status`: `connections.test` would take the vendor's 200 for a success.
+    expect(res).toEqual({
+      ok: false,
+      code: 'invalid_answer',
+      ms: expect.any(Number),
+      transient: false,
+    });
+    expect(server.requests).toHaveLength(1);
+    expect(await callRows(id)).toMatchObject([{ status: 200, error_code: null }]);
   });
 });
 

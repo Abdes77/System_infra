@@ -56,6 +56,7 @@ export interface ConnectorOperation {
     conn: ConnectionView,
     input: JsonObject,
   ): EgressRequest & { policy?: Partial<EgressPolicy> };
+  /** Throws `ConnectorInputError` for an answer it refuses: `callConnector` says `invalid_answer`. */
   read(res: EgressResponse, declared?: DeclaredOutput[]): Record<string, Json>;
 }
 

@@ -273,6 +273,15 @@ describe('google_calendar: calendars and busy times', () => {
       expect(read(body), body).toThrow(ConnectorInputError);
     }
   });
+
+  it('the caller gets a refused answer as a code, not transient', async () => {
+    addCalendar(CALENDAR, [timed({ transparency: 5 as never })]);
+    const refused = await google
+      .busyEvents(call, { calendarId: CALENDAR, from: FROM, to: TO })
+      .catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(CalendarCallError);
+    expect(refused).toMatchObject({ code: 'invalid_answer', transient: false });
+  });
 });
 
 describe('google_calendar: events of bookings', () => {
@@ -409,6 +418,8 @@ describe('google_calendar: the call boundary', () => {
     const wrong: JsonObject[] = [
       { start: '2026-11-13T15:00:00' }, // no offset
       { start: 'Friday' },
+      { start: '2026-02-30T15:00:00Z' }, // no such day: never 2 March
+      { end: '2026-11-31T15:00:00-05:00' },
       { end: full.start },
       { timeZone: 'Mars/Base' },
       { title: '' },

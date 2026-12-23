@@ -91,10 +91,20 @@ const eventsUrl = (input: JsonObject): string =>
 const eventUrl = (input: JsonObject): string =>
   `${eventsUrl(input)}/${segment(input, 'eventId', MAX_EVENT_ID)}`;
 
+/** Whether the day of an instant exists: `Date.parse` reads 30 February as 2 March. */
+function dayExists(instant: string): boolean {
+  const day = instant.slice(0, 10);
+  const at = Date.parse(`${day}T00:00:00Z`);
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(day);
+}
+
 /** An instant with its offset, written back in UTC. */
 function instantOf(input: JsonObject, name: string): string {
   const value = input[name];
-  const at = typeof value === 'string' && INSTANT.test(value) ? Date.parse(value) : Number.NaN;
+  const at =
+    typeof value === 'string' && INSTANT.test(value) && dayExists(value)
+      ? Date.parse(value)
+      : Number.NaN;
   if (Number.isNaN(at)) throw new ConnectorInputError('invalid_time', name);
   return new Date(at).toISOString();
 }
