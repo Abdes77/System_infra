@@ -185,3 +185,21 @@ export async function runSchedules(
   );
   return counts;
 }
+
+/**
+ * The names of the schedules a sleeping database has to wake for: registered (within `options`),
+ * without `mayWait`, and with a job that would run for at least one active tenant of `databaseId`.
+ * For `Queue.nextWork`; a due row of any other schedule leaves the database asleep.
+ */
+export async function wakingSchedules(
+  databaseId: string,
+  options: ScheduleOptions = {},
+): Promise<string[]> {
+  const waking = inScope(options).filter((s) => !s.mayWait);
+  if (waking.length === 0) return [];
+  const tenants = await tenantsOf(
+    databaseId,
+    options.tenantIds ? new Set(options.tenantIds) : null,
+  );
+  return waking.filter((s) => tenants.some((t) => wouldRun(s.job, t))).map((s) => s.name);
+}

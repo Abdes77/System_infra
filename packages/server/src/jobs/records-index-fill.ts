@@ -133,5 +133,6 @@ export function registerRecordIndexFillJob(options: RecordIndexFillOptions = {})
     name: RECORD_INDEX_FILL_SCHEDULE,
     job,
     everySeconds: RECORD_INDEX_FILL_EVERY_SECONDS,
+    mayWait: true,
   });
 }

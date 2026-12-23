@@ -647,6 +647,12 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 4. Test the handler as in "Add a job", and the schedule as `packages/jobs/test/schedules.test.ts`
    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+5. Say whether it may wait. `defineSchedule({ ..., mayWait: true })` means: the job does nothing
+   unless somebody wrote to the tenant's data since its last run (a repair that then comes an hour
+   late is fine too). Such a schedule never wakes a sleeping dedicated database; there it runs once
+   after the database woke, after a write, and an hour after its last run. Read the handler before
+   you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
+   token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
 
 ## How to add a definer function
 

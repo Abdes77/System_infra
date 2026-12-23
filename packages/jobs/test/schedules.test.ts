@@ -9,6 +9,7 @@
 // `b` is queued in `b`'s queue only.
 // TS6CS01: the tenants come from `database_tenants` for the queue's own database, never from
 // `sweep_tenants`, but for a platform database that does not have the function yet.
+// TS6CS03: `wakingSchedules` names the schedules a sleeping database has to wake for.
 import { newId } from '@erp/db/id';
 import type { Queue, QueueJob } from '@erp/db/queue';
 import {
@@ -31,6 +32,7 @@ import {
   startWorker,
   syncSchedules,
   type WorkerHandle,
+  wakingSchedules,
 } from '../src/index.ts';
 
 /** What the platform calls of `runSchedules` were, and what they are to answer. */
@@ -489,6 +491,49 @@ describe('schedules', () => {
     await makeDue(s.name);
     expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 2, waiting: 0 });
     expect(callsOf('sweep_tenants')).toEqual([]);
+  });
+
+  /** A schedule of a job on `feature`, with or without `mayWait`; its name. */
+  const waking = (feature: string, mayWait: boolean): string => {
+    const job = defineJob({
+      name: uniqueName('job'),
+      queue: 'bulk',
+      feature,
+      handler: async () => {},
+    });
+    const name = uniqueName('every');
+    defineSchedule({ name, job, everySeconds: 600, mayWait });
+    return name;
+  };
+
+  it('may-wait: a schedule with mayWait is left out of wakingSchedules; runSchedules claims it as any other', async () => {
+    const waits = waking('core', true);
+    const wakes = waking('core', false);
+    const scheduleNames = [waits, wakes];
+    expect(await wakingSchedules('main', { tenantIds, scheduleNames })).toEqual([wakes]);
+    // Only what waits is asked about: no tenant has to be looked up.
+    platform.calls = [];
+    expect(await wakingSchedules('main', { tenantIds, scheduleNames: [waits] })).toEqual([]);
+    expect(platform.calls).toEqual([]);
+    // Without names, a call restricted to tenants names no schedule, as in `runSchedules`.
+    expect(await wakingSchedules('main', { tenantIds })).toEqual([]);
+
+    await syncSchedules(queue, { scheduleNames });
+    expect(await runSchedules(queue, { tenantIds, scheduleNames })).toMatchObject({ claimed: 2 });
+  });
+
+  it('schedule-feature: a schedule no active tenant of that database has the feature of is left out', async () => {
+    const has = waking('core', false);
+    const lacks = waking(`schedtest.${suffix}.off`, false);
+    const scheduleNames = [has, lacks];
+    expect(await wakingSchedules('main', { tenantIds, scheduleNames })).toEqual([has]);
+    // No active tenant there: a closed one, one that moved away, or another database.
+    const only = (id: string) => ({ tenantIds: [id], scheduleNames });
+    expect(await wakingSchedules('main', only(closed.tenantId))).toEqual([]);
+    platform.moved = a.tenantId;
+    expect(await wakingSchedules('main', only(a.tenantId))).toEqual([]);
+    platform.moved = null;
+    expect(await wakingSchedules(`other${suffix}`, { tenantIds, scheduleNames })).toEqual([]);
   });
 });
 

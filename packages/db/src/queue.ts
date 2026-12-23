@@ -64,6 +64,15 @@
 //   claimSchedules(names, { now? }) one `update ... returning`: claims the due schedules among
 //                                   `names` and sets `next_run_at` to now + every_seconds. Resolves
 //                                   to `{ name, job, dueAt }[]` (`dueAt`: the time it was due).
+//   nextWork({ queues, schedules, tenantIds? })
+//                                   milliseconds, by the database's own now, until the earliest of:
+//                                   the pointers of `jobs.due` (a claimed one counts at the time it
+//                                   comes back), the waiting jobs of the named queues (0 when one
+//                                   runs) and the named schedules. At most 0 when something is due,
+//                                   null when there is nothing. What is not named is not seen: a
+//                                   caller that takes final failures names `dead` too. One
+//                                   statement, no write. `tenantIds` (a test seam) limits the
+//                                   pointers only.
 //   failures.add(row)               one failure, one row (`on conflict do nothing`); true when it
 //                                   inserted. `message` is stored as given: scrub it first.
 //   failures.get(id)                the row (with `resolvedAt`, `resolvedBy`) or null.
@@ -445,6 +454,16 @@ export interface ClaimedSchedule {
   dueAt: Date;
 }
 
+/** What `nextWork` looks at, besides the pointers of `jobs.due`. */
+export interface NextWorkOptions {
+  /** The queues whose jobs count; `dead` too, for a caller that takes the final failures. */
+  queues: readonly QueueName[];
+  /** The names of the schedules that count. */
+  schedules: readonly string[];
+  /** Test seam: only the pointers of these tenants count (tests share one database). */
+  tenantIds?: readonly string[];
+}
+
 /** The states of a row of `jobs.failures`. */
 export type FailureState = 'open' | 'retried' | 'discarded';
 
@@ -565,6 +584,7 @@ export interface Queue {
     names: readonly string[],
     options?: ClaimSchedulesOptions,
   ): Promise<ClaimedSchedule[]>;
+  nextWork(options: NextWorkOptions): Promise<number | null>;
   readonly failures: QueueFailures;
   stats(): Promise<QueueOverview>;
   close(options?: CloseQueueOptions): Promise<void>;
@@ -1198,6 +1218,27 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       return (rows as { name: string; job: string; due_at: Date }[])
         .map((r) => ({ name: r.name, job: r.job, dueAt: new Date(r.due_at) }))
         .sort((a, b) => (a.name < b.name ? -1 : 1));
+    },
+
+    async nextWork({ queues, schedules, tenantIds }) {
+      for (const name of queues) assertQueueName(name);
+      if (!schedules.every((n) => typeof n === 'string')) {
+        throw new TypeError('nextWork: schedules are names');
+      }
+      assertIds(tenantIds, 'nextWork: tenantIds');
+      // `least` leaves nulls out. Rounded up, so that work is due once that time has passed.
+      const { rows } = await db.executeSql(
+        `select ceil(extract(epoch from least(
+                  (select min(run_at) from jobs.due
+                    where $3::uuid[] is null or tenant_id = any($3::uuid[])),
+                  (select min(case when state = 'active' then now() else start_after end)
+                     from ${schema}.job
+                    where name = any($1::text[]) and state in ('created', 'retry', 'active')),
+                  (select min(next_run_at) from jobs.schedules where name = any($2::text[]))
+                ) - now()) * 1000)::float8 as ms`,
+        [[...queues], [...schedules], tenantIds ? [...tenantIds] : null],
+      );
+      return (rows[0] as { ms: number | null } | undefined)?.ms ?? null;
     },
 
     failures: {

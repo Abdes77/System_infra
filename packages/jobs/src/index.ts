@@ -50,7 +50,23 @@ export {
   type ScheduleCounts,
   type ScheduleOptions,
   syncSchedules,
+  wakingSchedules,
 } from './schedules.ts';
+export {
+  ASK_AGAIN_MS,
+  type Asleep,
+  decideSleep,
+  IDLE_AFTER_MS,
+  MAX_SLEEP_MS,
+  type MayWaitTimes,
+  MIN_SLEEP_MS,
+  mayAsk,
+  mayWaitDue,
+  type SleepDecision,
+  type SleepReason,
+  type Touch,
+  wakeReason,
+} from './sleep.ts';
 export {
   DATABASES_EVERY_MS,
   reportStray,
