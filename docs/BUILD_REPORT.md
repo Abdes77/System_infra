@@ -162,7 +162,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
 | portal:domains | `pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts` | pass | 8.5 | T20E: one hostname in one table also under concurrency, the custom path of the portal host and its 30 s cache, `portalDomains.*` with the hosting mock's two projects, the 7-day expiry and the 48-hour deactivation of the portal path with their session removal |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 (track T13E; reading of `docs/acceptance/suites.json` of 22 December 2026, row added by track T09E because the report check reads every entry) |
-| webhooks | `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` | not registered | | T09E (KC2, KC3, KC4, a save gains no statement); passes as a plain `pnpm test` (314 of 314 in 67.7 s, closing merge), but has no entry in `tools/accept/suites.json`: no room under the caps, see "Final build, track T09E" |
+| webhooks | `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` | pass | 50.3 | T09E (KC2, KC3, KC4, a save gains no statement) |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
@@ -5189,51 +5189,31 @@ queue `webhooks`. `docs/ARCHITECTURE.md`, "Outgoing webhooks (track T09E)" descr
 `docs/API.md`, "Webhooks" the calls, `docs/RUNBOOK.md` the operation, `docs/THREAT_MODEL.md` rows WH-1
 to WH-10 the risks.
 
-**The acceptance step of this track did not finish.** The step that registers the suite and records the
-readings (T09ES08b) was not built, because the step before it (T09ES08c) was blocked. The closing merge did
-the work of T09ES08c and wrote the KC rows; the suite is still not registered (below). The readings in this
-table are from before that merge, come from two places, and neither is a complete accepted run of the branch:
+The step that registers the suite and records the readings (T09ES08b) was not built inside the run, because the step before it
+(T09ES08c) was blocked by a wrong check of its brief. Their work was done at the closing, after `main` (7e4746361) was merged, and every
+reading below was taken on the merged branch on 23 December 2026, on a 4-CPU container.
 
-- *recorded*: `autobuild/kpi.json` as it was committed on the branch before the merge (it now holds `main`'s readings). K3 and K5 to K7 hold values taken before this track's
-  code (the same as at the point where the branch last took `main`).
-- *acceptance run*: the gate run of 23 December 2026 on this branch. Its files were not accepted and are
-  not committed.
-
-| KPI | Target | Recorded | Acceptance run | Verdict |
+| KPI | Target | Reading | `main` before | Verdict |
 | --- | --- | --- | --- | --- |
-| K1 | 0 leaks | 0: 2571 cases; tenant tables 98 of 98, procedures 235 of 235, jobs 53 of 53 | timed out twice at 240 s; 290 s without the limit, exit 0 | no leak; the suite is over its time limit |
-| K2 | 100 % | 13153 of 13153 (payload matrix included) | suite passes, 71.4 s (`docs/acceptance/suites.json`) | pass |
-| K3 | not worse; 0 extra statements in a save | list p95 47.7 ms, grouped total 553.3 ms (older reading) | list p95 71.3 ms, grouped total 759.3 ms, 106.7 s | inside 300 ms and 1000 ms; higher than the older reading; `extraStatements=0` |
-| K4 | 0 failed of >= 5000 | 0 of 5112, no job lost or run twice | 0 of 5838, no job lost or run twice; latency p95 14,725 ms (148 ms in the recorded run; no target) | pass |
-| K5 | not worse | signup 6.11 s, provisioning 1.3 s (older reading) | signup 6.67 s, provisioning 3.6 s | inside 60 s and 5 s; higher than the older reading |
-| K6 | not worse | navigation p95 98.9 ms, shell 319.71 kB (older reading) | 86.1 ms, 319.75 kB | pass |
-| K7 | not worse | 100 % (69 of 69) | 100 % (69 of 69) | pass |
-| KC2 planted secret outside its answers | 0 | found=0 | the same, also after the closing merge | pass |
-| KC3 hidden field in a payload | 0 | 154 cases, hidden=0 | the same, also after the closing merge | pass |
-| KC4 rows per endpoint and event with crashes | 1; at most one extra call per crash | rows=1, 20 extra calls for 20 crashes | the same, also after the closing merge | pass |
-| KA browser suite | 100 % | not run | 189 passed, **1 failed** | **fail** |
-| KB accessibility | 0 serious or critical | not run | 29 passed, 0 failed, 390.2 s | pass |
+| K1 | 0 leaks | 0 of 2,859 cases; tenant tables 108 of 108, procedures 260 of 260, jobs 58 of 58 | 0 | pass; 291 s, run without its 240 s suite limit, so the suite itself is not recorded as passed here |
+| K2 | 100 % | 19,158 of 19,158, the payload matrix included | 100 % | pass |
+| K3 | at most 300 and 1,000 ms; 0 extra statements in a save | list p95 47.0 ms, grouped total 605 ms; `extraStatements=0` | 47.7 and 553.3 ms | pass; the total is 9 % higher |
+| K4 | 0 failed of >= 5,000 | 0 of 5,238, no job lost or run twice; latency p95 8,186 ms (no target) | 0 of 5,114; p95 3,167 ms | pass; the latency under the upgrade is higher here |
+| K5 | at most 60 and 5 s | signup 7.22 s, provisioning 1.47 s | 6.11 and 1.3 s | inside the target, higher than `main`'s reading |
+| K6 | at most 150 ms and 350 kB | 74 ms, 321.32 kB | 76.7 ms, 319.73 kB | pass |
+| K7 | 100 % | 70 of 70 | 69 of 69 | pass |
+| KC2 planted secret outside its answers | 0 | found=0 | | pass |
+| KC3 hidden field in a payload | 0 | 154 cases, hidden=0 | | pass |
+| KC4 rows per endpoint and event with crashes | 1; at most one extra call per crash | rows=1, 20 extra calls for 20 crashes | | pass |
+| KA browser suite | 100 % | 190 of 190, 2,157 s | 190 | pass |
+| KB accessibility | 0 serious or critical | passed, 368 s | | pass |
 
-`pnpm verify`: exit 0 in 1744 s, the last full run before these documents (`autobuild/archive/T09E/reports/T09ES08a.md`;
-1,518 test files passed, 27 skipped). It takes longer than the 1,000 s limit of its suite entry, by time only.
+`pnpm verify`: exit 0 in 2,026 s. That is over the 1,000 s limit of its suite entry, by time only.
 
-`docs/acceptance/suites.json` holds `main`'s entries since the closing merge and no reading of this track.
-
-**Open before this track can be called accepted**
-
-- The suite `webhooks` is not in `tools/accept/suites.json`. It needs at least 1.5 times its slowest run
-  (77.3 s), so 116 s; `main` has 15 s left under the core cap (12,585 of 12,600 s) and 5 s under the cap of
-  all suites (16,195 of 16,200 s), and the three limits the track may lower are at or below their new value
-  on `main` already. Another core suite has to give the room, by measurement
-  (`autobuild/CHAIN.md`, "Room in the acceptance time budget").
-- `kpi:k1` did not fit its 240 s limit on this branch before the merge. The full `pnpm verify`, the full
-  browser suite and the KPIs of the merged branch are run after the independent review of the merge.
-
-**Closed by the closing merge.** The one failed browser test (row KA) was `e2e/admin/operations.spec.ts`,
-which expected six queue rows; it expects the seven of `QUEUE_NAMES` now and passes together with
-`e2e/admin/email.spec.ts`. Run alone it can fail at its first line about the workers, because it does not
-wait for their first heartbeat (`autobuild/archive/T09E/reports/T09ES08c.md`). KC2, KC3 and KC4 have their rows in
-`docs/KPI_LOG.md`.
+**Repaired on the way.** `kpi:k2` did not fit its 100 s on this container: its longest file is split by storage, every case kept
+(T09ES08a). `e2e/admin/operations.spec.ts` expects the seven rows of `QUEUE_NAMES`; run alone it can fail at its first line about the
+workers, because it does not wait for their first heartbeat. The suite `webhooks` is registered with a limit of 120 s, with room made
+by measurement (`docs/DECISIONS.md`, "T09E closing"). What stays open outside the track is in `autobuild/FINDINGS.md`, T09E-F1 to F4.
 
 **What people notice.** Nothing until staff switch on `webhooks.core` for a workspace. There is no screen:
 endpoints are managed through the procedures. The staff operations page shows one more queue row,
@@ -5246,6 +5226,6 @@ namespace, the usage metric in the staff tenant view, and the browser and access
 **Not verified.** The signature was not checked against the reference package `standardwebhooks`, and no
 call was made to a real receiver (`docs/HUMAN_TODO.md` 9.24 and 11.T09E-1).
 
-**Reviews owed to Fable.** T09ES03 (delivery: payload as the role, isolation, crash behaviour), T09ES04
-(procedures: delegation, fresh sign-in, the secret) and T09ES07 (the whole path). Each was reviewed on
-Opus at high (`autobuild/archive/T09E/FABLE_OWED.md`).
+**Independent review.** The reviews first owed to Fable (T09ES03 delivery, T09ES04 procedures, T09ES07 the whole path) and the closing
+merge were done on 23 December 2026 by a reviewer that did not see the work: approved, no fault in the product code
+(`autobuild/archive/T09E/reports/T09Eclosing.review.md`).
