@@ -351,7 +351,24 @@ function optionRef(entry: unknown): OptionRef | null {
   return typeof newOption === 'string' ? { newOption } : null;
 }
 
-/** The option of each normalized key; `null` when keys that share the form mean several. */
+/**
+ * What two spellings of one option share: the normalized form and the signs that make another value
+ * of it. `Won!` is `Won`, but `C#` is not `C`, `A+` not `A`, `>10` not `10` and `-5` not `5`. Empty
+ * for a text of signs alone.
+ */
+function optionForm(text: string): string {
+  const form = normalizeHeader(text);
+  if (form === '') return '';
+  const signs = text
+    .normalize('NFKD')
+    .trim()
+    .replace(/[\u2212\u2013]/g, '-')
+    // A minus counts before a number and at the end, not inside `Follow-up` or `2024-05`.
+    .match(/[+#%*<>=~\u00b1\u2264\u2265\p{Sc}]|(?<![\p{L}\p{N}])-(?=\p{N})|-$/gu);
+  return signs === null ? form : `${form} ${signs.join('')}`;
+}
+
+/** The option of each key's form; `null` when keys that share the form mean several. */
 const optionIndexes = new WeakMap<OptionMap, Map<string, OptionRef | null>>();
 
 function optionIndex(map: OptionMap): Map<string, OptionRef | null> {
@@ -359,7 +376,7 @@ function optionIndex(map: OptionMap): Map<string, OptionRef | null> {
   if (index === undefined) {
     index = new Map();
     for (const [key, entry] of Object.entries(map)) {
-      const form = normalizeHeader(key);
+      const form = optionForm(key);
       const ref = optionRef(entry);
       if (form === '' || ref === null) continue;
       const other = index.get(form);
@@ -374,7 +391,7 @@ function optionIndex(map: OptionMap): Map<string, OptionRef | null> {
 /** The option the plan gives `text`: by the exact key, else by the one meaning of its form. */
 export function findOption(map: OptionMap, text: string): OptionRef | null {
   const exact = Object.hasOwn(map, text) ? optionRef(map[text]) : null;
-  return exact ?? optionIndex(map).get(normalizeHeader(text)) ?? null;
+  return exact ?? optionIndex(map).get(optionForm(text)) ?? null;
 }
 
 const MAX_NEW_OPTION = 200;

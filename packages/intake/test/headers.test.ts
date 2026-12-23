@@ -429,14 +429,26 @@ describe('by kind', () => {
   it('H7: addresses, telephone numbers and web addresses find their one field', () => {
     const specs: Spec[] = [
       ['column_1', 'url'],
-      ['Reach', 'email'],
-      ['Dial', 'phone'],
+      ['column_2', 'email'],
+      ['column_3', 'phone'],
     ];
     expect(matched(specs, target(mail, tel, site))).toEqual([
       'site kind 0.6',
       'mail kind 0.6',
       'tel kind 0.6',
     ]);
+  });
+
+  it('H7: a header that nobody knows is a question, one without a letter or digit is no header', () => {
+    for (const [name, kind] of [
+      ['Reach', 'email'],
+      ['Revisorns mejl', 'email'],
+      ['Alarmcentral', 'phone'],
+      ['Logo', 'url'],
+    ] as const) {
+      expect(matched([[name, kind]], target(mail, tel, site), REAL)).toEqual(['none']);
+    }
+    expect(matched([['@', 'email']], target(mail), REAL)).toEqual(['mail kind 0.6']);
   });
 
   it('H7: other kinds say too little', () => {
@@ -448,36 +460,36 @@ describe('by kind', () => {
   it('H7: not when another column has the kind, matched or not', () => {
     const specs: Spec[] = [
       ['mail', 'email'],
-      ['Reach', 'email'],
+      ['column_2', 'email'],
     ];
     expect(matched(specs, target(mail, field('mail_b', 'email')))).toEqual(['mail key 1', 'none']);
   });
 
   it('H7: exactly one free field of the type', () => {
-    expect(matched([['Reach', 'email']], target(mail, field('b', 'email')))).toEqual(['none']);
-    expect(
-      matched([['Reach', 'email']], target(mail, field('b', 'email', { writable: false }))),
-    ).toEqual(['mail kind 0.6']);
+    const one: Spec[] = [['column_1', 'email']];
+    expect(matched(one, target(mail, field('b', 'email')))).toEqual(['none']);
+    expect(matched(one, target(mail, field('b', 'email', { writable: false })))).toEqual([
+      'mail kind 0.6',
+    ]);
     // Only a field of that very type: a text field is none.
-    expect(matched([['Reach', 'email']], target(field('words')))).toEqual(['none']);
+    expect(matched(one, target(field('words')))).toEqual(['none']);
   });
 
   it('H7: a taken or contested field is not free', () => {
     const labelled = field('mail', 'email', { labels: ['Post'] });
-    expect(matched([['Mail'], ['Reach', 'email']], target(labelled))).toEqual([
+    expect(matched([['Mail'], ['column_9', 'email']], target(labelled))).toEqual([
       'mail key 1',
       'none',
     ]);
-    expect(matched([['Mail'], ['Post'], ['Reach', 'email']], target(labelled))).toEqual([
+    expect(matched([['Mail'], ['Post'], ['column_9', 'email']], target(labelled))).toEqual([
       'none',
       'none',
       'none',
     ]);
     // The other field of the type is then the only free one.
-    expect(matched([['Mail'], ['Reach', 'email']], target(labelled, field('b', 'email')))).toEqual([
-      'mail key 1',
-      'b kind 0.6',
-    ]);
+    expect(
+      matched([['Mail'], ['column_9', 'email']], target(labelled, field('b', 'email'))),
+    ).toEqual(['mail key 1', 'b kind 0.6']);
   });
 
   it('H7: a field that the header of another column means is not given by kind', () => {
@@ -486,7 +498,7 @@ describe('by kind', () => {
         matched(
           [
             ['Mail', kind],
-            ['Reach', 'email'],
+            ['column_2', 'email'],
           ],
           target(mail),
         ),
@@ -502,7 +514,7 @@ describe('by kind', () => {
 
   it('H7: nearly all values differ', () => {
     const one = (filled: number, distinct: number) =>
-      matched([['Handled by', 'email', { filled, distinct }]], target(mail))[0];
+      matched([['column_1', 'email', { filled, distinct }]], target(mail))[0];
     expect(one(100, 90)).toBe('mail kind 0.6');
     expect(one(100, 89)).toBe('none');
     expect(one(200, 3)).toBe('none');

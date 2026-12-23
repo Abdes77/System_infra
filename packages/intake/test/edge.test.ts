@@ -380,6 +380,18 @@ describe('4: names that collide, odd tables', () => {
     expect(reasonOf(header, label)).toBe('none');
   });
 
+  it.each([
+    ['Kontraktsnummer', 'Kontaktnummer'],
+    ['Kontrakt', 'Kontakt'],
+    ['Inbetalningsdatum', 'Utbetalningsdatum'],
+    ['Utbetalningsdatum', 'Inbetalningsdatum'],
+    ['Payer reference', 'Payee reference'],
+    ['Consignee name', 'Consignor name'],
+    ['Minimumquantity', 'Maximumquantity'],
+  ])('edge: %s is another word than %s and no misspelling of it', (header, label) => {
+    expect(reasonOf(header, label)).toBe('none');
+  });
+
   it('edge: a misspelling inside two words in one is still found', () => {
     expect(reasonOf('Kontraktsnumer', 'Kontraktsnummer')).toBe('similar');
     expect(reasonOf('Telefonnumer', 'Telefonnummer')).toBe('similar');
@@ -630,6 +642,27 @@ describe('9: what may not be repeated', () => {
     }
   });
 
+  it('edge: an issue of a plan names an option by its number, not by the cell', () => {
+    const map = {
+      ok: { optionId: 'a' },
+      [SECRET]: { optionId: 'gone' },
+      [`${SECRET}!`]: { newOption: 'x'.repeat(201) },
+    };
+    const plan: IntakePlan = {
+      version: 1,
+      objects: [reading({ kind: 'choice', map, other: 'new' })],
+    };
+    const options = [{ id: 'a', labels: [] }];
+    const issues = planIssues(plan, {
+      tables: [table('t', [['a', []]])],
+      targets: [target('thing', [field('f0', 'choice', { options })])],
+    });
+    expect(issues.map(({ path }) => path)).toEqual([
+      'objects.0.fields.0.transform.map.1.optionId',
+      'objects.0.fields.0.transform.map.2.newOption',
+    ]);
+  });
+
   it('edge: what the proposal leaves open names tables and columns, never a cell', () => {
     const source = table('t', [
       ['Email', [SECRET, 'a']],
@@ -639,6 +672,118 @@ describe('9: what may not be repeated', () => {
     const { open } = propose([source], TARGETS, { types: { t: 'sale' } });
     expect(open).toHaveLength(3);
     expect(JSON.stringify(open)).not.toContain(SECRET);
+  });
+});
+
+// ---- 10: wrong without a word
+
+describe('10: what is a question, not a guess', () => {
+  const unmatched = (column: string) => ({ kind: 'column_unmatched', table: 't', column });
+  const typesOf = ({ plan }: ReturnType<typeof propose>) => plan.objects.map((one) => one.target);
+
+  it('edge: an address, number or link under a header nobody knows is no field of the firm', () => {
+    const firm: [string, Cells][] = [
+      ['Organisation', ['Ek AB', 'Lund AB', 'Berg AB']],
+      ['Organisationsnummer', ['556000-0001', '556000-0002', '556000-0003']],
+      ['Ort', ['Lund', 'Malmö', 'Ystad']],
+    ];
+    const cells: Record<string, Cells> = {
+      'Revisorns mejl': times(3, (r) => `a${r}@byra${r}.test`),
+      'Hyresv\u00e4rd telefon': times(3, (r) => `+46 8 465 004 0${r}`),
+      'Contract PDF': times(3, (r) => `https://files.test/${r}.pdf`),
+    };
+    for (const [header, column] of Object.entries(cells)) {
+      const { plan, open } = propose([table('t', [...firm, [header, column]])], TARGETS, {
+        hints: HINTS,
+        types: { t: 'organisation' },
+      });
+      expect(plan.objects[0]?.fields).toHaveLength(3);
+      expect(open).toEqual([unmatched(header)]);
+    }
+  });
+
+  it('edge: the wording of one label does not decide between two types with the same fields', () => {
+    const type = (key: string, label: string) =>
+      target(key, [
+        field('firm', 'text', { labels: [label], concepts: ['organisation.name'] }),
+        field('email', 'email', { labels: ['Email'] }),
+      ]);
+    const source = table('t', [
+      ['Company', ['Ek AB', 'Lund AB']],
+      ['Email', ['a@x.test', 'b@x.test']],
+    ]);
+    const one = type('one', 'Company');
+    const two = type('two', 'Business name');
+    expect(rankTypes(detectColumns(source), [one, two], dictionary)).toEqual([
+      { typeKey: 'one', score: 1 },
+      { typeKey: 'two', score: 0.95 },
+    ]);
+    expect(typesOf(propose([source], [one, two]))).toEqual([]);
+    expect(typesOf(propose([source], [two, one]))).toEqual([]);
+    expect(typesOf(propose([source], [one]))).toEqual([{ typeKey: 'one' }]);
+    // A field that the other type lacks still settles it.
+    const other = target('two', two.fields.slice(0, 1));
+    expect(typesOf(propose([source], [one, other]))).toEqual([{ typeKey: 'one' }]);
+  });
+
+  it('edge: options that differ by a sign are not one, in the proposal and in the row', () => {
+    const options = ['C', 'A', '10', '5', 'Won'].map((label) => ({ id: label, labels: [label] }));
+    const cells = ['C#', 'C++', 'A+', 'A-', '>10', '-5', 'Won!'];
+    const source = table('t', [['Grade', times(35, (r) => cells[r % 7] as string)]]);
+    const { plan } = propose([source], [target('thing', [field('grade', 'choice', { options })])]);
+    const [object] = plan.objects as [PlanObject];
+    const answers = cells.map((cell) => applyPlan(object, ['Grade'], [cell]).values.grade);
+    expect(answers).toEqual([
+      ...cells.slice(0, -1).map((newOption) => ({ option: { newOption } })),
+      { option: { optionId: 'Won' } },
+    ]);
+  });
+
+  /** 3,000 whole numbers, and some cells in rows the sample of 1,000 passes over. */
+  const numbers = (later: Record<number, string>, mark = '') =>
+    table('t', [['Gizmo', times(3000, (r) => `${later[r] ?? 100 + (r % 50)}${mark}`)]]);
+  const signsOf = (source: SourceTable, type: 'number' | 'money') =>
+    propose([source], [target('thing', [field('gizmo', type)])]);
+
+  it('edge: a dot outside the sample that may be a decimal sign or a group is a question', () => {
+    for (const [type, mark] of [
+      ['number', ''],
+      ['money', ' kr'],
+    ] as const) {
+      const source = numbers({ 8: '1.234' }, mark);
+      expect(detectColumns(source)[0]?.format?.decimal).toBe('.');
+      const { plan, open } = signsOf(source, type);
+      expect(plan.objects[0]?.fields).toEqual([]);
+      expect(open).toEqual([unmatched('Gizmo')]);
+    }
+    expect(signsOf(numbers({ 8: '1.234', 11: '1.234,50' }), 'number').open).toHaveLength(1);
+  });
+
+  it('edge: a dot outside the sample that other cells prove a decimal sign is one', () => {
+    const proofs: Record<number, string>[] = [
+      { 8: '12.50' },
+      { 8: '1.234', 11: '12.50' },
+      { 8: '1,234' },
+    ];
+    for (const later of proofs) {
+      const { plan, open } = signsOf(numbers(later), 'number');
+      expect(plan.objects[0]?.fields[0]?.transform).toEqual({ kind: 'number', decimal: '.' });
+      expect(open).toEqual([]);
+    }
+  });
+
+  it('edge: a birthday with a year of two digits is a question, another date is not', () => {
+    const days = times(3, (r) => `${15 + r}/06/31`);
+    const asked = (header: string, extra: Partial<TargetField>) =>
+      propose([table('t', [[header, days]])], [target('thing', [field('zz', 'date', extra)])], {
+        types: { t: 'thing' },
+        hints: { ...HINTS, allowNewFields: true },
+      }).open;
+    expect(asked('Birthday', { concepts: ['person.birthday'] })).toEqual([unmatched('Birthday')]);
+    expect(asked('Zz', { concepts: ['person.birthday'] })).toEqual([unmatched('Zz')]);
+    expect(asked('Birthday', {})).toEqual([unmatched('Birthday')]); // no new field either
+    expect(asked('Zz', {})).toEqual([]);
+    expect(asked('Due date', {})).toEqual([]);
   });
 });
 

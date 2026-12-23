@@ -16,7 +16,7 @@ import {
   type TargetIndexes,
 } from './headers.ts';
 import { jsonBytes, LIMITS, THOUSANDS } from './plan.ts';
-import { currenciesOf } from './shapes.ts';
+import { currenciesOf, readDecimal, splitMark } from './shapes.ts';
 import type { SourceTable } from './table.ts';
 import { findOption } from './transforms.ts';
 import type {
@@ -146,16 +146,24 @@ const MIN_MARGIN = 0.05;
 /** Scores are sums of decimals: 0.6 is not 0.05 above 0.55 to the last bit. */
 const isAtLeast = (value: number, limit: number) => value > limit - 1e-9;
 
-/** The first type by score, when it is good enough and clearly ahead of the second. */
+/**
+ * The first type by score, when it is good enough and clearly ahead of every other one. It must be
+ * ahead too when a label and a concept count alike: that one type says `Company` and the other
+ * `Business name` for the same thing does not tell which of them a table holds.
+ */
 function clearType(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
   known: TargetIndexes,
 ): string | null {
-  const [first, second] = rankWith(profiles, targets, dictionary, known);
+  const [first, ...others] = rankWith(profiles, targets, dictionary, known);
   if (first === undefined || !isAtLeast(first.score, MIN_SCORE)) return null;
-  return isAtLeast(first.score - (second?.score ?? 0), MIN_MARGIN) ? first.typeKey : null;
+  const isAhead = others.every(
+    ({ score, alike }) =>
+      isAtLeast(first.score - score, MIN_MARGIN) && isAtLeast(first.alike - alike, MIN_MARGIN),
+  );
+  return isAhead ? first.typeKey : null;
 }
 
 /**
@@ -280,6 +288,32 @@ function numberSigns(
   return thousands !== decimal && THOUSANDS.has(thousands) ? { decimal, thousands } : null;
 }
 
+/**
+ * Whether the cells the sample passed over allow its signs. Whole numbers alone are read with a
+ * decimal point: a later `1.234` may then be 1234, unless more cells prove the point than the dot
+ * between groups. It is what `detectColumns` asks of the cells it looks at.
+ */
+function signsHold(
+  { decimal, thousands }: Pick<OfKind<'number'>, 'decimal' | 'thousands'>,
+  table: SourceTable,
+  position: number,
+): boolean {
+  if (decimal !== '.' || thousands !== undefined) return true;
+  let points = 0;
+  let groups = 0;
+  let differ = false;
+  for (const text of textsOf(table, position)) {
+    if (!/[.,]/.test(text)) continue; // both read it alike
+    const { amount } = splitMark(text);
+    const point = readDecimal(amount, { decimal: '.' });
+    const group = readDecimal(amount, { decimal: ',', thousands: '.' });
+    if (point !== null) points += 1;
+    if (group !== null) groups += 1;
+    if (point !== null && group !== null && point !== group) differ = true;
+  }
+  return !differ || points > groups;
+}
+
 /** Whether half or more of the numbers say nothing of their country: each would be dropped. */
 function lackCountry(table: SourceTable, position: number): boolean {
   let filled = 0;
@@ -341,12 +375,14 @@ function transformFor(
       return lackCountry(table, position) ? null : { kind: 'phone' };
     case 'number': {
       const signs = numberSigns(format);
-      return signs && { kind: 'number', ...signs };
+      if (signs === null || !signsHold(signs, table, position)) return null;
+      return { kind: 'number', ...signs };
     }
     case 'money': {
       const signs = numberSigns(format);
       const currency = signs && currencyOf(profile, context);
-      return signs && currency && { kind: 'money', ...signs, currency };
+      if (signs === null || currency === null) return null;
+      return signsHold(signs, table, position) ? { kind: 'money', ...signs, currency } : null;
     }
     case 'date':
     case 'dateTime': {
@@ -408,8 +444,14 @@ function findOwner(columns: readonly Column[]): Column | undefined {
   );
 }
 
+const BIRTHDAY = 'person.birthday';
+/** Two digits are a year from 1950 to 2049: right for a due date, wrong for who was born in 1931. */
+const hasShortYear = (transform: Transform | null) =>
+  (transform?.kind === 'date' || transform?.kind === 'dateTime') &&
+  /(?<!y)yy(?!y)/.test(transform.format);
+
 function draftOf(
-  { profile, position, name, resolution }: Column,
+  { profile, position, name, resolution, concepts }: Column,
   fields: ReadonlyMap<string, TargetField>,
   context: Context,
 ): Draft | null {
@@ -419,12 +461,15 @@ function draftOf(
     if (field === undefined) return null;
     if (field.type === 'reference') return { to: 'reference', field };
     const transform = transformFor(field.type, field.options, position, profile, context);
+    const isBirthday = concepts.has(BIRTHDAY) || field.concepts?.includes(BIRTHDAY);
+    if (isBirthday && hasShortYear(transform)) return null;
     return transform && { to: 'field', field, transform };
   }
   const hasHeader = name.trim() !== '' && !isPlaceholder(name);
   if (!context.hints.allowNewFields || !hasHeader || isContested(resolution)) return null;
   const type = NEW_TYPES[profile.kind] ?? (profile.kind as FieldType); // `empty` never comes here
   const transform = transformFor(type, undefined, position, profile, context);
+  if (concepts.has(BIRTHDAY) && hasShortYear(transform)) return null;
   return transform && { to: 'new', type, transform };
 }
 

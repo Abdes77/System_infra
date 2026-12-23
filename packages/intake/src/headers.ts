@@ -129,6 +129,9 @@ function indexDictionary(dictionary: Dictionary): DictionaryIndex {
       for (const word of normalized.split(' ')) index.words.add(word);
     }
   }
+  // `Kontraktsdatum` and `Datum` say that `kontrakt` is a word, which stands nowhere by itself.
+  const parts = [...index.words].flatMap((word) => firstParts(word, index.words));
+  for (const part of parts) index.words.add(part);
   if (Object.isFrozen(dictionary) && Object.values(dictionary).every(Object.isFrozen)) {
     frozenIndexes.set(dictionary, index);
   }
@@ -189,19 +192,24 @@ function countLetters(text: string): Letters {
 }
 
 const MIN_PART = 4;
-/**
- * Whether a word is two known words written as one, also with the `s` Swedish puts between them:
- * `Kontaktnummer` is spelt right and so no misspelling of `Kontraktsnummer`.
- */
-function isCompound(word: string, known: ReadonlySet<string>): boolean {
+/** What stands before a known word at the end of `word`, also without the `s` Swedish puts between. */
+function firstParts(word: string, known: ReadonlySet<string>): string[] {
+  const parts: string[] = [];
   for (let at = MIN_PART; at <= word.length - MIN_PART; at++) {
     if (!known.has(word.slice(at))) continue;
     const first = word.slice(0, at);
-    if (known.has(first)) return true;
-    if (at > MIN_PART && first.endsWith('s') && known.has(first.slice(0, -1))) return true;
+    parts.push(first);
+    if (at > MIN_PART && first.endsWith('s')) parts.push(first.slice(0, -1));
   }
-  return false;
+  return parts;
 }
+
+/**
+ * Whether a word is two known words written as one: `Kontaktnummer` is spelt right and so no
+ * misspelling of `Kontraktsnummer`.
+ */
+const isCompound = (word: string, known: ReadonlySet<string>) =>
+  firstParts(word, known).some((part) => known.has(part));
 
 function readColumn(profile: ColumnProfile, dictionary: DictionaryIndex): Column {
   const text = isPlaceholder(profile.name) ? '' : normalizeName(profile.name);
@@ -301,6 +309,19 @@ function lettersDiffer(a: Letters, b: Letters, limit: number): boolean {
 const isMisspelling = (word: string, other: string) =>
   leven(word, other) * 4 < Math.max(word.length, other.length);
 
+/** Endings and beginnings that turn a word into its opposite, English and Swedish. */
+const OPPOSITES = [
+  [/ee$/, /[eo]r$/], // payee and payer, consignee and consignor
+  [/^maxi/, /^mini/],
+  [/^ut/, /^in/], // utbetalning and inbetalning
+] as const;
+/** Whether two words are spelt right and mean the opposite, which no dictionary has to know. */
+const areOpposites = (word: string, other: string) =>
+  OPPOSITES.some(([a, b]) => {
+    const [one, two] = a.test(word) ? [word, other] : [other, word];
+    return a.test(one) && b.test(two) && one.replace(a, '') === two.replace(b, '');
+  });
+
 /** The fields whose key or label is most like the header, and how much; none under 0.85. */
 function mostSimilar(
   column: Column,
@@ -328,7 +349,7 @@ function mostSimilar(
       if (distance > limit) continue;
       const isOther = (word: string, w: number) => {
         const there = name.words[w] ?? '';
-        return word !== there && !isMisspelling(word, there);
+        return word !== there && (!isMisspelling(word, there) || areOpposites(word, there));
       };
       if (words.some(isOther)) continue;
       const likeness = 1 - distance / longer;
@@ -350,8 +371,6 @@ interface Choice {
   field: number | null;
   score: number;
   reason: ColumnMatch['reason'];
-  /** Whether the header said something, so that the kind alone is not asked. */
-  ended: boolean;
   /** Whether the header is a key or a label of a field. */
   exact: boolean;
   /** Every field the header may mean, also those that cannot take the column. */
@@ -363,7 +382,6 @@ const NOTHING: Choice = {
   field: null,
   score: 0,
   reason: 'none',
-  ended: false,
   exact: false,
   means: new Set(),
   tied: false,
@@ -374,12 +392,11 @@ function chooseByHeader(column: Column, target: TargetIndex): Choice {
     const field = target.target.fields[f];
     return field?.writable === true && kindFits(column.profile, field.type);
   };
-  const open = { ...NOTHING, ended: true };
 
   const exact = column.key === '' ? undefined : target.exact.get(column.key);
   if (exact) {
     const [first] = exact;
-    const choice = { ...open, exact: true, means: new Set(exact.keys()), tied: exact.size > 1 };
+    const choice = { ...NOTHING, exact: true, means: new Set(exact.keys()), tied: exact.size > 1 };
     if (!first || exact.size > 1 || !isCandidate(first[0])) return choice;
     return { ...choice, field: first[0], score: 1, reason: first[1] };
   }
@@ -390,7 +407,7 @@ function chooseByHeader(column: Column, target: TargetIndex): Choice {
       for (const f of target.concepts.get(concept) ?? []) means.add(f);
     }
     const [first, second] = [...means].filter(isCandidate);
-    const choice = { ...open, means, tied: second !== undefined };
+    const choice = { ...NOTHING, means, tied: second !== undefined };
     if (first === undefined || second !== undefined) return choice;
     return { ...choice, field: first, score: 0.9, reason: 'concept' };
   }
@@ -398,7 +415,7 @@ function chooseByHeader(column: Column, target: TargetIndex): Choice {
   const { likeness, fields } = mostSimilar(column, target);
   const [first] = fields;
   if (first === undefined) return NOTHING;
-  const choice = { ...open, means: fields, tied: fields.size > 1 };
+  const choice = { ...NOTHING, means: fields, tied: fields.size > 1 };
   if (fields.size > 1 || !isCandidate(first)) return choice;
   return { ...choice, field: first, score: 0.8 * likeness, reason: 'similar' };
 }
@@ -451,9 +468,13 @@ function resolve(columns: readonly Column[], target: TargetIndex): ColumnResolut
   for (const { profile } of columns) kinds.set(profile.kind, (kinds.get(profile.kind) ?? 0) + 1);
   const meant = new Set(choices.flatMap((choice) => [...choice.means]));
 
-  /** The one free field of the column's kind, unless the header of another column means it. */
-  const byKind = ({ profile }: Column): number | null => {
-    if (kinds.get(profile.kind) !== 1 || !tellsByKind(profile)) return null;
+  /**
+   * The one free field of the column's kind, for a column without a header, unless the header of
+   * another column means it. A header nobody knows says that the column is something else more often
+   * than not: `Revisorns mejl` is not the e-mail of the organisation, `Logo` not its web page.
+   */
+  const byKind = ({ profile, text }: Column): number | null => {
+    if (text !== '' || kinds.get(profile.kind) !== 1 || !tellsByKind(profile)) return null;
     const free = fields.flatMap((field, f) =>
       field.writable && field.type === profile.kind && !chosen.has(f) ? [f] : [],
     );
@@ -475,7 +496,7 @@ function resolve(columns: readonly Column[], target: TargetIndex): ColumnResolut
     if (choice.field !== null && winners.get(choice.field) === c) {
       return { ...rest, match: match(choice.field, choice.score, choice.reason), lost: false };
     }
-    const field = choice.ended ? null : byKind(column);
+    const field = byKind(column);
     if (field !== null) return { ...rest, match: match(field, 0.6, 'kind'), lost: false };
     const none: ColumnMatch = { index, fieldKey: null, score: 0, reason: 'none' };
     return { ...rest, match: none, lost: choice.field !== null };
@@ -518,6 +539,11 @@ interface TypeScore {
   typeKey: string;
   score: number;
 }
+/** `alike` is the score with every key, label and concept counted as 1. */
+export interface RankedType extends TypeScore {
+  alike: number;
+}
+const NAMED: ReadonlySet<ColumnMatch['reason']> = new Set(['key', 'label', 'concept']);
 
 /** The types by the mean score of the columns with data, best first, ties in the order given. */
 export function rankTypes(
@@ -525,7 +551,8 @@ export function rankTypes(
   targets: readonly TargetType[],
   dictionary: Dictionary,
 ): TypeScore[] {
-  return rankWith(profiles, targets, dictionary, new Map());
+  const ranked = rankWith(profiles, targets, dictionary, new Map());
+  return ranked.map(({ typeKey, score }) => ({ typeKey, score }));
 }
 
 /** `rankTypes` with the indexes of the types, made on first use and kept in `known`. */
@@ -534,18 +561,22 @@ export function rankWith(
   targets: readonly TargetType[],
   dictionary: Dictionary,
   known: TargetIndexes,
-): TypeScore[] {
+): RankedType[] {
   const index = indexDictionary(dictionary);
   const columns = profiles.map((profile) => readColumn(profile, index));
   const withData = profiles.filter(({ kind }) => kind !== 'empty').length;
+  // Rounded, so that the order in which equal scores were added never decides a tie.
+  const mean = (sum: number) => (withData === 0 ? 0 : Math.round((sum / withData) * 1e12) / 1e12);
   return targets
     .map((target) => {
       let sum = 0;
+      let alike = 0;
       const names = entryOf(known, target, () => indexTarget(target));
-      for (const { match } of resolve(columns, names)) sum += match.score;
-      // Rounded, so that the order in which equal scores were added never decides a tie.
-      const score = withData === 0 ? 0 : Math.round((sum / withData) * 1e12) / 1e12;
-      return { typeKey: target.key, score };
+      for (const { match } of resolve(columns, names)) {
+        sum += match.score;
+        alike += NAMED.has(match.reason) ? 1 : match.score;
+      }
+      return { typeKey: target.key, score: mean(sum), alike: mean(alike) };
     })
     .sort((a, b) => b.score - a.score);
 }
