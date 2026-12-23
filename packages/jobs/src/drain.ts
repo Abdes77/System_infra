@@ -57,6 +57,8 @@ export interface DrainOptions {
   /**
    * Test seam: dispatch only the pointers of these tenants, and queue scheduled jobs only for
    * them (tests share one database). With `tenantIds` and no `scheduleNames` no schedule runs.
+   * The queue is opened scoped to them (TS10AS16): the pass expires, fetches, runs and takes the
+   * dead jobs of these tenants only, and runs none of pg-boss's queue-wide maintenance.
    */
   tenantIds?: readonly string[];
   /** Sync and claim only these of the registered schedules (with `dispatch`, client only). */
@@ -202,6 +204,7 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
         ...(options.superviseIntervalSeconds === undefined
           ? {}
           : { superviseIntervalSeconds: options.superviseIntervalSeconds }),
+        ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
       });
       await pass(queue);
     } catch (error) {

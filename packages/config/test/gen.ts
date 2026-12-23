@@ -516,6 +516,57 @@ function editView(rng: Rng, b: Obj): void {
   else toggle(rng, b, 'roles', () => roleList(rng));
 }
 
+// ---------- data sources (T09F): bodies `dataSourceBodySchema` accepts ----------
+
+/** The unit paths of a data source written whole: every member but `name`. */
+const SOURCE_MEMBERS = [
+  '/kind',
+  '/connectionKey',
+  '/operation',
+  '/input',
+  '/params',
+  '/rows',
+  '/columns',
+  '/cacheSeconds',
+  '/roles',
+];
+/** Different short keys, in the order of `WORDS` from a random start. */
+function shortKeys(rng: Rng, n: number): string[] {
+  const start = rng.int(WORDS.length);
+  return Array.from({ length: n }, (_, i) => String(WORDS[(start + i) % WORDS.length]));
+}
+const sourceKey = (rng: Rng): string => `${rng.pick(WORDS)}_${rng.int(100)}`;
+const sourceInput = (rng: Rng): Obj => ({ path: `/${word(rng)}`, query: settings(rng) });
+const sourceParams = (rng: Rng): Obj[] =>
+  shortKeys(rng, rng.int(4)).map((name) => ({
+    name,
+    type: rng.pick(['text', 'number', 'boolean', 'date']),
+    ...(rng.chance(0.4) ? { required: rng.chance(0.5) } : {}),
+  }));
+const sourceRows = (rng: Rng): Obj =>
+  rng.chance(0.3) ? { format: 'csv' } : { format: 'json', pointer: `/${rng.pick(WORDS)}` };
+const sourceColumns = (rng: Rng): Obj[] =>
+  shortKeys(rng, 1 + rng.int(4)).map((key) => ({
+    key,
+    name: text(rng),
+    type: rng.pick(['text', 'number', 'boolean', 'date', 'datetime']),
+    from: `/${rng.pick(WORDS)}`,
+  }));
+
+/** One edit of a data source; `kind` has one value, so no edit changes it. */
+function editDataSource(rng: Rng, b: Obj): void {
+  const r = rng.int(9);
+  if (r === 0) editText(rng, b.name as Obj);
+  else if (r === 1) b.connectionKey = sourceKey(rng);
+  else if (r === 2) b.operation = sourceKey(rng);
+  else if (r === 3) b.input = sourceInput(rng);
+  else if (r === 4) b.params = sourceParams(rng);
+  else if (r === 5) b.rows = sourceRows(rng);
+  else if (r === 6) b.columns = sourceColumns(rng);
+  else if (r === 7) toggle(rng, b, 'cacheSeconds', () => rng.int(3601));
+  else toggle(rng, b, 'roles', () => roleList(rng));
+}
+
 /** A body of the kind that the format accepts. */
 export function genBody(kind: ObjectKind, rng: Rng): Obj {
   switch (kind) {
@@ -624,6 +675,19 @@ export function genBody(kind: ObjectKind, rng: Rng): Obj {
         ...(rng.chance(0.4) ? { roles: roleList(rng) } : {}),
       };
     }
+    case 'data_source':
+      return {
+        name: text(rng),
+        kind: 'connector',
+        connectionKey: sourceKey(rng),
+        operation: sourceKey(rng),
+        input: sourceInput(rng),
+        params: sourceParams(rng),
+        rows: sourceRows(rng),
+        columns: sourceColumns(rng),
+        ...(rng.chance(0.5) ? { cacheSeconds: rng.int(3601) } : {}),
+        ...(rng.chance(0.4) ? { roles: roleList(rng) } : {}),
+      };
   }
 }
 
@@ -960,6 +1024,9 @@ export function edit(kind: ObjectKind, body: Obj, rng: Rng, steps = 3, focus = N
       case 'view':
         editView(rng, b);
         break;
+      case 'data_source':
+        editDataSource(rng, b);
+        break;
     }
   }
   return b;
@@ -1025,6 +1092,8 @@ function unitPath(kind: ObjectKind, rng: Rng, base: Obj): string {
     }
     case 'view':
       return rng.pick([`/name/${lang()}`, ...VIEW_MEMBERS]);
+    case 'data_source':
+      return rng.pick([`/name/${lang()}`, ...SOURCE_MEMBERS]);
   }
 }
 
@@ -1377,6 +1446,9 @@ export const TABLE_ROWS: Record<ObjectKind, string[]> = {
   workflow: [...WORKFLOW_MEMBERS, '/steps', 'step:add', 'step:remove', 'step:change'],
   // Part 9 (§2.11): the name by language, every other member one unit.
   view: ['/name/en', '/name/other', ...VIEW_MEMBERS],
+  // T09F (§2.12): the same; `kind` has one value, so no edit of a body the format accepts makes a
+  // patch of it.
+  data_source: ['/name/en', '/name/other', ...SOURCE_MEMBERS.filter((m) => m !== '/kind')],
 };
 
 // ---------- L1: what only a whole member can say ----------
