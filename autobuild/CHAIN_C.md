@@ -932,5 +932,16 @@ check-in it created itself).
   rows 37, 64 to 69, 104 to 107, 206, 273, 331. The browser suite has 297 s left for all screen
   tracks (order 109): TUI06 plans 60 s or less, TUI17 and TUI18 40 s or less. The lane: 158
   (T14F) third, 90 (T15P) fourth, 165 (TSI0) sixth, 171 (T14N) behind.
+- 23 December 2026, 21:45 UTC: **pull request 158 (T14F) is at the head of the lane** (main
+  406ae980: chain D's bundle 122 landed; 154 and 163 went to the end). The account was at its
+  limit of sessions and T14F's wake-up did not start twice. **T15U parked to make the place**
+  (5 of 19 steps, head e90bed5f "work in progress, parked", check-in off, archived with nothing
+  unpushed): **wake it with "T15U, go on" as soon as 158 is in main.** T18A's idle session
+  archived too (4 of 19, nothing unpushed). T14F started at 21:35 and merges main. Behind it in
+  the lane: 90 (T15P), 165 (TSI0), then 171 (T14N) seventh: each needs a place for its merge
+  when it reaches the head (T15P's and TSI0's sessions are archived; wake with "at the head,
+  merge main"). Found by TADM and checked here (order 118): with fast-check 5.0.1 a test that
+  does not await `fc.assert` cannot fail; 26 such in main (chain A's), TADM repaired 11, TADY
+  has 2. TUI17: 25 steps planned (order 114).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
