@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T23:14:30Z",
   "runner": "01LiNex2DGV1Q5UW4soUSqpk",
   "lean": true,
-  "current": {
-    "id": "TADIS07a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e13df8ec39ad106d84554cf27988326580630a12",
-    "issued": false,
-    "issued_at": "2026-12-23T04:01:29Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADIS02a": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TADIS07a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:04:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADIS10a": {
       "status": "todo",
