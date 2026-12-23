@@ -107,7 +107,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.schedule_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.schedule_holds",
   "SELECT, INSERT, UPDATE, DELETE on tenant.schedule_calendly",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.experiments",
+  "SELECT, INSERT, UPDATE on tenant.experiments",
   "SELECT, INSERT, UPDATE, DELETE on tenant.experiment_units",
   "SELECT, INSERT on tenant.experiment_events",
   "SELECT, INSERT, UPDATE, DELETE on tenant.knowledge_sources",

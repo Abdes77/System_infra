@@ -1,5 +1,5 @@
 // What a tenant's process may do with the tests of the platform (TAB1S04, docs/design/part-43.md
-// 7.5): the four functions of platform migration 4303, called as erp_client. The stored row of a
+// 7.5): the four functions of platform migrations 4303 and 4304, called as erp_client. The stored row of a
 // unit always wins over a new draw, also with two calls at once; the staff index takes only a
 // higher rev; a switch is answered as one yes or no; the tables themselves stay closed.
 import { afterAll, describe, expect, it } from 'vitest';
@@ -506,6 +506,58 @@ describe('experiment_unit_note, a visitor who becomes a person', () => {
     },
   );
 
+  it.each(Object.entries(moments))(
+    'a visitor noted with the person’s own id is taken over like any other, %s',
+    async (_when, move) => {
+      const test = await createTest();
+      const visitor = visitorName();
+      const p = person();
+      await note(test, { unit: visitor, version: 'b', user: p.user });
+      const [was] = await unitsOf(test);
+      expect(was).toMatchObject({ user_id: p.user, counted: true });
+      await move(test);
+      const got = await note(test, { ...p, before: visitor, version: 'a' });
+      expect(got).toMatchObject({ version: 'b', counted: true, added: true });
+      expect(await unitOf(test, p.unit)).toEqual({ ...was, unit: p.unit });
+      expect(await unitOf(test, visitor)).toEqual({ ...was, counted: false, due_at: null });
+      expect(await note(test, { ...p, before: visitor })).toEqual({ ...got, added: false });
+      expect((await unitsOf(test)).filter((r) => r.counted)).toHaveLength(1);
+    },
+  );
+
+  it('a visitor noted with a person’s id gives its version to that person, once, and to nobody else', async () => {
+    const test = await createTest();
+    const visitor = visitorName();
+    const [own, other, late] = [person(), person(), person()];
+    await note(test, { unit: visitor, version: 'b', user: own.user });
+    const was = await unitOf(test, visitor);
+    // Another person is drawn anew and leaves the visitor as it was.
+    expect(await note(test, { ...other, before: visitor, version: 'a' })).toMatchObject({
+      version: 'a',
+      added: true,
+    });
+    expect(await unitOf(test, visitor)).toEqual(was);
+    expect(await note(test, { ...own, before: visitor, version: 'a' })).toMatchObject({
+      version: 'b',
+      added: true,
+    });
+    // So is a second unit of the same person, for whom the visitor counts no longer.
+    const second = { unit: `second:${newId()}`, before: visitor, user: own.user };
+    expect(await note(test, { ...second, version: 'a' })).toMatchObject({
+      version: 'a',
+      added: true,
+    });
+    const all = await unitsOf(test);
+    await closeIntake(test);
+    for (const n of [
+      { ...late, before: visitor },
+      { ...second, unit: `third:${newId()}` },
+    ]) {
+      expect(await note(test, n)).toBeNull();
+    }
+    expect(await unitsOf(test)).toEqual(all);
+  });
+
   it('a visitor that names a person already is not taken over again', async () => {
     const test = await createTest();
     const visitor = visitorName();
@@ -632,6 +684,49 @@ describe('experiment_unit_note, calls at once', () => {
       expect(await unitsOf(test)).toHaveLength(3);
     },
   );
+
+  it.each(['before', 'after'])(
+    'a visitor noted with the person’s id, %s the last day of intake: one takeover among calls at once',
+    async (when) => {
+      const test = await createTest();
+      const visitor = visitorName();
+      const p = person();
+      await note(test, { unit: visitor, version: 'b', user: p.user });
+      if (when === 'after') await closeIntake(test);
+      const own = { ...p, before: visitor, version: 'a' };
+      const second = { ...own, unit: `second:${newId()}` };
+      const [a, b] = await overlap(test, own, second);
+      expect(a).toMatchObject({ version: 'b', counted: true, added: true });
+      // The other unit of the person waited, and finds a visitor that is taken over.
+      if (when === 'after') expect(b).toBeNull();
+      else expect(b).toMatchObject({ version: 'a', added: true });
+      const again = await atOnce(test, [own, own, { ...own, ...person() }, own]);
+      for (const i of [0, 1, 3]) expect(again[i]).toEqual({ ...a, added: false });
+      expect(await unitOf(test, visitor)).toMatchObject({ user_id: p.user, counted: false });
+    },
+  );
+
+  // The two calls of one page at the same moment. The person's call sees the visitor's row or does
+  // not see it yet; so what stands is what the two leave one after the other, in one order or in the
+  // other, and never something between.
+  it('a visitor and the person it names, noted at once: as if one of the two came first', async () => {
+    for (let round = 0; round < 20; round += 1) {
+      const test = await createTest();
+      const visitor = visitorName();
+      const p = person();
+      const [v, u] = await atOnce(test, [
+        { unit: visitor, version: 'b', user: p.user },
+        { ...p, before: visitor, version: 'a' },
+      ]);
+      const [ofVisitor, ofPerson] = [await unitOf(test, visitor), await unitOf(test, p.unit)];
+      expect([v?.version, v?.added, u?.added]).toEqual(['b', true, true]);
+      expect(shape(u ?? null)).toEqual(shape(ofPerson as UnitRow));
+      expect(ofPerson).toMatchObject({ counted: true, user_id: p.user });
+      // Taken over, or drawn before anybody knew the visitor.
+      expect(ofVisitor).toMatchObject({ version: 'b', counted: ofPerson?.version === 'a' });
+      expect(await unitsOf(test)).toHaveLength(2);
+    }
+  });
 
   it('one person with and without `before`: the first call’s row is the answer of both', async () => {
     for (const takeoverFirst of [true, false]) {

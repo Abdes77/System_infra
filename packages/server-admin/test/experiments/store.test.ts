@@ -415,6 +415,43 @@ describe('stop', () => {
   });
 });
 
+describe('the rev a caller saw', () => {
+  const seen = (id: string, next: Parameters<typeof setPlatformShares>[2], rev?: number) =>
+    db.transaction((tx) => setPlatformShares(tx, id, next, STAFF, undefined, rev));
+  const stopSeen = (id: string, rev?: number) =>
+    db.transaction((tx) => stopPlatformTest(tx, id, STOPPED, STAFF, undefined, rev));
+
+  it('keeps an older decision from standing last', async () => {
+    const id = await running();
+    // Two callers saw rev 2; staff were first and set less.
+    expect(await seen(id, { a: 8000, b: 2000 }, 2)).toEqual({ stage: 2 });
+    const before = [await read(id), await events(id), await audits(id)];
+    for (const rev of [2, 4, 0, Number.NaN]) {
+      expect(await code(seen(id, { a: 6000, b: 4000 }, rev)), `shares ${rev}`).toBe(
+        'changed_since',
+      );
+      // Also for the shares it has: the caller believes in another test than there is.
+      expect(await code(seen(id, { a: 8000, b: 2000 }, rev)), `same ${rev}`).toBe('changed_since');
+      expect(await code(stopSeen(id, rev)), `stop ${rev}`).toBe('changed_since');
+    }
+    expect([await read(id), await events(id), await audits(id)]).toEqual(before);
+    expect(await seen(id, { a: 8000, b: 2000 }, 3)).toEqual({ stage: 2 });
+    expect(await seen(id, { a: 6000, b: 4000 }, 3)).toEqual({ stage: 3 });
+    await stopSeen(id, 4);
+    expect(await read(id)).toMatchObject({ state: 'ended', rev: 5 });
+    expect(await code(stopSeen(id, 4))).toBe('wrong_state');
+    expect(await code(seen(id, { a: 8000, b: 2000 }, 4))).toBe('wrong_state');
+  });
+
+  it('is not asked of a caller who names none', async () => {
+    const id = await running();
+    expect(await seen(id, { a: 8000, b: 2000 })).toEqual({ stage: 2 });
+    expect(await seen(id, { a: 6000, b: 4000 })).toEqual({ stage: 3 });
+    await stopSeen(id);
+    expect((await read(id)).state).toBe('ended');
+  });
+});
+
 describe('at the same moment', () => {
   /** Waits until a statement of another transaction waits for a lock on the table of tests. */
   async function somebodyWaits(): Promise<void> {
@@ -499,6 +536,27 @@ describe('at the same moment', () => {
     const test = await read(id);
     expect(test).toMatchObject({ state: 'ended', rev: 6 });
     expect(test.stages.map((s) => s.no)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('a stage and a stop that name the rev they saw are refused after they waited', async () => {
+    const id = await running();
+    const late: Promise<unknown>[] = [];
+    openGate(KIND, {
+      stage: async () => {
+        late.push(
+          db.transaction((tx) =>
+            setPlatformShares(tx, id, { a: 6000, b: 4000 }, KIND_ITSELF, undefined, 2),
+          ),
+          db.transaction((tx) => stopPlatformTest(tx, id, STOPPED, KIND_ITSELF, undefined, 2)),
+        );
+        for (const call of late) call.catch(() => {});
+        await somebodyWaits();
+        return { ok: true };
+      },
+    });
+    expect(await shares(id, { a: 8000, b: 2000 })).toEqual({ stage: 2 });
+    for (const call of late) expect(await code(call)).toBe('changed_since');
+    expect(await read(id)).toMatchObject({ state: 'running', rev: 3 });
   });
 
   it('a row that moved on without the lock is not written', async () => {

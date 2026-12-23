@@ -247,20 +247,23 @@ class SharesRepeated extends Error {
   }
 }
 
-/** Begins a new stage. The shares the test has already are answered with their stage number. */
+/**
+ * Begins a new stage. The shares the test has already are answered with their stage number.
+ * `opts.rev` is the rev the caller saw: when it is given, another one is `changed_since`.
+ */
 export async function setTenantShares(
   db: TenantDb,
   actor: Actor,
   testId: string,
   shares: Stage['shares'],
-  opts: { now?: Date } = {},
+  opts: { now?: Date; rev?: number } = {},
 ): Promise<{ stage: number }> {
-  const { now = new Date() } = opts;
+  const { now = new Date(), rev } = opts;
   const by = byOfActor(actor);
   let stage = 0;
   try {
     await moveStored(db, actor, 'shares', testId, async (row, tx) => {
-      const question = sharesQuestion(row, SCOPE, shares);
+      const question = sharesQuestion(row, SCOPE, shares, rev);
       if (question.repeated !== null) throw new SharesRepeated(question.repeated);
       const answer = await stageGate(question.test, question.shares, by, { tx });
       const move = sharesMove(row, question.shares, answer, by, now);
@@ -274,18 +277,18 @@ export async function setTenantShares(
   return { stage };
 }
 
-/** Ends an open test. */
+/** Ends an open test. `opts.rev` as in `setTenantShares`. */
 export async function stopTenantTest(
   db: TenantDb,
   actor: Actor,
   testId: string,
   why: { outcome: Outcome; code: string },
-  opts: { now?: Date } = {},
+  opts: { now?: Date; rev?: number } = {},
 ): Promise<void> {
-  const { now = new Date() } = opts;
+  const { now = new Date(), rev } = opts;
   await moveStored(db, actor, 'stop', testId, (row) =>
     // There is no table of applies before track TAB3, so no version of a test was applied.
-    stopMove(row, why, false, byOfActor(actor), now),
+    stopMove(row, why, false, byOfActor(actor), now, rev),
   );
 }
 

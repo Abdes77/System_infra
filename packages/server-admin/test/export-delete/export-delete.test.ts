@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import type { DbTarget } from '@erp/db';
+import { type DbTarget, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -933,5 +933,69 @@ describe('tenant export and deletion', () => {
         c.query('delete from platform.experiment_switches where scope = $1', [kindScope]),
       );
     }
+  });
+
+  it('leaves no index row that was written while the tenant was deleted (TAB1S08c)', async () => {
+    const seed = () =>
+      seedTenant({
+        subdomain: unique('xr'),
+        plan: 'standard',
+        users: [`${unique('r')}@example.test`],
+      });
+    const rowsOf = (tenantId: string) =>
+      platformCount('platform.experiment_index where tenant_id = $1::uuid', tenantId);
+    /** Waits until a call waits for the connection `pid`. */
+    const somebodyWaitsFor = (pid: unknown) =>
+      expect
+        .poll(
+          () =>
+            withConn('migrator', 'platform', async (c) => {
+              const [row] = await c.query<{ n: number }>(
+                `select count(*)::int as n from pg_stat_activity
+                  where $1::int = any(pg_blocking_pids(pid))`,
+                [pid],
+              );
+              return row?.n ?? 0;
+            }),
+          { timeout: 20_000, interval: 20 },
+        )
+        .toBeGreaterThan(0);
+
+    // A move was committed just before the purge, and its index row is on its way.
+    const { tenantId } = await seed();
+    await withConn('client', 'platform', async (c) => {
+      const [own] = await c.query('select pg_backend_pid() as pid');
+      await c.query('begin');
+      await c.query(
+        `select platform_api.experiment_index_put($1::uuid, $2::uuid, 'test.kind', 'running', null, 2)`,
+        [tenantId, newId()],
+      );
+      const deleting = deleteTenant(tenantId);
+      deleting.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+      await c.query('commit');
+      await deleting;
+    });
+    expect(await rowsOf(tenantId)).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+
+    // One that comes while the deletion is not committed waits, and is refused.
+    const { tenantId: next } = await seed();
+    let put: Promise<unknown> = Promise.resolve();
+    await deleteTenant(next, async (tx) => {
+      const [own] = await tx.query('select pg_backend_pid() as pid');
+      put = platformApi('client').experiment_index_put(
+        next,
+        newId(),
+        'test.kind',
+        'running',
+        null,
+        2,
+      );
+      put.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+    });
+    await expect(put).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
+    expect(await rowsOf(next)).toBe(0);
   });
 });

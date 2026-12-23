@@ -334,6 +334,30 @@ describe('a move', () => {
     expect(await read(a, id)).toMatchObject({ state: 'running', rev: 2 });
   });
 
+  it('new shares and a stop may name the rev that was seen, and are refused when it is another', async () => {
+    const id = await running(a);
+    const shares = (next: typeof SHARES, rev?: number) =>
+      setTenantShares(a.db, SYSTEM, id, next, rev === undefined ? {} : { rev });
+    const stop = (rev: number) => stopTenantTest(a.db, SYSTEM, id, STOPPED, { rev });
+    // Staff and a kind both saw rev 2; staff were first.
+    await setTenantShares(a.db, STAFF, id, SHARES, { rev: 2 });
+    await changesNothing(a, async () => {
+      for (const rev of [2, 4]) {
+        expect(await code(shares({ a: 6000, b: 4000 }, rev))).toBe('changed_since');
+        // Also the shares it has already.
+        expect(await code(shares(SHARES, rev))).toBe('changed_since');
+        expect(await code(stop(rev))).toBe('changed_since');
+      }
+      expect(await shares(SHARES, 3)).toEqual({ stage: 2 });
+    });
+    expect(await shares({ a: 6000, b: 4000 }, 3)).toEqual({ stage: 3 });
+    // Without a rev nothing is compared.
+    expect(await shares(SHARES)).toEqual({ stage: 4 });
+    await stop(5);
+    expect(await read(a, id)).toMatchObject({ state: 'ended', rev: 6 });
+    expect(await code(stop(5))).toBe('wrong_state');
+  });
+
   it('waits for the move before it, which asks its gate in the transaction of the change', async () => {
     const id = await create(a);
     let replace: Promise<unknown> | undefined;

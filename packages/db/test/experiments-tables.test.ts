@@ -1,8 +1,8 @@
 // The tables of tests with real visitors, companies or cases (TAB1S03, docs/design/part-43.md):
-// the same three tables in schema `platform` (4300) and in schema `tenant` (4301), and the two
+// the same three tables in schema `platform` (4300, 4304) and in schema `tenant` (4301, 4305), and the two
 // platform tables of the switches and the staff index. Each check refuses a value that breaks
 // only it; one open test per subject; what is tested stays as it was once a test has started;
-// events are only added; the tables of the two homes do not drift apart.
+// no program deletes a test; events are only added; the tables of the two homes do not drift apart.
 import { is } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import postgres from 'postgres';
@@ -121,8 +121,8 @@ const update = (c: SqlRunner, home: Home, table: Shared, id: unknown, change: Js
        from jsonb_populate_record(null::${home.schema}.${table}, $1::text::jsonb) r where t.id = $2::uuid`,
     [JSON.stringify(change), id],
   );
-const remove = (c: SqlRunner, home: Home, id: unknown) =>
-  attempt(c, `delete from ${home.schema}.experiment_events where id = $1::uuid`, [id]);
+const remove = (c: SqlRunner, home: Home, id: unknown, table: Shared = 'experiment_events') =>
+  attempt(c, `delete from ${home.schema}.${table} where id = $1::uuid`, [id]);
 
 /** One transaction as `role` with the tenant set (platform tables do not look at it), rolled back. */
 const inHome = <T>(home: Home, role: DbRole, tenant: string, fn: (c: SqlRunner) => Promise<T>) =>
@@ -494,8 +494,11 @@ describe.each(homes)('what is tested, in $name', (home) => {
         const tenant = newTenantId();
         await inHome(home, role, tenant, async (c) => {
           const id = await testIn(c, tenant, state);
-          const started: [string, JsonObject] = ['the start', { started_at: NOW }];
-          for (const [what, change] of [...CHANGES, ...WORSE, started]) {
+          const more: [string, JsonObject][] = [
+            ['the start', { started_at: NOW }],
+            ['the id', { id: newId() }],
+          ];
+          for (const [what, change] of [...CHANGES, ...WORSE, ...more]) {
             expect(await update(c, home, 'experiments', id, change), what).toBe(GUARD);
           }
         });
@@ -509,9 +512,25 @@ describe.each(homes)('what is tested, in $name', (home) => {
         for (const [what, change] of CHANGES) {
           expect(await update(c, home, 'experiments', id, change), what).toBe(1);
         }
+        const other = newId();
+        expect(await update(c, home, 'experiments', id, { id: other })).toBe(1);
         const start = { state: 'running', started_at: NOW, intake_until: NOW };
-        expect(await update(c, home, 'experiments', id, start)).toBe(1);
-        expect(await update(c, home, 'experiments', id, { kind: 'test.third' })).toBe(GUARD);
+        expect(await update(c, home, 'experiments', other, start)).toBe(1);
+        expect(await update(c, home, 'experiments', other, { kind: 'test.third' })).toBe(GUARD);
+        expect(await update(c, home, 'experiments', other, { id })).toBe(GUARD);
+      });
+    });
+
+    it(`does not begin again as ${role} once the test has ended`, async () => {
+      const tenant = newTenantId();
+      await inHome(home, role, tenant, async (c) => {
+        const id = await testIn(c, tenant, 'ended');
+        for (const state of OPEN) {
+          const open = { state, ended_at: null, outcome: null };
+          expect(await update(c, home, 'experiments', id, open), state).toBe(GUARD);
+          expect(await update(c, home, 'experiments', id, { state }), state).toBe(GUARD);
+        }
+        expect(await update(c, home, 'experiments', id, { state: 'ended', rev: 9 })).toBe(1);
       });
     });
 
@@ -535,6 +554,32 @@ describe.each(homes)('what is tested, in $name', (home) => {
       });
     });
   }
+});
+
+describe.each(homes)('the deletion of a test in $name', (home) => {
+  it.each(home.apps)('is refused to erp_%s, so nothing else takes its id', async (role) => {
+    const tenant = newTenantId();
+    await inHome(home, role, tenant, async (c) => {
+      for (const state of ['draft', ...OPEN, 'ended']) {
+        const row = rowOf(home, 'experiments', tenant, { subject: newId(), ...inState(state) });
+        expect(await insert(c, home, 'experiments', row)).toBe(1);
+        expect(await remove(c, home, row.id, 'experiments'), state).toBe(DENIED);
+        const other = { ...row, subject: newId(), versions: [A, { ...B, content: { text: 'x' } }] };
+        expect(await insert(c, home, 'experiments', other), state).toBe(
+          `${UNIQUE} experiments_pkey`,
+        );
+      }
+    });
+  });
+
+  it('is left to the owner of the table', async () => {
+    const tenant = newTenantId();
+    await inHome(home, 'migrator', tenant, async (c) => {
+      const row = rowOf(home, 'experiments', tenant);
+      expect(await insert(c, home, 'experiments', row)).toBe(1);
+      expect(await remove(c, home, row.id, 'experiments')).toBe(1);
+    });
+  });
 });
 
 describe.each(homes)('an event in $name', (home) => {
@@ -615,6 +660,8 @@ describe('the rights on the test tables', () => {
     const all = 'select,insert,update,delete';
     const held = (t: string, role: string) => {
       if (home.schema === 'platform' && role === 'erp_client') return '';
+      // A test is not deleted (4304, 4305), an event neither changed nor deleted.
+      if (t === 'experiments') return 'select,insert,update';
       return t === 'experiment_events' ? 'select,insert' : all;
     };
     expect(rows).toHaveLength(home.tables.length * 2);

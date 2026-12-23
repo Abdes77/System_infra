@@ -187,6 +187,11 @@ const gateTestOf = (row: TestRow, scope: Scope): GateTest => ({
   rev: row.rev,
 });
 
+/** Refuses a caller who saw another `rev` than the row has; one who names none is not asked. */
+function mustHaveSeen(row: TestRow, rev: number | undefined): void {
+  if (rev !== undefined && row.rev !== rev) throw new ExperimentError('changed_since');
+}
+
 function passed(answer: GateAnswer): asserts answer is Extract<GateAnswer, { ok: true }> {
   if (answer.ok) return;
   const { code, detail } = answer;
@@ -279,14 +284,17 @@ export function startMove(
 
 /**
  * Before the gate: may this test get `shares`? `repeated` is the number of the newest stage when it
- * has them already: nothing is written then. Else the gate is asked with `test` and `shares`.
+ * has them already: nothing is written then. Else the gate is asked with `test` and `shares`. `rev`:
+ * the one the caller decided on; another one than the row has is `changed_since`.
  */
 export function sharesQuestion(
   row: TestRow,
   scope: Scope,
   shares: Stage['shares'],
+  rev?: number,
 ): { repeated: number } | { repeated: null; test: GateTest; shares: Stage['shares'] } {
   if (!isOpen(row.state)) throw new ExperimentError('wrong_state');
+  mustHaveSeen(row, rev);
   const { delivery, watchedBy, state, versions } = row;
   check({ ...inputOf(row, shares), delivery, watchedBy, state });
   if (versions.some((v) => v.droppedAt !== null && shares[v.key] !== 0)) {
@@ -336,16 +344,21 @@ export function sharesMove(
   };
 }
 
-/** The end of an open test. `hasApply`: the home holds an apply of this test. */
+/**
+ * The end of an open test. `hasApply`: the home holds an apply of this test. `seen`: the `rev` the
+ * caller decided on; another one than the row has is `changed_since`.
+ */
 export function stopMove(
   row: TestRow,
   why: { outcome: Outcome; code: string },
   hasApply: boolean,
   by: By,
   now: Date,
+  seen?: number,
 ): Move {
   const state = nextState(row.state, 'stop');
   if (state === null) throw new ExperimentError('wrong_state');
+  mustHaveSeen(row, seen);
   // The code goes into the event, so it is a code and no text.
   if (!STOP_CODE.test(why.code)) throw invalid({ path: 'code', code: 'format' });
   if (why.outcome === 'applied' && !hasApply) throw new ExperimentError('no_apply');

@@ -196,16 +196,20 @@ export async function startPlatformTest(
   await record(tx, row.id, move.event);
 }
 
-/** Begins a new stage. The shares the test has already are answered with their stage number. */
+/**
+ * Begins a new stage. The shares the test has already are answered with their stage number. `rev` is
+ * the one the caller saw: when it is given, another one is `changed_since`.
+ */
 export async function setPlatformShares(
   tx: SqlRunner,
   testId: string,
   shares: Stage['shares'],
   by: By,
   now: Date = new Date(),
+  rev?: number,
 ): Promise<{ stage: number }> {
   const row = await locked(tx, testId);
-  const question = sharesQuestion(row, SCOPE, shares);
+  const question = sharesQuestion(row, SCOPE, shares, rev);
   if (question.repeated !== null) return { stage: question.repeated };
   const answer = await stageGate(question.test, question.shares, by, { tx });
   const move = sharesMove(row, question.shares, answer, by, now);
@@ -214,16 +218,17 @@ export async function setPlatformShares(
   return { stage: move.stage };
 }
 
-/** Ends an open test. */
+/** Ends an open test. `rev` as in `setPlatformShares`. */
 export async function stopPlatformTest(
   tx: SqlRunner,
   testId: string,
   why: { outcome: Outcome; code: string },
   by: By,
   now: Date = new Date(),
+  rev?: number,
 ): Promise<void> {
   const row = await locked(tx, testId);
-  const move = stopMove(row, why, await hasApply(tx, row.id), by, now);
+  const move = stopMove(row, why, await hasApply(tx, row.id), by, now, rev);
   await update(tx, row, move);
   await record(tx, row.id, move.event);
 }
