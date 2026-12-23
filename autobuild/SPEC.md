@@ -83,7 +83,7 @@ None. If one seems needed, stop and report.
 
 - Making an offer from a plan, the setting, using a profile (TIMPL). Profiles in the repository
   (TIMPP). Any screen (builder rule 16): the line of section 8 marked [TIMPL1] goes to
-  `autobuild/UI_DEFERRED.md`.
+  the closing report as `Screens owed:` (board order 79 of 23 December 2026; no row in `autobuild/UI_DEFERRED.md`).
 
 ## Decisions taken by default
 
@@ -99,7 +99,7 @@ L3 to L7 and L9 of the design, with their reasons there.
 | TIMPL1S04 | Staff permission and procedures | build | `roles.ts` with its catalog texts, `intake-profiles.ts` in both staff packages, one line in `contract.ts`, the lines in `audit.ts` | opus, high | opus, high | Q40.665, Q40.666, Q40.668 |
 | TIMPL1S05 | Leaving and restoring | build | One line in `delete.ts`, one in `outside.ts`, their tests | sonnet, medium | opus, high | Q40.667 |
 | TIMPL1S06 | Harden: independent review | harden | Findings repaired, each with a test; K1, K2 whole | opus, high | opus, high | Q40.660 to Q40.669 |
-| TIMPL1S07 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPI; ARCHITECTURE (platform tables), RUNBOOK ("Review an offered profile"), DECISIONS, BUILD_REPORT, UI_DEFERRED; the "ready" message with its `Deploy:` line (one additive platform migration, no variable) and the deleted-files reading | sonnet, medium | opus, high | all |
+| TIMPL1S07 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPI; ARCHITECTURE (platform tables), RUNBOOK ("Review an offered profile"), DECISIONS, BUILD_REPORT (with the screen owed); the "ready" message with its `Deploy:` line (one additive platform migration, no variable) and the deleted-files reading | sonnet, medium | opus, high | all |
 
 Build and Review are the plan's (`autobuild/plan.json`), set by the owner's rule of 22 December 2026: a build in
 one package after a written spec on Sonnet at medium, across packages or in the database on Opus at high, every

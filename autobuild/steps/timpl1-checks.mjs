@@ -189,12 +189,20 @@ function docs() {
   need('ARCHITECTURE, learned profiles', section('docs/ARCHITECTURE.md', '## The shelf of learned import profiles (track TIMPL1)'), 'learnedBodySchema', 'readLearnedBody', 'intake.profiles', 'staff.intakeProfiles');
   need('RUNBOOK', section('docs/RUNBOOK.md', '## Review an offered profile (track TIMPL1)'), 'confirmHeaders', 'never a customer', 'replace', 'staff.intakeProfiles.publish', 'staff.intakeProfiles.reject', 'staff.intakeProfiles.retire');
   need('BUILD_REPORT', section('docs/BUILD_REPORT.md', '## Final build, track TIMPL1'), 'KIMP54', 'K1', 'K2', 'K4', 'Deploy: one additive platform migration', 'Not verified');
-  if (!/^\| TIMPL1 \|.*staff\.intakeProfiles/m.test(read('autobuild/UI_DEFERRED.md'))) bad.push('autobuild/UI_DEFERRED.md has no TIMPL1 line');
+  // Board order 79 (23 December 2026): the owed screen stands in the build report, not in UI_DEFERRED.md.
+  if (!/^Screens owed:.*staff\.intakeProfiles/m.test(section('docs/BUILD_REPORT.md', '## Final build, track TIMPL1'))) bad.push('docs/BUILD_REPORT.md, track TIMPL1, has no line "Screens owed:" that names staff.intakeProfiles');
+  if (/^\| TIMPL1 \|/m.test(read('autobuild/UI_DEFERRED.md'))) bad.push('autobuild/UI_DEFERRED.md has a TIMPL1 row; order 79 wants none');
   if (!/^\| TIMPL1 \| TIMPL1S06/m.test(read('autobuild/FABLE_OWED.md'))) bad.push('autobuild/FABLE_OWED.md has no TIMPL1S06 line');
   for (const k of ['KIMP54', 'K4']) if (!new RegExp(`^\\|[^|]*\\| TIMPL1S07 \\| ${k} \\|`, 'm').test(read('docs/KPI_LOG.md'))) bad.push(`docs/KPI_LOG.md has no TIMPL1S07 row of ${k}`);
   // Shared documents only gain lines (BUILD_REPORT may change one verdict cell of `verify`).
   for (const f of ['docs/DECISIONS.md', 'docs/ARCHITECTURE.md', 'docs/RUNBOOK.md', 'docs/THREAT_MODEL.md', 'docs/KPI_LOG.md', 'autobuild/UI_DEFERRED.md', 'autobuild/FABLE_OWED.md']) {
-    const removed = Number(git('diff', '--numstat', TRACK_START, '--', f).split('\t')[1] ?? 0);
+    // The track's own commits and the working tree; what a merge of main brought is not the track's.
+    const own = git('log', '--first-parent', '--no-merges', '-p', '--format=', `${TRACK_START}..HEAD`, '--', f);
+    const removed = `${own}\n${git('diff', 'HEAD', '--', f)}`
+      .split('\n')
+      .filter((l) => l.startsWith('-') && !l.startsWith('--- a/'))
+      // Its own lines a track may correct: "- TIMPL1S01: ..." and "| TIMPL1 | ...".
+      .filter((l) => !/^-(- TIMPL1S\d\d: |\| (?:[^|]*\| )?TIMPL1(S\d\d)? \|)/.test(l)).length;
     if (removed > 0) bad.push(`${f}: ${removed} line(s) of others changed or removed`);
   }
 }
