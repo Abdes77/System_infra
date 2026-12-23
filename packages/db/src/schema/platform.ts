@@ -15,6 +15,7 @@ import {
   jsonb,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -514,5 +515,25 @@ export const scheduleHookRoutes = platformSchema.table(
       sql`char_length(${t.externalId}) between 1 and 320`,
     ),
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * The campaign planner's switch for all tenants and its order of platforms, one row (track TADA,
+ * migration 4141): reached by erp_client only through `platform_api.ads_planner_settings`.
+ */
+export const adsPlanner = platformSchema.table(
+  'ads_planner',
+  {
+    id: smallint('id').primaryKey().default(1),
+    enabled: boolean('enabled').notNull().default(true),
+    platformOrder: jsonb('platform_order'),
+    version: integer('version').notNull().default(1),
+    setBy: uuid('set_by'),
+  },
+  (t) => [
+    check('ads_planner_one_row', sql`${t.id} = 1`),
+    check('ads_planner_platform_order_object', sql`jsonb_typeof(${t.platformOrder}) = 'object'`),
+    check('ads_planner_platform_order_size', sql`octet_length(${t.platformOrder}::text) <= 4096`),
   ],
 );

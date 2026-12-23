@@ -982,6 +982,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const r = await first('select platform_api.design_default() as pack');
       return String((r as Row).pack);
     },
+    async ads_planner_settings() {
+      const r = await first('select * from platform_api.ads_planner_settings()');
+      return {
+        on: r?.enabled === true,
+        platformOrder: (r?.platform_order as JsonObject | null | undefined) ?? null,
+      };
+    },
   };
 }
 

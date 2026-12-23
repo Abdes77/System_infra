@@ -688,4 +688,20 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // The campaign planner (TADA, migration 4140). The run is an ended one: suites insert two rows
+  // of one tenant, and only one may be open.
+  ads_briefs: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      status: 'done',
+      cause: 'monthly',
+      stage: 'saved',
+      started_at: '2026-12-01T08:00:00Z',
+      deadline_at: '2026-12-03T08:00:00Z',
+      progress_at: '2026-12-01T09:00:00Z',
+      ended_at: '2026-12-01T09:00:00Z',
+    },
+  }),
+  ads_planner_state: (tenantId) => ({ row: { tenant_id: tenantId } }),
 };

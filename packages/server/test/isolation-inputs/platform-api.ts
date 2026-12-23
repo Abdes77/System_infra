@@ -1173,4 +1173,7 @@ export const functions: PlatformInputs = {
   // answers one pack key, the same for every caller. Its case is the no-argument case of
   // isolation/platform-api.test.ts.
   design_default: { args: [] },
+  // The campaign planner's switch and order of platforms (migration 4141): no argument, the same
+  // answer for every caller.
+  ads_planner_settings: { args: [] },
 };

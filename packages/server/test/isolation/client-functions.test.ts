@@ -155,6 +155,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-8 too: the platform's default design pack (track TDSNS, migration 0060): no argument, one
   // pack key, the same for every caller.
   design_default: at('CF-8'),
+  // CF-8 too: the campaign planner's switch for all tenants and its order of platforms (track
+  // TADA, migration 4141; pg_temp last): no argument, the same for every caller.
+  ads_planner_settings: at('CF-8'),
   // CF-8 too: the inbox routes of track TINB (migration 3600; pg_temp last), claimed, released
   // and listed by the tenant id the server passes; found by the provider's account id alone.
   inbox_route_claim: at('CF-8'),
@@ -1099,6 +1102,8 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(design ?? {})).toEqual([
         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
       ]);
+      const planner = await rowsOf(q, 'ads_planner_settings', [], []);
+      expect(planner.map((r) => Object.keys(r).sort())).toEqual([['enabled', 'platform_order']]);
     });
   });
 

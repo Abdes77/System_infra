@@ -147,6 +147,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TADA: the planner's runs (AI requests made, plans launched outside) and what they left behind
+  // (the texts that may still run, the causes that wait): what was launched is not rewound.
+  ads_briefs: { restore: 'keep' },
+  ads_planner_state: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

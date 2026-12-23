@@ -492,6 +492,12 @@ export interface PlatformApi {
    */
   design_default(): Promise<string>;
   /**
+   * The campaign planner's switch for all tenants and its order of platforms
+   * (`platform.ads_planner`, Q41.1402); `platformOrder` null means the order in the code. Without
+   * the row the planner is off.
+   */
+  ads_planner_settings(): Promise<{ on: boolean; platformOrder: JsonObject | null }>;
+  /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
    * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains
