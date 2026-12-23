@@ -210,13 +210,13 @@ window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-require
 /** The longest a sign-out waits for one of its parts: the network or IndexedDB may hang. */
 const WIPE_LIMIT_MS = 2000;
 
-/** `work`, never rejecting and never waited for longer than `WIPE_LIMIT_MS`. */
-async function bounded(work: Promise<unknown>): Promise<void> {
+/** `work`, never rejecting and never waited for longer than `WIPE_LIMIT_MS` (then undefined). */
+async function bounded<T>(work: Promise<T>): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, WIPE_LIMIT_MS);
+  const limit = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), WIPE_LIMIT_MS);
   });
-  await Promise.race([work.catch(() => undefined), limit]).finally(() => clearTimeout(timer));
+  return Promise.race([work.catch(() => undefined), limit]).finally(() => clearTimeout(timer));
 }
 
 // A refused session: the copy was sealed under it and is of no use to anyone now. Unsent changes
@@ -341,7 +341,8 @@ export async function verifyCode(email: string, otp: string): Promise<boolean> {
  * once it is certain; then the device's enrolment is revoked, best effort, while the session lasts.
  */
 export async function signOut({ before }: { before?: () => Promise<void> } = {}): Promise<boolean> {
-  const { held } = offlineView();
+  const view = offlineView();
+  const held = view.held ?? (await bounded(view.onDevice()));
   if (held && !(await held.maySignOut())) return false;
   await before?.();
   if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));

@@ -32,7 +32,10 @@ import {
   type DeviceOpenAnswer,
   followConnection,
   hasOfflineGrant,
+  idbQueueStorage,
   keepsProfile,
+  latestProfile,
+  listDeviceProfiles,
   loadOfflineUse,
   type OfflineBinding,
   type OfflineGrant,
@@ -49,7 +52,7 @@ import {
   queryClient,
   watchRequests,
 } from './api';
-import { type Owner, offlineView, profileOf, showOffline } from './offline-view';
+import { type Owner, offlineView, profileOf, type SignOutCheck, showOffline } from './offline-view';
 import { heldRuntimeClient } from './page-data';
 
 /** The longest anything waits for a binding to end (IndexedDB may hang); it is deaf by then. */
@@ -241,12 +244,28 @@ export function setAskSignOut(ask: AskSignOut): void {
   askSignOut = ask;
 }
 
+const mayLose = async (count: number): Promise<boolean> => count === 0 || askSignOut(count);
+
 function show({ profile, deviceId, binding }: Held): void {
-  const maySignOut = async (): Promise<boolean> => {
-    const count = binding.queue.items().length;
-    return count === 0 || askSignOut(count);
-  };
+  const maySignOut = () => mayLose(binding.queue.items().length);
   showOffline({ held: { profile, deviceId, offline: binding, maySignOut } });
+}
+
+/**
+ * The same for a page without a binding, read from the device: the start failed (the error page) or
+ * is not done yet. Whose: the user `me` named, else the profile this browser used last. Null without
+ * a grant of that profile, and in a support session.
+ */
+export async function signOutOnDevice(): Promise<SignOutCheck | null> {
+  const me = queryClient.getQueryData<Me>(meQuery().queryKey);
+  if (me?.support != null) return null;
+  const profile = me ? profileOf(me) : latestProfile(await listDeviceProfiles())?.profile;
+  if (!profile) return null;
+  const { loadGrant } = await loadOfflineUse();
+  const grant = await loadGrant(profile);
+  if (!grant) return null;
+  const items = await idbQueueStorage({ profile, key: grant.key }).load();
+  return { deviceId: grant.deviceId, maySignOut: () => mayLose(items.length) };
 }
 
 /** Ends `held`; resolves once it writes nothing more, at the latest after `STOP_LIMIT_MS`. */

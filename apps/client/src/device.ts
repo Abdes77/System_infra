@@ -36,7 +36,7 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { api, brandingQuery, configQuery, meQuery, onAppEvent, queryClient } from './api';
 import { isAppHost } from './host';
-import { profileOf } from './offline-view';
+import { profileOf, showOffline } from './offline-view';
 
 /** The feature without which nothing is kept on the device. */
 const DEVICE_FEATURE = 'device.copy';
@@ -190,6 +190,11 @@ async function withoutCopy(me: Me | undefined): Promise<void> {
     await (await import('./offline')).offlineWithoutCopy(me);
   }
 }
+
+showOffline({
+  onDevice: async () =>
+    (await hasOfflineGrant()) ? (await import('./offline')).signOutOnDevice() : null,
+});
 
 /** The boot of this start (or of the background start), when there is one. */
 export function currentDeviceBoot(): DeviceBoot | null {

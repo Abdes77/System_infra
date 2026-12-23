@@ -323,6 +323,41 @@ describe('T21C 11: signing out with unsent changes', () => {
     expect(await filled()).toEqual([]);
   });
 
+  it.each([
+    ['whose start failed, on the error page', null],
+    ['whose binding is not there yet', ME],
+  ])('T21C 11: a page %s asks about the changes of this device too', async (_name, me) => {
+    await seed(2);
+    fake.api.device.open.mockRejectedValue(apiError('SERVICE_UNAVAILABLE', 503));
+    fake.api.me.get.mockRejectedValue(apiError('SERVICE_UNAVAILABLE', 503));
+    app = await loadApp();
+    if (me) app.queryClient.setQueryData(['me'], me as never);
+    else await app.startDevice();
+    await quiet();
+    expect(app.offlineView().held).toBeNull();
+    const stores = await rawStores();
+    confirmed.mockReturnValue(false);
+    expect(await app.signOut({ before })).toBe(false);
+    expect(confirmed.mock.calls).toEqual([
+      ['2 changes are not sent yet; signing out deletes them. Sign out?'],
+    ]);
+    expect(fake.log).toEqual([]);
+    expect(await rawStores()).toEqual(stores);
+    confirmed.mockReturnValue(true);
+    expect(await app.signOut({ before })).toBe(true);
+    expect(fake.log.slice(0, 2)).toEqual(['before', `deviceRevoke ${DEVICE_ID}`]);
+    expect(Object.values(await rawStores()).flat()).toEqual([]);
+  });
+
+  it('a page without a binding asks nothing about another user’s changes', async () => {
+    await seed(2);
+    app = await loadApp();
+    app.queryClient.setQueryData(['me'], OTHER as never);
+    expect(await app.signOut()).toBe(true);
+    expect(confirmed).not.toHaveBeenCalled();
+    expect(fake.api.offline.deviceRevoke).not.toHaveBeenCalled();
+  });
+
   it('the app can ask in its own way', async () => {
     await started(2);
     const ask = vi.fn(async () => false);
