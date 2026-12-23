@@ -4565,7 +4565,8 @@ Deploy: nothing (no migration, no procedure, no online step, no app imports the 
 | TIMPRS06 | Zip bundles | done, reviewed | exit 0, 1059 s; 1163 s |
 | TIMPRS07 | Limits and errors | done, reviewed | exit 0, 1290 s; 1076 s |
 | TIMPRS08 | Harden: independent review | done, reviewed | not run by the build step; review exit 0, 1188 s |
-| TIMPRS09 | Acceptance and documents | this section | in `autobuild/reports/TIMPRS09.md` |
+| TIMPRS09 | Acceptance and documents | this section | in `autobuild/archive/TIMPR/reports/TIMPRS09.md` |
+| TIMPRS10 | Attribute cases that prove their protection (test input only) | done, reviewed | the closing run |
 
 | Command (TIMPRS09) | Result |
 | --- | --- |
@@ -4583,5 +4584,5 @@ Deploy: nothing (no migration, no procedure, no online step, no app imports the 
 
 Known limits: a full valid workbook at the default limits takes more than 512 MB and 5 s (section 6j, "Near
 the limits"), and nine accepted deviations from design 14.2 refuse some files the design would read (the last
-section of `autobuild/steps/TIMPR-DETAILS.md`). `pnpm test:e2e` runs at closing.
+section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). `pnpm test:e2e` runs at closing.
 

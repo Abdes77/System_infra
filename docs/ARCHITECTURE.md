@@ -1721,8 +1721,8 @@ The tests (`pnpm test packages/ads-signals`):
 
 ## 6j. File readers of intake (track TIMPR)
 
-The sources are `docs/design/part-40.md` 14.1 and 14.2, the track's spec `autobuild/SPEC.md` (Q40.20 to
-Q40.31) and `autobuild/steps/TIMPR-DETAILS.md`. `packages/intake-files` (`@erp/intake-files`, Node only,
+The sources are `docs/design/part-40.md` 14.1 and 14.2, the track's spec `autobuild/archive/TIMPR/SPEC.md` (Q40.20 to
+Q40.31) and `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`. `packages/intake-files` (`@erp/intake-files`, Node only,
 one entry `src/index.ts`) turns a file a customer has into tables of text cells. No app and no package
 uses it yet; TIMPS will. No migration, table, procedure, job, feature key or screen.
 
