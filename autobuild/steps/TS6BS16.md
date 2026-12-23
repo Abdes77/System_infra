@@ -32,6 +32,8 @@ The shared documents say what track TS6B built, so an operator can create a data
 
 - code, tests, tools, docs/plan/**, docs/design/**, docs/contracts/**, docs/acceptance/**, docs/REQUIREMENTS.md, docs/OPEN_QUESTIONS.md, docs/ACCOUNTS.md, CLAUDE.md
 
+- docs/HUMAN_TODO.md, in the line about `NEON_API_KEY` (report of TS6BS05): it must be a key of the Neon organization. A personal key needs an `org_id`, which the adapter does not send.
+
 ## Done when
 
 - `node autobuild/steps/ts6b-checks.mjs docs` prints ok (it also fails on any line that main or a merged track wrote and that is gone or changed; correcting this step's own lines is fine); `node tools/checks/report.mjs` and `node tools/verify.mjs --only check` exit 0. No full `pnpm verify`: no code changes here
