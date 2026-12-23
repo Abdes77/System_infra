@@ -28,6 +28,7 @@
   6. A back: `standby:cleanup --registry` for each, `standby:init --registry --rebuild`, a planned switch of `eu` back under load; the same reading on A, no acknowledged write lost, the pause at most 120 s.
 - KSB6 is met when readings 1 to 3 and 6 are complete: `{ databases: 3, streaming, ordered, reached, rebuilt, pauseSeconds }`; anything not reached is `not measured`, never a pass. `KSB_IDS`, `KSB_TARGETS`, `--log` (one row `KSB6`) and `--gate` (exit 1 on a miss) as for the others.
 - What `runSwitch`, the cleanup and the watcher need is passed as today (driver `local`, `healthFetch`, shortened waits); the deployment's own variables never reach the run (`rehearsalBase`), `DATABASE_SECRET_KEYS` is made for the run.
+- Three standbys on one server need `max_logical_replication_workers` above PostgreSQL's default of 4, else the first copy of the third crawls (found in TS7CS09b): cluster B gets it, and the report says so under `For TS7CS14:` (the runbook must tell the owner).
 - Time: what is independent runs at the same time (both clusters, the readings of several databases). The whole run ends in about 2 minutes on this machine; the load is not made longer. Say the wall time and its largest parts in the report. It cleans up after itself also when it fails.
 
 ## Tests

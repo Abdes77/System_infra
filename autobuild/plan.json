@@ -504,6 +504,59 @@
       ]
     },
     {
+      "id": "TS7CS09d",
+      "title": "A lost region with many databases is switched within the time",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency in the switch-over itself, where a wrong order lets two sides take writes or leaves the registry behind the databases: opus at high, with an opus review that looks for interleavings, and the Fable review of the track.",
+      "depends_on": [
+        "TS7CS09b"
+      ],
+      "covers": [
+        "Q31.34",
+        "Q31.35"
+      ],
+      "checks": [
+        "node autobuild/steps/ts7c-checks.mjs ready main",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs tests tools/standby/test/switch-many.test.ts:7 tools/standby/test/switch-many.slow.test.ts:2 tools/standby/test/switch-registry.test.ts tools/standby/test/switch-registry.slow.test.ts tools/standby/test/switch-region-lost.slow.test.ts tools/standby/test/switch.test.ts tools/standby/test/switch.slow.test.ts tools/standby/test/switch-back.slow.test.ts tools/standby/test/switch-lost-primary.slow.test.ts tools/standby/test/cleanup.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm rehearse:standby --gate",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/ts7c-checks.mjs report TS7CS09d",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts7c-checks.mjs static",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts7c-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/db/src/tenant-db.ts",
+        "tools/db/databases.mjs",
+        "packages/db/src/migrate.ts",
+        ".github",
+        "tools/checks/ci-workflow.mjs"
+      ]
+    },
+    {
       "id": "TS7CS02b",
       "title": "Join of TS6B: the later briefs against its code, and the seams with what is built",
       "milestone": "M2",
@@ -512,7 +565,7 @@
       "effort": "high",
       "why": "Compares ten briefs with the code of a track that had not been written when they were planned and rechecks five built steps against it, without softening a requirement; it also joins two rules on sealed credentials, so it is opus at high with an opus review.",
       "depends_on": [
-        "TS7CS09b"
+        "TS7CS09d"
       ],
       "covers": [
         "Q31.30",

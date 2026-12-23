@@ -103,3 +103,8 @@ Main b97228fce holds TS6A, TS7A, TS9A, TS10A and more, and is merged into this b
 | Whole track (TS7CS11) | Its list knew neither | A reporting read and a generated table after a switch (minimum 11 cases, was 9), KSB5 for the new values, both in the reviewer's questions |
 | Documents (TS7CS14) | Five places of main give advice that is refused or stale now (step 7 of the switch, the proof "until the process restarts", `--driver vercel` in three commands) | Those lines alone may be corrected in place; `docs` allows them by pattern and fails while the old advice stands. Added: the watcher's restart, the `SWITCH_…_DISPATCH_…` values, the hourly workflow |
 | ts7c-checks.mjs | | `ready main`; `ready all` asks for TS9A and TS10A too; reporting.ts must be read by the security review; the two new slow test files in the suite `standby-registry`. No rule removed. TS7CS06 stands in milestone M4 now |
+
+## Added on 23 December 2026, evening
+
+- TS7CS09d (new, before the hold for TS6B): TS7CS09b's report found that a silent lost region costs up to 15 s for each database, one after the other, against KSB2's 300 s.
+- TS7CS10, 12 and 14 got the open points of the reviews of TS7CS04 to TS7CS09b; the security review itself is not told of them.

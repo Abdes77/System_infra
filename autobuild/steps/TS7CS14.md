@@ -27,7 +27,7 @@ The shared documents say what track TS7C built, so an operator can protect every
 
 ## Read
 
-- autobuild/steps/TS7C-common.md section 1; autobuild/SPEC.md "Requirements"; of autobuild/reports/TS7CS*.md only the lines and parts `Deviations:`, `For HUMAN_TODO:`, `For THREAT_MODEL:`, `For TS7CS14:`, `Not verified:` (grep, not whole), and the noted points on this step in TS7CS04.review.md and TS7CS08.review.md, and the readings in TS7CS13.md; the lines `- TS7CS` of docs/DECISIONS.md (grep); docs/design/part-31.md sections 2.13, 2.14 and 8
+- autobuild/steps/TS7C-common.md section 1; autobuild/SPEC.md "Requirements"; of autobuild/reports/TS7CS*.md only the lines and parts `Deviations:`, `For HUMAN_TODO:`, `For THREAT_MODEL:`, `For TS7CS14:`, `Not verified:` (grep, not whole), and the noted points on this step in TS7CS04.review.md, TS7CS08.review.md, TS7CS09a.review.md (ARCHITECTURE names only `28P01` as the reason for a re-read) and TS7CS09c.review.md (`REPORTING_TENANT_DATABASE_URL_MAIN`), and "For later steps" in TS7CS09b.md (`max_logical_replication_workers`, `--region` for a region without a target), and the readings in TS7CS13.md; the lines `- TS7CS` of docs/DECISIONS.md (grep); docs/design/part-31.md sections 2.13, 2.14 and 8
 - docs/RUNBOOK.md "Set up the standby", "Switch to the standby", "Switch back to the first region", "Timed rehearsal of the switch-over", "Reporting copy", "Run the generated migrations"; docs/ARCHITECTURE.md sections 3, 15, 16, 18 (where to add); docs/HOWTO.md "Commands", "Create a dedicated database"; docs/THREAT_MODEL.md "Standby copy and switch-over"; docs/HUMAN_TODO.md section 9; docs/BUILD_REPORT.md (its newest section)
 
 ## Owns

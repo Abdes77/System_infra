@@ -1,6 +1,6 @@
 # Notes for the orchestrator of track TS7C
 
-Order since the replan of 23 December 2026: TS7CS01 (done) · **stop 1** (TS6A and TS7A merged) · TS7CS02a, 03, 04, 08, 09a · **main merged** (TS9A, TS10A) · TS7CS09c, 09b · **stop 2** (TS6B merged) · TS7CS02b · **stop 3** (corrected briefs) · TS7CS05a, 05c, 05b, 06, 07, 10, 11 · **stop 4** (security review) · TS7CS12 · **stop 5** (second look) · TS7CS13, 14.
+Order since the replan of 23 December 2026: TS7CS01 (done) · **stop 1** (TS6A and TS7A merged) · TS7CS02a, 03, 04, 08, 09a · **main merged** (TS9A, TS10A) · TS7CS09c, 09b, 09d · **stop 2** (TS6B merged) · TS7CS02b · **stop 3** (corrected briefs) · TS7CS05a, 05c, 05b, 06, 07, 10, 11 · **stop 4** (security review) · TS7CS12 · **stop 5** (second look) · TS7CS13, 14.
 
 The stops are not known to `ab.mjs`: when a step passes its last gate, `gate` issues the next one in the same call (`emit()`); only after a step of kind `integrate` (TS7CS02b, TS7CS11) it prints `milestone_closed` and issues nothing, and even then a check-in or a fresh container would call `next`. So each stop uses `ab.mjs pause` **before** the last gate: `gate` works while the run is paused,
 commits and pushes the finished step together with `"status": "paused"`, and `current` is then null. `pause` and `resume` by themselves write autobuild/state.json and neither commit nor push. Commits made between two steps (the merge, the briefs, the review report) are in no step's diff, because `next` takes the HEAD of that moment as the step's base.
@@ -31,9 +31,9 @@ TS6A and TS7A landing in main later changes nothing here: main is merged between
 Decided on 23 December 2026: main b97228fce or later holds TS9A (the reporting copy) and TS10A (generated tables), and TS7CS09c and TS7CS09b build on both. Held like every stop: `pause` before the last gate of TS7CS09a, `gate --wait 540` until it is not running; then the merge, its repairs and one full `pnpm verify` by an agent on opus; put plan.json, PLAN_REVIEW.md and steps/ of this replan in place, `replan` while paused, commit, push. `node autobuild/steps/ts7c-checks.mjs ready main` prints ok; `resume`, push state.json, `next`: it issues TS7CS09c. The merge joins TS9A's reads on a copy with TS7CS09a's refetch in packages/db/src/tenant-db.ts without a conflict git would show; the reviewer of TS7CS09c is asked to judge that.
 Track TS10B is told: the open points of the finding "bundle of TS7A and TS10A" in autobuild/FINDINGS.md are settled here, in TS7CS05c.
 
-## Stop 2: TS7CS09b done, before TS7CS02b (track TS6B)
+## Stop 2: TS7CS09d done, before TS7CS02b (track TS6B)
 
-TS7CS09b is the last step that needs nothing of TS6B; it is of kind `build`, so its last gate would issue TS7CS02b at once. When its reviewer has written `autobuild/reports/TS7CS09b.review.md`, also when TS6B is ready already:
+TS7CS09d is the last step that needs nothing of TS6B; it is of kind `build`, so its last gate would issue TS7CS02b at once. When its reviewer has written `autobuild/reports/TS7CS09d.review.md`, also when TS6B is ready already:
 
 1. `node autobuild/ab.mjs pause "waiting for TS6B"`
 2. `node autobuild/ab.mjs gate --wait 540`, repeated until it no longer answers `running`.
