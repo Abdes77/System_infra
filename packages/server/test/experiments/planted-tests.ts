@@ -165,6 +165,9 @@ export function droppedRow(test: TestRow, key: VersionKey, now: Date): Partial<T
   };
 }
 
+/** An id above every one `newId` makes, as a process whose clock is far ahead would make it. */
+export const idFromAhead = (): string => `ffffffff-ffff${newId().slice(13)}`;
+
 /** An event of a test as the software tests read it. */
 export type StoredEvent = { event: string; detail: Json; origin: string; at: string };
 

@@ -1,6 +1,7 @@
 // What the stories FS11 to FS17 cannot show of a report and of the verdicts that are kept (TAB2S04c), told once for
 // both homes: report.test.ts of the staff side and tenant-report.test.ts connect themselves through `ReportHome`.
 import { newId } from '@erp/db/id';
+import type { Json } from '@erp/experiments';
 import { settleReports } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import type { Reading, TestReport, TestRow, TotalRow } from '@erp/server/experiments';
@@ -47,6 +48,8 @@ export interface ReportHome {
   ): Promise<{ reading: Reading | null; kept: boolean }>;
   openFor(now: Date): Promise<string[]>;
   events(id: string): Promise<StoredEvent[]>;
+  /** Stores an event `verdict` as a process with another clock did: its id is above every id made here. */
+  plantVerdict(id: string, detail: Json, at: string): Promise<void>;
   stop(id: string, now: Date): Promise<void>;
   /** Deletes the units of a test that ended, as the tick does. */
   purge(id: string): Promise<void>;
@@ -56,6 +59,8 @@ const NONE = { state: 'too_early', winner: null, drop: [], leadsDiffer: false };
 const WON = { ...NONE, state: 'winner', winner: 'b' };
 const CHOSEN: Partial<TestRow> = { ...evenly, goals: [goal('chosen_1d')] };
 const RUN_MS = 60_000;
+/** A millisecond after `time`. */
+const later = (time: string): string => new Date(Date.parse(time) + 1).toISOString();
 
 export function tellReportCases(connect: () => ReportHome): void {
   let home: ReportHome;
@@ -222,6 +227,9 @@ export function tellReportCases(connect: () => ReportHome): void {
       const id = await stopped();
       const onTheDay = await home.report(id, at(5));
       expect(await home.report(id, at(25))).toEqual(onTheDay);
+      // From then on its units are deleted slice by slice: the ones that are left say nothing, or the report would
+      // call a day settled as soon as the unit that waits is gone.
+      expect(await home.report(id, at(36))).toEqual({ ...onTheDay, settledUntil: null });
       await home.purge(id);
       expect(await home.report(id, at(40))).toEqual({ ...onTheDay, settledUntil: null });
       // 30 days after the end nobody asks for it any more, and what is left of its units closes nothing.
@@ -345,8 +353,21 @@ export function tellReportCases(connect: () => ReportHome): void {
       expect((await home.keep(id, at(15))).kept).toBe(false);
       expect((await eventsOf(id, 'verdict')).map((e) => [e.at, e.detail])).toEqual([
         [iso(16), NONE],
-        [iso(16), WON],
+        // After it and not beside it: of two at one moment the ids would say which is newer.
+        [later(iso(16)), WON],
       ]);
+    });
+
+    it('is the newest also after one of a process whose clock is ahead, until the end and after it', async () => {
+      const id = await measured(crowd('ab', 100, { from: at(1) }), () => 1);
+      await home.plantVerdict(id, WON, iso(3));
+      expect(await home.keep(id, at(3))).toMatchObject({ kept: true, reading: { verdict: NONE } });
+      expect((await home.keep(id, at(3))).kept).toBe(false);
+      expect(await verdicts(id)).toEqual([WON, NONE]);
+      // Ended at the moment of the first one, and never closed.
+      await home.stop(id, at(3));
+      await home.purge(id);
+      expect(await home.report(id, at(40))).toMatchObject({ verdict: 'too_early', winner: null });
     });
   });
 

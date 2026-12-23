@@ -48,7 +48,6 @@ const FIGURES = `select ${TEST_COLUMNS},
     order by v.at, v.id limit 1) as closed,
   (select jsonb_build_object('detail', v.detail, 'at', v.at) from tenant.experiment_events v
     where v.tenant_id = $1::uuid and v.test_id = $2::uuid and v.event = 'verdict'
-      and (e.ended_at is null or v.at <= e.ended_at)
     order by v.at desc, v.id desc limit 1) as told
   from tenant.experiments e where e.tenant_id = $1::uuid and e.id = $2::uuid`;
 

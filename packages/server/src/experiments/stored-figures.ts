@@ -50,7 +50,7 @@ export interface FiguresColumns {
   counts: SplitCounts[];
   /** The detail of the event `figures_closed`. */
   closed: Json | null;
-  /** The newest event `verdict`; of an ended test the newest one before the end. */
+  /** The newest event `verdict`. None is kept after the end, so of an ended test it is the last one before it. */
   told: { detail: Json; at: string } | null;
 }
 
@@ -78,6 +78,13 @@ export interface FiguresPlan {
 const isoOf = (times: readonly number[], pick: (...times: number[]) => number): string | null =>
   times.length === 0 ? null : new Date(pick(...times)).toISOString();
 
+/**
+ * Whether the units of an ended test may be deleted, in part too (`removeUnits` goes slice by slice): what is left of
+ * them would tell another story, for example that everything has its result.
+ */
+const unitsMayBeGone = ({ state, endedAt }: TestRow, now: Date): boolean =>
+  state === 'ended' && Date.parse(endedAt as string) < oldUnitsBefore(now).getTime();
+
 /** `ReadingInput['own']`: null when the kind measures nothing here (F8), or when no goal of it can be measured (F2). */
 function ownUnits(
   { kind, goals }: TestRow,
@@ -104,7 +111,7 @@ function ownUnits(
 export function storedFiguresOf(row: Row, scope: Scope, now: Date): StoredFigures {
   const test = testRowOf(row);
   const { totals, units, counts, closed, told } = row as unknown as FiguresColumns;
-  const own = ownUnits(test, scope, units);
+  const own = ownUnits(test, scope, unitsMayBeGone(test, now) ? [] : units);
   // A kept verdict speaks only for units that were deleted. Where the results are handed in nothing is lost with
   // the units, and the totals may be newer than the last kept verdict.
   const spoken = own && told ? ({ event: 'verdict', detail: told.detail } as const) : null;
@@ -219,16 +226,17 @@ export function figuresPlan(
     const reading = readingOf(input);
     if (test.state === 'ended') {
       const at = test.endedAt as string;
-      // Its units may be deleted from then on, and what is left of them would tell another story.
-      const isTooLate = own !== null && Date.parse(at) < oldUnitsBefore(now).getTime();
+      const isTooLate = own !== null && unitsMayBeGone(test, now);
       if (closed?.event === 'figures_closed' || isTooLate) return { reading, events: [] };
       const closing = { event: 'figures_closed', detail: closingDetail(input) } as const;
       return { reading: readingOf({ ...input, closed: closing }), events: [{ ...closing, at }] };
     }
     if (!isOpen(test.state)) return { reading, events: [] };
 
-    // Never before the newest verdict, or a process whose clock is behind would hide what it keeps.
-    const at = new Date(Math.max(now.getTime(), told ? Date.parse(told.at) : 0)).toISOString();
+    // Always after the newest verdict, or a process whose clock is behind would hide what it keeps. Not at the same
+    // moment: the ids would then say which one is newer, and they come from the clock of the process too.
+    const after = told ? Date.parse(told.at) + 1 : 0;
+    const at = new Date(Math.max(now.getTime(), after)).toISOString();
     const events: FiguresEvent[] = added.map(({ stage, units, counts }) => ({
       event: 'split_counts',
       detail: { stage, units, counts },

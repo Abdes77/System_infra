@@ -36,6 +36,7 @@ import {
   asTenantOwner,
   changeTenantTest,
   deleteIndexRows,
+  idFromAhead,
   indexOf,
   plantPlanned,
   plantTest,
@@ -137,6 +138,14 @@ const homeOf = (t: Tenant): ReportHome => ({
     keepTenantVerdict(t.db, dies ? commitWith(dying) : commitChange, SYSTEM, id, now),
   openFor: (now) => openTenantForVerdict(t.db, now),
   events: (id) => tenantEvents(t, id),
+  async plantVerdict(id, detail, when) {
+    await asTenantOwner(
+      t,
+      `insert into tenant.experiment_events (tenant_id, id, test_id, event, detail, origin, at)
+       values ($1::uuid, $2::uuid, $3::uuid, 'verdict', $4::text::jsonb, 'watch', $5::timestamptz)`,
+      [t.tenantId, idFromAhead(), id, JSON.stringify(detail), when],
+    );
+  },
   stop: (id, now) =>
     stopTenantTest(t.db, SYSTEM, id, { outcome: 'stopped', code: 'by_hand' }, { now }),
   async purge(id) {

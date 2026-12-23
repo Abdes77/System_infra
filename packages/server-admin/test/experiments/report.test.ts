@@ -8,6 +8,7 @@ import {
   measuredKinds,
   useMeasuredKinds,
 } from '../../../server/test/experiments/measured-kinds.ts';
+import { idFromAhead } from '../../../server/test/experiments/planted-tests.ts';
 import {
   changePlatformTest,
   storedPlatformTest,
@@ -98,6 +99,13 @@ const home: ReportHome = {
     keepVerdict(id, now, dies ? { db: dbWith((tx, work) => work(dying(tx))) } : {}),
   openFor: (now) => openForVerdict(now),
   events: eventsOf,
+  async plantVerdict(id, detail, when) {
+    await asOwner(
+      `insert into platform.experiment_events (id, test_id, event, detail, origin, at)
+       values ($1::uuid, $2::uuid, 'verdict', $3::text::jsonb, 'watch', $4::timestamptz)`,
+      [idFromAhead(), id, JSON.stringify(detail), when],
+    );
+  },
   stop: (id, now) =>
     db.transaction((tx) => stopPlatformTest(tx, id, STOPPED, { origin: 'kind' }, now)),
   async purge(id) {
