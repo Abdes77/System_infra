@@ -74,8 +74,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 2. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
 3. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
 4. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
-5. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
-6. Pull request 159, The owner's plan of 23 December 2026: industry packs and parts 48 to 57 (documents and catalog, no code), chain owner. Deploy: nothing
+5. Pull request 159, The owner's plan of 23 December 2026: industry packs and parts 48 to 57 (documents and catalog, no code), chain owner. Deploy: nothing
 
 ## Who builds what
 
