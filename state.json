@@ -15,7 +15,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T06:19:20.495Z",
+   "beat": "2026-12-23T06:38:18.670Z",
    "slots": 27,
    "read": 30
   },
@@ -563,7 +563,7 @@
   "TWS5": {
    "chain": "a",
    "at": "2026-12-23T03:34:26.321Z",
-   "session": "session_016VpDmo9u5y8qmUSB9R2ZSQ"
+   "session": "session_016VpDmna8pLcaZQ8EC4eVau"
   },
   "T20B": {
    "chain": "a",
