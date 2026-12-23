@@ -4,7 +4,14 @@
   "started_at": "2026-12-18T19:23:51Z",
   "runner": "016VpDmn71B6eCykWV8NqTL5",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TSCH2S05b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "00dc6f93186cdc9d3e294ba50f14258c18dd4716",
+    "issued": true,
+    "issued_at": "2026-12-23T05:46:35Z"
+  },
   "steps": {
     "TSCH2S01": {
       "status": "done",
@@ -50,7 +57,7 @@
     },
     "TSCH2S05b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TSCH2S05c": {
       "status": "todo",

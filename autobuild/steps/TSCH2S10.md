@@ -1,5 +1,8 @@
 # TSCH2S10 · Documents: what TSCH2 built and how to run it
 
+> **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
+> nothing in `autobuild/reports/` until your own findings are written down.
+
 ## Outcome
 
 The documents describe what TSCH2 built, as added sections and lines only (what other tracks wrote is not rewritten;

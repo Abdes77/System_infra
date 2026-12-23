@@ -1,5 +1,8 @@
 # TSCH2S06 · Procedures schedule.calendars.list, connect, choose, disconnect
 
+> **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
+> nothing in `autobuild/reports/` until your own findings are written down.
+
 ## Outcome
 
 An administrator of a tenant with `schedule.calendars` on can link the tenant's Google or Microsoft calendar connection,

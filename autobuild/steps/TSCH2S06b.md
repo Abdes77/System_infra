@@ -1,5 +1,8 @@
 # TSCH2S06b · Integrate: the whole booking flow end to end, the architecture section, brief corrections
 
+> **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
+> nothing in `autobuild/reports/` until your own findings are written down.
+
 ## Outcome
 
 The pieces of TSCH2S01–TSCH2S06 work together, the seams are fixed, the architecture says what was built, and the later

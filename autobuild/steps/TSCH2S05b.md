@@ -1,5 +1,8 @@
 # TSCH2S05b · AI booking tools as a named tool provider of the inbox turn (TSCH2-KS3)
 
+> **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
+> nothing in `autobuild/reports/` until your own findings are written down.
+
 ## Outcome
 
 When a tenant has `schedule.core` and `inbox.ai.reply` on and its schedule bound, the inbox AI can offer free times, book
@@ -115,3 +118,10 @@ the provider merge is minimal and keeps TINB3's turn unchanged when no provider 
 loop. A duplicate of existing code (a tool runner, a model call, any rule of `booking-callers.ts` written again) is a MUST
 finding: replace it with the existing code. Do not read `autobuild/reports/TSCH2S05b.md` before you have formed your own
 findings. Write only your review report.
+
+## From the build and review of TSCH2S05a2
+
+- `startsAt`, `endsAt` and `label` of an answered booking can be null, and `schedule_caller_booked` can come without a `booking` (a
+  member cancelled the record; the hold is freed by the sweep within 10 minutes). Both get a sensible text for the model, with a case:
+  it never says a time it does not have and never offers to cancel what it cannot name.
+- A repeated call can wait up to about 5 s for another call on the same slot; the turn's own time limit still holds.

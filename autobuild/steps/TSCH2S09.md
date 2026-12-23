@@ -1,5 +1,8 @@
 # TSCH2S09 · Acceptance run of the track
 
+> **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
+> nothing in `autobuild/reports/` until your own findings are written down.
+
 ## Outcome
 
 The track's readings against "A track is finished when" of `autobuild/CHAIN.md` and every KPI of `autobuild/SPEC.md` are

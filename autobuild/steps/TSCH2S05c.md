@@ -1,5 +1,8 @@
 # TSCH2S05c · Booking part of the prompt, the prompt-version rule, the reply-job run of the tools
 
+> **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
+> nothing in `autobuild/reports/` until your own findings are written down.
+
 ## Outcome
 
 When the booking tools of TSCH2S05b are in a turn, the system prompt tells the model how to use them, each turn records

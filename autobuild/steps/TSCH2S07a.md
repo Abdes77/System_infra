@@ -1,5 +1,8 @@
 # TSCH2S07a · Hardening: the attack cases of Q37.55 for the inbox AI and the calendars
 
+> **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
+> nothing in `autobuild/reports/` until your own findings are written down.
+
 ## Outcome
 
 Every way the track could let the AI book or cancel outside its tenant or lead, read another

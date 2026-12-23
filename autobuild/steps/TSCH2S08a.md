@@ -1,5 +1,8 @@
 # TSCH2S08a · Independent review A: the booking callers, the AI tools' reach, the caller rule and lock, busy spans
 
+> **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
+> nothing in `autobuild/reports/` until your own findings are written down.
+
 ## Outcome
 
 An agent that saw none of the work reads the booking side of the track's diff against `main` and repairs what it finds, so the
@@ -99,3 +102,10 @@ independent review that counts: form your findings from the briefs and the diff 
 
 Check that no event of another tenant's booking is ever left out of a tenant's busy time (the brief of TSCH2S04, "From the review
 of TSCH2S02").
+
+## From the review of TSCH2S05a2
+
+The record store drops a field the caller may not write and does not refuse the save. That let a user free a booking's time while the
+record stayed confirmed (fixed in `cancelBooking`). Attack the same effect elsewhere: a user whose role has the status, the start, the
+end or the customer fields of the booking type hidden or read-only, on **booking** (`bookSlot`, `bookOffered`, `schedule.book`): no
+live hold may be left for a record that does not say so, and no answer may claim what was not saved.

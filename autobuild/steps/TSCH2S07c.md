@@ -1,5 +1,8 @@
 # TSCH2S07c · Hardening: attack cases of the booking callers (website visitor, signed-in user, lead)
 
+> **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
+> nothing in `autobuild/reports/` until your own findings are written down.
+
 ## Outcome
 
 Every way one kind of caller could use another's slot, booking, token or tenant through
@@ -71,3 +74,10 @@ Outside the track: your report under `For the chain session:`; flakes and timing
 For cases 15, 16, 18 and 20, revert the guarded line, see the case fail, restore it, and say which in your report. Check that
 each case asserts what its title says, on the real database and real stores, and that no case was weakened to pass. A duplicate
 of existing code (a second isolation world) is a MUST finding: replace it with the existing code. Write only your review report.
+
+## From the review of TSCH2S05a2
+
+The record store drops a field the caller may not write and does not refuse the save. That let a user free a booking's time while the
+record stayed confirmed (fixed in `cancelBooking`). Attack the same effect elsewhere: a user whose role has the status, the start, the
+end or the customer fields of the booking type hidden or read-only, on **booking** (`bookSlot`, `bookOffered`, `schedule.book`): no
+live hold may be left for a record that does not say so, and no answer may claim what was not saved.

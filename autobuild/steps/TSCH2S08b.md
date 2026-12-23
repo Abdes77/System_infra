@@ -1,5 +1,8 @@
 # TSCH2S08b · Independent review B: tokens, connectors, calendar writes, procedures, tables, restore lock
 
+> **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
+> nothing in `autobuild/reports/` until your own findings are written down.
+
 ## Outcome
 
 An agent that saw none of the work reads the outside-call, permission, table and restore side of the track's diff against
