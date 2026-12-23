@@ -2018,3 +2018,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TWEMS07 | KW1 | 459 of 459 cases | target met; node autobuild/archive/TWEM/steps/twem-checks.mjs code TWEMS06: 459 tests in 11 files (fake and real routes; the count includes the bundle test) |
 | 2026-12-23 | TWEMS07 | KW2 | 5638 bytes gzip | target met; limit 15360; pnpm build:widget |
 | 2026-12-23 | T15KMAIN | K6 | navigation p95 92.3 ms; shell 321.25 kB gzip | target met; visited p95 92.3 ms, hovered p95 49.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T15KS09a | K4 | 2 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2368 ms, p95 5994 ms; queue empty after 5 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-23 | T15KS09a | K4 | 2 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2098 ms, p95 6731 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-23 | T15KS09a | K6 | navigation p95 71.9 ms; shell 321.3 kB gzip | target met; visited p95 71.9 ms, hovered p95 44.1 ms; browser test e2e/perf/navigation.spec.ts |
