@@ -118,13 +118,15 @@ function answerTo(
 
 const CONSOLE = ['log', 'info', 'warn', 'error', 'debug'] as const;
 
-/** Takes what the console gets, objects and causes to their end; `stop` puts the console back. */
+/** Takes what the console gets, objects, lists and causes to their end; `stop` puts the console back. */
 function catchConsole(): { text: () => string; stop: () => void } {
   const caught: string[] = [];
   const was = CONSOLE.map((name) => [name, console[name]] as const);
   for (const name of CONSOLE) {
     console[name] = (...args: unknown[]) => {
-      caught.push(formatWithOptions({ depth: null, maxStringLength: null }, ...args));
+      caught.push(
+        formatWithOptions({ depth: null, maxArrayLength: null, maxStringLength: null }, ...args),
+      );
     };
   }
   return {

@@ -356,10 +356,13 @@ describe('harness on the stand-in, not a quality reading: the run', () => {
           { deep: { a: { b: { c: 'Kestrel' } } } },
           new Error('no', { cause: 'why' }),
         );
+        // A list is cut at 100 entries unless it is asked for whole.
+        console.log(Array.from({ length: 150 }, (_, i) => `entry ${i}`));
       },
     });
     expect(outcome.logged).toContain("c: 'Kestrel'");
     expect(outcome.logged).toContain('why');
+    expect(outcome.logged).toContain("'entry 149'");
   });
 
   it('run: the document before a case is read whole, and a run without it is refused', async () => {
