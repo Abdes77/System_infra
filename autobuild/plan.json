@@ -2621,6 +2621,7 @@
         "docs/design/part-36.md",
         "docs/design/part-37.md",
         "docs/design/part-38.md",
+        "docs/design/part-39.md",
         "docs/design/part-40-changes-review.md",
         "docs/design/part-40-changes.md",
         "docs/design/part-40-core-review.md",
@@ -2632,7 +2633,14 @@
         "docs/design/part-40-sources.md",
         "docs/design/part-40-vendors",
         "docs/design/part-40.md",
-        "docs/design/part-41.md"
+        "docs/design/part-41.md",
+        "docs/design/part-43-review.md",
+        "docs/design/part-43.md",
+        "docs/design/part-44.md",
+        "docs/design/part-45-review.md",
+        "docs/design/part-45.md",
+        "docs/design/part-46-review.md",
+        "docs/design/part-46.md"
       ]
     },
     {
