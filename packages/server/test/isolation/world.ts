@@ -86,7 +86,7 @@ import {
 } from '../../src/testing.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
-import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
+import { SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
 
@@ -1543,7 +1543,7 @@ async function buildTenant(
 
 /**
  * The schedule of a tenant (TSCHS09): bound to the CRM booking type, `SCHEDULE_WORLD_RULES` saved,
- * one meeting booked by the owner through `schedule.slots` and `schedule.book` (its title and
+ * one meeting booked by the owner a day ahead, `schedule.slots` and `schedule.book` (its title and
  * customer carry the sentinel), and a `calendly` connection with the test token sealed in its box,
  * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly).
  * Answers the booking, a second free slot and the connection.
@@ -1556,7 +1556,7 @@ async function seedSchedule(
   await bindSchedule(db, actor, await publishedSchema(db.tenantId));
   const { version } = await readScheduleSettings(db);
   await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
-  const offered = await as.call('schedule.slots', { days: 3 });
+  const offered = await as.call('schedule.slots', slotsAhead());
   const slots = (offered.data as { slots?: { id: string }[] }).slots ?? [];
   const [first, second] = slots;
   if (offered.status !== 200 || !first || !second) {
