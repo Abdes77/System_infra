@@ -7864,7 +7864,7 @@ A screen is what the assistant may answer with: a title and one tree of blocks t
 | `screenTools` | `get_blocks` and `show_screen`, each `{ description, inputSchema, execute(input, { ctx, run }) }` | nobody yet: TAS4 registers them |
 
 - `trimScreen` is a promise because it always asks the viewer's own record store (`getMany`) whether the records a screen names are readable.
-- `dropText: true` is for a live link that anyone who has it opens: the title, captions, labels and texts go, and a block whose filter holds a typed value (a text, number or amount) goes; dates, times, yes or no, choice options and readable records in filters stay.
+- `dropText: true` is for a live link that anyone who has it opens: the title, captions, labels and `text` blocks with words in them go, and so does a block (of a calendar the source) whose filter holds a typed value (a text, a number, an amount, the id of a user); dates, times, yes or no, options of a choice field the viewer sees and records the viewer reads stay in filters.
 - `probeScreen` tries the queries of an accepted screen, small, on the person's store: at most 12 calls, 4 at a time, 3 seconds in all. It answers `not_available`, `query_refused` or `too_slow`; other errors are thrown on.
 - `show_screen` runs `checkScreen`, then `probeScreen`, and hands the issues back. One answer of the model (one `newScreenRun()`) has two tries, clean or not; the last clean screen stays in `run.screen`.
 

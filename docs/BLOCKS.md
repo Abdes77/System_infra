@@ -157,7 +157,7 @@ A screen (`ScreenDoc`, `docs/ARCHITECTURE.md`, "Screens made of blocks") holds o
 | `figure` | record type, filter, measure (count, or sum or average of a field), label, number format; holds children | a sum or average without a field |
 | `chart` | record type, filter, grouping (field, period), measure, kind (bar, line, pie), label | a sum or average without a field |
 | `list` | record type, 1 to 30 columns with totals, filter, up to 3 sort keys, page size, user filter | a field in two columns |
-| `board` | record type, column field (single choice), title field, up to 3 card fields, filter, sum field (money), page size | a field twice on a card |
+| `board` | record type, column field (single choice), title field, up to 3 card fields, filter, sum field (money), page size | a field twice among the card fields |
 | `calendar` | 1 to 3 sources (record type, start, end, title, colour, filter), view, first day of week, `allowMove` (accepted, nothing moves), label | a start or end that is no date or date-time |
 | `detail` | record type, `recordId`, 1 to 20 sections of fields with titles, `showPdf` (accepted, no button) | `recordId` as a page variable; a field twice |
 | `text` | Markdown per language; holds children | a link, picture or HTML that works |
@@ -167,4 +167,4 @@ A screen (`ScreenDoc`, `docs/ARCHITECTURE.md`, "Screens made of blocks") holds o
 - `recordId` is `{ "value": <a record's id> }` and nothing else. A filter may name only the variables `user.id`, `now` and `today`.
 - At most 12 blocks in all, depth 4 (the root is depth 1), 32 kB of JSON (32,768 bytes), a title of at most 120 characters.
 
-Inside `AnswerScreen` a block behaves as for a person who may read and change nothing: it offers no new record, import, edit, move or print, and nothing it emits runs. Reading stays: loading more rows, sorting, the filter and the export. A text shows links, italic and code as plain words. Tabs neither read nor write the browser's address, and an empty tab label shows as "Part 1", "Part 2".
+Inside `AnswerScreen` a block behaves as for a person who may read and change nothing: it offers no new record, import, edit, move or print, and nothing it emits runs. Reading stays: loading more rows, sorting, the filter and, with the feature `records.csv`, the export. A text shows links, italic and code as plain words. Tabs neither read nor write the browser's address, and an empty tab label shows as "Part 1", "Part 2".
