@@ -4,16 +4,7 @@
   "started_at": "2026-12-19T02:22:56Z",
   "runner": "016VpDmkS2roezK5pVYEEkd5",
   "lean": true,
-  "current": {
-    "id": "T11FS15ac",
-    "phase": "review",
-    "attempt": 1,
-    "base": "97b2eee15f3410c06c930b686c8790f7ebf0a5a3",
-    "issued": false,
-    "issued_at": "2026-12-23T09:40:02Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T11FS01": {
       "status": "done",
@@ -176,9 +167,13 @@
       "review": "applied"
     },
     "T11FS15ac": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-23T13:50:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [

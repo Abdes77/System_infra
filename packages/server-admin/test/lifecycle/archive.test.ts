@@ -14,6 +14,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  ARCHIVE_LEASE_MS,
   type ArchiveSeams,
   archiveDue,
   archiveRuns,
@@ -681,6 +682,66 @@ describe('the archive of old audit months: the copy (T11FS09)', () => {
     expect(await opsStore()?.read(keyOf(first))).toEqual(finished);
     await expectCopied();
   });
+
+  it.each([
+    ['before it starts a file', 'file'],
+    ['in the rest between two pages', 'page'],
+  ] as const)(
+    'a holder that slept past its lease %s leaves the pending file of the next holder alone',
+    async (_name, where) => {
+      const again = `state = 'queued', expected = '{}', cursor = '{}', copied_at = null,
+        lease_until = null`;
+      await updateRun(again);
+      for (const id of [a, b]) await opsStore()?.remove(keyOf(id));
+      const [first, second] = [a, b].sort() as [string, string];
+      const key = keyOf(where === 'file' ? second : first);
+      const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
+      const theirs = Buffer.from('what the next holder has written of this file so far, two pages');
+      let t = 0;
+      let slept = false;
+      // The process stands still for longer than the lease; another one takes the run meanwhile.
+      const sleep = async () => {
+        if (slept) return;
+        slept = true;
+        t += ARCHIVE_LEASE_MS + 1_000;
+        await updateRun(`lease_until = '${later(12 * HOUR).toISOString()}'`);
+        await inner.resetPending(key, 0);
+        await inner.writePending(key, 0, theirs);
+      };
+      const report = await createArchiveSlice({
+        ...seams,
+        pageSize: where === 'file' ? 1_000 : 1,
+        store: () => ({
+          ...inner,
+          async stat(k) {
+            const found = await inner.stat(k);
+            if (where === 'file' && k === key) await sleep();
+            return found;
+          },
+          async writePending(k, position, bytes) {
+            await inner.writePending(k, position, bytes);
+            t += 10;
+          },
+        }),
+        rest: async () => {
+          if (where === 'page') await sleep();
+        },
+      })({
+        now: later(10.95 * HOUR),
+        left: () => 40_000 - t,
+        cursorPrefix: PREFIX,
+        tenantIds: [a, b, c],
+        databaseIds: [LABEL],
+      });
+      expect(slept).toBe(true);
+      expect(report.detail).toMatchObject({ stopped: 'lease_lost' });
+      const pending = await inner.read(`${key}${PENDING_SUFFIX}`);
+      expect(Buffer.from(pending ?? []).toString()).toBe(theirs.toString());
+      await updateRun(again);
+      await tick(later(10.97 * HOUR), {});
+      await expectCopied();
+    },
+  );
 
   it('a part that is gone ends the run failed, and without an ops store nothing is claimed', async () => {
     await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);

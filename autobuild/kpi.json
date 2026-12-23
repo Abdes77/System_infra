@@ -198,7 +198,7 @@
     "value": 882,
     "target": "one month of 1000 tenants: 0 failed of >= 5000; longest save during the drop <= 500 ms; mismatched 0",
     "pass": false,
-    "detail": "6 of 8 runs in a row met it (longest saves 882, 475, 297, 352, 185, 735, 159, 198 ms); the worst: 0 failed of 5114 requests; longest save during the drop 882 ms (31 saves); 1000 tenants, 25500 rows in 1000 files, mismatched 0; archive 44874 ms, drop 1143 ms; missed: a save took 882 ms during the drop, over 500"
+    "detail": "3 of 8 runs in a row on the reviewed code met it (longest saves 580, 882, 627, 528, 813, 282, 367, 376 ms; failed requests 1, 0, 0, 0, 0, 0, 0, 0); before the review's fix 6 of 8; the worst: 0 failed of 5105 requests; longest save during the drop 882 ms (27 saves); 1000 tenants, 25500 rows in 1000 files, mismatched 0; archive 43560 ms, drop 1296 ms; missed: a save took 882 ms during the drop, over 500"
   },
   "T11F-KL3": {
     "value": 73.5,

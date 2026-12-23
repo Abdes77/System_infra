@@ -320,6 +320,14 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       run.lease = lease;
       counted = {};
     };
+    /**
+     * Before bytes go to the store after a read or a rest: a holder that was stopped meanwhile
+     * (half its lease or more is over) saves first, so one whose run went to another ends
+     * `lease_lost` here and never writes into the file the next holder has open.
+     */
+    const hold = async (): Promise<void> => {
+      if (Date.parse(run.lease) - at().getTime() <= ARCHIVE_LEASE_MS / 2) await save();
+    };
 
     let restedAt = ctx.left();
     /** Rests for the work done since the last rest, never past the slice's end. */
@@ -363,10 +371,12 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
           after: null,
         });
       }
-      if (!c.file.writer && (await store.stat(c.file.key))) {
-        // Nothing of this copy is written yet: an object under the key is an earlier run's.
-        await save();
-        await store.remove(c.file.key);
+      if (!c.file.writer) {
+        if (await store.stat(c.file.key)) {
+          // Nothing of this copy is written yet: an object under the key is an earlier run's.
+          await save();
+          await store.remove(c.file.key);
+        } else await hold();
       }
       const answer = await writeRetainedFile({
         store,
@@ -378,7 +388,9 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
           first = null;
           if (page) return page;
           await pace();
-          return read(after);
+          const next = await read(after);
+          await hold();
+          return next;
         },
         room,
         save: async (file) => {
