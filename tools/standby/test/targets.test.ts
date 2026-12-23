@@ -175,6 +175,8 @@ const workerLine = (name: string) =>
   `${name}: nothing is switched for it; when it runs, stop it and start it with the new settings by hand`;
 const filesLine = (name: string) =>
   `${name}: FILES_S3_BUCKET and FILES_S3_REGION keep their values: no SWITCH_${name.toUpperCase()}_FILES_S3_BUCKET is set`;
+const queueLine = (name: string) =>
+  `${name}: DISPATCH_TENANT_DATABASE_URL and DISPATCH_TENANT_DATABASE_URL_B keep their values: no SWITCH_${name.toUpperCase()}_DISPATCH_TENANT_DATABASE_URL is set`;
 const NONE = 'look at Operations in the staff app: each worker seen less than 30 seconds ago';
 
 describe('the committed targets', () => {
@@ -184,9 +186,15 @@ describe('the committed targets', () => {
     expect(targets.map((t: { name: string }) => t.name)).toEqual(['client', 'admin', ...WORKERS]);
     for (const t of targets) {
       expect(t.region).toBe('eu');
-      expect(t.optionalVariables).toEqual([FILES]);
+    }
+    for (const t of targets.slice(0, 2)) {
+      expect(t.optionalVariables).toEqual([
+        ['DISPATCH_TENANT_DATABASE_URL', 'DISPATCH_TENANT_DATABASE_URL_*'],
+        FILES,
+      ]);
     }
     for (const t of targets.slice(2)) {
+      expect(t.optionalVariables).toEqual([FILES]);
       expect(t).toMatchObject({ driver: 'manual', optional: true });
       expect(t.healthUrl).toBeUndefined();
       expect(t.variables).toEqual([
@@ -208,6 +216,7 @@ describe('the committed targets', () => {
       [{ ...ok, optional: 'yes' }, /not true or false/],
       [{ ...ok, optionalVariables: ['B'] }, /not lists of upper-case names/],
       [{ ...ok, optionalVariables: [[]] }, /not lists of upper-case names/],
+      [{ ...ok, optionalVariables: [['B_*', 'B']] }, /not lists of upper-case names/],
       [{ ...ok, optionalVariables: [['A']] }, /lists a variable twice/],
     ] as const) {
       expect(() => checkTargets([target])).toThrow(why);
@@ -244,11 +253,39 @@ describe('values that may be missing', () => {
     }
   });
 
+  it('the queue address of an app moves with it, for every tenant database, or is named', () => {
+    // Without it the scheduled call and Operations go on reading the queue of the closed side.
+    const queue = {
+      SWITCH_CLIENT_DISPATCH_TENANT_DATABASE_URL: newUrl('erp_dispatch', 't'),
+      SWITCH_CLIENT_DISPATCH_TENANT_DATABASE_URL_B: newUrl('erp_dispatch', 'b'),
+    };
+    const all = prepare(env(queue), { mode: 'planned', noWorkers: true });
+    expect(all.targets[0]?.variables).toMatchObject({
+      DISPATCH_TENANT_DATABASE_URL: newUrl('erp_dispatch', 't'),
+      DISPATCH_TENANT_DATABASE_URL_B: newUrl('erp_dispatch', 'b'),
+    });
+    const lines = all.leftOut.map((l) => l.line);
+    expect(lines).not.toContain(queueLine('client'));
+    expect(lines).toContain(queueLine('admin'));
+
+    const some = refusal(() =>
+      prepare(env({ ...queue, SWITCH_CLIENT_DISPATCH_TENANT_DATABASE_URL_B: undefined })),
+    );
+    expect(some).toContain('not set: SWITCH_CLIENT_DISPATCH_TENANT_DATABASE_URL_B;');
+    assertNoValue(some);
+    const single = prepare(env({ MIGRATOR_TENANT_DATABASE_URL_B: undefined }));
+    expect(single.leftOut[0]?.line).toBe(
+      'client: DISPATCH_TENANT_DATABASE_URL keeps its value: no SWITCH_CLIENT_DISPATCH_TENANT_DATABASE_URL is set',
+    );
+  });
+
   it('a disaster switch leaves out an optional target without values, with one line', () => {
     const none = prepare(env(), { mode: 'disaster' });
     expect(namesOf(none)).toEqual(['client', 'admin']);
     expect(none.leftOut.map((l) => l.line)).toEqual([
+      queueLine('client'),
       filesLine('client'),
+      queueLine('admin'),
       filesLine('admin'),
       workerLine('worker'),
       workerLine('worker-staff'),
@@ -394,7 +431,9 @@ describe('the stages over a worker', () => {
 
 describe('a switch over the committed list', () => {
   const LEFT = [
+    queueLine('client'),
     filesLine('client'),
+    queueLine('admin'),
     filesLine('admin'),
     workerLine('worker'),
     workerLine('worker-staff'),

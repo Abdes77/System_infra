@@ -7,7 +7,10 @@
       "region": "eu",
       "healthUrl": "https://app.<domain>/api/health",
       "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"],
-      "optionalVariables": [["FILES_S3_BUCKET", "FILES_S3_REGION"]]
+      "optionalVariables": [
+        ["DISPATCH_TENANT_DATABASE_URL", "DISPATCH_TENANT_DATABASE_URL_*"],
+        ["FILES_S3_BUCKET", "FILES_S3_REGION"]
+      ]
     },
     {
       "name": "admin",
@@ -16,7 +19,10 @@
       "region": "eu",
       "healthUrl": "https://admin.<domain>/api/health",
       "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"],
-      "optionalVariables": [["FILES_S3_BUCKET", "FILES_S3_REGION"]]
+      "optionalVariables": [
+        ["DISPATCH_TENANT_DATABASE_URL", "DISPATCH_TENANT_DATABASE_URL_*"],
+        ["FILES_S3_BUCKET", "FILES_S3_REGION"]
+      ]
     },
     {
       "name": "worker",

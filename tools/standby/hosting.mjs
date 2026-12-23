@@ -12,8 +12,8 @@
 //
 // Two things may be missing, so that no value that is not there stops a disaster switch (Q31.34): a
 // group of `optionalVariables` with none of its values (the variables keep what the host has; some of
-// a group is refused), and a target marked `optional: true` with none of its values (the job
-// workers). A planned switch refuses a missing optional target unless `--no-workers` says none runs:
+// a group is refused; `<NAME>_*` as above, but not first in its group), and a target marked
+// `optional: true` with none of its values (the job workers). A planned switch refuses a missing optional target unless `--no-workers` says none runs:
 // a forgotten worker would keep running against the closed side. `healthUrl` may be missing for the
 // driver `manual` only.
 //
@@ -151,7 +151,9 @@ export function checkTargets(targets) {
           (g) =>
             Array.isArray(g) &&
             g.length > 0 &&
-            g.every((v) => typeof v === 'string' && VARIABLE.test(v)),
+            // The first names the group in its line, so it is one variable.
+            VARIABLE.test(g[0]) &&
+            g.every((v) => typeof v === 'string' && (VARIABLE.test(v) || WILDCARD.test(v))),
         )
       ) {
         throw refuse(
@@ -224,7 +226,12 @@ export function prepareHosting(
         '(the tests and the rehearsal); from the command line use --driver vercel or --driver manual',
     );
   }
-  const ids = served.some((t) => t.variables.some((v) => WILDCARD.test(v))) ? tenantIds(env) : [];
+  const listedBy = (t) => [...t.variables, ...(t.optionalVariables ?? []).flat()];
+  const ids = served.some((t) => listedBy(t).some((v) => WILDCARD.test(v))) ? tenantIds(env) : [];
+  const expand = (v) => {
+    const wild = WILDCARD.exec(v);
+    return wild ? ids.map((id) => `${wild[1]}_${id}`) : [v];
+  };
   const missing = [];
   const need = (name) => {
     const value = text(env[name]);
@@ -237,11 +244,8 @@ export function prepareHosting(
   const prepared = [];
   for (const t of served) {
     const targetDriver = driver ?? t.driver;
-    const required = t.variables.flatMap((v) => {
-      const wild = WILDCARD.exec(v);
-      return wild ? ids.map((id) => `${wild[1]}_${id}`) : [v];
-    });
-    const groups = t.optionalVariables ?? [];
+    const required = t.variables.flatMap(expand);
+    const groups = (t.optionalVariables ?? []).map((group) => group.flatMap(expand));
     const given = (name) => text(env[switchVariable(t.name, name)]) !== '';
     if (t.optional && ![...required, ...groups.flat()].some(given)) {
       leftOut.push({
@@ -258,7 +262,7 @@ export function prepareHosting(
       } else {
         leftOut.push({
           target: t.name,
-          line: `${t.name}: ${listed(group)} keep their values: no ${switchVariable(t.name, group[0])} is set`,
+          line: `${t.name}: ${listed(group)} ${group.length > 1 ? 'keep their values' : 'keeps its value'}: no ${switchVariable(t.name, group[0])} is set`,
         });
       }
     }
