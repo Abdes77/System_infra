@@ -132,6 +132,10 @@ async function settle(say) {
   }
   const r = spawnSync('pnpm', ['exec', 'tsx', 'tools/db/prune-test-tenants.mjs', '--all'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   say(`prune: exit ${r.status}: ${`${r.stdout}${r.stderr}`.trim().split('\n').pop()}`);
+  // The rows the suites deleted leave erp_test several times its size, which slows every later test (order 31 of the
+  // board). No other test runs here (see above); a failed vacuum changes nothing and stops nothing.
+  const v = spawnSync('su', ['postgres', '-c', 'vacuumdb --full --analyze -q -d erp_test'], { encoding: 'utf8', timeout: 120_000 });
+  say(`vacuum: exit ${v.status}`);
   return true;
 }
 
