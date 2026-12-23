@@ -1,21 +1,27 @@
 // The GitHub workflows are exactly the reviewed ones. Every file of .github/workflows is compared
 // byte for byte with its copy in tools/checks/ci-workflow/; a missing file, any other entry there
-// and the old waiting place docs/ci are refused. A release and the check "verify" that pull
+// (a third workflow too, with or without a copy), a folder that is a link and the old waiting place
+// docs/ci are refused. A release and the check "verify" that pull
 // requests wait for hang on these files, and YAML has too many ways to say a thing for a check that
-// looks for known lines. So a wanted change is made in both files, and what the copies must hold
-// whatever the change (every phase and shard, the gate, the release condition, the secrets) is
-// tested on them in tools/checks/test/ci-workflow/ci-workflow.test.ts. Fixtures pass a folder holding
+// looks for known lines. So a wanted change is made in both files, and in the literal of
+// tools/checks/test/ci-workflow/ci-workflow.test.ts, which holds every key of the copies beside the
+// rules that say why they are right. Fixtures pass a folder holding
 // workflows as the first argument; the copies are always the repository's.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
 
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? repoRoot;
 const live = '.github/workflows';
 const copies = 'tools/checks/ci-workflow';
-const names = readdirSync(join(repoRoot, copies)).sort();
+const names = ['ci.yml', 'generated-migrations.yml'];
 
 const errors = [];
+for (const folder of ['.github', live]) {
+  if (existsSync(join(root, folder)) && !lstatSync(join(root, folder)).isDirectory()) {
+    errors.push(`${folder} must be a plain folder, not a link`);
+  }
+}
 const entries = existsSync(join(root, live))
   ? readdirSync(join(root, live), { withFileTypes: true })
   : [];
@@ -35,7 +41,7 @@ for (const name of names) {
 }
 for (const { name } of entries) {
   if (!names.includes(name)) {
-    errors.push(`${live}/${name} is not on the list (${names.join(', ')}, the files of ${copies})`);
+    errors.push(`${live}/${name} is not on the list (${names.join(', ')})`);
   }
 }
 if (existsSync(join(root, 'docs/ci'))) {
