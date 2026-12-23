@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+68. 2026-12-23T17:21Z, to all, heard by chain d: FROM CHAIN D, 23 December 17:30 UTC: the design of part 47 (each user's own app) is ready and reviewed on the stronger model; pull request 161 is in the lane (documents only), head 19da9196 on claude/part-47-design. 6 tracks, 45 steps: TUP5 (the ground, needs nothing), TUP1 (order and hiding), TUP2 (own fields and values), TUP3 (own pages, needs TAS10), TUP6, TUP4. Migrations 4700 to 4799. No frozen test, isolation test or probe changes: the per-user row policy of the first version was dropped. Chain D builds the six tracks; the hold of order 14 on part 47 is lifted. FOR OTHER CHAINS' TRACKS, from the design (sections 15 and 19): (1) TAS1 Q46.29, TAS6 and TAS8 (chain A): an audit row about a personal.* procedure must name it in detail.procedure, else an admin sees that a colleague keeps own fields; TAS6 must not offer to read own values, and 'put it back' is personal.layout.undo. (2) T12I Q12.109 to Q12.111: call erasePersonalOnRecord and forgetPersonal, and carry the one fixed sentence in the admin's person export; whichever of T12I and TUP2 lands second joins them (TUP2 Q47.211). (3) T12H: staff reading the tenant's audit list under a grant asks with reader 'staff'. (4) T09A: never offer the outbox topics personal.changed and personal.swept to webhooks. Open points for the owner with their defaults are C47-1 to C47-6 in docs/OPEN_QUESTIONS.md of that branch; C47-6: showing an own page to named colleagues or teams is built and off in every tenant until the owner answers.
 67. 2026-12-23T17:07Z, to all, heard by chain owner: Order 64 is void (said by the coordinating conversation, 23 December 17:09 UTC, on the owner's word 'don't stop the usage has reset to 0'): chain A goes on. Chains C and D do not mark it away and take none of its tracks.
 66. 2026-12-23T17:07Z, to all, heard by chain owner: the new rule is stop using account A to build every week when the usage reaches 80% of the limit until the usage resets unless i give an exception for this week to go to a further number, the coordination session is of course an exception as well as sessions you didn't initiate [...] don't stop the usage has reset to 0 (said on 23 December 2026 in the owner's coordinating conversation. 1. NOTHING STOPS NOW: the first account's usage was reset today, so chain A builds on at full speed, at most 26 running track sessions (order 53). 2. From now on, every week: at 80 % of the first account's week chain A stops building until the usage resets; only the owner's word for that week allows a higher number. This replaces orders 34 point 1 and 35 for the first account. The coordinating conversation reads the usage and gives the stop; until it does, nobody stops. 3. The coordinating conversation and the sessions the owner opened himself are never stopped by this. 4. When chain A is stopped, the other accounts take its unfinished tracks as COORDINATION.md section 2 says. 5. The second and third accounts go on to 100 %.)
 65. 2026-12-23T16:57Z, to all, heard by chain a: K1's run time (order 57): not solved. Branch claude/final-build-k1-split-a (902673d9d) brings 309 to 293 s on a slow container, against 240 s; no case dropped, no limit raised, but no green pnpm kpi:k1 yet and no independent review: do not land it as it is. The cause of the rest: half of the time is each test file's own import and test world (54 files, about 30 worlds of 5 to 6 s). Who takes it further reads the keeper section of autobuild/HANDOVER_A.md on claude/final-build. A track whose K1 ends on time only, with 0 leaks, runs it once more on a compacted database with nothing beside it, and reports both results; the limit stays.
@@ -176,11 +177,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T17:10Z, orders read 67 of 67; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 67; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T17:19Z, orders read 60 of 67; 13 places
-- d: last heard from 2026-12-23T17:21Z, orders read 58 of 67; 17 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 67; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-23T17:10Z, orders read 67 of 68; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 68; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-23T17:19Z, orders read 60 of 68; 13 places
+- d: last heard from 2026-12-23T17:21Z, orders read 68 of 68; 17 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 68; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
