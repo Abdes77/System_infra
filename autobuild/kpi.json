@@ -240,5 +240,17 @@
     "target": "0 states after a cut that break Q40.556",
     "pass": true,
     "detail": "cut at every step of keepBytes, scanKept, dropKept, releaseForAttach, takeBack; 251 tests passed"
+  },
+  "KSI1": {
+    "value": 0,
+    "target": "0 broken in 100,000 histories, the eight rules of design 5.7 checked after every event; each of 8 planted faults found; under 60 s",
+    "pass": true,
+    "detail": "0 of 100000 histories (3997475 events) break a rule; 8 of 8 planted faults found; 28.2 s"
+  },
+  "KSI2": {
+    "value": 105,
+    "target": "per base rate 2, 5, 10, 20, 50, 80, 95 % and offset 0, +2 and -2 points, caps reached with 20 times the units, grades in pairs, traffic in working hours or with an hour of four times the mean, weekends at a fifth: four figures <= 5 %, each count <= 3.5 %, all causes <= 15 %; halved result found in >= 95 % at 5, 20, 80 %; in 14 days after the trial, means 0.1 to 50 and 1, 2, 5, 20 and 200 tenants: a burst sends back <= 1 %, after failures 3, 5 and 10 times as many for good <= 1 % a week from the third week on, one tenant with 60 failing units <= 2 % from 5 tenants on, a breakdown sent back within 15 minutes (median) from a mean of 1 on; under 60 s",
+    "pass": false,
+    "detail": "105 cells missed of 484; one count: 75 missed, worst 5.7 % (5 % 0 busy: most); all causes: 21 missed, worst 19.7 % (5 % 0 busy: all); halved result found: 1 missed, worst 84.4 % (halved 5 % -2 quiet); breakdown, minutes: 8 missed, worst 96 min (breakdown, mean 1, 2 tenants, peak); 36.7 s"
   }
 }
