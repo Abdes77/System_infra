@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T23:14:30Z",
   "runner": "01LiNex2DGV1Q5UW4soUSqpk",
   "lean": true,
-  "current": {
-    "id": "TADIS05a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "2e174d1b708022b39c472c343099321ef019461f",
-    "issued": false,
-    "issued_at": "2026-12-23T03:53:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADIS02a": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TADIS05a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T03:57:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADIS06a": {
       "status": "todo",
@@ -231,13 +226,5 @@
     "TADIS19"
   ],
   "watchdog": "trig_01JTLz6Vkur1ysxKLPL4rjaA",
-  "runner_started_at": "2026-12-22T23:14:35Z",
-  "last_failure": {
-    "id": "TADIS05a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"test -f packages/server/test/origins/store.test.ts && test -f packages/server/test/origins/count.test.ts && test -f packages/server/test/origins/read.test.ts && test -f packages/server/test/origins/sources.test.ts && pnpm test packages/server/test/origins/store.test.ts packages/server/test/origins/count.test.ts packages/server/test/origins/read.test.ts packages/server/test/origins/sources.test.ts\" exited with code 1 (twice in a row). Last output:\n…solated| packages/server/test/origins/sources.test.ts (0 test)\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |node-isolated| packages/server/test/origins/sources.test.ts [ packages/server/test/origins/sources.test.ts ]\nError: Cannot find module '../advertising/leads/support.ts' imported from /home/user/System_infra/packages/server/test/origins/sources.test.ts\n ❯ packages/server/test/origins/sources.test.ts:9:1\n      7| import SOURCES from '../../src/origins/sources.json' with { type: 'jso…\n      8| import { addOriginSourceForTests, originSource } from '../../src/origi…\n      9| import { LEAD, LEAD_NAME, leadTenant } from '../advertising/leads/supp…\n       | ^\n     10| import { arrival, write } from './support.ts';\n     11|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  |node| packages/server/test/origins/read.test.ts [ packages/server/test/origins/read.test.ts ]\nError: Cannot find module '../advertising/leads/support.ts' imported from /home/user/System_infra/packages/server/test/origins/read.test.ts\n ❯ packages/server/test/origins/read.test.ts:10:1\n      8| import { principalOf } from '../../src/workflows/principal.ts';\n      9| import { leadAttack } from '../advertising/leads/attacks/cases.ts';\n     10| import {\n       | ^\n     11|   ADMIN,\n     12|   LEAD,\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n Test Files  2 failed | 2 passed (4)\n      Tests  55 passed (55)\n   Start at  03:53:09\n   Duration  8.82s (import 45%, transform 29%, tests 27%)\n\n ELIFECYCLE  Test failed. See above for more details.",
-    "log": "autobuild/logs/TADIS05a.build.1.log",
-    "at": "2026-12-23T03:53:18Z"
-  }
+  "runner_started_at": "2026-12-22T23:14:35Z"
 }

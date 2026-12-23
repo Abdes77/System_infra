@@ -99,7 +99,8 @@ const address = (member: string, max: number, not: RegExp) => (value: string) =>
   return value;
 };
 
-const INSTANT = /^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):\d\d(:\d\d(\.\d+)?)?Z$/;
+/** From 1900 to 2999: the database has no year 0, and a day has four digits of year in every zone. */
+const INSTANT = /^(19|2\d)\d\d-\d\d-\d\dT([01]\d|2[0-3]):\d\d(:\d\d(\.\d+)?)?Z$/;
 const instant = (member: string) => (value: string) => {
   const date = new Date(INSTANT.test(value) ? value : Number.NaN);
   const iso = Number.isNaN(date.getTime()) ? '' : date.toISOString();
