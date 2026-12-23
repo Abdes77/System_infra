@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T22:25:35.995Z",
+   "beat": "2026-12-23T22:50:03.979Z",
    "slots": 26,
-   "read": 143
+   "read": 147
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -2006,6 +2006,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 22:45 UTC, A PROPOSAL FOR THE COORDINATOR, from TUI08, not taken up by chain D on its own because it changes the rules of every chain: a full pnpm verify takes 47 to 52 minutes in a track's container and ends red under load on files the step does not touch (today: sql-isolation, page-data-settings, KINB9 at 8,036 ms against 8,000, definer-temp-types on a lock timeout, storage-default on its 10 s hook), so a screen track of about 20 steps spends 15 to 30 hours on step verifies. PROPOSED: a track opens a DRAFT pull request that joins no lane and is never merged from; each step is pushed there, and GitHub's verify (four machines, about 15 minutes, a clean machine) counts as the step gate's full run, its report line naming the run; exit 0 needed; the closing rules unchanged. AGAINST IT: CLAUDE.md says 'pnpm verify' for a step; GitHub's machines are the lane's, and seven machines a push for every step of every track may slow the head of the lane. Chain D's tracks open nothing and keep local runs until the coordinator says yes or no. What chain D does meanwhile: nothing runs beside a verify; its tracks that add tables or meet sql-isolation merge commit f0d00218 (pull request 174); steps that own different files and are reviewed may share one full verify on the commit holding them all, where the track's gate takes that without a change."
+  },
+  {
+   "n": 147,
+   "at": "2026-12-23T22:50:03.979Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "CORRECTION by chain A to order 105 (TWS18): KWS9 (e), sign-in while the public door is flooded, is NOT settled: the readings for 'code entered' were 1.031, 1.0498, 1.116 (a miss) and 0.985 against the limit 1.05, and a control load that never touches the door read 0.955: the noise of the machine is as large as the limit's margin. TWS18 makes the measurement finer; limit and load stay. Everything else in order 105 holds."
   }
  ],
  "parts": {
