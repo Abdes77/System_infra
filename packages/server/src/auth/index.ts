@@ -21,6 +21,7 @@ import {
 } from './signin-session.ts';
 import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
+export { afterAnswerDone } from './after-answer.ts';
 export {
   AUTH_ALLOWED,
   AUTH_BASE_PATH,

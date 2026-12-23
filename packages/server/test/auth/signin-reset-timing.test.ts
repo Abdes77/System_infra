@@ -1,10 +1,14 @@
 // Finding T05S14a F3 (step T05S14b): the answer of `POST /email-otp/request-password-reset` does
 // not wait for the mail. The library sends the code that sets a password to a known address only;
 // awaiting the mail provider there made the answer's time tell a known address from an unknown
-// one (status and body were already equal). The delivery is started and never awaited by the
-// route (`afterAnswer`); a failure is logged scrubbed. Here `sendCode` takes 300 ms, as a slow
-// mail provider would.
+// one (status and body were already equal). The delivery begins only after the answer has been
+// sent (`afterAnswer`, whose own cases are in after-answer.test.ts); a failure is logged scrubbed.
+// Here `sendCode` takes 300 ms, as a slow mail provider would.
+import { createServer, request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../../src/app.ts';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { post, unique } from './support.ts';
@@ -96,6 +100,53 @@ describe('the reset answer does not wait for the mail (T05S14a F3)', () => {
       expect(s.sent.find((m) => m.email === email)?.code).toMatch(/^\d{6}$/);
     }
     expect(s.sent.filter((m) => unknown.includes(m.email))).toEqual([]);
+  });
+
+  it('through the app on a Node server the delivery begins only after the answer has been sent', async () => {
+    const events: string[] = [];
+    const auth = createAuth({
+      builtMethods: ['password'],
+      sendCode: async () => void events.push('delivery'),
+      sendNotice: async () => {},
+    });
+    const app = createApp({ auth });
+    const email = `${unique('rt-order')}@example.test`;
+    await findOrCreateUser(email, auth);
+    // The app behind a Node server as `serve` and the hosted function run it: the response is in
+    // the app's `env`.
+    const server = createServer(async (incoming, outgoing) => {
+      outgoing.once('finish', () => events.push('sent'));
+      const parts: Buffer[] = [];
+      for await (const part of incoming) parts.push(part as Buffer);
+      const req = post(appHost(), incoming.url?.replace('/api/auth', '') ?? '', {
+        ...JSON.parse(Buffer.concat(parts).toString()),
+      });
+      req.headers.set('x-forwarded-for', '10.90.0.1');
+      const res = await app.fetch(req, { incoming, outgoing });
+      const body = await res.text();
+      events.push('answered');
+      // The delivery waits for the response, not for the handler: it has time to begin too early.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      outgoing.writeHead(res.status).end(body);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const status = await new Promise<number | undefined>((resolve, reject) => {
+        const path = '/api/auth/email-otp/request-password-reset';
+        const { port } = server.address() as AddressInfo;
+        httpRequest({ host: '127.0.0.1', port, path, method: 'POST', agent: false }, (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        })
+          .on('error', reject)
+          .end(JSON.stringify({ email }));
+      });
+      expect(status).toBe(200);
+      await afterAnswerDone();
+      expect(events).toEqual(['answered', 'sent', 'delivery']);
+    } finally {
+      server.close();
+    }
   });
 
   it('a failed delivery changes no answer and is logged without the address', async () => {

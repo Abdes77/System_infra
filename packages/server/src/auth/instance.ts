@@ -31,7 +31,7 @@ import { type Delegation, delegationOf, withDelegation } from '../delegation.ts'
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import { passwordCodeMessage, securityNoticeMessage, signInCodeMessage } from '../emails/index.ts';
 import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
-import { afterAnswer } from './after-answer.ts';
+import { afterAnswer, answering } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { cancelInvitation, type RequestActor, recordChange } from './changes.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
@@ -700,16 +700,21 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           const passwordCode = type === 'forget-password' && path === PASSWORD_CODE_PATH;
           if (type !== 'sign-in' && !passwordCode) return;
           const host = hostOf(ctx as HookContext | undefined);
-          const tenantId = host ? await tenantOf(host) : null;
           const kind = passwordCode ? 'password' : 'sign-in';
-          // The password code goes to a known address only: its delivery never holds the answer,
-          // so the answer's time does not tell a known address from an unknown one (T05S14a F3).
-          // The sign-in code goes to every address and is awaited as before.
+          const tenant = async () => (host ? await tenantOf(host) : null);
+          // The password code goes to a known address only: all of its work, the look-up of the
+          // tenant included, begins after the answer has been sent, so the answer's time does not
+          // tell a known address from an unknown one (T05S14a F3). The person was told that the
+          // code is on its way, so a failed look-up (it only names whom the mail is counted for)
+          // does not hold it back. The sign-in code goes to every address and is awaited as before.
           if (passwordCode) {
-            afterAnswer('password code', () => sendCode({ email, code: otp, tenantId, kind }));
+            afterAnswer('password code', async () => {
+              const tenantId = await tenant().catch(() => null);
+              await sendCode({ email, code: otp, tenantId, kind });
+            });
             return;
           }
-          await sendCode({ email, code: otp, tenantId, kind });
+          await sendCode({ email, code: otp, tenantId: await tenant(), kind });
         },
       }),
       organization({
@@ -948,7 +953,9 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   }
   const auth: ClientAuth = {
     handler: (request: Request) =>
-      requestScope.run({ headers: request.headers }, () => instance.handler(request)),
+      requestScope.run({ headers: request.headers }, () =>
+        answering(request, () => instance.handler(request)),
+      ),
     api,
   };
   instances.set(auth, instance);
