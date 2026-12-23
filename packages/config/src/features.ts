@@ -356,6 +356,11 @@ export const FEATURES = [
     description:
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
   },
+  {
+    key: 'intake.microsoft_contacts',
+    description:
+      "Reading a person's Outlook contacts for an import, signed in at Microsoft and never writing; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

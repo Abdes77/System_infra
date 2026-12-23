@@ -2496,6 +2496,47 @@
         }
       }
     },
+    "microsoft_contacts": {
+      "name": "Outlook contacts",
+      "operations": {
+        "import_home": {
+          "label": "Read the first person of the default folder"
+        },
+        "import_page": {
+          "label": "Read a page of people"
+        },
+        "import_person": {
+          "label": "Read one person"
+        },
+        "import_folders": {
+          "label": "Read the list of folders"
+        },
+        "import_folder": {
+          "label": "Read one folder"
+        },
+        "import_groups": {
+          "label": "Read the list of groups"
+        },
+        "import_group": {
+          "label": "Read one group and its members"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "current_user": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "folder": "Folder id",
+          "size": "Rows per page",
+          "skip_token": "Next page mark",
+          "delta_token": "Changes since mark",
+          "person": "Person id",
+          "skip": "Rows to skip",
+          "group": "Group id"
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
