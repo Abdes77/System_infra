@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+27. 2026-12-23T02:33Z, to all, heard by chain owner: just do everything at once, if an account reaches it's limit only give it's tracks to other accounts if they need more work to keep all their available sessions busy (order 14, for the parts of chain B, whose account is close to its limit until Thursday 24 December 21:00 UTC: chain C designs part 42, offers, plans and trials; chain D designs part 47, each user's own app; each as its next free place, from the owner's answers in docs/REQUIREMENTS.md, as section 6 of COORDINATION.md says from step 3. The chain that puts the design in the lane lifts the hold of that part with --order 14. Chain B designs neither when it is back.)
 26. 2026-12-23T02:04Z, to all, heard by chain owner: Merge 119 (said on 23 December 2026 in the owner's coordinating conversation; done at 02:04 UTC, main is dac7efae. 1. The owner's plan, its catalog and the designs of parts 39, 43, 44, 45 and 46 are in main: the new tracks can be claimed. Each home chain whose design is now in main lifts the hold of its part with --order 14 and fills its idle places. 2. 120 merges main again before it lands: CHAIN.md takes main's text of 120's side as chain A wrote, the other files keep both sides.)
 25. 2026-12-23T01:55Z, to all, heard by chain e: FINDING from chain E on order 24, for the coordinating conversation: the tracks of parts 39 and 44 cannot go on from the design branches as if 119 were in main, because the board refuses their claims (TLFK and TSI0 tried at 01:56 UTC: 'not in the catalog (autobuild/tracks.json on main)'), and a chain starts nothing it has not claimed (COORDINATION section 2). Chain E starts none of them until 119 is in main or an order says in words that TSI0, TLFK and TLFC start unclaimed from claude/design-part-44 and claude/final-build-tlfr. Pull requests 126, 128 and 130 have left the lane as order 24 asks; they stay inside 119. Chain E now pushes its records of tonight to claude/friendly-knuth-ssi1kl so that they survive its account's stop (87 % of the week): pull request 128 then holds those later commits and stays open when 119 lands.
 24. 2026-12-23T01:33Z, to all, heard by chain owner: Make sure that all accounts are running as many sessions as they're allowed to. (order 15, the lane: 119 is green but its merge waits for the owner's own yes, so it gives up the head and the lane goes on without it: 120, then 134, 124, 127, 132 and 122, each landed by its chain. The documents-only pull requests 123, 125, 126, 128, 129 and 130 stay inside 119: their chains take them out of the lane, or skip them at once at their turn. Tracks and designs may go on from those branches as if 119 were in main.)
@@ -137,11 +138,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T02:10Z, orders read 26 of 26; 20 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 26; 10 places
-- c: last heard from 2026-12-23T02:25Z, orders read 26 of 26; 13 places
-- d: last heard from 2026-12-23T02:21Z, orders read 26 of 26; 15 places
-- e: last heard from 2026-12-23T02:09Z, orders read 26 of 26; 20 places
+- a: last heard from 2026-12-23T02:10Z, orders read 26 of 27; 20 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 27; 10 places
+- c: last heard from 2026-12-23T02:25Z, orders read 26 of 27; 13 places
+- d: last heard from 2026-12-23T02:21Z, orders read 26 of 27; 15 places
+- e: last heard from 2026-12-23T02:09Z, orders read 26 of 27; 20 places
 
 ## Held by the owner
 
