@@ -22,11 +22,22 @@ wrote is rewritten.
     URLs, and `REPORTING_TENANT_DATABASE_URL_<ID>` where the target has a reporting copy), schedule, plan, watch, the notice, after;
   - "A move failed its check" : each `error` code of the engine, what it means, what to do; a tenant left
     read-only and how to see it (the alert `runner_gone`); a missed window; a waiting deletion or archive run;
-    a cleaning that stopped with a `MoveSafetyError` code (nothing was deleted; what to compare);
+    a cleaning that stopped with a `MoveSafetyError` code (nothing was deleted; what to compare); `tool_running`
+    (an owner tool writes the tenant: it is tried again by itself);
   - "Drain a database": the spread, how many per hour (the expected window and one move at a time), what is left
     over;
   - "Give the platform database its own project" as design 2.24, with `pnpm db:databases` where track TS6B's
     `db:create` is not there yet.
+- `docs/RUNBOOK.md`, "Switch to the standby (lost region)", an indented point added below step 5: **the switch
+  stops in the stage `after` because a tenant is in the window of a move** (`feed:reset` names the tenant and the
+  move). Everything else already runs on the new primaries and every other tenant's epoch is raised; that tenant
+  can read and not save. With the new addresses in the migrator's variables (the old ones name the lost primary):
+  `pnpm db:move run --id <move>`, which finishes the window or gives it up, then the same switch command with
+  `--resume`: it repeats the stage (safe) and goes on to `health`. When the move cannot end, because its other
+  database is gone too: `--resume` with `STANDBY_AFTER_SWITCH=jobs:rebuild`, so that the health check runs, and
+  `pnpm feed:reset -- --tenant <id>` when that move has ended. Never set the move's state by hand.
+- In "Move a tenant": `--notice-hours 0` is announced as well when the window is still ahead; `run --now` may then
+  begin before the time people were told.
 - `docs/HUMAN_TODO.md`: the lines of design section 8 for replica mode, long commands and the platform's own
   project, and `grant pg_read_all_stats to erp_migrator;` on each hosted database (the throttle; a move is
   refused without it), with ids `TS6D-<n>`; nothing `docs/ACCOUNTS.md` already gives.
@@ -65,6 +76,7 @@ wrote is rewritten.
 - `node tools/checks/runbook.mjs`, `node tools/checks/owner-docs.mjs`, `node tools/checks/report.mjs` and `node
   tools/checks/kpi-log.mjs KDB6` pass
 - the four runbook sections, the HOWTO section and the ARCHITECTURE section exist with the headings above
+- the section "Switch to the standby (lost region)" names `pnpm db:move run --id`
 - every error code and command option the documents name is in the code, and every `error` code of the engine is
   in the runbook (the report gives the two lists)
 - no removed line in `docs/` by this step (`git diff --numstat`)

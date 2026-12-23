@@ -7,7 +7,8 @@ Group 2.
 `runMove(moveId, deps)` (`packages/db/src/copy/move.ts`) takes a scheduled move through its checks, the bulk
 copy and the catch-up rounds to state `ready`, with its whole state in `platform.tenant_moves`, so a run stopped
 at any point goes on where it was (Q30.52, Q30.53, Q30.54; design 2.17 to 2.20). It stands on TS6DS06b (lanes,
-rows, `setHosting`) and TS6DS01c (`replayGenerated`). The window comes with TS6DS07b.
+rows, `setHosting`), TS6DS06d (`setState` waits for the owner tools) and TS6DS01c (`replayGenerated`). The window
+comes with TS6DS07b.
 
 - **One runner per move**: a session advisory lock `erp:move:<id>` on the platform database; a second runner
   ends at once with one line. A lane whose connection was lost is not used again: the run opens new lanes and
@@ -29,10 +30,13 @@ rows, `setHosting`) and TS6DS01c (`replayGenerated`). The window comes with TS6D
   A refusal at the first run: state `failed`, `error` the codes, nothing written to a tenant database. Later
   refusals (a resumed run) leave the state and set `error`.
 - **Start**: `scheduled` → `copying`; this step is taken while holding `erp:online:meta`, which `db:online` holds
-  for its whole run (TS6DS01b). Then, in this order: the target's earlier hosting row (none, or `moved`) saved in
-  `stats.targetHostingBefore` and `setHosting(…, 'incoming')`, before any row is written; `replayGenerated`; the
-  target's dated parts from the tenant's oldest audit and outbox id on (`maintainDatedPartsOn(sql, { from })`, so
-  rows do not land in the default part). Every later run calls `replayGenerated` again before it copies.
+  for its whole run (TS6DS01b). `setState` waits here for an owner tool that is writing the tenant (TS6DS06d); its
+  `tool_running` is no refusal: the move stays `scheduled` with that `error`, never `failed`, and the next run or
+  turn tries again. Nothing of the target is touched before the state is stored. Then, in this order: the target's
+  earlier hosting row (none, or `moved`) saved in `stats.targetHostingBefore` and `setHosting(…, 'incoming')`,
+  before any row is written; `replayGenerated`; the target's dated parts from the tenant's oldest audit and outbox
+  id on (`maintainDatedPartsOn(sql, { from })`, so rows do not land in the default part). Every later run calls
+  `replayGenerated` again before it copies.
 - **Copy**: the horizon `h0` saved before the first read; `copyTenant` with its progress in `cursor`; rounds until
   `enough`; then one online pass, `verifyAndRepair` with `rounds = 1`, repairs what the rounds cannot see (rows a
   daily clean-up deleted), so the window does not copy it; `ready`. Counts go to `stats` (`tables`, `tablesDone`,
@@ -72,13 +76,14 @@ rows, `setHosting`) and TS6DS01c (`replayGenerated`). The window comes with TS6D
 
 - `pnpm test packages/db/test/copy/runner.test.ts` passes, on `scratchMulti()` where a case changes
   `platform.databases` or `hosting.settings` (never on `multi`, which other files use at the same time), else on
-  `multi`: from `scheduled` to `ready` while the tenant writes, both sides equal after a final round; each code
-  of the table with one planted cause; a run killed in the preflight, the bulk copy and a round, and started
-  again; two runners at once: one works, one ends; a `db:online` that holds its lock, and one that starts during
-  the copy; an app-role transaction for the tenant on the target is refused while `incoming`; a dated row of last
-  month lands in its month's part on the target; a lane lost in the middle of a batch: no cursor or count moves
-  on, and the next run copies the batch; a raised epoch and an old horizon start the bulk copy anew; an online
-  pass past its limit; a tenant with a generated table reaches `ready` with it
+  `multi`: from `scheduled` to `ready` while the tenant writes, both sides equal after a final round; each code of
+  the table with one planted cause; a run killed in the preflight, the bulk copy and a round, and started again;
+  two runners at once: one works, one ends; a `db:online` that holds its lock, and one that starts during the copy;
+  a `db:logs switch` that is writing the tenant when the run begins: `scheduled` with `tool_running`, and after it
+  has ended the next run copies; an app-role transaction for the tenant on the target is refused while `incoming`;
+  a dated row of last month lands in its month's part on the target; a lane lost in the middle of a batch: no
+  cursor or count moves on, and the next run copies the batch; a raised epoch and an old horizon start the bulk
+  copy anew; an online pass past its limit; a tenant with a generated table reaches `ready` with it
 - no error, log line or `error` column holds a URL or a password (a case with a wrong password)
 - `pnpm test packages/db/test/copy packages/db/test/write-path` passes; no case over 5 s
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`

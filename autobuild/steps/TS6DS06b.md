@@ -75,7 +75,8 @@ Group 2. Four small pieces that the runner, the window and the purge stand on, e
 
 ## Out of scope
 
-- The runner (TS6DS07a), when the window asks the reporting copy (TS6DS07b), deleting (TS6DS07c).
+- The lock that keeps the owner tools apart from a move (TS6DS06d adds it to `setState`); the
+  runner (TS6DS07a), when the window asks the reporting copy (TS6DS07b), deleting (TS6DS07c).
 
 ## Rules of every step of this plan
 

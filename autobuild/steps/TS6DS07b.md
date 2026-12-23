@@ -21,9 +21,9 @@ does not open, state stays `ready` and `error` is set, when
 **Window**, holding `erp:online:meta` of the platform database from before the flip to the end (try-lock; busy:
 later, state `ready`; busy for a run found in `read_only`: give up, the tenant must not wait for an online
 step), and touching `updated_at` at least every 30 s, so that a dead runner is seen:
-1. State `read_only` and `read_only_started_at`, only while no `abort_requested` is stored (same update). Then
-   `setHosting(source, 'read_only')`: it waits for every open write of the tenant and returns when each later one
-   is refused; `window_lock` gives up.
+1. State `read_only` and `read_only_started_at`, only while no `abort_requested` is stored (same update;
+   `tool_running`, TS6DS06d: state `ready`, later). Then `setHosting(source, 'read_only')`: it waits for every open
+   write of the tenant and returns when each later one is refused; `window_lock` gives up.
 2. Placements read once more (`type_move_running` gives up), then a `final` round.
 3. State `verifying`; `verifyAndRepair` on four lanes with a throttle of its own, 100,000 rows a second and no
    pause for busy neighbours (the default would hold the tenant read-only behind them); then the hooks'

@@ -27,6 +27,14 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
     rotates it; `connectors/oauth/refresh.ts`, `ensureRefreshLease`), a payment call, a mail without a key
   - a pool that ends after 5 s under a worker's transaction of 30 s (TS6A-F3); a reporting copy that comes back
     after hours; a switch to the standby while a move is open (`tools/standby/switch.mjs`)
+  - that switch while a tenant is **in its window**: `feed:reset -- --all` raises every other tenant and exits 1, so
+    stage `after` stops and `health` has not run. Decided: this stays, no code change; the operator ends the move
+    and runs `--resume` (TS6DS16 writes it down). Prove with a test that this way ends: a move found in `read_only`
+    whose saved horizon comes from another server (one above and one below the current transaction number) and
+    whose epoch nobody raised: `runMove` ends `switched` with both sides equal and the epoch raised, or gives up
+    to `ready`, and `feed:reset -- --all` then exits 0
+  - the lock of TS6DS06d: every way into `copying` and `read_only` goes through `setState` (no other update of
+    `tenant_moves.state` in `packages/**` and `tools/**`, except `scheduled` and staff's own)
 - **Four findings left to track T11F** (merge review of 23 December 2026). Look whether `main` or T11F brought
   them; the report has a line each, and what is missing goes to the closing report, not into this step:
   `exportSourceFor` picks `branch` for a database only the registry knows; `lifecycle.exportLink` and

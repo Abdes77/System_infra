@@ -41,7 +41,8 @@
     "T11F. `node tools/checks/frozen.mjs --reviewed` needs autobuild/archive/T11F/reports/T11FS01.review.md, which comes only when T11F lands in main. Orchestrator: when TS6DS14's reviewer has ended, pause before that review's gate; run the gate (it accepts this one missing file and no other); when T11F is in main, merge main, then resume. If T11F is not in main yet, stay paused and say so to chain session A: TS6DS15 cannot pass without it, and this track's pull request lands after T11F anyway. The closing runs `frozen.mjs --reviewed` again.",
     "Merge review of 23 December 2026, finding 1 (an export beside a move could end done with rows missing): WORKED IN (TS6DS06c; TS6DS07a names it; TS6DS14 reads it). Finding 3 (the purge is an opener): WORKED IN (TS6DS07c). Finding 4 (swap.test.ts:676 failed once under load): WORKED IN (TS6DS16, a line in FINDINGS).",
     "Merge review of 23 December 2026, finding 2, four points left to track T11F through the chain session, NO step here: exportSourceFor picks `branch` for a database only the registry knows; lifecycle.exportLink and archiveLink write no row in the tenant's log (REQUIREMENTS section 9, B5); OPENER and DIRECT in packages/server-admin/test/tenant-access/logged.test.ts do not know purgeTenantBatch; finishArchiveRuns stays silent for a registry-only database. TS6DS14 checks whether main or T11F brought them; what is missing goes to the closing report.",
-    "Generated tables (track TS10A), decided: a placed type is copied (record policy by prefix, the ledger replayed on the target first); the move is refused while a placement is copying, switching or reverting or a column is filling, and with a standby configured; the hourly generated phase waits for a moving tenant (TS6DS01c). To tell TS10B when this track lands: its jobs should not start a copy while the tenant has an open move."
+    "Generated tables (track TS10A), decided: a placed type is copied (record policy by prefix, the ledger replayed on the target first); the move is refused while a placement is copying, switching or reverting or a column is filling, and with a standby configured; the hourly generated phase waits for a moving tenant (TS6DS01c). To tell TS10B when this track lands: its jobs should not start a copy while the tenant has an open move.",
+    "WORKED IN (TS6DS06d new; TS6DS06b, TS6DS07a, TS6DS07b, TS6DS10b, TS6DS14, TS6DS16). From TS6DS01b and its review, 23 December 2026. (1) db:logs switch, db:storage revert and feed:reset held no lock while they wrote: a lock per tenant on the platform database, erp:tenant-tools:<tenant>, shared for the tools, exclusive in setState for the moment a move becomes copying or read_only; not erp:online:meta, which a window holds for minutes and db:online for hours. Order: erp:move, erp:online:meta, erp:tenant-tools, erp:hosting. (2) The switch to the standby stops in stage `after` while a tenant is in its window: no code change; the operator ends the move with db:move run --id, then --resume (runbook by TS6DS16, proven by TS6DS14). (3) A move with notice_hours 0 is announced like any other while its window is still ahead (TS6DS10b, with a test)."
   ],
   "requirements": {
     "Q30.50": "Move rows: platform migration 3030 with platform.tenant_moves and three client functions; pnpm db:online refuses during a move; tenancy §3 and §8",
@@ -894,6 +895,50 @@
       "skip_verify": true
     },
     {
+      "id": "TS6DS06d",
+      "title": "The owner tools and a move keep apart: one lock per tenant",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A small lock protocol between three tools and the move, where a wrong order is silent or a deadlock; each tool is tested in both directions, and Opus reviews it. It changes no tenant isolation.",
+      "depends_on": [
+        "TS6DS06b"
+      ],
+      "covers": [
+        "Q30.50",
+        "Q30.55"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS06d.md || { echo 'autobuild/reports/TS6DS06d.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS06d.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q 'erp:tenant-tools:' packages/db/src/move-guard.ts && grep -q 'tool_running' packages/db/test/copy/tools-lock.test.ts && grep -q 'erp:tenant-tools:' docs/ARCHITECTURE.md && ! grep -rqn withMoveLookup packages/db/src tools/db || { echo 'the lock, its test file, its sentence in ARCHITECTURE.md or the removal of withMoveLookup is missing'; exit 1; }",
+        "for t in 'db:logs' 'db:storage' 'feed:reset'; do grep -q \"$t\" packages/db/test/copy/tools-lock.test.ts || { echo \"tools-lock.test.ts names no case of $t\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/write-path packages/db/test/migrate/online.test.ts tools/db/feed-reset.test.ts tools/db/logs.test.ts tools/db/storage.test.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TS6DS07a",
       "title": "The runner from scheduled to ready: preflight, start, copy, rounds",
       "milestone": "M2",
@@ -904,7 +949,7 @@
       "why": "A resumable state machine over three databases; kill and race tests at each point and an Opus review.",
       "depends_on": [
         "TS6DS01c",
-        "TS6DS06b",
+        "TS6DS06d",
         "TS6DS06c"
       ],
       "covers": [
@@ -1823,6 +1868,7 @@
         "f=autobuild/reports/TS6DS16.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
         "for h in 'Move a tenant' 'A move failed its check' 'Drain a database' 'Give the platform database its own project'; do grep -qE \"^#+ $h\" docs/RUNBOOK.md || { echo \"docs/RUNBOOK.md has no section $h\"; exit 1; }; done",
         "grep -qE '^#+ Give a new tenant table its move policy' docs/HOWTO.md && grep -qE '^#+ .*track TS6D' docs/ARCHITECTURE.md && grep -qE '^#+ Final build, track TS6D' docs/BUILD_REPORT.md && grep -q 'TS6D-1' docs/HUMAN_TODO.md && grep -q 'pg_read_all_stats' docs/HUMAN_TODO.md",
+        "awk '/^## /{s=($0 ~ /^## Switch to the standby/)} s' docs/RUNBOOK.md | grep -q 'db:move run --id' || { echo 'docs/RUNBOOK.md, Switch to the standby: nothing on a tenant in the window of a move'; exit 1; }",
         "node tools/checks/runbook.mjs && node tools/checks/owner-docs.mjs && node tools/checks/report.mjs && node tools/checks/kpi-log.mjs KDB6",
         {
           "cmd": "node tools/verify.mjs --only lint",

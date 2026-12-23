@@ -18,6 +18,12 @@ for the notice it will show (Q30.60, Q30.61; design 2.22, 4.4). No screen is bui
   `tenant_move_notice_sent(id, windowAt)` with the window that was announced: a reschedule in between stays due.
   One tenant's failure (a tenant being moved, a database that does not answer) is one log line and the others go
   on. A stop between the two calls writes a second event; the mail's key makes it one mail.
+- **A move with `notice_hours` 0 is announced like any other** (decided 23 December 2026): the number says how far
+  ahead a window must be, not that nobody is told. The sweep makes no exception and `3030` stays as it is: the
+  event is the entry in the tenant's own log, and a mail too many does less harm than a workspace that is
+  read-only without a word. Only a window that is no longer ahead when the sweep comes (or `run --now`) gets no
+  mail; nothing waits for one (`notice_missing` of TS6DS07b asks only when `notice_hours > 0`), and
+  `hosting.notice` answers for such a move too, from 24 hours before its window until the switch.
 - **Procedure** `hosting.notice`: `packages/api-contract/src/contract/hosting.ts`,
   `packages/server/src/procedures/hosting.ts`; feature `core`, scope `tenant`, effect `read`, no input; output
   `{ windowAt: string, expectedMinutes: number | null, state } | null` with the six states of design 4.4. It
@@ -47,6 +53,9 @@ for the notice it will show (Q30.60, Q30.61; design 2.22, 4.4). No screen is bui
   - the sweep: one event in the right tenant and one mail per admin; a second run does nothing; a stop between
     the two calls: still one mail; a rescheduled move notifies again, also when it is rescheduled between the
     event and the mark; a failing tenant does not stop the next; two runs at once
+  - `notice_hours` 0, the window in 30 minutes: one event, one mail per admin, marked, and `hosting.notice`
+    answers; the same with a window that has passed before the first sweep: no event, no mail, not marked, and
+    `hosting.notice` still answers while the state is before `switched`
   - the procedure: null without a move, before the 24 hours, from `switched` on; the notice in between; only the
     caller's tenant
 - `pnpm test packages/server/test/billing-stage/matrix.test.ts packages/server/test/background/cron.test.ts
