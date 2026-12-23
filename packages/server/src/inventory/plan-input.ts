@@ -104,6 +104,8 @@ export function toPlanLines(
       const wanted = kind === 'receipt' ? currency : base;
       const bad = cost.currency === wanted ? amountIssue(cost.amount) : 'currency_mix';
       if (bad !== null) refuse('unit_cost', bad);
+      // `planMove` sees a receipt's value only, and a small negative one may have rounded to zero.
+      else if (kind === 'receipt' && cost.amount < 0) refuse('unit_cost', 'out_of_range');
       else if (kind !== 'receipt') plan.unitCost = BigInt(cost.amount);
       else if (plan.qty !== undefined) {
         const value = valueOfQty(plan.qty, BigInt(cost.amount));

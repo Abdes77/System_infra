@@ -171,6 +171,27 @@ describe('toPlanLines', () => {
     }
   });
 
+  it('refuses a negative receipt cost, also where its value rounds to zero', () => {
+    const refused = { lines: [], issues: [{ path: 'lines.l1.unit_cost', code: 'out_of_range' }] };
+    // 0.1 × −3 = −0.3 → 0: as a value it would be received for nothing.
+    for (const quantity of ['0.1', '1'])
+      expect(toPlanLines([line({ quantity, unitCost: eur(-3) })], home('receipt'))).toEqual(
+        refused,
+      );
+    // −50 × 0.0061 = −0.305 cents → 0.
+    const usd = [line({ quantity: 1, unitCost: { amount: -50, currency: 'USD' } })];
+    expect(toPlanLines(usd, foreign('USD', '0.0061'))).toEqual(refused);
+    // A cost of zero is a gift, not an error.
+    expect(
+      toPlanLines([line({ quantity: 1, unitCost: eur(0) })], home('receipt')).lines[0]?.value,
+    ).toBe(0n);
+    // An adjustment hands its unit cost over, so planMove refuses it itself.
+    expect(
+      toPlanLines([line({ quantity: 1, unitCost: eur(-3) })], home('adjustment')).lines[0]
+        ?.unitCost,
+    ).toBe(-3n);
+  });
+
   it('handles a value beyond the safe integer', () => {
     const big = Number.MAX_SAFE_INTEGER;
     // In the move's own currency the exact value goes on, and planMove refuses it.
