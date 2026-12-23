@@ -1,6 +1,6 @@
 // A local stand-in of the Vercel REST calls the switch-over's driver makes (tools/standby/hosting.mjs):
 // an HTTP server on 127.0.0.1 that records every call (method, path, query, body, authorization) and
-// answers like the API: project variables upserted, the project's function region set, the newest
+// answers like the API: project variables upserted, listed (`env`), removed and taken from an environment, the project's function region set, the newest
 // production deployment listed, a redeploy created in the region the project names (or in the
 // region `placeIn` gives, to exercise the command-line fallback), a deployment read as READY with its
 // regions (it is the production deployment from then on), a cancel accepted. `fail` makes one call answer with a status and a body that echoes the request,
@@ -18,7 +18,20 @@ export interface VercelCall {
   authorization: string | undefined;
 }
 
+/** A variable of a project as the list gives it, its value included. */
+export interface FakeVariable {
+  id: string;
+  key: string;
+  value: string;
+  target?: string | string[];
+  customEnvironmentIds?: string[];
+}
+
 export interface FakeVercelOptions {
+  /** The variables each project has before the first call; default none. */
+  env?: (project: string) => FakeVariable[];
+  /** What the list of variables says about further pages; default nothing. */
+  pagination?: { next: number | null };
   /** The first call whose method and path match answers `status` with an echo of the request. */
   fail?: { method: string; path: RegExp; status: number };
   /** The regions a created deployment of `project` reports; default the project's set region. */
@@ -32,6 +45,8 @@ export interface FakeVercelOptions {
 export interface FakeVercel {
   url: string;
   calls: VercelCall[];
+  /** The variables the project has now, but those the driver set. */
+  variables(project: string): FakeVariable[];
   /** The regions the project's production deployment runs in. */
   production(project: string): string[] | undefined;
   stop(): Promise<void>;
@@ -44,6 +59,12 @@ export async function startFakeVercel(options: FakeVercelOptions = {}): Promise<
   const regions = new Map<string, string[]>();
   const deployments = new Map<string, { project: string; regions: string[] | undefined }>();
   const production = new Map<string, string>();
+  const variables = new Map<string, FakeVariable[]>();
+  const variablesOf = (project: string): FakeVariable[] => {
+    const known = variables.get(project) ?? options.env?.(project) ?? [];
+    variables.set(project, known);
+    return known;
+  };
   let failed = false;
   let created = 0;
 
@@ -85,6 +106,25 @@ export async function startFakeVercel(options: FakeVercelOptions = {}): Promise<
     }
     let m = /^\/v10\/projects\/([^/]+)\/env$/.exec(call.path);
     if (m && call.method === 'POST') return send(res, 201, { created: { key: 'k' } });
+    if (m && call.method === 'GET') {
+      const envs = variablesOf(decodeURIComponent(m[1] ?? ''));
+      return send(res, 200, { envs, pagination: options.pagination });
+    }
+    m = /^\/v9\/projects\/([^/]+)\/env\/([^/]+)$/.exec(call.path);
+    if (m && (call.method === 'DELETE' || call.method === 'PATCH')) {
+      const project = decodeURIComponent(m[1] ?? '');
+      const id = decodeURIComponent(m[2] ?? '');
+      const found = variablesOf(project).find((v) => v.id === id);
+      if (!found) return send(res, 404, { error: { message: 'not found' } });
+      if (call.method === 'PATCH') Object.assign(found, call.body);
+      else {
+        variables.set(
+          project,
+          variablesOf(project).filter((v) => v !== found),
+        );
+      }
+      return send(res, 200, found);
+    }
     m = /^\/v9\/projects\/([^/]+)$/.exec(call.path);
     if (m && call.method === 'PATCH') {
       const body = call.body as { resourceConfig?: { functionDefaultRegions?: string[] } };
@@ -143,6 +183,7 @@ export async function startFakeVercel(options: FakeVercelOptions = {}): Promise<
   return {
     url: `http://127.0.0.1:${port}`,
     calls,
+    variables: variablesOf,
     production: (project) => deployments.get(productionOf(project))?.regions,
     stop: () =>
       new Promise<void>((done) => {

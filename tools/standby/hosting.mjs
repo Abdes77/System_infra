@@ -4,7 +4,7 @@
 // each answers its health check.
 //
 // A target is `{ name, driver, project?, region?, healthUrl?, variables, optionalVariables?,
-// optional? }`. Its new values come from
+// copyVariables?, optional? }`. Its new values come from
 // `SWITCH_<TARGET>_<VARIABLE>` (both upper case, `-` written `_`); `TENANT_DATABASE_URL_*` (any
 // `<NAME>_*`) stands for `<NAME>_<ID>` of every tenant database id of the environment besides `main`
 // (`loadDbEnv`). `<domain>` in `healthUrl` is `APP_DOMAIN`. `prepareHosting` refuses, before stage 1,
@@ -17,10 +17,19 @@
 // a forgotten worker would keep running against the closed side. `healthUrl` may be missing for the
 // driver `manual` only.
 //
+// `copyVariables` name the reporting copies (read replicas) of the tenant databases: `<NAME>` the one
+// of `main`, `<NAME>_*` those of the other databases THIS RUN switches (`databaseIds`), never every id
+// of the environment: a database that stays keeps its copy. With its SWITCH_ value such a variable is
+// set like any other. Without one it is cleared, not kept: what the host has names a copy of the old
+// primary, which goes on answering with frozen data (Q31.34). Clearing never refuses and never stops a
+// switch: what could not be cleared is named in the report, to be unset by hand.
+//
 // Drivers, each `{ apply(target, variables, { region, log }) }`:
 //   vercel  Vercel's REST API with VERCEL_TOKEN and VERCEL_ORG_ID (the deploy secrets of part 1; the
 //           team id is the `teamId` of every call): each variable upserted for the production target
-//           (POST /v10/projects/{id}/env?upsert=true), the project's function region set
+//           (POST /v10/projects/{id}/env?upsert=true), the entries of the variables to clear taken
+//           from production (GET /v10/projects/{id}/env, then DELETE /v9/projects/{id}/env/{envId}
+//           for production alone, else PATCH of its `target`), the project's function region set
 //           (PATCH /v9/projects/{id}, resourceConfig.functionDefaultRegions), then a production
 //           redeploy of the newest ready production deployment (GET /v7/deployments, POST
 //           /v13/deployments with `deploymentId`), waited for (GET /v13/deployments/{id}). A
@@ -32,10 +41,11 @@
 //           STANDBY_HOSTING_REGION names is set on every switch, the switch back included; before a
 //           planned switch `assertRegionMoves` reads where production runs (GET /v7/deployments, GET
 //           /v13/deployments/{id}, `regions`) and refuses when it is there already.
-//   manual  prints the variable names to set (never a value) and the redeploy to make; the stage is
+//   manual  prints the variable names to set and to unset (never a value) and the redeploy to make; the stage is
 //           recorded as waiting and the switch stops; `--resume` goes on once the operator did it.
 //   local   calls the function the caller passes (tests and the rehearsal, which restart the
-//           in-process API there) with the new variables; the command line has none to pass.
+//           in-process API there) with the new variables, those to clear as empty strings; the
+//           command line has none to pass.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -160,7 +170,20 @@ export function checkTargets(targets) {
           `the target "${name}" has optionalVariables that are not lists of upper-case names`,
         );
       }
-      const all = [...t.variables, ...groups.flat()];
+    }
+    const copies = t.copyVariables;
+    if (
+      copies !== undefined &&
+      (!Array.isArray(copies) ||
+        copies.length === 0 ||
+        !copies.every((v) => typeof v === 'string' && (VARIABLE.test(v) || WILDCARD.test(v))))
+    ) {
+      throw refuse(
+        `the target "${name}" has copyVariables that are not a list of upper-case names`,
+      );
+    }
+    if (t.optionalVariables !== undefined || copies !== undefined) {
+      const all = [...t.variables, ...(t.optionalVariables ?? []).flat(), ...(copies ?? [])];
       if (new Set(all).size !== all.length) {
         throw refuse(`the target "${name}" lists a variable twice`);
       }
@@ -195,10 +218,26 @@ function tenantIds(env) {
 const listed = (names) =>
   names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 
+/** What the variables of the reporting copies name on a host the switch has passed by. */
+const oldCopies = (names) =>
+  names.length > 1 ? 'they name copies of the old primaries' : 'it names a copy of the old primary';
+
+/** The line of the plan and the report for the `names` that are cleared for the target `name`. */
+export function clearedLine(name, names) {
+  const many = names.length > 1;
+  return `${name}: ${listed(names)} ${many ? 'are' : 'is'} cleared: ${oldCopies(names)}; exports read ${many ? 'the databases themselves until they name copies of the new ones' : 'the database itself until it names a copy of the new one'}`;
+}
+
+/** The line of the report for the `names` that could not be cleared for the target `name`, and why. */
+const unclearedLine = (name, { names, why }) =>
+  `${name}: ${listed(names)} could not be cleared (${why}): ${oldCopies(names)}; unset ${listed(names)} of ${name} by hand, then redeploy`;
+
 /**
  * The targets of a run, ready for the stages: `{ targets, region, leftOut }`, each target `{ name,
- * driver, project, projectId, healthUrl, variables }` with `variables` the new values by variable
- * name. `driver` (`--driver`) replaces every target's driver; `local` is the caller's function of the
+ * driver, project, projectId, healthUrl, variables, cleared }` with `variables` the new values by
+ * variable name and `cleared` the `copyVariables` without a value, which its driver unsets.
+ * `databaseIds` are the tenant databases this run switches (ids as in the registry; default every one
+ * of the environment); only their copies are set or cleared. `driver` (`--driver`) replaces every target's driver; `local` is the caller's function of the
  * driver `local`. `leftOut` (`[{ target, line }]`) names what keeps its settings: a group of
  * `optionalVariables` without any value, and an `optional` target without any value. With `mode`
  * `planned` such a target is refused unless `noWorkers`. With `region` (the serving region, the
@@ -212,7 +251,7 @@ const listed = (names) =>
 export function prepareHosting(
   targets,
   env,
-  { driver, local, mode, noWorkers = false, region: serving } = {},
+  { driver, local, mode, noWorkers = false, region: serving, databaseIds } = {},
 ) {
   checkTargets(targets);
   if (driver !== undefined && !DRIVERS.includes(driver)) {
@@ -232,6 +271,14 @@ export function prepareHosting(
     const wild = WILDCARD.exec(v);
     return wild ? ids.map((id) => `${wild[1]}_${id}`) : [v];
   };
+  const switched = served.some((t) => t.copyVariables)
+    ? (databaseIds ?? ['main', ...tenantIds(env)]).map((id) => id.toUpperCase())
+    : [];
+  const expandCopy = (v) => {
+    const wild = WILDCARD.exec(v);
+    if (wild) return switched.filter((id) => id !== 'MAIN').map((id) => `${wild[1]}_${id}`);
+    return switched.includes('MAIN') ? [v] : [];
+  };
   const missing = [];
   const need = (name) => {
     const value = text(env[name]);
@@ -247,10 +294,12 @@ export function prepareHosting(
     const required = t.variables.flatMap(expand);
     const groups = (t.optionalVariables ?? []).map((group) => group.flatMap(expand));
     const given = (name) => text(env[switchVariable(t.name, name)]) !== '';
-    if (t.optional && ![...required, ...groups.flat()].some(given)) {
+    const copies = [...new Set((t.copyVariables ?? []).flatMap(expandCopy))];
+    if (t.optional && ![...required, ...groups.flat(), ...copies].some(given)) {
+      const without = copies.length > 0 ? `, without ${listed(copies)}: ${oldCopies(copies)}` : '';
       leftOut.push({
         target: t.name,
-        line: `${t.name}: nothing is switched for it; when it runs, stop it and start it with the new settings by hand`,
+        line: `${t.name}: nothing is switched for it; when it runs, stop it and start it with the new settings by hand${without}`,
       });
       forgotten.push(t.name);
       continue;
@@ -266,6 +315,8 @@ export function prepareHosting(
         });
       }
     }
+    names.push(...copies.filter(given));
+    const cleared = copies.filter((name) => !given(name));
     const variables = {};
     for (const name of [...new Set(names)]) {
       const from = switchVariable(t.name, name);
@@ -283,7 +334,7 @@ export function prepareHosting(
       if (domain !== '' && !DOMAIN.test(domain)) throw refuse('APP_DOMAIN is not a plain hostname');
       healthUrl = healthUrl.replaceAll('<domain>', domain);
     }
-    const out = { name: t.name, driver: targetDriver, healthUrl, variables };
+    const out = { name: t.name, driver: targetDriver, healthUrl, variables, cleared };
     if (t.project) out.project = t.project;
     if (targetDriver === 'vercel') {
       need('VERCEL_TOKEN');
@@ -384,10 +435,13 @@ export function vercelDriver(options = {}) {
   const token = text(env.VERCEL_TOKEN);
   const teamId = text(env.VERCEL_ORG_ID);
 
-  /** `{ api, fail }`: one REST call, and an error, whose messages went through `clean`. */
+  /**
+   * `{ api, fail }`: one REST call, and an error, whose messages went through `clean`. With `quiet`
+   * the error says the status only, nothing of what Vercel wrote.
+   */
   function caller(clean) {
     const fail = (code, message) => new StandbyError(code, clean(message));
-    const api = async (method, path, { query = {}, body } = {}) => {
+    const api = async (method, path, { query = {}, body, quiet = false } = {}) => {
       const url = new URL(path, baseUrl);
       for (const [k, v] of Object.entries(query)) url.searchParams.set(k, String(v));
       url.searchParams.set('teamId', teamId);
@@ -405,7 +459,7 @@ export function vercelDriver(options = {}) {
       } catch (e) {
         throw fail(
           'VERCEL',
-          `Vercel could not be reached for ${method} ${path}: ${e instanceof Error ? e.message : String(e)}`,
+          `Vercel could not be reached for ${method} ${path}${quiet ? '' : `: ${e instanceof Error ? e.message : String(e)}`}`,
         );
       }
       const raw = await res.text().catch(() => '');
@@ -419,7 +473,7 @@ export function vercelDriver(options = {}) {
         const why = json?.error?.message ?? json?.message;
         throw fail(
           'VERCEL',
-          `Vercel answered ${res.status} to ${method} ${path}${typeof why === 'string' ? `: ${why.slice(0, 200)}` : ''}`,
+          `Vercel answered ${res.status} to ${method} ${path}${typeof why === 'string' && !quiet ? `: ${why.slice(0, 200)}` : ''}`,
         );
       }
       if (json === undefined)
@@ -450,6 +504,48 @@ export function vercelDriver(options = {}) {
     return Array.isArray(regions) && regions.length > 0 ? regions : undefined;
   }
 
+  /**
+   * Takes the variables `names` from production: an entry for production alone is deleted, one it
+   * shares with other environments loses production only. Never throws: `{ names, why }` tells what
+   * may still be set. The list holds the values of the project's variables: only the ids, the names
+   * and the environments of its entries are read, and no message carries Vercel's own words.
+   */
+  async function clear(project, names, api) {
+    const uncleared = new Set();
+    let why;
+    const failed = (left, error) => {
+      for (const name of left) uncleared.add(name);
+      why ??=
+        error instanceof StandbyError
+          ? error.message
+          : 'Vercel gave no whole list of the variables';
+    };
+    const at = `projects/${encodeURIComponent(project)}/env`;
+    try {
+      const list = await api('GET', `/v10/${at}`, { quiet: true });
+      if (!Array.isArray(list.envs)) throw new TypeError('no list');
+      for (const entry of list.envs) {
+        if (!names.includes(entry?.key)) continue;
+        const environments = [entry.target ?? []].flat();
+        if (!environments.includes('production')) continue;
+        const others = environments.filter((e) => e !== 'production');
+        const shared = others.length > 0 || (entry.customEnvironmentIds ?? []).length > 0;
+        const path = `/v9/${at}/${encodeURIComponent(entry.id)}`;
+        try {
+          if (shared) await api('PATCH', path, { body: { target: others }, quiet: true });
+          else await api('DELETE', path, { quiet: true });
+        } catch (error) {
+          failed([entry.key], error);
+        }
+      }
+      const next = list.pagination?.next;
+      if (next !== undefined && next !== null) throw new TypeError('one page of several');
+    } catch (error) {
+      failed(names, error);
+    }
+    return { names: names.filter((name) => uncleared.has(name)), why };
+  }
+
   async function apply(target, variables, { region, log = () => {} }) {
     const clean = valueCleaner(token, variables);
     const project = target.projectId;
@@ -463,6 +559,14 @@ export function vercelDriver(options = {}) {
       });
     }
     log(`hosting ${target.name}: ${Object.keys(variables).join(', ')} set for production (vercel)`);
+    const toClear = target.cleared ?? [];
+    const left = toClear.length > 0 ? await clear(project, toClear, api) : { names: [] };
+    const gone = toClear.filter((name) => !left.names.includes(name));
+    if (gone.length > 0) {
+      log(`hosting ${target.name}: ${gone.join(', ')} cleared for production (vercel)`);
+    }
+    if (left.names.length > 0) log(`hosting ${unclearedLine(target.name, left)}`);
+    const uncleared = left.names.length > 0 ? { uncleared: left } : {};
     await api('PATCH', `/v9/projects/${encodeURIComponent(project)}`, {
       body: { resourceConfig: { functionDefaultRegions: [region] } },
     });
@@ -482,7 +586,14 @@ export function vercelDriver(options = {}) {
     if (sameList(created.regions, [region])) {
       await waitReady(api, created.id, target, fail);
       log(`hosting ${target.name}: deployment ${created.id} is ready in ${region} (vercel api)`);
-      return { result: 'deployed', via: 'api', deployment: created.id, region, commit };
+      return {
+        result: 'deployed',
+        via: 'api',
+        deployment: created.id,
+        region,
+        commit,
+        ...uncleared,
+      };
     }
     // The API placed the deployment elsewhere (the vercel.json of the build names `fra1`): cancel
     // it before it serves, and deploy the same commit with the region in the files.
@@ -501,7 +612,7 @@ export function vercelDriver(options = {}) {
       );
     }
     await deployWithCli({ target, project, commit, region, log, clean });
-    return { result: 'deployed', via: 'cli', region, commit, cancelled: created.id };
+    return { result: 'deployed', via: 'cli', region, commit, cancelled: created.id, ...uncleared };
   }
 
   async function waitReady(api, id, target, fail) {
@@ -602,6 +713,11 @@ export function manualDriver() {
       log(
         `hosting ${target.name} (manual): set ${names.join(', ')} on its host, each to the value of ${switchVariable(target.name, '<NAME>')}`,
       );
+      if (target.cleared?.length > 0) {
+        log(
+          `hosting ${target.name} (manual): unset ${target.cleared.join(', ')} on its host: ${oldCopies(target.cleared)}`,
+        );
+      }
       log(
         `hosting ${target.name} (manual): then redeploy the commit now in production${region ? ` in ${region}` : ' next to the standby'}; run again with --resume once it serves`,
       );
@@ -610,11 +726,18 @@ export function manualDriver() {
   };
 }
 
-/** The driver `local`: `fn(target, variables, { region })` applies the values (it restarts the API). */
+/** The variables a target loses, as empty strings: an empty value counts as unset. */
+export const emptied = (target) =>
+  Object.fromEntries((target.cleared ?? []).map((name) => [name, '']));
+
+/**
+ * The driver `local`: `fn(target, variables, { region })` applies the values (it restarts the API);
+ * a variable to clear comes as an empty string.
+ */
 export function localDriver(fn) {
   return {
     async apply(target, variables, { region }) {
-      await fn(target, { ...variables }, { region });
+      await fn(target, { ...variables, ...emptied(target) }, { region });
       return { result: 'applied', variables: Object.keys(variables) };
     },
   };
@@ -650,15 +773,27 @@ export async function assertRegionMoves(prepared, { region, log = () => {}, driv
 
 /**
  * Stage `hosting`: every target through its driver, in order. `options`: `region`, `log`, `drivers`
- * (by name). Returns `{ result, waiting }`, `result` by target name, `waiting` when a target waits
- * for the operator (driver `manual`).
+ * (by name). Returns `{ result, waiting, cleared }`, `result` by target name, `waiting` when a target
+ * waits for the operator (driver `manual`), `cleared` (`[{ target, line }]`) what the report says of
+ * the variables the targets lost, or could not lose.
  */
 export async function hostingStage(prepared, { region, log, drivers }) {
   const result = {};
+  const cleared = [];
   for (const target of prepared) {
     const driver = drivers[target.driver];
     try {
-      result[target.name] = await driver.apply(target, target.variables, { region, log });
+      const { uncleared, ...applied } = await driver.apply(target, target.variables, {
+        region,
+        log,
+      });
+      result[target.name] = applied;
+      const gone = (target.cleared ?? []).filter((name) => !uncleared?.names.includes(name));
+      if (gone.length > 0)
+        cleared.push({ target: target.name, line: clearedLine(target.name, gone) });
+      if (uncleared) {
+        cleared.push({ target: target.name, line: unclearedLine(target.name, uncleared) });
+      }
     } catch (e) {
       if (e instanceof StandbyError) {
         e.message = `the target "${target.name}": ${e.message}`;
@@ -671,7 +806,7 @@ export async function hostingStage(prepared, { region, log, drivers }) {
     }
   }
   const waiting = Object.values(result).some((r) => r?.result === 'waiting');
-  return { result, waiting };
+  return { result, waiting, cleared };
 }
 
 /**

@@ -66,6 +66,7 @@ import {
 } from './registry.ts';
 import {
   dropReportingState,
+  failReportingState,
   logReportingFallback,
   reportingRoute,
   reportingStatementTimeoutMs,
@@ -422,7 +423,7 @@ async function poolAfterFailure(
  * was ended before it took the statement, the statement has not reached the server: it runs once
  * more on the credential as it is then (`renewedCredential`). A connection that breaks later may
  * have carried it: never repeated. Internal to this package (storage.ts, testing.ts,
- * `purgeTenantData`).
+ * `purgeTenantData`, `reportingStatement`). `used` is told the pool before each run.
  */
 export async function tenantStatement(
   sql: Sql,
@@ -431,14 +432,17 @@ export async function tenantStatement(
   env: Env | undefined,
   text: string,
   params: readonly unknown[] = [],
+  used?: (sql: Sql) => void,
 ): Promise<postgres.Row[]> {
   let again: Sql | undefined;
+  used?.(sql);
   try {
     return await sql.unsafe(text, params as never[]);
   } catch (failure) {
     again = await poolAfterFailure(sql, failure, 'connect', databaseId, role, env);
     if (!again) throw failure;
   }
+  used?.(again);
   return again.unsafe(text, params as never[]);
 }
 
@@ -481,7 +485,9 @@ export async function endReportingPools(): Promise<void> {
 /**
  * One fixed statement of reporting.ts, outside any transaction and with no tenant set: on the
  * `erp_client` pool of the database `databaseId` itself, or with `copyUrl` on the pool of that
- * reporting copy. Internal to this package.
+ * reporting copy. `from` is told the address (`databaseKeyOf`) of the database itself the statement
+ * ran at, a failed one too: the last call counts, since the credential may be renewed and the
+ * statement run at the new address. It is never called for the copy. Internal to this package.
  */
 export async function reportingStatement(
   databaseId: string,
@@ -489,6 +495,7 @@ export async function reportingStatement(
   copyUrl: string | null,
   text: string,
   params: readonly unknown[] = [],
+  from?: (address: string) => void,
 ): Promise<Row[]> {
   const rows =
     copyUrl === null
@@ -499,6 +506,7 @@ export async function reportingStatement(
           env,
           text,
           params,
+          (sql) => from?.(poolKeys.get(sql) ?? ''),
         )
       : await reportingPoolOfUrl(copyUrl, databaseId, env).unsafe(text, params as never[]);
   return rows.map((row) => ({ ...row }));
@@ -761,19 +769,29 @@ const CONNECTION_CODES = new Set([
 /**
  * Why a read that failed on the reporting copy runs once more on the database itself: `conflict`
  * for SQLSTATE 40001 with "conflict with recovery", or 40P01 with that text (PostgreSQL's code when
- * the read's buffer pin deadlocks with replay), `connection` for a lost or refused connection; null
- * for anything else (`TenantBusyError` of the tenant's cap included), which is passed on unchanged.
+ * the read's buffer pin deadlocks with replay), `connection` for a lost or refused connection,
+ * `denied` when the copy's server would not have the role (any other error of severity `FATAL`
+ * before the transaction had `started`: a fenced copy, 42501; a rotated password, 28P01); null for
+ * anything else (`TenantBusyError` of the tenant's cap included), which is passed on unchanged.
  */
-function rerunCause(failure: unknown): 'conflict' | 'connection' | null {
+function rerunCause(
+  failure: unknown,
+  started: boolean,
+): 'conflict' | 'denied' | 'connection' | null {
   if (failure === null || typeof failure !== 'object') return null;
-  const { code, message } = failure as { code?: unknown; message?: unknown };
+  const { code, message, severity } = failure as {
+    code?: unknown;
+    message?: unknown;
+    severity?: unknown;
+  };
   if (typeof code !== 'string') return null;
   if (code === '40001' || code === '40P01') {
     return typeof message === 'string' && message.includes('conflict with recovery')
       ? 'conflict'
       : null;
   }
-  return CONNECTION_CODES.has(code) || /^08[0-9A-Z]{3}$/.test(code) ? 'connection' : null;
+  if (CONNECTION_CODES.has(code) || /^08[0-9A-Z]{3}$/.test(code)) return 'connection';
+  return !started && severity === 'FATAL' ? 'denied' : null;
 }
 
 /** How a `TenantDb` was made, for `runWriteTransaction`; nothing else can reach it. */
@@ -795,7 +813,8 @@ type PlaceHolder = 'self' | StorageScope | null;
  * `hosting.enter` refused it there before `fn` ran (the copy may be behind a move, or is none of
  * this database: the database itself decides, with its own look-up of a tenant that moved); it was
  * cancelled by a recovery conflict; it lost its connection. A refusal as another database and a
- * lost connection drop the copy's kept state and write `reporting.fallback` with reason `error`.
+ * lost connection drop the copy's kept state and write `reporting.fallback` with reason `error`; a
+ * copy that denies the role writes that line too, and its kept state becomes `error`.
  * At most one rerun of a run on the copy; a place the cap refuses (`TenantBusyError`) is no failure
  * of the copy: it is passed on.
  */
@@ -839,9 +858,12 @@ async function inTenantTransaction<T>(
         );
       } catch (failure) {
         const refused = entered.refusal !== undefined && failure === entered.refusal;
-        const cause = refused ? 'refused' : rerunCause(failure);
+        const cause = refused ? 'refused' : rerunCause(failure, attempt.started);
         if (cause === null) throw failure;
-        if (cause === 'connection' || failure instanceof DatabaseMismatchError) {
+        if (cause === 'denied') {
+          failReportingState(copyRoute.databaseId);
+          logReportingFallback(copyRoute.databaseId, 'error');
+        } else if (cause === 'connection' || failure instanceof DatabaseMismatchError) {
           dropReportingState(copyRoute.databaseId);
           logReportingFallback(copyRoute.databaseId, 'error');
         }

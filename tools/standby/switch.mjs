@@ -51,7 +51,9 @@
 // and the run is refused naming every missing variable, never a value. A group of optional variables
 // without any value and an optional target (a job worker) without any value are left out, one line
 // each, in the plan, the stage `hosting` of the state file and the report; a planned switch refuses a
-// left-out worker unless `--no-workers` says that none runs (also with `--resume`). A planned switch with the
+// left-out worker unless `--no-workers` says that none runs (also with `--resume`). A reporting copy of
+// a switched database (`copyVariables`) without a value is cleared, named in the same three places, and
+// never refuses or stops a switch. A planned switch with the
 // driver `vercel` is also refused, before stage 1, when a project's production deployment runs in
 // STANDBY_HOSTING_REGION already (`assertRegionMoves`): the variable still names the last switch's.
 //
@@ -79,6 +81,7 @@ import {
 } from './fence.mjs';
 import {
   assertRegionMoves,
+  clearedLine,
   DEFAULT_HOSTING_WAITS,
   healthStage,
   hostingStage,
@@ -982,6 +985,9 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
     lines.push(`  ${i + 1}. ${id}${done}: ${each[id]}`);
   });
   for (const { line } of hosting?.leftOut ?? []) lines.push(`  ${line}`);
+  for (const t of targets) {
+    if (t.cleared?.length > 0) lines.push(`  ${clearedLine(t.name, t.cleared)}`);
+  }
   if (driver && targets.length === 0) {
     lines.push('  hosting driver: none used (no hosting target)');
   }
@@ -1063,6 +1069,7 @@ export function reportOf(state) {
     lines.push(`  hosting ${target}: ${describe('hosting', r)}`);
   }
   for (const { line } of hosting?.leftOut ?? []) lines.push(`  ${line}`);
+  for (const { line } of hosting?.cleared ?? []) lines.push(`  ${line}`);
   const opened = state.stages.find((s) => s.id === 'open');
   for (const name of state.names) {
     const cleaned = opened?.result?.[name]?.oldPrimary;
@@ -1218,6 +1225,10 @@ export async function runSwitch(options = {}) {
             local: hostingOptions.local,
             mode,
             noWorkers: args.noWorkers,
+            // Whose reporting copies are copies of an old primary from now on.
+            databaseIds: pairs
+              .filter((p) => p.name !== 'platform')
+              .map((p) => p.databaseId ?? p.name.replaceAll('-', '_')),
           });
     // The after-commands are read now too: a malformed STANDBY_AFTER_SWITCH is refused before
     // stage 1, not found after the hosting already points at the standby.
@@ -1382,6 +1393,7 @@ async function execute({
     const startedAt = new Date();
     let result;
     let status;
+    let cleared = [];
     if (HOSTING_STAGES.includes(id)) {
       const hosting = ctx.hosting;
       if (!hosting) {
@@ -1397,6 +1409,7 @@ async function execute({
               drivers: hosting.drivers,
             });
             result = out.result;
+            cleared = out.cleared;
             if (out.waiting) status = 'waiting';
           } else if (id === 'after') {
             result = await afterStage(hosting.targets, {
@@ -1460,6 +1473,7 @@ async function execute({
       ...(id === 'hosting' && ctx.hosting?.leftOut.length > 0
         ? { leftOut: ctx.hosting.leftOut }
         : {}),
+      ...(cleared.length > 0 ? { cleared } : {}),
       result,
     });
     if (id === 'report') state.finishedAt = finishedAt.toISOString();

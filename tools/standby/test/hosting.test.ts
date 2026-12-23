@@ -15,7 +15,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { afterEnv, afterStage, parseAfterSwitch } from '../after-switch.mjs';
 import { checkTargets, healthStage, prepareHosting, readTargets } from '../hosting.mjs';
 import { DEFAULT_STATE_FILE, runSwitch, stagesFor } from '../switch.mjs';
-import { FAKE_COMMIT, type FakeVercel, startFakeVercel } from './fake-vercel.ts';
+import { FAKE_COMMIT, type FakeVariable, type FakeVercel, startFakeVercel } from './fake-vercel.ts';
 
 const url = (role: string, port: number, db: string) =>
   `postgres://${role}:pw-local@127.0.0.1:${port}/${db}?connect_timeout=2`;
@@ -26,6 +26,8 @@ const newUrl = (role: string, db: string) =>
 const TOKEN = 'vt-fake-token-90210';
 const NAMES = ['platform', 'main', 'b'];
 const VARIABLES = ['PLATFORM_DATABASE_URL', 'TENANT_DATABASE_URL', 'TENANT_DATABASE_URL_B'];
+/** What client loses in a switch of every pair: the reporting copies of the old primaries. */
+const COPIES = ['REPORTING_TENANT_DATABASE_URL', 'REPORTING_TENANT_DATABASE_URL_B'];
 
 function switchValues(target: string, role: string) {
   return {
@@ -309,7 +311,13 @@ describe('the driver vercel against the stand-in', () => {
       ['prj_client', 'CLIENT'],
       ['prj_admin', 'ADMIN'],
     ] as const) {
-      const envCalls = api.calls.filter((c) => c.path === `/v10/projects/${project}/env`);
+      const listed = api.calls.filter(
+        (c) => c.method === 'GET' && c.path === `/v10/projects/${project}/env`,
+      );
+      expect(listed).toHaveLength(project === 'prj_client' ? 1 : 0);
+      const envCalls = api.calls.filter(
+        (c) => c.path === `/v10/projects/${project}/env` && !listed.includes(c),
+      );
       expect(envCalls.map((c) => c.method)).toEqual(['POST', 'POST', 'POST']);
       expect(envCalls.map((c) => c.query.upsert)).toEqual(['true', 'true', 'true']);
       expect(envCalls.map((c) => c.body)).toEqual(
@@ -501,6 +509,123 @@ describe('the driver vercel against the stand-in', () => {
     });
     expect(r2.code).toBe(1);
     expect(r2.text).toMatch(/names no commit to deploy again/);
+  });
+});
+
+describe('the variables of the reporting copies at Vercel (TS7CS09c)', () => {
+  const OLD = 'old-copy-pw-3391';
+  const value = `postgres://erp_client:${OLD}@old-replica.example.test/st`;
+  const [MAIN, B] = COPIES as [string, string];
+  const LINE = (names: string, many: boolean) =>
+    `client: ${names} ${many ? 'are cleared: they name copies of the old primaries; exports read the databases themselves until they name copies of the new ones' : 'is cleared: it names a copy of the old primary; exports read the database itself until it names a copy of the new one'}`;
+  const BY_HAND = (names: string, why: string, many: boolean) =>
+    `client: ${names} could not be cleared (${why}): ${many ? 'they name copies of the old primaries' : 'it names a copy of the old primary'}; unset ${names} of client by hand, then redeploy`;
+  /** What the project of client has: both copies, and entries the switch may not touch. */
+  const others: FakeVariable[] = [
+    { id: 'env_lag', key: 'REPORTING_MAX_LAG_SECONDS', value: '300', target: ['production'] },
+    { id: 'env_z', key: `${MAIN}_Z`, value, target: ['production'] },
+    { id: 'env_preview', key: MAIN, value, target: ['preview'] },
+    { id: 'env_db', key: 'TENANT_DATABASE_URL', value, target: ['production'] },
+  ];
+  const project = (...own: FakeVariable[]) => ({
+    env: (p: string) => (p === 'prj_client' ? structuredClone([...others, ...own]) : []),
+  });
+  const alone: FakeVariable = { id: 'env_1', key: MAIN, value, target: ['production'] };
+  const shared: FakeVariable = { id: 'env_2', key: B, value, target: ['production', 'preview'] };
+
+  async function go(options: Parameters<typeof fake>[0], own = env()) {
+    const api = await fake(options);
+    const cwd = folder();
+    stagesDone(cwd);
+    const r = await run(RESUME, { cwd, env: own, hosting: { vercelBaseUrl: api.url } });
+    expect(r.code, r.text).toBe(0);
+    const state = readFileSync(join(cwd, DEFAULT_STATE_FILE), 'utf8');
+    for (const text of [r.text, state]) {
+      assertNoValue(text, 'the output and the state file');
+      expect(text).not.toContain(OLD);
+    }
+    const changed = api.calls.filter((c) => /^\/v9\/projects\/[^/]+\/env\//.test(c.path));
+    const cleared = (stageOf(cwd, 'hosting') as unknown as { cleared?: { line: string }[] })
+      .cleared;
+    const report = r.lines.slice(r.lines.findIndex((l) => l.includes('switch report:')));
+    for (const { line } of cleared ?? []) expect(report).toContain(`  ${line}`);
+    // Whatever happened to them, both projects were deployed.
+    expect(
+      api.calls.filter((c) => c.method === 'POST' && c.path === '/v13/deployments'),
+    ).toHaveLength(2);
+    return { api, changed, lines: (cleared ?? []).map((l) => l.line) };
+  }
+
+  it('an entry of production alone is deleted, one shared with preview loses production, before the redeploy; nothing else is touched', async () => {
+    const { api, changed, lines } = await go(project(alone, shared));
+    expect(changed.map((c) => [c.method, c.path, c.body])).toEqual([
+      ['DELETE', '/v9/projects/prj_client/env/env_1', undefined],
+      ['PATCH', '/v9/projects/prj_client/env/env_2', { target: ['preview'] }],
+    ]);
+    const deploy = api.calls.findIndex((c) => c.method === 'POST' && c.path === '/v13/deployments');
+    expect(api.calls.indexOf(changed[1] as never)).toBeLessThan(deploy);
+    expect(api.variables('prj_client')).toEqual([...others, { ...shared, target: ['preview'] }]);
+    expect(lines).toEqual([LINE(`${MAIN} and ${B}`, true)]);
+  });
+
+  it('an entry of a custom environment too is not deleted; a target written as one word is read', async () => {
+    const { changed } = await go(
+      project(
+        { ...alone, target: 'production' },
+        { ...shared, target: ['production'], customEnvironmentIds: ['env_staging'] },
+      ),
+    );
+    expect(changed.map((c) => [c.method, c.body])).toEqual([
+      ['DELETE', undefined],
+      ['PATCH', { target: [] }],
+    ]);
+  });
+
+  it('none at all: nothing to remove, and the line says so all the same', async () => {
+    const { changed, lines } = await go(project());
+    expect(changed).toEqual([]);
+    expect(lines).toEqual([LINE(`${MAIN} and ${B}`, true)]);
+  });
+
+  it('a value sets the variable; the list is not asked when nothing is to be cleared', async () => {
+    const values = Object.fromEntries(
+      COPIES.map((v) => [`SWITCH_CLIENT_${v}`, newUrl('erp_client', 'copy')]),
+    );
+    const { api, changed, lines } = await go(project(alone), env(values));
+    expect(changed).toEqual([]);
+    expect(lines).toEqual([]);
+    expect(api.calls.filter((c) => c.method === 'GET' && c.path.endsWith('/env'))).toEqual([]);
+    const set = api.calls
+      .filter((c) => c.method === 'POST' && c.path === '/v10/projects/prj_client/env')
+      .map((c) => (c.body as { key: string }).key);
+    expect(set).toEqual([...VARIABLES, ...COPIES]);
+  });
+
+  it('a refused list: the switch goes on and names both to unset by hand', async () => {
+    const { changed, lines } = await go({
+      ...project(alone, shared),
+      fail: { method: 'GET', path: /\/env$/, status: 403 },
+    });
+    expect(changed).toEqual([]);
+    const why = 'Vercel answered 403 to GET /v10/projects/prj_client/env';
+    expect(lines).toEqual([BY_HAND(`${MAIN} and ${B}`, why, true)]);
+  });
+
+  it('a refused deletion: the other one is cleared, the switch goes on and names the one left', async () => {
+    const { api, lines } = await go({
+      ...project(alone, shared),
+      fail: { method: 'DELETE', path: /\/env\//, status: 500 },
+    });
+    expect(api.variables('prj_client').find((v) => v.id === 'env_2')?.target).toEqual(['preview']);
+    const why = 'Vercel answered 500 to DELETE /v9/projects/prj_client/env/env_1';
+    expect(lines).toEqual([LINE(B, false), BY_HAND(MAIN, why, false)]);
+  });
+
+  it('a list of one page of several: what is there is cleared, and both are named', async () => {
+    const { changed, lines } = await go({ ...project(alone), pagination: { next: 2 } });
+    expect(changed).toHaveLength(1);
+    const why = 'Vercel gave no whole list of the variables';
+    expect(lines).toEqual([BY_HAND(`${MAIN} and ${B}`, why, true)]);
   });
 });
 
@@ -710,6 +835,9 @@ describe('the drivers manual and local', () => {
         `hosting ${target} (manual): then redeploy the commit now in production in lhr1`,
       );
     }
+    expect(first.lines.filter((l) => l.includes('(manual): unset'))).toEqual([
+      `hosting client (manual): unset ${COPIES.join(', ')} on its host: they name copies of the old primaries`,
+    ]);
     expect(first.lines.at(-1)).toMatch(
       /^standby:switch: waiting for the operator after hosting .*run again with --resume$/,
     );
@@ -754,9 +882,10 @@ describe('the drivers manual and local', () => {
     expect(got).toEqual([
       [
         'client',
-        Object.fromEntries(
-          VARIABLES.map((v) => [v, env()[`SWITCH_CLIENT_${v}` as 'VERCEL_TOKEN']]),
-        ),
+        Object.fromEntries([
+          ...VARIABLES.map((v) => [v, env()[`SWITCH_CLIENT_${v}` as 'VERCEL_TOKEN']]),
+          ...COPIES.map((v) => [v, '']),
+        ]),
         'lhr1',
       ],
       [

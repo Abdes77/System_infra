@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { loadReportingUrls } from '../../../packages/db/src/env.ts';
 import { afterEnv } from '../after-switch.mjs';
 import {
   checkTargets,
@@ -14,7 +15,7 @@ import {
   prepareHosting,
   readTargets,
 } from '../hosting.mjs';
-import { DEFAULT_STATE_FILE, runSwitch } from '../switch.mjs';
+import { DEFAULT_STATE_FILE, reportOf, runSwitch } from '../switch.mjs';
 
 const NEW_PW = 'new-standby-pw-7731';
 const BUCKET = 'replica-bucket-5520';
@@ -27,6 +28,8 @@ const DB = ['PLATFORM_DATABASE_URL', 'TENANT_DATABASE_URL', 'TENANT_DATABASE_URL
 const WORKER = [...DB, 'DISPATCH_TENANT_DATABASE_URL', 'DISPATCH_TENANT_DATABASE_URL_B'];
 const FILES = ['FILES_S3_BUCKET', 'FILES_S3_REGION'];
 const WORKERS = ['worker', 'worker-staff'];
+/** The reporting copies of the databases the environment has. */
+const COPIES = ['REPORTING_TENANT_DATABASE_URL', 'REPORTING_TENANT_DATABASE_URL_B'];
 
 const appValues = (target: string, role: string) =>
   Object.fromEntries(DB.map((v) => [`SWITCH_${target}_${v}`, newUrl(role, v.toLowerCase())]));
@@ -73,6 +76,7 @@ type Target = {
   name: string;
   driver: string;
   variables: Record<string, string>;
+  cleared: string[];
 };
 type Prepared = {
   targets: Target[];
@@ -128,21 +132,31 @@ async function run(
     cwd?: string;
     env?: Record<string, string | undefined>;
     stopAfter?: string;
+    names?: string[];
   } = {},
 ) {
   const lines: string[] = [];
   const called: string[] = [];
   const applied: string[] = [];
+  const given: Record<string, Record<string, string>> = {};
   const cwd = o.cwd ?? folder();
   const code = await runSwitch({
-    argv: [...argv, '--confirm', 'platform,main,b'],
+    argv: [
+      ...argv,
+      ...(o.names ? ['--names', o.names.join(',')] : []),
+      '--confirm',
+      (o.names ?? ['platform', 'main', 'b']).join(','),
+    ],
     env: o.env ?? env(),
     cwd,
     root: folder(),
     targets: readTargets(),
     stopAfter: o.stopAfter,
     hosting: {
-      local: async (t: Target) => applied.push(t.name),
+      local: async (t: Target, variables: Record<string, string>) => {
+        applied.push(t.name);
+        given[t.name] = variables;
+      },
       healthFetch: async () => new Response('{}', { status: 200 }),
       run: async () => 0,
     },
@@ -162,17 +176,20 @@ async function run(
   });
   const file = join(cwd, DEFAULT_STATE_FILE);
   const state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
-  return { code, lines, text: lines.join('\n'), called, applied, state, cwd };
+  return { code, lines, text: lines.join('\n'), called, applied, given, state, cwd };
 }
 const stage = (state: { stages: { id: string }[] }, id: string) =>
   state.stages.find((s) => s.id === id) as unknown as {
     status?: string;
     leftOut?: { target: string; line: string }[];
+    cleared?: { target: string; line: string }[];
     result: Record<string, Record<string, unknown>>;
   };
 
 const workerLine = (name: string) =>
-  `${name}: nothing is switched for it; when it runs, stop it and start it with the new settings by hand`;
+  `${name}: nothing is switched for it; when it runs, stop it and start it with the new settings by hand${name === 'worker' ? ', without REPORTING_TENANT_DATABASE_URL and REPORTING_TENANT_DATABASE_URL_B: they name copies of the old primaries' : ''}`;
+const clearedLine = (name: string) =>
+  `${name}: REPORTING_TENANT_DATABASE_URL and REPORTING_TENANT_DATABASE_URL_B are cleared: they name copies of the old primaries; exports read the databases themselves until they name copies of the new ones`;
 const filesLine = (name: string) =>
   `${name}: FILES_S3_BUCKET and FILES_S3_REGION keep their values: no SWITCH_${name.toUpperCase()}_FILES_S3_BUCKET is set`;
 const queueLine = (name: string) =>
@@ -218,6 +235,12 @@ describe('the committed targets', () => {
       [{ ...ok, optionalVariables: [[]] }, /not lists of upper-case names/],
       [{ ...ok, optionalVariables: [['B_*', 'B']] }, /not lists of upper-case names/],
       [{ ...ok, optionalVariables: [['A']] }, /lists a variable twice/],
+      [{ ...ok, copyVariables: 'B' }, /copyVariables that are not a list of upper-case names/],
+      [{ ...ok, copyVariables: [] }, /copyVariables that are not a list of upper-case names/],
+      [{ ...ok, copyVariables: ['b'] }, /copyVariables that are not a list of upper-case names/],
+      [{ ...ok, copyVariables: [['B']] }, /copyVariables that are not a list of upper-case names/],
+      [{ ...ok, copyVariables: ['A'] }, /lists a variable twice/],
+      [{ ...ok, optionalVariables: [['B']], copyVariables: ['B'] }, /lists a variable twice/],
     ] as const) {
       expect(() => checkTargets([target])).toThrow(why);
     }
@@ -386,6 +409,7 @@ describe('values that may be missing', () => {
         projectId: `prj_${name}`,
         healthUrl: `https://${host}.example.test/api/health`,
         variables: Object.fromEntries(DB.map((v) => [v, newUrl(role ?? '', v.toLowerCase())])),
+        cleared: name === 'client' ? COPIES : [],
       })),
     );
   });
@@ -506,5 +530,126 @@ describe('a switch over the committed list', () => {
       expect(done.text).not.toContain(`health ${name}: answered 200`);
     }
     assertNoValue(waiting.text + done.text);
+  });
+});
+
+// TS7CS09c: after a switch the variables of the reporting copies name copies of the old primaries.
+describe('the reporting copies of the switched databases', () => {
+  const copyUrl = (db: string) => newUrl('erp_client', `copy_of_${db}`);
+  const clientOf = (p: Prepared) => p.targets[0] as Target;
+
+  it('client and worker of the committed file have copyVariables, admin and worker-staff none', () => {
+    const of = Object.fromEntries(
+      readTargets().map((t: { name: string; copyVariables?: string[] }) => [
+        t.name,
+        t.copyVariables,
+      ]),
+    );
+    const both = ['REPORTING_TENANT_DATABASE_URL', 'REPORTING_TENANT_DATABASE_URL_*'];
+    expect(of).toEqual({
+      client: both,
+      admin: undefined,
+      worker: both,
+      'worker-staff': undefined,
+    });
+  });
+
+  it('without a value they are cleared, never a refusal, in both modes and for a worker too', () => {
+    for (const mode of ['disaster', 'planned']) {
+      const all = prepare(env(allWorkers), { mode });
+      expect(all.targets.map((t) => [t.name, t.cleared])).toEqual([
+        ['client', COPIES],
+        ['admin', []],
+        ['worker', COPIES],
+        ['worker-staff', []],
+      ]);
+      for (const t of all.targets) {
+        expect(Object.keys(t.variables).filter((v) => v.startsWith('REPORTING_'))).toEqual([]);
+      }
+    }
+  });
+
+  it('a value sets its variable, the other one is cleared; a privileged role is refused', () => {
+    const name = 'SWITCH_CLIENT_REPORTING_TENANT_DATABASE_URL_B';
+    const { variables, cleared } = clientOf(prepare(env({ [name]: copyUrl('b') })));
+    expect(variables).toMatchObject({ REPORTING_TENANT_DATABASE_URL_B: copyUrl('b') });
+    expect(Object.keys(variables)).toEqual([...DB, 'REPORTING_TENANT_DATABASE_URL_B']);
+    expect(cleared).toEqual(['REPORTING_TENANT_DATABASE_URL']);
+    for (const role of ['erp_replicator', 'erp_migrator', 'erp_backup', 'erp_dispatch']) {
+      const message = refusal(() => prepare(env({ [name]: newUrl(role, 'x') })));
+      expect(message).toContain(`${name} connects as ${role};`);
+      assertNoValue(message);
+    }
+  });
+
+  it('only the databases of the run: a database that is not switched keeps its copy', () => {
+    const cleared = (databaseIds: string[]) => clientOf(prepare(env(), { databaseIds })).cleared;
+    expect(cleared(['main'])).toEqual(['REPORTING_TENANT_DATABASE_URL']);
+    expect(cleared(['b'])).toEqual(['REPORTING_TENANT_DATABASE_URL_B']);
+    expect(cleared([])).toEqual([]);
+    // An id the environment does not name: a database of the registry.
+    expect(cleared(['eu_2'])).toEqual(['REPORTING_TENANT_DATABASE_URL_EU_2']);
+    const workers = prepare(env(), { databaseIds: [] }).leftOut.map((l) => l.line);
+    expect(workers).toContain(
+      'worker: nothing is switched for it; when it runs, stop it and start it with the new settings by hand',
+    );
+  });
+
+  it('a worker with the value of a copy alone is not left out: its other values are missing', () => {
+    const e = env({ SWITCH_WORKER_REPORTING_TENANT_DATABASE_URL: copyUrl('main') });
+    expect(refusal(() => prepare(e))).toContain('SWITCH_WORKER_PLATFORM_DATABASE_URL');
+  });
+
+  it("afterEnv gives them empty, also over the operator's own, and empty counts as unset", () => {
+    const own = { REPORTING_TENANT_DATABASE_URL: 'postgres://old', REPORTING_MAX_LAG_SECONDS: '9' };
+    const out = afterEnv(prepare(env(allWorkers)).targets, own);
+    for (const name of COPIES) {
+      expect(out[name]).toBe('');
+      expect(out[`CLIENT_${name}`]).toBe('');
+      expect(out[`WORKER_${name}`]).toBe('');
+      expect(out).not.toHaveProperty(`ADMIN_${name}`);
+    }
+    expect(out.REPORTING_MAX_LAG_SECONDS).toBe('9');
+    expect(loadReportingUrls(out)).toEqual({});
+  });
+
+  it('the plan, the state file and the report name them, also after --resume; local gets them empty', async () => {
+    for (const argv of [['--disaster'], ['--planned', '--no-workers']]) {
+      const first = await run([...argv, '--driver', 'local'], { stopAfter: 'hosting' });
+      expect(first.code, first.text).toBe(0);
+      expect(first.lines).toContain(`  ${clearedLine('client')}`); // the plan
+      expect(first.given.client).toMatchObject(Object.fromEntries(COPIES.map((v) => [v, ''])));
+      expect(Object.keys(first.given.admin ?? {})).toEqual(DB);
+      expect(stage(first.state, 'hosting').cleared).toEqual([
+        { target: 'client', line: clearedLine('client') },
+      ]);
+
+      // A value that appears before the resume changes nothing: the report says what was done.
+      const resumed = await run([...argv, '--driver', 'local', '--resume'], {
+        cwd: first.cwd,
+        env: env({ SWITCH_CLIENT_REPORTING_TENANT_DATABASE_URL: copyUrl('main') }),
+      });
+      expect(resumed.code, resumed.text).toBe(0);
+      const report = resumed.lines.slice(
+        resumed.lines.findIndex((l) => l.includes('switch report:')),
+      );
+      expect(report).toContain(`  ${clearedLine('client')}`);
+      expect(reportOf(resumed.state).lines).toContain(`  ${clearedLine('client')}`);
+      assertNoValue(first.text + resumed.text + JSON.stringify(resumed.state));
+    }
+  });
+
+  it('a switch of some pairs clears the copies of those only; one of the platform none', async () => {
+    const one = await run(['--disaster', '--driver', 'local'], { names: ['b'] });
+    expect(one.code, one.text).toBe(0);
+    expect(stage(one.state, 'hosting').cleared?.map((l) => l.line)).toEqual([
+      'client: REPORTING_TENANT_DATABASE_URL_B is cleared: it names a copy of the old primary; exports read the database itself until it names a copy of the new one',
+    ]);
+    expect(one.given.client).not.toHaveProperty('REPORTING_TENANT_DATABASE_URL');
+
+    const platform = await run(['--disaster', '--driver', 'local'], { names: ['platform'] });
+    expect(platform.code, platform.text).toBe(0);
+    expect(stage(platform.state, 'hosting')).not.toHaveProperty('cleared');
+    expect(platform.text).not.toContain('REPORTING_');
   });
 });

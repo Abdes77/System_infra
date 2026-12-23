@@ -12,6 +12,8 @@
 //   itself (the local stand-in): the copy's side answers as a server started at another moment (a
 //   promoted standby, a branch, a restored clone). `reporting.replica.test.ts` proves the same on
 //   a standby that is really promoted.
+// - TS7CS09c: the proof belongs to the address the database itself answers from. That address, and
+//   what a copy in recovery says of its replay, are answered in the same place.
 // The stand-in is the test database itself; each case has its own `application_name`, because a
 // proof is kept for the process per URL.
 // First, before anything loads tenant-db.ts: reporting.ts and tenant-db.ts import each other, and
@@ -21,6 +23,7 @@ import '../src/reporting.ts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TenantReadTx, TestTenant } from '../src/contract.ts';
 import { getTenantDb, reportingState } from '../src/index.ts';
+import { setReportingClock } from '../src/reporting.ts';
 import type * as TenantDbModule from '../src/tenant-db.ts';
 import {
   createTestTenant,
@@ -41,6 +44,16 @@ const fault = vi.hoisted(() => ({
   /** Whether the copy's side answers as a server started at another moment. */
   otherServer: false,
   asked: [] as string[],
+  /** The severity of a refusal: `FATAL` is that of a connection, not of the function. */
+  severity: undefined as string | undefined,
+  /** The address the database itself answers from; its own when undefined. */
+  address: undefined as string | undefined,
+  /** From the first statement on the database itself with this text on, it answers from `two`. */
+  movesAt: undefined as string | undefined,
+  /** Whether the copy says that it is in recovery and has replayed everything. */
+  recovery: false,
+  /** Whether the copy does not answer. */
+  copyDown: false,
 }));
 vi.mock('../src/tenant-db.ts', async (importOriginal) => {
   const real = await importOriginal<typeof TenantDbModule>();
@@ -50,22 +63,37 @@ vi.mock('../src/tenant-db.ts', async (importOriginal) => {
     copyUrl,
     text,
     params,
+    from,
   ) => {
+    if (copyUrl === null && fault.movesAt !== undefined && text.includes(fault.movesAt)) {
+      fault.address = 'two';
+    }
+    const answered = (address: string): void => from?.(fault.address ?? address);
+    const run = () => real.reportingStatement(databaseId, env, copyUrl, text, params, answered);
+    if (copyUrl !== null && fault.copyDown) {
+      throw Object.assign(new Error('connect ECONNREFUSED copy'), { code: 'ECONNREFUSED' });
+    }
     if (text.includes('pg_control_system')) {
       const side = copyUrl === null ? 'main' : 'copy';
       fault.asked.push(side);
+      // The answer is replaced, the address it came from is told.
+      const rows = await run();
       if (fault.refuse.includes(side)) {
         throw Object.assign(new Error('permission denied for function pg_control_system'), {
           code: fault.code,
+          ...(fault.severity ? { severity: fault.severity } : {}),
         });
       }
-      if (fault.other.includes(side)) return [{ id: '1' }];
+      return fault.other.includes(side) ? [{ id: '1' }] : rows;
+    }
+    if (fault.recovery && copyUrl !== null && text.includes('pg_is_in_recovery')) {
+      return [{ recovery: true, caught_up: true, replayed_at: new Date() }];
     }
     if (fault.otherServer && copyUrl !== null && text.includes('pg_postmaster_start_time')) {
       fault.asked.push('server');
       return [{ server: '1' }];
     }
-    return real.reportingStatement(databaseId, env, copyUrl, text, params);
+    return run();
   };
   return { ...real, reportingStatement };
 });
@@ -90,6 +118,12 @@ describe('TS9A: the cluster identifier in the proof of a reporting copy', () => 
     fault.other = [];
     fault.otherServer = false;
     fault.asked = [];
+    fault.severity = undefined;
+    fault.address = undefined;
+    fault.movesAt = undefined;
+    fault.recovery = false;
+    fault.copyDown = false;
+    setReportingClock();
     setReportingProbeForTests(null);
     vi.unstubAllEnvs();
     await endReportingPools();
@@ -170,5 +204,124 @@ describe('TS9A: the cluster identifier in the proof of a reporting copy', () => 
     expect(asked).toEqual(['copy', 'main']);
     expect(state).toMatchObject({ usable: true });
     expect(seen).toEqual({ app: name, source: 'reporting' });
+  });
+
+  // TS7CS09c: a database moves without a restart; the copy of a lost primary goes on answering.
+  describe('the proof belongs to the address of the database itself', () => {
+    const CAUGHT_UP = { usable: true, lagSeconds: 0 };
+    const REFUSED = { usable: false, reason: 'error' };
+
+    /** The stand-in `name` as a copy in recovery that says "caught up"; `at` checks it anew. */
+    function copyIn(name: string) {
+      const vars = reportingStandInEnv(tenant.databaseId, `erp_rep_id_${RUN}_${name}`);
+      for (const [variable, value] of Object.entries(vars)) vi.stubEnv(variable, value);
+      fault.recovery = true;
+      return async (address: string | undefined) => {
+        fault.address = address;
+        fault.asked = [];
+        // Empties the kept states, not the proofs.
+        setReportingProbeForTests(null);
+        const state = await reportingState(tenant.databaseId);
+        return { state, asked: [...fault.asked].sort() };
+      };
+    }
+    const sourceOf = async () =>
+      (await getTenantDb(tenant.tenantId, 'client', REPORTING).read(appOf)).source;
+
+    it('at another address the copy is proven again: one of another cluster is refused although it is in recovery and says it caught up, one of the same cluster is used', async () => {
+      const at = copyIn('moved');
+      expect(await at('one')).toMatchObject({ state: CAUGHT_UP, asked: ['copy', 'main'] });
+      expect(await sourceOf()).toBe('reporting');
+
+      fault.other = ['main'];
+      expect(await at('two')).toMatchObject({ state: REFUSED, asked: ['copy', 'main'] });
+      expect(await sourceOf()).toBe('main');
+
+      fault.other = [];
+      expect(await at('three')).toMatchObject({ state: CAUGHT_UP, asked: ['copy', 'main'] });
+      expect(await sourceOf()).toBe('reporting');
+    });
+
+    it.each([
+      ['the user and the database name', 'current_user'],
+      ['the cluster identifier', 'pg_control_system'],
+    ])(
+      'the address changes between the log position and %s of the proof: never usable, and nothing of it is kept',
+      async (_what, movesAt) => {
+        const at = copyIn(`mid_${movesAt}`);
+        fault.movesAt = movesAt;
+        expect((await at('one')).state).toMatchObject(REFUSED);
+        expect(fault.address).toBe('two');
+        expect(await sourceOf()).toBe('main');
+        fault.movesAt = undefined;
+        expect(await at('two')).toMatchObject({ state: CAUGHT_UP, asked: ['copy', 'main'] });
+      },
+    );
+
+    it('a log position from another address than the kept proof: the proof is made again, never joined to it', async () => {
+      const at = copyIn('mid_position');
+      expect((await at('one')).state).toMatchObject(CAUGHT_UP);
+      fault.other = ['main'];
+      fault.movesAt = 'pg_current_wal_lsn';
+      expect(await at('one')).toMatchObject({ state: REFUSED, asked: ['copy', 'main'] });
+    });
+
+    it('the address changes before the comparison of the servers: never usable', async () => {
+      const at = copyIn('mid_server');
+      fault.recovery = false;
+      fault.movesAt = 'pg_postmaster_start_time';
+      expect((await at('one')).state).toMatchObject(REFUSED);
+    });
+
+    it('the weak proof holds for the first address only: at a second one the copy is refused', async () => {
+      const at = copyIn('weak');
+      fault.refuse = ['main', 'copy'];
+      expect((await at('one')).state).toMatchObject(CAUGHT_UP);
+      expect(await at('two')).toMatchObject({ state: REFUSED, asked: ['copy', 'main'] });
+      expect(await sourceOf()).toBe('main');
+      expect((await at('one')).state).toMatchObject(CAUGHT_UP);
+    });
+
+    it('the weak proof is not made at a second address either when the copy did not answer at the first', async () => {
+      const at = copyIn('weak_down');
+      fault.refuse = ['main', 'copy'];
+      fault.copyDown = true;
+      expect((await at('one')).state).toMatchObject(REFUSED);
+      fault.copyDown = false;
+      expect((await at('two')).state).toMatchObject(REFUSED);
+    });
+
+    it('a refused connection while the identifier is asked (42501, FATAL) is no identifier that may not be read', async () => {
+      const at = copyIn('fatal');
+      fault.refuse = ['main', 'copy'];
+      fault.severity = 'FATAL';
+      expect((await at('one')).state).toMatchObject(REFUSED);
+      // A failure, not a refusal of the copy: the next check asks again.
+      fault.refuse = [];
+      expect(await at('one')).toMatchObject({ state: CAUGHT_UP, asked: ['copy', 'main'] });
+    });
+
+    it.each([
+      ['a proof', [], CAUGHT_UP, ['copy'], REFUSED],
+      ['a refusal', ['copy'], REFUSED, [], CAUGHT_UP],
+    ] as const)(
+      '%s is made again after 60 seconds, and not before',
+      async (what, other, before, otherThen, after) => {
+        const at = copyIn(`clock_${what.at(-1)}`);
+        let now = 1_000_000;
+        setReportingClock(() => now);
+        fault.other = [...other];
+        expect(await at(undefined)).toMatchObject({ state: before, asked: ['copy', 'main'] });
+        // The server behind the address is another one now.
+        fault.other = [...otherThen];
+        now += 59_999;
+        expect(await at(undefined)).toMatchObject({ state: before, asked: [] });
+        now += 1;
+        expect(await at(undefined)).toMatchObject({ state: after, asked: ['copy', 'main'] });
+        // A clock that goes back keeps no proof for longer.
+        now -= 30_000;
+        expect((await at(undefined)).asked).toEqual(['copy', 'main']);
+      },
+    );
   });
 });

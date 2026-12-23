@@ -5,13 +5,14 @@
 // package.json has the script (`jobs:rebuild` is part 2's, `feed:reset` part 6's), so the list works
 // before and after those tracks merge. They run with the new database settings: every variable of
 // every target as `<TARGET>_<VARIABLE>` (`CLIENT_PLATFORM_DATABASE_URL`, the role's own form that
-// `loadDbEnv` prefers) and the plain `<VARIABLE>` from the first target that lists it, and the
+// `loadDbEnv` prefers) and the plain `<VARIABLE>` from the first target that lists it (one the switch
+// clears comes empty, which counts as unset: the operator's own may name the old copy), and the
 // migrator's variables of the databases that are primaries now: `feed:reset` writes as erp_migrator,
 // and the operator's own `MIGRATOR_*` still name the old primary. A command that fails stops the
 // stage; `--resume` runs the stage again.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runCommand } from './hosting.mjs';
+import { emptied, runCommand } from './hosting.mjs';
 import { StandbyError } from './secrets.mjs';
 
 export const DEFAULT_AFTER_SWITCH = 'jobs:rebuild,feed:reset -- --all';
@@ -39,14 +40,14 @@ export function parseAfterSwitch(text) {
 
 /**
  * The environment of the after-commands: `env` with the migrator's variables of the new primaries
- * (`migratorEnv`) and the new values of the targets.
+ * (`migratorEnv`), the new values of the targets and, empty, the variables they lost.
  */
 export function afterEnv(prepared, env = process.env, migratorEnv = {}) {
   const out = { ...env, ...migratorEnv };
   const plain = new Set();
   for (const target of prepared) {
     const prefix = target.name.toUpperCase().replaceAll('-', '_');
-    for (const [name, value] of Object.entries(target.variables)) {
+    for (const [name, value] of Object.entries({ ...target.variables, ...emptied(target) })) {
       out[`${prefix}_${name}`] = value;
       if (!plain.has(name)) {
         out[name] = value;
