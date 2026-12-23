@@ -436,6 +436,9 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     // tenant mail, design part 9, 2.23).
     'packages/server/src/jobs/notifications-deliver.ts': ['tenant:member'],
     'packages/server/src/jobs/notifications-digest.ts': ['tenant:member'],
+    // TAS5S07r's mail of a shared screen: tenant mail to addresses a member typed; each is `member`
+    // or `external` by `tenantMemberByEmail`, fixed at its first claim, so the call names no literal.
+    'packages/server/src/share/send.ts': ['tenant:unknown'],
     // T08ES06's email step of a workflow: tenant mail to addresses its formulas compute (part 8,
     // 2.38), so it is external.
     'packages/server/src/workflows/steps/email.ts': ['tenant:external'],

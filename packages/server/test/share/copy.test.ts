@@ -9,16 +9,18 @@ import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
-import { mayExport } from '../../src/reports/may-export.ts';
+import { exportAccess } from '../../src/print/access.ts';
+import { mayExport, mayExportTypes } from '../../src/reports/may-export.ts';
 import { makeScreenCopy, ScreenCopyError, type ScreenCopyInput } from '../../src/share/copy.ts';
 import type { ScreenTree } from '../../src/share/page.ts';
 import { accessOf, grantFeatures, type PrintWorkspace, printWorkspace } from '../print/support.ts';
+import { COMPANY } from '../procedures/support.ts';
 import { AMOUNT, DEAL, MARK, NAME, OWNER, reportEnv, STAGE } from '../reports/support.ts';
 import { screenBlock as block, screenTree } from './support.ts';
 
 const stubEnv = reportEnv();
 
-type Who = 'admin' | 'limited' | 'sales';
+type Who = 'admin' | 'limited' | 'sales' | 'viewer';
 let ws: PrintWorkspace;
 let features: readonly string[];
 const access = {} as Record<Who, Awaited<ReturnType<typeof accessOf>>>;
@@ -57,6 +59,23 @@ const wonExport = {
     },
   },
 } as ConfigObject;
+
+/** Reads every deal and may export none; reads no company. */
+const NO_EXPORT = newId();
+const noExport = {
+  id: NO_EXPORT,
+  kind: 'role',
+  key: 'x_share_no_export',
+  rev: 1,
+  body: {
+    name: { en: 'Exports nothing' },
+    grants: {},
+    rules: { [DEAL]: { read: { allow: true }, actions: { export: { allow: false } } } },
+  },
+} as ConfigObject;
+/** The line of a copy whose sender may not export all they read. */
+const EXPORT_LINE =
+  'Records that the sender may not export are not in this copy, and no figure counts them.';
 
 /** Every block that could print an amount. */
 const amountScreen = (): ScreenTree =>
@@ -147,7 +166,7 @@ async function renderer(status: number, body: Buffer): Promise<Server> {
 
 beforeAll(async () => {
   stubEnv();
-  ws = await printWorkspace([wonExport]);
+  ws = await printWorkspace([wonExport, noExport]);
   await grantFeatures(ws.tenantId, ['records.csv']);
   features = (await platformApi().tenant_runtime(ws.tenantId))?.features ?? [];
   await setUserRoles(
@@ -156,6 +175,13 @@ beforeAll(async () => {
     ws.members.sales.userId,
     [WON_EXPORT],
   );
+  await setUserRoles(
+    ws.db,
+    { userId: null, staffId: null, requestId: 'share-copy-seed' },
+    ws.members.viewer.userId,
+    [NO_EXPORT],
+  );
+  access.viewer = await accessOf(ws, ws.members.viewer.userId);
   access.admin = await accessOf(ws, ws.members.admin.userId);
   access.limited = await accessOf(ws, ws.members.limited.userId);
   access.sales = await accessOf(ws, ws.members.sales.userId);
@@ -354,5 +380,55 @@ describe('the copy', () => {
     } finally {
       server.close();
     }
+  });
+
+  it('ends with a line on records that may not be exported, for a sender whose right is narrower', async () => {
+    const { html, missing } = await copy('sales', amountScreen());
+    expect(html.split(EXPORT_LINE)).toHaveLength(2);
+    expect(html.indexOf(EXPORT_LINE)).toBeGreaterThan(html.lastIndexOf(`${MARK} Beta`));
+    // Which records were left out is not counted.
+    expect(missing).toBe(0);
+  });
+
+  it('has no such line for a sender who may export all they read', async () => {
+    for (const who of ['admin', 'limited'] as const) {
+      expect((await copy(who, amountScreen())).html).not.toContain(EXPORT_LINE);
+    }
+  });
+
+  it('gives no row of a type of which nothing may be exported, says so and counts it', async () => {
+    const list = block('list', { typeId: DEAL, columns: [{ field: NAME }], filter: mine });
+    const { html, missing } = await copy('viewer', screenTree([list]));
+    expect(html).not.toContain(MARK);
+    expect(html).toContain(EXPORT_LINE);
+    expect(missing).toBe(1);
+  });
+});
+
+describe('the right to export a type', () => {
+  const may = (who: Who, typeIds: string[]) =>
+    mayExportTypes(
+      exportAccess(ws.db, access[who].access, {
+        userId: ws.members[who].userId,
+        staffId: null,
+        requestId: 'share-copy-types',
+      }),
+      typeIds,
+    );
+
+  it('is there with one of two types, also when only some of its records may be exported', async () => {
+    expect(await may('sales', [COMPANY, DEAL])).toBe(true);
+    expect(await may('sales', [DEAL])).toBe(true);
+  });
+
+  it('is not there with none of the types: unreadable, not exportable or unknown', async () => {
+    expect(await may('sales', [COMPANY])).toBe(false);
+    expect(await may('viewer', [DEAL, COMPANY])).toBe(false);
+    expect(await may('admin', [newId()])).toBe(false);
+    expect(await may('admin', [newId(), DEAL])).toBe(true);
+  });
+
+  it('is there when no type is named', async () => {
+    expect(await may('viewer', [])).toBe(true);
   });
 });

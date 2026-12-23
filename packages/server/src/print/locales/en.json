@@ -10,7 +10,8 @@
   },
   "reports": {
     "screen": {
-      "notPart": "A part of the screen is not in this copy: {type}"
+      "notPart": "A part of the screen is not in this copy: {type}",
+      "exportOnly": "Records that the sender may not export are not in this copy, and no figure counts them."
     },
     "other": "Other",
     "total": "Total",

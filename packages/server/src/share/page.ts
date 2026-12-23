@@ -307,16 +307,20 @@ const isWide = (block: BlockNode): boolean =>
 
 /**
  * The report page of `screen`, titled `o.title` (the screen's own title is not printed), and the
- * types of the parts that are not in it, one for each line that says so.
+ * types of the parts that are not in it, one for each line that says so. With `exportOnly` its last
+ * line says that records the sender may not export are neither in it nor counted.
  */
 export function screenPage(
   screen: ScreenTree,
-  o: { title: string; lang: string },
+  o: { title: string; lang: string; exportOnly?: boolean },
 ): { page: ResolvedPage; notPart: string[] } {
   const mapping: Mapping = { lang: o.lang, notPart: [] };
   const children = mapBlock(screen.root, mapping);
   if (children.some(isWide)) {
     children.unshift(checked(exportSettingsDef, { formats: ['pdf'], orientation: 'landscape' }));
+  }
+  if (o.exportOnly) {
+    children.push(textNode({ en: printText('reports:screen.exportOnly', o.lang) }, 'muted'));
   }
   const page: ResolvedPage = {
     id: newId(),

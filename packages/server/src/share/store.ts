@@ -8,6 +8,9 @@
 //   carries the share's id only; an audit row carries ids, counts, domains and fingerprints; an
 //   error names a code. PostgreSQL's own refusal of a row quotes the row, so it is never passed on.
 // - An id that is no UUID is an unknown share, never a database error.
+// - A mail is sent by the one run that holds the recipient's lease: every step of a recipient is a
+//   change under the row's lock (`takeRecipient`, `recordRecipient`, `releaseRecipient`,
+//   `giveUpRecipient`), and `endShare` is the one end of a mailed share.
 import {
   type Actor,
   type Change,
@@ -16,12 +19,15 @@ import {
   completeCommand,
   type Json,
   type TenantDb,
+  type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
 import { decodeCursor, EmailLogRefused, encodeCursor } from '../email/log.ts';
+import { SCREEN_SHARE_NOT_SENT, SCREEN_SHARE_RIGHTS_CHANGED } from '../notifications/kinds.ts';
+import { notify } from '../notifications/notify.ts';
 import { isMember } from '../notifications/people.ts';
 import { addressFacts, SHARE_EMAILS_MAX, shareAddresses } from './addresses.ts';
 
@@ -158,10 +164,13 @@ class Answered extends Error {
   }
 }
 
+/** Commits a change: `commitChange` of a database, or the `commit` of a job's run. */
+export type CommitShare = <T>(change: Change<T>) => Promise<T>;
+
 /** Runs the change; an `Answered` thrown in it is what the call resolves to. */
-async function changeOrAnswer<T>(db: TenantDb, change: Change<T>): Promise<T> {
+async function changeOrAnswer<T>(to: TenantDb | CommitShare, change: Change<T>): Promise<T> {
   try {
-    return await commitChange(db, change);
+    return await (typeof to === 'function' ? to(change) : commitChange(to, change));
   } catch (error) {
     if (error instanceof Answered) return error.answer as T;
     throw error;
@@ -528,6 +537,319 @@ export function revokeShare(
     },
     audit: () => ({ shareId: id, alreadySent }),
     events: () => [{ topic: 'screen.share_revoke', payload: { shareId: id } }],
+  });
+}
+
+// ---------- send ----------
+
+/** How often a recipient is taken at most: `again` of the queue starts its own count anew. */
+export const SHARE_TRIES_MAX = 8;
+/** The provider forgets a key after 24 hours; an hour before, the mail is not sent again. */
+export const SHARE_KEY_MS = 23 * 60 * 60 * 1000;
+
+/** The idempotency key of one mail: the same for every attempt. */
+export const shareMailKey = (id: string, n: number): string => `screen-share:${id}:${n}`;
+
+const MAIL_STATES = ['sent', 'held', 'limited', 'suppressed', 'paused', 'invalid'] as const;
+/** What a mail that was tried ends as. */
+export type MailState = (typeof MAIL_STATES)[number] | 'failed' | 'unconfirmed';
+
+/**
+ * What became of a recipient's mail as the message log knows it: the status of the row of its key
+ * (a mail that went out is `sent`, whatever became of it later), `unconfirmed` without a row.
+ */
+export async function confirmedState(tx: TenantReadTx, id: string, n: number): Promise<MailState> {
+  const [row] = await tx.query<{ status: string }>(
+    `select status from tenant.email_messages
+      where tenant_id = $1::uuid and idempotency_key = $2`,
+    [tx.tenantId, shareMailKey(id, n)],
+  );
+  if (!row) return 'unconfirmed';
+  if (row.status === 'failed') return 'failed';
+  // `delayed`, `delivered`, `bounced` and `complained` are told of a mail that is out.
+  return MAIL_STATES.find((state) => state === row.status) ?? 'sent';
+}
+
+/**
+ * What a run may do with a recipient now: `claim` a queued one; `take_up` one whose run is dead or
+ * gave its lease up; `give_up` such a one that may not be sent again; `wait` while a lease runs;
+ * nothing with a `final` one.
+ */
+export type RecipientTurn = 'claim' | 'take_up' | 'give_up' | 'wait' | 'final';
+export function recipientTurn(r: ShareRecipient, now: Date): RecipientTurn {
+  if (r.state === 'queued') return 'claim';
+  if (r.state !== 'sending') return 'final';
+  if (r.leaseUntil !== undefined && Date.parse(r.leaseUntil) > now.getTime()) return 'wait';
+  // Without a readable first claim the age is unknown: not sent again.
+  const keyHolds = now.getTime() - Date.parse(r.claimedAt ?? '') < SHARE_KEY_MS;
+  return keyHolds && (r.tries ?? 0) < SHARE_TRIES_MAX ? 'take_up' : 'give_up';
+}
+
+/** Why nothing may be sent for a share any more, whoever asks; null while it may. */
+export function overCode(
+  share: Pick<ShareRow, 'revokedAt' | 'expiresAt'>,
+  now: Date,
+): 'revoked' | 'expired' | null {
+  if (share.revokedAt !== null) return 'revoked';
+  return Date.parse(share.expiresAt) <= now.getTime() ? 'expired' : null;
+}
+
+/** The share under its row lock until the transaction ends; null for none. */
+async function lockShare(tx: TenantWriteTx, id: string): Promise<ShareRow | null> {
+  const [row] = await tx.query<StoredShare>(
+    `select ${COLUMNS} from tenant.shared_screens
+      where tenant_id = $1::uuid and id = $2::uuid for update`,
+    [tx.tenantId, id],
+  );
+  return row ? toRow(row) : null;
+}
+
+/** The recipient without its lease, in `state` since `at`. */
+function settled(r: ShareRecipient, state: RecipientState, at: string): ShareRecipient {
+  const { leaseId: _id, leaseUntil: _until, ...rest } = r;
+  return { ...rest, state, at };
+}
+
+/** One recipient of a share. */
+export interface RecipientRef {
+  id: string;
+  n: number;
+}
+
+/**
+ * Changes one recipient in a change of its own. `decide` gets the row under its lock and answers
+ * what the recipient becomes, or throws `Answered` to write nothing.
+ */
+function changeRecipient<T>(
+  db: TenantDb,
+  actor: Actor,
+  { id, n }: RecipientRef,
+  action: string,
+  none: T,
+  decide: (
+    tx: TenantWriteTx,
+    share: ShareRow,
+    recipient: ShareRecipient,
+  ) => Promise<{ to: ShareRecipient; answer: T; detail?: { [key: string]: Json } }>,
+): Promise<T> {
+  let recipients: ShareRecipient[] = [];
+  let made: Awaited<ReturnType<typeof decide>> | undefined;
+  return changeOrAnswer<T>(db, {
+    actor,
+    action,
+    object: shareObject(id),
+    authorize: async () => {},
+    validate: async (tx) => {
+      const share = await lockShare(tx, id);
+      const recipient = share?.recipients.find((r) => r.n === n);
+      if (!share || !recipient) throw new Answered(none);
+      const decided = await decide(tx, share, recipient);
+      recipients = share.recipients.map((r) => (r.n === n ? decided.to : r));
+      made = decided;
+    },
+    apply: async (tx) => {
+      await tx.query(
+        `update tenant.shared_screens set recipients = $3::jsonb
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, id, JSON.stringify(recipients)],
+      );
+      return made?.answer as T;
+    },
+    audit: () => ({ shareId: id, n, ...made?.detail }),
+    events: () => [{ topic: action, payload: { shareId: id } }],
+  });
+}
+
+export type TakenRecipient =
+  | {
+      taken: true;
+      /** An earlier run took it before: its mail may be out. */
+      takeUp: boolean;
+      leaseId: string;
+      messageId: string;
+      audience: 'member' | 'external';
+    }
+  /** `gone`: no share waits for mails any more; `later`: nothing to do with this one now. */
+  | { taken: false; why: 'gone' | 'revoked' | 'expired' | 'later' };
+
+/**
+ * Takes a recipient for one attempt of `leaseMs`, in which nobody else sends to it. The first claim
+ * fixes when it was, the audience (`o.audience`) and the id of the message; a take-up keeps them.
+ */
+export function takeRecipient(
+  db: TenantDb,
+  actor: Actor,
+  ref: RecipientRef,
+  o: { audience: 'member' | 'external'; leaseMs: number },
+): Promise<TakenRecipient> {
+  const not = (why: 'gone' | 'revoked' | 'expired' | 'later'): TakenRecipient => ({
+    taken: false,
+    why,
+  });
+  return changeRecipient<TakenRecipient>(
+    db,
+    actor,
+    ref,
+    'screen.share_claimed',
+    not('gone'),
+    async (_tx, share, r) => {
+      // The clock after the lock: a lease counts from the moment it is given.
+      const now = new Date();
+      if (share.state !== 'queued') throw new Answered(not('gone'));
+      const over = overCode(share, now);
+      if (over) throw new Answered(not(over));
+      const turn = recipientTurn(r, now);
+      if (turn !== 'claim' && turn !== 'take_up') throw new Answered(not('later'));
+      const at = now.toISOString();
+      const audience = r.audience ?? o.audience;
+      const messageId = r.messageId ?? newId();
+      const leaseId = newId();
+      const to: ShareRecipient = {
+        ...r,
+        state: 'sending',
+        audience,
+        messageId,
+        claimedAt: r.claimedAt ?? at,
+        leaseId,
+        leaseUntil: new Date(now.getTime() + o.leaseMs).toISOString(),
+        tries: (r.tries ?? 0) + 1,
+        at: turn === 'claim' ? at : (r.at ?? at),
+      };
+      return {
+        to,
+        answer: { taken: true, takeUp: turn === 'take_up', leaseId, messageId, audience },
+        detail: { audience },
+      };
+    },
+  );
+}
+
+/** The recipient is this lease's own to write; anything else writes nothing and answers false. */
+function ownLease(r: ShareRecipient, leaseId: string): void {
+  if (r.state !== 'sending' || r.leaseId !== leaseId) throw new Answered(false);
+}
+
+/** Writes what became of the mail; false, and nothing written, when the lease is not its own. */
+export function recordRecipient(
+  db: TenantDb,
+  actor: Actor,
+  ref: RecipientRef,
+  o: { leaseId: string; state: MailState },
+): Promise<boolean> {
+  return changeRecipient(db, actor, ref, 'screen.share_sent', false, async (_tx, _share, r) => {
+    ownLease(r, o.leaseId);
+    const to = settled(r, o.state, new Date().toISOString());
+    return { to, answer: true, detail: { status: o.state } };
+  });
+}
+
+/** Gives the lease up, so that the next run may act at once; false when it is not its own. */
+export function releaseRecipient(
+  db: TenantDb,
+  actor: Actor,
+  ref: RecipientRef,
+  o: { leaseId: string },
+): Promise<boolean> {
+  return changeRecipient(db, actor, ref, 'screen.share_released', false, async (_tx, _share, r) => {
+    ownLease(r, o.leaseId);
+    return { to: settled(r, 'sending', r.at ?? new Date().toISOString()), answer: true };
+  });
+}
+
+/**
+ * Ends a recipient that may not be sent to again (`recipientTurn` `give_up`) as the message log
+ * knows it; null, and nothing written, when it is not at that point.
+ */
+export function giveUpRecipient(
+  db: TenantDb,
+  actor: Actor,
+  ref: RecipientRef,
+): Promise<MailState | null> {
+  return changeRecipient<MailState | null>(
+    db,
+    actor,
+    ref,
+    'screen.share_sent',
+    null,
+    async (tx, _share, r) => {
+      const now = new Date();
+      if (recipientTurn(r, now) !== 'give_up') throw new Answered(null);
+      const state = await confirmedState(tx, ref.id, ref.n);
+      return { to: settled(r, state, now.toISOString()), answer: state, detail: { status: state } };
+    },
+  );
+}
+
+/** How a mailed share ends; `code` is null when every recipient was tried. */
+export interface ShareEnd {
+  state: Exclude<ShareState, 'ready' | 'queued'>;
+  code: string | null;
+}
+
+/**
+ * The one end of a mailed share, in one change: every queued recipient is `cancelled`, one at
+ * `sending` whose run is dead ends as the message log knows it, the note goes, and the owner is
+ * told when a mail did not go out (nobody when the owner is the reason, `member_missing`). Null
+ * when the share has ended, by this call or before; while a lease still runs nothing is written
+ * and the answer is when it ends.
+ */
+export function endShare(
+  commit: CommitShare,
+  actor: Actor,
+  id: string,
+  end: ShareEnd,
+): Promise<{ waitUntil: string } | null> {
+  let ownerId = '';
+  let recipients: ShareRecipient[] = [];
+  let at = '';
+  const counts = () => {
+    const sent = recipients.filter((r) => r.state === 'sent').length;
+    return { sent, notSent: recipients.length - sent };
+  };
+  return changeOrAnswer<{ waitUntil: string } | null>(commit, {
+    actor,
+    action: 'screen.share_finished',
+    object: shareObject(id),
+    authorize: async () => {},
+    validate: async (tx) => {
+      const share = await lockShare(tx, id);
+      if (share?.state !== 'queued') throw new Answered(null);
+      const now = new Date();
+      at = now.toISOString();
+      ownerId = share.ownerId;
+      const waits = share.recipients.filter((r) => recipientTurn(r, now) === 'wait');
+      const waitUntil = waits.map((r) => r.leaseUntil ?? at).sort()[0];
+      if (waitUntil !== undefined) throw new Answered({ waitUntil });
+      recipients = [];
+      for (const r of share.recipients) {
+        if (r.state === 'queued') recipients.push(settled(r, 'cancelled', at));
+        else if (r.state !== 'sending') recipients.push(r);
+        else recipients.push(settled(r, await confirmedState(tx, id, r.n), at));
+      }
+    },
+    apply: async (tx) => {
+      await tx.query(
+        `update tenant.shared_screens
+            set state = $3, code = $4, sent_at = $5::timestamptz, note = null,
+                recipients = $6::jsonb
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, id, end.state, end.code, at, JSON.stringify(recipients)],
+      );
+      const { sent, notSent } = counts();
+      if (notSent > 0 && end.code !== 'member_missing') {
+        const kind =
+          end.state === 'rights_changed' ? SCREEN_SHARE_RIGHTS_CHANGED : SCREEN_SHARE_NOT_SENT;
+        await notify(tx, {
+          kind: kind.key,
+          userIds: [ownerId],
+          subject: { shareId: id, sent, notSent },
+          dedupeKey: `share:${id}`,
+        });
+      }
+      return null;
+    },
+    audit: () => ({ shareId: id, state: end.state, code: end.code, ...counts() }),
+    events: () => [{ topic: 'screen.share_finished', payload: { shareId: id } }],
   });
 }
 
