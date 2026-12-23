@@ -2,8 +2,8 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-22T23:14:30Z",
-  "runner": "01LiNex2DGV1Q5UW4soUSqpk",
-  "lean": true,
+  "runner": "01Mqro992Mfr7fzaaZ3ARCmh",
+  "lean": false,
   "current": null,
   "steps": {
     "TADIS02a": {
@@ -253,6 +253,7 @@
     "TADIS20",
     "TADIS19"
   ],
-  "watchdog": "trig_01JTLz6Vkur1ysxKLPL4rjaA",
-  "runner_started_at": "2026-12-22T23:14:35Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-22T23:14:35Z",
+  "taken_over_at": "2026-12-23T15:54:03Z"
 }
