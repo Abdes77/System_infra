@@ -281,3 +281,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 09:47 UTC: T11F's Neon client and mock are final (782543fe1); TS6B and TS6D merge its reviewed head b230194b2 without its run files and go on; TS6E still waits for TS6B and TS6D.
 - 2026-12-23 09:48 UTC: TS10A closed (pull request 152, head f491564b, verify 58,342 passed, e2e 190/190, three Fable reviews), in the lane, number 24. TS10S and TS10B told.
 - 2026-12-23 09:49 UTC: Fable review of T09F: OK TO MERGE (autobuild/reports/T09F.fable-review.md).
+- 2026-12-23 09:56 UTC: order 36 (owner, through the coordinator): chain A may land its OWN closed pull requests together, in the place of 134; no chain touches another chain's; skip stays at 3 h. Prepared locally: bundle 1 = T12D, T12G, T12F, T13D, TAB7, TS9A, T09F; bundle 2 = TS6A, TS7A, TS10A, TINB2, TWEM. Nothing is pushed before the head of the lane.
