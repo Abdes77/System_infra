@@ -58,14 +58,19 @@ const NUMBERED = new RegExp(
   `(?<!\\p{L})(?:${CUES})[\\s.:]{0,3}(?:n[oº]|n[uú]m(?:ber|ero)?)?[\\s.:#]{0,3}$`,
   'iu',
 );
+/** "Call 5550142", "Call us today at 5550142", "Llámenos al 5550142". */
 const CALL =
-  /(?<!\p{L})(?:call|text|phone|tel|telephone|mobile|fax|whatsapp|llame|llame al|marque|tel[eé]fono|celular|m[oó]vil)[\s.:]{0,3}$/iu;
-const LETTER_NUMBER = /(?<!\p{Nd})(?:1[-. ])?8\p{Nd}{2}[-.]\p{Lu}[\p{Lu}-]{4}/u;
+  /(?<!\p{L})(?:call|text|dial|phone|ph|tel|telephone|mobile|mob|fax|whatsapp|ll[aá]m[ae](?:nos|me)?|m[aá]r(?:que|ca)(?:nos|me)?|tel[eé]fono|cel|celular|m[oó]v|m[oó]vil)(?:\s(?:us|me|now|today|at|on|number|is|al|hoy|ahora|n[uú]mero|es)){0,4}[\s.:]{0,3}$/iu;
+/** "800-PLUMBER", "(800) PLUMBER", "1 800 PLUMBER", but not "OVER 800 ROOFS". */
+const LETTER_NUMBER =
+  /(?<!\p{Nd})(?:(?:1[-. ])?8\p{Nd}{2}[-.]|1[-. ]\(?8\p{Nd}{2}\)?[-. ]|\(8\p{Nd}{2}\)\s?)\p{Lu}[\p{Lu}-]{4}/u;
 
 /** Seven digits or more, set as telephone numbers are; no price, date, postal or licence number. */
 function holdsPhone(text: string): boolean {
   if (LETTER_NUMBER.test(text)) return true;
-  for (const m of text.matchAll(/\p{Nd}+(?:[\s()./\u00b7\u2010-\u2015-]{1,3}\p{Nd}+)*/gu)) {
+  for (const m of text.matchAll(
+    /\p{Nd}+(?:[\s()./*_\u00b7\u2022\u2010-\u2015\u2212-]{1,3}\p{Nd}+)*/gu,
+  )) {
     const groups = m[0].match(/\p{Nd}+/gu) ?? [];
     const sizes = groups.map((g) => g.length);
     const digits = sizes.reduce((sum, size) => sum + size, 0);
@@ -86,7 +91,12 @@ function holdsPhone(text: string): boolean {
 }
 
 const QUOTATION = /["“”„‟«»‹›‘‚‛「」『』＂]|(?<![\p{L}\p{N}])'(?=\p{L})/u;
-const QUOTED = /[“„][^“„”]*”|«[^«»]*»|"[^"]*"/g;
+/**
+ * The pieces between quotation marks. One of “, „ and « that is never closed holds all behind it;
+ * ’ and ' close only where no letter follows, else they are an apostrophe.
+ */
+const QUOTED =
+  /“[^”]*(?:”|$)|„[^“”]*(?:[“”]|$)|«[^»]*(?:»|$)|"[^"]*"|‘(?:[^‘’]|’(?=\p{L}))*’|(?<![\p{L}\p{N}])'(?=\p{L})(?:[^']|(?<=\p{L})'(?=\p{L}))*'/gu;
 /** Asks whether a piece of the text is part of a quotation, which may run over several sentences. */
 export function quotedIn(text: string): (piece: { from: number; to: number }) => boolean {
   const all = [...text.matchAll(QUOTED)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
@@ -181,15 +191,12 @@ function allowance(text: Text, { kind, review }: SentenceRules): (run: Run) => b
     );
   };
 
-  /** "Water Heater Repair", but not "Haircuts by Oswaldo Prieto", nor with a capital "By". */
+  /** "Water Heater Repair", but not "Haircuts by Oswaldo Prieto", nor with "By" or "by:". */
   const written = words.every(
     (word) => word.capital || word.to - word.from < 4 || /^\p{N}/u.test(word.text),
   );
   const inHeading = (run: Run) =>
-    written &&
-    !by.some(({ end }) =>
-      end === run.first ? isBlank(gap(end)) : end > run.first && run.end - end >= 2,
-    );
+    written && !by.some(({ end }) => end === run.first || (end > run.first && run.end - end >= 2));
 
   const isList = words.every(
     (word) => isName(word) || /^\p{N}+$/u.test(word.text) || LINKS.has(word.text),

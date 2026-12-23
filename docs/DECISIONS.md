@@ -6005,3 +6005,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADAS04b: two phrases are equal when `comparable` and their signs are ("10% off" is not "$10 off", "4.9" is not "4-9"): by `comparable` alone the second would be dropped and its claim read as no longer true.
 - TADAS04b: "our … are" before a run of licence words counts only at the beginning of the sentence or behind a comma, semicolon or colon: "The men who fix our roofs are licensed and insured" is not said of the business.
 - TADAS04b: a place name of two letters ("IN", "OR") counts only when both are capitals in the text, else "In Tampa" would prove Indiana.
+- TADAS04b (review): `Found` has an optional `also`, the other spellings of an equal phrase, and `stillStands` asks them too: else a new fact that says "licensed, bonded, and insured" would stop an ad that states "licensed, bonded and insured", though the old fact still stands (TADAS12c).
+- TADAS04b (review): a title or a sentence with an invisible character or a word in two scripts counts as a condition, because the word it hides may be one ("N" + zero-width space + "ew customers only"); a tab does not.

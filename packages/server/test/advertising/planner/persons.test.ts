@@ -32,6 +32,7 @@ describe('the table', () => {
     ['La señora Paredes corta el pelo. Cortes para todos.', 'services', 'Cortes para todos.'],
     ['Haircuts by Oswaldo Prieto', 'services', ''],
     ['Haircuts By Oswaldo Prieto', 'services', ''],
+    ['Haircuts By: Oswaldo Prieto', 'services', ''],
     ['Water Heater Repair', 'services', 'Water Heater Repair'],
     ...[
       'We serve Round Rock and Cedar Park daily.',
@@ -57,12 +58,17 @@ describe.each(KINDS)('each sign, as %s', (kind) => {
     ],
     ['1, a telephone number', 'call us at (813) 555-0142', 'llame al +52 55 1234 5678'],
     ['1, a short one', 'dial 555-0142 at night', 'marque el 612 345 678'],
+    ['1, one without signs', 'call us today at 5550142', 'llámenos al 5550142'],
+    ['1, one behind "Tel."', 'here is our tel. 5550142', 'este es el cel. 5550142'],
+    ['1, one in letters', 'dial 1 800 PLUMBER now', 'marque (800) PLOMERO'],
+    ['1, one with other signs', 'dial 813•555•0142', 'marque 813_555_0142'],
     ['1, an invisible character', 'we fix\u200b sinks', 'reparamos\u00ad frenos'],
     ['2, quotation marks', 'they were “very kind”', 'fueron «muy amables»'],
     ['2, straight ones', 'they were "very kind"', "fueron 'muy amables'"],
     ['2, an entry of said', 'a neighbor told us it works', 'una vecina escribió que funciona'],
     ['3, an honorific', 'ask for Mrs. Quince', 'pregunte por la señora Paredes'],
     ['3, a short one', 'dr. Osgood sees you', 'le atiende la Dra. Olvera'],
+    ['3, one no list of abbreviations has', 'MRS. QUINCE sees you', 'la srta. Paredes corta'],
     ['4, a first name', 'John fixed the sink', 'lo reparó Carlos en un día'],
     ['5, a run', 'the work of Oswaldo Prieto', 'el trabajo de Oswaldo Prieto'],
     [
@@ -86,6 +92,7 @@ describe.each(KINDS)('each sign, as %s', (kind) => {
   it.each([
     'We serve ZIP codes 28203 28205 28209 and 33602-1234.',
     'License No. 1428210',
+    'OVER 800 roofs, 1 800 more to come',
     'License No. 1234567890.',
     'Open 10-14 and 16-20.',
     'Open 10-14 16-20 22-24.',
@@ -307,12 +314,25 @@ const fastest = (run: () => void) =>
     }),
   );
 
-it.each(['a', 'Aa ', 'Aa Bb, ', '1 ', '1-', '“', '"', 'Mr ', '(', ' ', '\t', 'at a dot '])(
-  '4,000 characters of %j take no time',
-  (piece) => {
-    const text = piece.repeat(4000 / piece.length);
-    for (const kind of ['services', 'service_area'] as const) {
-      expect(fastest(() => kept(text, kind))).toBeLessThan(100);
-    }
-  },
-);
+it.each([
+  'a',
+  'Aa ',
+  'Aa Bb, ',
+  '1 ',
+  '1-',
+  '“',
+  '"',
+  '‘',
+  " 'a",
+  'call us ',
+  'Mr ',
+  '(',
+  ' ',
+  '\t',
+  'at a dot ',
+])('4,000 characters of %j take no time', (piece) => {
+  const text = piece.repeat(4000 / piece.length);
+  for (const kind of ['services', 'service_area'] as const) {
+    expect(fastest(() => kept(text, kind))).toBeLessThan(100);
+  }
+});

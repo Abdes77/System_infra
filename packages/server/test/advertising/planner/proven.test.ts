@@ -202,6 +202,13 @@ describe('matching', () => {
     ['$180 MXN', 'price'],
     ['20%', 'percentage'],
     ['20 percent', 'percentage'],
+    ['20-percent', 'percentage'],
+    ['49-dollar', 'price'],
+    ['49 (USD)', 'price'],
+    ['USD: 49', 'price'],
+    ['49 dls', 'price'],
+    ['40 AUD', 'price'],
+    ['40 pounds', 'price'],
     ['20 por ciento', 'percentage'],
     ['20 stars', 'plain'],
     ['1998', 'plain'],
@@ -231,6 +238,8 @@ describe('sentences', () => {
     // Else "Quince" and "Prieto" would stand alone, and nothing would show that they are persons.
     ['Mrs. Quince was happy. So are we.', ['Mrs. Quince was happy', 'So are we']],
     ['By Oswaldo J. Prieto.', ['By Oswaldo J. Prieto']],
+    ['La srta. Paredes corta. Pase.', ['La srta. Paredes corta', 'Pase']],
+    ['MRS. QUINCE WAS HAPPY. YES.', ['MRS. QUINCE WAS HAPPY', 'YES']],
     ['Well...', ['Well...']],
     ['', []],
     [' \n ', []],
@@ -307,6 +316,9 @@ describe('3: conditions stay with it', () => {
     ['a warranty', 'warranties', 'Covered for 2 years. Rust is another matter'],
     ['a price', 'differentiators', 'Repairs cost $95. Parts come on top'],
     ['a price in words', 'hours', 'Night calls 95 dollars more. Ask us'],
+    ['a price with a hyphen', 'hours', 'We do 49-dollar drain cleaning. Parts come on top'],
+    ['a price in "dls"', 'licenses', 'Un destape por 49 dls. Las piezas van por su cuenta'],
+    ['a percentage with a hyphen', 'hours', 'A 10-percent rebate. Ask at the desk'],
     ['a percentage', 'reviews', 'Known to 20 percent of the town. Ask around'],
     ['an offer', 'licenses', 'Free estimate by certified roofers. Ask at the desk'],
     ['two prices', 'pricing', 'A roof costs $900. A door costs $90'],
@@ -321,6 +333,19 @@ describe('3: conditions stay with it', () => {
   it('a phrase that takes a price along by its condition is a promise too', () => {
     const text = 'Licensed roofers. Roofs from $900 only today. Tiles come on top';
     expect(proves(text)).toEqual([text]);
+  });
+
+  it.each([
+    ['an invisible character', 'N\u200bew customers o\u200bnly', 'Valid un\u200btil May'],
+    ['a letter of another script', 'New customers \u043enly', 'V\u0430lid \u0443ntil May'],
+  ])('a condition hidden by %s, in the title or apart in the fact', (_name, title, hidden) => {
+    expect(proves('Family owned since 1998.', 'licenses', title)).toEqual([]);
+    expect(offersIn([fact('pricing', '20% off roofs', { title })])).toEqual([]);
+    expect(proves(`Family owned since 1998. Ask us. ${hidden}.`)).toEqual([]);
+  });
+
+  it('a tab hides nothing', () => {
+    expect(proves('Over 300 roofs. Ask us.\nRoofs\tdoors')).toEqual(['Over 300 roofs']);
   });
 
   it.each(phrases.occasions.words)('the occasion "%s" stands in the title only', (occasion) => {
@@ -370,6 +395,7 @@ describe('4: the short forms', () => {
     ['Estamos asegurados y con licencia en Ohio', ['asegurados y con licencia']],
     ['Licensed and insured subcontractors do the work', []],
     ['Licensed in Ohio', []],
+    ['Licensed and insured (in the past)', []],
     ['The men who fix our roofs are licensed and insured', []],
     ['Our two roofers are licensed and insured', []],
     ['Trabajo asegurado y con licencia en Ohio', []],
@@ -477,8 +503,22 @@ describe('5: what is left out', () => {
     expect(proves('Known in Round Rock for 9 years')).toHaveLength(1);
   });
 
-  it('the middle sentence of a message is somebody’s words too', () => {
-    expect(proves('We listen. “Great. They came in 2 hours. Thanks.”', 'reviews')).toEqual([]);
+  it.each([
+    '“Great. They came in 2 hours. Thanks.”',
+    '"Great. They came in 2 hours. Thanks."',
+    '‘Great. They’re here in 2 hours. Thanks.’',
+    "'Great. They're here in 2 hours. Thanks.'",
+    '„Great. They came in 2 hours. Thanks.“',
+    '«Bien. Llegaron en 2 horas. Gracias.»',
+    // Never closed, and closed only behind the second paragraph.
+    '“Great. They came in 2 hours. Thanks.',
+    '“Great. They came in 2 hours. Thanks.\n“More.”',
+  ])('the middle sentence of a message is somebody’s words too: %s', (message) => {
+    expect(proves(`We listen. ${message}`, 'reviews')).toEqual([]);
+  });
+
+  it('an apostrophe opens no message', () => {
+    expect(proves("We're here. Over 300 roofs. It's the dogs' day.")).toEqual(['Over 300 roofs']);
   });
 });
 
@@ -498,7 +538,11 @@ describe('6: order, equal ones, most', () => {
   it('equal ones once, with every fact they stand in', () => {
     const again = fact('hours', 'over 300 ROOFS, over 300 roofs. Over  300 roofs!');
     const [first, ...others] = provenIn([web, again], []);
-    expect(first).toEqual({ value: 'Over 300 roofs', factIds: [web.id, again.id] });
+    expect(first).toEqual({
+      value: 'Over 300 roofs',
+      factIds: [web.id, again.id],
+      also: ['Over  300 roofs!'],
+    });
     expect(others.map(({ value }) => value)).toEqual(['over 300 ROOFS, over 300 roofs']);
   });
 
@@ -668,6 +712,20 @@ describe('a claim of a running ad', () => {
     expect(stands(fact('pricing', 'Drain cleaning 49%'))).toBe(false);
   });
 
+  it('stands in every spelling a fact has, whichever of them comes first', () => {
+    const before = fact('licenses', 'Licensed, bonded and insured in Ohio.');
+    const later = fact('licenses', 'Licensed, bonded, and insured in Ohio.', { byPerson: true });
+    const all = provenIn([before, later], []);
+    expect(all).toHaveLength(2);
+    expect(all[0]).toEqual({
+      value: 'Licensed, bonded, and insured in Ohio',
+      factIds: [later.id, before.id],
+      also: ['Licensed, bonded and insured in Ohio'],
+    });
+    for (const { value } of provenIn([before], [])) expect(stillStands(value, all)).toBe(true);
+    expect(stillStands('Licensed, bonded and insured', provenIn([later], []))).toBe(false);
+  });
+
   it('is asked of all phrases, not of the first 100', () => {
     const facts = count(101, (i) => `Over ${i + 100} roofs.`).map((text) => fact('licenses', text));
     expect(stillStands('Over 200 roofs', provenIn(facts, []))).toBe(true);
@@ -699,6 +757,9 @@ it.each([
   '$1 ',
   ' ',
   '“',
+  '‘',
+  " 'a",
+  "'a",
 ])('4,000 characters of %j take no time', (piece) => {
   const content = `Best ${piece.repeat(4000 / piece.length)}`.slice(0, 4000);
   for (const category of ['licenses', 'pricing']) {

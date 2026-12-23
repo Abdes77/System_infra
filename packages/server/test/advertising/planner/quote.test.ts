@@ -181,6 +181,8 @@ describe('3: it is the whole name', () => {
     ["Tampa's best", 'Tampa', true],
     ['Tampa – Brandon', 'Tampa', true],
     ['Miami–Dade', 'Miami', false],
+    ['Miami\u2212Dade', 'Miami', false],
+    ['Miami_Dade', 'Miami', false],
     ['El Paso', 'Paso', false],
     ['The Villages', 'Villages', false],
     ['North Tampa', 'Tampa', false],
@@ -191,6 +193,8 @@ describe('3: it is the whole name', () => {
     ['Serving Washington, DC', 'Washington, DC', true],
     ['In Tampa we work', { region: 'IN', city: 'Tampa' }, false],
     ['Gary, IN', { region: 'IN', city: 'Gary' }, true],
+    ['GARY, IN', { region: 'IN', city: 'Gary' }, true],
+    ['SERVICE IN MIAMI', { region: 'IN', city: 'Miami' }, false],
   ])('%s, %j: %s', (content, place, want) => {
     expect(holds(content, place)).toBe(want);
   });

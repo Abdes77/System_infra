@@ -134,13 +134,19 @@ export interface NumberIn {
   to: number;
   kind: 'price' | 'percentage' | 'plain';
 }
-const MONEY = 'dollars?|bucks|cents?|usd|cad|gbp|eur|euros?|mxn|pesos?|d[oó]lar(?:es)?|centavos?';
-const MONEY_BEFORE = new RegExp(`(?:\\p{Sc}|(?<!\\p{L})(?:${MONEY}))\\s{0,3}$`, 'iu');
+const MONEY =
+  'dollars?|bucks|cents?|usd|cad|aud|nzd|gbp|pounds?|quid|eur|euros?|mxn|pesos?|d[oó]lar(?:es)?|dll?s|centavos?';
+/** Between a number and its word: "49 dollars", "49-dollar repairs", "49 (USD)". */
+const BESIDE = '[\\s(\\u2010\\u2011-]{0,3}';
+const MONEY_BEFORE = new RegExp(`(?:\\p{Sc}|(?<!\\p{L})(?:${MONEY}))[\\s:]{0,3}$`, 'iu');
 const MONEY_AFTER = new RegExp(
-  `^\\s{0,3}(?:(?:k|mil|million|thousand|us)\\s{0,3})?(?:\\p{Sc}|(?:${MONEY})(?!\\p{L}))`,
+  `^${BESIDE}(?:(?:k|mil|million|thousand|us)\\s{0,3})?(?:\\p{Sc}|(?:${MONEY})(?!\\p{L}))`,
   'iu',
 );
-const PERCENT_AFTER = /^\s{0,3}(?:[%％﹪٪]|(?:percent|per\s?cent|pct|por\s?ciento)(?!\p{L}))/iu;
+const PERCENT_AFTER = new RegExp(
+  `^${BESIDE}(?:[%％﹪٪]|(?:percent|per\\s?cent|pct|por\\s?ciento)(?!\\p{L}))`,
+  'iu',
+);
 
 /** The numbers of a text: a price has a currency sign or word beside it, a percentage its sign or word. */
 export function numbersIn(raw: string): NumberIn[] {
@@ -175,14 +181,22 @@ const ABBREVIATION = new RegExp(
   `(?:(?<![\\p{L}\\p{M}\\p{N}])(?:${listed(phrases.abbreviations.words)})|(?<=\\p{Nd})[ap]\\.m\\.)$`,
   'iu',
 );
-/** "Mrs. Quince", "J. Prieto": cut there, the name would stand alone and be no longer known as one. */
-const BEFORE_A_NAME = new RegExp(
-  `(?<![\\p{L}\\p{M}\\p{N}])(?:(?:${listed(phrases.honorifics.words)})|\\p{Lu})\\.$`,
-  'u',
+/**
+ * "Mrs. Quince", "la srta. Paredes", "J. Prieto": cut there, the name would stand alone and be no
+ * longer known as one.
+ */
+const HONORIFIC = new RegExp(
+  `(?<![\\p{L}\\p{M}\\p{N}])(?:${listed(phrases.honorifics.words)})\\.$`,
+  'iu',
 );
+/** "Tel. 5550142": cut there, nothing would show whose number it is. */
+const TELEPHONE = /(?<!\p{L})(?:tel|cel|ph|mob|m[oó]v)\.$/iu;
+const INITIAL = /(?<![\p{L}\p{M}\p{N}])\p{Lu}\.$/u;
 const tail = (piece: string) => piece.trimEnd().slice(-16);
 const endsInAbbreviation = (piece: string) => ABBREVIATION.test(tail(piece));
-const goesOn = (piece: string) => endsInAbbreviation(piece) || BEFORE_A_NAME.test(tail(piece));
+const goesOn = (piece: string) =>
+  endsInAbbreviation(piece) ||
+  [HONORIFIC, INITIAL, TELEPHONE].some((ending) => ending.test(tail(piece)));
 
 /** The sentences of a text; none spans a line break and only blanks stand between them. */
 export function sentencesOf(text: string): Sentence[] {

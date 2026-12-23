@@ -2,8 +2,7 @@
 // autobuild/steps/TADA-brief-rules.md)? Pure. In doubt it does not: a place that is not taken costs
 // less than an advertisement where nobody asked.
 import { comparable } from '@erp/knowledge';
-import { holdsInvisible } from './persons.ts';
-import { holdsTwoScripts } from './proven.ts';
+import { isHidden } from './proven.ts';
 import {
   finder,
   holder,
@@ -29,10 +28,8 @@ const excludes = holder(places.exclusions);
 const contrast = finder(places.contrast);
 const openers = new Set(places.openers.words.map(comparable));
 
-/** Something in it cannot be read as it looks. */
-const isHidden = (text: string) => holdsInvisible(text) || holdsTwoScripts(text);
 /** A word behind this is a neighbour: blanks, hyphens, apostrophes, full stops, or a tight dash. */
-const isBeside = (gap: string) => /^(?:[\s.'’\u2010\u2011-]*|[\u2012-\u2015])$/.test(gap);
+const isBeside = (gap: string) => /^(?:[\s.'’\u2010\u2011-]*|[\u2012-\u2015\u2212_])$/.test(gap);
 
 interface Place {
   first: number;
@@ -52,15 +49,17 @@ function standsAt({ raw, words }: Text, name: string): Place[] {
   );
 }
 
-/** A name in letters starts and ends with a capital; one of two letters ("IN", "OR") is all capitals. */
+/**
+ * A name in letters starts and ends with a capital; one of two letters ("IN", "OR") is all capitals.
+ * Where every letter is one, "SERVICE IN MIAMI" names no Indiana, but "GARY, IN" does.
+ */
 function isWritten({ raw, words }: Text, { first, end }: Place): boolean {
   return [words[first], words[end - 1]].every((word) => {
     if (!word || /^\p{N}/u.test(word.text)) return !!word;
     const written = raw.slice(word.from, word.to);
-    return (
-      word.capital &&
-      (end - first > 1 || !/^\p{L}{2}$/u.test(written) || /^\p{Lu}+$/u.test(written))
-    );
+    if (end - first > 1 || !/^\p{L}{2}$/u.test(written)) return word.capital;
+    const isWord = openers.has(word.text) && !/\p{Ll}/u.test(raw);
+    return /^\p{Lu}+$/u.test(written) && (!isWord || /,\s*$/.test(raw.slice(0, word.from)));
   });
 }
 

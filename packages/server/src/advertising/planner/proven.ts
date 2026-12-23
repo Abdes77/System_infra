@@ -22,6 +22,8 @@ export interface Found<T> {
   value: T;
   /** Every fact it stands in. */
   factIds: string[];
+  /** Other spellings of it in these facts, when there are any: with one comma more, or an accent. */
+  also?: T[];
 }
 
 const PROVES = new Set([
@@ -86,6 +88,9 @@ export function holdsTwoScripts(text: string): boolean {
   );
 }
 
+/** Something in it cannot be read as it looks. */
+export const isHidden = (text: string) => holdsInvisible(text) || holdsTwoScripts(text);
+
 /** "12 Main Street", "Calle Ocho 123"; "$450. Court filing fees" is none. */
 function holdsStreet(sentence: string): boolean {
   const text = read(sentence);
@@ -105,8 +110,7 @@ function mayNotBeSaid(joined: string, category: string, names: readonly string[]
     orders(joined) ||
     WEB.test(joined) ||
     WEB_NAME.test(joined) ||
-    holdsInvisible(joined) ||
-    holdsTwoScripts(joined) ||
+    isHidden(joined) ||
     sentencesOf(joined).some(({ text }) => holdsStreet(text)) ||
     isPersonal(joined, { kind: 'claim', names, review: category === 'reviews' })
   );
@@ -208,9 +212,8 @@ function licenceRuns({ raw, words }: Text): Piece[] {
       last = next;
       count += 1;
     }
-    const behind = words[last.end];
-    const closes =
-      !behind || /^\s*,/.test(raw.slice(last.to)) || ['in', 'en'].includes(behind.text);
+    // "Licensed and insured (in the past)" does not go on with "in".
+    const closes = !words[last.end] || /^(?:\s*,|\s+(?:in|en)(?!\p{L}))/iu.test(raw.slice(last.to));
     return count >= 2 && closes ? [{ from, to: last.to }] : [];
   });
 }
@@ -219,7 +222,7 @@ function licenceRuns({ raw, words }: Text): Piece[] {
 
 function phrasesOf(fact: BusinessFact, names: readonly string[], wanted: 'proven' | 'offers') {
   const { title, content, category } = fact;
-  if (limits(title)) return [];
+  if (limits(title) || isHidden(title)) return [];
   const all = sentencesOf(content).map((sentence) => {
     const text = read(sentence.text);
     const isPromise =
@@ -227,7 +230,9 @@ function phrasesOf(fact: BusinessFact, names: readonly string[], wanted: 'proven
       numbersIn(text.raw).some((n) => n.kind !== 'plain') ||
       offer(text) ||
       isAlwaysOpen(text);
-    return { ...sentence, words: text, isPromise, limited: limits(text) };
+    // A word that cannot be read may be a condition; a tab hides none.
+    const limited = limits(text) || isHidden(text.raw.replaceAll('\t', ' '));
+    return { ...sentence, words: text, isPromise, limited };
   });
   if (all.length === 0) return [];
   const free = !all.some((sentence) => sentence.limited);
@@ -290,6 +295,11 @@ const byPersonFirst = (facts: readonly BusinessFact[]) => [
   ...facts.filter((fact) => !fact.byPerson),
 ];
 
+/** Case and runs of blanks aside. */
+const folded = (text: string) => text.toLowerCase().replaceAll(/\s+/g, ' ').trim();
+const isOneOf = (text: string, list: readonly string[]) =>
+  list.some((one) => folded(one) === folded(text));
+
 /** What `comparable` drops and a claim rests on: "10% off" is not "$10 off", "4.9" is not "4-9". */
 const MARKS = /[\p{Sc}%#/]|(?<=\p{Nd})[.,:–-](?=\p{Nd})/gu;
 
@@ -300,8 +310,13 @@ function collect(facts: readonly BusinessFact[], of: (fact: BusinessFact) => str
     for (const value of of(fact)) {
       const key = `${comparable(value)}\n${value.match(MARKS)?.join('') ?? ''}`;
       const known = found.get(key);
-      if (!known) found.set(key, { value, factIds: [fact.id] });
-      else if (!known.factIds.includes(fact.id)) known.factIds.push(fact.id);
+      if (!known) {
+        found.set(key, { value, factIds: [fact.id] });
+        continue;
+      }
+      if (!known.factIds.includes(fact.id)) known.factIds.push(fact.id);
+      const spellings = [known.value, ...(known.also ?? [])];
+      if (!isOneOf(value, spellings)) known.also = [...spellings.slice(1), value];
     }
   }
   return [...found.values()];
@@ -338,9 +353,6 @@ export const offerOf = (
 
 // --- A claim that is no longer true (Q41.1433) ---------------------------------------------------
 
-/** Case and runs of blanks aside. */
-const folded = (text: string) => text.toLowerCase().replaceAll(/\s+/g, ' ').trim();
-
 /** Does the phrase stand whole in the line? "$49" does not in "$49.99", nor "1998" in "19980". */
 function standsIn(line: string, phrase: string): boolean {
   for (let at = line.indexOf(phrase); at >= 0; at = line.indexOf(phrase, at + 1)) {
@@ -370,8 +382,10 @@ export function claimsIn(
   });
 }
 
-/** Is the phrase still one of these, character for character but for case and blanks? */
+/**
+ * Is the phrase still one of these, character for character but for case and blanks? Every spelling
+ * counts: a new fact that says the same with one comma more must not stop an ad that is still true.
+ */
 export function stillStands(phrase: string, found: readonly Found<string>[]): boolean {
-  const wanted = folded(phrase);
-  return found.some(({ value }) => folded(value) === wanted);
+  return found.some(({ value, also = [] }) => isOneOf(phrase, [value, ...also]));
 }
