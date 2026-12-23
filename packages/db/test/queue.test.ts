@@ -245,8 +245,9 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     await queue.complete('webhooks', second as string);
   });
 
+  // `webhooks` too (T09E): a workspace that floods it holds one place, the next goes to another.
   it('a tenant with many waiting jobs takes no more than its per-tenant share of one fetch batch', async () => {
-    for (const name of ['automation', 'interactive'] as const) {
+    for (const name of ['automation', 'interactive', 'webhooks'] as const) {
       const busy = randomUUID();
       const other = randomUUID();
       for (let i = 0; i < 6; i++) await queue.send(name, data({ tenantId: busy }));
