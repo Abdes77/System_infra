@@ -1,0 +1,1 @@
+job tests must have "services:" where it has "exclude:"

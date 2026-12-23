@@ -622,7 +622,13 @@ const isolatedGlobs = [...ISOLATED_SUITES, ...isolatedFiles.map(literalGlob)];
 export class SlowFirstSequencer implements TestSequencer {
   constructor(private readonly ctx: Vitest) {}
 
-  /** Vitest's own sharding (`--shard`), loaded only when asked for. */
+  /**
+   * Vitest's own sharding (`--shard`), loaded only when asked for. GitHub runs every shard on a
+   * machine of its own, and each works out the split by itself: it must depend only on the list of
+   * files and their paths, as Vitest's does (a hash of the path). Never on anything that can differ
+   * between machines, such as the durations of earlier runs (`sort` may use those: it orders one
+   * machine's files): a file could then fall between the shards and run nowhere.
+   */
   async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { BaseSequencer } = await import('vitest/node');
     return new BaseSequencer(this.ctx).shard(files);
