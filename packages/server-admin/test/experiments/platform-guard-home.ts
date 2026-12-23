@@ -1,29 +1,41 @@
-// The home of the platform as the stories of the guard see it (track TAB3): its base members and the
-// group `list`, over the functions of src/experiments. What a story puts into a state directly is
-// written by SQL as the owner of the tables, past every rule. Whoever connects a further group adds
-// it here: `start`, `arm`, `apply`, `watch`, and `recheck`, which nothing on the platform does yet.
+// The homes in a database as the stories of the guard see them (track TAB3): what both share, and the
+// home of the platform. They have the base members and the groups `list` and `start`, over the
+// functions of src/experiments; the home of a tenant is tenant-guard-home.ts. What a story puts into
+// a state directly is written by SQL as the owner of the tables, past every rule. Whoever connects a
+// further group adds it here: `arm`, `apply`, `watch`, and `recheck`, which nothing does yet.
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { Key, Origin } from '@erp/experiment-rules';
-import type { Json } from '@erp/experiments';
-import { type By, defineTestKind, type ExperimentError, testKind } from '@erp/server/experiments';
+import type { Json, Stage, TestInput } from '@erp/experiments';
+import {
+  type By,
+  type Confirm,
+  defineTestKind,
+  ExperimentError,
+  type TestRow,
+  testKind,
+} from '@erp/server/experiments';
 import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts';
 import {
   changePlatformTest,
   storedPlatformTest,
 } from '../../../server/test/experiments/platform-tests.ts';
 import {
+  createPlatformTest,
   limitHistory,
   listKinds,
   policyIn,
   readPlatformTest,
+  replacePlatformDraft,
   saveLimits,
   setMode,
+  setPlatformShares,
+  startPlatformTest,
 } from '../../src/experiments/index.ts';
 import type * as Home from './guard/home.ts';
 import { deleteTests } from './platform-home.ts';
-import { goal } from './stories/input.ts';
+import { goal, testInput } from './stories/input.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -42,25 +54,69 @@ const asOwner = (text: string, params: unknown[]) =>
 
 const contentOf = (ref: string): Json => ({ words: ref });
 
-/** `in_use_breaks` as the stories know it. */
-function asRefusal(error: ExperimentError): never {
-  if (error.code !== 'in_use_breaks') throw error;
-  const found = error.detail as { subject: string; ref: string }[];
-  throw Object.assign(error, { breaks: found.map(({ subject, ref }) => ({ subject, ref })) });
+interface Shown {
+  codes: string[];
+  rev: number;
+  amounts: Partial<Record<Key, { lowMinor: number; highMinor: number; currency: string }>>;
 }
 
-export class PlatformGuardHome implements Home.GuardHome {
-  readonly name = 'platform';
+/** A refusal with a `detail` as the stories know it: `breaks`, or what staff have to confirm. */
+function asRefusal(error: unknown): never {
+  if (!(error instanceof ExperimentError) || !error.detail) throw error;
+  if (error.code === 'in_use_breaks') {
+    const found = error.detail as { subject: string; ref: string }[];
+    throw Object.assign(error, { breaks: found.map(({ subject, ref }) => ({ subject, ref })) });
+  }
+  if (!['limits_missing', 'changed_since'].includes(error.code)) throw error;
+  const { codes, rev, amounts } = error.detail as unknown as Shown;
+  // The kinds of the stories have one price, which is the lowest and the highest amount.
+  const shown = Object.entries(amounts).map(([key, { lowMinor, currency }]) => [
+    key,
+    { price: lowMinor, currency },
+  ]);
+  throw Object.assign(error, { codes, rev, amounts: Object.fromEntries(shown) });
+}
+
+/** A record of what was put into use, for a placed test whose winner is watched. */
+export interface PlacedRecord {
+  testId: string;
+  kind: string;
+  subject: string;
+  version: Key;
+  before: Json;
+  after: Json;
+  by: Origin;
+  staffId: string | null;
+  at: string;
+}
+
+/** A home whose tests are rows; the kinds and the staff's list are the same for both. */
+export abstract class StoredGuardHome implements Home.GuardHome {
+  abstract readonly name: Exclude<Home.HomeName, 'memory'>;
   readonly hasFresh = true;
-  private readonly db = authDb('admin');
-  private readonly staffId = newId();
+  protected readonly db = authDb('admin');
+  protected readonly staffId = newId();
   private readonly by: By = { origin: 'staff', staffId: this.staffId };
   private readonly kinds = new Map<string, Things>();
-  private readonly tests: string[] = [];
+  protected readonly tests: string[] = [];
   private passed = 0;
 
+  /** The moves of the store of this home. */
+  protected abstract create(input: TestInput, by: By): Promise<string>;
+  protected abstract rewrite(id: string, rev: number, input: TestInput): Promise<unknown>;
+  protected abstract begin(id: string, by: By, confirm: Confirm, now: Date): Promise<void>;
+  protected abstract grow(id: string, shares: Stage['shares'], by: By, now: Date): Promise<unknown>;
+  protected abstract stored(id: string): Promise<TestRow | null>;
+  abstract events(id: string): Promise<readonly Home.TestEvent[]>;
+  /** Rows written past every rule. */
+  protected abstract plant(over: Partial<TestRow>): Promise<string>;
+  protected abstract change(id: string, over: Partial<TestRow>): Promise<unknown>;
+  protected abstract record(record: PlacedRecord): Promise<unknown>;
+  /** Takes the tests of this home away again. */
+  protected abstract forget(): Promise<void>;
+
   now = () => Date.now() + this.passed;
-  private at = (after = 0) => new Date(this.now() + after).toISOString();
+  protected at = (after = 0) => new Date(this.now() + after).toISOString();
   async pass(ms: number): Promise<void> {
     this.passed += ms;
   }
@@ -81,7 +137,7 @@ export class PlatformGuardHome implements Home.GuardHome {
     defineTestKind({
       key,
       family: spec.family,
-      scope: 'platform',
+      scope: this.name,
       delivery: 'drawn',
       watchedBy: spec.watchedBy ?? 'engine',
       ...(follows === undefined ? {} : { follows }),
@@ -99,6 +155,10 @@ export class PlatformGuardHome implements Home.GuardHome {
         const facts = things.facts.get(ref);
         if (facts === undefined || facts === 'throws') throw new Error(`no facts of ${ref}`);
         return facts;
+      },
+      amounts: async (_read, { ref }) => {
+        const { price, currency } = things.facts.get(ref) as { price: number; currency: string };
+        return { lowMinor: price, highMinor: price, currency };
       },
       subjects: async () => [...things.inUse.keys()],
       ...(currencies ? { currencies: async () => [...currencies()] } : {}),
@@ -134,7 +194,7 @@ export class PlatformGuardHome implements Home.GuardHome {
     for (const key of keys) this.know(things, versions[key] as Home.Version);
     const { limitsRev } = await this.rowOf(kind);
     const now = this.at();
-    const { id } = await storedPlatformTest({
+    const id = await this.plant({
       kind,
       subject,
       state,
@@ -159,42 +219,31 @@ export class PlatformGuardHome implements Home.GuardHome {
     if (isWatched) {
       const { a: before, [winner]: after = before } = versions;
       things.inUse.set(subject, after.ref);
-      await this.writeRecord(id, kind, subject, winner, before.ref, after.ref, origin);
+      const use = (ref: string) => ({ ref, content: contentOf(ref) });
+      await this.record({
+        testId: id,
+        kind,
+        subject,
+        version: winner,
+        before: use(before.ref),
+        after: use(after.ref),
+        by: origin,
+        staffId: origin === 'staff' ? this.staffId : null,
+        at: this.at(),
+      });
     }
     return id;
   }
-  private writeRecord(
-    testId: string,
-    kind: string,
-    subject: string,
-    version: Key,
-    before: string,
-    after: string,
-    by: Origin,
-  ) {
-    const use = (ref: string) => JSON.stringify({ ref, content: contentOf(ref) });
-    return asOwner(
-      `insert into platform.experiment_applies
-         (id, test_id, kind, subject, version, before, after, by, staff_id, reason, at)
-       values ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::uuid, 'placed',
-               $10::timestamptz)`,
-      [
-        ...[newId(), testId, kind, subject, version, use(before), use(after), by],
-        ...[by === 'staff' ? this.staffId : null, this.at()],
-      ],
-    );
-  }
-  endPlaced = (id: string) =>
-    changePlatformTest(id, { state: 'ended', outcome: 'stopped', endedAt: this.at() });
-  confirm = (id: string) => changePlatformTest(id, { watchedUntil: this.at(HOUR) });
-  silence = (id: string) => changePlatformTest(id, { watchedUntil: this.at(-1) });
+  endPlaced = async (id: string) =>
+    void (await this.change(id, { state: 'ended', outcome: 'stopped', endedAt: this.at() }));
+  confirm = async (id: string) => void (await this.change(id, { watchedUntil: this.at(HOUR) }));
+  silence = async (id: string) => void (await this.change(id, { watchedUntil: this.at(-1) }));
   async recheck(): Promise<void> {
-    throw new Error('the platform does not check open tests again yet: step TAB3S05 connects it');
+    throw new Error('nothing checks open tests again yet: step TAB3S05 connects it');
   }
 
   async read(id: string): Promise<Home.TestRead> {
-    const row = await readPlatformTest(this.db, id);
-    if (!row) throw new Error(`no test ${id}`);
+    const row = await this.testOf(id);
     return {
       state: row.state,
       winner: row.winner,
@@ -209,17 +258,10 @@ export class PlatformGuardHome implements Home.GuardHome {
       waived: row.waived,
     };
   }
-  async events(id: string): Promise<readonly Home.TestEvent[]> {
-    const rows = await this.db.query<{ event: string; version: Key | null }>(
-      `select event, detail ->> 'version' as version from platform.experiment_events
-        where test_id = $1::uuid order by at, id`,
-      [id],
-    );
-    // The store calls the end of a test by what somebody did to it.
-    return rows.map(({ event, version }) => ({
-      what: event === 'stopped' ? 'ended' : event,
-      version,
-    }));
+  private async testOf(id: string): Promise<TestRow> {
+    const row = await this.stored(id);
+    if (!row) throw new Error(`no test ${id}`);
+    return row;
   }
 
   private async rowOf(kind: string) {
@@ -279,13 +321,89 @@ export class PlatformGuardHome implements Home.GuardHome {
     unregister: async (kind) => void removeTestKindForTests(kind),
   };
 
+  private byOf = (origin: Origin): By => (origin === 'staff' ? this.by : { origin });
+  /** The versions as a test holds them. The kind knows their facts from now on. */
+  private versionsOf(kind: string, versions: Home.Versions): TestInput['versions'] {
+    return KEYS.flatMap((key) => {
+      const version = versions[key];
+      if (!version) return [];
+      this.know(this.things(kind), version);
+      return { ref: version.ref, content: contentOf(version.ref) };
+    });
+  }
+  start: Home.StartGroup = {
+    draft: async (kind, subject, versions, shares, origin) => {
+      const input = { subject, versions: this.versionsOf(kind, versions), shares };
+      const id = await this.create(testInput(kind, input), this.byOf(origin));
+      this.tests.push(id);
+      return id;
+    },
+    replace: async (id, versions) => {
+      const { kind, subject, rev, stages } = await this.testOf(id);
+      const { shares = {} } = stages[0] ?? {};
+      const input = { subject, versions: this.versionsOf(kind, versions), shares };
+      await this.rewrite(id, rev, testInput(kind, input));
+    },
+    start: async (id, by, confirm) => {
+      const { rev } = await this.testOf(id);
+      const sent = confirm ? { codes: confirm.codes, rev: confirm.rev } : { codes: [], rev };
+      await this.begin(id, this.byOf(by), sent, new Date(this.now())).catch(asRefusal);
+    },
+    shares: async (id, shares, by) => {
+      await this.grow(id, shares, this.byOf(by), new Date(this.now()));
+    },
+  };
+
   /** Takes the kinds, with their rows and tests, away again. The rows of the families stay. */
   async close(): Promise<void> {
     const kinds = [...this.kinds.keys()];
     for (const kind of kinds) removeTestKindForTests(kind);
-    await deleteTests(this.tests);
+    await this.forget();
     for (const table of ['experiment_applies', 'experiment_limit_history', 'experiment_kinds']) {
       await asOwner(`delete from platform.${table} where kind = any($1::text[])`, [kinds]);
     }
   }
+}
+
+export class PlatformGuardHome extends StoredGuardHome {
+  readonly name = 'platform';
+
+  protected create = async (input: TestInput, by: By) =>
+    (await this.db.transaction((tx) => createPlatformTest(tx, input, by))).testId;
+  protected rewrite = (id: string, rev: number, input: TestInput) =>
+    this.db.transaction((tx) =>
+      replacePlatformDraft(tx, id, rev, input, { origin: 'staff', staffId: this.staffId }),
+    );
+  protected begin = (id: string, by: By, confirm: Confirm, now: Date) =>
+    this.db.transaction((tx) => startPlatformTest(tx, id, by, confirm, now));
+  protected grow = (id: string, shares: Stage['shares'], by: By, now: Date) =>
+    this.db.transaction((tx) => setPlatformShares(tx, id, shares, by, now));
+  protected stored = (id: string) => readPlatformTest(this.db, id);
+  async events(id: string): Promise<readonly Home.TestEvent[]> {
+    const rows = await this.db.query<{ event: string; version: Key | null }>(
+      `select event, detail ->> 'version' as version from platform.experiment_events
+        where test_id = $1::uuid order by at, id`,
+      [id],
+    );
+    // The store calls the end of a test by what somebody did to it.
+    return rows.map(({ event, version }) => ({
+      what: event === 'stopped' ? 'ended' : event,
+      version,
+    }));
+  }
+
+  protected plant = async (over: Partial<TestRow>) => (await storedPlatformTest(over)).id;
+  protected change = changePlatformTest;
+  protected record = (one: PlacedRecord) =>
+    asOwner(
+      `insert into platform.experiment_applies
+         (id, test_id, kind, subject, version, before, after, by, staff_id, reason, at)
+       values ($1::uuid, $2::uuid, $3, $4, $5, $6::text::jsonb, $7::text::jsonb, $8, $9::uuid, 'placed',
+               $10::timestamptz)`,
+      [
+        ...[newId(), one.testId, one.kind, one.subject, one.version],
+        ...[JSON.stringify(one.before), JSON.stringify(one.after), one.by, one.staffId, one.at],
+      ],
+    );
+  protected forget = () => deleteTests(this.tests);
 }

@@ -4,7 +4,7 @@
 // test's row, so a second one waits and decides on what the first one left; it writes the row with
 // a compare-and-set on `rev`, one event, and for the AI and the watch one audit row (a staff
 // procedure writes its own). Whatever throws after the first write must end the transaction.
-import type { SqlRunner } from '@erp/db';
+import { platformApiIn, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Outcome, Stage, TestInput } from '@erp/experiments';
 import {
@@ -13,9 +13,14 @@ import {
   columnsOf,
   createMove,
   ExperimentError,
+  type GateRun,
+  type GateTest,
+  gateTestOf,
   isTestId,
+  lockSubject,
   type Move,
   type MoveEvent,
+  mustBeAbout,
   replaceMove,
   sharesMove,
   sharesQuestion,
@@ -27,9 +32,11 @@ import {
   TEST_COLUMNS,
   type TestRow,
   testRowOf,
+  withConfirmation,
 } from '@erp/server/experiments';
 import { staffAudit } from '../audit.ts';
 import { AUTO_AUDIT } from '../credits/audit.ts';
+import { policyIn, readerOn } from './policy.ts';
 
 const SCOPE = 'platform';
 
@@ -70,18 +77,29 @@ async function update(tx: SqlRunner, row: TestRow, move: Move): Promise<void> {
   if (!saved) throw new ExperimentError('changed_since');
 }
 
+/** What a gate asks for a test of the platform, all of it over the transaction of the move. */
+const gateRun = (tx: SqlRunner, kind: string, by: By): GateRun => ({
+  by,
+  read: readerOn(tx),
+  off: () => platformApiIn(tx).experiment_off(kind, null),
+  policy: (lock) => policyIn(tx, kind, lock),
+  openTestsOfAi: async () => {
+    const [row] = await tx.query<{ n: number }>(
+      `select count(*)::int as n from platform.experiments
+        where kind = $1 and origin = 'ai' and state in ('running', 'waits', 'watching')`,
+      [kind],
+    );
+    return (row as { n: number }).n;
+  },
+});
+
 /**
- * Whether another test of the subject is open, asked while no other start of the subject can run.
+ * Whether another test of the subject is open. The caller holds `lockSubject`, so no other start of
+ * the subject runs, and this statement sees what the one it waited for has committed.
  * The unique index `experiments_open_idx` holds the same, but its refusal is a failed statement, and
  * the driver never commits a transaction that had one, not even after `rollback to savepoint`.
  */
 async function subjectBusy(tx: SqlRunner, { kind, subject }: TestRow): Promise<boolean> {
-  await tx.query(
-    `select pg_advisory_xact_lock(
-       hashtextextended('platform.experiments:' || $1::text || ':' || $2::text, 0))`,
-    [kind, subject],
-  );
-  // A statement of its own: it sees what the start it waited for has committed.
   const [open] = await tx.query(
     `select 1 from platform.experiments
       where kind = $1 and subject = $2 and state in ('running', 'waits', 'watching')`,
@@ -154,7 +172,7 @@ export async function createPlatformTest(
   return { testId: first.id };
 }
 
-/** Writes a draft anew as a whole; only its `key` and its origin stay. */
+/** Writes a draft anew as a whole; its `key` stays, and its origin unless the AI writes it. */
 export async function replacePlatformDraft(
   tx: SqlRunner,
   testId: string,
@@ -171,8 +189,11 @@ export async function replacePlatformDraft(
 
 /**
  * Starts a draft. `confirm.rev` is the rev the caller saw and is needed for every start: without it
- * `invalid` (path `rev`), another one `changed_since`. `codes` is empty until limits exist (track
- * TAB3). After `subject_busy` the caller's transaction can go on.
+ * `invalid` (path `rev`), another one `changed_since`. A kind that confirms amounts answers
+ * `limits_missing` until a staff member sends exactly the `codes` it named; that refusal and
+ * `changed_since` hold `{ codes, rev, amounts }` in `detail`. The subject is locked before the row, so
+ * that nothing of it is put into use or taken back while the gate looks at it. After a refusal the
+ * caller's transaction can go on.
  */
 export async function startPlatformTest(
   tx: SqlRunner,
@@ -181,9 +202,19 @@ export async function startPlatformTest(
   confirm?: Confirm,
   now: Date = new Date(),
 ): Promise<void> {
+  const seen = await find(tx, testId);
+  if (!seen) throw new ExperimentError('not_found');
+  await lockSubject(tx, seen);
   const row = await locked(tx, testId);
-  const question = startQuestion(row, SCOPE, confirm);
-  const answer = await startGate(question, { tx, by, ...(confirm ? { confirm } : {}) });
+  const run = { ...gateRun(tx, row.kind, by), ...(confirm ? { confirm } : {}) };
+  let question: GateTest;
+  try {
+    mustBeAbout(row, seen);
+    question = startQuestion(row, SCOPE, confirm);
+  } catch (error) {
+    throw await withConfirmation(error, gateTestOf(row, SCOPE), run);
+  }
+  const answer = await startGate(question, run);
   const move = startMove(row, question, answer, by, now);
   if (await subjectBusy(tx, row)) throw new ExperimentError('subject_busy');
   try {
@@ -211,7 +242,7 @@ export async function setPlatformShares(
   const row = await locked(tx, testId);
   const question = sharesQuestion(row, SCOPE, shares, rev);
   if (question.repeated !== null) return { stage: question.repeated };
-  const answer = await stageGate(question.test, question.shares, by, { tx });
+  const answer = await stageGate(question.test, question.shares, by, gateRun(tx, row.kind, by));
   const move = sharesMove(row, question.shares, answer, by, now);
   await update(tx, row, move);
   await record(tx, row.id, move.event);

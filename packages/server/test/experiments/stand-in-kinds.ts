@@ -1,7 +1,8 @@
-// Stand-in kinds of test: per home one that passes its own gates, one without a gate and one that
-// watches itself. No real kind passes a gate, so these let the tests run whole lives.
-import type { Goal, Scope } from '@erp/experiments';
-import { passGatesForTests } from '../../src/experiments/gates.ts';
+// Stand-in kinds of test: per home one with a limit for each of its acts, which every version keeps,
+// one with no limit at all, so that no gate lets it through, and one that watches itself.
+import type { LimitSpec } from '@erp/experiment-rules';
+import type { Goal, Json, Scope } from '@erp/experiments';
+import { version } from '../../../server-admin/test/experiments/stories/input.ts';
 import {
   defineTestKind,
   removeTestKindForTests,
@@ -21,7 +22,30 @@ const goal = (over: Pick<Goal, 'key' | 'role' | 'better'>): Goal => ({
   ...over,
 });
 
-function standIn(key: string, scope: Scope, watchedBy: TestKind['watchedBy']): TestKind {
+type InUse = { ref: string; content: Json };
+/** What a test file put into use, by subject. */
+const inUse = new Map<string, InUse>();
+
+/** Version `a` of `testInput` is in use for every subject, until a test file says another one is. */
+export const standInUses = (subject: string, now: InUse): void => void inUse.set(subject, now);
+
+/** Every version keeps it: `facts` says which act was asked for. */
+const holds = (act: string): LimitSpec => ({
+  code: `${act}_act`,
+  kind: 'never',
+  act,
+  fact: 'act',
+  op: 'is',
+  value: { fixed: act },
+});
+const ACTS = ['show', 'use'];
+
+function standIn(
+  key: string,
+  scope: Scope,
+  watchedBy: TestKind['watchedBy'],
+  limits: readonly LimitSpec[] = ACTS.map(holds),
+): TestKind {
   return {
     key,
     family: 'text',
@@ -29,23 +53,23 @@ function standIn(key: string, scope: Scope, watchedBy: TestKind['watchedBy']): T
     delivery: 'drawn',
     watchedBy,
     confirmsMissing: false,
-    acts: ['show'],
-    limits: [],
+    acts: ACTS,
+    limits,
     goals: () => [
       goal({ key: 'chosen_1d', role: 'winner', better: 'more' }),
       goal({ key: 'complaint_1d', role: 'guard', better: 'less' }),
     ],
     minDays: 1,
     maxDays: 30,
-    current: async (_read, subject) => ({ ref: 'current', content: { words: subject } }),
-    facts: async (_read, version, act) => ({ ref: version.ref, act }),
+    current: async (_read, subject) => inUse.get(subject) ?? version('first'),
+    facts: async (_read, { ref }, act) => ({ ref, act }),
   };
 }
 
 const platform = standIn('standin.platform', 'platform', 'engine');
 const tenant = standIn('standin.tenant', 'tenant', 'engine');
-const noGatePlatform = standIn('standin.platform.no_gate', 'platform', 'engine');
-const noGateTenant = standIn('standin.tenant.no_gate', 'tenant', 'engine');
+const noGatePlatform = standIn('standin.platform.no_gate', 'platform', 'engine', []);
+const noGateTenant = standIn('standin.tenant.no_gate', 'tenant', 'engine', []);
 const watchedByKindPlatform = standIn('standin.platform.by_kind', 'platform', 'kind');
 const watchedByKindTenant = standIn('standin.tenant.by_kind', 'tenant', 'kind');
 
@@ -63,19 +87,15 @@ export function standIns() {
 /** How many callers of this worker use the stand-ins now. */
 let users = 0;
 
-/** Defines the stand-ins and opens the gates of those that have one; answers the undo. */
+/** Defines the stand-ins; answers the undo. */
 export function useStandInKinds(): () => void {
   const all = Object.values(standIns());
   for (const kind of all) if (!testKind(kind.key)) defineTestKind(kind);
-  const closers = [platform, tenant, watchedByKindPlatform, watchedByKindTenant].map((kind) =>
-    passGatesForTests(kind.key),
-  );
   users += 1;
   let done = false;
   return () => {
     if (done) return;
     done = true;
-    for (const close of closers) close();
     users -= 1;
     if (users === 0) for (const kind of all) removeTestKindForTests(kind.key);
   };

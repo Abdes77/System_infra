@@ -15,7 +15,11 @@ import {
   deletePlatformTests,
   storedPlatformTest,
 } from '../../../server/test/experiments/platform-tests.ts';
-import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
+import {
+  standIns,
+  standInUses,
+  useStandInKinds,
+} from '../../../server/test/experiments/stand-in-kinds.ts';
 import type { StaffAuditEntry } from '../../src/audit.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import { adminTestApp } from '../../src/testing.ts';
@@ -120,16 +124,18 @@ const scopes: string[] = [];
 /** What names the home of a test in every input. */
 const homeOf = (home: 'platform' | 'tenant') =>
   home === 'platform' ? {} : { tenantId: mine.tenantId };
-/** An input of `experiments.create` whose versions hold the mark; without goals. */
+/** An input of `experiments.create` whose versions hold the mark, the first one in use; without goals. */
 function inputOf(kind: string, over: Json = {}): Json {
   const { goals: _, ...input } = testInput(kind);
   const versions = input.versions.map((v) => ({ ...v, content: { headline: `${MARK} ${v.ref}` } }));
-  return { ...input, versions, ...over };
+  const whole = { ...input, versions, ...over };
+  standInUses(whole.subject, versions[0] as (typeof versions)[number]);
+  return whole;
 }
 async function create(home: 'platform' | 'tenant', over: Json = {}, app: App = owner) {
   const { testId } = await ok<{ testId: string }>(
     'create',
-    { ...inputOf(KINDS[home]), ...homeOf(home), ...over },
+    { ...inputOf(KINDS[home], over), ...homeOf(home) },
     app,
   );
   made.push(testId);

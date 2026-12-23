@@ -6,4 +6,4 @@ import { PlatformGuardHome } from './platform-guard-home.ts';
 const home = new PlatformGuardHome();
 afterAll(() => home.close());
 
-tellGuardStories(home, 'platform', ['list']);
+tellGuardStories(home, 'platform', ['list', 'start']);

@@ -55,8 +55,12 @@
       "review": "none"
     },
     "TAB3S04": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:03:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB3S05": {
       "status": "todo",
@@ -150,5 +154,5 @@
   ],
   "watchdog": "trig_01V74FcvLWnHNbPN43wxprXj",
   "runner_started_at": "2026-12-23T07:50:22Z",
-  "reason": "brief edit after S03c"
+  "reason": "brief edit after S04"
 }

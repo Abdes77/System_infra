@@ -16,7 +16,7 @@ import {
 import { unstorableText } from '../storable-text.ts';
 import type { By } from './by.ts';
 import { ExperimentError } from './errors.ts';
-import type { GateAnswer, GateTest } from './gates.ts';
+import type { Confirm, GateAnswer, GateTest } from './gates.ts';
 import { type TestKind, testKind } from './kinds.ts';
 import { isOpen, type TestRow } from './row.ts';
 
@@ -38,14 +38,14 @@ export interface Move {
   event: MoveEvent;
 }
 
-/** What the caller of a start saw: the draft's `rev`, and the limit codes a staff member confirmed. */
-export interface Confirm {
-  codes: readonly string[];
-  rev: number;
-}
-
 const KEYS: readonly VersionKey[] = ['a', 'b', 'c', 'd'];
+const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
+/** How long the check of a start holds without a watcher: the tick of the home comes more often. */
+const CHECKED_MS: Readonly<Record<Scope, number>> = {
+  platform: 60 * MINUTE_MS,
+  tenant: 180 * MINUTE_MS,
+};
 /** How many lists and objects the content of a version may hold inside one another. */
 const MAX_DEPTH = 100;
 const STOP_CODE = /^[a-z][a-z0-9_.:]{0,79}$/;
@@ -171,7 +171,8 @@ function newestStage(row: TestRow): Stage {
   return stage;
 }
 
-const gateTestOf = (row: TestRow, scope: Scope): GateTest => ({
+/** What a gate is asked about: the test as it is stored. */
+export const gateTestOf = (row: TestRow, scope: Scope): GateTest => ({
   id: row.id,
   scope,
   kind: row.kind,
@@ -219,7 +220,11 @@ export function createMove(scope: Scope, id: string, input: TestInput, by: By, n
   };
 }
 
-/** A draft written anew as a whole; its `key` and who wrote it down first stay. */
+/** A test that the AI rewrote or started is one of the AI, with the limits of those, and stays one. */
+const originAfter = (row: TestRow, by: By): TestRow['origin'] =>
+  by.origin === 'ai' ? 'ai' : row.origin;
+
+/** A draft written anew as a whole; its `key` stays, and who wrote it down unless the AI does now. */
 export function replaceMove(
   row: TestRow,
   scope: Scope,
@@ -235,7 +240,13 @@ export function replaceMove(
   const next = row.rev + 1;
   return {
     // A forecast was made for what the draft said before.
-    set: { ...draftOf(input, kind, at), forecast: null, rev: next, updatedAt: at },
+    set: {
+      ...draftOf(input, kind, at),
+      forecast: null,
+      origin: originAfter(row, by),
+      rev: next,
+      updatedAt: at,
+    },
     event: eventOf('replaced', { rev: next }, by, at),
   };
 }
@@ -263,8 +274,7 @@ export function startMove(
   if (state === null) throw new ExperimentError('wrong_state');
   const at = now.toISOString();
   const rev = row.rev + 1;
-  const limitsRev = answer.limitsRev ?? null;
-  const waived = answer.waived ?? [];
+  const { limitsRev = null, waived = [], confirmedBy = null } = answer;
   return {
     set: {
       state,
@@ -273,8 +283,14 @@ export function startMove(
       stages: [{ ...newestStage(row), from: at }],
       limitsRev,
       waived,
+      waivedBy: confirmedBy,
+      // The draft that was confirmed.
+      waivedRev: confirmedBy === null ? null : row.rev,
+      origin: originAfter(row, by),
       startedAt: at,
       intakeUntil: new Date(now.getTime() + row.maxDays * DAY_MS).toISOString(),
+      // The versions were checked this moment, so nobody has to wait for the first tick.
+      watchedUntil: new Date(now.getTime() + CHECKED_MS[question.scope]).toISOString(),
       rev,
       updatedAt: at,
     },

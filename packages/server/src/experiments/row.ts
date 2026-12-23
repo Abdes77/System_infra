@@ -38,7 +38,7 @@ export interface TestRow {
   winner: VersionKey | null;
   outcome: Outcome | null;
   outcomeCode: string | null;
-  /** Who wrote it down first. */
+  /** Who wrote it down first; `ai` as soon as the AI wrote it anew or started it. */
   origin: 'ai' | 'staff' | 'kind';
   staffId: string | null;
   startedAt: string | null;

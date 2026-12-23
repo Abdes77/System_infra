@@ -68,7 +68,7 @@ const isUsed = (key: string): boolean =>
   testKind(key) !== undefined || testKinds().some((kind) => modeKeyOf(kind.key)?.key === key);
 
 /** How a kind reads the platform on this connection: inside a transaction never on a second one. */
-const readerOn = (conn: SqlRunner): Reader => ({
+export const readerOn = (conn: SqlRunner): Reader => ({
   scope: 'platform',
   platform: platformApiIn(conn),
 });

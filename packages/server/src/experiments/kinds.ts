@@ -33,7 +33,7 @@ export interface TestKind {
   watchedBy: 'engine' | 'kind';
   /** Uses the mode of another kind. */
   follows?: string;
-  /** With limits missing a staff member confirms the amounts at the start. */
+  /** With limits missing a staff member confirms the `amounts` at the start. For the platform only. */
   confirmsMissing: boolean;
   acts: readonly string[];
   limits: readonly LimitSpec[];
@@ -51,6 +51,11 @@ export interface TestKind {
     act: string,
     input: Json,
   ): Promise<Facts>;
+  /** What a company pays with a version, per seat and month: the lowest and the highest amount. */
+  amounts?(
+    read: Reader,
+    version: { ref: string; content: Json },
+  ): Promise<{ lowMinor: number; highMinor: number; currency: string }>;
   /** The subjects whose version in use is looked at when staff save a list of limits. */
   subjects?(read: Reader): Promise<readonly string[]>;
   /**
@@ -107,6 +112,15 @@ function limitFaults({ code, value }: LimitSpec, scope: Scope, path: string): Fa
   return found;
 }
 
+/** Staff confirm amounts, so the kind can say them; only what the platform sells charges a company. */
+function confirmFaults({ confirmsMissing, scope, amounts }: TestKind): Fault[] {
+  if (!confirmsMissing) return [];
+  return [
+    ...(scope === 'platform' ? [] : [{ path: 'confirmsMissing', code: 'scope' }]),
+    ...(typeof amounts === 'function' ? [] : [{ path: 'amounts', code: 'required' }]),
+  ];
+}
+
 function faultsOf(kind: TestKind): Fault[] {
   const { key } = kind;
   if (typeof key !== 'string' || !KIND_KEY.test(key)) return [{ path: 'key', code: 'format' }];
@@ -146,6 +160,7 @@ function faultsOf(kind: TestKind): Fault[] {
       (i) => `limits[${i}].code`,
     ),
     ...kind.limits.flatMap((limit, i) => limitFaults(limit, kind.scope, `limits[${i}]`)),
+    ...confirmFaults(kind),
   ];
 }
 

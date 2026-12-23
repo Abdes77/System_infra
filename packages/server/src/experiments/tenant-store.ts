@@ -12,15 +12,16 @@ import {
   type Row,
   type SqlRunner,
   type TenantDb,
+  type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Outcome, Stage, TestInput } from '@erp/experiments';
-import { byOfActor } from './by.ts';
+import { type By, byOfActor, type SystemOrigin } from './by.ts';
 import { ExperimentError } from './errors.ts';
-import { stageGate, startGate } from './gates.ts';
+import { type Confirm, type GateRun, stageGate, startGate } from './gates.ts';
 import { putIndexRow } from './index-row.ts';
+import { lockStartsOfAi, lockSubject, mustBeAbout } from './locks.ts';
 import {
-  type Confirm,
   createMove,
   type Move,
   type MoveEvent,
@@ -31,6 +32,7 @@ import {
   startQuestion,
   stopMove,
 } from './moves.ts';
+import { policyOf, tenantOff } from './policy.ts';
 import { columnsOf, isTestId, TEST_COLUMNS, type TestRow, testRowOf } from './row.ts';
 
 const SCOPE = 'tenant';
@@ -57,6 +59,13 @@ async function find(
     [tenantId, testId],
   );
   return row ? testRowOf(row) : null;
+}
+
+/** The test with its row locked until the change ends. */
+async function locked(tx: SqlRunner, tenantId: string, testId: string): Promise<TestRow> {
+  const row = await find(tx, tenantId, testId, 'for update');
+  if (!row) throw new ExperimentError('not_found');
+  return row;
 }
 
 async function insert(tx: SqlRunner, tenantId: string, move: Move): Promise<TestRow> {
@@ -127,7 +136,7 @@ async function commitMove(
   actor: Actor,
   action: Action,
   testId: string,
-  decide: (tx: SqlRunner) => Promise<Decided>,
+  decide: (tx: TenantWriteTx) => Promise<Decided>,
 ): Promise<TestRow> {
   const name = `experiments.${action}`;
   let decided: Decided | undefined;
@@ -163,13 +172,40 @@ const moveStored = (
   actor: Actor,
   action: Action,
   testId: string,
-  decide: (row: TestRow, tx: SqlRunner) => Move | Promise<Move>,
+  decide: (row: TestRow, tx: TenantWriteTx) => Move | Promise<Move>,
 ): Promise<TestRow> =>
   commitMove(db, actor, action, testId, async (tx) => {
-    const before = await find(tx, db.tenantId, testId, 'for update');
-    if (!before) throw new ExperimentError('not_found');
+    const before = await locked(tx, db.tenantId, testId);
     return { before, move: await decide(before, tx) };
   });
+
+/**
+ * What a gate asks for a test of this tenant. A kind reads over the transaction of the change. The
+ * list and the switches are rows of the platform, read now on a connection of its own.
+ */
+const gateRun = (tx: TenantWriteTx, tenantId: string, kind: string, by: By): GateRun => ({
+  by,
+  read: { scope: 'tenant', tenantId, db: { tenantId, read: (fn) => fn(tx) } },
+  off: async () => (await tenantOff(kind, tenantId, { fresh: true })).off,
+  policy: async (lock) => {
+    if (lock === 'update') await lockStartsOfAi(tx, tenantId, kind);
+    return policyOf(kind, { fresh: true });
+  },
+  openTestsOfAi: async () => {
+    const [row] = await tx.query<{ n: number }>(
+      `select count(*)::int as n from tenant.experiments
+        where tenant_id = $1::uuid and kind = $2 and origin = 'ai'
+          and state in ('running', 'waits', 'watching')`,
+      [tenantId, kind],
+    );
+    return (row as { n: number }).n;
+  },
+});
+
+/** `by`: what a process of the system moves the test as; staff are staff whatever it says. */
+interface ActsAs {
+  by?: SystemOrigin;
+}
 
 async function testOfKey(db: TenantDb, key: string): Promise<{ testId: string } | null> {
   const [row] = await db.read((tx) =>
@@ -186,11 +222,12 @@ export async function createTenantTest(
   db: TenantDb,
   actor: Actor,
   input: TestInput,
+  opts: ActsAs = {},
 ): Promise<{ testId: string }> {
   // Also before the look at the key, which is outside the change.
   mustBeAllowed(actor);
   const testId = newId();
-  const move = createMove(SCOPE, testId, input, byOfActor(actor), new Date());
+  const move = createMove(SCOPE, testId, input, byOfActor(actor, opts.by), new Date());
   const key = move.set.key ?? null;
   const first = key === null ? null : await testOfKey(db, key);
   if (first) return first;
@@ -206,37 +243,46 @@ export async function createTenantTest(
   return { testId };
 }
 
-/** Writes a draft anew as a whole; only its `key` and its origin stay. */
+/** Writes a draft anew as a whole; its `key` stays, and its origin unless the AI writes it. */
 export async function replaceTenantDraft(
   db: TenantDb,
   actor: Actor,
   testId: string,
   rev: number,
   input: TestInput,
+  opts: ActsAs = {},
 ): Promise<{ rev: number }> {
   const after = await moveStored(db, actor, 'replace', testId, (row) =>
-    replaceMove(row, SCOPE, rev, input, byOfActor(actor), new Date()),
+    replaceMove(row, SCOPE, rev, input, byOfActor(actor, opts.by), new Date()),
   );
   return { rev: after.rev };
 }
 
 /**
  * Starts a draft. `opts.rev` is the rev the caller saw and is needed for every start: without it
- * `invalid` (path `rev`), another one `changed_since`.
+ * `invalid` (path `rev`), another one `changed_since`. The subject is locked before the row, so that
+ * nothing of it is put into use or taken back while the gate looks at it.
  */
 export async function startTenantTest(
   db: TenantDb,
   actor: Actor,
   testId: string,
-  opts: { rev?: number; now?: Date } = {},
+  opts: ActsAs & { rev?: number; now?: Date } = {},
 ): Promise<void> {
   const { rev, now = new Date() } = opts;
-  const by = byOfActor(actor);
+  const { tenantId } = db;
+  const by = byOfActor(actor, opts.by);
+  // No kind of a tenant confirms amounts.
   const confirm: Confirm | undefined = rev === undefined ? undefined : { codes: [], rev };
-  await moveStored(db, actor, 'start', testId, async (row, tx) => {
+  await commitMove(db, actor, 'start', testId, async (tx) => {
+    const seen = await find(tx, tenantId, testId);
+    if (!seen) throw new ExperimentError('not_found');
+    await lockSubject(tx, seen, tenantId);
+    const row = await locked(tx, tenantId, testId);
+    mustBeAbout(row, seen);
     const question = startQuestion(row, SCOPE, confirm);
-    const answer = await startGate(question, { tx, by, ...(confirm ? { confirm } : {}) });
-    return startMove(row, question, answer, by, now);
+    const run = { ...gateRun(tx, tenantId, row.kind, by), ...(confirm ? { confirm } : {}) };
+    return { before: row, move: startMove(row, question, await startGate(question, run), by, now) };
   });
 }
 
@@ -260,16 +306,21 @@ export async function setTenantShares(
   actor: Actor,
   testId: string,
   shares: Stage['shares'],
-  opts: { now?: Date; rev?: number } = {},
+  opts: ActsAs & { now?: Date; rev?: number } = {},
 ): Promise<{ stage: number; rev: number }> {
   const { now = new Date(), rev } = opts;
-  const by = byOfActor(actor);
+  const by = byOfActor(actor, opts.by);
   let stage = 0;
   try {
     const after = await moveStored(db, actor, 'shares', testId, async (row, tx) => {
       const question = sharesQuestion(row, SCOPE, shares, rev);
       if (question.repeated !== null) throw new SharesRepeated(question.repeated, row.rev);
-      const answer = await stageGate(question.test, question.shares, by, { tx });
+      const answer = await stageGate(
+        question.test,
+        question.shares,
+        by,
+        gateRun(tx, db.tenantId, row.kind, by),
+      );
       const move = sharesMove(row, question.shares, answer, by, now);
       stage = move.stage;
       return move;
@@ -287,12 +338,12 @@ export async function stopTenantTest(
   actor: Actor,
   testId: string,
   why: { outcome: Outcome; code: string },
-  opts: { now?: Date; rev?: number } = {},
+  opts: ActsAs & { now?: Date; rev?: number } = {},
 ): Promise<void> {
   const { now = new Date(), rev } = opts;
   await moveStored(db, actor, 'stop', testId, (row) =>
     // There is no table of applies before track TAB3, so no version of a test was applied.
-    stopMove(row, why, false, byOfActor(actor), now, rev),
+    stopMove(row, why, false, byOfActor(actor, opts.by), now, rev),
   );
 }
 

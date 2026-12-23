@@ -32,6 +32,8 @@ const perCurrency = {
   value: { staff: true as const, type: 'number' as const, per: 'currency' as const },
 };
 
+const amounts = async () => ({ lowMinor: 1, highMinor: 2, currency: 'EUR' });
+
 /** What the guard could not hold (TAB3S03b): the kind, and all that the refusal says. */
 const NOT_HELD: [string, () => TestKind, { path: string; code: string }][] = [
   [
@@ -58,6 +60,16 @@ const NOT_HELD: [string, () => TestKind, { path: string; code: string }][] = [
     'a limit per currency for tests of a tenant',
     () => base({ scope: 'tenant', limits: [perCurrency] }),
     { path: 'limits[0].value.per', code: 'scope' },
+  ],
+  [
+    'a kind that confirms amounts and cannot say them',
+    () => base({ confirmsMissing: true }),
+    { path: 'amounts', code: 'required' },
+  ],
+  [
+    'a kind of a tenant that confirms amounts',
+    () => base({ scope: 'tenant', confirmsMissing: true, amounts }),
+    { path: 'confirmsMissing', code: 'scope' },
   ],
 ];
 
@@ -129,6 +141,7 @@ describe('a kind that is in order', () => {
     expect(testKind(kind.key)).toBe(kind);
     defineTestKind(base({ key: 'kinds_test.of_tenants', scope: 'tenant', limits: [limit] }));
     defineTestKind(base({ key: 'kinds_test.family:price' }));
+    defineTestKind(base({ key: 'kinds_test.confirms', confirmsMissing: true, amounts }));
   });
 
   it('has its goals asked for its example subject', () => {
@@ -269,10 +282,13 @@ describe('@erp/server/experiments', () => {
       'createMove',
       'createTenantTest',
       'defineTestKind',
+      'gateTestOf',
       'isOpen',
       'isTestId',
       'limitsOf',
+      'lockSubject',
       'modeKeyOf',
+      'mustBeAbout',
       'noteTenantUnits',
       'oldUnitsBefore',
       'openTenantTests',
@@ -303,6 +319,7 @@ describe('@erp/server/experiments', () => {
       'testKind',
       'testKinds',
       'testRowOf',
+      'withConfirmation',
     ]);
     const source = readFileSync('packages/server/src/experiments/index.ts', 'utf8');
     expect(source).not.toMatch(/export\s*\*|ForTests/);

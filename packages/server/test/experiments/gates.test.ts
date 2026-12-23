@@ -1,15 +1,30 @@
-// The two gates, and who moves a test.
+// The two gates on their own: which kinds they know, what they ask of a home and in which order, and
+// who moves a test. What they decide in a transaction is in
+// packages/server-admin/test/experiments/start-gate.test.ts.
+import type { LimitSpec, StaffLimits } from '@erp/experiment-rules';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { byOfActor } from '../../src/experiments/by.ts';
+import { type By, byOfActor } from '../../src/experiments/by.ts';
+import * as gates from '../../src/experiments/gates.ts';
 import {
-  type GateTest,
-  passGatesForTests,
-  stageGate,
-  startGate,
-} from '../../src/experiments/gates.ts';
+  defineTestKind,
+  removeTestKindForTests,
+  type TestKind,
+} from '../../src/experiments/kinds.ts';
 import { standIns, useStandInKinds } from './stand-in-kinds.ts';
 
-const test = (kind: string): GateTest => ({
+const { stageGate, startGate } = gates;
+const KEY = 'gates_test.kind';
+const AI: By = { origin: 'ai' };
+const STAFF: By = { origin: 'staff', staffId: 'staff' };
+
+const version = (key: 'a' | 'b', ref: string) => ({
+  key,
+  ref,
+  content: null,
+  droppedAt: null,
+  dropCode: null,
+});
+const test = (kind: string, over: Partial<gates.GateTest> = {}): gates.GateTest => ({
   id: 'id',
   scope: 'platform',
   kind,
@@ -17,78 +32,161 @@ const test = (kind: string): GateTest => ({
   origin: 'staff',
   delivery: 'drawn',
   watchedBy: 'engine',
-  versions: [],
-  stages: [],
+  versions: [version('a', 'old'), version('b', 'new')],
+  stages: [{ no: 1, from: '', shares: { a: 8000, b: 2000 } }],
   goals: [],
   minDays: 1,
   maxDays: 30,
   rev: 1,
+  ...over,
 });
-const shares = { a: 5000, b: 5000 };
-const by = { origin: 'watch' } as const;
-const NO = { ok: false, code: 'no_guard' };
 
-const both = async (kind: string) => [
-  await startGate(test(kind)),
-  await stageGate(test(kind), shares, by),
-];
+/** A home in memory; `asked` holds what the gate asked it, in order. */
+function home(by: By, values: StaffLimits['values'] = {}, open = 0) {
+  const asked: string[] = [];
+  const say = <T>(what: string, answer: T): T => {
+    asked.push(what);
+    return answer;
+  };
+  const run: gates.GateRun = {
+    by,
+    read: { scope: 'tenant', tenantId: 'tenant', db: {} as never },
+    off: async () => say('off', false),
+    policy: async (lock) =>
+      say(`policy ${lock}`, {
+        mode: 'staff_first' as const,
+        limits: { rev: 4, values, complete: false },
+      }),
+    openTestsOfAi: async () => say('open', open),
+  };
+  return { run, asked };
+}
+const limit = (act: string): LimitSpec => ({
+  code: `${act}_act`,
+  kind: 'never',
+  act,
+  fact: 'act',
+  op: 'is',
+  value: { fixed: act },
+});
+const define = (over: Partial<TestKind> = {}): string =>
+  defineTestKind({
+    ...standIns().platform,
+    key: KEY,
+    acts: ['use'],
+    limits: [limit('use')],
+    current: async () => ({ ref: 'old', content: null }),
+    ...over,
+  }).key;
+const both = async (kind: string, by: By = STAFF) => {
+  const { run, asked } = home(by);
+  const shares = { a: 9000, b: 1000 };
+  return {
+    answers: [await startGate(test(kind), run), await stageGate(test(kind), shares, by, run)],
+    asked,
+  };
+};
+const no = (code: string) => ({ ok: false, code });
 
-const undos: (() => void)[] = [];
 afterEach(() => {
   vi.unstubAllEnvs();
-  for (const undo of undos.splice(0)) undo();
+  removeTestKindForTests(KEY);
 });
 
 describe('the gates', () => {
   it.each(['nobody.knows', 'price', 'automation:inbox.reply'])('refuse %s', async (kind) => {
-    expect(await both(kind)).toEqual([NO, NO]);
+    const { answers, asked } = await both(kind);
+    expect(answers).toEqual([no('unknown_kind'), no('unknown_kind')]);
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    ['has no limit', { limits: [] }],
+    ['has an act without one', { acts: ['use', 'charge'] }],
+    ['names no limit for the act use', { acts: ['charge'], limits: [limit('charge')] }],
+  ])('refuse a kind that %s, and ask the home nothing', async (_what, over) => {
+    const { answers, asked } = await both(define(over));
+    expect(answers).toEqual([no('no_guard'), no('no_guard')]);
+    expect(asked).toEqual([]);
   });
 
   it('let the stand-ins through, but not those without a gate, until undone', async () => {
     const kinds = standIns();
-    expect(await both(kinds.platform.key)).toEqual([NO, NO]);
     const undo = useStandInKinds();
-    for (const kind of [
-      kinds.platform,
-      kinds.tenant,
-      kinds.watchedByKindPlatform,
-      kinds.watchedByKindTenant,
-    ]) {
-      expect(await both(kind.key)).toEqual([{ ok: true }, { ok: true }]);
+    const a = { ...version('a', ''), ...(await kinds.platform.current({} as never, 'subject')) };
+    const versions = [a, version('b', 'new')];
+    const answersOf = async (kind: string) => {
+      const { run } = home(STAFF);
+      return [
+        (await startGate(test(kind, { versions }), run)).ok,
+        (await stageGate(test(kind), { a: 9000, b: 1000 }, STAFF, run)).ok,
+      ];
+    };
+    for (const kind of Object.values(kinds)) {
+      const isOpen = !kind.key.endsWith('no_gate');
+      expect(await answersOf(kind.key), kind.key).toEqual([isOpen, isOpen]);
     }
-    expect(await both(kinds.noGatePlatform.key)).toEqual([NO, NO]);
-    expect(await both(kinds.noGateTenant.key)).toEqual([NO, NO]);
     undo();
-    expect(await both(kinds.platform.key)).toEqual([NO, NO]);
+    expect(await answersOf(kinds.platform.key)).toEqual([false, false]);
   });
 
-  it('answer with the gate a test gave, the last one first', async () => {
-    const outer = passGatesForTests('gates_test', {
-      start: async () => ({ ok: false, code: 'limit' }),
-    });
-    const inner = passGatesForTests('gates_test', {
-      stage: async (_test, given) => ({ ok: true, limitsRev: given.a }),
-    });
-    undos.push(outer, inner);
-    expect(await both('gates_test')).toEqual([{ ok: true }, { ok: true, limitsRev: 5000 }]);
-    inner();
-    expect(await both('gates_test')).toEqual([{ ok: false, code: 'limit' }, { ok: true }]);
-  });
-
-  it('refuse outside a software test, even what a test opened, and open nothing there', async () => {
-    undos.push(passGatesForTests('gates_test'));
+  it('answer the same outside a software test, and have no other way in', async () => {
+    const kind = define();
+    const inTest = await both(kind);
+    expect(inTest.answers).toEqual([{ ok: true, limitsRev: 4, waived: [] }, { ok: true }]);
     vi.stubEnv('VITEST', '');
     vi.stubEnv('NODE_ENV', 'production');
-    expect(await both('gates_test')).toEqual([NO, NO]);
-    expect(() => passGatesForTests('price')).toThrow(/software test/);
+    expect(await both(kind)).toEqual(inTest);
+    expect(Object.keys(gates).sort()).toEqual(['stageGate', 'startGate', 'withConfirmation']);
+  });
+
+  it('ask the switch before the kind, then the list, then the open tests', async () => {
+    const order: string[] = [];
+    const kind = define({
+      current: async () => {
+        order.push(...asked, 'current');
+        return { ref: 'old', content: null };
+      },
+    });
+    const { run, asked } = home(AI);
+    expect(await startGate(test(kind), run)).toMatchObject({ ok: true });
+    expect(order).toEqual(['off', 'current']);
+    expect(asked).toEqual(['off', 'policy update', 'open']);
+  });
+
+  it('read the list for a stage of the AI alone, and never the switch', async () => {
+    const kind = define();
+    expect((await both(kind)).asked).toEqual(['off', 'policy share']);
+    const stage = async (origin: 'ai' | 'staff', by: By, b: number) => {
+      const { run, asked } = home(by, { test_share_most: 3_000 });
+      const shares = { a: 10_000 - b, b };
+      return [await stageGate(test(kind, { origin }), shares, by, run), asked];
+    };
+    expect(await stage('staff', STAFF, 5_000)).toEqual([{ ok: true }, []]);
+    for (const [origin, by] of [
+      ['ai', STAFF],
+      ['staff', AI],
+    ] as const) {
+      expect(await stage(origin, by, 3_000)).toEqual([{ ok: true }, ['policy share']]);
+      expect(await stage(origin, by, 3_001)).toEqual([no('test_share_most'), ['policy share']]);
+    }
   });
 });
 
 describe('who moves a test', () => {
-  const actor = { userId: 'u', staffId: null, requestId: 'r' };
+  const actor = { userId: null, staffId: null, requestId: 'r' };
 
   it('is staff with a staffId, else a kind', () => {
     expect(byOfActor({ ...actor, staffId: 's' })).toEqual({ origin: 'staff', staffId: 's' });
     expect(byOfActor(actor)).toEqual({ origin: 'kind' });
+  });
+
+  it('is what the system says it is, and nobody else is asked', () => {
+    for (const by of ['ai', 'kind', 'watch'] as const) {
+      expect(byOfActor(actor, by)).toEqual({ origin: by });
+      expect(byOfActor({ ...actor, staffId: 's' }, by)).toEqual({ origin: 'staff', staffId: 's' });
+      expect(byOfActor({ ...actor, userId: 'u' }, by)).toEqual({ origin: 'kind' });
+    }
+    expect(byOfActor(actor, 'staff' as never)).toEqual({ origin: 'kind' });
   });
 });

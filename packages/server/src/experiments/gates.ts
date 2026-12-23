@@ -1,10 +1,18 @@
-// The two gates of a test: may it start, may its shares change. Both refuse every kind with
-// `no_guard` until the limits of track TAB3 replace them. The only way through is
-// `passGatesForTests`, which works in a software test alone: no variable and no option opens a gate.
-import type { SqlRunner } from '@erp/db';
+// The two gates of a test (design part 43, 5.5 and 7.4): may it start, may its shares change. They ask
+// the rules of @erp/experiment-rules with what the home hands them, and hold no SQL: a home locks and
+// reads in its own transaction (`GateRun`). A refusal is an answer, so the home writes nothing; what
+// cannot be read is thrown, and nothing starts either. There is no way round a gate, also not in a
+// software test.
+import { checkFacts, ENGINE_LIMITS, missingCodes, withEngineValues } from '@erp/experiment-rules';
 import type { Goal, Json, Scope, Stage, TestVersion } from '@erp/experiments';
+import { canonicalJson } from '@erp/workflow';
 import type { By } from './by.ts';
-import { inSoftwareTest } from './kinds.ts';
+import { ExperimentError } from './errors.ts';
+import { type Reader, type TestKind, testKind } from './kinds.ts';
+import type { Policy } from './policy.ts';
+
+type Shares = Stage['shares'];
+type Limits = Policy['limits'];
 
 export interface GateTest {
   id: string;
@@ -22,57 +30,191 @@ export interface GateTest {
   rev: number;
 }
 
-export type GateAnswer =
-  | { ok: true; limitsRev?: number; waived?: readonly string[] }
-  | { ok: false; code: string; detail?: Json };
-
-interface OpenedGate {
-  start?: typeof startGate;
-  stage?: typeof stageGate;
+/** What the caller of a start saw: the draft's `rev`, and the limit codes a staff member confirmed. */
+export interface Confirm {
+  codes: readonly string[];
+  rev: number;
 }
 
-/** The gates tests opened, per kind; the last one opened answers. */
-const opened = new Map<string, OpenedGate[]>();
-
-function openedFor(kind: string): OpenedGate | undefined {
-  // Asked again here: outside a software test nothing gets through, whatever was opened.
-  return inSoftwareTest() ? opened.get(kind)?.at(-1) : undefined;
-}
-
-const refused = (): GateAnswer => ({ ok: false, code: 'no_guard' });
-
-/** `run`: the transaction of the start (so that track TAB3 can lock and read limits in it), who starts, what was confirmed. */
-export async function startGate(
-  test: GateTest,
-  run?: { tx: SqlRunner; by: By; confirm?: { codes: readonly string[]; rev: number } },
-): Promise<GateAnswer> {
-  const gate = openedFor(test.kind);
-  if (!gate) return refused();
-  return gate.start ? gate.start(test, run) : { ok: true };
-}
-
-export async function stageGate(
-  test: GateTest,
-  shares: Stage['shares'],
-  by: By,
-  run?: { tx: SqlRunner },
-): Promise<GateAnswer> {
-  const gate = openedFor(test.kind);
-  if (!gate) return refused();
-  return gate.stage ? gate.stage(test, shares, by, run) : { ok: true };
+/** What a home gives a gate. Everything is read and locked in the transaction of the move. */
+export interface GateRun {
+  by: By;
+  confirm?: Confirm;
+  /** How a kind reads: over the transaction of the move, never on a second connection. */
+  read: Reader;
+  /** Whether testing is switched off for all, for the kind or for the tenant, read now. */
+  off(): Promise<boolean>;
+  /**
+   * The mode and the limits as they are now. `update` lets one start of the AI after the other
+   * through, so that `openTestsOfAi` counts right; a home that can also holds off a save of the list.
+   */
+  policy(lock: 'share' | 'update'): Promise<Pick<Policy, 'mode' | 'limits'>>;
+  /** The open tests of the kind of origin `ai`, in this home and for this tenant. */
+  openTestsOfAi(): Promise<number>;
 }
 
 /**
- * Test seam: lets one kind through both gates (or answers with `gate`); answers the undo. Throws
- * outside a software test. index.ts does not export it.
+ * `limitsRev`: the revision of the list the versions were checked against. `waived`: the codes without
+ * a value. `confirmedBy`: the staff member who confirmed exactly these.
  */
-export function passGatesForTests(kind: string, gate: OpenedGate = {}): () => void {
-  if (!inSoftwareTest()) throw new Error('passGatesForTests: only a software test opens a gate');
-  const mine = { ...gate };
-  opened.set(kind, [...(opened.get(kind) ?? []), mine]);
-  return () => {
-    const rest = (opened.get(kind) ?? []).filter((other) => other !== mine);
-    if (rest.length > 0) opened.set(kind, rest);
-    else opened.delete(kind);
-  };
+export type GateAnswer =
+  | { ok: true; limitsRev?: number; waived?: readonly string[]; confirmedBy?: string }
+  | { ok: false; code: string; detail?: Json };
+type Refused = Extract<GateAnswer, { ok: false }>;
+
+/** The act every version does: it is given out. */
+const USE = 'use';
+const NO_LIST: Limits = { rev: 0, values: {}, complete: false };
+
+/** A kind with an act that no limit names is not guarded: the act of its version in use is refused too. */
+const isGuarded = ({ acts, limits }: TestKind): boolean =>
+  [USE, ...acts].every((act) => {
+    const answer = checkFacts(limits, NO_LIST, act, {}, 'skip');
+    return answer.ok || answer.code !== 'unknown_act';
+  });
+
+/** Why no test of the kind passes a gate, or null. */
+function kindRefusal(kind: TestKind | undefined): Refused | null {
+  if (!kind) return { ok: false, code: 'unknown_kind' };
+  return isGuarded(kind) ? null : { ok: false, code: 'no_guard' };
+}
+
+/** Whether the engine's own two limits hold for the test: the AI wrote it down, or moves it now. */
+const isOfAi = ({ origin, watchedBy }: GateTest, by: By): boolean =>
+  watchedBy === 'engine' && (origin === 'ai' || by.origin === 'ai');
+
+/** What one of the engine's own two limits says. */
+function engineRefusal(limits: Limits, act: string, facts: Record<string, number>): Refused | null {
+  const answer = checkFacts(ENGINE_LIMITS, withEngineValues(limits), act, facts, { waived: [] });
+  return answer.ok ? null : { ok: false, code: answer.code };
+}
+
+function shareRefusal(limits: Limits, shares: Shares): Refused | null {
+  const { b = 0, c = 0, d = 0 } = shares;
+  return engineRefusal(limits, 'test.stage', { challengersShare: b + c + d });
+}
+
+/** Whether version `a` is what is in use now, with the same content. */
+async function isInUse(kind: TestKind, { subject, versions }: GateTest, read: Reader) {
+  const now = await kind.current(read, subject);
+  const a = versions.find(({ key }) => key === 'a');
+  return (
+    now !== null && now.ref === a?.ref && canonicalJson(now.content) === canonicalJson(a.content)
+  );
+}
+
+/** The kind's own limits without a value. */
+const missingOf = async (kind: TestKind, { values }: Limits, read: Reader): Promise<string[]> =>
+  missingCodes(kind.limits, values, (await kind.currencies?.(read)) ?? []);
+
+/** The refusal of the first version that a limit stops in the act `use`, or null. */
+async function versionRefusal(
+  kind: TestKind,
+  { versions }: GateTest,
+  limits: Limits,
+  waived: readonly string[],
+  read: Reader,
+): Promise<Refused | null> {
+  for (const { key, ref, content } of versions) {
+    const facts = await (async () => kind.facts(read, { ref, content }, USE, null))().catch(
+      () => null,
+    );
+    if (!facts) return { ok: false, code: 'fact_missing', detail: { version: key } };
+    const answer = checkFacts(kind.limits, limits, USE, facts, key === 'a' ? 'skip' : { waived });
+    if (!answer.ok) return { ok: false, code: answer.code, detail: { version: key } };
+  }
+  return null;
+}
+
+/** What a staff member confirms: the codes without a value, the draft's `rev`, the amounts by version. */
+async function toConfirm(
+  kind: TestKind,
+  { versions, rev }: GateTest,
+  codes: string[],
+  read: Reader,
+): Promise<Json> {
+  const amounts: Record<string, Json> = {};
+  for (const { key, ref, content } of versions) {
+    // `defineTestKind` takes no kind that confirms and has no `amounts`.
+    const found = await kind.amounts?.(read, { ref, content });
+    if (found) {
+      const { lowMinor, highMinor, currency } = found;
+      amounts[key] = { lowMinor, highMinor, currency };
+    }
+  }
+  return { codes, rev, amounts };
+}
+
+/** Whether the codes that were sent are exactly these, in any order. */
+function isSame(sent: readonly string[], codes: readonly string[]): boolean {
+  const set = new Set(sent);
+  return set.size === codes.length && codes.every((code) => set.has(code));
+}
+
+/**
+ * May this draft start? The home asked `startQuestion` before and holds the locks of the subject and
+ * of the row, so what is in use stays as it is until the transaction ends.
+ */
+export async function startGate(test: GateTest, run: GateRun): Promise<GateAnswer> {
+  const kind = testKind(test.kind);
+  const unfit = kindRefusal(kind);
+  if (!kind || unfit) return unfit as Refused;
+  if (await run.off()) return { ok: false, code: 'switched_off' };
+  if (!(await isInUse(kind, test, run.read))) return { ok: false, code: 'changed_since' };
+
+  const ofAi = isOfAi(test, run.by);
+  const { limits } = await run.policy(ofAi ? 'update' : 'share');
+  const codes = await missingOf(kind, limits, run.read);
+  const refused = await versionRefusal(kind, test, limits, codes, run.read);
+  if (refused) return refused;
+  if (ofAi) {
+    const tooMuch =
+      shareRefusal(limits, test.stages.at(-1)?.shares ?? {}) ??
+      engineRefusal(limits, 'test.start', { openTests: (await run.openTestsOfAi()) + 1 });
+    if (tooMuch) return tooMuch;
+  }
+
+  const passed = { ok: true, limitsRev: limits.rev, waived: codes } as const;
+  if (codes.length === 0 || !kind.confirmsMissing) return passed;
+  const { by, confirm } = run;
+  if (by.origin === 'staff' && confirm && isSame(confirm.codes, codes)) {
+    return { ...passed, confirmedBy: by.staffId };
+  }
+  const detail = await toConfirm(kind, test, codes, run.read);
+  return { ok: false, code: 'limits_missing', detail };
+}
+
+/**
+ * May the open test get these shares? The home asked `sharesQuestion` before. The stage of a winner
+ * that was put into use does not come here: only the engine makes it.
+ */
+export async function stageGate(
+  test: GateTest,
+  shares: Shares,
+  by: By,
+  run: GateRun,
+): Promise<GateAnswer> {
+  const unfit = kindRefusal(testKind(test.kind));
+  if (unfit) return unfit;
+  if (!isOfAi(test, by)) return { ok: true };
+  const { limits } = await run.policy('share');
+  return shareRefusal(limits, shares) ?? { ok: true };
+}
+
+/**
+ * What a start ends with that failed with `error` before the gate. A `changed_since` of a kind that
+ * confirms gets what staff have to confirm of the draft as it is now.
+ */
+export async function withConfirmation(
+  error: unknown,
+  test: GateTest,
+  run: GateRun,
+): Promise<unknown> {
+  const kind = testKind(test.kind);
+  const isOld = error instanceof ExperimentError && error.code === 'changed_since';
+  if (!isOld || !kind?.confirmsMissing) return error;
+  const { limits } = await run.policy('share');
+  const codes = await missingOf(kind, limits, run.read);
+  const detail = await toConfirm(kind, test, codes, run.read);
+  return new ExperimentError('changed_since', { detail });
 }

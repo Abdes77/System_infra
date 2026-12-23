@@ -28,13 +28,28 @@ import {
 } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goal, testInput, version } from '../../../server-admin/test/experiments/stories/input.ts';
-import { passGatesForTests } from '../../src/experiments/gates.ts';
 import { dbFaults } from './faulty-db.ts';
-import { standIns, useStandInKinds } from './stand-in-kinds.ts';
+import { standIns, standInUses, useStandInKinds } from './stand-in-kinds.ts';
 
 vi.mock('@erp/db', async (importOriginal) => {
   const { faultyDb } = await import('./faulty-db.ts');
   return faultyDb(await importOriginal<typeof import('@erp/db')>());
+});
+/** The gate a case put in the place of a real one, for what the home does with its answer or meanwhile. */
+const gates = vi.hoisted(() => ({
+  opened: {} as Partial<
+    Pick<typeof import('../../src/experiments/gates.ts'), 'startGate' | 'stageGate'>
+  >,
+}));
+vi.mock('../../src/experiments/gates.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/experiments/gates.ts')>();
+  const { opened } = gates;
+  const { startGate, stageGate } = real;
+  return {
+    ...real,
+    startGate: (...args: Parameters<typeof startGate>) => (opened.startGate ?? startGate)(...args),
+    stageGate: (...args: Parameters<typeof stageGate>) => (opened.stageGate ?? stageGate)(...args),
+  };
 });
 
 const KIND = standIns().tenant.key;
@@ -59,7 +74,6 @@ let a: Tenant;
 let b: Tenant;
 let far: Tenant;
 let undoKinds: () => void;
-const openedGates: (() => void)[] = [];
 /** The bodies of the reports that were sent. */
 const reports: string[] = [];
 
@@ -81,7 +95,8 @@ beforeEach(() => {
 afterEach(() => {
   dbFaults.killing = false;
   dbFaults.indexPut = null;
-  for (const undo of openedGates.splice(0)) undo();
+  gates.opened.startGate = undefined;
+  gates.opened.stageGate = undefined;
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -94,8 +109,7 @@ afterAll(async () => {
   for (const id of ids) await purgeTenant(id);
 });
 
-const openGate = (...args: Parameters<typeof passGatesForTests>) =>
-  openedGates.push(passGatesForTests(...args));
+const openGate = (gate: typeof gates.opened) => Object.assign(gates.opened, gate);
 
 const create = async (t: Tenant, over: Partial<TestInput> = {}, actor = STAFF): Promise<string> =>
   (await createTenantTest(t.db, actor, testInput(KIND, over))).testId;
@@ -221,6 +235,8 @@ describe('a move', () => {
     ['the system', SYSTEM, 'kind'],
   ])('of %s leaves one event, one audit row and one outbox entry', async (_who, actor, origin) => {
     const t = await newTenant();
+    // An answer without a revision, as the audit row shows.
+    openGate({ startGate: async () => ({ ok: true }) });
     const id = await everyMove(t, actor);
     expect((await audits(t)).map((r) => [r.action, r.detail])).toEqual([
       ['experiments.create', { state: 'draft', rev: 1 }],
@@ -283,8 +299,8 @@ describe('a move', () => {
     const open = await running(a, { subject });
     const draft = await create(a, { subject });
     const noGate = await create(a, { subject: newId() });
-    openGate(KIND, {
-      start: async (test) =>
+    openGate({
+      startGate: async (test) =>
         test.id === noGate ? { ok: false, code: 'limits_missing' } : { ok: true },
     });
     await changesNothing(a, async () => {
@@ -365,9 +381,12 @@ describe('a move', () => {
     const id = await create(a);
     let replace: Promise<unknown> | undefined;
     let assigned: unknown;
-    openGate(KIND, {
-      start: async (_test, run) => {
-        const [row] = (await run?.tx.query('select pg_current_xact_id_if_assigned() as tx')) ?? [];
+    openGate({
+      startGate: async (_test, { read }) => {
+        if (read.scope !== 'tenant') throw new Error('a kind of a tenant reads the tenant');
+        const [row] = await read.db.read((tx) =>
+          tx.query('select pg_current_xact_id_if_assigned() as tx'),
+        );
         assigned = row?.tx;
         replace = movesOf(a.db, STAFF).replace(id);
         replace.catch(() => {});
@@ -548,14 +567,13 @@ describe('what is written beside a test', () => {
   it('holds nothing of what is tested, and neither does a report', async () => {
     const t = await newTenant();
     const mark = `mark${newId()}`;
+    const old = { ref: `${mark} ref`, content: { [mark]: mark } };
+    standInUses(`${mark} subject`, old);
     const over: Partial<TestInput> = {
       key: `${mark} key`,
       subject: `${mark} subject`,
       name: `${mark} name`,
-      versions: [
-        { ref: `${mark} ref`, content: { [mark]: mark } },
-        { ref: `${mark} other`, content: mark },
-      ],
+      versions: [old, { ref: `${mark} other`, content: mark }],
       goals: [goal(`${mark} goal`)],
     };
     const id = await everyMove(t, STAFF, over);
