@@ -18,6 +18,7 @@ import {
   planIssues,
   planSchema,
   proposePlan,
+  type SourceTable,
   type TargetField,
   type TargetType,
 } from '@erp/intake';
@@ -212,7 +213,51 @@ function insert(
   return next;
 }
 
-/** What the rules leave open of a table, with the references whose table did not get in. */
+/** The texts of a column as the rules read them: trimmed, blank ones left out. */
+function* textsOf({ rows }: SourceTable, position: number): Iterable<string> {
+  for (const row of rows) {
+    const cell = row?.[position];
+    const text = typeof cell === 'string' ? cell.trim() : '';
+    if (text !== '') yield text;
+  }
+}
+
+/** Whether a column of the table has every one of the values and no text twice. */
+function hasColumnWith(table: SourceTable, values: ReadonlySet<string>): boolean {
+  return table.columns.some((name, position) => {
+    if (name === '' || table.columns.indexOf(name) !== position) return false;
+    const seen = new Set<string>();
+    for (const text of textsOf(table, position)) {
+      if (seen.has(text)) return false; // most columns end here, after a few rows
+      seen.add(text);
+    }
+    return [...values].every((value) => seen.has(value));
+  });
+}
+
+/**
+ * Whether a reference of a settled table could as well mean a table that has its object already.
+ * The rules saw the settled tables alone. In the whole file they make no reference when two tables
+ * of the type have every value: `1` to `3` may be customers or suppliers.
+ */
+function isDoubtful(
+  { table }: MapTable,
+  { from, transform }: PlanField,
+  typeKey: string | undefined,
+  plan: IntakePlan,
+  tables: ReadonlyMap<string, { table: MapTable }>,
+): boolean {
+  if (transform.kind !== 'reference' || !('column' in from)) return false;
+  const others = plan.objects.flatMap(({ source, target }) => {
+    const other = 'typeKey' in target && target.typeKey === typeKey && tables.get(source);
+    return other ? [other.table.table] : [];
+  });
+  if (others.length === 0) return false;
+  const values = new Set(textsOf(table, table.columns.indexOf(from.column)));
+  return others.some((other) => hasColumnWith(other, values));
+}
+
+/** What the rules leave open of a table, with the references that were not taken. */
 function openOf(
   { table }: MapTable,
   open: readonly OpenItem[],
@@ -299,14 +344,17 @@ export function settleTypes(
     const object = objects.get(source);
     const one = chosen.get(source);
     if (object === undefined || one === undefined) continue;
-    const isLost = ({ transform }: PlanField) =>
-      transform.kind === 'reference' && codes.has(transform.object);
-    const lost = object.fields.filter(isLost);
     const { typeKey, newLabel, table } = one;
+    const lost = object.fields.filter(
+      (field) =>
+        field.transform.kind === 'reference' &&
+        (codes.has(field.transform.object) ||
+          isDoubtful(table, field, chosen.get(field.transform.object)?.typeKey, plan, positions)),
+    );
     const whole: PlanObject = {
       ...object,
       ...(newLabel !== undefined && { target: { newType: { key: typeKey, label: newLabel } } }),
-      fields: object.fields.filter((field) => !isLost(field)),
+      fields: object.fields.filter((field) => !lost.includes(field)),
     };
     const target = newLabel === undefined ? targets.find(({ key }) => key === typeKey) : undefined;
     const inserted = insert(

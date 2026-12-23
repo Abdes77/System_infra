@@ -6485,3 +6485,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPAS03B: a table of the answer that the file has and no request asked for its type is `not_asked`, one the file does not have is `unknown_table`; an entry with neither `typeKey` nor `newType` for a table that was not asked for its type is about columns only and drops nothing.
 - TIMPAS03B: the key of a new type is also unlike every `referenceTo` of the targets' fields, so that a reference to a type the caller does not see never lands in the new one.
 - TIMPAS03B: a settled table of which the rules make no object is `too_large` (past 50 objects), one without a name `invalid_plan`.
+- TIMPAS03B (review): a reference between settled tables is `reference_unresolved` when a table that has its object already, of the referenced type, has every value too: the rules see the settled tables alone, and in the whole file they make no reference then.

@@ -509,6 +509,32 @@ describe('settleTypes', () => {
     expect(result.plan.objects[1]).toBe(plan.objects[0]);
   });
 
+  it('type: a reference that a table of the plan could be meant by as well is open', () => {
+    const firms = (name: string, ids: string[]) =>
+      mapTable(name, { ID: ids, Name: ids.map((id) => `${name} ${id}`) });
+    const [sales] = referring();
+    const suppliers = firms('Suppliers', ['F-100', 'F-101', 'F-102']);
+    const settleBeside = (customers: MapTable) =>
+      settle(
+        [customers, suppliers, sales],
+        answerOf(['Suppliers', 'organisation'], ['Deals', 'sale']),
+        { plan: alone(customers, 'organisation').plan, open: unknown(suppliers, sales) },
+      );
+    // Both have F-100 and F-101: the rules make no reference in the whole file either.
+    const same = settleBeside(firms('Customers', ['F-101', 'F-100', 'F-109']));
+    expect(same.taken).toHaveLength(2);
+    expect(fieldOf(same.plan, 'Deals', 'Organisation')).toBeUndefined();
+    expect(same.open).toEqual([
+      { kind: 'reference_unresolved', table: 'Deals', column: 'Organisation' },
+    ]);
+    const other = settleBeside(firms('Customers', ['F-100', 'F-108', 'F-109']));
+    expect(fieldOf(other.plan, 'Deals', 'Organisation')?.transform).toMatchObject({
+      kind: 'reference',
+      object: 'Suppliers',
+    });
+    expect(other.open).toEqual([]);
+  });
+
   it('type: a new type is named after the table and every column is a new field', () => {
     const table = people('Spring fair visitors');
     const result = settle([table], answerOf(['Spring fair visitors', null, true]));
