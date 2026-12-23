@@ -195,9 +195,9 @@
     "detail": "12 of 12 builder cases pass; at least 12 required"
   },
   "KL3": {
-    "value": 0.687,
+    "value": 0.035,
     "target": "the limit code adds <= 1 ms at p95 to a member or a portal request",
     "pass": true,
-    "detail": "me.get 0.687 ms: p95 22.061 ms with the limiter, 21.404 ms with a pass-through store (difference 0.657 ms; p50 14.171 / 14.202), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.018 ms, database place 0.004 ms, quota pre-check 0.008 ms; portal.me 0.018 ms: p95 7.06 ms with the limiter, 7.088 ms with a pass-through store (difference -0.028 ms; p50 4.793 / 4.783), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.016 ms, database place 0.002 ms"
+    "detail": "me.get 0.035 ms: p95 18.357 ms with the limiter, 18.7 ms with a pass-through store (difference -0.343 ms; p50 13.501 / 13.524), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.022 ms, database place 0.004 ms, quota pre-check 0.009 ms; portal.me 0.03 ms: p95 6.963 ms with the limiter, 6.948 ms with a pass-through store (difference 0.015 ms; p50 4.763 / 4.69), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.012 ms, database place 0.003 ms"
   }
 }
