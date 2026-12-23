@@ -156,3 +156,38 @@ Repair: TFIN6 + T18V, TFIN13, TBUY6; TFIN5, TFIN9, TFIN10 + TFIN13, TBUY6; TFIN1
 - Suppliers' interfaces (Fortnox, Visma, Swish, lenders, insurers); only the design's own claims were read.
 - T15S, T15Q, T17L, T16L, T18V code: these tracks have no branch; their designs and specs were read instead.
 - The KPI commands and step gates of the twelve specs were read, not run. Part 55 was read partly from a working copy that another agent was changing.
+
+## Repairs (by the designer, 23 December 2026)
+
+| Finding | Repair | Where |
+| --- | --- | --- |
+| M1 | Effective rate 6.11 %, the interval halved until both ends round alike, nothing rounded between; for payments at the start the rest is `round(residual / (1 + i))`. 20,000 random leases end at the residual | design D2, D3, 4.1; Q53.2, Q53.3 |
+| M2 | TFIN13 (T15I, T15Q) writes the shared functions; the stop is TBUY6, our migration is gone; drafts are T15Q's `createDraftInChange`; supplier side T17I | design D26, D28, 4.0; TFIN13; catalog |
+| M3 | Money before a sale taxed on the margin is held money and becomes a payment; worked example through to zero | design D17, 4.7; Q53.101, Q53.107, Q53.108 |
+| M4 | Advances kept as net and tax per tax code; a part is taken in steps with a whole tax, the last use takes the rest; 200,000 random lives, 0 differences in net and ledger; the money's last difference is stored | design D17a, 4.7; tables 5350 to 5353; Q53.103 to Q53.106, Q53.112 |
+| M5 | The account of an advance line comes from a hook for line roles, not from a product anybody could use (differs from the finding: smaller); `vatRoleOf` goes by the role, before T17L's rule; applied charts get the roles; 2420 stays on its report line | design 4.7; Q53.108 |
+| M6 | `invoice_credit_lines` written for every credit note; margin and unit cost read it; codes must be equal in both directions | design 4.0, 4.6, 4.12; Q53.87, Q53.214 |
+| M7 | Payments have an origin that only their owner can undo; an advance invoice or line cannot be credited by hand | design 4.0, 4.7; Q53.113, Q53.211, Q53.212 |
+| M8 | One row per payment at the provider; refunds name it; locked month: first open day with notice; hook on the workspace's host; all provider money on the clearing account | design D22, D23, 4.9; Q53.140, Q53.145 to Q53.150 |
+| M9 | No payout procedure of ours. New track TFIN14 is part 49's sender, reads the payee again before the call and writes no supplier payment; a track of its own because it needs TBUY3 | design D29, 4.9; TFIN14 |
+| M10 | Target `booked`: any untied line of the journal on the bank account, tied without an entry; one bank account per legal entity; the comparison names both sides | design 4.11; Q53.180, Q53.184, Q53.186, Q53.189 |
+| M11 | Roles `unit_inventory`, `unit_cogs`; only a line with role `sale` moves stock; account read from the bill's entry; rounds for units bought again; start with an entry; no tax code | design D27, 4.12; Q53.201 to Q53.207 |
+| M12 | The oldest draft stays and the lines of the others are moved into it with their ids; files on a second draft: refused | design D20a, 4.8; Q53.122 |
+| M13 | `TaxSection.advances` in the country pack with source and day; without it only held money | design D17, 4.7; Q53.114 |
+| M14 | `balances(month)` in the adapter; where a system cannot, a check per voucher | design 4.10; Q53.167, Q53.168 |
+| M15 | Said as it is: the journal shows the margin; reading journal lines is a right to see costs, confirmed by an admin before the key goes on; the leak test covers lists, reports, exports, vouchers. Merging the income lines declined: the tax alone gives the margin away | design D14, 5; Q53.91 |
+| M16 | Needs set as asked: TFIN5 TBUY1, TFIN13; TFIN6 TFIN13, T18V; TFIN9 TFIN13; the stop by TBUY6; the portal's button is TUI23's, not a need of TFIN10 | catalog; design 11 |
+| S1 | Question C53-6, default built and off; the design decides nothing about the pause | design D24; TFIN7 |
+| S2 | `start_before_last_sent`; with the same company, search by reference first | design 4.10; Q53.172 |
+| S3 | `keep` or `guard` named for every table of money or personal data | design 3 |
+| S4 | `newUnit` is a list per measure; `margin_new_unit_unknown` | design 4.6; Q53.84 |
+| S5 | `M25` after `E`, for sales only, with a test | design 4.6; TFIN5 |
+| S6, S7 | Rights to read and to receive written out (`post` too, where an invoice is posted); the job acts as the system and names the person | design 4.7; Q53.100 |
+| S8 | A job is freed only when all its lines are credited in full; heads compared by list; `waiting_tax` in a run; extensions also in T15U's completion | design 4.0, 4.8; Q53.122, Q53.125, Q53.215 |
+| S9 | `purchase_price_differs` | design 4.12; Q53.208 |
+| S10 | Reference and document number only; names by a setting that is off | design 4.10; Q53.164 |
+| S11 | Step numbers right; what is not built stands in section 1 | design 1, assumptions |
+| S12 | At most 200 ids a call | design 10.3 |
+| S13 | Order to part 56 in the shared lines | design 11; DECISIONS lines |
+| Neighbours | `marginSold` per purchase; `consignmentPurchase` in `check`; `payer` may be a contact; calls from a job; `billableWork` and `claimBilling` are the claim; `registerStockHolds` not needed | design 4.6 to 4.8, 10 |
+| Owner's rule | Every track builds its screens: section "Screens", 23 screens, steps in 13 specs | design; specs |

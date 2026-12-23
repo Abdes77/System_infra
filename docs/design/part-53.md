@@ -1,6 +1,6 @@
 # Part 53: financing and money around a sale
 
-Designed on 23 December 2026 by chain C from `docs/research/dealership/inventory.md` (the rows B 11, 12.02, 12.05, 12.06, 12.08, 12.09, 14.08, 21.05, 21.09, 22.03, 22.04), the owner's plan of the same day and the code. Its one independent review is written to `docs/design/part-53-review.md`. Each track has its own spec in `autobuild/specs/<track>/SPEC.md`.
+Designed on 23 December 2026 by chain C from `docs/research/dealership/inventory.md` (the rows B 11, 12.02, 12.05, 12.06, 12.08, 12.09, 14.08, 21.05, 21.09, 22.03, 22.04), the owner's plan of the same day and the code. Reviewed independently and repaired the same day (`docs/design/part-53-review.md`). Each track has its own spec in `autobuild/specs/<track>/SPEC.md`.
 
 Words used here. A **unit** is a thing a company sells, rents or works on, one by one (part 48). A **maker** is the manufacturer. **Posting** a document makes it final: it gets its number and never changes. The **margin** is the selling price less the purchase price of one unit. A **stand-in** is code that answers like an outside supplier, for tests. A **port** is one small file through which this part reaches a neighbour, so that a changed neighbour changes one file. **Hidden** means that the record store removes the value before it leaves the server.
 
@@ -8,11 +8,11 @@ Words used here. A **unit** is a thing a company sells, rents or works on, one b
 
 A company can show what a purchase costs in cash, as a loan or as a lease, with the same numbers on the offer and on its website. It sends an application to a lender and follows the answer. It adds insurance and guarantees. It keeps makers' price lists, builds a configuration that fits together, orders it, and lets the customer follow the order. It taxes second-hand units on the margin where the country allows that. It takes advances and deposits and settles them on the final bill. It puts several jobs on one invoice, posts many invoices in one run, and gets invoices paid by link or code. It sends its bookkeeping to an outside accounting system if it wants to, and matches bank statements. The cost of a sold unit reaches the ledger, so that a unit's margin and the accounts agree.
 
-Twelve tracks: `TFIN1` calculator, `TFIN2` applications and income, `TFIN3` insurance and guarantees, `TFIN4` price lists and configurator, `TFIN5` tax on the margin, `TFIN6` advances and money held, `TFIN7` outside accounting systems, `TFIN8` orders to the maker, `TFIN9` combined invoices and invoice runs, `TFIN10` paying by link or code, `TFIN11` bank statements, `TFIN12` the cost of a sold unit in the ledger.
+Fourteen tracks: `TFIN1` calculator, `TFIN2` applications and income, `TFIN3` insurance and guarantees, `TFIN4` price lists and configurator, `TFIN5` tax on the margin, `TFIN6` advances and money held, `TFIN7` outside accounting systems, `TFIN8` orders to the maker, `TFIN9` combined invoices and invoice runs, `TFIN10` paying by link or code, `TFIN11` bank statements, `TFIN12` the cost of a sold unit in the ledger, `TFIN13` what other modules do to invoices and payments inside their own change, `TFIN14` paying out through a provider. Each track builds its own screens (section "Screens").
 
 ### Two companies
 
-**A company that sells units.** It buys a used machine from a private person for 80,000.00 and sells it for 100,000.00 with a loan, an insurance and an advance of 10,000.00. It uses every track.
+**A company that sells units.** It buys a used machine from a private person for 80,000.00 and sells it for 100,000.00 with tax on the margin, a loan, an insurance and 10,000.00 paid beforehand, which are held without tax until the sale (D17). It uses every track.
 
 **A company that is no dealer at all: an installer of heat pumps.** It has no unit records. It uses, without part 48: the calculator with an amount typed by hand, applications to a lender, price lists and the configurator (a pump with options), orders to the maker, advances, one invoice for several jobs, invoice runs, paying by link, the outside accounting link and bank statements. It cannot use the tax on the margin or `TFIN12`, because that needs a purchase per unit, and fit rules that ask about a unit do not match.
 
@@ -23,17 +23,18 @@ Twelve tracks: `TFIN1` calculator, `TFIN2` applications and income, `TFIN3` insu
 - Electronic invoices to the maker, and price lists read by a program from a maker's website.
 - Simplified margin tax per period, margin tax for art, antiques and collectors' items, and any margin scheme outside countries whose pack holds verified data.
 - In the United States: setting off a unit taken in part payment, and a lower sales tax because of it (D16).
-- Reading a bank account through a banking interface, and payment files to the bank. Both need a licence or a contract; files are imported by hand.
+- Reading a bank account through a banking interface, and payment files to the bank. Both need a licence or a contract; files are imported by hand. More than one bank account per legal entity (4.11).
+- In outside accounting systems: sending invoices instead of entries, as Fortnox offers it (D24); an export for Visma Control, whose users take our SIE file (`T18S`). Prices fetched directly from a maker.
+- A taxed advance in a currency other than the legal entity's own; held money may have any currency (4.7).
 - The unit taken in part payment, its loan and its set-off (`TBUY3`, part 49). Offers (`TSAL2`), signing (`TSAL4`), the online purchase (`TSHO5`).
-- Screens. What they must do is listed in each spec under "Screens for later".
 
 ## 2. Design decisions
 
 **D1. The calculator is a pure package, `@erp/financing`.** No reading, no clock, no dependency, pattern `packages/stock`. The offer, the website and the server call the same function. Rejected: a formula field (`@erp/formula` has no annuity function and its `POWER` stops at 100), and npm packages: `financial` 0.2.4, `financejs` 4.1.0, `node-irr` 2.0.5 (all MIT) calculate with floating numbers, round nowhere, and know no fees or residual. About 300 lines are written new.
 
-**D2. Whole minor units, exact fractions, one stated rounding.** The rate is decimal text ("5.95"). The regular payment is computed as an exact `bigint` fraction and rounded once, half away from zero, to `roundTo` minor units (1, or 100 for whole crowns). Interest per month is rounded to one minor unit. The last payment takes what is left, so that the balance ends exactly at the residual. Two computers therefore never differ by a cent.
+**D2. Whole minor units, exact fractions, one stated rounding.** The rate is decimal text ("5.95"). The regular payment is computed as an exact `bigint` fraction and rounded once, half away from zero, to `roundTo` minor units (1, or 100 for whole crowns). Interest per month is rounded to one minor unit. The last payment takes what is left, so that the balance ends exactly at the residual. When payments fall at the start of a month, the rest after the last payment is `round(residual / (1 + i))` and the last month's interest is the residual less this rest; no other rule always ends exactly. Two computers therefore never differ by a cent.
 
-**D3. The effective yearly rate follows the European formula.** The present value of what the customer receives equals the present value of everything the customer pays; a year is twelve equal months. It is found by halving an interval over sums and products only, which every JavaScript engine computes alike, and is shown with two decimals. Source read: Annex I of Directive 2008/48/EC. Directive (EU) 2023/2225 replaces it and could not be read; a step of `TFIN1` compares its Annex III before the feature may be shown to consumers.
+**D3. The effective yearly rate follows the European formula.** The present value of what the customer receives equals the present value of everything the customer pays; a year is twelve equal months. It is found by halving an interval over sums and products only, which every JavaScript engine computes alike. The interval is halved until both ends round to the same two decimals (at most 100 times, then the lower end counts); nothing is rounded in between. Source read: Annex I of Directive 2008/48/EC. Directive (EU) 2023/2225 replaces it and could not be read; a step of `TFIN1` compares its Annex III before the feature may be shown to consumers.
 
 **D4. What the law wants shown is country data, and off until checked.** The country pack gets a `consumerCredit` section with `checkedOn`. Without it, `publicFinancing` answers `disclosure_unverified` and the website shows no monthly cost. Members may still calculate; the answer carries `disclosure: 'unverified'`, and an offer to a consumer shows the calculation only when the country is verified or an admin has confirmed the text in the settings. The section can also demand the sentence that the seller earns a commission, without its amount. No pack ships with this section filled until the lawyer line of section 8 is done.
 
@@ -55,41 +56,45 @@ Twelve tracks: `TFIN1` calculator, `TFIN2` applications and income, `TFIN3` insu
 
 **D13. The tax on the margin is one more tax code of the pack.** The code `M25` has category `E`, rate 0, exemption code `VATEX-EU-F` and the text the law wants. A new member `margin` says by which code the margin is taxed. The way `T15I` computes a document stays unchanged. Rejected: a separate invoice type (two paths), and category `O` (not allowed beside other rows).
 
-**D14. The margin never enters a record.** Purchase price, margin and tax stand in the table `tenant.invoice_margin_lines`, which no record type maps. The portal, the PDF, the e-invoice, the CSV export and the assistant read records, so they cannot carry it. The one reading procedure needs the right to see the unit's cost.
+**D14. The margin never enters the invoice; it does stand in the journal.** Purchase price, margin and tax stand in the table `tenant.invoice_margin_lines`, which no record type maps. So the invoice record, the portal, the PDF, the e-invoice and the export of invoices cannot carry it. The journal must carry it, because the tax return is read from it: whoever may read `ledger_line` can work out what a unit cost, here as with every cost of goods. **Reading journal lines is therefore a right to see costs.** The template gives it to `finance` and `admin` only, and `invoicing.margin` and `ledger.unit_cost` can be switched on only after an admin has confirmed the list of roles that read journal lines but not unit costs (`roles_see_cost`; empty with the template as it is). Merging the two income lines would not help: the tax alone gives the margin away.
 
 **D15. Normal tax is the rule, tax on the margin the choice.** A person chooses the code on the line; the server then checks that the unit qualifies and refuses with reasons. It never switches by itself.
 
 **D16. United States.** There is no margin scheme there, so its pack has no such code. Many states let a unit taken in part payment lower the taxed price. Our tax provider link (`T15U`) sends lines and prices and has no field for it that we could verify. We follow part 49 (its D17): setting off such a unit is **refused** while the country pack has no verified rule `buying.partPayment` (`country_rule_missing`), and the United States pack has none. The unit is then bought and paid as a purchase of its own, and the sale is taxed on its full price. Nothing in this part lowers a tax for it. A US accountant line stands in section 8.
 
-**D17. An advance is invoiced when the money arrives, not when it is asked for.** The tax on an advance falls due at receipt in the general rule. So the request is a plain payment request without a number and tax. Each receipt then makes one posted advance invoice for exactly the sum received, dated that day, with its payment. An unpaid request leaves nothing to credit. Rejected: posting an advance invoice up front, which reports tax before it is due, and unallocated payments, which `T15I` refuses.
+**D17. An advance is invoiced when the money arrives, where the country taxes it then.** Whether it does is data: `TaxSection.advances` of the pack, with source and day (4.7). Without it no taxed advance can be asked for (`advance_rule_missing`); in the United States there is none, because the provider computes tax at the sale. Then, and for every sale taxed on the margin, whose tax nobody knows before the sale, the money is **held money** (D19) and becomes a payment on the bill. Where the rule exists, the request is a plain payment request without number and tax, and each receipt makes one posted advance invoice for exactly the sum received, dated that day, with its payment. Rejected: posting an advance invoice up front, which reports tax before it is due, and unallocated payments, which `T15I` refuses.
 
-**D18. On the final bill an advance is a negative line with the same tax code.** The bill shows the full price, less the advance, and tax on the rest. The European e-invoice format then needs no prepaid amount, and the ledger moves the advance from debt to income by itself.
+**D17a. An advance is kept as net and tax per tax code, not as one sum.** Tax is rounded once per code on every document, so a gross part of an advance often has no exact net: at 25 % a use of 3,333.33 lowers the bill by 3,333.32 or 3,333.33, depending on its other lines. A **part** of an advance is therefore taken only in steps whose tax is a whole number of minor units (net 0.04 at 25 %, 0.25 at 12 %, 0.50 at 6 %). Then the bill falls by exactly net and tax of the part, whatever else stands on it. The last use, and paying back the rest, take exactly the net that is left (4.7).
 
-**D19. A security deposit is not an invoice.** It is money held: no tax, no document, own ledger role `held_money`. It is paid back, or used as a **payment** on an invoice for damage or use. It cannot simply be kept: keeping it needs an invoice, because the tax may differ. The same table holds money that arrived and fits nothing (kind `unplaced`).
+**D18. On the final bill an advance is a negative line with the same tax code** (quantity -1). The bill shows the full price, less the advance, and tax on the rest. The European e-invoice format then needs no prepaid amount, and the ledger moves the advance from debt to income by itself.
 
-**D20. Jobs are linked to invoice lines in one table.** `tenant.invoice_sources` says which job stands on which invoice line, with at most one active link per job part. That is why a job cannot be billed twice, and why crediting one job of a combined invoice frees that job only.
+**D19. Money held is not an invoice.** No tax, no document, own ledger role `held_money`. It covers a security deposit and money for a sale that is not taxed at receipt (kind `security`). It is paid back, or used as a **payment** on a posted invoice. It cannot simply be kept: keeping it needs an invoice, because the tax may differ. The same table holds money that arrived and fits nothing (kind `unplaced`).
 
-**D20a. Every owner of a draft is told when drafts are put together.** Other modules tie things to a draft: a billed period (`TRNT2`), a reserved advance (`TFIN6`), a unit (`TFIN5`), a job (`TFIN9`). So `combine` works in **one** transaction: new draft, every owner's hook, old drafts removed. An owner is registered with `defineDraftSource` (4.8). For `TRNT2` the hook calls its `moveBilled` in the same change, so its period key moves with the line and the period can never be billed twice. A draft that somebody owns without being able to move it is refused (`draft_not_movable`). Rejected: refusing all drafts of `TRNT2`; a customer with a rental and a job wants one invoice.
+**D20. Jobs are linked to invoice lines in one table.** `tenant.invoice_sources` says which job stands on which invoice line, with at most one active link per job part. Crediting one job of a combined invoice frees that job only. The guard against billing twice belongs to the module that owns the job: its `claim` runs in the same change as the draft, on both ways, the ordinary one of that module and the one here (4.8).
+
+**D20a. Every owner of a draft is told when drafts are put together.** Other modules tie things to a draft: a billed period (`TRNT2`), a reserved advance (`TFIN6`), a unit (`TFIN5`), a job (`TWRK2`). So `combine` works in **one** transaction: the oldest draft stays, the lines of the others are **moved** into it with their ids, every owner's hook runs, the empty drafts are removed. Because the lines are moved and not written again, discounts, account codes, notes and a tenant's own fields cannot be lost. For `TRNT2` the hook is its `moveBilled`. A draft that somebody owns without being able to move it is refused (`draft_not_movable`). Rejected: making the lines again through a function, which loses every field it does not know; refusing all drafts of `TRNT2`.
 
 **D21. An invoice run is a list with a state per invoice.** Posting is one transaction per invoice through the function of `T15I`. A run can be stopped, continued and repeated.
 
 **D22. Payment links go through an own request with the provider behind it.** Cards run over the tenant payments of `TWS9`; Swish and later others over an adapter. The amount is read again when the customer opens the link.
 
-**D23. Money that arrives twice is never refused and never lost.** The part that is still open pays the invoice; the rest becomes `unplaced` money, with a notice to the people who may pay. They pay it back or use it elsewhere.
+**D23. Money that arrives twice is never refused and never lost.** The part that is still open pays the invoice; the rest becomes `unplaced` money, with a notice to the people who may pay. If the day of the money is in a locked period, it is booked on the first open day, the real day stays on the row and the notice says so. They pay it back or use it elsewhere.
 
-**D24. The outside accounting system gets journal entries of our ledger, one voucher per entry.** Our ledger is the source and the other system the copy; corrections go as their own entries. Rejected: sending invoices, which the other system would post again by its own rules. This differs from the paused links to other CRM systems (`TINT`, `TINT2`, question C16): those send customers and deals. The owner's plan of 23 December names accounting systems, so this track goes on and uses no code of `TINT`.
+**D24. The outside accounting system gets journal entries of our ledger, one voucher per entry.** Our ledger is the source and the other system the copy; corrections go as their own entries. Rejected: sending invoices, which the other system would post again by its own rules. The owner has paused exports (question C16); whether this link falls under that pause is his to say: question C53-6. Until he answers it is built and switched on for nobody.
 
 **D25. Nothing is matched from a bank statement without a person's yes.** The program proposes and says how sure it is. A person may confirm all sure proposals in one step.
 
-**D26. One extension point in posting.** `T15I` posts in one transaction. `TFIN5`, `TFIN6` and `TFIN9` must check and write in that same transaction. They share `packages/server/src/invoicing/posting-extensions.ts` (4.0). Whichever of them is built first writes it, word for word as here.
+**D26. One track for what others do to invoices: `TFIN13`.** `T15I` posts in one transaction, and parts 49, 53, 54 and 55 must check, write, pay, credit or remove a draft in it. `TFIN13` alone writes the shared functions (4.0); every track that uses one needs it. A payment made for another record carries its **origin**, and only the module of that origin can undo it.
 
-**D27. The cost of a sold unit is booked by this part, not by `T16L`.** `T16L` turns moves of stock products into entries, valued at a moving average per product. A unit is no stock product: part 16 has no serial numbers, a unit has its own cost, and no stock move exists for it. So `TFIN12` adds a ledger source for units, on the extension point of `T18A`, for either kind of tax. It takes unit costs from the purchase accounts into stock, and from stock to cost of goods sold when the sale is posted. A line whose product is a stock product stays with `T16L`. It is a track of its own because `TFIN5` has twelve steps and companies without the margin scheme need it too.
+**D27. The cost of a sold unit is booked by this part, not by `T16L`.** `T16L` turns moves of stock products into entries, valued at a moving average per product. A unit is no stock product: part 16 has no serial numbers, a unit has its own cost, and no stock move exists for it. So `TFIN12` adds a ledger source for units, on the extension point of `T18A`, for either kind of tax. It takes unit costs from the purchase accounts into stock, and from stock to cost of goods sold when the sale is posted, on two account roles of its own, `unit_inventory` and `unit_cogs`: on `T16L`'s `inventory` neither of the two could prove its balance. A line whose product is a stock product stays with `T16L`. It is a track of its own because companies without the margin scheme need it too.
 
-**D28. One stop for all tenants, shared by the parts.** `platform.module_stops`, designed in part 55 (D27). This part designs no other.
+**D28. One stop for all tenants: `TBUY6`** (part 49). This part designs no other and has no migration for it.
+
+**D29. Money goes out to a person or supplier only through part 49's settlement.** Its payees are checked by a second person and its accounts cannot be changed unseen. So there is no payout procedure of our own: `TFIN14` is the sender of that settlement, carries the money, and calls `payoutResult`; the supplier payment is always written by part 49. Refunds of a payment go back the way they came and need no account.
 
 ## 3. Data
 
-All tables are in schema `tenant`, start their primary key with `tenant_id`, are protected with `tenant_fn.protect`, hold money as `bigint` minor units with a currency column `char(3)`, and have `created_at` and `created_by`. Every migration is additive. There is no existing data to move and no online step.
+All tables are in schema `tenant`, start their primary key with `tenant_id`, are protected with `tenant_fn.protect`, hold money as `bigint` minor units with a currency column `char(3)`, and have `created_at` and `created_by`. Every migration is additive. There is no existing data to move and no online step. What a restore does with each table (`docs/HOWTO.md`): **`keep`** for what the outside world has seen or what must stay deleted: `financing_sealed`, `sale_supplier_events`, `invoice_payment_requests`, `invoice_payment_attempts`, `invoice_payment_events`, `payment_refunds`, `payment_payouts`, `accounting_postings`; **`guard`** for what stands behind posted documents and entries: `advances`, `advance_parts`, `advance_moves`, `advance_uses`, `invoice_margin_lines`, `margin_live`, `invoice_line_units`, `invoice_credit_lines`, `invoice_sources`, `bank_matches`, `unit_stock_state`, `unit_stock_moves`; every other table goes back with the restore.
 
 | Numbers | Track | Creates |
 | --- | --- | --- |
@@ -97,16 +102,18 @@ All tables are in schema `tenant`, start their primary key with `tenant_id`, are
 | 5305–5314 | TFIN2 | 5305 `rt_financing_application`, 5306 `rt_sale_income`, 5307 `financing_sealed`, 5308 `sale_supplier_events`, 5309 call source `module`, 5310 `financing_income_rules` |
 | 5315–5324 | TFIN3 | 5315 `cover_products`, 5316 `cover_product_versions`, 5317 `rt_cover` |
 | 5325–5334 | TFIN4 | 5325 `price_lists`, 5326 `price_list_versions`, 5327 `price_list_items`, 5328 `price_list_rules`, 5329 `price_list_costs`, 5330 `configurations` |
-| 5335–5339 | TFIN8 | none planned; the numbers are kept for it |
-| 5340–5349 | TFIN5 | 5340 `invoice_margin_lines`, 5341 `invoice_line_units`, 5342 `unit_purchase_facts` |
-| 5350–5359 | TFIN6 | 5350 `advances`, 5351 `advance_moves`, 5352 `advance_uses` |
+| 5335–5338 | TFIN13 | 5335 `origin_kind`, `origin_id` on `invoicing_payments`, 5336 `invoice_credit_lines` |
+| 5339 | TFIN8 | none planned; the number is kept for it |
+| 5340–5349 | TFIN5 | 5340 `invoice_margin_lines`, 5341 `invoice_line_units`, 5342 `unit_purchase_facts`, 5343 `margin_live` |
+| 5350–5359 | TFIN6 | 5350 `advances`, 5351 `advance_parts`, 5352 `advance_moves`, 5353 `advance_uses` |
 | 5360–5364 | TFIN9 | 5360 `invoice_sources`, 5361 `invoice_runs`, 5362 `invoice_run_items` |
-| 5365–5374 | TFIN10 | 5365 `invoice_payment_requests`, 5366 `invoice_payment_events`, 5367 `outgoing_payments`, 5374 call source |
+| 5365–5371, 5374 | TFIN10 | 5365 `invoice_payment_requests`, 5366 `invoice_payment_attempts`, 5367 `invoice_payment_events`, 5368 `payment_refunds`, 5374 call source |
+| 5372–5373 | TFIN14 | 5372 `payment_payouts`, `payout_limits` |
 | 5375–5384 | TFIN7 | 5375 `accounting_links`, 5376 `accounting_account_map`, 5377 `accounting_postings`, 5379 call source |
 | 5385–5394 | TFIN11 | 5385 `bank_accounts`, 5386 `bank_statements`, 5387 `bank_lines`, 5388 `bank_matches` |
 | 5395–5399 | TFIN12 | 5395 `unit_stock_state`, 5396 `unit_stock_moves` |
 
-The three "call source" migrations re-create the check on `tenant.connector_calls.source` with the full list of `tools/checks/connector-call-sources.mjs`; the first of them adds the value `module` to that list. If `platform.module_stops` is not there when a track needs it, that track brings it exactly as part 55 designs it, under `platform/`, with the last free number of its own range.
+The three "call source" migrations re-create the check on `tenant.connector_calls.source` with the full list of `tools/checks/connector-call-sources.mjs`; the first of them adds the value `module` to that list.
 
 No column of this part has a foreign key to a table of another part except to tables in main or in tracks named in its `needs`. A unit, sale, agreement or job is kept as `<x>_type_id`, `<x>_id` and read through a port.
 
@@ -118,19 +125,23 @@ No column of this part has a foreign key to a table of another part except to ta
 
 **TFIN4.** `price_lists(id, maker_name, maker_company_id null, currency, prices_include_tax boolean, archived_at, version)`. `price_list_versions(id, price_list_id, number, state 'loading'|'draft'|'published', valid_from, valid_to, source_file_id, item_count, content_hash)`. `price_list_items(version_id, code, kind 'base'|'option', group_code null, name jsonb, price, fits text[])`, primary key `(tenant_id, version_id, code)`. `price_list_rules(version_id, position, kind, when_codes text[], then_codes text[])`. `price_list_costs(version_id, code, cost)`: apart from the items, so that no reading of a list can carry a purchase price. `configurations(id, version_id, base_code, option_codes text[], result jsonb, content_hash, source_type_id, source_id)`: insert only.
 
-**TFIN5.** `invoice_margin_lines(invoice_line_id, invoice_id, unit_id, tax_code, taxed_by_code, rate, currency, sale_base, purchase_base, margin_base, tax_base, base_base, credits_line_id null, facts jsonb)`; insert only, kind `guard`. All amounts are in the legal entity's own currency. For a credit note, `tax_base` and `base_base` are the change. `invoice_line_units(invoice_line_id, invoice_id, unit_id)`. `unit_purchase_facts(unit_id, facts jsonb, version)`: for companies without part 49.
+**TFIN5.** `invoice_margin_lines(invoice_line_id, invoice_id, unit_id, purchase_id, tax_code, taxed_by_code, rate, currency, sale_base, purchase_base, margin_base, tax_base, base_base, credits_line_id null, facts jsonb)`; insert only. `purchase_id` is `source.id` of the facts; one live sale per purchase (the row of `margin_live(purchase_id, invoice_line_id)` is its lock; a full credit deletes it). All amounts are in the legal entity's own currency. For a credit note, `tax_base` and `base_base` are the change. `invoice_line_units(invoice_line_id, invoice_id, unit_id, role 'sale'|'other')`: `sale` means that this line sells the unit; a loan difference, a repair or a fee is `other`. `unit_purchase_facts(id, unit_id, acquired_on, facts jsonb, version)`: for units bought without part 49; the newest day counts.
 
-**TFIN6.** `advances(id, kind 'advance'|'security'|'unplaced', legal_entity_id, customer_id null, source_type_id null, source_id null, currency, requested_amount, tax_parts jsonb null, due_on, state 'requested'|'open'|'settled'|'cancelled', received, returned, reserved, used, version, command_id)`. `advance_moves(id, advance_id, kind 'received'|'returned', amount, rounding, moved_on, method, reference, document_id null, payment_id null, posting_state 'pending'|'done', command_id)`: insert only except `document_id`, `payment_id`, `posting_state`. `advance_uses(id, advance_id, invoice_id, invoice_line_id null, payment_id null, amount, state 'reserved'|'used'|'released', command_id)`. The four sums on `advances` are kept in the same transaction, and a check holds `received - returned - reserved - used >= 0`.
+**TFIN13.** On `tenant.invoicing_payments` (T15I): `origin_kind text null`, `origin_id uuid null`, both or none, never changed (trigger). `invoice_credit_lines(credit_line_id, credit_invoice_id, credited_line_id, credited_invoice_id)`: which line a credit line credits; written when the credit note is drafted; removed with its draft line.
 
-**TFIN9.** `invoice_sources(id, source_type_id, source_id, part text default '', invoice_id, invoice_line_id, state 'active'|'released')` with a unique index on tenant, source and part `where state = 'active'`. `invoice_runs(id, action 'set_date'|'post'|'send'|'print', settings jsonb, state 'running'|'stopping'|'stopped'|'done', counts jsonb, file_id null, command_id)`; `invoice_run_items(run_id, position, invoice_id, state 'waiting'|'done'|'refused', issue)`.
+**TFIN6.** `advances(id, kind 'advance'|'security'|'unplaced', legal_entity_id, payer_type_id null, payer_id null, source_type_id null, source_id null, currency, requested_amount, due_on, state 'requested'|'open'|'settled'|'cancelled', received, returned, used, closing_difference default 0, version, command_id)`: the payer is a company or a contact; only `unplaced` may have none. `advance_parts(advance_id, tax_code, share, received_net, received_tax, credited_net, credited_tax, reserved_net, used_net, used_tax)`: one row per tax code, only for kind `advance`; check `received_net - credited_net - reserved_net - used_net >= 0`. `advance_moves(id, advance_id, kind 'received'|'returned', amount, base_amount, rounding, parts jsonb null, moved_on, booked_on, method, reference, documents uuid[], payment_ids uuid[], posting_state 'pending'|'done', command_id)`: insert only but for `documents`, `payment_ids`, `posting_state`. `advance_uses(id, advance_id, tax_code null, invoice_id, invoice_line_id null, payment_id null, net null, tax null, amount null, base_amount null, state 'reserved'|'used'|'released', command_id)`. For held money the check is `received - returned - used >= 0`.
 
-**TFIN10.** `invoice_payment_requests(id, subject 'invoice'|'advance', subject_id, amount, currency, provider_key, token_hash, state 'open'|'waiting'|'paid'|'failed'|'expired'|'cancelled', provider_ref, valid_until, settled_state 'none'|'pending'|'done', paid_amount, refunded_amount, command_id)`. `invoice_payment_events(provider_key, external_event_id, request_id, kind, received_at)`. `outgoing_payments(id, kind 'refund'|'payout', request_id null, subject_type_id, subject_id, amount, currency, provider_key, instruction_id, payee_box bytea null, state 'ready'|'sending'|'unknown'|'paid'|'failed', issue, command_id)`; unique on `command_id` and on `instruction_id`.
+**TFIN9.** `invoice_sources(id, source_type_id, source_id, part text default '', invoice_id, invoice_line_id, state 'active'|'released')` with a unique index on tenant, source and part `where state = 'active'`. `invoice_runs(id, action 'set_date'|'post'|'send'|'print', settings jsonb, state 'running'|'stopping'|'stopped'|'done', counts jsonb, file_id null, command_id)`; `invoice_run_items(run_id, position, invoice_id, state 'waiting'|'done'|'waiting_tax'|'refused', issue)`.
 
-**TFIN7.** `accounting_links(id, legal_entity_id, connection_id, system_key, start_date, state 'testing'|'active'|'paused', settings jsonb, tested_at, tested_hash, version)`; one link per legal entity that is not paused. `accounting_account_map(link_id, account_id, external_account, version)`. `accounting_postings(link_id, entry_id, state 'waiting'|'sending'|'unknown'|'sent'|'blocked', external_id, external_number, content_hash, attempts, issue, next_attempt_at, sent_at)`; primary key `(tenant_id, link_id, entry_id)`: this is what makes one voucher per entry.
+**TFIN10.** `invoice_payment_requests(id, subject 'invoice'|'advance', subject_id, legal_entity_id, currency, token_hash, valid_until, cancelled_at null, command_id)`: one link; its state is derived from its attempts. `invoice_payment_attempts(id, request_id, provider_key, provider_ref null, instruction_id, amount, currency, state 'waiting'|'paid'|'failed'|'expired', paid_amount, refunded_amount, paid_at null, settled_state 'none'|'pending'|'done', payment_id null, unplaced_id null)`: **one row per payment at the provider**, unique on provider and reference and on `instruction_id`; check `refunded_amount <= paid_amount`. `invoice_payment_events(provider_key, external_event_id, attempt_id, kind, received_at)`. `payment_refunds(id, attempt_id, amount, instruction_id, state 'ready'|'sending'|'unknown'|'paid'|'failed', reason, issue null, command_id)`; unique on `instruction_id`.
 
-**TFIN11.** `bank_accounts(id, legal_entity_id, name, account_number, bic, currency, ledger_account_id, archived_at)`. `bank_statements(id, bank_account_id, format, file_id, content_hash, statement_ref, from_on, to_on, opening, closing, line_count, state 'loading'|'ready')`; unique on account and hash. `bank_lines(id, statement_id, bank_account_id, position, booked_on, value_on, amount, currency, reference, end_to_end_id, counterparty_name, counterparty_account, text, line_hash, matched, state 'open'|'part'|'matched'|'set_aside')`, index `(tenant_id, bank_account_id, state, booked_on)`. `bank_matches(id, line_id, target_kind, target_id, amount, result_id, state 'pending'|'done'|'undone', decided_by, command_id)`.
+**TFIN14.** `payment_payouts(id, line_id, attempt, legal_entity_id, amount, currency, provider_key, instruction_id, payee_id, payee_fingerprint, state 'waiting'|'ready'|'sending'|'unknown'|'paid'|'failed', approved_by null, issue null)`; unique on `(tenant_id, line_id, attempt)` and on `instruction_id`. No account number stands in it. `payout_limits(legal_entity_id, daily_amount, version)`.
 
-**TFIN12.** `unit_stock_state(unit_id, legal_entity_id, held, sold_line_id null, version)`: one row per unit, locked by every move; `held` is what stands on the stock account. `unit_stock_moves(id, unit_id, legal_entity_id, kind 'opening'|'in'|'out'|'late'|'back'|'released', amount, moved_on, cost_entry_id null, invoice_line_id null, from_account_id null, reason)`: insert only, unique on `(tenant_id, kind, cost_entry_id)` and `(tenant_id, kind, invoice_line_id)`. Amounts are in the legal entity's currency.
+**TFIN7.** `accounting_links(id, legal_entity_id, connection_id, system_key, start_date, last_sent_on null, state 'testing'|'active'|'paused', settings jsonb, tested_at, tested_hash, version)`; one link per legal entity that is not paused. `accounting_account_map(link_id, account_id, external_account, version)`. `accounting_postings(link_id, entry_id, state 'waiting'|'sending'|'unknown'|'sent'|'blocked', external_id, external_number, content_hash, attempts, issue, next_attempt_at, sent_at)`; primary key `(tenant_id, link_id, entry_id)`: this is what makes one voucher per entry.
+
+**TFIN11.** `bank_accounts(id, legal_entity_id, name, account_number, bic, start_on, archived_at)`: one live row per legal entity, in its own currency; its ledger account is the one of the role `bank`. `bank_statements(id, bank_account_id, format, file_id, content_hash, statement_ref, from_on, to_on, opening, closing, line_count, state 'loading'|'ready')`; unique on account and hash. `bank_lines(id, statement_id, bank_account_id, position, booked_on, value_on, amount, currency, reference, end_to_end_id, counterparty_name, counterparty_account, text, line_hash, matched, state 'open'|'part'|'matched'|'set_aside')`, index `(tenant_id, bank_account_id, state, booked_on)`. `bank_matches(id, line_id, target_kind, target_id, amount, result_id, ledger_line_id null, state 'pending'|'done'|'undone', decided_by, command_id)`; a line of the ledger can be tied once (unique on `ledger_line_id` where not undone).
+
+**TFIN12.** `unit_stock_state(unit_id, legal_entity_id, held, round, sold_line_id null, version)`: one row per unit, locked by every move; `held` is what stands on the account `unit_inventory`; `round` grows when a sold unit is bought again. `unit_stock_moves(id, unit_id, legal_entity_id, kind 'opening'|'in'|'out'|'late'|'back'|'released', amount, moved_on, cost_entry_id null, invoice_line_id null, from_account_id null, reason)`: insert only, unique on `(tenant_id, kind, cost_entry_id)` and `(tenant_id, kind, invoice_line_id)`. Amounts are in the legal entity's currency.
 
 ## 4. Server and API
 
@@ -138,36 +149,82 @@ Each procedure names a feature key; new keys are off and in no plan. **Class** i
 
 ### 4.0 Shared pieces
 
+**`TFIN13` alone writes these files** in `packages/server/src/invoicing/`; parts 49, 53, 54 and 55 use them. `c` is a change that is already open: transaction, tenant database, schema, the caller's store and the actor. Each function returns its events; the command id is that of the outer change.
+
 ```ts
-// packages/server/src/invoicing/posting-extensions.ts
+// posting-extensions.ts
 export interface PostingDocument {
-  typeId: string; id: string; kind: 'invoice' | 'credit_note'; creditsId: string | null;
-  legalEntityId: string; customerId: string | null; currency: string; issueDate: string;
-  exchangeRate: string | null;
+  typeId: string; id: string; kind: 'invoice' | 'credit_note'; creditsId: string | null; closesCredited: boolean;
+  legalEntityId: string; customerId: string | null; currency: string; issueDate: string; exchangeRate: string | null;
   buyer: { country: string | null; vatNumber: string | null; vatValid: boolean };
-  lines: { id: string; position: number; quantity: string; taxCode: string; category: string;
-           netAmount: number; netBase: number }[];
+  lines: { id: string; creditedLineId: string | null; position: number; quantity: string; taxCode: string;
+           category: string; rate: string; netAmount: number; netBase: number }[];
+  taxRows: { taxCode: string; category: string; rate: string; taxable: number; tax: number; taxBase: number }[];
   total: number; totalBase: number;
 }
+export const EXTENSION_ORDER = ['recurring', 'sources', 'advances', 'consignment', 'margin'] as const;
 export interface PostingExtension {
-  key: string;
-  /** After tax is computed, before the number is taken. Any issue refuses the posting. */
-  check(c: SystemCtx, doc: PostingDocument): Promise<{ path: string; code: string }[]>;
-  /** In the same transaction, after the document is written. */
-  apply(c: SystemCtx, doc: PostingDocument & { number: string }): Promise<OutboxEvent[]>;
+  key: (typeof EXTENSION_ORDER)[number];
+  check(c: SystemCtx, doc: PostingDocument): Promise<{ path: string; code: string }[]>;   // before the number is taken
+  apply(c: SystemCtx, doc: PostingDocument & { number: string }): Promise<OutboxEvent[]>; // after the document is written
 }
-export function definePostingExtension(e: PostingExtension): void;
+export function definePostingExtension(e: PostingExtension): void;   // a key outside the order fails at start
+
+// payments.ts
+recordPaymentInChange(c, { documentId, paidOn, amount, method, reference?, note?, origin?: { kind: string; id: string } }):
+  Promise<{ paymentId: string; openAmount: number; events: OutboxEvent[] }>;
+voidPaymentInChange(c, { paymentId, reason, origin?: { kind: string; id: string } }): Promise<{ openAmount: number; events }>;
+definePaymentOrigin({ kind: string; onCredit: 'refuse' | 'allow' }): void;
+
+// credit.ts
+creditInvoiceInChange(c, { id?: string; invoiceId: string; issueDate?: string; note?: string;
+  lines: 'all' | { creditedLineId: string; quantity: number; unitPrice: number; description?: string }[] }):
+  Promise<{ id: string; lineIds: string[]; events }>;               // a draft credit note
+creditedLines(db, creditInvoiceId): Promise<Map<string, string>>;   // credit line -> credited line
+
+// draft-sources.ts
+defineDraftSource({ key: string;
+  owns(c, invoiceIds: string[]): Promise<string[]>;                 // which of these drafts are tied to me
+  moved?(c, i: { from: string[]; to: string; lines: Map<string, string> }): Promise<OutboxEvent[]>;
+  removed?(c, invoiceIds: string[]): Promise<OutboxEvent[]> }): void;
+removeDraftInChange(c, { id: string; by?: string }): Promise<{ events }>;
 ```
 
-`postInvoice` calls every extension in key order, for invoices and credit notes. Extensions always run, also when the feature is off, so that a document that needs one cannot slip through. A document without such lines costs one indexed read per extension.
+**Posting.** All checks run first, in the fixed order, for invoices and credit notes alike; any issue refuses the posting, so an extension may refuse a credit note. Then the document is written and all `apply` run in the same order: `consignment` writes the purchase before `margin` writes the tax. They run also when a feature is off, and also in the delayed completion of `T15U`, because both go through the one function that completes a posting. A document without such lines costs one indexed read per extension.
 
-**Drafts made by code: `packages/server/src/invoicing/draft.ts`, shared with part 55.** `TRNT2` designs `createInvoiceDraftInChange(c, …)` → `{ id, lineIds, events }` (`docs/design/part-55.md`, section 4); whichever of `TFIN6`, `TFIN9` and `TRNT2` is built first writes it word for word, the others use it. `TFIN9` adds one function to the same file: `removeInvoiceDraftInChange(c, { id })` → `{ events }` (refuses a posted document). Every draft of this part is made there.
+**Payments with an origin.** `invoicing.payments.void`, and `voidPaymentInChange` without the same origin, answer `linked_payment`. If the origin's kind says `onCredit: 'refuse'`, a credit note that would bring the invoice under its payments of that kind answers the same. Kinds of this part: `advance_use` (refuse), `advance_move`, `payment_attempt`, `payment_refund`, `bank_match` (allow); part 49: `settlement_line` (refuse).
 
-**Payments inside a change.** `recordPaymentInChange` and `recordSupplierPaymentInChange` are the halves that part 49 cuts out of `recordPayment` and `recordSupplierPayment` (its D17). `TFIN6`, `TFIN10` and `TFIN11` use them, so that a payment and what caused it stand in one transaction. If part 49 is not built yet, the first of these tracks makes the same cut with the same names.
+**Credit notes.** `T15I`'s `creditInvoice` becomes a caller of `creditInvoiceInChange` with `'all'`, so every credit note, made by hand or by code, has its links in `invoice_credit_lines`. Tax code, category, supply and product come from the credited line. A line a person adds to the draft has no link.
 
-**Suppliers of a sale** (`packages/server/src/sale-suppliers/`, written by `TFIN2`, used by `TFIN3` and `TFIN8`): `defineSaleSupplier({ kind, key, connector, verify(req) -> { externalEventId, subjectRef } | null })`; the route `POST /api/hooks/sale-suppliers/<connection id>`; the job `saleSuppliers.read`. A supplier's credentials stand in the tenant's connection (`defineConnector`), calls go through `callConnector`, and the stand-in `demo` exists only outside production.
+**Removing a draft.** `removeDraftInChange` refuses a posted document (`not_draft`) and a draft that a source owns (`draft_owned`, with its key), unless `by` names that source; then `removed` of the others runs. When a person deletes the record itself, the source follows the event `record.deleted`.
 
-**Ports** (`packages/server/src/sale-money/ports/`): `unit.ts` (part 48), `sale.ts` (`TSAL2`), `purchase-facts.ts` (`TBUY1`), `invoicing.ts` (`T15I`, `T15S`), `orders.ts` (`T17O`), `ledger.ts` (`T18A`), `tenant-payments.ts` (`TWS9`), `supplier-bills.ts` (`T17I`), `agreement.ts` (`TSAL4`). Each has a stand-in in `packages/server/test/sale-money/ports/`. A track writes only the ports it uses.
+**Creating a draft is `T15Q`'s** (`draft.ts`; the body of `invoicing.documents.fromQuote`). This is the full shape parts 49, 53, 54 and 55 need; nobody writes a second function:
+
+```ts
+createDraftInChange(c, i: {
+  id?: string;                                  // fixed beforehand by the caller, so that a retry finds it
+  legalEntityId: string; currency: string;
+  customerId: string | null;                    // a company; null: a private person, then `buyer`
+  buyer?: { name: string; address: string; country: string; email?: string | null;
+            vatNumber?: string | null; registrationNumber?: string | null; peppolId?: string | null };
+  issueDate?: string; deliveryDate?: string | null; dueDate?: string | null;
+  orderReference?: string | null; buyerReference?: string | null; note?: string | null;
+  ownerId?: string | null; orgUnitId?: string | null;
+  attachments?: { fieldId: string; fileIds: string[] }[];   // files not yet on a record
+  extra?: Record<string, FieldValue>;                       // the tenant's own fields of the invoice
+  lines: { productId?: string | null; description: string; quantity: number; unit?: string; unitPrice: number;
+           discountPercent?: number | null; taxCode?: string | null; supply?: 'goods' | 'services';
+           extra?: Record<string, FieldValue> }[];
+}): Promise<{ id: string; lineIds: string[]; events: OutboxEvent[] }>;  // lineIds in the order of `lines`
+```
+
+It writes through the store of `c`, so the caller's rights and hidden fields hold; a job's store is the system's. Quantity may be negative. Refusals: `buyer_incomplete` (no customer, and name, address or country missing), `unknown_entity`, `no_lines`.
+
+**Invoicing a private person (the answer for parts 49, 53, 54 and 55).** `customer` is empty; `buyer_name`, `buyer_address`, `buyer_country` and, where known, `buyer_email` are filled from the contact on that day. A buyer without a VAT number is a consumer for tax. The invoice has **no link to the contact**. Whoever needs the person again (open items, deposit, settlement, statement) keeps the contact's type and id on its own record and finds the invoice through that record, never the other way and never by name.
+
+**Suppliers of a sale** (`packages/server/src/sale-suppliers/`, written by `TFIN2`, used by `TFIN3` and `TFIN8`): `defineSaleSupplier({ kind, key, connector, verify(req) -> { externalEventId, subjectRef } | null })`; the route `POST /api/hooks/sale-suppliers/<connection id>` on the **workspace's own host**, which gives the tenant; the job `saleSuppliers.read`. A supplier's credentials stand in the tenant's connection (`defineConnector`), calls go through `callConnector`, and the stand-in `demo` exists only outside production.
+
+**Ports** (`packages/server/src/sale-money/ports/`): `unit.ts` (part 48), `sale.ts` (`TSAL2`), `purchase-facts.ts` (`TBUY1`), `consignment.ts` (`TBUY4`), `invoicing.ts` (`T15I`, `T15S`), `orders.ts` (`T17O`), `ledger.ts` (`T18A`), `tenant-payments.ts` (`TWS9`), `supplier-bills.ts` (`T17I`), `agreement.ts` (`TSAL4`). Each has a stand-in in `packages/server/test/sale-money/ports/`. A track writes only the ports it uses.
 
 ### 4.1 TFIN1: calculator (`financing.core`, `financing.public`)
 
@@ -199,7 +256,7 @@ sameResult(saved: Snapshot): boolean;
 
 | Case | Payment | Last | Interest | Total cost | Effective |
 | --- | --- | --- | --- | --- | --- |
-| Loan 200,000.00, 60 months, 5.95 %, no fees | 3,861.91 | 3,862.00 | 31,714.69 | 31,714.69 | 6.12 % |
+| Loan 200,000.00, 60 months, 5.95 %, no fees | 3,861.91 | 3,862.00 | 31,714.69 | 31,714.69 | 6.11 % |
 | The same, set-up 695.00 paid at once, 35.00 a month | 3,861.91 | 3,862.00 | 31,714.69 | 34,509.69 | 6.67 % |
 | Loan 200,000.00, residual 100,000.00, 36 months, 5.95 %, set-up 695.00 financed, 35.00 a month | 3,556.89 | 3,556.87 | 27,353.02 | 29,308.02 | 6.58 % |
 | Lease 250,000.00, residual 125,000.00, 36 months, 4.90 %, paid at the start | 4,233.88 | 4,233.91 | 27,419.71 | 27,419.71 | 5.01 % |
@@ -238,7 +295,7 @@ interface LenderAdapter {
 
 Expected income: `commission_fixed + amount x commission_percent + (interest at the customer's rate - interest at the funding rate) x rate_share_percent`, each part rounded once. Example: 200,000.00 over 60 months at 5.95 %, funding rate 4.95 % (interest 26,179.98), share 50 %, commission 2 %: `4,000.00 + 5,534.71 x 50 % = 2,767.36`, together 6,767.36. A withdrawn, declined or expired application sets the expectation to zero.
 
-`saleIncome(ctx, saleIds): Promise<Map<saleId, { kind, expected, realised, currency }[]>>` returns nothing to a caller who may not read the type.
+`saleIncome(ctx, saleIds)` (at most 200): `Promise<Map<saleId, { kind, expected, realised, currency }[]>>`; it returns nothing to a caller who may not read the type.
 
 ### 4.3 TFIN3: insurance and guarantees (`cover.core`)
 
@@ -268,16 +325,16 @@ The portal role `incoming_customer` reads an `incoming_order` when `customer = u
 marginScheme: {
   checkedOn: string; validFrom: string; validTo?: string;
   sellers: ('private_person' | 'margin_seller' | 'exempt_no_deduction' | 'small_exempt_fixed_asset' | 'eu_fixed_asset_not_reportable')[];
-  newUnit: { monthsSinceFirstUse: number; usage: number; usageMeasure: 'distance_km' } | null;
+  newUnit: { measure: 'distance_km' | 'hours'; monthsSinceFirstUse: number; usage: number }[];
   excludes: ('export' | 'foreign_buyer_vat_number' | 'own_vat_number_purchase' | 'imported_by_seller')[];
 }
 ```
 
 `FigureSelector` gets `schemes?: ('none' | 'margin')[]`; a selector without it means `['none']`, so every box of today keeps its meaning. `vocabulary.ts` gets the roles `sales_margin`, `sales_margin_loss`, `customer_advances`, `held_money` as **optional** roles: a pack without them still loads. The validator checks that `taxedBy` is a code of category `S` in the same pack, that the margin code has category `E` and an exemption code, and that a code with `margin` needs the section.
 
-**Sweden** (new pack version): code `M25` "Second-hand goods, margin scheme 25 %", category `E`, `rateClass` `standard`, rate 0, `VATEX-EU-F`, text "vinstmarginalbeskattning för begagnade varor", `margin: { taxedBy: 'S25', goods: 'second_hand' }`; accounts 2616 (output tax), 3211 and 3212 (sales with and without a taxed margin); box 07 = `sales_base` with `schemes: ['margin']`; boxes 10 `schemes: ['none', 'margin']`; box 42 stays `none`. The EU layer gets only the rules that hold in all member states (`excludes`, `sellers`); no other country has a margin code until its pack is verified. A government draft would change the Swedish rules from 1 January 2028, so `validTo` exists.
+**Sweden** (new pack version): code `M25` (after `E` in the list, because `findTaxCode` takes the first code of a category; `appliesTo: 'sales'`; a test holds both) "Second-hand goods, margin scheme 25 %", category `E`, `rateClass` `standard`, rate 0, `VATEX-EU-F`, text "vinstmarginalbeskattning för begagnade varor", `margin: { taxedBy: 'S25', goods: 'second_hand' }`; accounts 2616 (output tax), 3211 and 3212 (sales with and without a taxed margin); box 07 = `sales_base` with `schemes: ['margin']`; boxes 10 `schemes: ['none', 'margin']`; box 42 stays `none`. The EU layer gets only the rules that hold in all member states (`excludes`, `sellers`); no other country has a margin code until its pack is verified. A government draft would change the Swedish rules from 1 January 2028, so `validTo` exists.
 
-**Does the unit qualify?** `marginEligibility` in `packages/tax/src/margin.ts`, pure, needs no unit record (section 10.1). `PurchaseFacts` is written out in section 10. No facts, a seller who is not identified, or normal tax charged by the seller: refused.
+**Does the unit qualify?** `marginEligibility` in `packages/tax/src/margin.ts`, pure, needs no unit record (section 10.1). `PurchaseFacts` is written out in section 10. No facts, a seller who is not identified, or normal tax charged by the seller: refused. A unit whose usage is measured in a way the pack has no rule for: `margin_new_unit_unknown`; a unit without any measure is no means of transport, so the rule does not apply to it. The limits for units not counted in distance wait for the accountant line.
 
 **The calculation**, per unit, in the legal entity's own currency:
 
@@ -310,62 +367,116 @@ The purchase share has no tax code because the return's instructions name no box
 
 **Mixed invoices.** A margin line may stand beside lines with normal tax. It is refused beside a line of ordinary exemption (`margin_with_exempt`), because the invoice's tax rows and the European format allow one reason for category `E` and rate 0. The person makes two invoices.
 
-**Refusals**, all at posting and in the preview: `margin_not_enabled`, `margin_not_offered` (no scheme for the country or day), `margin_unit_missing`, `margin_quantity` (one unit per line), `margin_facts_missing`, `margin_seller`, `margin_seller_unknown`, `margin_new_unit`, `margin_export`, `margin_buyer_vat`, `margin_imported`, `margin_own_vat_purchase`, `margin_with_exempt`, `margin_already_sold` (a live margin line for the unit exists).
+**Refusals**, all at posting and in the preview: `margin_not_enabled`, `margin_not_offered` (no scheme for the country or day), `margin_unit_missing`, `margin_quantity` (one unit per line), `margin_facts_missing`, `margin_seller`, `margin_seller_unknown`, `margin_new_unit`, `margin_new_unit_unknown`, `margin_export`, `margin_buyer_vat`, `margin_imported`, `margin_own_vat_purchase`, `margin_with_exempt`, `margin_already_sold` (this **purchase** has a live sale; a unit that was bought back has a new purchase), `margin_credit_line`.
 
-**Credit notes.** The margin is computed again from what is left of the price, and the change is booked. Example: 5,000.00 of 100,000.00 credited: margin 15,000.00, tax 3,000.00, so tax falls by 1,000.00. A full credit books the whole tax back and frees the unit for a new sale; its purchase facts stay.
+**A unit on consignment.** While it is not ours, it has no facts of its own. The `check` of the extension `margin` then asks part 49's `consignmentPurchase(ctx, unitId, salePrice)` and tests the facts this purchase will have, before anything is written. In `apply`, `consignment` runs first and writes the purchase; `margin` reads its facts and refuses to go on (`margin_facts_changed`) if they are not the ones it checked.
+
+**Credit notes.** Each credit line finds its unit through the credited line (`invoice_credit_lines`). A credit note is refused (`margin_credit_line`) when a line with a margin code has no link, when its code differs from the credited line's, or when the lines of one unit credit more than its price. The margin is computed again from what is left of the price, and the change is booked. If what is left falls under the purchase price, the tax goes to 0 and never below, and what is left moves from 3211 to 3212. Example: 5,000.00 of 100,000.00 credited: margin 15,000.00, tax 3,000.00, so tax falls by 1,000.00. On an invoice with two units only the credited one changes. A full credit books the whole tax back and frees the purchase for a new sale; its facts stay.
 
 **What the customer gets.** The line, the full price, the text, no tax amount. PDF and e-invoice read the invoice records only.
 
-Procedures: `margin.facts.get`, `margin.preview` `{ invoiceId }` (read, need the right to see the unit's cost), `margin.facts.set` (always), `margin.line.setUnit` `{ invoiceLineId, unitId }` (write; also with `ledger.unit_cost` alone, because `TFIN12` needs the unit for normal tax too).
+Procedures: `margin.facts.get`, `margin.preview` `{ invoiceId }` (read, need the right to see the unit's cost), `margin.facts.set` (always), `margin.line.setUnit` `{ invoiceLineId, unitId, role }` (write; also with `ledger.unit_cost` alone, because `TFIN12` needs the unit for normal tax too).
 
 ### 4.7 TFIN6: advances and money held (`advances.core`)
 
-The functions are written out in section 10. Procedures `advances.request` (write), `.receive`, `.apply`, `.unapply`, `.payBack`, `.cancel` (always), `.get`, `.list` (read). Rights: `pay` on the invoice type for money in and out, `update` for `apply`.
+The functions are written out in section 10. Procedures `advances.request` (write), `.receive`, `.apply`, `.unapply`, `.payBack`, `.cancel` (always), `.get`, `.list` (read).
 
-**Receiving an advance.** One change writes the move (`posting_state 'pending'`) and an event. The job `advances.settle` then creates the invoice with `createInvoiceDraftInChange` (one line per tax part, text "Advance", the product's revenue account set to role `customer_advances`), posts it with date = the day received, and records its payment. Each of these three has a command id made from the move's id, so a killed job goes on where it stopped. The move becomes `done` last.
+**Rights.** Money in and out: the action `pay` on the invoice type; for a taxed advance also `post`, because its receipt posts an invoice. `apply` on a draft: `update` on it; on a posted invoice: `pay`. Reading: `pay`, or reading of invoices of that legal entity and of the payer's record; the portal has no procedure of this group. The job `advances.settle` acts as the system; the audit row names the person who recorded the receipt.
 
-**Split of an advance.** 10,000.00 with 25 %: 8,000.00 and 2,000.00. Not every sum can be split exactly: with 25 %, 10,000.02 cannot. The invoice is then made for the nearest lower exact sum (10,000.01), and the one minor unit goes to the role `rounding` (`advance_moves.rounding`).
+**Which way.** `TaxSection.advances: { checkedOn, source, taxedAtReceipt: boolean, exceptions: ('goods_eu' | 'export' | 'reverse_charge')[] } | null` in the country pack decides (D17).
 
-**On the final bill.** `applyAdvances` reserves under a lock and adds one negative line per tax part to the draft. At posting, the extension `advances` checks that the lines still match the reservations and turns them into `used`. Example: price 100,000.00 with 25 %, advance 10,000.00: net 80,000.00 less 8,000.00 = 72,000.00, tax 18,000.00, to pay 90,000.00. A bill that would fall below zero is refused; the rest of the advance is paid back.
+| Case | What is done |
+| --- | --- |
+| the pack taxes advances at receipt; codes of category S | kind `advance`: an invoice per receipt |
+| a code with `margin`, or one of the exceptions | `advance_tax_case`; the person takes the money as held money |
+| no member, or a tax provider computes the tax (`us_sales_tax`) | `advance_rule_missing`; held money |
+| other currency than the legal entity's | `advance_currency`; held money |
 
-**Ledger** (roles; both documents through `T18A`): receipt: bank 10,000.00 against advances 8,000.00 and output tax 2,000.00. Final bill: receivables 90,000.00, advances 8,000.00 against sales 80,000.00 and output tax 18,000.00. `vatRoleOf` counts a line with a tax code on an account of report line `bs.liabilities.advances` as `sales_base`; account 2420 moves to that new line. So the return shows the base when the money comes, and only the rest at the end.
+`TFIN6S03` reads the Swedish rule at skatteverket.se and fills the member with source and day; if it cannot, the member stays empty and the accountant line decides.
 
-**The rest of an advance.** `payBack` of 4,000.00 makes a credit note on the advance invoice (3,200.00 and 800.00), posts it and records the repayment. Crediting the final bill in full releases its uses.
+**Receiving an advance.** One change writes the move (`posting_state 'pending'`) and an event. For a contact the buyer's name, address and country are read when the advance is **asked for** (`buyer_incomplete`), so that money never waits for an address. The job `advances.settle` then makes the invoice with `createDraftInChange` (one line per tax code, text "Advance"), posts it with date = the day received, and records its payment with origin `advance_move`. Each of the three has a command id made from the move's id, so a killed job goes on where it stopped. The move becomes `done` last, and `advance_parts` takes **net and tax as the posted document has them**.
 
-**Money held** (`security`, `unplaced`): a ledger source of its own, `held_money`: bank against `held_money`, and the reverse when paid back. Use on an invoice: `recordPaymentInChange` with method `other` in the same change as the use, and `held_money` against role `other_payment`, so that this account ends at zero. Every move checks the period lock (`sales`) of its day.
+**Split of a receipt.** By the shares asked for; the last code takes the rest. 10,000.00 with 25 %: 8,000.00 and 2,000.00. Not every sum has an exact net: 10,000.02 has none. The invoice is made for the nearest lower one (8,000.01 + 2,000.00), and the one minor unit, at most one per code, goes to the role `rounding` (`advance_moves.rounding`).
+
+**On the final bill.** `applyAdvances` reserves under a lock and adds one line per tax code to the draft: quantity -1, price = the net taken. How much it takes, code by code in the order of the bill:
+
+- never more net than the advance has left, and never more than the bill has of that code (`advance_rate_differs` when it has none);
+- a sum the person names is rounded down to the step of D17a; what is not taken stays on the advance, and the answer shows both sums before the person says yes. Example: asked 3,333.33, taken 3,333.30 (2,666.64 + 666.66), left 6,666.70;
+- `'all'`, or a use that empties the code on the bill, takes the exact net.
+
+At posting the extension `advances` checks that lines and reservations agree (`advance_line_changed`), and writes the tax the bill fell by: tax of the code's row without the advance lines less tax with them. Example: price 80,000.00 net with 25 %, advance 10,000.00: net 72,000.00, tax 18,000.00, to pay 90,000.00.
+
+**Paying back.** A named sum is rounded down to the step in the same way. The job makes credit notes with `creditInvoiceInChange` on the advance invoices, newest first, posts them, and records the repayment. `amount: 'rest'` credits exactly the net that is left and pays back exactly the money that is left; a difference to the credit notes' total goes to `rounding`, as at receipt.
+
+**It adds up to the cent.** For every code: net received = used + credited + reserved + left. In money: received = returned + used + left. When no net is left, a last difference of a minor unit can remain, one at most per receipt and code and per bill that an advance emptied: it stands in `closing_difference` and needs no entry, because the posted documents hold it. A script ran 200,000 random lives (one to three receipts, one to three codes out of eight rates, uses and paybacks in any order): 0 differences in net, the account `customer_advances` equal to the table after every step, no credit note above its invoice, largest last difference 0.06 (with three receipts of three codes).
+
+| Worked example (25 %) | Net | Tax | Money |
+| --- | --- | --- | --- |
+| Received 10,000.00 | 8,000.00 | 2,000.00 | 10,000.00 |
+| Used, asked 3,333.33 | 2,666.64 | 666.66 | 3,333.30 |
+| The rest paid back | 5,333.36 | 1,333.34 | 6,666.70 |
+| Received 10,000.02 | 8,000.01 | 2,000.00 | 10,000.01, and 0.01 to `rounding` |
+| Used 4,000.00 | 3,200.00 | 800.00 | 4,000.00 |
+| The rest paid back | 4,800.01 | 1,200.00 | 6,000.02: credit notes 6,000.01, and 0.01 from `rounding` |
+| Received 10,000.02, all used on a bill of 80,000.01 net | 8,000.01 | 2,000.00 | bill 72,000.00 + 18,000.00; last difference 0.01 |
+
+**Ledger** (both documents through `T18A`): receipt: bank 10,000.00 against advances 8,000.00 and output tax 2,000.00. Final bill: receivables 90,000.00, advances 8,000.00 against sales 80,000.00 and output tax 18,000.00. Three changes make this true, all in step S03:
+
+- **The account of a line.** `defineInvoiceLineRole({ key, roles(c, invoiceId, lineIds): Promise<Map<string, RoleKey>> })` in `packages/server/src/ledger/sources/line-roles.ts`; `T18A`'s invoice source asks it before it looks at the product. This track answers `customer_advances` for the lines in its own tables and for credit lines linked to them. There is no product "Advance" that a person could put on a line, use wrongly or change.
+- **The tax role.** `vatRoleOf` also gets the account's role. A line with a tax code on the account of `customer_advances` counts as `sales_base`, tested **before** the rule of `T17L` that makes such lines a purchase base. The report line of the account plays no part, so 2420 stays where it is.
+- **Companies that applied the chart before** get the two roles mapped to 2420 and 2890 by the pack update (`chartPlan` adds missing roles, also when the account exists).
+
+**A sale taxed on the margin with money beforehand.** Bought 80,000.00, sold 100,000.00. The customer pays 10,000.00 first: bank against `held_money`, no document, no tax. The bill: receivables 100,000.00 against 16,000.00, 80,000.00 and 4,000.00 tax (4.6). The held money is used: `other_payment` against receivables, and `held_money` against `other_payment`. The customer pays 90,000.00. At the end `held_money`, `other_payment` and receivables are 0, and the bank has 100,000.00.
+
+**Undo and credit.** `unapplyAdvances` frees a reservation on a draft; on a posted invoice it takes back a use of held money by `voidPaymentInChange`. The extension `advances` refuses a credit note on an advance invoice that `payBackAdvance` did not make (`advance_credit_by_hand`), and one on a final bill that credits an advance line without closing the whole bill (`advance_line_credit`). A part credit without the advance line is allowed and frees nothing; a credit that closes the bill credits the advance lines too, and frees net and tax as they were used.
+
+**Money held** (`security`, `unplaced`): a ledger source of its own, `held_money`: bank against `held_money`, the reverse when paid back, and the rows of `rounding`. Use on an invoice: `recordPaymentInChange` with method `other` and origin `advance_use` in the same change as the use, and `held_money` against `other_payment`, so that this account ends at zero. In a foreign currency the base amount of the receipt is kept; each use or repayment takes its share, the last one the rest, and the difference to the day's rate goes to `fx_gain` or `fx_loss`.
+
+**Who may pay with it.** A company's money: invoices with this customer. A person's money (the payer is a contact): the invoice has no link to the person, so the call must carry the `source` of the advance (a rental's job does), or the user confirms that it is the same person (`samePerson: true`, kept in the audit row).
+
+**From a job.** `receiveAdvance`, `applyAdvances` and `payBackAdvance` take a request's context or a job's (`{ job: string; onBehalfOf: string | null }` with the system store). A job has no rights to check; instead `source` is required and must be that of the advance, and the audit row names the job.
+
+**Locked periods.** A person's receipt in a locked month is refused (`period_locked`) unless they say `bookOnFirstOpenDay`; money that came through a provider (`TFIN10`) is always booked on the first open day, with `moved_on` as the real day.
 
 ### 4.8 TFIN9: combined invoices and runs (`invoicing.combine`, `invoicing.runs`)
 
-`defineBillingSource({ typeKey, read(ctx, ids): BillableItem[] })` is how a job, a rental period or an order offers itself: `BillableItem = { sourceTypeId, sourceId, part, legalEntityId, customerId, currency, internal, lines: NewInvoiceLine[] }`. An item with `internal: true` is refused (`internal_source`).
-
-`invoicing.sources.draft` `{ items, commandId }` makes one draft with a heading line per job. `invoicing.sources.combine` `{ invoiceIds ≤ 50, commandId }` puts drafts of one customer, legal entity and currency together, at most 1,000 lines, in one transaction:
-
-1. lock the drafts by id; all must be drafts the caller may update;
-2. `createInvoiceDraftInChange` with all lines, in order, with a heading per old draft;
-3. for every registered draft source, `owns`, then `moved`;
-4. `removeInvoiceDraftInChange` for each old draft.
-
 ```ts
-// packages/server/src/invoicing/draft-sources.ts
-defineDraftSource({
-  key: string;
-  owns(c, invoiceIds: string[]): Promise<string[]>;            // which of these drafts are tied to me
-  moved?(c, i: { from: string[]; to: string; lines: Map<string, string> }): Promise<OutboxEvent[]>;  // old line id -> new
-});
+defineBillingSource({ typeKey: string;
+  read(ctx, ids: string[]): Promise<BillableItem[]>;                                       // TWRK2: billableWork
+  claim(c, i: { items: { sourceId: string; part: string }[]; invoiceId: string;
+                lineIds: Map<string, string[]> }): Promise<OutboxEvent[]>;                  // TWRK2: claimBilling; refuses 'already_billed'
+  release(c, i: { items: { sourceId: string; part: string }[]; reason: 'draft_removed' | 'credited' }): Promise<OutboxEvent[]> });
+BillableItem = { sourceTypeId, sourceId, part, legalEntityId, customerId: string | null, buyer: Buyer | null, currency, internal, lines: DraftLine[] }
 ```
 
-A source that owns one of the drafts and has no `moved`: `draft_not_movable`, with the source's name. Registered: `sources` (this track), `advances` (`TFIN6`), `units` (`TFIN5`), `recurring` (`TRNT2`: `moved` calls `moveBilled(c, { from, to, lines })`), and part 49's settlement if it plans on drafts. Whichever of two tracks comes second registers and tests it. A repository check, `tools/checks/draft-sources.mjs`, fails when a tenant migration has a column that names an invoice and its table is neither registered nor on the check's list with a reason. `invoicing.sources.credit` `{ invoiceId, sources, commandId }` drafts a credit note with the lines of these jobs only; when it is posted, those jobs are `released` and can be billed again. All are class write; a draft is not money.
+A job, a rental period or an order offers itself this way. An item with `internal: true` is refused (`internal_source`).
 
-`invoicing.runs.start` `{ action, invoiceIds ≤ 5,000, settings, commandId }`, `.stop`, `.continue` (always), `.get`, `.items` (read). The job `invoicing.run` works in slices of at most 15 seconds, one invoice after the other, each with command id `<run>:<invoice>`. `print` joins the stored PDFs with `@cantoo/pdf-lib` 2.11.1 (MIT) into files of at most 200 invoices.
+**One guard.** The claim is the owner's. `TWRK2` calls the same `claimBilling` when it bills one job in its ordinary way, so a job can be billed once, whichever way is used first. The claim, the draft (`createDraftInChange`) and our row in `invoice_sources` stand in one change; if the claim refuses, there is no draft.
 
-### 4.9 TFIN10: paying by link or code (`payments.invoices`, `payments.swish`, `payments.payouts`)
+`invoicing.sources.draft` `{ items, commandId }` makes one draft with a heading line per job (price 0, the tax code of the job's first line). All items must agree in legal entity, currency and customer, or in every `buyer` member for a private person.
+
+`invoicing.sources.combine` `{ invoiceIds ≤ 50, header?, commandId }` puts drafts together, at most 1,000 lines, in one transaction:
+
+1. lock the drafts by id; all must be drafts the caller may update;
+2. compare the heads. Must be equal, else refused with the field's name: legal entity, currency, customer or all buyer fields, delivery day (it is the tax day). May differ, then `header` must say what counts (`header_differs`): invoice and due day, order reference, buyer's reference, note, the tenant's own fields;
+3. the oldest draft stays; a heading line per old draft, then the lines of the others get its id and new positions. Line ids, discounts, account codes and own fields stay as they are. Files on a draft cannot change their record: a second draft with files is refused (`draft_has_files`);
+4. for every draft source: `owns` over all drafts, then `moved({ from, to, lines })`; `lines` maps each id to itself;
+5. `removeDraftInChange` for the empty drafts.
+
+A source that owns one of the drafts and has no `moved`: `draft_not_movable`, with the source's name. Registered: `sources` (this track), `advances` (`TFIN6`), `units` (`TFIN5`), `recurring` (`TRNT2`), `work` (`TWRK2`), part 49's settlement (without `moved`: its drafts stay alone). `tools/checks/draft-sources.mjs` (`TFIN13`) fails when a tenant migration has a column that names an invoice and its table is neither registered nor on the check's list with a reason.
+
+`invoicing.sources.credit` `{ invoiceId, sources, commandId }` drafts a credit note with the lines of these jobs, by `creditInvoiceInChange`. When a credit note is posted, the extension `sources` adds up what is credited per line through its links; a job is `released`, and its owner's `release` called, only when **all its lines are credited in full**. A person who lowers the draft to a part credits a part and frees nothing. All are class write; a draft is not money.
+
+`invoicing.runs.start` `{ action, invoiceIds ≤ 5,000, settings, commandId }`, `.stop`, `.continue` (always), `.get`, `.items` (read). The job `invoicing.run` works in slices of at most 15 seconds, one invoice after the other, each with command id `<run>:<invoice>`. An invoice whose tax comes from a provider that does not answer gets the state `waiting_tax`: the run goes on and ends, `T15U` posts it later through the same function with all extensions, and the row then turns to `done`. `print` joins the stored PDFs with `@cantoo/pdf-lib` 2.11.1 (MIT) into files of at most 200 invoices.
+
+### 4.9 TFIN10 and TFIN14: paying by link or code, and paying out (`payments.invoices`, `payments.swish`, `payments.payouts`)
 
 ```ts
 interface LocalPaymentProvider {
   key: string; currencies: string[]; way: 'redirect' | 'code'; maxAmount: number;
   create(r: { instructionId: string; amount: number; currency: string; reference: string; text: string;
-    returnUrl: string }): Promise<{ providerRef: string; url?: string; code?: string; validUntil: string }>;
-  read(providerRef: string): Promise<{ state: 'waiting' | 'paid' | 'failed' | 'expired'; amount: number }>;
+    returnUrl: string; hookUrl: string }): Promise<{ providerRef: string; url?: string; code?: string; validUntil: string }>;
+  read(providerRef: string): Promise<{ state: 'waiting' | 'paid' | 'failed' | 'expired'; amount: number; paidAt: string | null }>;
   refund(i: { instructionId: string; providerRef: string; amount: number }): Promise<OutState>;
   payout?(i: { instructionId: string; payee: Payee; amount: number; currency: string }): Promise<OutState>;
   readOut(instructionId: string): Promise<OutState | null>;
@@ -374,11 +485,26 @@ interface LocalPaymentProvider {
 
 `card` wraps `TWS9` with the payment purpose `invoice` (`definePaymentPurpose`); its largest amount is 999,999.99. `swish` uses the merchant's own instruction id, so a repeated call is the same payment. It needs a client certificate; `@erp/egress` gets the option `clientCertificate: { certSecret, keySecret }`, used only by a connector that declares it.
 
-**The way of a payment.** `invoicePayments.linkCreate` `{ subject, subjectId, commandId }` makes a request and a link `https://<workspace host>/api/invoice-pay/<token>`; only the hash of the token is stored. The page reads the amount still open, asks the provider, and shows the provider's page or a code. It is one plain page (it cannot be tried without one). When the provider says paid, one transaction stores the event and sets `settled_state 'pending'`. The job `invoicePayments.settle` then writes, in one change, the payment (`recordPaymentInChange`), any `unplaced` rest and `settled_state 'done'`.
+**The way of a payment.** `invoicePayments.linkCreate` `{ subject, subjectId, commandId }` makes a request and a link `https://<workspace host>/api/invoice-pay/<token>`; only the hash of the token is stored. The page reads the amount still open. Choosing a way to pay makes an **attempt**: one row per payment at the provider, written with its instruction id before the call. Two people with the same link make two attempts, and both can be paid. The state of the request follows from its attempts. An attempt that still waits is shown again to the same browser and not made twice.
 
-**Twice, or too much.** The invoice gets at most what is open. The rest goes to `advances` as `unplaced`. So a second payment of 90,000.00 for a paid invoice becomes 90,000.00 of unplaced money, and nobody's books are wrong.
+**The provider's call back** comes to `/api/hooks/invoice-payments/<provider>` on the workspace's own host; the host gives the tenant, as on every page, and the reference in the body can only name an attempt of that tenant. It only starts a reading (D10). `hookUrl` is made for each attempt. Cards keep `TWS9`'s hook.
 
-**Out.** `invoicePayments.refund` and `.payout` (always; a fresh sign-in, no support session) write `outgoing_payments` with the instruction id first; the job sends. An answer that is lost sets `unknown`, and only `readOut` may end that. Refunds of a request never exceed `paid_amount`. A payout pays an open supplier bill, at most the daily sum the admin set (default 0: off); success calls `recordSupplierPaymentInChange`. For part 49 this track registers `definePayoutSender` (its `buying/ports/payout.ts`), so that an approved line to a private seller can be sent. The payee's number is sealed.
+**Settling.** When the provider says paid, one transaction stores the event and sets the attempt's `settled_state 'pending'`. The job `invoicePayments.settle` then writes, in one change, the payment (`recordPaymentInChange`, origin `payment_attempt`), any `unplaced` rest and `settled_state 'done'`, for each attempt by itself.
+
+**Twice, or too much.** The invoice gets at most what is open. The rest goes to `advances` as `unplaced`. So a second payment of 90,000.00 for a paid invoice becomes 90,000.00 of unplaced money, and nobody's books are wrong. A locked month never stops it: D23.
+
+**In the ledger** all money that came through a provider is booked with the method `card`, whose account is a clearing account (1580 in Sweden), Swish too; the payment's reference names the provider. The bank account moves only when the provider's transfer is matched (`TFIN11`), so nothing stands on the bank twice.
+
+**Refunds.** `invoicePayments.refund` `{ attemptId, amount, reason, commandId }` (always; a fresh sign-in, no support session) names one attempt; it writes `payment_refunds` with the instruction id first, and the job sends. An answer that is lost sets `unknown`, and only `readOut` may end that. Refunds of an attempt never exceed what it paid. The refund is booked, with origin `payment_refund`, when the provider confirms it.
+
+**Paying out (`TFIN14`).** It registers `definePayoutSender({ key, send({ lineId, attempt, amount, currency }) })` of part 49 and is nothing else (D29):
+
+1. `send` writes one row of `payment_payouts` for the line and attempt, with the payee and its fingerprint as approved, and the instruction id made from both. A second call answers the first row.
+2. Over the entity's daily sum (default 0: nothing is sent), or more than half of it without a second person: it waits as `waiting` and says why. `invoicePayments.payouts.approve` (always; a fresh sign-in, another person than the one who approved the line).
+3. The job reads `payeeForPayout(db, lineId)` again **just before the call**. If the payee is blocked or the fingerprint is not the approved one, nothing is sent and the row ends as `failed` with `payee_changed`.
+4. The provider's answer goes to `payoutResult(c, { lineId, attempt, state, paidOn, reference })` in the same change as our row. Part 49 writes the supplier payment; this part writes none.
+
+The account number is read for the call and stored nowhere here. The settlement's payment has method `card`, so that it leaves the clearing account the provider pays from; part 49 is asked for that.
 
 Procedures of class never: `linkCreate`, `linkShow` (they return a working link). The sending of a link by e-mail is `invoicePayments.linkSend` (always).
 
@@ -392,14 +518,18 @@ interface AccountingAdapter {
   post(v: { ref: string; day: string; text: string; lines: { account: string; debit: number; credit: number }[] }): Promise<{ id: string; number: string }>;
   findByRef(ref: string, day: string): Promise<{ id: string; number: string; lines: … }[]>;
   canFindByRef: boolean;
+  balances(month: string): Promise<{ account: string; debit: number; credit: number }[]>;
+  canReadBalances: boolean;
 }
 ```
 
-`ref` is `ERP-<entry number>-<first 8 of the entry id>` and stands in the voucher's text. The job takes entries of the ledger posted from `start_date`. It writes `sending`, commits, calls, writes `sent`. After a lost answer the state is `unknown`: the next run looks for `ref`; found once: `sent`; not found: sends again; found twice, or a system that cannot search: a person decides (`accounting.postings.settle`).
+`ref` is `ERP-<entry number>-<first 8 of the entry id>` and stands in the voucher's text, with the document's number and nothing else; a customer's name is sent only if the admin switches that on (`sendNames`, off). The job takes entries of the ledger posted from `start_date`. It writes `sending`, commits, calls, writes `sent`. After a lost answer the state is `unknown`: the next run looks for `ref`; found once: `sent`; not found: sends again; found twice, or a system that cannot search: a person decides (`accounting.postings.settle`).
 
 **Before it is switched on**: `accounting.links.test` sends one voucher of 1.00 between two mapped accounts and its reverse, reads both back and compares account by account. Only then does `.activate` work, and only while the map is the one that was tested (`tested_hash`).
 
-**Blocked** entries carry the reason (`account_unmapped`, `account_closed`, `period_closed`, `rejected`). A person corrects the map or the period and calls `accounting.postings.replay` `{ ids | all }`. An entry already `sent` cannot be replayed. `accounting.links.compare` `{ month }` lists sums per account on both sides.
+**Blocked** entries carry the reason (`account_unmapped`, `account_closed`, `period_closed`, `rejected`). A person corrects the map or the period and calls `accounting.postings.replay` `{ ids | all }`. An entry already `sent` cannot be replayed. `accounting.links.compare` `{ month }` lists sums per account on both sides, from `balances`. A system that cannot give them answers `not_supported`; then `accounting.postings.check` `{ month }` asks for each voucher by its `ref` and names those that are missing or have other sums.
+
+**A second link** for a legal entity cannot start on or before the last day an earlier link of it sent (`start_before_last_sent`), whatever system it goes to; with the same outside company, `findByRef` is asked before every first sending.
 
 First adapters: Fortnox and Visma eAccounting as connectors with OAuth (`connectors.fortnox`, `connectors.visma_eaccounting`), a stand-in, and a file for others is what `T18S` (SIE) gives already. The npm package `fortnox` 1.1.4 (MIT) was last changed in 2022 and is not used. All procedures that change are class always; the lists are read.
 
@@ -407,32 +537,50 @@ First adapters: Fortnox and Visma eAccounting as connectors with OAuth (`connect
 
 Formats: `camt.053` versions 02 and 08, and CSV with a saved column map. The XML is read with `saxen` 12.1.0 (MIT, no entities; `TIMPR` brings it, else the step adds it); `camt-parser` 2.1.0 (MIT) keeps the whole document in memory and does not check sums, so the mapping is our own. A file is refused when its lines do not lead from the opening to the closing balance, when the account is not known, and answers "already imported" for the same content. Lines of an overlapping file are recognised by `line_hash` with a count per day.
 
-`defineMatchTarget({ kind, candidates(ctx, line), settle(ctx, line, target, amount, commandId), undo })`. Targets of this track: `invoice`, `supplier_bill`, `advance`, `ledger_account` (fees, interest, the transfer of a payment provider against its clearing account). Proposals: `sure` when the reference is exactly one open document's and the amount is equal; `likely` for a reference with another amount, or for amount and name; else none. `bank.lines.propose` is read; `bank.matches.confirm` `{ items ≤ 500, commandId }` and `.undo` are always. One line may be split over several targets; the parts never exceed it. Money without a target becomes `unplaced`.
+**One bank account per legal entity**, the one behind the role `bank` (`bank_account_role_only`). `T18A` books every payment of the method `bank` on that role; a second account needs a change there and is a later step.
 
-`bank.accounts.compare` `{ day }` answers: balance at the bank, balance in the ledger, open lines, difference.
+`defineMatchTarget({ kind, candidates(ctx, line), settle(ctx, line, target, amount, commandId), undo })`. Targets of this track:
+
+| Target | What the yes does |
+| --- | --- |
+| `booked` | the money is already in the books: a payment typed by hand, an advance, a payout, an entry. The bank line is **tied** to that line of the journal on the bank account; nothing is booked |
+| `invoice`, `supplier_bill` | the payment is made (`recordPaymentInChange`, `recordSupplierPaymentInChange`), origin `bank_match` |
+| `advance` | `receiveAdvance` |
+| `ledger_account` | an entry: fees, interest, or a provider's transfer against the clearing account of `card` |
+
+`booked` is always looked for first: a line of the journal on the bank account with the same amount, not tied yet, at most 10 days away. An open invoice is proposed for a bank line only when no such line exists; if both do, the person sees `booked` and a warning at the other. Proposals: `sure` when the reference is exactly one document's or payment's and the amount is equal; `likely` for a reference with another amount, or for amount and name; else none. `bank.lines.propose` is read; `bank.matches.confirm` `{ items ≤ 500, commandId }` and `.undo` are always. One line may be split over several targets; the parts never exceed it. Money without a target becomes `unplaced`. When a match made a payment or an entry, its line in the journal is tied as soon as it is posted.
+
+`bank.accounts.compare` `{ day }`: balance at the bank less balance in the ledger = the open bank lines less the journal lines on that account that are not tied. Both lists are shown; what is left without a name is 0 or a fault. Entries before `start_on`, and an entry together with its reversal, count as tied.
 
 ### 4.12 TFIN12: the cost of a sold unit (`ledger.unit_cost`)
 
 A company switches it on per legal entity with a start day. The ledger source `unit_stock` books one entry per row of `unit_stock_moves`; its id makes a second booking impossible. The rows are written by the job `unitStock.follow` from two events: a cost was added to a unit (TIP3), and an invoice or credit note was posted.
 
+**Own accounts.** The roles `unit_inventory` and `unit_cogs` are new and optional in the pack format; the switch needs both (`role_missing`). They are never `T16L`'s `inventory` and `cogs`, so that parts on stock and units can stand in one company and each of the two proves its own balance. Sweden gets a sub-account of each group; the pack step proposes 1461 and 4961, and the accountant confirms.
+
 | Move | When | Debit | Credit |
 | --- | --- | --- | --- |
-| `in` | a cost from a posted supplier bill, unit unsold | `inventory` | the account the bill line was booked on |
-| `out` | an invoice line with the unit is posted | `cogs` | `inventory`, all that is held |
-| `late` | a cost comes after the sale | `cogs` | the account the bill line was booked on |
-| `back` | the sale line is credited in full | `inventory` | `cogs`, all that was booked out for that line |
-| `released` | scrapped, or taken into own use | `stock_adjustment` | `inventory` |
-| `opening` | stock that stood in the books at the start day | no entry; the amount is only noted | |
+| `in` | a cost from a posted supplier bill, unit unsold | `unit_inventory` | the account the bill line was booked on |
+| `out` | an invoice line that **sells** the unit is posted | `unit_cogs` | `unit_inventory`, all that is held |
+| `late` | a cost comes after the sale | `unit_cogs` | the account the bill line was booked on |
+| `back` | the sale line is credited in full | `unit_inventory` | `unit_cogs`, all that was booked out for that line |
+| `released` | scrapped, or taken into own use | `stock_adjustment` | `unit_inventory` |
+| `opening` | stock that stood in the books at the start day | `unit_inventory` | the account it stood on, when the admin names one; else no entry |
 
-Example: bought for 80,000.00, repair bill 4,000.00 net, sold for 100,000.00 with tax on the margin (tax 4,000.00). Stock goes to 84,000.00 and back to 0; the two purchase accounts go back to 0. Income 96,000.00 less cost 84,000.00 = 12,000.00, which is the unit's margin after tax: 20,000.00 - 4,000.00 - 4,000.00. The same unit sold with normal tax at 100,000.00 net: 16,000.00. A cost of 500.00 that comes later: cost of goods sold 84,500.00. A full credit note then puts 84,500.00 back into stock.
+- **Only a sale moves stock.** `invoice_line_units.role` is `sale` when the sale of the unit made the line (`TSAL2`, or a person who chose "this line sells the unit"). A repair, a fee or a loan difference billed for a unit is `other` and moves nothing.
+- **The credit account of `in` and `late` is read from the bill's own journal entry** (`rt_ledger_line` by its source and line), not worked out again from a product that may have changed. No entry yet: the move waits. No line carries a tax code, so the return counts the purchase once; a test holds that.
+- **A unit bought again** after its sale starts a new `round`. A cost dated before the new purchase is `late` for the old round.
+- `back` is recognised through `invoice_credit_lines`: the credit lines linked to the sale line add up to its whole net.
 
-- A bill line that a person already booked on the stock account gives an `in` without an entry of its own.
+Example: bought for 80,000.00, repair bill 4,000.00 net, sold for 100,000.00 with tax on the margin (tax 4,000.00). `unit_inventory` goes to 84,000.00 and back to 0; the two purchase accounts go back to 0. Income 96,000.00 less cost 84,000.00 = 12,000.00, which is the unit's margin after tax: 20,000.00 - 4,000.00 - 4,000.00. The same unit sold with normal tax at 100,000.00 net: 16,000.00. A cost of 500.00 that comes later: cost of goods sold 84,500.00. A full credit note then puts 84,500.00 back into stock.
+
+- A bill line that a person already booked on the account of `unit_inventory` gives an `in` without an entry of its own.
 - A price reduction (part credit) moves no cost.
 - A unit that is not ours (consignment, a customer's) never gets an `in`. When a consignment is bought at the moment of the sale, its cost arrives as `late`.
 - Own work and other costs that no supplier bill carries are in the unit's margin but not in the ledger. They are not booked by guess.
-- `unitStock.compare` `{ unitIds | month }` (read; needs the right to see costs) sets the unit's margin beside the ledger and names every difference: `not_in_ledger`, `waiting`, `before_start`, `booked_by_stock`. No difference without a name is allowed.
+- `unitStock.compare` `{ unitIds ≤ 200 | month }` (read; needs the right to see costs) sets the unit's margin beside the ledger and names every difference: `not_in_ledger`, `waiting`, `before_start`, `booked_by_stock`, `purchase_price_differs` (TIP3's purchase cost, which the ledger follows, is not the price in the purchase facts, which the tax follows). No difference without a name is allowed.
 
-Other procedures: `unitStock.start` `{ legalEntityId, startOn, opening: { unitId, amount }[] }` (admin, always), `unitStock.release` `{ unitId, reason, on, commandId }` (always).
+Other procedures: `unitStock.start` `{ legalEntityId, startOn, fromAccountId | null, opening: { unitId, amount }[] }` (admin, always): with an account, one entry moves the sum from it to `unit_inventory`; without, the sum must equal the balance of `unit_inventory`. `unitStock.release` `{ unitId, reason, on, commandId }` (always).
 
 ### 4.13 Jobs and events
 
@@ -444,7 +592,7 @@ Other procedures: `unitStock.start` `{ legalEntityId, startOn, opening: { unitId
 | `configurator.import`, `bank.import` | bulk | a file |
 | `advances.settle` | interactive | its event; swept every 5 minutes |
 | `invoicing.run` | bulk | a run |
-| `invoicePayments.settle`, `.send`, `.look` | interactive | events; open ones every 2 minutes for an hour, then hourly |
+| `invoicePayments.settle`, `.refund`, `.look`; `payouts.send` | interactive | events; open ones every 2 minutes for an hour, then hourly |
 | `unitStock.follow` | automation | cost added, document posted; swept hourly |
 | `accounting.send` | automation | ledger entries posted; swept every 15 minutes |
 
@@ -459,27 +607,63 @@ New tables, procedures and jobs get rows in the isolation suite (K1) and the per
 3. A job of A with an event that names B's advance, run, request, entry or bank line reads and writes nothing.
 4. A member without the right to `sale_income` finds no trace of an amount: list, search, export, totals, history, workflow, assistant, the `financing.offers` answer.
 5. A portal customer and a public link get no margin, commission, cost, purchase order or internal update; also not through an error text.
-6. A posted margin invoice: PDF text, UBL file, `portal.records.get`, CSV and the outbox events hold none of the numbers of `invoice_margin_lines`. The test searches for each number in every usual writing.
+6. A posted margin invoice: PDF text, UBL file, `portal.records.get`, CSV and the outbox events hold none of the numbers of `invoice_margin_lines`. The test searches for each number in every usual writing. A member who may not read journal lines finds none of them in ledger lists, reports by account, the ledger export or the voucher text of `TFIN7`.
 7. A second legal entity: an advance of one cannot be used on a bill of the other; a run mixes none.
-8. A support session cannot refund, pay out, submit an application or activate a link.
-9. `combine` of drafts of two customers, two legal entities, or one draft the caller may not update: refused, nothing moved.
-10. Two advances applied by two people at once, two runs over the same invoice, two confirmations of one bank line: one wins.
+8. A payout whose payee was changed or blocked after the approval is not sent. A support session cannot refund, approve a payout, submit an application or activate a link.
+9. A payment with an origin voided by the ordinary procedure, an advance invoice or an advance line credited by hand, a margin line credited under a normal code: refused.
+10. `combine` of drafts of two customers, two legal entities, or one draft the caller may not update: refused, nothing moved.
+11. Two advances applied by two people at once, two runs over the same invoice, two confirmations of one bank line: one wins.
 
-**What the independent reviewer examines on Fable at high effort** (`autobuild/COORDINATION.md`, section 13). Point 2, code that moves or limits money: `TFIN5` step 11, `TFIN6` step 9, `TFIN10` step 12. Point 1, isolation or permissions: `TFIN2` step 9 (an open route that picks the tenant; the hidden income), `TFIN8` step 7 (what a customer sees). Point 4: one review of this design. Every other review runs on Opus at high effort by an agent that did not see the work.
+**What the independent reviewer examines on Fable at high effort** (`autobuild/COORDINATION.md`, section 13). Point 2, code that moves or limits money: `TFIN13` step 7, `TFIN5` step 12, `TFIN6` step 11, `TFIN10` step 13, `TFIN14` step 6. Point 1, isolation or permissions: `TFIN2` step 11 (an open route that names a record; the hidden income), `TFIN8` step 9 (what a customer sees). Point 4: one review of this design. Every other review runs on Opus at high effort by an agent that did not see the work.
 
 ## 6. Frozen contract clauses changed
 
 | File, clause | New wording | Why |
 | --- | --- | --- |
-| `docs/contracts/permissions.md` 6.1 (the only files that may import `@erp/records/system`) | adds, each by the track that writes it: `packages/server/src/financing/applications.ts` and `packages/server/src/sale-money/income.ts` (TFIN2), `cover/covers.ts` (TFIN3), `invoicing/margin/posting.ts` (TFIN5), `advances/posting.ts` (TFIN6), `invoicing/sources.ts` (TFIN9), `invoicing/draft.ts` (first of TFIN6, TFIN9, TRNT2), `ledger/sources/unit-stock.ts` (TFIN12) | they write system columns or rows inside a posting |
+| `docs/contracts/permissions.md` 6.1 (the only files that may import `@erp/records/system`) | adds, each by the track that writes it: `packages/server/src/financing/applications.ts` and `packages/server/src/sale-money/income.ts` (TFIN2), `cover/covers.ts` (TFIN3), `invoicing/margin/posting.ts` (TFIN5), `advances/posting.ts` (TFIN6), `invoicing/payments.ts`, `invoicing/credit.ts` if `T15I` did not list them (TFIN13), `invoicing/sources.ts` (TFIN9), `ledger/sources/unit-stock.ts` (TFIN12) | they write system columns or rows inside a posting |
+| `packages/blocks/src/contract.ts` | optional members of the block runtime, each by the track of its screens: `financing`, `cover`, `configurator`, `incoming`, `margin`, `advances`, `billing` (TFIN9), `invoicePayments`, `accountingLinks`, `bank`, `unitStock` | a block gets data only through hooks |
 
-Three open routes are new (`/api/hooks/sale-suppliers/<id>`, `/api/hooks/invoice-payments/<provider>`, `/api/invoice-pay/<token>`). No frozen clause lists open routes; each stands behind the route limiter (`docs/HOWTO.md`) and gets a paragraph in `docs/THREAT_MODEL.md`. Each finds its tenant from a stored id or hash, never from the body.
+Three open routes are new (`/api/hooks/sale-suppliers/<id>`, `/api/hooks/invoice-payments/<provider>`, `/api/invoice-pay/<token>`). No frozen clause lists open routes; each stands behind the route limiter (`docs/HOWTO.md`) and gets a paragraph in `docs/THREAT_MODEL.md`. All three answer only on a workspace's own host, which gives the tenant before anything is read; the id or hash is then looked up inside that tenant. No tenant is ever found from a body, and no platform table is needed.
 
 The country pack format is versioned data with a validator and tests, not a frozen clause; its new members are optional and the format number stays 1. If the planner finds a contract test on it, the change is recorded in `docs/DECISIONS.md` and reviewed under the owner's standing consent.
 
 ## 7. What people using the app notice
 
-Nothing while the keys are off. A pack update adds one tax code to the Swedish list; `finance.tax.codes.list` leaves out codes with `margin` while `invoicing.margin` is off. Account 2420 moves to its own line of the balance sheet, with the same total. Normal pages load no code of this part: the two pure packages are imported only by the blocks that use them later.
+Nothing while the keys are off. A pack update adds one tax code to the Swedish list; `finance.tax.codes.list` leaves out codes with `margin` while `invoicing.margin` is off. The Swedish chart gets two accounts for units and four roles; no figure of a report changes. A payment that another record made can no longer be voided on the invoice; the message names the place. With a key on: the screens of section "Screens". Normal pages load no code of this part: each block, and with it the pure packages, is loaded when a page has it.
+
+## Screens
+
+Look: `autobuild/designs/vanyre/` (`BRIEF.md`, boards in `mockups/`). Pages, menu lines, lists and views are objects of the module's template `sale-money`, made of the blocks that exist (`list`, `detail`, `form`, `board`, `calendar`, `figure`, `tabs`); words come from the catalog and the pack's terms; `start/end`, design tokens, data only through the hooks of `@erp/blocks`.
+
+**The same for all.** *Empty*: a sentence and the first action. *Loading*: the block's skeleton. *No right*: the block is absent, and no hint says what is hidden. *Error*: the refusal in words, "try again", and what was typed stays. *Module locked*: the platform's lock in the menu. *Stopped*: "This function is paused. Nothing is lost." A hidden amount is left out with its column. What asks for a yes shows first what will happen, with the sums the server gives. On a phone lists become cards, drawers fill the screen, the main button stays at the bottom. **A new block** stands only where data is in no record or an action calls a procedure with a check, which no setting of the standard blocks can express.
+
+| Screen | Who | What it must do | On a phone | Made of | Procedures | Step |
+| --- | --- | --- | --- | --- | --- | --- |
+| Financing plans | admin | list; one plan with its tiers, residuals, fees and rule; publish; older versions | read | new block `financing.plan` (nested tiers are no record); boards 21, 25 | `financing.plans.*` | TFIN1S10 |
+| Calculator | seller | price, deposit, months; plans side by side, updated while typing; why a plan does not fit | one plan at a time | new block `financing.calculator`, also on an offer; board 26 | `financing.offers`, `.calculate` | TFIN1S11 |
+| Application | seller | send, open the lender's page, state, expiry, withdraw; list by state | yes | `list`, `detail`; new block `financing.application`; boards 13, 24 | `records.*`, `financing.applications.*` | TFIN2S09 |
+| Income | who may read it | expected and realised per sale and lender; enter what came; rules | read | `list`, `figure`; new block `financing.income`; board 26 | `financing.income.*` | TFIN2S10 |
+| Insurance and guarantee products | admin | products, versions, rule, price, own cost | read | new block `cover.product`; boards 21, 25 | `cover.products.*` | TFIN3S09 |
+| Covers of a sale | seller | compare, what is left out, accept, pending or active in words, certificate, cancel | one product at a time | new block `cover.compare`; board 24 | `cover.compare`, `.accept`, `.register`, `.cancel` | TFIN3S10 |
+| Price lists | admin | load a file, match columns, what was not read, difference to the version before, publish | read | new block `configurator.list`; boards 13, 21 | `configurator.lists.*` | TFIN4S09 |
+| Configurator | seller | base, options by group; a choice that does not fit is marked at once with both names and a way out; price; save to an offer; reprice | group by group | new block `configurator.choose`; board 25 | `configurator.check`, `.save`, `.reprice` | TFIN4S10 |
+| Incoming orders | seller, office | by milestone and expected day, late first; write an update, choose who sees it, link the maker's reference | list | `list`, `board`, `calendar`, `detail`, `form`; the two actions in new block `incoming.actions`; boards 13, 22, 24 | `records.*`, `incoming.create`, `.link` | TFIN8S07 |
+| My order, in the portal | the customer | line of milestones with days, messages, documents, write a message | made for the phone first | `detail`, `list`, `form` in the portal's frame; new part `steps` | `portal.records.*` | TFIN8S08 |
+| Tax of a unit on an invoice | invoicing people with rights to costs | which unit a line sells or concerns; does it qualify and every reason why not; tax due; how the unit was bought | yes | new block `invoicing.margin` on the invoice and the unit; boards 24, 25 | `margin.preview`, `.facts.*`, `.line.setUnit` | TFIN5S11 |
+| Advance or deposit of a record | seller, invoicing people | ask, record a receipt, what is left; use it on a bill: asked, taken, left; pay back | yes | new block `advances.panel` on a sale, rental, job or invoice; boards 24, 25 | `advances.*` | TFIN6S09 |
+| Money held | who has `pay` | all advances, deposits and money that fits nothing; how old; use or pay back; last differences | cards | new block `advances.list` (tables, no records); board 13 | `advances.list`, `.apply`, `.payBack` | TFIN6S10 |
+| To invoice | invoicing people | finished jobs by customer, choose, make one draft; put drafts together with the question which head counts; credit one job | choose for one customer | new block `billing.combine`; boards 13, 25 | `invoicing.sources.*` | TFIN9S08 |
+| Invoice runs | invoicing people | choose invoices, start, watch, stop, go on; what was refused and why | watch and stop | new block `billing.runs`; board 13 | `invoicing.runs.*` | TFIN9S09 |
+| Payments of an invoice by link | invoicing people | make, send, cancel a link; attempts with their state; refund one | yes | new block `payments.link` on the invoice; board 24 | `invoicePayments.*` | TFIN10S10 |
+| The pay page | the customer, without account | seller, number, amount open now, ways to pay, code, state; paid, credited, expired in words | made for the phone first | the plain server page of S03 in the look of board 16 | none; `/api/invoice-pay/<token>` | TFIN10S11 |
+| Payouts | finance; admin | what waits and why, second yes, unknown ones; the daily sum | approve and read | new block `payments.payouts`; boards 13, 21 | `invoicePayments.payouts.*` | TFIN14S04 |
+| Outside accounting | admin | connect, propose and confirm the account map, test, switch on, pause | read | new block `accounting.link`; board 21 | `accounting.links.*`, `.map.*` | TFIN7S10 |
+| Vouchers sent | accountant | blocked with reasons, replay, settle by hand; month against month | read and replay | new block `accounting.postings`; board 13 | `accounting.postings.*`, `.links.compare` | TFIN7S11 |
+| Bank file | accountant | load a file; lines with proposal and reason, yes to all sure ones, split, set aside, undo | one line at a time | new block `bank.lines`; boards 13, 25 | `bank.statements.*`, `.lines.*`, `.matches.*` | TFIN11S09 |
+| Bank against books | accountant | balance on both sides on a day, open lines on both sides, the rest | read | new block `bank.compare`; board 26 | `bank.accounts.*` | TFIN11S10 |
+| Units in the books | admin; who may see costs | start with day and opening amounts; margin beside ledger, differences by name; take out of stock | read | new block `unit_stock.compare`; boards 13, 25 | `unitStock.*` | TFIN12S06 |
+
+`TFIN13` has no screen: its refusals appear on the pages of invoices (`TUI12`). The page of an invoice and the settings page of invoicing belong to that track; ours can be opened without them. The stop for all is a staff screen of `TBUY6`. **Browser tests:** one short path per group (`e2e/financing.spec.ts`, `cover`, `configurator`, `incoming`, `margin`, `advances`, `billing`, `invoice-pay`, `payouts`, `accounting-links`, `bank`, `unit-stock`), each with its page in `pnpm test:a11y`; states, the phone's width and right to left are component tests. The time limit of the browser suite is not raised.
 
 ## 8. Stand-ins, and what only the owner can do
 
@@ -490,7 +674,7 @@ Every supplier has a stand-in, `demo`, that can answer slowly, twice, wrongly or
 - **Swish.** Each company signs with its own bank and uploads its certificate; the platform needs the test certificate only. Confirmed by a test payment and a test refund.
 - **Fortnox and Visma eAccounting.** Register the platform as an integration partner; set `OAUTH_FORTNOX_CLIENT_ID/SECRET` and `OAUTH_VISMA_EACCOUNTING_CLIENT_ID/SECRET`. Confirmed by the test voucher.
 - **Lawyer.** Sweden: what must be shown with a monthly cost (the consumer credit act in force since 20 November 2026), whether showing or arranging credit or insurance needs a licence or registration, and the sentence about commission. United States: the same under federal and state rules.
-- **Accountant, Sweden.** Confirm: the split of a margin sale over 3211, 3212 and 2616; that the purchase share belongs in no box; advances as a negative line; tax on an advance at receipt and its exceptions (building work, goods to other EU countries); 2420 and the account for held deposits; unit costs taken into stock and to cost of goods sold (4.12), and whether own work belongs in the stock value.
+- **Accountant, Sweden.** Confirm: the split of a margin sale over 3211, 3212 and 2616; that the purchase share belongs in no box; advances as a negative line; tax on an advance at receipt and its exceptions (building work, goods to other EU countries); **whether money paid before a sale taxed on the margin is taxed at receipt** (we hold it without tax until the sale); 2420 and the account for held deposits; the accounts for units in stock and their cost (1461 and 4961 are our proposal); the limits for new units that are not counted in distance; unit costs taken into stock and to cost of goods sold (4.12), and whether own work belongs in the stock value.
 - **Accountant, United States.** Which states lower the taxed price for a unit taken in part payment, and whether the tax provider can be told. Until then the set-off stays off there.
 
 ## 9. Tests and measurements
@@ -501,14 +685,16 @@ Every supplier has a stand-in, `demo`, that can answer slowly, twice, wrongly or
 | KFN2 the same input on offer, website and server | 0 differences in 10,000 cases, browser and node | TFIN1 |
 | KFN3 hidden income and margin | 0 numbers found over all ways out (cases 4 to 6) | TFIN2, TFIN5 |
 | KFN4 supplier fails at each point (before, during, after the call) | 0 applications sent twice, 0 covers active without a number | TFIN2, TFIN3 |
-| KFN5 money kept: received = returned + used + reserved + left, after 10,000 random steps with kills | 0 differences; ledger role `customer_advances` and `held_money` equal the tables | TFIN6 |
-| KFN6 a payment reported 1 to 5 times, in any order, with kills | one payment each; every excess in `unplaced` | TFIN10 |
+| KFN5 money kept, after 10,000 random steps with kills: net per code received = used + credited + reserved + left; money received = returned + used + left + last difference | 0 differences in net and in tax per code against the posted documents; roles `customer_advances` and `held_money` equal the tables; last difference at most one minor unit per receipt and code and per emptied bill | TFIN6 |
+| KFN6 a payment reported 1 to 5 times, in any order, with kills | one payment per attempt, also with two paid attempts on one link; every excess in `unplaced` | TFIN10 |
+| KFN13 payouts with lost answers, two callers, a payee changed in between, kills | per line and attempt sent at most once, never to a changed account, 0 supplier payments written here | TFIN14 |
 | KFN7 outside vouchers after kills at each point | one per entry in 10,000; sums equal | TFIN7 |
 | KFN8 a run of 5,000 invoices, killed 20 times, stopped twice | each posted once, no gap in the numbers | TFIN9 |
 | KFN9 margin deals: 20 examples written by hand before the code | invoice, journal and tax report equal to the cent | TFIN5 |
-| KFN11 1,000 random lives of units (costs, sale, late cost, credit, kills) | the stock account equals the sum of `held`; ledger result per unit = margin less the named differences | TFIN12 |
+| KFN11 1,000 random lives of units (costs, sale, late cost, credit, kills) | `unit_inventory` equals the sum of `held`, also with `T16L` on in the same entity; ledger result per unit = margin less the named differences | TFIN12 |
 | KFN12 `combine` over drafts with periods, advances, units and jobs, two at once, with kills | every tie moved or nothing; no source billed twice | TFIN9 |
-| KFN10 statement of 10,000 lines | imported in at most 60 s; proposals for a page of 100 lines at most 500 ms at p95 | TFIN11 |
+| KFN10 statement of 10,000 lines | imported in at most 60 s; proposals for a page of 100 lines at most 500 ms at p95; bank less ledger explained to the last minor unit, also when payments were typed before the file came | TFIN11 |
+| KFN14 screens | every screen of the table: 0 findings of `pnpm test:a11y`, right at 390 and 1,280 px, light and dark, right to left | each track |
 
 Every track also runs `pnpm verify`, `pnpm test:e2e`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4 --gate`.
 
@@ -520,7 +706,7 @@ Every track also runs `pnpm verify`, `pnpm test:e2e`, `pnpm kpi:k1 --gate`, `pnp
 | Killed or run twice | Every outside effect has an id written before the call. Every step after it has a command id from that row. | KFN4 to KFN8 |
 | Cost to normal pages | Nothing is loaded or read. Posting an invoice without lines of this part costs three indexed reads. | bundle size unchanged; `postInvoice` at p95 at most 5 ms slower |
 | Off for one tenant | Its feature keys. Jobs end at once; open payments and applications are still read to their end, so that no money is lost, and nothing new starts. | a test per key |
-| Off for all | `platform.module_stops` (part 55, D27): `moduleStopped(key)`, staff `moduleStops.set`, read every 5 s, no deployment. Keys: `financing`, `cover`, `configurator`, `incoming`, `margin`, `advances`, `invoicing.runs`, `payments.invoices`, `accounting`, `bank`, `unit_stock`, and `supplier.<key>` for one outside supplier. A stop ends jobs and changing procedures; rows keep their state and go on afterwards. Money already on its way is still read and booked: only the key `payments.invoices.settle` stops that. | a test per key: no call and no write 10 s after the stop |
+| Off for all | `TBUY6` (part 49): each track registers its keys with `defineModuleStop`; in force within 10 s, no deployment. Keys: `financing`, `cover`, `configurator`, `incoming`, `margin`, `advances`, `invoicing.runs`, `payments.invoices`, `payments.payouts`, `accounting`, `bank`, `unit_stock`, and `supplier.<key>` for one outside supplier. A stop ends jobs and changing procedures; rows keep their state and go on afterwards. Money already on its way is still read and booked: only the key `payments.invoices.settle` stops that. | a test per key: no call and no write 10 s after the stop |
 
 `tools/kpi/sale-money.mjs` is written by the first track that needs it (`TFIN2` or `TFIN6`); the others add cases.
 
@@ -529,6 +715,8 @@ Every track also runs `pnpm verify`, `pnpm test:e2e`, `pnpm kpi:k1 --gate`, `pnp
 These names and shapes are fixed. A change after a part has used them needs a line in `docs/DECISIONS.md`.
 
 ### 10.1 What a purchase records (for TBUY1, TBUY3, TBUY4)
+
+`TBUY1` (its step S01) creates this file with `PurchaseFacts`, its schema and `marginTax`; `TFIN5` adds `marginEligibility` to it.
 
 ```ts
 // packages/tax/src/margin.ts, exported from @erp/tax. Pure.
@@ -551,7 +739,7 @@ export interface PurchaseFacts {
   importedByUs: boolean;
   paidToSeller: { amount: number; currency: string };   // see the rules below
   paidToSellerBase: { amount: number; currency: string; rate: string | null };  // legal entity's currency, that day's rate
-  source: { typeId: string; id: string };      // the supplier bill or the purchase case
+  source: { typeId: string; id: string };      // the purchase: its id tells one purchase of a unit from the next
 }
 export const purchaseFactsSchema: z.ZodType<PurchaseFacts>;
 export function purchaseFactsIssues(f: PurchaseFacts): { path: string; code: string }[];
@@ -561,7 +749,7 @@ export function purchaseFactsIssues(f: PurchaseFacts): { path: string; code: str
 /** Pure; no unit record and no database: also for a bid, before there is a unit. */
 export function marginEligibility(i: {
   facts: PurchaseFacts;
-  unit: { firstUseOn: string | null; usage: number | null; usageMeasure: 'distance_km' | 'other' | null };
+  unit: { firstUseOn: string | null; usage: number | null; usageMeasure: 'distance_km' | 'hours' | 'other' | null };
   sale: { day: string; buyerCountry: string | null; buyerVatNumber: boolean; export: boolean } | null;  // null: not known yet, taken as a sale at home to a private buyer
   scheme: MarginScheme | null;                 // of the country pack on that day; null: 'margin_not_offered'
 }): { ok: true } | { ok: false; reasons: string[] };
@@ -575,10 +763,9 @@ Rules for whoever writes them:
 - The facts are written **when the purchase is closed**, in the same change as the owner's change of the unit, and are never guessed later. Missing or `identified: false` means: normal tax at the sale.
 - `paidToSeller` is everything the seller gets for the unit, in all forms: money, the agreed value when the unit is taken in part payment, and the loan paid off in the seller's place. It does **not** hold repairs, transport by others, interest, or fees to third parties.
 - For a unit in part payment it is the **agreed value**, not the difference paid.
-- If a cost is corrected later, the facts are replaced only while no margin line exists for the unit (`marginSold(ctx, unitIds)` answers).
+- If a cost is corrected later, the facts are replaced only while **this purchase** has no live sale with tax on the margin: `marginSold(ctx, purchaseIds: string[]): Promise<Set<string>>` (at most 200; `purchaseIds` are the `source.id` of the facts) in `packages/server/src/invoicing/margin/index.ts` gives the sold ones. A unit can be bought and sold more than once.
 - Part 49 keeps the facts in its own table, because a migration never points at a higher part. It exports `purchaseFactsOf(db: TenantDb, unitIds: string[]): Promise<Map<string, PurchaseFacts>>`. The port `purchase-facts.ts` asks it first, then `tenant.unit_purchase_facts`.
-- **Whichever of `TBUY1` and `TFIN5` is built first creates `packages/tax/src/margin.ts` with exactly this type.** The same file then gets `marginEligibility` and `marginTax` from the first of them that needs them. `marginSold(ctx, unitIds): Promise<Set<string>>` stands in `packages/server/src/invoicing/margin/index.ts`.
-- A consignment sale (`TBUY4`) has no purchase facts until the company owns the unit.
+- A consignment sold in our own name has its facts before the sale is posted through `consignmentPurchase(ctx, unitId, salePrice)` of part 49, which the `check` of the extension `margin` asks (4.6).
 - The purchase price, and so the facts, are cost: hidden from who may not see costs.
 
 Also offered: `marginPreview(ctx, { unitId, salePrice }): { qualifies, reasons, margin, tax }` for the buying calculation and the offer; it needs the right to see costs.
@@ -589,29 +776,33 @@ Also offered: `marginPreview(ctx, { unitId, salePrice }): { qualifies, reasons, 
 // packages/server/src/advances/index.ts
 type Source = { typeId: string; id: string };
 requestAdvance(ctx, i: {
-  kind: 'advance' | 'security'; legalEntityId: string; customerId: string; source: Source;
+  kind: 'advance' | 'security'; legalEntityId: string; payer: Source; source: Source;  // payer: a company or a contact
   amount: number; currency: string;                 // what the customer pays, tax included
-  taxParts?: { taxCode: string; amount: number }[]; // only 'advance'; together = amount; the codes of the goods to come
+  taxParts?: { taxCode: string; amount: number }[]; // only 'advance'; together = amount, tax included; never a margin code
   dueOn?: string; commandId: string;
 }): Promise<{ id: string }>;
-receiveAdvance(ctx, i: { advanceId: string; amount: number; receivedOn: string;
-  method: 'bank' | 'card' | 'cash' | 'other'; reference?: string; commandId: string }):
+receiveAdvance(ctx | job, i: { advanceId: string; amount: number; receivedOn: string;
+  method: 'bank' | 'card' | 'cash' | 'other'; reference?: string; bookOnFirstOpenDay?: boolean; commandId: string }):
   Promise<{ moveId: string; invoiceId: string | null; state: 'pending' | 'done' }>;
-applyAdvances(ctx, i: { invoiceId: string; uses: { advanceId: string; amount: number }[]; commandId: string }): Promise<void>;
+applyAdvances(ctx | job, i: { invoiceId: string; uses: { advanceId: string; amount: number | 'all' }[];
+  source?: Source; samePerson?: true; commandId: string }): Promise<{ uses: { advanceId: string; taken: number; left: number }[] }>;
 unapplyAdvances(ctx, i: { invoiceId: string; commandId: string }): Promise<void>;
-payBackAdvance(ctx, i: { advanceId: string; amount: number; paidOn: string;
-  method: 'bank' | 'card' | 'cash' | 'other'; reason: string; commandId: string }): Promise<{ moveId: string; state: 'pending' | 'done' }>;
+payBackAdvance(ctx | job, i: { advanceId: string; amount: number | 'rest'; source?: Source; paidOn: string;
+  method: 'bank' | 'card' | 'cash' | 'other'; reason: string; commandId: string }): Promise<{ moveId: string; paid: number; state: 'pending' | 'done' }>;
 cancelAdvance(ctx, i: { advanceId: string; commandId: string }): Promise<void>;   // only while nothing was received
-advancesOf(ctx, q: { source: Source } | { customerId: string }): Promise<AdvanceView[]>;
+advancesOf(ctx, q: { source: Source } | { payer: Source }): Promise<AdvanceView[]>;
 interface AdvanceView { id: string; kind: 'advance' | 'security' | 'unplaced'; state: 'requested' | 'open' | 'settled' | 'cancelled';
-  currency: string; requested: number; received: number; returned: number; reserved: number; used: number; left: number }
+  currency: string; requested: number; received: number; returned: number; used: number; left: number;
+  parts: { taxCode: string; leftNet: number; reservedNet: number }[] }                    // empty for held money
 ```
 
-- **`advance`**: applied to a **draft** invoice of the same legal entity, customer and currency; it adds negative lines. It never sets a payment.
+- **`advance`**: applied to a **draft** invoice of the same legal entity, payer and currency; it adds negative lines. It never sets a payment. `taken` can be a few minor units less than asked (D17a); `'all'` takes what is left, as far as the bill goes.
 - **`security`** and `unplaced`: applied to a **posted** invoice; it records a payment and never touches the lines. `applyAdvances` chooses by kind and refuses a mix (`advance_kind`).
-- A rental deposit for `TRNT3`: `requestAdvance({ kind: 'security', source: the agreement })`, `receiveAdvance`; at return, make and post the final bill, `applyAdvances` for what is owed, `payBackAdvance` for `left`. Damage is always an invoice line first.
+- A rental deposit for `TRNT3`: `requestAdvance({ kind: 'security', payer, source: the rental })`, `receiveAdvance`; at return, make and post the final bill, `applyAdvances` for what is owed, `payBackAdvance` for `left`. Damage is always an invoice line first.
+- **The payer is a contact:** the invoice carries no link to the person, so `applyAdvances` compares the advance's `source` with the one of the call (4.7). **From a job** `source` is required.
+- Money for a sale taxed on the margin is `security`, applied when the bill is posted.
 - Every function is safe to call again with the same `commandId`. `pending` means the money is recorded and its invoice follows within minutes.
-- Refusals: `advance_too_much`, `advance_other_customer`, `advance_other_entity`, `advance_currency`, `advance_state`, `advance_tax_parts`, `invoice_not_draft`, `invoice_not_posted`, `bill_below_zero`, `period_locked`, and `FORBIDDEN`.
+- Refusals: `advance_too_much`, `advance_too_small` (less than one step), `advance_tax_case`, `advance_rule_missing`, `advance_rate_differs`, `advance_other_payer`, `advance_other_entity`, `advance_currency`, `advance_state`, `advance_tax_parts`, `invoice_not_draft`, `invoice_not_posted`, `bill_below_zero`, `period_locked`, and `FORBIDDEN`.
 - Event `advances.changed { id, sourceTypeId, sourceId }` after each step.
 - **A unit taken in part payment is not an advance.** Its set-off belongs to `TBUY3` (part 49, D17): a supplier bill for the agreed value, set off by two payments in one change, and only in a country whose pack has the rule `buying.partPayment`. No function here does that, and `advances` must not be used for it.
 
@@ -621,27 +812,31 @@ interface AdvanceView { id: string; kind: 'advance' | 'security' | 'unplaced'; s
 | --- | --- |
 | `@erp/financing`: `calculate`, `planToInput`, `sameResult`, `Snapshot = { engine, planVersionId, input, result }` | TSAL2 (saves it in the offer version), TSHO1 |
 | `financingOffers`, `publicFinancing` | TSAL2, TSHO1, TSHO5 |
-| `saleIncome(ctx, saleIds)` | TSAL2 (inner margin), TFIG2 |
+| `saleIncome(ctx, saleIds)`, at most 200 ids a call | TSAL2 (inner margin), TFIG2 |
 | `registerCoversForSale` | TSAL5, TSHO5 |
 | `configurationIssues`, `configurator.save` | TSAL2 |
-| `defineBillingSource`, `sourcesOf(ctx, sources)` (is this job billed, on which invoice) | TWRK2, TRNT2, TRNT5 |
-| `setLineUnit(ctx, { invoiceLineId, unitId })` | TSAL2, TBUY3 when they make an invoice for a unit |
-| `defineDraftSource`, `removeInvoiceDraftInChange` | every module that ties something to a draft invoice: TRNT2, TBUY3 |
-| `unitStock.compare`, `unitLedgerOf(ctx, unitIds)` | TFIG2, the owner's monthly check |
-| `definePostingExtension` | any part that must check at posting |
+| `defineBillingSource` with `read`, `claim`, `release` (4.8), `sourcesOf(ctx, sources)` (is this job billed, on which invoice; at most 200) | TWRK2 (`billableWork`, `claimBilling`), TRNT5 |
+| `setLineUnit(c, { invoiceLineId, unitId, role: 'sale' \| 'other' })` | TSAL2 (`sale`); TBUY3, TWRK2 (`other`) |
+| `TFIN13` (4.0): `recordPaymentInChange`, `voidPaymentInChange`, `definePaymentOrigin`, `creditInvoiceInChange`, `creditedLines`, `definePostingExtension`, `defineDraftSource`, `removeDraftInChange` | parts 49, 54, 55 |
+| `unitStock.compare`, `unitLedgerOf(ctx, unitIds)`, at most 200 ids a call; a difference by name | TFIG2, the owner's monthly check |
 | `defineMatchTarget`, `definePaymentProvider`, `defineAccountingAdapter` | later suppliers |
+
+**`registerStockHolds` (asked by part 54):** this part does not need it. A unit is no stock product, no function here moves stock, and `T16C` posts the moves of an invoice. It stays between `TWRK4` and `T16C`.
 
 ## 11. Corrections
 
 - **TFIN4 is cut in two.** Lists and configurator are useful to a company without any order to a maker. `TFIN8` holds the orders and needs `TFIN4`, `TSAL4`, `T17O`, `T20B`; `TFIN4` needs only `TSAL2`.
-- **TFIN6 is cut in three.** `TFIN6` advances and money held; `TFIN9` combined invoices and runs; `TFIN10` paying by link or code. Together they were about 30 steps. `TRNT3` needs only `TFIN6`. `TSHO5` needs `TFIN10` as well, because it holds and refunds a payment: the line of part 56 should say so.
+- **TFIN6 is cut in three.** `TFIN6` advances and money held; `TFIN9` combined invoices and runs; `TFIN10` paying by link or code. Together they were about 30 steps. `TRNT3` needs only `TFIN6`. **`TSHO5` needs `TFIN10` as well**, because it takes and refunds a payment: an order for part 56.
 - **TFIN7 is cut in two.** `TFIN7` outside systems, `TFIN11` bank statements: they share no code.
-- **TFIN12 is new.** No track booked the cost of a sold unit (part 49, section 11, point 7). It needs `TIP3`, `T17L` (how a bill line was booked), `T18A` and `TFIN5` (which unit stands on an invoice line).
-- **Part 49 names `TFIN6` for sending a payout**; after the cut that is `TFIN10`. It stays optional there.
-- **Needs.** `TFIN3` needs `TFIN2` (the shared supplier code and `sale_income`), and through it `TSAL2`. `TFIN5` also needs `T18A` (posting), `T18V` (the tax report) and `T15S` (PDF and e-invoice, where the margin must not leak). `TFIN6` needs `T18A` and no longer `T15S` and `TWS9`. `TFIN10` needs `TFIN6`, `TWS9`, `T17I` (payout of a supplier bill), `T18A`. `TFIN9` needs `T15I`, `T15S`. `TFIN11` needs `TFIN6`, `T17I`, `T18A`.
-- **The plan's "advance invoice"** is made at receipt (D17), not beforehand.
+- **TFIN12 is new.** No track booked the cost of a sold unit (part 49, section 11). It needs `TIP3`, `T17L` (how a bill line was booked), `T18A` and `TFIN5` (which unit stands on an invoice line).
+- **TFIN13 is new** (after the review): parts 49, 53, 54 and 55 share what they do to invoices inside their own change. It needs `T15I` and `T15Q`.
+- **TFIN14 is new** (after the review): paying out is the sender of part 49's settlement and needs `TBUY3`; paying by link must not wait for it.
+- **Needs.** `TFIN3` needs `TFIN2` (the shared supplier code and `sale_income`), and through it `TSAL2`. `TFIN5` needs `TBUY1` (the file `margin.ts`, the purchase facts; through it `TIP3` and `TBUY6`), `TFIN13`, `T15K`, `T15S` (PDF and e-invoice, where the margin must not leak), `T18A`, `T18V`. `TFIN6` needs `TFIN13`, `T18A`, `T18V` (the report of an advance), `TBUY6`. `TFIN9` needs `TFIN13`, `T15S`, `TBUY6`. `TFIN10` needs `TFIN6`, `TWS9`, and no longer `T17I`. `TFIN11` needs `TFIN6`, `T17I`, `T18A`. `TFIN2`, `TFIN4` and `TFIN7` need `TBUY6` for their stop.
+- **`TFIN6` and `T17L` change the same function** (`vatRoleOf`). Our rule goes by the role `customer_advances` and is tested before the one of `T17L`; both tracks carry the same test, so the order of merging does not matter.
+- **The plan's "advance invoice"** is made at receipt (D17), not beforehand, and only where the pack says so.
 - `docs/plan/ROADMAP.md` calls bank reconciliation "a later module" (`docs/design/part-18.md`): it is `TFIN11`.
 - `TWS9` gives a payment page only from the tenant's own **website** addresses. An invoice is also paid by companies without a website, so `TFIN10` widens that check to the workspace address; it is a part of its Fable review.
+- **The state in the portal** (B 21.05): the portal shows the invoice record, whose payment state is the one everybody sees. A button "pay" there belongs to the track of the portal's screens (`TUI23`); it calls `invoicePayments.linkCreate`.
 
 ## What this part assumes of part 48
 
@@ -664,14 +859,18 @@ Each is reached through `ports/unit.ts` or `ports/pack.ts`.
 
 | Part | Assumed | If not |
 | --- | --- | --- |
-| T15D, T15I | the functions of `docs/design/part-15.md` 4.4 and 4.6 with these names; negative quantities on lines; a posting function in one transaction | the port changes; without negative lines, an advance needs a prepaid amount in the model and the e-invoice |
+| T15D, T15I | a line of a draft can be moved to another draft (its guard reads both parents); the functions of `docs/design/part-15.md` 4.4 and 4.6 with these names; negative quantities on lines; a posting function in one transaction | the port changes; without negative lines, an advance needs a prepaid amount in the model and the e-invoice |
 | T15S | one stored PDF per document; `buildEInvoice` reads records only | the leak test of case 6 fails and the step repairs it |
 | T17I, T17O | `recordSupplierPayment`; a draft order is a normal create | port |
-| T18A, T18L | `defineLedgerSource`, `createSystemEntry`; an updated pack adds accounts and roles to an applied chart | step 4 of TFIN5 writes that update |
+| T18A, T18L | `defineLedgerSource`, `createSystemEntry`; an updated pack adds accounts and roles to an applied chart (`chartPlan` does, also for an account that exists); its invoice source can ask for a line's role | TFIN6S03, TFIN5S08 and TFIN12S04 write it |
 | T18V | boxes from `FigureSelector` | the selector member moves there |
-| TRNT2 | `createInvoiceDraftInChange`, `moveBilled`, `module_stops` as in its design | whichever comes first writes the shared piece; until `recurring` is registered, `combine` refuses drafts with a billed period |
-| TBUY3 | `recordPaymentInChange`, `recordSupplierPaymentInChange`, `definePayoutSender` | the first track makes the cut |
-| T17L | one function that says on which account a bill line was booked | TFIN12 exports it from that source |
+| T15Q | `createDraftInChange` with the shape of 4.0 | TFIN13S05 adds what is missing, with T15Q's tests unchanged |
+| TRNT2 | `moveBilled`; registers `recurring` | until then `combine` refuses drafts with a billed period |
+| TWRK2 | `billableWork`, `claimBilling`, a release; registers `work` | its jobs are billed only by its own way |
+| TBUY3 | `definePayoutSender`, `payoutResult`; `payeeForPayout` gives, beside the account, the payee's id and fingerprint, whether it is blocked, and the fingerprint that was approved | TFIN14 waits |
+| TBUY4 | `consignmentPurchase`, the extension `consignment` | port with a stand-in; no consignment in own name |
+| T17I | `recordSupplierPaymentInChange`, `voidSupplierPaymentInChange`, with `origin` | TBUY3 adds them; TFIN11S05 if TBUY3 is not merged |
+| T17L | one posted entry per supplier bill, whose lines name the bill line | the move takes the account from the entry's line with the same net and tax code; two that fit: a named difference |
 | TWS9 | `definePaymentPurpose`, `preparePayment`, `refundPayment` | port |
 | TSAL2 | an offer has versions, a customer, a currency, a planned delivery day; it keeps our snapshot | port `sale.ts` |
 | TSAL4, TSAL5 | "are the terms signed" and "delivered on" as functions | a person presses the button |
@@ -681,24 +880,26 @@ Each is reached through `ports/unit.ts` or `ports/pack.ts`.
 
 | Row | Requirements | Track |
 | --- | --- | --- |
-| 11.01 calculator | Q53.1 to Q53.5, Q53.11 | TFIN1 |
+| 11.01 calculator | Q53.1 to Q53.5, Q53.11, Q53.12 | TFIN1 |
 | 11.02 fit rules | Q53.6, Q53.7 | TFIN1 |
 | 22.03 the same online | Q53.8 to Q53.10 | TFIN1 |
 | 11.03 applications | Q53.20 to Q53.25, Q53.29, Q53.30 | TFIN2 |
-| 11.04 income | Q53.26 to Q53.28 | TFIN2 |
+| 11.04 income | Q53.26 to Q53.28, Q53.31 | TFIN2 |
 | 11.05 quotes and outage | Q53.40 to Q53.43, Q53.49, Q53.50 | TFIN3 |
-| 11.06 registered once, evidence | Q53.44 to Q53.46 | TFIN3 |
+| 11.06 registered once, evidence | Q53.44 to Q53.46, Q53.51 | TFIN3 |
 | 22.04 expired quote | Q53.42, Q53.47, Q53.48 | TFIN3 |
 | 11.07 price lists | Q53.60 to Q53.62, Q53.66, Q53.67 | TFIN4 |
-| 11.08 options that do not fit | Q53.63 to Q53.65 | TFIN4 |
+| 11.08 options that do not fit | Q53.63 to Q53.65, Q53.68 | TFIN4 |
 | 11.09 order and status | Q53.70 to Q53.73 | TFIN8 |
-| 21.09 maker's updates | Q53.74 to Q53.77 | TFIN8 |
-| 12.02 tax on the margin | Q53.80 to Q53.93 | TFIN5 |
-| 14.08 deposits on the final bill | Q53.100 to Q53.111 | TFIN6 (internal jobs: Q53.123, TFIN9) |
-| 12.05 combined invoices, runs | Q53.120 to Q53.129 | TFIN9 |
-| 12.06 links, refunds, payouts | Q53.140 to Q53.152 | TFIN10 |
+| 21.09 maker's updates | Q53.74 to Q53.78 | TFIN8 |
+| 12.02 tax on the margin | Q53.80 to Q53.95 | TFIN5 |
+| 14.08 deposits on the final bill | Q53.100 to Q53.115 | TFIN6 (internal jobs: Q53.123, TFIN9) |
+| 12.05 combined invoices, runs | Q53.120 to Q53.130 | TFIN9 |
+| 12.06 links, refunds | Q53.140 to Q53.153 | TFIN10 |
+| 12.06 payouts | Q53.230 to Q53.236 | TFIN14 |
+| shared by parts 49, 53, 54, 55 | Q53.210 to Q53.218 | TFIN13 |
 | 21.05 both sides agree | Q53.145, Q53.146 | TFIN10 |
 | 12.08 test before switching on | Q53.160 to Q53.163 | TFIN7 |
-| 12.09 once after a retry | Q53.164 to Q53.171 | TFIN7 |
-| 12.06 bank settlement, the plan's "bank statements" | Q53.180 to Q53.190 | TFIN11 |
-| 12.02 unit margin and accounts agree (owner's check) | Q53.200 to Q53.208 | TFIN12 |
+| 12.09 once after a retry | Q53.164 to Q53.173 | TFIN7 |
+| 12.06 bank settlement, the plan's "bank statements" | Q53.180 to Q53.191 | TFIN11 |
+| 12.02 unit margin and accounts agree (owner's check) | Q53.200 to Q53.209 | TFIN12 |
