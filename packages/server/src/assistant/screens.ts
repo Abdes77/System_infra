@@ -506,6 +506,8 @@ interface Cut {
   dropText: boolean;
   /** What `cutHidden` said of each node. */
   hidden: ReadonlyMap<ScreenDraftNode, number | null>;
+  /** How much `cutHidden` took out of each unit it left. */
+  taken: Map<Members, number>;
   /** Whether the person reads this record. */
   reads: (typeId: string, id: unknown) => boolean;
 }
@@ -558,11 +560,13 @@ function takeEntries(settings: Members, gone: readonly Leaf[]): number {
 
 /**
  * Takes out of `settings` what `judge` says of each unit: the whole unit for null, else the
- * settings it lists. Gives the number of what went, or null when no unit is left.
+ * settings it lists. Gives the number of what went, or null when no unit is left. `taken` holds
+ * how much went of each unit: one that goes later counts one, and what it had lost no more.
  */
 function takeOut(
   settings: Members,
   leaves: readonly Leaf[],
+  taken: Map<Members, number>,
   judge: (unit: Members, leaves: readonly Leaf[]) => Leaf[] | null,
 ): number | null {
   const units = unitsOf(leaves);
@@ -570,9 +574,13 @@ function takeOut(
   let left = units.size;
   for (const [unit, own] of [...units].toReversed()) {
     const gone = judge(unit, own);
-    if (gone) removed += takeEntries(settings, gone);
-    else {
-      removed++;
+    const before = taken.get(unit) ?? 0;
+    if (gone) {
+      const count = takeEntries(settings, gone);
+      taken.set(unit, before + count);
+      removed += count;
+    } else {
+      removed += 1 - before;
       left--;
       const { path } = (own[0] as Leaf).unit;
       if (path.length > 0) listAt(settings, path.slice(0, -1)).splice(path.at(-1) as number, 1);
@@ -666,6 +674,7 @@ function cutHidden(
   ctx: Access,
   blocks: ScreenBlocks,
   root: ScreenDraftNode,
+  taken: Map<Members, number>,
 ): Map<ScreenDraftNode, number | null> {
   const out = new Map<ScreenDraftNode, number | null>();
   // A filter is asked about twice, by `hiddenIn` and by `judgeBlock`, and is the costly part.
@@ -685,7 +694,9 @@ function cutHidden(
     let removed: number | null = null;
     if (block) {
       const leaves = settingsOf(block, node);
-      removed = takeOut(node.settings, leaves, (unit, own) => hiddenIn(ctx, unit, own, issueOf));
+      removed = takeOut(node.settings, leaves, taken, (unit, own) =>
+        hiddenIn(ctx, unit, own, issueOf),
+      );
       if (removed !== null) {
         const refuse = () => {
           removed = null;
@@ -706,11 +717,12 @@ const holdsChildren = (block: ScreenBlock | undefined): boolean =>
 
 /**
  * Takes out of the settings of a node what it names by value and may not, and with `dropText` the
- * sender's text; the number of what went, or null: the block goes.
+ * sender's text; the number of what went, less what `cutHidden` counted of a unit that goes now,
+ * or null: the block goes.
  */
 function cutValues(cut: Cut, block: ScreenBlock, node: ScreenDraftNode): number | null {
   const { settings } = node;
-  const removed = takeOut(settings, settingsOf(block, node), (unit, own) =>
+  const removed = takeOut(settings, settingsOf(block, node), cut.taken, (unit, own) =>
     valuesStay(cut, unit, own) ? [] : null,
   );
   if (removed === null || !cut.dropText) return removed;
@@ -811,12 +823,14 @@ export async function trimScreen(
   const blocks = screenBlocks(ctx.features);
   // The copy `plainJson` made: everything below changes it.
   const { title, root } = shape.data;
-  const hidden = cutHidden(ctx, blocks, root);
+  const taken = new Map<Members, number>();
+  const hidden = cutHidden(ctx, blocks, root, taken);
   const cutBy = (reads: (typeId: string, id: string) => boolean): Cut => ({
     ctx,
     blocks,
     dropText,
     hidden,
+    taken,
     reads: (typeId, id) => isId(id) && readableType(ctx, typeId) !== undefined && reads(typeId, id),
   });
 

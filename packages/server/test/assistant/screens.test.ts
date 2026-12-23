@@ -1463,6 +1463,17 @@ describe('trimScreen', () => {
     await gives([calendar(other, source(), other), 'conditional'], calendar(source()), 2);
   });
 
+  it('an entry that loses a column and then goes for a value counts one', async () => {
+    const lost = { titleFieldId: JOB.price, colorFieldId: JOB.state };
+    const text = source({ ...lost, filter: filter(is(JOB.title, 'secret')) });
+    const bare = draft('calendar', { sources: [source()], view: 'week' });
+    await gives([calendar(text, source()), 'hidden', BARE], bare, 1);
+    // What another entry lost still counts.
+    await gives([calendar(source({ colorFieldId: JOB.state }), text), 'hidden', BARE], bare, 2);
+    const unread = source({ colorFieldId: newId(), filter: filter(is('id', RECORD.jobOther)) });
+    await gives([calendar(unread, source()), 'conditional'], calendar(source()), 1);
+  });
+
   it('a calendar goes with the last of its entries, and counts one', async () => {
     const other = source({ filter: filter(is('id', RECORD.jobOther)) });
     const gone = source({ typeId: newId() });
