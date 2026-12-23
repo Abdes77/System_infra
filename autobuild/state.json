@@ -1,23 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": {
-    "id": "TWS11S01a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8d9c8a11f9e862e85d997684c6390b5792bddd92",
-    "issued": false,
-    "issued_at": "2026-12-23T16:59:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS11S01a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:18:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TWS11S01": {
       "status": "todo",
@@ -124,5 +119,6 @@
     "TWS11S11b"
   ],
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
-  "runner_started_at": "2026-12-23T16:59:53Z"
+  "runner_started_at": "2026-12-23T16:59:53Z",
+  "reason": "replace stdnum before S01"
 }
