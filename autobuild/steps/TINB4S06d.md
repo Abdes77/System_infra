@@ -71,6 +71,18 @@ A tenant without a ready model (`stepsModelReady()` false) is not this case: not
 
 ## For the reviewer (independent: you did not see the work)
 
+**Decided by the orchestrator after the build (23 December); check them, do not undo them:**
+
+- **Staff are told of an opted-out writer's message also when the AI works** (cause `opted_out`, at most once an hour per
+  conversation). `inbox.message.received` goes only to an assignee, so without this an emergency from such a writer in an
+  unassigned conversation would reach nobody. **Repair one thing:** a message that is only a stop or start word
+  (`optOutWordOf`) tells nobody; it is no customer waiting for an answer. With a test for a repeated "STOP".
+- **`handled: 0` with the closing message** when the model could not be asked: right, outcome 3 decides. The model never saw
+  the message, so it has to be looked at again.
+- **`inbox.unanswered` in place of `inbox.handoff`** for a failed model call: right, it says why. Check that it reaches at
+  least the same people as before and keeps their notification preferences sensible (email, push).
+
+
 By any path, can a customer hear nothing, hear it more than once an hour, or get a number of the wrong country? Can it reach an
 opted-out person or cut across a member's conversation? Is every changed assertion of an older test one the brief allows?
 

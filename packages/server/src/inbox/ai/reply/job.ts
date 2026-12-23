@@ -24,10 +24,15 @@
 //   7. Commit (`commit.ts`). An aborted or failed model call gives the lease back, writes nothing
 //      else and throws (the queue retries); the last attempt records `failed` and hands over
 //      (after hours: gives the result the business set).
+// TINB4S06d: when the model could not answer (the daily limit; the call failed on the last
+// attempt) the writer gets the fixed safety notice, at most once an hour per conversation
+// (`cannot-answer.ts`), staff are told why the message stands unanswered (`inbox.unanswered`), and
+// the messages stay unanswered for a later run. Staff are told too of the messages of a writer who
+// opted out, whom the AI never answers.
 // TINB3S07: an event `job.inbox.reply { conversationId, optOut, seq }` (the ingest's, after a stop
 // or start word changed the identity) is answered once with the catalog confirmation instead
-// (`answerOptOut` of `../../handoff/opt-out.ts`); a handover or the daily AI limit tells the
-// members (`inbox.handoff`, recipients worked out before the commit, `handoff.ts`).
+// (`answerOptOut` of `../../handoff/opt-out.ts`); a handover tells the members (`inbox.handoff`,
+// recipients worked out before the commit, `handoff.ts`).
 // Every write is `commitChange(ctx.db, …)` (and `queueOutbound(ctx.db, …)`): the runner records
 // the event done when the handler returns, so a run that answers `again` or throws is run again.
 // TINB3S09 (the open points of the reviews of S02 and S06): a tenant without a runtime row, or not
@@ -50,7 +55,6 @@ import {
 } from '@erp/jobs';
 import { stepsModelReady } from '../../../adapters/model.ts';
 import { routeOf } from '../../../ai/route.ts';
-import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
 import { answerOptOut, optOutRequestOf } from '../../handoff/opt-out.ts';
 import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
@@ -58,9 +62,11 @@ import { readLeadBinding } from '../../leads/binding.ts';
 import { type InboxLeadSettings, readLeadSettings } from '../../leads/settings.ts';
 import { type InboxRecords, inboxRecords } from '../../records.ts';
 import { type InboxAiSettings, readAiSettings } from '../settings.ts';
+import { type CannotAnswerCause, NoticeNotDue, withNotice, withoutWord } from './cannot-answer.ts';
 import {
   claimTurn,
   debounceSeconds,
+  optedOutWaits,
   REPLY_LEASE_SECONDS,
   type ReplyClaim,
   readGate,
@@ -75,9 +81,16 @@ import {
   repairTurnOf,
   stayedSilent,
   TurnLost,
+  tellUnanswered,
+  turnOutcome,
 } from './commit.ts';
 import { decideTurn, plainDecision, readContext, type TurnDecision } from './generate.ts';
-import { aiLimitDedupeKey, type HandoffNotice, handoffRecipients } from './handoff.ts';
+import {
+  type HandoffNotice,
+  handoffRecipients,
+  staffTold,
+  type UnansweredCause,
+} from './handoff.ts';
 import { presenceTarget, showPresence } from './presence.ts';
 
 export { handOver } from './commit.ts';
@@ -133,7 +146,14 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   const route = routeOf(runtime.features);
   if (!stepsModelReady(route)) return;
   const gate = await readGate(ctx.db, conversationId);
-  if (!gate) return;
+  if (!gate) {
+    if (await optedOutWaits(ctx.db, conversationId)) {
+      const own = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
+      const notice = await unansweredNotice(ctx, own, conversationId, 'opted_out');
+      await tellUnanswered(ctx, conversationId, 'opted_out', notice);
+    }
+    return;
+  }
   // 2. The debounce.
   const wait = debounceSeconds(gate, settings, replyHooks.now());
   if (wait !== null) return { again: { afterSeconds: wait } };
@@ -145,6 +165,8 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
 
   let records: InboxRecords | null = null;
   let decision: TurnDecision;
+  /** Set while the model is asked: what fails then is the model's answer. */
+  let cause: CannotAnswerCause | null = null;
   try {
     records = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
     if (gate.botReplies >= settings.conversation.maxBotReplies) {
@@ -179,6 +201,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
       const leads = await assessedLeads(ctx.db, runtime);
+      cause = 'unreachable';
       decision = await decideTurn(
         ctx.tenantId,
         context,
@@ -189,33 +212,49 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         leads ?? undefined,
         { lastAttempt: ctx.lastAttempt, asked },
       );
+      cause = decision.cannotAnswer;
       if (target && decision.outcome !== 'replied') {
         await showPresence(ctx, target, presence, 'off');
       }
     }
   } catch (error) {
-    await giveUp(ctx, records, claim);
+    await giveUp(ctx, records, claim, cause);
     throw error;
   }
 
-  // 7. The commit; who hears of a handover is read first, with no transaction open.
-  const turnId = newId();
+  // 7. The commit; who hears of it, and what a writer the model could not answer hears, is read
+  // first, with no transaction open.
+  let turnId = newId();
+  let notice: HandoffNotice | null = null;
   try {
-    const notice =
-      decision.handOver || (decision.outcome === 'limit' && !(await limitNoticed(ctx)))
-        ? await noticeOf(ctx, records, conversationId)
-        : null;
-    await commitTurn(ctx, records, claim, decision, notice, turnId);
+    if (cause !== null) {
+      notice = await unansweredNotice(ctx, records, conversationId, cause);
+      const said = await withNotice(ctx.db, conversationId, decision);
+      try {
+        await commitTurn(ctx, records, claim, said, notice, turnId);
+      } catch (error) {
+        if (!(error instanceof NoticeNotDue)) throw error;
+        // Another run wrote the notice meanwhile, or the AI was turned off: nothing is said.
+        turnId = newId();
+        await commitTurn(ctx, records, claim, withoutWord(decision), notice, turnId);
+      }
+    } else {
+      if (decision.handOver) notice = await noticeOf(ctx, records, conversationId);
+      await commitTurn(ctx, records, claim, decision, notice, turnId);
+    }
   } catch (error) {
     if (error instanceof TurnLost) {
       // Lost the race (a member paused it, the customer opted out, another turn answered):
       // nothing of the turn is written; the lease is given back for the next message.
       await releaseLease(ctx, claim);
       if (error.reason === 'paused') await mirrorAiState(records, conversationId, 'paused');
+      if (error.reason === 'opted_out' && cause !== null) {
+        await tellUnanswered(ctx, conversationId, cause, notice);
+      }
       return;
     }
     await undoQueued(ctx, conversationId, turnId);
-    await giveUp(ctx, records, claim);
+    await giveUp(ctx, records, claim, cause, turnId);
     throw error;
   }
 }
@@ -240,33 +279,37 @@ async function assessedLeads(
   return (await readLeadSettings(db)).settings;
 }
 
-/** A failed run: the lease back, and on the last attempt the turn `failed` and handed over. */
+/**
+ * A failed run: the lease back, and on the last attempt the turn `failed` and handed over. `cause`:
+ * the model could not answer, so the writer and staff hear of it (`recordFailure`); not when the
+ * turn `turnId` that says so is written already (cut off after its change).
+ */
 async function giveUp(
   ctx: JobContext,
   records: InboxRecords | null,
   claim: ReplyClaim,
+  cause: CannotAnswerCause | null,
+  turnId: string | null = null,
 ): Promise<void> {
+  const { conversationId } = claim;
   try {
     await releaseLease(ctx, claim);
-    if (ctx.lastAttempt) {
-      const notice = records ? await noticeOf(ctx, records, claim.conversationId) : null;
-      await recordFailure(ctx, records, claim, notice);
+    if (!ctx.lastAttempt) return;
+    if (cause !== null && turnId !== null) {
+      const outcome = await turnOutcome(ctx.db, turnId);
+      if (outcome !== null && outcome !== 'failed') return;
     }
+    let notice: HandoffNotice | null = null;
+    if (records) {
+      notice =
+        cause === null
+          ? await noticeOf(ctx, records, conversationId)
+          : await unansweredNotice(ctx, records, conversationId, cause);
+    }
+    await recordFailure(ctx, records, claim, notice, cause);
   } catch {
     // The lease runs out by itself; the queue's failure is what the caller sees.
   }
-}
-
-/** Whether today's (UTC) daily-limit notice was sent in this tenant: at most one a day. */
-async function limitNoticed(ctx: JobContext): Promise<boolean> {
-  const [row] = await ctx.db.read((tx) =>
-    tx.query(
-      `select 1 from tenant.notifications
-        where tenant_id = $1::uuid and kind = $2 and dedupe_key = $3 limit 1`,
-      [tx.tenantId, INBOX_HANDOFF.key, aiLimitDedupeKey(replyHooks.now())],
-    ),
-  );
-  return row !== undefined;
 }
 
 /** Who hears of a handover of `conversationId` (`inbox.handoff`); none when it cannot be read. */
@@ -281,6 +324,17 @@ async function noticeOf(
     // A handover never waits for its notice: the bound `ai_state` and the hold still show it.
     return null;
   }
+}
+
+/** Who hears that a message stands unanswered; null when staff were told within the hour. */
+async function unansweredNotice(
+  ctx: JobContext,
+  records: InboxRecords,
+  conversationId: string,
+  cause: UnansweredCause,
+): Promise<HandoffNotice | null> {
+  if (await ctx.db.read((tx) => staffTold(tx, conversationId, cause))) return null;
+  return noticeOf(ctx, records, conversationId);
 }
 
 /**

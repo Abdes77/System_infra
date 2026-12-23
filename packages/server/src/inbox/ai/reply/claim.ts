@@ -18,6 +18,7 @@ import { commitChange, type TenantDb } from '@erp/db';
 import type { JobContext } from '@erp/jobs';
 import { leadPaused } from '../../handoff/locks.ts';
 import type { InboxAiSettings } from '../settings.ts';
+import { SAFETY_NOTICE } from './cannot-answer.ts';
 
 /** How long a claim holds the conversation (the model's 15 s and the commit fit well inside). */
 export const REPLY_LEASE_SECONDS = 60;
@@ -110,13 +111,14 @@ export async function readGate(db: TenantDb, conversationId: string): Promise<Re
         offset $3 limit 1`,
       [tx.tenantId, conversationId, Math.max(0, unanswered - 1)],
     );
-    // The AI's messages are the ones its turns queued or drafted (`inbox_ai_turns.message_id`).
+    // The AI's messages are the ones its turns queued or drafted (`inbox_ai_turns.message_id`);
+    // the fixed notice of a turn the model could not answer is none (`cannot-answer.ts`).
     const [replies] = await tx.query<{ n: number }>(
       `select count(*)::int as n from tenant.inbox_ai_turns a
          join tenant.inbox_messages m on m.tenant_id = a.tenant_id and m.message_id = a.message_id
         where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid and m.direction = 'out'
-          and m.state not in ('failed', 'skipped')`,
-      [tx.tenantId, conversationId],
+          and m.state not in ('failed', 'skipped') and not ($3 = any(a.guard_codes))`,
+      [tx.tenantId, conversationId, SAFETY_NOTICE],
     );
     return {
       conversationId,
@@ -129,6 +131,19 @@ export async function readGate(db: TenantDb, conversationId: string): Promise<Re
       firstUnansweredAt: first?.at ? new Date(first.at) : null,
       botReplies: Number(replies?.n ?? 0),
     };
+  });
+}
+
+/**
+ * Whether a message of a writer who opted out waits here unanswered: every other gate holds, so
+ * the opt-out alone keeps the AI from answering. The stop word itself does not count (the ingest
+ * marks it handled).
+ */
+export async function optedOutWaits(db: TenantDb, conversationId: string): Promise<boolean> {
+  return db.read(async (tx) => {
+    const [row] = await tx.query<GateRow>(GATE_SQL, [tx.tenantId, conversationId]);
+    if (!row?.opted_out || !gatesHold({ ...row, opted_out: false })) return false;
+    return !(await leadPaused(tx, conversationId));
   });
 }
 

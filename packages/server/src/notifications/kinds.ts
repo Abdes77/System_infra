@@ -35,6 +35,8 @@ export interface NotificationKindDef {
   titleKey: string;
   /** Catalog key of the body, if the kind has one. */
   bodyKey?: string;
+  /** The body's catalog key for a stored `subject`, when the text depends on it; else `bodyKey`. */
+  bodyKeyOf?: (subject: unknown) => string | undefined;
   /** True when a caller may store author text (`text`) with the notification (part 8). */
   authorText?: boolean;
   /** The kind's own link, or null; the client builds a record link itself. */
@@ -177,8 +179,7 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
 /**
  * The AI handed a conversation over to the team (docs/design/part-36.md D14; QINB.47, TINB3S07):
  * raised in the change that hands over (`inbox/ai/reply/commit.ts` `handOver`: the handoff tool, a
- * failed guard, the reply limit, the last failure) and, once a UTC day (`dedupeKey`
- * `inbox.handoff:ai_limit:<day>`), when the tenant's daily AI limit stopped a turn. For the
+ * failed guard, the reply limit, a last failure that was not the model's). For the
  * conversation's assignee when they may read it now, else the members with the update right on
  * conversations who may read it. The record is the conversation; the subject holds its id only.
  */
@@ -189,6 +190,30 @@ export const INBOX_HANDOFF = defineNotificationKind({
   titleKey: 'inbox.handoff.title',
   bodyKey: 'inbox.handoff.body',
 });
+
+const UNANSWERED_CAUSES = ['limit', 'unreachable', 'opted_out'];
+
+/**
+ * A customer's message stands unanswered and why (TINB4S06d): the tenant's daily AI limit is used
+ * up, the AI could not be reached to the reply job's last attempt, or the writer opted out of the
+ * AI's answers. Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
+ * recipients of `inbox.handoff`, at most once an hour per conversation and cause. The record is the
+ * conversation; the subject holds its id and the cause's code only.
+ */
+export const INBOX_UNANSWERED = defineNotificationKind({
+  key: 'inbox.unanswered',
+  feature: 'inbox.ai.reply',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'inbox.unanswered.title',
+  bodyKey: 'inbox.unanswered.body',
+  bodyKeyOf: (subject) => {
+    const cause = (subject as { cause?: unknown } | null)?.cause;
+    return typeof cause === 'string' && UNANSWERED_CAUSES.includes(cause)
+      ? `inbox.unanswered.body.${cause}`
+      : undefined;
+  },
+});
+
 // The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,
 // with the first kind that fits them (`../comments/recipients.ts`). The notification holds the
 // comment's id only; its text never leaves the timeline (2.4).

@@ -644,7 +644,7 @@ describe('inbox.reply: after hours and no reply', () => {
     expect(String((await outRecords(w.t))[0]?.body)).toContain('The office is closed right now');
   });
 
-  it('past the daily AI limit: the turn records limit, nothing is sent', async () => {
+  it('past the daily AI limit: the turn records limit, only the fixed notice is sent', async () => {
     const w = await world();
     limit = 0;
     const model = scripted([textStep(REPLY)]);
@@ -652,7 +652,10 @@ describe('inbox.reply: after hours and no reply', () => {
     await run(w.t, conversationId);
     expect(model.doGenerateCalls).toHaveLength(0);
     expect((await turnsOf(w.t, conversationId)).map((r) => r.outcome)).toEqual(['limit']);
-    expect(await outOf(w.t, conversationId)).toEqual([]);
+    expect(await outOf(w.t, conversationId)).toMatchObject([{ state: 'queued' }]);
+    const [notice] = await outRecords(w.t);
+    expect(notice?.author).toBe('system');
+    expect(notice?.body).toContain('If anyone is in danger right now');
   });
 });
 

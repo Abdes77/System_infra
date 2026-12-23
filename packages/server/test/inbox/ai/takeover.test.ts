@@ -711,29 +711,48 @@ describe('takeover: the inbox.handoff notification', () => {
     expect(fallback).not.toContain(viewer);
   });
 
-  it('the daily AI limit notifies once a UTC day (ai_limit)', async () => {
+  it('the daily AI limit notifies once an hour per conversation (inbox.unanswered)', async () => {
     const w = await world();
     limit = 0;
     scripted([textStep(REPLY)]);
-    const day = (d: Date) => d.toISOString().slice(0, 10);
-    const limited = async () => {
-      const conversationId = await inbound(w, testMessage({ text: 'Hello?' }));
+    const limited = async (from: string) => {
+      const conversationId = await inbound(w, testMessage({ from, text: 'Hello?' }));
       await run(w.t, conversationId);
+      return conversationId;
     };
-    await limited();
-    await limited();
-    const today = (await handoffs(w.t)).filter((n) => n.user_id === w.member.userId);
-    expect(today.map((n) => n.dedupe_key)).toEqual([
-      `inbox.handoff:ai_limit:${day(replyHooks.now())}`,
+    const told = async () =>
+      (
+        await rows<{ record_id: string; cause: string }>(
+          w.t,
+          `select record_id, subject->>'cause' as cause from tenant.notifications
+            where tenant_id = $1::uuid and kind = 'inbox.unanswered' and user_id = $2::uuid
+            order by created_at, id`,
+          [w.member.userId],
+        )
+      ).map((n) => [n.record_id, n.cause]);
+    const [from, other] = [unique('visitor-'), unique('visitor-')];
+    const first = await limited(from);
+    await limited(from);
+    expect(await told()).toEqual([[first, 'limit']]);
+    const second = await limited(other);
+    expect(await told()).toEqual([
+      [first, 'limit'],
+      [second, 'limit'],
     ]);
-    const tomorrow = new Date(Date.now() + 86_400_000 + 6_000);
-    replyHooks.now = () => tomorrow;
-    await limited();
-    const both = (await handoffs(w.t)).filter((n) => n.user_id === w.member.userId);
-    expect(both.map((n) => n.dedupe_key)).toEqual([
-      `inbox.handoff:ai_limit:${day(new Date(Date.now() + 6_000))}`,
-      `inbox.handoff:ai_limit:${day(tomorrow)}`,
+    await inChange(w.t.db, (tx) =>
+      tx.query(
+        `update tenant.notifications set created_at = created_at - interval '61 minutes'
+          where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      ),
+    );
+    await limited(from);
+    expect(await told()).toEqual([
+      [first, 'limit'],
+      [second, 'limit'],
+      [first, 'limit'],
     ]);
+    expect(await handoffs(w.t)).toEqual([]);
   });
 });
 

@@ -144,10 +144,11 @@ export function renderWithAccess(
   );
 
   let bodyText = author.body ? pickText(author.body, locale) : undefined;
-  if (bodyText === undefined && kind.bodyKey) {
-    const noRecordKey = `${kind.bodyKey}.noRecord`;
+  const bodyKey = kind.bodyKeyOf?.(row.subject) ?? kind.bodyKey;
+  if (bodyText === undefined && bodyKey) {
+    const noRecordKey = `${bodyKey}.noRecord`;
     bodyText = notificationText(
-      neutral && hasNotificationText(noRecordKey) ? noRecordKey : kind.bodyKey,
+      neutral && hasNotificationText(noRecordKey) ? noRecordKey : bodyKey,
       locale,
     );
   }

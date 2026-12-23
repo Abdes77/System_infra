@@ -167,6 +167,12 @@
     "handoff": {
       "customerNotice": "Thanks for your patience: a member of our team is taking over and will reply here. You don't need to repeat anything."
     },
+    "cannotAnswer": {
+      "notice": "Thanks for your message. Our team will answer as soon as they can. {safety}",
+      "safety": "If anyone is in danger right now, call {number}.",
+      "number911": "911",
+      "numberLocal": "your local emergency number"
+    },
     "businessNameFallback": "our team"
   }
 }

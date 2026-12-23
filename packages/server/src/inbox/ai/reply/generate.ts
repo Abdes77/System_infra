@@ -33,6 +33,7 @@ import { buildTurnPrompt } from '../prompt/build.ts';
 import { describeSituation, type TurnSituation } from '../prompt/situation.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { turnTools } from '../tools/definitions.ts';
+import type { CannotAnswerCause } from './cannot-answer.ts';
 import { replyHooks } from './claim.ts';
 
 /** What a turn is built from, read through the system store before the model is asked. */
@@ -172,6 +173,10 @@ export interface TurnDecision {
   handOver: boolean;
   /** Whether the model noted that the customer gave facts of the lead (`update_lead_fields`). */
   leadFactsNoted: boolean;
+  /** Why the model gave no answer (`cannot-answer.ts`); null when it was not needed or answered. */
+  cannotAnswer: CannotAnswerCause | null;
+  /** Whether `text` holds the fixed safety sentence (`withNotice`). */
+  safetyNotice: boolean;
 }
 
 /** A decision without a model call. */
@@ -190,6 +195,8 @@ export function plainDecision(
     advance: true,
     handOver: false,
     leadFactsNoted: false,
+    cannotAnswer: null,
+    safetyNotice: false,
     ...rest,
   };
 }
@@ -259,17 +266,20 @@ export interface TurnRun {
  * Steps 5 and 6: what the turn does. Nothing to answer is `silent`, without a model call. Otherwise
  * one model turn with the kept tools, then the guard: `no_reply` is `silent`; `after_hours_message`
  * the after-hours message; a failed guard hands over with its codes (in `auto` mode with the
- * catalog's notice to the customer); past the daily limit `limit`. Any other failure of the model
- * call is thrown. `leadFacts`: the tenant's leads are assessed, so the turn also has the tool
- * `update_lead_fields` (`leadFactsNoted`), which names the facts `leadSettings` use.
+ * catalog's notice to the customer); past the daily limit `limit`, the messages left unanswered.
+ * Any other failure of the model call is thrown. `leadFacts`: the tenant's leads are assessed, so
+ * the turn also has the tool `update_lead_fields` (`leadFactsNoted`), which names the facts
+ * `leadSettings` use.
  *
  * After hours with `stay_silent` (`silent`, `handled_through_seq` left as it is) or `send_message`
  * (the after-hours message as written, `after_hours`) the model is asked only to find an emergency:
  * a `handoff_to_human` with urgency `high`. An emergency goes the way it goes in office hours;
  * without one the result is the fixed one and nothing the model wrote or called is used. The fixed
- * result also stands when the model cannot be asked: past the daily limit, on a failure of the last
- * attempt, or when it was asked about these messages before (`run.asked`). An emergency never ends
- * without a word to the customer in `auto` mode: without a text of the model it gets the notice too.
+ * result also stands when it was asked about these messages before (`run.asked`), and when it cannot
+ * be asked: past the daily limit or on a failure of the last attempt, where the messages stay
+ * unanswered and `cannotAnswer` says why (the job adds the safety notice, `cannot-answer.ts`). An
+ * emergency never ends without a word to the customer in `auto` mode: without a text of the model it
+ * gets the handover's notice too.
  */
 export async function decideTurn(
   tenantId: string,
@@ -321,13 +331,21 @@ export async function decideTurn(
       route,
     });
   } catch (error) {
-    if (error instanceof InboxAiLimitError)
-      return fixed ?? plainDecision('limit', { promptVersion });
+    // By the `system` and not answered, so a later run answers, with the disclosure.
+    const unanswered = (cause: CannotAnswerCause, decision: TurnDecision): TurnDecision => ({
+      ...decision,
+      author: 'system',
+      advance: false,
+      cannotAnswer: cause,
+    });
+    if (error instanceof InboxAiLimitError) {
+      return unanswered('limit', fixed ?? plainDecision('limit', { promptVersion }));
+    }
     if (fixed) {
       // The call broke off after the model had named the emergency: a later attempt that cannot
       // reach the model would end in the fixed result, so it is handed over now.
       if (urgent.value) return handOverWithNotice(mode, { promptVersion });
-      if (run.lastAttempt) return fixed;
+      if (run.lastAttempt) return unanswered('unreachable', fixed);
     }
     throw error;
   }

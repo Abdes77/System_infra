@@ -88,6 +88,10 @@ const DISCLOSURE = "I'm Alex, the virtual assistant for Summit Roofing Co.";
 const REST = 'A person on our team has been told.';
 const NOTICE = inboxText('ai.handoff.customerNotice');
 const CLOSING = 'The office is closed right now';
+/** The fixed notice when the model cannot answer (TINB4S06d; `cannot-answer.test.ts`). */
+const UNANSWERED = inboxText('ai.cannotAnswer.notice', {
+  safety: inboxText('ai.cannotAnswer.safety', { number: inboxText('ai.cannotAnswer.numberLocal') }),
+});
 
 /** The CRM template's role `admin`: reads and updates every conversation. */
 const ADMIN_ROLE = '0190f200-0000-7000-8000-000000002001';
@@ -453,7 +457,7 @@ describe('the model cannot be asked outside office hours: the fixed result', () 
     const noticed = await inbound(GAS);
     await run(noticed);
     const sent = await stateOf(noticed);
-    expect(sent).toMatchObject({ handled: 1, lease: null, paused: null });
+    expect(sent).toMatchObject({ handled: 0, lease: null, paused: null });
     expect(sent.outcomes).toEqual(['after_hours']);
     expect(sent.out.map((m) => m.body)).toEqual([expect.stringContaining(CLOSING)]);
 
@@ -464,7 +468,7 @@ describe('the model cannot be asked outside office hours: the fixed result', () 
       handled: 0,
       lease: null,
       outcomes: ['silent'],
-      out: [],
+      out: [{ author: 'system', body: UNANSWERED }],
     });
     expect(model.doGenerateCalls).toHaveLength(0);
   });
@@ -485,9 +489,13 @@ describe('the model cannot be asked outside office hours: the fixed result', () 
       const state = await stateOf(conversationId);
       expect(state).toMatchObject({ lease: null, paused: null });
       if (mode === 'silent') {
-        expect(state).toMatchObject({ handled: 0, outcomes: ['silent'], out: [] });
+        expect(state).toMatchObject({
+          handled: 0,
+          outcomes: ['silent'],
+          out: [{ author: 'system', body: UNANSWERED }],
+        });
       } else {
-        expect(state).toMatchObject({ handled: 1, outcomes: ['after_hours'] });
+        expect(state).toMatchObject({ handled: 0, outcomes: ['after_hours'] });
         expect(state.out.map((m) => m.body)).toEqual([expect.stringContaining(CLOSING)]);
       }
     }
@@ -511,7 +519,10 @@ describe('the model cannot be asked outside office hours: the fixed result', () 
       handled: 1,
       paused: 'infinity',
       outcomes: ['silent', 'handoff'],
-      out: [{ author: 'ai', body: `${SAFETY} ${DISCLOSURE}` }],
+      out: [
+        { author: 'system', body: UNANSWERED },
+        { author: 'ai', body: `${SAFETY} ${DISCLOSURE}` },
+      ],
       told: [member],
     });
 
@@ -527,7 +538,7 @@ describe('the model cannot be asked outside office hours: the fixed result', () 
       handled: 0,
       lease: null,
       outcomes: ['silent', 'silent'],
-      out: [],
+      out: [{ author: 'system', body: UNANSWERED }],
     });
   });
 
