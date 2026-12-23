@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T23:50:22Z",
   "runner": "016VpDmm1KqkSweCScQZq6uH",
   "lean": true,
@@ -107,6 +107,5 @@
     "TS7CS14"
   ],
   "watchdog": "trig_01EEfQaaRtaRF6wYHF98x92V",
-  "runner_started_at": "2026-12-22T23:50:24Z",
-  "reason": "merging TS6A's final head between two steps"
+  "runner_started_at": "2026-12-22T23:50:24Z"
 }
