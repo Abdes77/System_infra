@@ -76,6 +76,11 @@ to a platform.
   section 8). A lowering request that is no pause (budget, end day, cap) and gets `feature_off` is not asked again: the answer is
   `pauseInstead`.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- `noteAccessWorked(db, actor, { accountId, now, namedAs })` wants the `namedAs` of the binding (review of TADSS11a).
+- `makeOwned` accepts only the very array `sourcesOf` returned, and only for that tenant and account (review of TADSS10a): a copy or a merged list is refused. Make it anew for each request, never keep it. `recorded` holds only ids that answers to requests of this very change gave: test that no id from an action or a payload gets in. The limit of 200 counts parts too: one request names at most about 100 ids of two parts.
+
 ## Done when
 
 - a binding that answers a verdict for everything: pauses, a lost sign-in and the billing hold work as before; `permission` on

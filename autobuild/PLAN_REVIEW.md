@@ -234,3 +234,7 @@ Where the code shows the list was not right:
 
 - Gate: the step's own test command runs beside typecheck, lint and check (the layout of `pnpm verify`), inside `phases.mjs`. Every command and its failure count as before; no check, need or review changed.
 - Review of TADSS05b: notes in 05d, 19b, 20a. Report of 11a (prepared): 11b, 11c.
+
+## Chain C, 23 December 2026: after TADSS05c
+
+- Reviews of 11a and 10a (prepared): notes in 10b, 11b, 11c, 14. No check, need or review changed.

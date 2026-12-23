@@ -55,6 +55,7 @@ word is handed on.
 **From the finished steps (23 December 2026, chain C):**
 
 - **Two runs of the same tenant and kind never overlap** (review of TADSS05a): `woken` is one mark per tenant and kind, so an overlap can lose a wake-up. Key the job by tenant and kind, end the run well inside its own limits, and test that a second run beside a first does nothing.
+- `noteAccessWorked(db, actor, { accountId, now, namedAs })` wants the `namedAs` of the binding (review of TADSS11a).
 
 ## Done when
 

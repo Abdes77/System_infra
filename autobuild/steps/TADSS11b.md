@@ -47,6 +47,7 @@ A tenant can find and connect an advertising account it can prove it may use, an
 **From the finished steps (23 December 2026, chain C):**
 
 - Every `commit` passed to `withRoute` takes `lockSettings` first (TADSS11a): the clean-up after a lost answer reads under the tenant's lock and waits for that commit, so without it the protection of attack case A1-25 does not hold. Test it here too.
+- A reconnect that calls `setAccountStatus` itself holds both routes, `account` and Page, first (review of TADSS11a).
 
 ## Done when
 

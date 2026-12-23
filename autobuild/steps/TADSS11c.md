@@ -39,6 +39,8 @@ An account speaks in the name of a Page, organisation or TikTok identity that it
 **From the finished steps (23 December 2026, chain C):**
 
 - Every `commit` passed to `withRoute` takes `lockSettings` first (TADSS11a, attack case A1-25).
+- `setIdentity` also works for an account in `lost_access` (review of TADSS11a): an account whose Page another tenant holds becomes active only once its identity was changed or the Page is free. A reconnect that calls `setAccountStatus` itself holds both routes first.
+- A managed account that gives up its Page clears `identity_id` in the same transaction (review of TADSS10a): the row's identity counts as owned, and the Page may belong to another tenant by then. Test it.
 
 ## Done when
 
