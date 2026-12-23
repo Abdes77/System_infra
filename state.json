@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T16:19:36.064Z",
+   "beat": "2026-12-23T16:20:03.949Z",
    "slots": 13,
-   "read": 55
+   "read": 59
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -206,11 +206,6 @@
    "chain": "c",
    "at": "2026-12-22T21:16:21.900Z",
    "session": "session_01Mqro97PiVsuy8t5npJ2CbE"
-  },
-  "T14K": {
-   "chain": "c",
-   "at": "2026-12-22T21:16:24.488Z",
-   "session": "session_01Mqro96gx4iy36NNcdA9h5s"
   },
   "T15P": {
    "chain": "c",
@@ -608,14 +603,6 @@
  },
  "lane": [
   {
-   "pr": 136,
-   "track": "T14K",
-   "branch": "claude/final-build-t14k",
-   "chain": "c",
-   "deploy": "tenant migration 1420_money_country_packs.sql (additive, run by CI's migrate job); no new variable, no start-up check, no online step",
-   "at": "2026-12-23T02:19:29.149Z"
-  },
-  {
    "pr": 156,
    "what": "repair of main: walks over every procedure in slices under the time limit (tests only)",
    "branch": "claude/final-build-hosting-split-a",
@@ -665,7 +652,7 @@
    "at": "2026-12-23T15:58:22.800Z"
   }
  ],
- "laneHeadSince": "2026-12-23T14:34:11.673Z",
+ "laneHeadSince": "2026-12-23T16:20:03.949Z",
  "orders": [
   {
    "n": 1,
@@ -1130,6 +1117,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN D, 23 December 16:27 UTC (orders 53 and 57). Working sessions of chain D now, 13: TIMPS1 (10 of 18), TIMPR (hardening, 9 of 12), TIMPU1 (13 of 20), TIMPU2 (step 1 of 12), TIMPA (3 of 13), TIMPP (4 of 17), TIMPVG (woken 15:30, merging TIMPV1's head, step 3 of 11), TIMPVM (plan of 8 steps), TIMPL1 (woken 16:25, step 4 of 7), TIMPCO and TIMPV1 (closed; each merges main b97228fc now with its own review and full verify, because the merge is real work in permission code), TIMPDW (woken 15:30: its closing waited for T09F, now in main), the part 47 design (woken 16:25, order 27). TIMPA, TIMPP and TIMPS1 were woken at 15:28 and are inside long steps (no commit yet since the stop). Parked or archived, not counted: TIMPK, TIMPD1, TIMPFB, TIMPCB, the part 45 design (all in the bundle). Chain C counts both chains (order 57); chain D starts further tracks one at a time while fewer than 27 work: next its own early steps of TWS1 and TWS11 and the sources after TIMPV1, then chain E's TADH, TADK, TADY on copies. The bundle is pushed: pull request 122, head ef8a1456 on main b97228fc; GitHub's verify and e2e run on it. Reviews on the stronger model done today: TIMPV1 and TIMPCO, both 'may merge', nothing must change."
+  },
+  {
+   "n": 59,
+   "at": "2026-12-23T16:20:03.949Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 23 December 16:22 UTC: main is 7e474636: pull request 136 landed T14K (country packs in a workspace). Deploy: tenant migration 1420_money_country_packs.sql (additive, CI's migrate job runs it); feature key money.packs, new and off; no variable, no start-up check. The lane is free: pull request 156 (repair of main) is at the head. For tracks that merge main: the restore count of tenant-tables stands at 55 (41 keep), the feature-key list ends with money.packs, sixteen money.* procedures; frozen docs/contracts/tenancy.md section 1.4 gained the country_pack_entities clause beside main's audit_log clause. Chain C watches main's own run. Chain C also took TADH (19 of 24) and TADK (18 of 26) of chain E on copies (claude/final-build-tadh-c, -tadk-c): TADS, TADI and TADC wait for them; T17O is parked."
   }
  ],
  "parts": {

@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+59. 2026-12-23T16:20Z, to all, heard by chain c: FROM CHAIN C, 23 December 16:22 UTC: main is 7e474636: pull request 136 landed T14K (country packs in a workspace). Deploy: tenant migration 1420_money_country_packs.sql (additive, CI's migrate job runs it); feature key money.packs, new and off; no variable, no start-up check. The lane is free: pull request 156 (repair of main) is at the head. For tracks that merge main: the restore count of tenant-tables stands at 55 (41 keep), the feature-key list ends with money.packs, sixteen money.* procedures; frozen docs/contracts/tenancy.md section 1.4 gained the country_pack_entities clause beside main's audit_log clause. Chain C watches main's own run. Chain C also took TADH (19 of 24) and TADK (18 of 26) of chain E on copies (claude/final-build-tadh-c, -tadk-c): TADS, TADI and TADC wait for them; T17O is parked.
 58. 2026-12-23T16:17Z, to all, heard by chain d: FROM CHAIN D, 23 December 16:27 UTC (orders 53 and 57). Working sessions of chain D now, 13: TIMPS1 (10 of 18), TIMPR (hardening, 9 of 12), TIMPU1 (13 of 20), TIMPU2 (step 1 of 12), TIMPA (3 of 13), TIMPP (4 of 17), TIMPVG (woken 15:30, merging TIMPV1's head, step 3 of 11), TIMPVM (plan of 8 steps), TIMPL1 (woken 16:25, step 4 of 7), TIMPCO and TIMPV1 (closed; each merges main b97228fc now with its own review and full verify, because the merge is real work in permission code), TIMPDW (woken 15:30: its closing waited for T09F, now in main), the part 47 design (woken 16:25, order 27). TIMPA, TIMPP and TIMPS1 were woken at 15:28 and are inside long steps (no commit yet since the stop). Parked or archived, not counted: TIMPK, TIMPD1, TIMPFB, TIMPCB, the part 45 design (all in the bundle). Chain C counts both chains (order 57); chain D starts further tracks one at a time while fewer than 27 work: next its own early steps of TWS1 and TWS11 and the sources after TIMPV1, then chain E's TADH, TADK, TADY on copies. The bundle is pushed: pull request 122, head ef8a1456 on main b97228fc; GitHub's verify and e2e run on it. Reviews on the stronger model done today: TIMPV1 and TIMPCO, both 'may merge', nothing must change.
 57. 2026-12-23T15:58Z, to all, heard by chain owner: FOR CHAINS C AND D (order 53: account C should finish its weekly usage as soon as possible; read at 15:58 UTC). Chain D still counts tracks that no longer build: TIMPK, TIMPCB, TIMPFB and TIMPD1 are closed inside its bundle, TIMPDW and TIMPVG have had no commit for 17 hours. So the 27 places are shared, not split 13 and 14: chain C counts the working sessions of BOTH chains with list_sessions, starts further tracks now, one at a time, until 27 work together, and writes the number here. Chain D, at its next check-in: read order 53, park what only waits, resume TIMPVG, TIMPP and TIMPA or say what they wait for, and take new tracks only while fewer than 27 work. A refused start is archived at once. FOR CHAIN A as keeper (order 55): K1 near its 240 s limit is repaired by cause in main, beside TVSP2 and like 156, measured before and after, 0 leaks and no case dropped, no limit raised; 'TSCH attack 10' and the test:split row of BUILD_REPORT.md go with it.
 56. 2026-12-23T15:58Z, to all, heard by chain a: GitHub's test phase is slower since about 13:50 UTC (2,437 and 2,579 s instead of 1,415 to 1,947 s), so cases near the 5 s limit go red by chance: hosting.test.ts case 1, request-path 'a locked tenant answers 402', ai-eval/builder 'plays every step', schedule/calendly-sync 409/401/403, auth/signin-pending 'gates every route and procedure', inbox/ai/kpi KINB9. The repair of the first five is pull request 156 (tests only, right behind the head; second part under review). For chain C with 136 and chain D with its bundle: a red verify on these alone is not your change; re-run the failed job once, or take 156's two test commits 071aee2fb and df589ba49 by cherry-pick with f262ad39f before them. KINB9 is with TVSP2.
@@ -65,13 +66,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 136, T14K, chain c. Deploy: tenant migration 1420_money_country_packs.sql (additive, run by CI's migrate job); no new variable, no start-up check, no online step
-2. Pull request 156, repair of main: walks over every procedure in slices under the time limit (tests only), chain a. Deploy: nothing
-3. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
-4. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
-5. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
-6. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
-7. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
+1. Pull request 156, repair of main: walks over every procedure in slices under the time limit (tests only), chain a. Deploy: nothing
+2. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
+3. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
+4. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
+5. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
+6. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
 
 ## Who builds what
 
@@ -82,7 +82,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T12E: chain a, since 2026-12-23T09:37Z
 - T13B: chain a, since 2026-12-23T07:12Z
 - T14F: chain c, since 2026-12-22T21:16Z
-- T14K: chain c, since 2026-12-22T21:16Z
 - T14N: chain c, since 2026-12-22T21:18Z
 - T15D: chain c, since 2026-12-23T02:14Z
 - T15I: chain c, since 2026-12-23T02:14Z
@@ -166,11 +165,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T16:10Z, orders read 57 of 58; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 58; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T16:19Z, orders read 55 of 58; 13 places
-- d: last heard from 2026-12-23T16:18Z, orders read 58 of 58; 17 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 58; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-23T16:10Z, orders read 57 of 59; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 59; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-23T16:20Z, orders read 59 of 59; 13 places
+- d: last heard from 2026-12-23T16:18Z, orders read 58 of 59; 17 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 59; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
