@@ -625,9 +625,9 @@ then `done`, `aborted` or `failed`; a partial unique index allows one open move 
 `tenant_moves_due_notices` and `tenant_move_notice_sent` (tenancy.md §3). `deleteTenant` deletes
 the rows of its tenant. The migrator passes `hosting.enter`, so its tools look for a move
 themselves (`packages/db/src/move-guard.ts`): `pnpm db:online` starts no step while any move is
-between `copying` and `switching`, `pnpm db:storage revert` refuses that tenant, `pnpm db:logs
-switch` leaves it out and exits 1, and `pnpm feed:reset` does so in `read_only`, `verifying` and
-`switching` only.
+between `copying` and `switching` (a step that is done is skipped without a look), `pnpm
+db:storage revert` refuses that tenant, `pnpm db:logs switch` leaves it out and exits 1, and
+`pnpm feed:reset` does so in `read_only`, `verifying` and `switching` only.
 
 Placement (platform `3002_database_placement.sql`): the trigger `platform.tenants_place`
 (before insert on `platform.tenants`) sets `database_id` and `region`, with `r` the tenant's

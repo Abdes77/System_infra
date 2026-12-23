@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmjsVmsr71SQ5n9LZEM",
   "lean": true,
-  "current": {
-    "id": "TS6DS01b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fad7dffadcd5292f72fe3306d7f6063e5fc001ba",
-    "issued": false,
-    "issued_at": "2026-12-23T16:47:15Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -83,8 +74,12 @@
       "review": "applied"
     },
     "TS6DS01b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:08:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6DS07a": {
       "status": "todo",
@@ -220,5 +215,6 @@
   ],
   "watchdog": "trig_01HTR5JaW3JU9pAEcdXsVohY",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-23T13:46:30Z"
+  "taken_over_at": "2026-12-23T13:46:30Z",
+  "reason": "amend TS6DS07a and TS6DS10b with the open points of TS6DS01b"
 }

@@ -4,7 +4,8 @@
 // A row of meta.online_steps whose step has no file any more (the old example 0001_example)
 // is never changed or removed; the run logs one line naming such rows and goes on.
 // While a move of a tenant is between `copying` and `switched` no step starts (docs/contracts/
-// tenancy.md §8): the migrator's writes pass a move's window and its catch-up unseen.
+// tenancy.md §8): the migrator's writes pass a move's window and its catch-up unseen. A step
+// that is done is skipped as ever, so a run with nothing left to do still ends with exit 0.
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,6 +113,14 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
     await withAdvisoryLock(sql, `erp:online:${schema}`, async () => {
       await ensureMetaTables(sql, schema);
       for (const step of steps) {
+        // A step that is done is not run again, so it needs no look: a release that brings no
+        // new step passes while a move waits for its window, and the refusal names the first
+        // step that would have run.
+        const [was] = await sql.unsafe(`select status from ${table} where id = $1`, [step.id]);
+        if (was?.status === 'done') {
+          result.skipped.push(step.id);
+          continue;
+        }
         if (schema === 'meta') await refuseDuringMove(sql, step.id);
         await sql.unsafe(`insert into ${table} (id) values ($1) on conflict (id) do nothing`, [
           step.id,

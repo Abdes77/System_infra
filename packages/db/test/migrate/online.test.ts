@@ -246,6 +246,25 @@ describe('db:online during a move of a tenant (docs/contracts/tenancy.md §8)', 
     expect(await online(steps)).toEqual({ ran: ['9102_second'], skipped: ['9101_first'] });
   });
 
+  it('skips a step that is done without looking, and names the first step it would run', async () => {
+    setState('scheduled');
+    const done = step('9301_done', async () => {
+      throw new Error('a done step ran again');
+    });
+    expect((await online([step('9301_done')])).ran).toEqual(['9301_done']);
+    for (const state of ['copying', 'ready', 'read_only', 'verifying', 'switching']) {
+      setState(state);
+      // A release without a new step: nothing to run, so nothing to refuse.
+      expect(await online([done]), state).toEqual({ ran: [], skipped: ['9301_done'] });
+      const message = await online([done, step('9302_new')]).then(
+        () => 'accepted',
+        (e: Error) => e.message,
+      );
+      expect(message, state).toContain('refused before 9302_new: 1 move(s)');
+      expect(recorded(), state).not.toContain('9302_new');
+    }
+  });
+
   it('does not look in a run with another bookkeeping schema, nor refuse an older platform database', async () => {
     setState('copying');
     const own = await runOnline({

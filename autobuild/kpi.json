@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5105 requests (60/s over 85 s; A 797, B 4308; latency p50 28 ms, p95 810 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 5 open request(s) in 88 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1130_lifecycle_ops.sql, platform/3030_tenant_moves.sql, tenant/1135_purge_batch.sql (release before: main at b97228fce343)"
+    "detail": "0 failed of 5105 requests (60/s over 85 s; A 708, B 4397; latency p50 20 ms, p95 490 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 3 open request(s) in 88 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1130_lifecycle_ops.sql, platform/3030_tenant_moves.sql, tenant/1135_purge_batch.sql (release before: main at b97228fce343)"
   },
   "K5": {
     "value": 6.11,
