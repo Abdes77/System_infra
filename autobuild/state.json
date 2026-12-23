@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:50:22Z",
   "runner": "016VpDmm1KqkSweCScQZq6uH",
   "lean": true,
-  "current": {
-    "id": "TS7CS02a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "233f606d6a5a6b9e72f152ec4fabd98fdd8cbb27",
-    "issued": false,
-    "issued_at": "2026-12-23T07:34:13Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS7CS01": {
       "status": "done",
@@ -84,8 +75,12 @@
       "attempts": 0
     },
     "TS7CS02a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:23:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS7CS02b": {
       "status": "todo",
@@ -112,5 +107,6 @@
     "TS7CS14"
   ],
   "watchdog": "trig_01EEfQaaRtaRF6wYHF98x92V",
-  "runner_started_at": "2026-12-22T23:50:24Z"
+  "runner_started_at": "2026-12-22T23:50:24Z",
+  "reason": "merging TS6A's final head between two steps"
 }
