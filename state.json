@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T21:19:45.207Z",
+   "beat": "2026-12-23T21:20:35.919Z",
    "slots": 19,
    "read": 116
   }
@@ -777,6 +777,14 @@
    "chain": "d",
    "deploy": "nothing (a test only)",
    "at": "2026-12-23T21:16:30.031Z"
+  },
+  {
+   "pr": 154,
+   "what": "TIMPV1 (source interface, test kit, Pipedrive; chain D). Stood at place 2 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117",
+   "branch": "claude/final-build-timpv1",
+   "chain": "d",
+   "deploy": "nothing (feature key intake.pipedrive stays off)",
+   "at": "2026-12-23T21:20:35.919Z"
   }
  ],
  "laneHeadSince": "2026-12-23T21:19:45.207Z",

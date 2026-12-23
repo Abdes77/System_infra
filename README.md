@@ -134,6 +134,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 9. Pull request 172, TWS7, chain a. Deploy: nothing (no migration, variable or start-up check); the branch holds pull request 150's documents
 10. Pull request 173, TAS10, chain a. Deploy: nothing
 11. Pull request 174, Repair by cause: the frozen SQL isolation contract test in slices (order 108); a test only, chain d. Deploy: nothing (a test only)
+12. Pull request 154, TIMPV1 (source interface, test kit, Pipedrive; chain D). Stood at place 2 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing (feature key intake.pipedrive stays off)
 
 ## Who builds what
 
@@ -234,7 +235,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-23T21:12Z, orders read 112 of 116; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 116; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T21:16Z, orders read 114 of 116; 14 places
-- d: last heard from 2026-12-23T21:19Z, orders read 116 of 116; 19 places
+- d: last heard from 2026-12-23T21:20Z, orders read 116 of 116; 19 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 116; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
