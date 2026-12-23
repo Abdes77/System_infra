@@ -125,13 +125,16 @@ function ownLink(link: string, domains: readonly string[]): boolean {
 }
 
 function linkProblem(text: string, domains: readonly string[]): boolean {
-  const folded = foldText(text);
+  // Programs read `。` in a host name as a dot.
+  const folded = foldText(text).replaceAll('\u3002', '.');
   const links = folded.match(LINK) ?? [];
   const rest = folded.replace(LINK, ' ');
   return (
     // Two links may stand in one piece: `https://a.se/,https://b.se/`.
     Math.max(links.length, folded.split('://').length - 1) > 1 ||
     !links.every((link) => ownLink(link, domains)) ||
+    // Folding makes a slash of `／`, a browser does not: `https://klarputs.se／@other.se`.
+    /:\/\/[^\s/?#]*@/.test(text) ||
     MARKUP.test(folded) ||
     EMAIL.test(rest) ||
     // Mail programs make a link of `klarputs.se` too.
@@ -168,36 +171,40 @@ function greetsPerson(text: string): boolean {
     }
     let comma = false;
     let known = false;
-    for (; general.has(at) || words[at] === ',' || words[at] === '\n'; at++) {
+    for (; general.has(at) || /^[,\n"'*_(]$/.test(words[at] ?? ''); at++) {
+      // `Hi *Anna*`: such a sign changes nothing.
+      if (!general.has(at) && !/[,\n]/.test(words[at] ?? '')) continue;
       comma = !general.has(at);
       known ||= !comma;
     }
     if (ORIGIN.has(words[at] ?? '')) continue;
+    // `Bonjour chère madame`
+    if (!comma && words[at] !== 'm' && TITLES.has(words[at] ?? '')) return true;
     const end = behindName(at);
-    // `Hej, Vi såg …` greets nobody, `Hej, Anna!` does.
-    if (end > at && (!comma || ends(end))) return true;
+    // `Hej, Vi såg …` greets nobody, `Hej, Anna!` and `Hej, Anna och Bo` do.
+    if (end > at && (!comma || ends(end) || GIVEN_NAMES.has(words[at] ?? ''))) return true;
     // `hej anna,`: one or two words that no list knows.
     if (opens && !comma && !known && end === at && !ends(at)) {
       if (ends(at + 1) || ends(at + 2)) return true;
     }
   }
 
-  let sentence = 0;
+  /** Has the sentence spoken to the recipient before this word? */
+  let addressed = false;
   for (const [at, { text: word, folded }] of tokens.entries()) {
-    if (/^[.!?:\n]$/.test(word)) sentence = at + 1;
-    if (!isName(at)) continue;
     const before = tokens[at - 1];
+    const said = before?.folded ?? '';
+    addressed =
+      !/^[.!?:\n]$/.test(said) && (addressed || RECIPIENT.has(said) || said.endsWith('tte'));
+    if (!isName(at)) continue;
     if (before?.word) {
       if (TITLES.has(before.folded) && before.text !== 'm') return true;
       continue;
     }
     if (!ends(behindName(at))) continue;
     if (GIVEN_NAMES.has(folded.split('-')[0] ?? '')) return true;
-    // A name that no list knows: `What do you think, Siobhan?`, but not `in Leeds, York`.
-    const addressed = words
-      .slice(sentence, at)
-      .some((said) => RECIPIENT.has(said) || said.endsWith('tte'));
-    if (before?.text === ',' && !tokens[at - 2]?.capital && /\p{Ll}/u.test(word) && addressed) {
+    // A name that no list knows: `Thanks, Siobhan!`, but not `in Leeds, York`.
+    if (before?.text === ',' && !isName(at - 2) && /\p{Ll}/u.test(word) && addressed) {
       return true;
     }
   }
@@ -241,7 +248,9 @@ const countWords = (text: string) =>
 function falseReply(subject: string): boolean {
   const words = wordsOf(subject).filter((word) => /\p{L}/u.test(word));
   const shouts = /\p{Lu}/u.test(subject) && !/\p{Ll}/u.test(subject);
-  return REPLY.test(subject) || (shouts && (words.length > 1 || (words[0]?.length ?? 0) > 5));
+  return (
+    REPLY.test(foldText(subject)) || (shouts && (words.length > 1 || (words[0]?.length ?? 0) > 5))
+  );
 }
 
 /** Every problem once, in the order of the type; none: the letter may leave. */
@@ -279,7 +288,7 @@ export function checkLetter(draft: LetterDraft, ctx: LetterContext): LetterProbl
       lines.some((text) => ROLE.test(text) || says(wordsOf(text), PHRASES.instruction)),
     language: claims.includes('language'),
     placeholder:
-      texts.some((text) => text.replace(REPLY, '').search(PLACEHOLDER) >= 0) ||
+      texts.some((text) => foldText(text).replace(REPLY, '').search(PLACEHOLDER) >= 0) ||
       words.some((said) => INSERT.test(said.join(' ')) || says(said, PHRASES.placeholder)),
     sensitive: words.some(sensitive),
   };
