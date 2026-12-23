@@ -1,0 +1,5264 @@
+{
+  "cases": [
+    {
+      "id": "create_campaign.plain",
+      "requirement": "Q41.1545",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "All places are known, so one request makes the campaign, always paused.",
+      "facts": { "campaign": { "targeting": { "places": [{ "country": "US" }] } } },
+      "steps": [
+        {
+          "key": "create_campaign",
+          "from": "core",
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_campaign.places_to_find",
+      "requirement": "Q41.1545",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "Two cities of the plan were never looked up in this account: each is found first.",
+      "facts": {
+        "campaign": {
+          "targeting": {
+            "places": [
+              { "country": "US", "region": "Florida", "city": "Orlando" },
+              { "country": "US", "region": "Kansas", "city": "Manhattan" }
+            ]
+          }
+        },
+        "assets": {}
+      },
+      "steps": [
+        {
+          "key": null,
+          "from": "core",
+          "operation": "findTargets",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": [{ "id": "city:US:2430536", "label": "Orlando, Florida, United States" }]
+        },
+        {
+          "key": null,
+          "from": "core",
+          "operation": "findTargets",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": [{ "id": "city:US:2447439", "label": "Manhattan, Kansas, United States" }]
+        },
+        {
+          "key": "create_campaign",
+          "from": "core",
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_campaign.category",
+      "requirement": "Q41.1554.1",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "A campaign for flats carries the category housing in its one request.",
+      "facts": {
+        "campaign": { "targeting": { "places": [{ "country": "US" }] }, "categories": ["housing"] }
+      },
+      "steps": [
+        {
+          "key": "create_campaign",
+          "from": "core",
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_campaign.bid_click",
+      "requirement": "Q41.1549",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "The plan names the most for one click while the unit of a bid is open.",
+      "facts": {
+        "campaign": {
+          "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 300 }
+        },
+        "points": { "bid_unit": "open" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "bid_not_confirmed"
+    },
+    {
+      "id": "create_campaign.bid_target",
+      "requirement": "Q41.1549",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "The plan names a target for one lead while the unit of a bid is open.",
+      "facts": {
+        "goal": "leads",
+        "campaign": {
+          "bid": { "strategy": "target_cost", "targetMinor": 1800, "maxClickMinor": null }
+        },
+        "points": { "bid_unit": "open" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "bid_not_confirmed"
+    },
+    {
+      "id": "create_campaign.bid_confirmed",
+      "requirement": "Q41.1549",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "The unit of a bid was confirmed, so a campaign with the most for one click is made.",
+      "facts": {
+        "campaign": {
+          "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 300 }
+        },
+        "points": { "bid_unit": "confirmed" }
+      },
+      "steps": [
+        {
+          "key": "create_campaign",
+          "from": "core",
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_campaign.no_amount",
+      "requirement": "Q41.1549",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "A bid without an amount goes out although the unit is open.",
+      "facts": {
+        "campaign": {
+          "bid": { "strategy": "max_conversions", "targetMinor": null, "maxClickMinor": null }
+        },
+        "points": { "bid_unit": "open" }
+      },
+      "steps": [
+        {
+          "key": "create_campaign",
+          "from": "core",
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.no_european_place",
+      "requirement": "Q41.1547.1",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The campaign is shown in the United States only: no names are read or set.",
+      "facts": { "campaign": { "targeting": { "places": [{ "country": "US" }] } } },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.country_fr",
+      "requirement": "Q41.1547.1",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The campaign is shown in the whole of France, whose place is country:FR.",
+      "facts": {
+        "campaign": { "targeting": { "places": [{ "country": "FR" }] } },
+        "assets": { "FR": "country:FR" },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.one_of_two_places",
+      "requirement": "Q41.1547.1",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "One place is in the United States and one in Spain: one European place is enough.",
+      "facts": {
+        "campaign": { "targeting": { "places": [{ "country": "US" }, { "country": "ES" }] } },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.radius_ch",
+      "requirement": "Q41.1547.1",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "A circle around Basel also shows ads in France and Germany.",
+      "facts": {
+        "campaign": {
+          "targeting": {
+            "places": [
+              { "country": "CH", "latitude": 47.5596, "longitude": 7.5886, "radiusKm": 20 }
+            ]
+          }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.city_ch",
+      "requirement": "Q41.1547.1",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "A Swiss city without a radius: in a neighbouring country only a radius counts.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "CH", "region": "Basel-City", "city": "Basel" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.no_payor_at_meta",
+      "requirement": "Q41.1547",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Meta sees a European place where we see none and refuses the ad set for want of a payor.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "CH", "region": "Basel-City", "city": "Basel" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "error": { "class": "invalid", "code": "100/3858079" } }
+        }
+      ],
+      "end": "failed",
+      "code": "100/3858079"
+    },
+    {
+      "id": "create_ad_group.no_beneficiary_at_meta",
+      "requirement": "Q41.1547",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Meta sees a European place where we see none and refuses the ad set for want of a beneficiary.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "CH", "region": "Basel-City", "city": "Basel" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "error": { "class": "invalid", "code": "100/3858081" } }
+        }
+      ],
+      "end": "failed",
+      "code": "100/3858081"
+    },
+    {
+      "id": "create_ad_group.place_to_find",
+      "requirement": "Q41.1545",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The names come first, then the place that was never looked up, then the ad set.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "assets": {},
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": null,
+          "from": "core",
+          "operation": "findTargets",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": [{ "id": "city:DE:2677", "label": "Munich, Bavaria, Germany" }]
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.managed_names_missing",
+      "requirement": "Q41.1547.2",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "No name stands in our account: our own name becomes the payor, the name of the customer the beneficiary.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.managed_names_other",
+      "requirement": "Q41.1547.2",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Other names stand in our account: both are replaced.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Agency", "beneficiary": "Example Old GmbH" }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.managed_names_swapped",
+      "requirement": "Q41.1547.2",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Both names stand in our account, but each in the place of the other: they are set right.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Café GmbH", "beneficiary": "Example Ads Ltd" }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.managed_names_same",
+      "requirement": "Q41.1547.2",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Both names stand in our account as wanted: nothing is changed and nothing is checked again.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.dsa_read_old",
+      "requirement": "Q41.1547.2",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The next run comes 61 seconds after the names were read: they are read again before they are set.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_read:2",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 61000,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 61000,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 61000,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "atMs": 61000,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.dsa_read_old_twice",
+      "requirement": "Q41.1547.2",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Two runs come 60 seconds after the reading before, which is no longer under 60: the names are read three times.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_read:2",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 60000,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_read:3",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 120000,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 120000,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 120000,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "atMs": 120000,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.dsa_read_fresh",
+      "requirement": "Q41.1547.2",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The next run comes 59.999 seconds after the names were read: they are set without another reading.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 59999,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 59999,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "atMs": 59999,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.same_names_age",
+      "requirement": "Q41.1547.2",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The names stand as wanted and the next run comes two minutes later: only a change of the names needs a fresh reading.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "atMs": 120000,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.written_meanwhile",
+      "requirement": "Q41.1547.2",
+      "change": "create_ad_group",
+      "origin": "connected",
+      "given": "No name stood there; before the next run, 61 seconds later, a person wrote both, and they stay.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_read:2",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 61000,
+          "names": [],
+          "answer": { "payor": "Example Agency", "beneficiary": "Example Bakery" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "atMs": 61000,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.read_back_wrong",
+      "requirement": "Q41.1547.4",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "After the change another beneficiary stands there than the one sent: no ad set is made.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd", "beneficiary": "Example Bakery" }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "create_ad_group.read_back_missing",
+      "requirement": "Q41.1547.4",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "After the change still no name stands there: no ad set is made.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "create_ad_group.read_back_spaces",
+      "requirement": "Q41.1547.4",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The names read back have spaces around them: compared after trimming they are right.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Ads Ltd ", "beneficiary": " Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.connected_both",
+      "requirement": "Q41.1547.3",
+      "change": "create_ad_group",
+      "origin": "connected",
+      "given": "Two names of somebody else stand in the customer's own account: nothing is changed, whatever they say.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Agency", "beneficiary": "Example Bakery" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.connected_both_no_name",
+      "requirement": "Q41.1547.3",
+      "change": "create_ad_group",
+      "origin": "connected",
+      "given": "Both names stand there, so it does not matter that nobody told us the legal name.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "legalName": null }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Agency", "beneficiary": "Example Bakery" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.connected_none",
+      "requirement": "Q41.1547.3",
+      "change": "create_ad_group",
+      "origin": "connected",
+      "given": "No name stands in the customer's own account: both become the legal name of the customer.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Café GmbH", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.connected_one",
+      "requirement": "Q41.1547.3",
+      "change": "create_ad_group",
+      "origin": "connected",
+      "given": "Only the payor stands there: we do not guess what the person meant.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Agency", "beneficiary": null }
+        }
+      ],
+      "end": "failed",
+      "code": "dsa_unclear"
+    },
+    {
+      "id": "create_ad_group.managed_name_missing",
+      "requirement": "Q41.1547.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Nobody told us the legal name of the customer: nothing is sent, and the change waits for it.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": null }
+      },
+      "steps": [],
+      "end": "waiting",
+      "code": "dsa_name_missing"
+    },
+    {
+      "id": "create_ad_group.connected_name_missing",
+      "requirement": "Q41.1547.5",
+      "change": "create_ad_group",
+      "origin": "connected",
+      "given": "No name stands there and nobody told us the legal name: the change waits before anything is changed.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "legalName": null }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        }
+      ],
+      "end": "waiting",
+      "code": "dsa_name_missing"
+    },
+    {
+      "id": "create_ad_group.our_name_missing",
+      "requirement": "Q41.1547.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Staff did not enter the legal name of our own company yet: nothing is sent, and the change waits for them.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": null, "legalName": "Example Café GmbH" }
+      },
+      "steps": [],
+      "end": "waiting",
+      "code": "our_name_missing"
+    },
+    {
+      "id": "create_ad_group.name_513",
+      "requirement": "Q41.1547.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The legal name of the customer has 513 characters: nothing is sent.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": {
+          "payerName": "Example Ads Ltd",
+          "legalName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleXX"
+        }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "dsa_name_too_long"
+    },
+    {
+      "id": "create_ad_group.name_512",
+      "requirement": "Q41.1547.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The legal name of the customer has 512 characters, as many as Meta takes.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": {
+          "payerName": "Example Ads Ltd",
+          "legalName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX"
+        }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        },
+        {
+          "key": "dsa_set",
+          "from": "binding",
+          "operation": "setDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "dsa_check",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": {
+            "payor": "Example Ads Ltd",
+            "beneficiary": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX"
+          }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.end_day_from_mirror",
+      "requirement": "Q41.1546.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Two ad sets of the campaign end on 20 and 31 January and the change says 15 February: the new one ends on 20 January.",
+      "facts": {
+        "action": { "endDay": "2027-02-15" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-20" }
+        ]
+      },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5003" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.end_day_from_change",
+      "requirement": "Q41.1546.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The ad set of the campaign ends on 31 January and the change says 15 January, which is earlier and counts.",
+      "facts": {
+        "action": { "endDay": "2027-01-15" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ]
+      },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5002" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.end_day_first_ad_set",
+      "requirement": "Q41.1546.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The campaign has no ad set yet: the end day of the change counts, 31 January.",
+      "facts": { "action": { "endDay": "2027-01-31" }, "adGroupRows": [] },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.end_day_unknown",
+      "requirement": "Q41.1546.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The one ad set of the campaign has no end day and the change names none: nothing is sent.",
+      "facts": {
+        "action": { "endDay": null },
+        "adGroupRows": [{ "id": "<A>", "externalId": "5001", "status": "active", "endDay": null }]
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "end_day_unknown"
+    },
+    {
+      "id": "create_ad_group.end_day_unknown_first",
+      "requirement": "Q41.1546.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The campaign has no ad set yet and the change names no end day: nothing is sent, the names of a European place included.",
+      "facts": {
+        "action": { "endDay": null },
+        "adGroupRows": [],
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "end_day_unknown"
+    },
+    {
+      "id": "create_ad_group.leads",
+      "requirement": "Q41.1552.1",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "An ad set for leads names the Page beside the campaign.",
+      "facts": { "goal": "leads", "identityId": "7001" },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign", "page"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.calls",
+      "requirement": "Q41.1552.1",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "An ad set for calls names the Page beside the campaign.",
+      "facts": { "goal": "calls", "identityId": "7001" },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign", "page"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.category",
+      "requirement": "Q41.1554.1",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The campaign has the category employment, and its second ad set carries it like the first.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "US" }] },
+          "categories": ["employment"]
+        },
+        "action": { "endDay": "2027-01-31" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ]
+      },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5002" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.bid_click",
+      "requirement": "Q41.1549",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The plan names the most for one click while the unit is open: nothing is sent, the names of a European place included.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] },
+          "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 300 }
+        },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "points": { "bid_unit": "open" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "bid_not_confirmed"
+    },
+    {
+      "id": "create_ad_group.verify_sg",
+      "requirement": "Q41.1554.2",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Meta wants the persons of a campaign in Singapore verified by hand: we do not refuse beforehand, Meta does.",
+      "facts": { "campaign": { "targeting": { "places": [{ "country": "SG" }] } } },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "error": { "class": "invalid", "code": "3858634" } }
+        }
+      ],
+      "end": "failed",
+      "code": "3858634"
+    },
+    {
+      "id": "create_ad_group.verify_br",
+      "requirement": "Q41.1554.2",
+      "change": "create_ad_group",
+      "origin": "connected",
+      "given": "Meta wants the persons of a campaign in Brazil verified by hand, in the customer's own account.",
+      "facts": { "campaign": { "targeting": { "places": [{ "country": "BR" }] } } },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "error": { "class": "invalid", "code": "3858636" } }
+        }
+      ],
+      "end": "failed",
+      "code": "3858636"
+    },
+    {
+      "id": "create_ad.picture",
+      "requirement": "Q41.1545",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "An ad with one picture that was never uploaded.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } }
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "create_ad",
+          "from": "core",
+          "operation": "createAd",
+          "after": "marker",
+          "raises": false,
+          "names": ["page", "ad_set", "picture"],
+          "answer": { "id": "6001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad.picture_known",
+      "requirement": "Q41.1545",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "The picture was uploaded for another ad of this account: it is not sent again.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": { "picture": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+      },
+      "steps": [
+        {
+          "key": "create_ad",
+          "from": "core",
+          "operation": "createAd",
+          "after": "marker",
+          "raises": false,
+          "names": ["page", "ad_set", "picture"],
+          "answer": { "id": "6001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad.picture_largest",
+      "requirement": "Q41.1550.2",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "A PNG of 4,718,000 bytes, the most that is sent.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/png", "bytes": 4718000 } }
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "create_ad",
+          "from": "core",
+          "operation": "createAd",
+          "after": "marker",
+          "raises": false,
+          "names": ["page", "ad_set", "picture"],
+          "answer": { "id": "6001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad.picture_too_large",
+      "requirement": "Q41.1550.2",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "A picture of 4,718,001 bytes: nothing is sent.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 4718001 } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "media_too_large"
+    },
+    {
+      "id": "create_ad.gif",
+      "requirement": "Q41.1550.2",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "The picture is a GIF, and only JPEG and PNG are sent.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/gif", "bytes": 300000 } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "media_type"
+    },
+    {
+      "id": "create_ad.video",
+      "requirement": "Q41.1550.3",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "A video with its still picture: Meta works on it for two looks, then it is ready.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": ["video"],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": {
+          "picture": { "mime": "image/jpeg", "bytes": 300000 },
+          "video": { "mime": "video/mp4", "bytes": 40000000 }
+        }
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "upload_video",
+          "from": "core",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "8001" }
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "names": ["video"],
+          "answer": { "state": "running" },
+          "waitMs": 60000
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 60000,
+          "names": ["video"],
+          "answer": { "state": "running" },
+          "waitMs": 60000
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 120000,
+          "names": ["video"],
+          "answer": { "state": "ready" }
+        },
+        {
+          "key": "create_ad",
+          "from": "core",
+          "operation": "createAd",
+          "after": "marker",
+          "raises": false,
+          "atMs": 120000,
+          "names": ["page", "ad_set", "picture", "video"],
+          "answer": { "id": "6001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad.video_failed_once",
+      "requirement": "Q41.1550.3",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "Meta cannot read the video at first: it is uploaded once more by a fresh link, and then it is ready.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": ["video"],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": {
+          "picture": { "mime": "image/jpeg", "bytes": 300000 },
+          "video": { "mime": "video/mp4", "bytes": 40000000 }
+        }
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "upload_video",
+          "from": "core",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "8001" }
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "names": ["video"],
+          "answer": { "state": "running" },
+          "waitMs": 60000
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 60000,
+          "names": ["video"],
+          "answer": { "state": "failed" }
+        },
+        {
+          "key": "upload_video:2",
+          "from": "binding",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 60000,
+          "names": [],
+          "answer": { "id": "8002" }
+        },
+        {
+          "key": "video_state:2",
+          "from": "binding",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 60000,
+          "names": ["video"],
+          "answer": { "state": "running" },
+          "waitMs": 60000
+        },
+        {
+          "key": "video_state:2",
+          "from": "binding",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 120000,
+          "names": ["video"],
+          "answer": { "state": "ready" }
+        },
+        {
+          "key": "create_ad",
+          "from": "core",
+          "operation": "createAd",
+          "after": "marker",
+          "raises": false,
+          "atMs": 120000,
+          "names": ["page", "ad_set", "picture", "video"],
+          "answer": { "id": "6001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad.video_failed_twice",
+      "requirement": "Q41.1550.3",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "Meta cannot read the video after the second upload either: there is no third.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": ["video"],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": {
+          "picture": { "mime": "image/jpeg", "bytes": 300000 },
+          "video": { "mime": "video/mp4", "bytes": 40000000 }
+        }
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "upload_video",
+          "from": "core",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "8001" }
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "names": ["video"],
+          "answer": { "state": "failed" }
+        },
+        {
+          "key": "upload_video:2",
+          "from": "binding",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "8002" }
+        },
+        {
+          "key": "video_state:2",
+          "from": "binding",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "names": ["video"],
+          "answer": { "state": "running" },
+          "waitMs": 60000
+        },
+        {
+          "key": "video_state:2",
+          "from": "binding",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 60000,
+          "names": ["video"],
+          "answer": { "state": "failed" }
+        }
+      ],
+      "end": "failed",
+      "code": "video_refused"
+    },
+    {
+      "id": "create_ad.video_3_hours",
+      "requirement": "Q41.1550.3",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "Meta still works on the video 3 hours after the upload; of the looks between, only the last is written here.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": ["video"],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": {
+          "picture": { "mime": "image/jpeg", "bytes": 300000 },
+          "video": { "mime": "video/mp4", "bytes": 40000000 }
+        }
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "upload_video",
+          "from": "core",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "8001" }
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "names": ["video"],
+          "answer": { "state": "running" },
+          "waitMs": 60000
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 10740000,
+          "names": ["video"],
+          "answer": { "state": "running" },
+          "waitMs": 60000
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 10800000,
+          "names": ["video"],
+          "answer": { "state": "running" }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "create_ad.video_second_3_hours",
+      "requirement": "Q41.1550.3",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "The first video failed after 2 hours; the 3 hours of the second count from its own upload. Not every look is written here.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": ["video"],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": {
+          "picture": { "mime": "image/jpeg", "bytes": 300000 },
+          "video": { "mime": "video/mp4", "bytes": 40000000 }
+        }
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "upload_video",
+          "from": "core",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "8001" }
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "names": ["video"],
+          "answer": { "state": "running" },
+          "waitMs": 60000
+        },
+        {
+          "key": "video_state",
+          "from": "core",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 7200000,
+          "names": ["video"],
+          "answer": { "state": "failed" }
+        },
+        {
+          "key": "upload_video:2",
+          "from": "binding",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 7200000,
+          "names": [],
+          "answer": { "id": "8002" }
+        },
+        {
+          "key": "video_state:2",
+          "from": "binding",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 7200000,
+          "names": ["video"],
+          "answer": { "state": "running" },
+          "waitMs": 60000
+        },
+        {
+          "key": "video_state:2",
+          "from": "binding",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 17940000,
+          "names": ["video"],
+          "answer": { "state": "running" },
+          "waitMs": 60000
+        },
+        {
+          "key": "video_state:2",
+          "from": "binding",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 18000000,
+          "names": ["video"],
+          "answer": { "state": "running" }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "create_ad.two_headlines",
+      "requirement": "Q41.1550.1",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "The ad has two headlines: nothing is uploaded, and none is chosen for the plan.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee", "Warm bread"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "one_text_per_ad"
+    },
+    {
+      "id": "create_ad.two_texts",
+      "requirement": "Q41.1550.1",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "The ad has two texts: nothing is uploaded, and none is chosen for the plan.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day.", "Open on Sunday."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "one_text_per_ad"
+    },
+    {
+      "id": "create_ad.two_descriptions",
+      "requirement": "Q41.1550.1",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "The ad has two descriptions: nothing is uploaded, and none is chosen for the plan.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": ["In Munich", "Since 1990"],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "one_text_per_ad"
+    },
+    {
+      "id": "create_ad.two_pictures",
+      "requirement": "Q41.1550.1",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "The ad has two pictures: nothing is uploaded, and none is chosen for the plan.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture", "picture_2"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": {
+          "picture": { "mime": "image/jpeg", "bytes": 300000 },
+          "picture_2": { "mime": "image/jpeg", "bytes": 300000 }
+        }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "one_text_per_ad"
+    },
+    {
+      "id": "create_ad.lead_form",
+      "requirement": "Q41.1550.4",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "A lead ad names its form beside the Page, the ad set and the picture.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": "form",
+            "phone": null
+          }
+        },
+        "assets": { "form": "9001" },
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } },
+        "goal": "leads"
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "create_ad",
+          "from": "core",
+          "operation": "createAd",
+          "after": "marker",
+          "raises": false,
+          "names": ["page", "ad_set", "picture", "form"],
+          "answer": { "id": "6001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad.phone",
+      "requirement": "Q41.1552.1",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "An ad with a phone names the Page, the ad set and the picture; the phone is no id.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": "+498912345678"
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } },
+        "goal": "calls"
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "create_ad",
+          "from": "core",
+          "operation": "createAd",
+          "after": "marker",
+          "raises": false,
+          "names": ["page", "ad_set", "picture"],
+          "answer": { "id": "6001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad.names_missing_at_meta",
+      "requirement": "Q41.1547",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "Meta refuses the ad because its ad set has no payor or beneficiary.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } }
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "create_ad",
+          "from": "core",
+          "operation": "createAd",
+          "after": "marker",
+          "raises": false,
+          "names": ["page", "ad_set", "picture"],
+          "answer": { "error": { "class": "invalid", "code": "3858152" } }
+        }
+      ],
+      "end": "failed",
+      "code": "3858152"
+    },
+    {
+      "id": "create_ad.no_page_access",
+      "requirement": "Q41.1551.5",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "In our own account Meta says that we may not advertise as the Page: staff settle it, and the change waits.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } }
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "create_ad",
+          "from": "core",
+          "operation": "createAd",
+          "after": "marker",
+          "raises": false,
+          "names": ["page", "ad_set", "picture"],
+          "answer": { "error": { "class": "permission", "code": "200" } }
+        }
+      ],
+      "end": "waiting",
+      "code": "200"
+    },
+    {
+      "id": "create_lead_form.with_page",
+      "requirement": "Q41.1551.1",
+      "change": "create_lead_form",
+      "origin": "connected",
+      "given": "The Page is known: the form is made with its token, and the Page is named.",
+      "facts": { "identityId": "7001" },
+      "steps": [
+        {
+          "key": null,
+          "from": "core",
+          "operation": "createLeadForm",
+          "after": null,
+          "raises": false,
+          "names": ["page"],
+          "answer": { "id": "9001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_lead_form.no_page",
+      "requirement": "Q41.1551.1",
+      "change": "create_lead_form",
+      "origin": "connected",
+      "given": "No Page is known: nothing is sent.",
+      "facts": { "identityId": null },
+      "steps": [],
+      "end": "failed",
+      "code": "page_missing"
+    },
+    {
+      "id": "create_lead_form.no_page_access",
+      "requirement": "Q41.1551.5",
+      "change": "create_lead_form",
+      "origin": "connected",
+      "given": "Meta says that we have no right to the Page: the customer settles it, and the change waits.",
+      "facts": { "identityId": "7001" },
+      "steps": [
+        {
+          "key": null,
+          "from": "core",
+          "operation": "createLeadForm",
+          "after": null,
+          "raises": false,
+          "names": ["page"],
+          "answer": { "error": { "class": "permission", "code": "10" } }
+        }
+      ],
+      "end": "waiting",
+      "code": "10"
+    },
+    {
+      "id": "set_status.start_managed",
+      "requirement": "Q41.1546.4",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "All ad sets end in time and the limit fits: the campaign is switched on last.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "paused", "endDay": "2027-01-20" }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "key": "check_cap",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 5000 } }
+        },
+        {
+          "key": "set_status",
+          "from": "core",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_status.start_connected",
+      "requirement": "Q41.1545",
+      "change": "set_status",
+      "origin": "connected",
+      "given": "In the customer's own account no limit of ours is looked for.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "paused", "endDay": "2027-01-20" }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "key": "set_status",
+          "from": "core",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_status.start_removed_set",
+      "requirement": "Q41.1546.4",
+      "change": "set_status",
+      "origin": "connected",
+      "given": "An ad set without an end day is in the list, but it was removed and does not count.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "removed", "endDay": null }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "key": "set_status",
+          "from": "core",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_status.start_no_end",
+      "requirement": "Q41.1546.4",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "A person added an ad set without an end day: the campaign is not switched on.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "active", "endDay": null }
+            ],
+            "nextCursor": null
+          }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_status.start_later_end",
+      "requirement": "Q41.1546.4",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "One ad set ends on 1 February, a day after the campaign: the campaign is not switched on.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "paused", "endDay": "2027-02-01" }
+            ],
+            "nextCursor": null
+          }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_status.start_second_page",
+      "requirement": "Q41.1546.4",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "Meta has a further page of ad sets, which no campaign of ours can have: the campaign is not switched on.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [{ "id": "5001", "status": "paused", "endDay": "2027-01-31" }],
+            "nextCursor": "cursor-2"
+          }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_status.start_day_unknown",
+      "requirement": "Q41.1546.4",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "The end day of the campaign is not known: nothing is sent.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": null },
+        "account": { "shareLeftMinor": 10000 }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "end_day_unknown"
+    },
+    {
+      "id": "set_status.start_no_cap",
+      "requirement": "Q41.1548.9",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "The account has no limit at Meta: the campaign is not switched on.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "paused", "endDay": "2027-01-20" }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "key": "check_cap",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_status.start_cap_5_over",
+      "requirement": "Q41.1548.9",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "The limit leaves 105.00 where the share is 100.00, 5 % more: the campaign is not switched on.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "paused", "endDay": "2027-01-20" }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "key": "check_cap",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15500, "spentMinor": 5000 } }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_status.start_cap_under_5_over",
+      "requirement": "Q41.1548.9",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "The limit leaves 104.99 where the share is 100.00, less than 5 % more: the campaign is switched on.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "paused", "endDay": "2027-01-20" }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "key": "check_cap",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15499, "spentMinor": 5000 } }
+        },
+        {
+          "key": "set_status",
+          "from": "core",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_status.start_share_unknown",
+      "requirement": "Q41.1548.9",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "The share of the funds left is not known: the campaign is not switched on.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": null }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "paused", "endDay": "2027-01-20" }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "key": "check_cap",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 5000 } }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_status.start_ad_set",
+      "requirement": "Q41.1545",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "An ad set is switched on by one request.",
+      "facts": { "action": { "status": "active" }, "objectRow": { "kind": "ad_group" } },
+      "steps": [
+        {
+          "key": "set_status",
+          "from": "binding",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_status.start_ad",
+      "requirement": "Q41.1545",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "An ad is switched on by one request.",
+      "facts": { "action": { "status": "active" }, "objectRow": { "kind": "ad" } },
+      "steps": [
+        {
+          "key": "set_status",
+          "from": "binding",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "6001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_status.pause",
+      "requirement": "Q41.1545",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "A pause is one request with no read before it, also when no end day and no share is known.",
+      "facts": {
+        "action": { "status": "paused" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": null },
+        "account": { "shareLeftMinor": null }
+      },
+      "steps": [
+        {
+          "key": "set_status",
+          "from": "binding",
+          "operation": "setStatus",
+          "after": "repeat",
+          "raises": false,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_status.removed",
+      "requirement": "Q41.1545",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "A campaign is removed by one request, and a lost answer is read back.",
+      "facts": { "action": { "status": "removed" }, "objectRow": { "kind": "campaign" } },
+      "steps": [
+        {
+          "key": "set_status",
+          "from": "binding",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": false,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_budget.raise",
+      "requirement": "Q41.1545",
+      "change": "set_budget",
+      "origin": "managed",
+      "given": "The budget of a campaign goes from 20.00 to 30.00 a day.",
+      "facts": { "action": { "fromMinor": 2000, "toMinor": 3000 } },
+      "steps": [
+        {
+          "key": "set_budget",
+          "from": "binding",
+          "operation": "setBudget",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_budget.lower",
+      "requirement": "Q41.1545",
+      "change": "set_budget",
+      "origin": "managed",
+      "given": "The budget goes down to 10.00 a day: the operation counts as raising all the same.",
+      "facts": { "action": { "fromMinor": 2000, "toMinor": 1000 } },
+      "steps": [
+        {
+          "key": "set_budget",
+          "from": "binding",
+          "operation": "setBudget",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.three",
+      "requirement": "Q41.1546.1",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "Each of the three ad sets gets the new end day by a request of its own, and no read follows.",
+      "facts": {
+        "action": { "toDay": "2027-02-28" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<C>", "externalId": "5003", "status": "active", "endDay": "2027-01-31" }
+        ]
+      },
+      "steps": [
+        {
+          "key": "end_day:<A>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        },
+        {
+          "key": "end_day:<B>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5002" }
+        },
+        {
+          "key": "end_day:<C>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5003" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.earlier",
+      "requirement": "Q41.1545",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "The new end day is earlier: the request counts as raising all the same.",
+      "facts": {
+        "action": { "toDay": "2027-01-15" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ]
+      },
+      "steps": [
+        {
+          "key": "end_day:<A>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.without_end",
+      "requirement": "Q41.1546.6",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "A person added an ad set without an end day: it gets one like the other.",
+      "facts": {
+        "action": { "toDay": "2027-02-28" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": null }
+        ]
+      },
+      "steps": [
+        {
+          "key": "end_day:<A>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        },
+        {
+          "key": "end_day:<B>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5002" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.done_one_archived",
+      "requirement": "Q41.1546.1",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "A is done and then archived between two runs: B and C still get theirs.",
+      "facts": {
+        "action": { "toDay": "2027-02-28" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<C>", "externalId": "5003", "status": "active", "endDay": "2027-01-31" }
+        ]
+      },
+      "steps": [
+        {
+          "key": "end_day:<A>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        },
+        {
+          "key": "end_day:<B>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "atMs": 300000,
+          "facts": {
+            "adGroupRows": [
+              { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-31" },
+              { "id": "<C>", "externalId": "5003", "status": "active", "endDay": "2027-01-31" }
+            ]
+          },
+          "names": ["object"],
+          "answer": { "id": "5002" }
+        },
+        {
+          "key": "end_day:<C>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "atMs": 300000,
+          "names": ["object"],
+          "answer": { "id": "5003" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.next_one_archived",
+      "requirement": "Q41.1546.1",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "B is archived between two runs before its turn: it gets no request, and C ends the change.",
+      "facts": {
+        "action": { "toDay": "2027-02-28" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<C>", "externalId": "5003", "status": "active", "endDay": "2027-01-31" }
+        ]
+      },
+      "steps": [
+        {
+          "key": "end_day:<A>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        },
+        {
+          "key": "end_day:<C>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "atMs": 300000,
+          "facts": {
+            "adGroupRows": [
+              { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-02-28" },
+              { "id": "<C>", "externalId": "5003", "status": "active", "endDay": "2027-01-31" }
+            ]
+          },
+          "names": ["object"],
+          "answer": { "id": "5003" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.one_added",
+      "requirement": "Q41.1546.1",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "C is added between two runs: the change ends only when C has its end day too.",
+      "facts": {
+        "action": { "toDay": "2027-02-28" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-31" }
+        ]
+      },
+      "steps": [
+        {
+          "key": "end_day:<A>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        },
+        {
+          "key": "end_day:<B>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "atMs": 300000,
+          "facts": {
+            "adGroupRows": [
+              { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-02-28" },
+              { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-31" },
+              { "id": "<C>", "externalId": "5003", "status": "active", "endDay": null }
+            ]
+          },
+          "names": ["object"],
+          "answer": { "id": "5002" }
+        },
+        {
+          "key": "end_day:<C>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "atMs": 300000,
+          "names": ["object"],
+          "answer": { "id": "5003" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.no_ad_set",
+      "requirement": "Q41.1546.1",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "The campaign has no ad set that could get an end day: nothing is sent.",
+      "facts": { "action": { "toDay": "2027-02-28" }, "adGroupRows": [] },
+      "steps": [],
+      "end": "failed",
+      "code": "no_ad_group"
+    },
+    {
+      "id": "set_bid.unit_open",
+      "requirement": "Q41.1549",
+      "change": "set_bid",
+      "origin": "managed",
+      "given": "A bid with an amount while its unit is open: nothing is sent.",
+      "facts": {
+        "action": {
+          "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 300 }
+        },
+        "appliedBid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 200 },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "points": { "bid_unit": "open" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "bid_not_confirmed"
+    },
+    {
+      "id": "set_bid.unit_open_lower",
+      "requirement": "Q41.1549",
+      "change": "set_bid",
+      "origin": "managed",
+      "given": "A lower bid is refused as well, and nothing is paused for it.",
+      "facts": {
+        "action": {
+          "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 100 }
+        },
+        "appliedBid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 200 },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "points": { "bid_unit": "open" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "bid_not_confirmed"
+    },
+    {
+      "id": "set_bid.unit_differs",
+      "requirement": "Q41.1549",
+      "change": "set_bid",
+      "origin": "managed",
+      "given": "The live check found another unit: a bid with an amount stays refused.",
+      "facts": {
+        "action": {
+          "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 300 }
+        },
+        "appliedBid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 200 },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "points": { "bid_unit": "differs" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "bid_not_confirmed"
+    },
+    {
+      "id": "set_bid.unit_confirmed",
+      "requirement": "Q41.1549",
+      "change": "set_bid",
+      "origin": "managed",
+      "given": "The unit was confirmed: each of the three ad sets gets the new amount.",
+      "facts": {
+        "action": {
+          "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 300 }
+        },
+        "appliedBid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 200 },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<C>", "externalId": "5003", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "points": { "bid_unit": "confirmed" }
+      },
+      "steps": [
+        {
+          "key": "bid:<A>",
+          "from": "binding",
+          "operation": "setBid",
+          "after": "repeat",
+          "raises": false,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        },
+        {
+          "key": "bid:<B>",
+          "from": "binding",
+          "operation": "setBid",
+          "after": "repeat",
+          "raises": false,
+          "names": ["object"],
+          "answer": { "id": "5002" }
+        },
+        {
+          "key": "bid:<C>",
+          "from": "binding",
+          "operation": "setBid",
+          "after": "repeat",
+          "raises": false,
+          "names": ["object"],
+          "answer": { "id": "5003" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_bid.cap_taken_away",
+      "requirement": "Q41.1549",
+      "change": "set_bid",
+      "origin": "managed",
+      "given": "Only the most for one click goes: one request to the campaign, also while the unit is open.",
+      "facts": {
+        "action": {
+          "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": null }
+        },
+        "appliedBid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 200 },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-31" },
+          { "id": "<C>", "externalId": "5003", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "points": { "bid_unit": "open" }
+      },
+      "steps": [
+        {
+          "key": "set_bid",
+          "from": "binding",
+          "operation": "setBid",
+          "after": "repeat",
+          "raises": false,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_bid.no_way_back",
+      "requirement": "Q41.1549",
+      "change": "set_bid",
+      "origin": "managed",
+      "given": "The campaign has no cap on its bid: Meta takes one only for all ad sets in one request, so nothing is sent.",
+      "facts": {
+        "action": {
+          "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 300 }
+        },
+        "appliedBid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": null },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "points": { "bid_unit": "confirmed" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "bid_no_way_back"
+    },
+    {
+      "id": "set_bid.no_way_back_unknown",
+      "requirement": "Q41.1549",
+      "change": "set_bid",
+      "origin": "managed",
+      "given": "We do not know whether the campaign has a cap on its bid now: it is treated as one without, and nothing is sent.",
+      "facts": {
+        "action": {
+          "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 300 }
+        },
+        "appliedBid": null,
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "points": { "bid_unit": "confirmed" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "bid_no_way_back"
+    },
+    {
+      "id": "set_account_cap.connected",
+      "requirement": "Q41.1548",
+      "change": "set_account_cap",
+      "origin": "connected",
+      "given": "The account is the customer's own: its limit is not ours to set.",
+      "facts": { "action": { "moreMinor": 10000 } },
+      "steps": [],
+      "end": "failed",
+      "code": "not_ours"
+    },
+    {
+      "id": "set_account_cap.first_new_account",
+      "requirement": "Q41.1548.1",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "A new account without a limit where nothing was ever spent: 0 plus 100.00 is asked for, and one look is enough.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 0, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 10000, "spentMinor": 0 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.first_goes_on",
+      "requirement": "Q41.1548.1",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The first limit of an account with 50.00 spent: 150.00 is asked for, and it is looked at once more after 15 minutes, though all looks right.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 5000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 5000 } },
+          "waitMs": 900000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 5200 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.first_starts_anew",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "After the first limit Meta counts from 0 again: 150.00 would allow 50.00 too much, so 100.00 is asked for, and it is looked at once more after 15 minutes.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 5000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 0 } }
+        },
+        {
+          "key": "cap_again",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 10000, "spentMinor": 0 } },
+          "waitMs": 900000
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 10000, "spentMinor": 300 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.first_starts_anew_late",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "Meta starts to count anew only 14 minutes after the first limit: the look at 15 minutes finds 2.00 spent, and 102.00 is asked for.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 5000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 5000 } },
+          "waitMs": 900000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 200 } }
+        },
+        {
+          "key": "cap_again",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 10200, "spentMinor": 200 } },
+          "waitMs": 900000
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 1800000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 10200, "spentMinor": 900 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.first_visible_late",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The first limit can be seen after 3 minutes: 12 of the 15 minutes are left until the last look.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 5000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 60000,
+          "names": [],
+          "answer": { "cap": null },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 120000,
+          "names": [],
+          "answer": { "cap": null },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 180000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 5000 } },
+          "waitMs": 720000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 5100 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.first_spent_unknown",
+      "requirement": "Q41.1548.1",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The account has no limit and a day of our own figures is missing: that null is never taken as 0, and nothing is set.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": null, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        }
+      ],
+      "end": "failed",
+      "code": "spent_unknown"
+    },
+    {
+      "id": "set_account_cap.later",
+      "requirement": "Q41.1548.2",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "A limit of 200.00 with 120.00 spent stands there: 220.00 is asked for, from the number of Meta and not from our own 110.00.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 11000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22000, "spentMinor": 12000 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.later_own_unknown",
+      "requirement": "Q41.1548.2",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "Beside a limit Meta names what was spent, so our own figures are not needed.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": null, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22000, "spentMinor": 12000 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.later_starts_anew",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "Meta counts from 0 again right after a later limit: the limit is set once more from the new number.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22000, "spentMinor": 0 } }
+        },
+        {
+          "key": "cap_again",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 10000, "spentMinor": 0 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.month_reset",
+      "requirement": "Q41.1548.10",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "On the 1st the account began to count anew, so the old limit of 200.00 allows too much: 100.00 is asked for, which is lower.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 0, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 0 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 10000, "spentMinor": 0 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.before_old",
+      "requirement": "Q41.1548.2",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The next run comes 61 seconds after the account was read, and 3.00 more were spent: it is read again, and the new number counts.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap_before:2",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 61000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12300 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "atMs": 61000,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 61000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22300, "spentMinor": 12300 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.before_exactly_60",
+      "requirement": "Q41.1548.2",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The second run comes exactly 60 seconds after the reading, which is too old; the third comes 59.999 seconds after the second reading, which is not.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap_before:2",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 60000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12300 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "atMs": 119999,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 119999,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22300, "spentMinor": 12300 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.share_fell",
+      "requirement": "Q41.1548.4",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "With 950.00 spent the change was written for 200.00 more; 150.00 were spent since and 50.00 of the share are left: 1,150.00 is asked for, not 1,300.00.",
+      "facts": {
+        "action": { "moreMinor": 20000 },
+        "account": { "spentMinor": 110000, "shareLeftMinor": 5000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 120000, "spentMinor": 110000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 115000, "spentMinor": 110000 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.share_fell_between",
+      "requirement": "Q41.1548.4",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The share falls from 100.00 to 40.00 between the reading and the request: the share of that moment counts, and 160.00 is asked for.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "atMs": 30000,
+          "facts": { "account": { "spentMinor": 12000, "shareLeftMinor": 4000 } },
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 30000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 16000, "spentMinor": 12000 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.share_fell_before_again",
+      "requirement": "Q41.1548.4",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "When Meta counts anew, the share has fallen to 70.00: the second request asks for 70.00, not for 100.00.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22000, "spentMinor": 0 } }
+        },
+        {
+          "key": "cap_again",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "facts": { "account": { "spentMinor": 12000, "shareLeftMinor": 7000 } },
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 7000, "spentMinor": 0 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.share_larger",
+      "requirement": "Q41.1548.4",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The share is larger than what the change names: never more is asked for than the change names.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 50000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22000, "spentMinor": 12000 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.share_unknown",
+      "requirement": "Q41.1548.4",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The share of the funds left is not known: nothing is set.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": null }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        }
+      ],
+      "end": "failed",
+      "code": "share_unknown"
+    },
+    {
+      "id": "set_account_cap.below_unit_higher_there",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "With 0.40 spent and 0.30 more only 0.70 may be asked for: one whole unit is asked for, because a limit of 50.00 stands there.",
+      "facts": {
+        "action": { "moreMinor": 30 },
+        "account": { "spentMinor": 40, "shareLeftMinor": 30 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 5000, "spentMinor": 40 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 100, "spentMinor": 40 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.below_unit_none_there",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "A new account without a limit may spend nothing: 0 would mean no limit, so one whole unit is asked for.",
+      "facts": {
+        "action": { "moreMinor": 0 },
+        "account": { "spentMinor": 0, "shareLeftMinor": 0 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 100, "spentMinor": 0 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.below_unit_there_already",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "Only 0.70 may be asked for and the limit is one whole unit already: nothing is set.",
+      "facts": {
+        "action": { "moreMinor": 30 },
+        "account": { "spentMinor": 40, "shareLeftMinor": 30 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 100, "spentMinor": 40 } }
+        }
+      ],
+      "end": "failed",
+      "code": "cap_too_small"
+    },
+    {
+      "id": "set_account_cap.visible_after_3_minutes",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "For 3 minutes Meta still shows the old limit, then the new one.",
+      "facts": {
+        "action": { "moreMinor": 8000 },
+        "account": { "spentMinor": 15000, "shareLeftMinor": 8000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 15000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 15000 } },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 60000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 15000 } },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 120000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 15000 } },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 180000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 23000, "spentMinor": 15100 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.visible_after_16_minutes",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "Meta would show the new limit after 16 minutes: the look at 15 minutes ends the change. Not every look is written here.",
+      "facts": {
+        "action": { "moreMinor": 8000 },
+        "account": { "spentMinor": 0, "shareLeftMinor": 8000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 840000,
+          "names": [],
+          "answer": { "cap": null },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "cap": null }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_account_cap.one_unit_lower",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The limit that stands there is lower than asked by exactly one whole unit: that is right.",
+      "facts": {
+        "action": { "moreMinor": 8000 },
+        "account": { "spentMinor": 15000, "shareLeftMinor": 8000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 15000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22900, "spentMinor": 15000 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.more_than_unit_lower",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The limit that stands there is lower than asked by one whole unit and a cent, until 15 minutes have passed. Not every look is written here.",
+      "facts": {
+        "action": { "moreMinor": 8000 },
+        "account": { "spentMinor": 15000, "shareLeftMinor": 8000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 15000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22899, "spentMinor": 15000 } },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22899, "spentMinor": 15000 } }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_account_cap.higher_than_asked",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The limit that stands there is a cent higher than asked, until 15 minutes have passed. Not every look is written here.",
+      "facts": {
+        "action": { "moreMinor": 8000 },
+        "account": { "spentMinor": 15000, "shareLeftMinor": 8000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 15000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 23001, "spentMinor": 15000 } },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 23001, "spentMinor": 15000 } }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_account_cap.whole_currency",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "Meta takes TWD in whole units: 1,350.50 is asked for, 1,350 stands there, and that is right.",
+      "facts": {
+        "action": { "moreMinor": 35050 },
+        "account": { "spentMinor": 100000, "shareLeftMinor": 35050 },
+        "currency": "TWD"
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 120000, "spentMinor": 100000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 135000, "spentMinor": 100000 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.again_still_lower",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "Meta counted anew, the limit was set from 20.00, and now 5.00 are spent: there is no third try.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 5000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 2000 } }
+        },
+        {
+          "key": "cap_again",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 12000, "spentMinor": 500 } }
+        }
+      ],
+      "end": "failed",
+      "code": "cap_unclear"
+    },
+    {
+      "id": "set_account_cap.again_lower_at_15_minutes",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The second limit looks right at first, and at 15 minutes less is spent than before: there is no third try.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 5000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 15000, "spentMinor": 2000 } }
+        },
+        {
+          "key": "cap_again",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 12000, "spentMinor": 2000 } },
+          "waitMs": 900000
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 12000, "spentMinor": 100 } }
+        }
+      ],
+      "end": "failed",
+      "code": "cap_unclear"
+    },
+    {
+      "id": "set_account_cap.again_not_visible",
+      "requirement": "Q41.1548.3",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "Meta still shows the first of the two limits 15 minutes after the second. Not every look is written here.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22000, "spentMinor": 0 } }
+        },
+        {
+          "key": "cap_again",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22000, "spentMinor": 0 } },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 840000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22000, "spentMinor": 0 } },
+          "waitMs": 60000
+        },
+        {
+          "key": "cap_check",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "atMs": 900000,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22000, "spentMinor": 0 } }
+        }
+      ],
+      "end": "failed",
+      "code": "cap_unclear"
+    },
+    {
+      "id": "set_account_cap.below_spent",
+      "requirement": "Q41.1548.5",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "More was spent after the reading than the limit would allow, and Meta refuses it.",
+      "facts": {
+        "action": { "moreMinor": 500 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 500 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "atMs": 50000,
+          "names": [],
+          "answer": { "error": { "class": "invalid", "code": "100" } }
+        }
+      ],
+      "end": "failed",
+      "code": "100"
+    },
+    {
+      "id": "set_account_cap.prepaid",
+      "requirement": "Q41.1548.5",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The account lives on prepaid funds, which Meta gives no limit.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 0, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": null }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "error": { "class": "invalid", "code": "100" } }
+        }
+      ],
+      "end": "failed",
+      "code": "100"
+    },
+    {
+      "id": "set_account_cap.ten_changes_a_day",
+      "requirement": "Q41.1548.5",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The limit was changed 10 times today: that is no refusal, and the change waits for the next hour.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "error": { "class": "quota", "code": "17/1885172" } }
+        }
+      ],
+      "end": "in_flight",
+      "code": null
+    },
+    {
+      "id": "create_keywords.refused",
+      "requirement": "Q41.1545",
+      "change": "create_keywords",
+      "origin": "managed",
+      "given": "An ad set at Meta has no keywords: nothing is sent.",
+      "facts": {},
+      "steps": [],
+      "end": "failed",
+      "code": "keywords_not_supported"
+    },
+    {
+      "id": "add_negative_keywords.refused",
+      "requirement": "Q41.1545",
+      "change": "add_negative_keywords",
+      "origin": "managed",
+      "given": "A campaign at Meta has no negative keywords: nothing is sent.",
+      "facts": {},
+      "steps": [],
+      "end": "failed",
+      "code": "keywords_not_supported"
+    }
+  ]
+}
