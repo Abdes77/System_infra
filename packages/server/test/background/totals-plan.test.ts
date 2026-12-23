@@ -354,6 +354,26 @@ describe('totals.plan', () => {
     expect(await plans(db)).toEqual([]);
   }, 60_000);
 
+  it('a publish between the configuration a run read and its change: the run decides anew, for what is published now', async () => {
+    const db = await deals();
+    let loads = 0;
+    seams.configOf = async (tenantId) => {
+      const config = await publishedConfigOf(tenantId);
+      loads += 1;
+      if (loads === 1) {
+        await publishBodies(db, {
+          [FIGURE_PAGE]: noFigure(),
+          [CHART_PAGE]: pageBody(block('stack', {}, { children: [figure('hours')] })),
+        });
+      }
+      return config;
+    };
+    await planOnce(db);
+    expect(loads).toBe(2);
+    expect((await stored(db)).map(shapeOf)).toEqual([only('hours')]);
+    expect(await plans(db)).toEqual([{ created: 1, kept: 0, unneeded: 0, disabled: 0 }]);
+  }, 60_000);
+
   it('plan-publish: a new measured field makes a new rollup and marks the old one; without any figure the rollup is marked; needed again, the mark goes', async () => {
     const db = await deals();
     await publishBodies(db, { [CHART_PAGE]: noFigure() });

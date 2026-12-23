@@ -6,7 +6,8 @@
 // It first decides without a lock: a tenant with nothing to change gets no change, so no audit row.
 // Else it takes the tenant's lock, reads the rollups again and decides anew. A rollup may be
 // switched off without that lock (`maintain.ts`), which ends the change with `TotalsBusy`: it is
-// decided once more.
+// decided once more. So it is when a publish came between the configuration it read and the lock:
+// the run of that publish may be done already, and the older plan would undo it until the next day.
 import { type EffectiveConfig, nodesOf, rolesOf, toSchemaView } from '@erp/config';
 import type { Json, TenantReadTx } from '@erp/db';
 import { type JobContext, jobEvent } from '@erp/jobs';
@@ -45,7 +46,7 @@ import { totalsShapesOf } from './shapes.ts';
 export const TOTALS_PLAN_ACTION = 'totals.plan';
 export const TOTALS_PLAN_TOPIC = 'totals.planned';
 
-/** How often one run decides anew when a rollup was switched off beside it. */
+/** How often one run decides anew when something it read was changed beside it. */
 const ATTEMPTS = 3;
 const UNUSED_MS = TOTALS_UNUSED_DAYS * 86_400_000;
 
@@ -132,6 +133,15 @@ async function largeTypes(tx: TenantReadTx, from: number): Promise<Set<string>> 
   return new Set(rows.map((r) => r.id));
 }
 
+/** The published version of the tenant, which only goes up; null without a configuration. */
+async function versionOf(tx: TenantReadTx): Promise<number | null> {
+  const [row] = await tx.query<{ version: number }>(
+    `select s.published_version as version from tenant.config_state s where s.tenant_id = $1::uuid`,
+    [tx.tenantId],
+  );
+  return row ? Number(row.version) : null;
+}
+
 // ---------- the difference with what is stored ----------
 
 const definitionKey = (r: StoredRollup) =>
@@ -209,20 +219,21 @@ export async function planTenant(
 ): Promise<TenantPlan> {
   const { db, tenantId } = ctx;
   const at = (options.now ?? (() => new Date()))();
-  const found = await db.read(async (tx) => ({
-    large: await largeTypes(tx, options.from ?? TOTALS_PLAN_FROM),
-    any: (await storedRollups(tx)).length > 0,
-  }));
-  // Most tenants: nothing large, nothing stored. Their configuration is not read.
-  if (found.large.size === 0 && !found.any) {
-    return { created: 0, kept: 0, unneeded: 0, disabled: 0 };
-  }
-  const config = await (options.configOf ?? publishedConfigOf)(tenantId);
-  const schema = toSchemaView(config);
-  const wanted = wantedOf(config, schema, found.large);
-  const look = (tx: TenantReadTx) => differenceOf(tx, wanted, schema, at);
-
   for (let attempt = 1; ; attempt += 1) {
+    // The version is read before the configuration, so what is loaded is this one or a newer one.
+    const found = await db.read(async (tx) => ({
+      large: await largeTypes(tx, options.from ?? TOTALS_PLAN_FROM),
+      any: (await storedRollups(tx)).length > 0,
+      version: await versionOf(tx),
+    }));
+    // Most tenants: nothing large, nothing stored. Their configuration is not read.
+    if (found.large.size === 0 && !found.any) {
+      return { created: 0, kept: 0, unneeded: 0, disabled: 0 };
+    }
+    const config = await (options.configOf ?? publishedConfigOf)(tenantId);
+    const schema = toSchemaView(config);
+    const wanted = wantedOf(config, schema, found.large);
+    const look = (tx: TenantReadTx) => differenceOf(tx, wanted, schema, at);
     const now = await db.read(look);
     if (isEmpty(now)) {
       const { keep, unneeded } = now.plan;
@@ -237,6 +248,8 @@ export async function planTenant(
         validate: async () => {},
         apply: async (tx) => {
           await lockTotals(tx, 'wait');
+          // A publish meanwhile: what was read is not what is published.
+          if ((await versionOf(tx)) !== found.version) throw new TotalsBusy();
           const before = await look(tx);
           // What was to change is changed already: no audit row for nothing.
           if (isEmpty(before)) throw new TotalsBusy();
