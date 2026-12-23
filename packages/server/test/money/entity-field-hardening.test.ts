@@ -124,7 +124,11 @@ async function addEntity(tenantId: string, code: string, isDefault = false): Pro
 /** A workspace with its members, entities and shorthands. */
 async function space(extra: ConfigObject[] = [], withDefault = true) {
   const ws: Workspace = await crmWorkspace('standard', [...CONFIG, ...extra]);
-  await overrideFeatures(ws.tenantId, { 'money.entities': true, 'workflows.core': true });
+  await overrideFeatures(ws.tenantId, {
+    'money.entities': true,
+    'money.packs': true,
+    'workflows.core': true,
+  });
   await setUserRoles(ws.db, seedActor, ws.members.sales.userId, [HIDDEN_ROLE]);
   await setUserRoles(ws.db, seedActor, ws.members.viewer.userId, [READONLY_ROLE]);
   const other = await createTestTenant();
@@ -494,6 +498,40 @@ describe('saves around a change of the entities', () => {
     refusedWith(await s.update(row.id, 3, { [ENTITY]: entity }), [[ENTITY, 'archived_entity']]);
     refusedWith(await s.create({ [ENTITY]: entity }), [[ENTITY, 'archived_entity']]);
     expect((await s.read(row.id))?.values[ENTITY]).toBe(s.main);
+  });
+
+  it('an entity with an applied country pack is archived and restored like any other: its records keep it, and its pack stays', async () => {
+    const entity = await addEntity(s.ws.tenantId, `D${newId().slice(-6).toUpperCase()}`);
+    const change = (expectedVersion: number, patch: object) =>
+      s.call<{ version: number } & Refusal>(s.admin, 'money.entities.update', {
+        id: entity,
+        expectedVersion,
+        patch,
+      });
+    const placed = await change(1, { country: 'SE' });
+    expect(placed.status, JSON.stringify(placed.data)).toBe(200);
+    const row = await s.made({ [ENTITY]: entity });
+    await s.ok(s.admin, 'money.packs.apply', { legalEntityId: entity });
+    const status = () => s.ok(s.admin, 'money.packs.status', { legalEntityId: entity });
+    const applied = await status();
+    expect(applied).toMatchObject({ status: 'ready', country: 'SE', rowVersion: 1 });
+
+    // The pack fixes the country; a new name is taken. Neither touches the record.
+    const moved = await change(placed.data.version, { country: 'FI' });
+    expect([moved.status, moved.data.data?.issues]).toEqual([
+      422,
+      [{ path: 'country', code: 'locked' }],
+    ]);
+    expect((await change(placed.data.version, { name: 'Renamed' })).status).toBe(200);
+    expect(await s.read(row.id)).toEqual(row);
+
+    await s.archive(entity);
+    expect(await s.read(row.id)).toEqual(row);
+    refusedWith(await s.create({ [ENTITY]: entity }), [[ENTITY, 'archived_entity']]);
+    expect(await status()).toEqual(applied);
+    await s.archive(entity, false);
+    expect((await s.made({ [ENTITY]: entity })).values[ENTITY]).toBe(entity);
+    expect(await status()).toEqual(applied);
   });
 });
 

@@ -64,6 +64,25 @@ export const procedures: ProcedureInputs = {
       if (res.status !== 200) throw new Error(`money.rates.set answered ${res.status}`);
     },
   },
+  'money.packs.list': { input: () => undefined, swap: {} },
+  'money.packs.status': {
+    input: (t) => ({ legalEntityId: t.entityId }),
+    swap: { entityId: 'entityId' },
+  },
+  'money.packs.defaults': { input: () => ({ country: 'SE' }), swap: {} },
+  'money.packs.apply': {
+    input: (t) => ({ legalEntityId: t.entityId }),
+    swap: { entityId: 'entityId' },
+    // The entity of the world has no country: a shipped pack serves it once it is in Sweden.
+    prepare: async (call, t) => {
+      const res = await call('money.entities.update', {
+        id: t.entityId,
+        expectedVersion: t.entityVersion,
+        patch: { country: 'SE' },
+      });
+      if (res.status !== 200) throw new Error(`money.entities.update answered ${res.status}`);
+    },
+  },
 };
 
 /** The band of case 1, in days back from today. */
