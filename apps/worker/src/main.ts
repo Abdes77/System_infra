@@ -3,7 +3,8 @@
 // dispatches the due pointers once a second, records the final failures, and writes its heartbeat
 // every 10 seconds. Start it with `node --import tsx` (the `tsx` command would put a wrapper
 // process in front of it). It refuses to start, with one line on stderr and exit code 1, under a
-// database role that could see across tenants or without the queue's connection URL.
+// database role that could see across tenants or without the queue's connection URL; in a regional
+// deployment (`APP_REGION`), which may have no tenant database yet, it waits without one.
 import { assertSafeDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
 import { assertDispatchConfigured } from '@erp/db/queue';
 import { startWorker, stopOnSignal } from '@erp/jobs';

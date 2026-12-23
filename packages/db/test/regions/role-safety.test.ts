@@ -109,9 +109,18 @@ async function withoutList(work: () => Promise<void>): Promise<void> {
   }
 }
 
-/** A port that takes connections and never answers, or (closed) one nothing listens on. */
-async function port(open: boolean): Promise<number> {
-  const server = createServer((socket) => void socket.on('error', () => {}));
+/** The server's messages AuthenticationOk and ReadyForQuery. */
+const SIGNED_IN = Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0, 0x5a, 0, 0, 0, 5, 0x49]);
+
+/**
+ * A port that takes connections and never answers (`signsIn`: that lets the client in and then
+ * answers no statement), or (closed) one nothing listens on.
+ */
+async function port(open: boolean, signsIn = false): Promise<number> {
+  const server = createServer((socket) => {
+    socket.on('error', () => {});
+    if (signsIn) socket.once('data', () => void socket.write(SIGNED_IN));
+  });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port: number } = server.address() as { port: number };
   if (open) servers.push(server);
@@ -189,6 +198,39 @@ describe('a regional deployment', () => {
       expect(lines[0]).not.toContain('postgres://');
     }
   }, 20_000);
+
+  it('several that do not answer take no longer than one, and hide no unsafe role', async () => {
+    deploy('na');
+    const silent = { na0: await port(true), na00: await port(true, true) };
+    for (const [id, at] of Object.entries(silent)) {
+      await regions.sql(
+        'platform',
+        `insert into platform.databases (id, region, host) values ($1, 'na', 'local')`,
+        [id],
+      );
+      await seal(id, `postgres://erp_client:${PASSWORD}@127.0.0.1:${at}/x`);
+    }
+    try {
+      for (const [url, expected] of [
+        [localUrl('client', regions.naDatabase), 'safe'],
+        [bypass(regions.naDatabase), 'bypassrls'],
+      ] as const) {
+        lines.length = 0;
+        resetRegistryCaches();
+        await seal('na1', url);
+        const started = performance.now();
+        expect(await outcome()).toBe(expected);
+        // Each is given 3 s; one after the other they would take 6.
+        expect(performance.now() - started).toBeLessThan(6000);
+        expect(lines.map((l) => /"id":"(\w+)"/.exec(l)?.[1]).sort()).toEqual(['na0', 'na00']);
+        expect(lines.join('\n')).not.toContain(PASSWORD);
+      }
+    } finally {
+      for (const table of ['database_credentials where database_id', 'databases where id']) {
+        await regions.sql('platform', `delete from platform.${table} in ('na0', 'na00')`);
+      }
+    }
+  }, 60_000);
 
   it('leaves out a named database of another region, and one without a row', async () => {
     deploy('na', {

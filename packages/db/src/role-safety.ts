@@ -66,16 +66,16 @@ export function unsafeRoleReason(
 async function unsafeReason(
   url: string,
   kind: 'client' | 'admin',
-  connectSeconds?: number,
+  limitMs?: number,
 ): Promise<UnsafeDbRoleReason | null> {
-  const sql = postgres(url, {
-    max: 1,
-    onnotice: () => {},
-    ...(connectSeconds === undefined ? {} : { connect_timeout: connectSeconds }),
-  });
+  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  // Drops the connection whatever it waits for: to open, to sign in or for the answer.
+  const timer =
+    limitMs === undefined ? undefined : setTimeout(() => void sql.end({ timeout: 0 }), limitMs);
   try {
     return await reasonOver(sql, null, kind);
   } finally {
+    clearTimeout(timer);
     await sql.end({ timeout: 5 });
   }
 }
@@ -84,27 +84,28 @@ async function unsafeReason(
 // share it, so a burst of health requests opens one set of connections, not one per request.
 const running = new Map<string, Promise<void>>();
 
-/** `connectSeconds`: how long one connection may take to open; default the driver's 30. */
-async function check(
-  kind: 'client' | 'admin',
-  urls: string[],
-  connectSeconds?: number,
-): Promise<void> {
+/** `limitMs`: how long each URL may take; default only the driver's 30 s to connect. */
+async function check(kind: 'client' | 'admin', urls: string[], limitMs?: number): Promise<void> {
   const found = new Set<UnsafeDbRoleReason>();
   for (const url of urls) {
-    const reason = await unsafeReason(url, kind, connectSeconds);
+    const reason = await unsafeReason(url, kind, limitMs);
     if (reason) found.add(reason);
   }
-  // The same reason whichever database is checked first: the most serious one wins.
+  refuse(found);
+}
+
+/** The same reason whichever database is checked first: the most serious one wins. */
+function refuse(found: ReadonlySet<UnsafeDbRoleReason>): void {
   const reason = ORDER.find((r) => found.has(r));
   if (reason) throw new UnsafeDbRoleError(reason);
 }
 
 /**
- * How long a database of the registry may take to answer the check: one that does not answer stops
- * no app, so it must not hold the readiness route (5 s in all) either.
+ * How long a database of the registry may take for the check. One that does not answer stops no
+ * app, so it must not use up the readiness route's 5 s either; they are checked side by side, so
+ * several that do not answer take no longer than one, and hide no unsafe role on another.
  */
-const REGISTRY_CONNECT_SECONDS = 3;
+const REGISTRY_CHECK_MS = 3000;
 
 /**
  * The check of the client: the platform connection and each tenant database the environment names,
@@ -122,19 +123,24 @@ async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promis
     .filter(([id]) => local.includes(id) || appRegionProblem(env) !== null)
     .map(([, url]) => url);
   await check('client', [...new Set([platformUrl, ...own])]);
-  for (const id of local) {
-    if (named.includes(id)) continue;
+  const found = new Set<UnsafeDbRoleReason>();
+  const checkListed = async (id: string): Promise<void> => {
     let url = '';
     try {
       url = await databaseUrl(id, 'client', env);
-      await check('client', [url], REGISTRY_CONNECT_SECONDS);
+      await check('client', [url], REGISTRY_CHECK_MS);
     } catch (error) {
-      if (error instanceof UnsafeDbRoleError) throw error;
+      if (error instanceof UnsafeDbRoleError) {
+        found.add(error.reason);
+        return;
+      }
       console.error(
         `db.role_unchecked ${JSON.stringify({ id, ...errorFields(scrubUrlError(error, url)) })}`,
       );
     }
-  }
+  };
+  await Promise.all(local.filter((id) => !named.includes(id)).map(checkListed));
+  refuse(found);
 }
 
 /**
