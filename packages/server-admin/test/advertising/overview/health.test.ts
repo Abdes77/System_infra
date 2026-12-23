@@ -55,6 +55,31 @@ describe.each(HEALTH_CASES)('$name', ({ facts, health, reasons }) => {
   });
 });
 
+it('counts an alarm up to today (UTC) and not one of a day after it', () => {
+  const alarm = (now: string) =>
+    adsHealth({
+      now,
+      state: 'on',
+      unreadable: false,
+      alarms: [{ code: 'over_limit', day: '2027-03-01' }],
+      platforms: [],
+      figuresDay: null,
+      inDoubtSince: null,
+      pausedOther: 0,
+      budgetMinor: null,
+      shareMinor: null,
+      spentMinor: null,
+      unlistedMinor: null,
+      managedRunning: 0,
+      fundsLeftMinor: null,
+      proposed: 0,
+      staffTasks: 0,
+      mixedCurrency: false,
+    });
+  expect(alarm('2027-02-28T23:59:59.999Z')).toEqual({ health: 'ok', reasons: [] });
+  expect(alarm('2027-03-01T00:00:00.000Z')).toEqual({ health: 'bad', reasons: ['over_limit'] });
+});
+
 /** mulberry32: a small seeded generator, so that a failing run can be repeated. */
 function seeded(seed: number): () => number {
   let a = seed;
