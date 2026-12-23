@@ -49,6 +49,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 10. Pull request 139, TADW, chain e. Deploy: nothing
 11. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
 12. Pull request 140, TS6A, chain a. Deploy: platform migrations 3000 and 3002 and tenant migration 3001 (additive), applied before the new code serves; no new variable needed to start (DATABASE_SECRET_KEYS and TENANT_POOL_MAX optional); no start-up check
+13. Pull request 141, T12G, chain a. Deploy: platform migration 1204_handoff_staff_allowed.sql and tenant migration 1220_audit_client_read.sql, both additive, run by CI's migrate job; no new variable, no start-up check
 
 ## Who builds what
 
