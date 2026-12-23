@@ -88,44 +88,44 @@
     },
     {
       "step": "T15US05",
-      "waits_for": "T15D steps T15DS01, T15DS02 and T15DS04 (registry of typed tables, migration 1514; numbering of 23 December); T15I step T15IS01a",
-      "check": "git cat-file -e HEAD:packages/db/migrations/tenant/1512_invoicing_tables.sql && git cat-file -e HEAD:packages/records/src/model/typed-tables/invoicing.ts && git cat-file -e HEAD:packages/db/test/documents/guards.test.ts && git cat-file -e HEAD:templates/crm/objects/invoice.json && git cat-file -e HEAD:templates/crm/objects/invoice_line.json && git cat-file -e HEAD:templates/crm/objects/invoice_tax.json && git cat-file -e HEAD:templates/crm/objects/product.json",
+      "waits_for": "T15D steps T15DS01, 02, 04 (registry, migration 1514), 06, 08 and 09; T15I steps T15IS01a and T15IS01b (numbering of 23 December)",
+      "check": "git cat-file -e HEAD:packages/db/migrations/tenant/1512_invoicing_tables.sql && git cat-file -e HEAD:packages/db/migrations/tenant/1514_invoice_line_posted_tax_code.sql && git cat-file -e HEAD:packages/db/test/documents/guards.test.ts && git cat-file -e HEAD:packages/records/test/documents/triggers.test.ts && git cat-file -e HEAD:packages/records/src/store/system-fields.ts && git grep -qE 'posted_tax_code' HEAD -- packages/records/src/model/typed-tables/invoicing.ts && git grep -qE 'optional\\?' HEAD -- packages/records/src/model/typed-tables.ts && git grep -qE 'function writeSystemColumns' HEAD -- packages/records/src/store/documents.ts && git grep -qE 'function takePostingNumber' HEAD -- packages/records/src/store/documents.ts && git grep -qE '\"vat_number\"' HEAD -- templates/crm/objects/company.json && git cat-file -e HEAD:templates/crm/objects/product.json && git cat-file -e HEAD:templates/crm/objects/invoice.json && git cat-file -e HEAD:templates/crm/objects/invoice_tax.json && git grep -qE 'posted_tax_code' HEAD -- templates/crm/objects/invoice_line.json",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     },
     {
       "step": "T15US06",
-      "waits_for": "T15I steps T15IS04 and T15IS05; T15K steps T15KS03 to T15KS05",
-      "check": "git cat-file -e HEAD:packages/server/src/invoicing/context.ts && git cat-file -e HEAD:packages/server/src/invoicing/calculate.ts && git grep -qE 'defineTaxEngine' HEAD -- packages/server/src/invoicing/tax-engine.ts && git grep -qE 'packCodesAt' HEAD -- packages/server/src/finance/tax.ts && git grep -qE 'registrationsOn' HEAD -- packages/server/src/finance/registrations.ts && git grep -qE 'storedVatCheck' HEAD -- packages/server/src/finance/vat.ts",
+      "waits_for": "T15I steps T15IS04a, 05a, 05b, 06a and 04 (04 is the last of them)",
+      "check": "git grep -qE 'function defineTaxEngine' HEAD -- packages/server/src/invoicing/tax-engine.ts && git grep -qE 'function baseAmounts' HEAD -- packages/server/src/invoicing/amounts.ts && git grep -qE 'function computeInvoice' HEAD -- packages/server/src/invoicing/compute.ts && git grep -qE 'function taxContextFor' HEAD -- packages/server/src/invoicing/tax-context.ts && git grep -qE 'function buyerVatValid' HEAD -- packages/server/src/invoicing/tax-context.ts && git grep -qE 'function invoicingTypes' HEAD -- packages/server/src/invoicing/context.ts && git grep -qE 'function loadInvoiceContext' HEAD -- packages/server/src/invoicing/load.ts && git grep -qE 'function calculateInvoice' HEAD -- packages/server/src/invoicing/calculate.ts",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     },
     {
       "step": "T15US07",
-      "waits_for": "T15I steps T15IS03, T15IS06 and T15IS13; T12D's store.allows",
-      "check": "git grep -qE 'postInvoice' HEAD -- packages/server/src/invoicing/post.ts && git grep -qE 'invoicing' HEAD -- packages/blocks/src/hooks.ts && git grep -qE 'allows\\(' HEAD -- packages/records/src",
+      "waits_for": "T15I steps T15IS06 and T15IS13 (13 comes after 08, 09 and 10); through them T15D T15DS03, 08, 09 and T12D (store.allows)",
+      "check": "git grep -qE 'function postInvoice' HEAD -- packages/server/src/invoicing/post.ts && git grep -qE 'usePostingFaultForTests' HEAD -- packages/server/src/invoicing/post.ts && git grep -qE 'invoicing/post\\.ts' HEAD -- packages/permissions/test/contract/system-importers.allow.json && git grep -qE '\\ballows\\(' HEAD -- packages/records/src && git grep -qE 'useInvoicing' HEAD -- packages/blocks/src/hooks.ts && git cat-file -e HEAD:packages/runtime/src/data/invoicing.ts",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     },
     {
       "step": "T15US08",
-      "waits_for": "T15I step T15IS08 (recalc and its job) and its entries of permissions.md 6.2",
-      "check": "git grep -qE 'invoicing/post.ts' HEAD -- packages/permissions/test/contract/system-importers.allow.json && git cat-file -e HEAD:packages/server/src/invoicing/recalc.ts && git grep -qE 'invoicing' HEAD -- packages/server/src/jobs/index.ts",
+      "waits_for": "T15I step T15IS08 (recalc.ts, jobs.ts, their entries in permissions.md 6.2); T15D step T15DS04 (documentStatus)",
+      "check": "git cat-file -e HEAD:packages/server/test/isolation-jobs/invoicing.ts && git grep -qE 'function registerInvoicingJobs' HEAD -- packages/server/src/invoicing/jobs.ts && git grep -qE 'registerInvoicingJobs' HEAD -- packages/server/src/jobs/index.ts && git grep -qE 'invoicing/recalc\\.ts' HEAD -- packages/permissions/test/contract/system-importers.allow.json && git grep -qE 'function documentStatus' HEAD -- packages/records/src/store/document-state.ts",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     },
     {
       "step": "T15US09",
       "waits_for": "T15I step T15IS09",
-      "check": "git grep -qE 'creditInvoice' HEAD -- packages/server/src/invoicing/credit.ts",
+      "check": "git grep -qE 'function creditInvoice' HEAD -- packages/server/src/invoicing/credit.ts && git grep -qE 'createCreditDraft' HEAD -- packages/server/src/invoicing/post.ts",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     },
     {
       "step": "T15US11",
-      "waits_for": "T15I steps T15IS04 and T15IS08",
-      "check": "git cat-file -e HEAD:packages/server/src/invoicing/recalc.ts && git cat-file -e HEAD:packages/server/src/invoicing/calculate.ts",
+      "waits_for": "T15I steps T15IS04, T15IS08 and T15IS13",
+      "check": "git grep -qE 'function calculateInvoice' HEAD -- packages/server/src/invoicing/calculate.ts && git cat-file -e HEAD:packages/server/src/invoicing/recalc.ts && git grep -qE 'useCalculation' HEAD -- packages/blocks/src/hooks.ts && git grep -qE 'useCalculation' HEAD -- packages/runtime/src/data/invoicing.ts",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     },
     {
       "step": "T15US12",
-      "waits_for": "T15I step T15IS12; T15K step T15KS07",
-      "check": "for n in 8 9 10 11; do git grep -qE \"part 15 case $n\\b\" HEAD -- packages/server/test/isolation || exit 1; done; git cat-file -e HEAD:packages/permissions/test/matrix/part-15.test.ts",
+      "waits_for": "T15I step T15IS12",
+      "check": "for n in 8 9 10 11; do git grep -qE \"part 15 case $n:\" HEAD -- packages/server/test/isolation/part-15-invoicing.test.ts || exit 1; done && for n in 4 5 6; do git grep -qE \"part 15 K2 case $n:\" HEAD -- packages/permissions/test/matrix/part-15-invoicing.test.ts || exit 1; done",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     },
     {
@@ -137,7 +137,7 @@
     {
       "step": "T15US16",
       "waits_for": "the documents of T15I (T15IS20)",
-      "check": "grep -q '^## .*T15I' docs/ARCHITECTURE.md",
+      "check": "git grep -qE '^## Invoices \\(track T15I\\)' HEAD -- docs/ARCHITECTURE.md && git grep -qE '^## Invoices \\(track T15I\\)' HEAD -- docs/RUNBOOK.md",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     }
   ],
@@ -715,7 +715,7 @@
     },
     {
       "id": "T15US06",
-      "title": "The provider engine [waits: T15I, T15K]",
+      "title": "The provider engine [waits: T15I]",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -1318,7 +1318,7 @@
     },
     {
       "id": "T15US12",
-      "title": "Isolation and permission cases of the whole track [waits: T15I, T15K]",
+      "title": "Isolation and permission cases of the whole track [waits: T15I]",
       "milestone": "M3",
       "kind": "test",
       "model": "opus",

@@ -17,19 +17,27 @@ step, run
   look at the merge, and compare the names in the next brief ("Waits for", "Read", "Interfaces") with the merged code.
   A name that differs is corrected in the brief; the behaviour stays.
 
+Numbering of the needs as of 23 December 2026 (T15D has 14 steps, T15I has split steps such as T15IS04a). "In the branch" means the
+step **and** its `<id>: review`.
+
 | Step | Waits for |
 | --- | --- |
 | T15US01, 02, 03, 10, 13, 14 | nothing outside this track, once T15P (6af45bae0) and T14K (491485be2) are in the branch |
-| T15US04 | T15K: T15KS03, T15KS06 |
-| T15US05 | T15D: T15DS01, 02, 04; T15I: T15IS01a |
-| T15US06 | T15I: T15IS04, T15IS05; T15K: T15KS03 to T15KS05 |
-| T15US07 | T15I: T15IS03, T15IS06, T15IS13 (with T12D's `store.allows`) |
-| T15US08 | T15I: T15IS08 |
+| T15US04 | T15K: T15KS03, T15KS06 (in the branch) |
+| T15US05 | T15D: T15DS01, 02, 04 (registry, 1514), 06, 08, 09; T15I: T15IS01a (built), T15IS01b |
+| T15US06 | T15I: T15IS04a, 05a (built), 05b, 06a (built) and T15IS04, the last of them |
+| T15US07 | T15I: T15IS06, T15IS13 (which comes after 08, 09, 10); through them T15DS03, 08, 09 and T12D's `store.allows` |
+| T15US08 | T15I: T15IS08; T15D: T15DS04 (`documentStatus`) |
 | T15US09 | T15I: T15IS09 |
-| T15US11 | T15I: T15IS04, T15IS08 |
-| T15US12 | T15I: T15IS12; T15K: T15KS07 |
+| T15US11 | T15I: T15IS04, T15IS08, T15IS13 |
+| T15US12 | T15I: T15IS12 |
 | T15US15 | T14K, T15K, T15D, T15I, T15P merged into main, and main merged here |
 | T15US16 | T15I's documents (T15IS20) |
+
+**Which branch to merge.** T15I merges T15K, T12D and T15D (through T15DS09) into its own branch before T15IS01b. So merge T15I alone, never T15D beside it: at `T15IS01b: review` or later T15US05 can start, at
+`T15IS04: review` T15US06, at `T15IS13: review` T15US07 to T15US12 (T15IS12 comes before 13 in its plan). Fewer merges cost less: post.ts changes in T15IS06 and again in T15IS09, so do not merge between those two.
+
+The proofs in `waits_for` look for the names the needs' briefs promise. When a need is merged and its proof still fails, compare the name first: the need may have chosen another one, and then the proof is corrected.
 
 T15US01 to T15US03 can be built at once. The runner goes in plan order, one step at a time. Only T15US02 may be
 worked on ahead: its builder may use a second git worktree while T15US01 runs, because its own tests need no database.
@@ -57,7 +65,10 @@ and the suite still has to run to its end with 0 leaks.
 
 - T15P is held for its hosting variables (`assertTaxProviderConfig` stops a hosted app without them). Until that hold is
   lifted this track can be built, but cannot reach main. T15US13 reports how the merged check behaves (`Deploy:`).
-- T15I, T15D and T15K were not finished when the plan was written: names of their code come from their specs and design.
+- T15I and T15D are not finished. On 23 December 2026 the briefs were compared with T15D through T15DS03 (69fa083e2) and T15I through T15IS01a (5b77fb8d8) as built, with
+  T15I's side work, and with the briefs of both for the rest. Their corrections still to come are listed in `autobuild/side/side-PLAN-NOTES.handback.md` and `side-T15IS16a.handback.md` on T15I's branch.
+- T15I's `computeInvoice` calls the tax engine inside the posting change, more than once and without the address, and its rows are one per category and rate. T15US06 therefore asks the provider beside it, before the change
+  (`askTaxProvider`), and computes from the kept answer inside it (`computeProviderInvoice`). If T15I changes that function, look at T15US06 again.
 
 ## Points only the owner could settle, with the default that is built
 
