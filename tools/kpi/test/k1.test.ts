@@ -10,6 +10,7 @@ import {
   casesOf,
   coverageOf,
   expectedCoverage,
+  failedLines,
   failuresOf,
   jobNames,
   K1_MIN_CASES,
@@ -88,6 +89,14 @@ describe('K1', () => {
     expect(failures).toEqual([
       'a.test.ts: two\nError: timed out in 5000ms',
       'b.test.ts: the file failed to run\nno such module',
+    ]);
+  });
+
+  it('names each failed case with the first line of its failure', () => {
+    const passed = { title: 'fine', status: 'passed' };
+    const failed = { title: 'slow', status: 'failed', failureMessages: ['Test timed out\n  at x'] };
+    expect(failedLines({ testResults: [{ assertionResults: [passed, failed] }] })).toEqual([
+      'slow: Test timed out',
     ]);
   });
 
