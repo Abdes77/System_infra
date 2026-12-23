@@ -118,3 +118,8 @@ The step reviewers saw the builders' reports before they had formed their own fi
 commits as the code: read every diff with `-- . ':!autobuild'`. This step is the
 independent review that counts: form your findings from the briefs and the diff first, and open no file of `autobuild/reports/`
 (not by a search over the folder either) until they are written down. Say in the report that you did.
+
+## Left over from the review of TSCH2S07a
+
+`inertLine` (`packages/scheduling/src/text.ts`) still keeps U+00AD, U+2060 and U+061C. Remove them there as the others are, with cases
+beside those of `packages/scheduling/test/text-invisible.test.ts`.

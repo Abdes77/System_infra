@@ -105,3 +105,11 @@ The step reviewers saw the builders' reports before they had formed their own fi
 commits as the code: read every diff with `-- . ':!autobuild'`. This step is the
 independent review that counts: form your findings from the briefs and the diff first, and open no file of `autobuild/reports/`
 (not by a search over the folder either) until they are written down. Say in the report that you did.
+
+## Left over from TSCH2S07b: judge these three restore gaps
+
+Read in the code, not reproduced: `autobuild/FINDINGS.md` TSCH2-07b-2 (a swap that commits between `bookSlot`'s hold and its record
+leaves a live record without a hold) and TSCH2-07b-3 (a tenant without a live `schedule_settings` row gives the swap nothing to lock),
+and the low finding of `autobuild/reports/TSCH2S07b.review.md` (a waiting holds sweep applies its old plan to restored holds). For each:
+can it end in a double booking or a lost one, how likely, and is the repair small and inside this track's code? Repair with a test if
+so; otherwise a `For the chain session:` line in your report that says what it takes.
