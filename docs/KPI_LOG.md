@@ -1686,6 +1686,14 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T12DS11 | K3 vs base | branch median total 758.2 ms, base 806.7 ms (ratio 0.94); list p95 median 68 ms | not worse than ce9e5f39; 3 rounds each; absolute 1000 ms met |
 | 2026-12-22 | T12DS11 | K3 | list p95 67.8 ms; total 786.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-22 | T12DS11 | K3 vs base | branch median total 824.8 ms, base 860 ms (ratio 0.959); list p95 median 68.7 ms | not worse than ce9e5f39; 3 rounds each; absolute 1000 ms met |
+| 2026-12-22 | manual | KS2 | split of 2000000 records in 6.0 min; longest lock 15 ms | target met; 1001 tenants moved |
+| 2026-12-22 | manual | K3 | list p95 70.6 ms; total 843.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T14F-start | K6 | navigation p95 120.3 ms; shell 319.03 kB gzip | target met; visited p95 120.3 ms, hovered p95 61.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | manual | K3 | list p95 63.5 ms; total 843.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T14F-start | K6 | navigation p95 96.5 ms; shell 319.02 kB gzip | target met; visited p95 96.5 ms, hovered p95 53.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T14FS02 | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-22 | T14FS02 | K3 | list p95 62.4 ms; total 728.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T14FS02 | K3 | list p95 53.8 ms; total 730.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-21 | T13ES06 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-21 | T13ES06 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-21 | T13ES06 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
@@ -2022,3 +2030,23 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TIMPD1S06 | KIMP50 | 2,743 of 2,743 certain pairs found; 0 wrong of 2,766 | target met; pure half, seeds 40 and 50, made-up books of 5,000 rows and 5,000 records; over real records it is TIMPD2's |
 | 2026-12-22 | TIMPD1S06 | KIMP51 | 10,000 histories: 0 losses, 0 unexplained | target met; pure half, a model of both sides (seed 51); 1,923 fields that a person had emptied and whose base was not known were filled again by the source, the one exemption (27 of them after a decision for the value here) |
 | 2026-12-23 | TIMPCBS06 | KIMP40 | 0 role changes, 0 doubled fields, 0 operations on a second run | target met; 200 generated set-ups; pnpm test packages/server/test/intake-setup |
+| 2026-12-23 | T14FS06 | K5 | signup 7.45 s; provisioning 1.41 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | T14FS06 | K6 | navigation p95 94.1 ms; shell 319.91 kB gzip | target met; visited p95 94.1 ms, hovered p95 49.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T14FS06 | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-23 | T14FS06 | K3 | list p95 62.2 ms; total 1020.6 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 61.9 ms; total 920.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 60.4 ms; total 835.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 63 ms; total 1002 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 59.6 ms; total 1056.6 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 59.2 ms; total 916.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 60.2 ms; total 1005.9 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 57.5 ms; total 892.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 vs base | branch median total 1039.3 ms, base 1016.5 ms (ratio 1.022); list p95 median 62.2 ms | not worse than 7cdb2546; 3 rounds each; absolute 1000 ms not met |
+| 2026-12-23 | T14FS06 | K3 vs base | branch median total 992.5 ms, base 938.6 ms (ratio 1.057); list p95 median 62 ms | worse than 88abd6c8; 3 rounds each; absolute 1000 ms met |
+| 2026-12-23 | T14FS06 | K3 vs base | branch median total 998.8 ms, base 1006.6 ms (ratio 0.992); list p95 median 61.4 ms | not worse than 88abd6c8; 6 rounds each; absolute 1000 ms met |
+| 2026-12-23 | T14FS06 | K3 | list p95 60 ms; total 814.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K5 | signup 7.86 s; provisioning 1.38 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | T14FS06 | K6 | navigation p95 81.5 ms; shell 319.91 kB gzip | target met; visited p95 81.5 ms, hovered p95 45 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T14FS06 | K3 | list p95 53.5 ms; total 774.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14F-close | K3 | list p95 57.2 ms; total 906.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14F-close | K6 | navigation p95 70.3 ms; shell 319.91 kB gzip | target met; visited p95 70.3 ms, hovered p95 36.2 ms; browser test e2e/perf/navigation.spec.ts |
