@@ -32,6 +32,9 @@ merge. Neither: stay paused and end the check-in. A T18L branch that is not arch
 `plan.json` where a file name changes), raise `MIN_PASSED` in `autobuild/steps/t18r-checks.mjs` to the count of its point
 12, send its `For the keeper:` lines on, run `node autobuild/ab.mjs replan`, then `next`.
 
+At the same time put this review note of T18RS01b into the brief of T18RS02: `fiscalYearsBetween` sets no limit on the length
+of a range, so `ledger.reports.periods` must bound it itself (an entry with a very old day must not give hundreds of years).
+
 **If T18RS01c was issued too early** (its state is "already issued" before the merge): start no agent for it, or let a
 running one end. `pause`, merge as in 3, then `node autobuild/ab.mjs takeover`: it un-issues the step (the plain
 `replan` refuses). Record the check-in again with `node autobuild/ab.mjs watchdog <id>`, then `resume` and `next`.
