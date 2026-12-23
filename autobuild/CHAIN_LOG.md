@@ -322,3 +322,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 16:25 UTC: TINB4 S06d (fixed safety notice, staff notice when the AI cannot answer; also an emergency followed by STOP reached no staff) built and reviewed, last gate running; two binding points for the cap of S09 given (never for emergencies, a closing count). TWS9 11 of 19; week 91 % at 15:43 UTC. TVSP2 leaves K1 and the isolation folder to the keeper.
 - 2026-12-23 16:55 UTC: hand-over written (HANDOVER_A.md, order 64). 136 landed (main 7e4746361). 156 at the head: main merged, signup-code.test.ts repaired too, baaae6acb pushed 16:43. 155 and 157 left the lane and are held.
 - 2026-12-23 17:00 UTC: 156's second run (df589ba49) red on the set-up of kpi.test.ts only; TVSP2's repair 43b7ef9c6 taken in, 5dd9cbf30 pushed 16:47; independent review of the third and fourth part: approve.
+- 2026-12-23 17:04 UTC: TWS18 13 of 21, countDoor at 6c3259f71 passed to TWS9.

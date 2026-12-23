@@ -30,8 +30,8 @@ reset. Every track session resumes by its hourly check-in once there is usage ag
 | TAB1 | 13 of 17 | tab1-engine, 5e7165d3b | S10, S11, S12: TAB2 and TAB3 wait for their commits |
 | TSCH2 | 13 of 17 | tsch2, fab5dfc32 | |
 | TS9B | 12 of 19 | ts9b, 83416e5a7 | TS9C waits for it |
-| TWS9 | 12 of 19 | tws9, dbb631f3b | needs TWS18's countDoor commit |
-| TWS18 | 12 of 21 | tws18, 6df529ab3 | |
+| TWS9 | 12 of 19 | tws9, dbb631f3b | has TWS18's countDoor commit 6c3259f71 |
+| TWS18 | 13 of 21 | tws18, 6c3259f71 | |
 | TAB2 | 14 of 26 | tab2, b7fd2338c | |
 | TS6C | 10 of 16 | ts6c, 76f2e748d | |
 | TINB4 | 9 of 15 | tinb4, 70165b2ea | TEVL2 waits for it |
