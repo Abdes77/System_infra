@@ -45,7 +45,7 @@ import { plansOf } from '@erp/records/formula/server';
 import type { SchemaView } from '@erp/records/model';
 import { limitsMode, over } from '../limits/mode.ts';
 import { checkQuota } from '../limits/quota.ts';
-import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { type StoreDeps, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 import {
   type Column,
@@ -269,23 +269,28 @@ export const csvProcedures = {
     mapped(errors, async () => {
       const ctx = tenantContext(context);
       const { store, storeDeps, db, actor } = ctx;
-      if (!storeDeps) throw new Error('records.exportCsv was called without the store deps');
-      let startedAt = new Date();
-      const reporting = trackingAsOf(getTenantDb(db.tenantId, undefined, { copy: 'reporting' }));
-      const copyStore = createRecordStore({ ...storeDeps, db: reporting.db });
-      let read: ExportRead;
-      let asOf: Date;
-      try {
-        read = await readExport(ctx, input, copyStore, reporting.db);
-        asOf = reporting.earliest() ?? startedAt;
-      } catch (e) {
-        if (!stillPreparing(e)) throw e;
-        // The database itself decides: it gives the file, or the same refusal.
-        startedAt = new Date();
-        read = await readExport(ctx, input, store, db);
-        asOf = startedAt;
-      }
-      const { csv, rows, truncated, type } = read;
+      // The request's own store on the database itself, whose data reaches up to now.
+      const fromDatabase = async (): Promise<ExportRead & { asOf: Date }> => {
+        const asOf = new Date();
+        return { ...(await readExport(ctx, input, store, db)), asOf };
+      };
+      const fromCopy = async (deps: StoreDeps): Promise<ExportRead & { asOf: Date }> => {
+        const startedAt = new Date();
+        const copy = trackingAsOf(getTenantDb(db.tenantId, undefined, { copy: 'reporting' }));
+        const copyStore = createRecordStore({ ...deps, db: copy.db });
+        const read = await readExport(ctx, input, copyStore, copy.db);
+        return { ...read, asOf: copy.earliest() ?? startedAt };
+      };
+      // A context without the deps (one not made by `withAccess`) has nothing to build a second
+      // store from: it reads as before the copy. When the copy says "still being prepared", the
+      // database itself decides: it gives the file, or the same refusal.
+      const read = storeDeps
+        ? await fromCopy(storeDeps).catch((e: unknown) => {
+            if (stillPreparing(e)) return fromDatabase();
+            throw e;
+          })
+        : await fromDatabase();
+      const { csv, rows, truncated, type, asOf } = read;
       // The export is recorded (design part 10, 2.27): identifiers and counts only, never record
       // data. A refused export (an unknown or unreadable type, a query over the limits) threw
       // above and records nothing. The procedure stays a read for the read-only billing stage.
