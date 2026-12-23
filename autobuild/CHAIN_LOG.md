@@ -363,3 +363,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 20:16 UTC: TS6B 8 of 19; its note on ddl_pending during a move passed to TS6D. Guard of 169 tightened (eb741b774).
 - 2026-12-23 20:18 UTC: TAB1 14 of 17: S10 (09d8a15a6) passed to TAB2 and TAB3; the K1 self-test's 1,000 s recorded for the K1 work.
 - 2026-12-23 20:20 UTC: 169's guard: approve; every part of 169 is reviewed.
+- 2026-12-23 20:05 UTC: bundle 2 proven: K1 0 leaks of 2,914 (286 s), K2 19,423 of 19,423; pushed to 155's branch (e4080095f), 157, 162, 160 left the lane and close with it. MISTAKE of the chain session: 155 was taken out to change its deploy line and lost place 5; joined at the end, coordinator asked to put it back.
