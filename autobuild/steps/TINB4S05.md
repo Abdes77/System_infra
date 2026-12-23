@@ -72,6 +72,8 @@ only facts with a quote from the conversation):
 
 ## Interfaces
 
+**From TINB4S02 (read its report, "Deviations", before the code):** the settings schema also has `serviceArea.excludedPostalCodes` and `services.notOffered`; `phone_or_email` can be chosen as a required fact but is not a default (the source has no such criterion). Its builder says ported cases with the timeline `later` need `urgency.acceptable: []` in their settings to keep the source's score: check that against the source, and change only the case's settings, never the expected score.
+
 - Consumes `InboxLeadSettings` and `US_STATES` (TINB4S02).
 - Provides `LEAD_FACT_KEYS`, `LeadFact`, `LeadAssessment`, `assessLead`, `mergeFields`,
   `checkServiceArea` to TINB4S06 (the facts) and TINB4S07a, S07b (the write, the job).

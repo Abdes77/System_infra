@@ -268,6 +268,11 @@ export const FEATURES = [
       'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
   },
   {
+    key: 'inbox.ai.leads',
+    description:
+      'Lead qualification in the inbox: the AI collects the facts of a lead from its conversations and scores it by the qualification settings; off unless granted',
+  },
+  {
     key: 'api.keys',
     description:
       'The API reference page and, with T09A, API keys, the public API under /api/v1 and the apiKeys.* procedures; off unless granted',
