@@ -3,13 +3,13 @@ VERSION:3.0
 PRODID:-//Apple Inc.//iOS 18.1//EN
 N:Nordahl;Åsa;;;
 FN:Åsa Nordahl
-ORG:Brindlefax Joinery
+ORG:Brindlefax Joinery;Service
 TITLE:Head of Purchasing
 EMAIL;type=INTERNET:asa.nordahl@brindlefaxjoinery.example
 TEL;type=CELL;type=VOICE;type=pref:+1 212 555 0101
 ADR;TYPE=work:;;138 Larkspur Lane;Austin;TX;78701;United States
 URL:www.brindlefaxjoinery.example
-BDAY:1960-01-01
+BDAY;value=date:1960-01-01
 END:VCARD
 BEGIN:VCARD
 VERSION:2.1
@@ -24,7 +24,6 @@ TEL;CELL;VOICE:(212) 555-0106
 TEL;WORK:(212) 555-0105
 ADR;WORK:;Floor 7;179 Old Mill Road;Denver;CO;80202;United States
 URL;WORK:https://www.quillmooranalytics.example
-BDAY:--0202
 X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
 X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
 END:VCARD
@@ -32,7 +31,7 @@ BEGIN:VCARD
 VERSION:3.0
 N:Björk-Hale;Anna-Karin;;;
 FN:Anna-Karin Björk-Hale
-ORG:Tavrik & Daughters\, Bakers
+ORG:Tavrik & Daughters\, Bakers;Purchasing
 TITLE:Operations Director
 EMAIL;type=INTERNET:Annakarin.bjorkhale@tavrikdaughtersbakers.example
 TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 07
@@ -88,7 +87,7 @@ VERSION:3.0
 PRODID:-//Apple Inc.//iOS 18.1//EN
 N:Sävblad;Örjan;;;
 FN:Örjan Sävblad
-ORG:Pellworth Dental
+ORG:Pellworth Dental;
 EMAIL;type=INTERNET:orjan.savblad@pellworthdental.example.com
 EMAIL;type=INTERNET:orjan.savblad@example.org
 TEL;type=CELL;type=VOICE;type=pref:(212) 555-0121
@@ -225,12 +224,14 @@ END:VCARD
 BEGIN:VCARD
 VERSION:3.0
 PRODID:-//Apple Inc.//iOS 18.1//EN
+N:;;;;
 FN:Dunstrake Roofing
-ORG:Dunstrake Roofing
+ORG:Dunstrake Roofing;
 EMAIL;type=INTERNET:info@dunstrakeroofing.example
 TEL;type=CELL;type=VOICE;type=pref:212-555-0161
 ADR;TYPE=work:;;122 Larkspur Lane;Atlanta;GA;30303;United States
 URL:www.dunstrakeroofing.example
+X-ABShowAs:COMPANY
 END:VCARD
 BEGIN:VCARD
 VERSION:2.1
@@ -251,7 +252,7 @@ BEGIN:VCARD
 VERSION:3.0
 N:D'Arbley;Niamh;;;
 FN:Niamh D'Arbley
-ORG:Klövertorp Bageri
+ORG:Klövertorp Bageri;Purchasing
 TITLE:Operations Director
 EMAIL;type=INTERNET:niamh.darbley@klovertorpbageri.example
 TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 19
@@ -269,7 +270,7 @@ TITLE:Bookkeeper
 EMAIL:samuel.okonwe@wexcombevets.example.com
 EMAIL:samuel.okonwe@example.org
 EMAIL:samuel.okonwe@example.net
-TEL;TYPE="cell,voice":+1 212 555 0176
+TEL;VALUE=uri;TYPE="cell,voice":tel:+12125550176
 ADR;TYPE=work:;;37 Juniper Street;Chicago;IL;60601;United States
 URL:https://www.wexcombevets.example.com
 BDAY:19750416
@@ -280,14 +281,14 @@ VERSION:3.0
 PRODID:-//Apple Inc.//iOS 18.1//EN
 N:Tallåsen;Britt-Marie;;;
 FN:Britt-Marie Tallåsen
-ORG:Tamblyn-Roe Interiors
+ORG:Tamblyn-Roe Interiors;
 EMAIL;type=INTERNET:brittmarie.tallasen@tamblynroeinteriors.example
 EMAIL;type=INTERNET:brittmarie.tallasen@example.org
 TEL;type=CELL;type=VOICE;type=pref:(212) 555-0181
 TEL;type=WORK:(212) 555-0180
 ADR;TYPE=work:;Floor 5;21 Larkspur Lane;Austin;TX;78701;United States
 URL:www.tamblynroeinteriors.example
-BDAY:--0517
+BDAY;X-APPLE-OMIT-YEAR=1604;value=date:1604-05-17
 UID:urn:uuid:northfold-card-16
 END:VCARD
 BEGIN:VCARD
@@ -416,13 +417,13 @@ VERSION:3.0
 PRODID:-//Apple Inc.//iOS 18.1//EN
 N:Ångqvist;Pär;;;
 FN:Pär Ångqvist
-ORG:Skålvinge Elteknik
+ORG:Skålvinge Elteknik;Service
 TITLE:Operations Director
 EMAIL;type=INTERNET:par.angqvist@skalvingeelteknik.example
 TEL;type=CELL;type=VOICE;type=pref:303-555-0121
 ADR;TYPE=work:;;33 Larkspur Lane;Austin;TX;78701;United States
 URL:www.skalvingeelteknik.example
-BDAY:1984-01-25
+BDAY;value=date:1984-01-25
 END:VCARD
 BEGIN:VCARD
 VERSION:2.1
@@ -441,7 +442,7 @@ BEGIN:VCARD
 VERSION:3.0
 N:Stråle-Berg;Viktor;;;
 FN:Viktor Stråle-Berg
-ORG:Copsewick Timber
+ORG:Copsewick Timber;Purchasing
 TITLE:Owner
 EMAIL;type=INTERNET:viktor.straleberg@copsewicktimber.example.com
 TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 31
@@ -526,7 +527,7 @@ VERSION:3.0
 PRODID:-//Apple Inc.//iOS 18.1//EN
 N:Croftwell;Barnaby;;;
 FN:Barnaby Croftwell
-ORG:Käringmossen Bygg
+ORG:Käringmossen Bygg;
 TITLE:Owner
 EMAIL;type=INTERNET:barnaby.croftwell@karingmossenbygg.example
 TEL;type=CELL;type=VOICE;type=pref:(303) 555-0161
@@ -537,6 +538,7 @@ ADR;TYPE=work:;;161 Larkspur Lane;Austin;TX;78701;United States
 END:VCARD
 BEGIN:VCARD
 VERSION:2.1
+N:;;;;
 ORG:Marlpit Cleaning
 EMAIL;PREF;INTERNET:info@marlpitcleaning.example
 TEL;CELL;VOICE:303-555-0166
@@ -565,9 +567,9 @@ FN:Agnes Whitlowe
 ORG:Pepperstow Kitchens
 TITLE:Head of Purchasing
 EMAIL:agnes.whitlowe@pepperstowkitchens.example
-TEL;TYPE="cell,voice":+1 303 555 0176
-TEL;TYPE="work":+1 303 555 0175
-TEL;TYPE="home":+1 312 555 0183
+TEL;VALUE=uri;TYPE="cell,voice":tel:+13035550176
+TEL;VALUE=uri;TYPE="work":tel:+13035550175
+TEL;VALUE=uri;TYPE="home":tel:+13125550183
 ADR;TYPE=work:;;60 Juniper Street;Seattle;WA;98101;United States
 UID:urn:uuid:northfold-card-35
 KIND:individual
@@ -577,7 +579,7 @@ VERSION:3.0
 PRODID:-//Apple Inc.//iOS 18.1//EN
 N:Östergårdh;Mikael;;;
 FN:Mikael Östergårdh
-ORG:Silvertarn Security
+ORG:Silvertarn Security;Service
 TITLE:Head of Purchasing
 EMAIL;type=INTERNET:mikael.ostergardh@silvertarnsecurity.example
 EMAIL;type=INTERNET:mikael.ostergardh@example.org
@@ -585,7 +587,7 @@ EMAIL;type=INTERNET:mikael.ostergardh@example.net
 TEL;type=CELL;type=VOICE;type=pref:303-555-0181
 ADR;TYPE=work:;Floor 8;108 Larkspur Lane;Atlanta;GA;30303;United States
 URL:www.silvertarnsecurity.example
-BDAY:1961-01-09
+BDAY;value=date:1961-01-09
 END:VCARD
 BEGIN:VCARD
 VERSION:2.1
@@ -632,7 +634,7 @@ VERSION:3.0
 PRODID:-//Apple Inc.//iOS 18.1//EN
 N:Applethwaite;Desmond;;;
 FN:Desmond Applethwaite
-ORG:Ågrenlunda Loftet
+ORG:Ågrenlunda Loftet;
 EMAIL;type=INTERNET:desmond.applethwaite@agrenlundaloftet.example
 EMAIL;type=INTERNET:desmond.applethwaite@example.org
 TEL;type=CELL;type=VOICE;type=pref:+1 312 555 0101
@@ -652,7 +654,6 @@ TEL;CELL;VOICE:(312) 555-0106
 TEL;WORK:(312) 555-0105
 TEL;HOME:+46 70 174 06 83
 ADR;WORK:;Floor 4;161 Old Mill Road;Denver;CO;80202;United States
-BDAY:--0614
 X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
 X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
 END:VCARD
@@ -686,7 +687,7 @@ VERSION:3.0
 PRODID:-//Apple Inc.//iOS 18.1//EN
 N:Stanmoor;Oliver;;;
 FN:Oliver Stanmoor
-ORG:Brindlefax Joinery
+ORG:Brindlefax Joinery;
 TITLE:Head of Purchasing
 EMAIL;type=INTERNET:oliver.stanmoor@brindlefaxjoinery.example
 TEL;type=pref:(312) 555-0121

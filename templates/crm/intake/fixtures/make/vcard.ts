@@ -37,12 +37,14 @@ interface Card {
   /** `FN`; `null`: the card has none (2.1 only). */
   full: string | null;
   organisation: string | null;
+  /** The second part of `ORG`, of 3.0 only: Apple writes it empty too. */
+  department: string | null;
   title: string | null;
   emails: string[];
   phones: Phone[];
   address: Address | null;
   url: string | null;
-  /** As written. */
+  /** As written. Without a year it is `--MMDD`, and with Apple a day of the year 1604. */
   birthday: string | null;
   note: string | null;
   uid: string | null;
@@ -51,8 +53,12 @@ interface Card {
 const VERSIONS: Version[] = ['3.0 Apple', '2.1', '3.0 Google', '4.0'];
 const TYPES = [['cell', 'voice'], ['work'], ['home']];
 
-/** A number as typed: without a country only for one of the workspace. */
-function typed(e164: string, i: number): string {
+/** Apple's sign of a birthday without a year. */
+const NO_YEAR = '1604';
+
+/** A number as typed: without a country only for one of the workspace. 4.0 also has addresses. */
+function typed(e164: string, i: number, version: Version): string {
+  if (version === '4.0' && i % 5 === 0) return `tel:${e164}`;
   if (!e164.startsWith('+1') || i % 5 === 0) return phoneText(e164, 'international');
   return phoneText(e164, i % 3 ? 'brackets' : 'dashes');
 }
@@ -67,7 +73,7 @@ function cardOf(i: number): Card {
   const numbers = i % 11 === 6 ? [] : [known.mobile, known.phone, another(i, 1)];
   const phones = numbers.slice(0, 1 + (i % 3)).map(
     (e164, k): Phone => ({
-      text: typed(e164, i),
+      text: typed(e164, i, version),
       e164,
       // Now and then a number without a type, or with a label of the customer's own alone.
       types: (i + k) % 13 === 5 ? [] : nth(TYPES, k),
@@ -85,14 +91,31 @@ function cardOf(i: number): Card {
   const year = 1960 + (i % 35);
   const month = String(1 + (i % 12)).padStart(2, '0');
   const day = String(1 + (i % 28)).padStart(2, '0');
+  // Version 2.1 has no form for a day without a year.
+  const withoutYear =
+    version === '3.0 Apple'
+      ? `${NO_YEAR}-${month}-${day}`
+      : version === '2.1'
+        ? null
+        : `--${month}${day}`;
   const birthday =
     i % 3 === 0
       ? version === '4.0'
         ? `${year}${month}${day}`
         : `${year}-${month}-${day}`
       : i % 5 === 1
-        ? `--${month}${day}`
+        ? withoutYear
         : null;
+  const department =
+    organisation === null
+      ? null
+      : version === '3.0 Apple'
+        ? i % 3 === 0
+          ? 'Service'
+          : ''
+        : version === '3.0 Google' && i % 3 === 2
+          ? 'Purchasing'
+          : null;
   const full = [known.first, known.last].filter(Boolean).join(' ') || (employer?.name ?? null);
   return {
     version,
@@ -101,6 +124,7 @@ function cardOf(i: number): Card {
     // A company card of version 2.1 may have no `FN`.
     full: !person && version === '2.1' ? null : full,
     organisation,
+    department,
     title: person && i % 6 !== 4 ? known.title : null,
     emails: i === EXCHANGE ? ['/o=ExampleOrg/ou=First Group/cn=Recipients/cn=hdunmarrow'] : emails,
     phones,
@@ -128,10 +152,11 @@ function cardOf(i: number): Card {
 
 /** The cards of a company alone in the shared address book. */
 const COMPANIES = [12, 33];
-/** No `N`, no title and no birthday: an organisation without a person. */
+/** An empty `N`, no department, title or birthday: an organisation without a person. */
 function companyCard(i: number): Card {
   const known = cardOf(i);
-  return { ...known, first: null, last: null, title: null, birthday: null };
+  const department = known.department === null ? null : '';
+  return { ...known, first: null, last: null, department, title: null, birthday: null };
 }
 
 export const vcardCards = (): Card[] =>
@@ -186,8 +211,10 @@ function property(version: Version, name: string, value: string): string {
 }
 
 function telephone(version: Version, { text, types }: Phone, k: number): string[] {
+  const uri = text.startsWith('tel:') ? ';VALUE=uri' : '';
   if (version === '2.1') return [`TEL${types.map((t) => `;${t.toUpperCase()}`).join('')}:${text}`];
-  if (version === '4.0') return [`TEL${types.length ? `;TYPE="${types.join(',')}"` : ''}:${text}`];
+  if (version === '4.0')
+    return [`TEL${uri}${types.length ? `;TYPE="${types.join(',')}"` : ''}:${text}`];
   const said = types.map((t) => `;type=${t.toUpperCase()}`).join('');
   const pref = k === 0 ? ';type=pref' : '';
   if (version === '3.0 Apple' && k === 2)
@@ -202,10 +229,14 @@ function written(card: Card): string {
   const parts = (list: (string | null)[]) => list.map((part) => value(part ?? '')).join(';');
   const rows = ['BEGIN:VCARD', `VERSION:${version.slice(0, 3)}`];
   if (version === '3.0 Apple') rows.push('PRODID:-//Apple Inc.//iOS 18.1//EN');
-  if (card.first !== null || card.last !== null)
-    rows.push(line('N', parts([card.last, card.first, null, null, null])));
+  rows.push(line('N', parts([card.last, card.first, null, null, null])));
   if (card.full !== null) rows.push(line('FN', value(card.full)));
-  if (card.organisation !== null) rows.push(line('ORG', value(card.organisation)));
+  if (card.organisation !== null) {
+    const { organisation, department } = card;
+    rows.push(
+      line('ORG', parts(department === null ? [organisation] : [organisation, department])),
+    );
+  }
   if (card.title !== null) rows.push(line('TITLE', value(card.title)));
   for (const email of card.emails)
     rows.push(
@@ -227,10 +258,15 @@ function written(card: Card): string {
     rows.push(line(name, parts([null, second, street, city, region, postalCode, country])));
   }
   if (card.url !== null) rows.push(line(version === '2.1' ? 'URL;WORK' : 'URL', card.url));
-  if (card.birthday !== null) rows.push(`BDAY:${card.birthday}`);
+  if (card.birthday !== null) {
+    const omitted = card.birthday.startsWith(NO_YEAR) ? `;X-APPLE-OMIT-YEAR=${NO_YEAR}` : '';
+    rows.push(`BDAY${version === '3.0 Apple' ? `${omitted};value=date` : ''}:${card.birthday}`);
+  }
   if (card.note !== null) rows.push(line('NOTE', value(card.note)));
   if (card.uid !== null) rows.push(`UID:${card.uid}`);
   // Lines of the programs that no column holds.
+  if (version === '3.0 Apple' && card.first === null && card.last === null)
+    rows.push('X-ABShowAs:COMPANY');
   if (version === '3.0 Google') rows.push('CATEGORIES:myContacts');
   if (version === '2.1')
     rows.push('X-MS-OL-DEFAULT-POSTAL-ADDRESS:2', 'X-MS-OL-DESIGN;CHARSET=utf-8:<card/>');
@@ -250,12 +286,14 @@ function rowOf(card: Card) {
   const names = [card.first, card.last].filter(Boolean).join(' ') || null;
   // A birthday of eight digits is read as a day with dashes.
   const birthday = card.birthday?.replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3') ?? null;
+  // The table has one column for `ORG`: its parts are joined (DECISIONS.md, TIMPRS02a).
+  const organisation = [card.organisation, card.department].filter(Boolean).join(', ') || null;
   const types = phones.map(({ types: said }) => said.join(',') || null);
   const cells = {
     full_name: card.full ?? names,
     first_name: card.first,
     last_name: card.last,
-    organisation: card.organisation,
+    organisation,
     title: card.title,
     email_1: emails[0] ?? null,
     email_2: emails[1] ?? null,
@@ -282,7 +320,7 @@ function rowOf(card: Card) {
   return draft(null, cells, {
     first_name: text(card.first),
     last_name: text(card.last),
-    company_name: text(card.organisation),
+    company_name: text(organisation),
     job_title: text(card.title),
     email: mail(emails[0]),
     email_2: mail(emails[1]),

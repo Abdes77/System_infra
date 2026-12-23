@@ -205,8 +205,10 @@ The note marks the list of Google's Outlook form [M] as a whole: every header of
 One file, `contacts.vcf`, of 46 cards in the forms of version 2.1 (Outlook), 3.0 (Apple and Google) and 4.0, one card after the other. The address book is that of the other address book exports.
 
 - Cards of 2.1 write letters outside ASCII and line breaks as quoted-printable with `CHARSET=windows-1252`; the line breaks of their notes are CR LF. The other versions are UTF-8, fold long lines and write a line break as `\n`.
-- Two cards are a company without a person: they have no `N`, and the one of version 2.1 has no `FN` either. One card has a given name alone.
-- A birthday stands with a year and without one (`--MMDD`); a few cards have a `UID`, most have none. `CATEGORIES`, a label of Apple and the lines of Outlook are there and no column holds them.
+- Two cards are a company without a person: their `N` is empty, Apple's says `X-ABShowAs:COMPANY`, and the one of version 2.1 has no `FN`. One card has a given name alone.
+- `ORG` of version 3.0 has a department in some cards, and in Apple's others an empty second part. The cell is both parts joined.
+- Two cards of version 4.0 write their telephone numbers as `tel:` addresses.
+- A birthday stands with a year and without one: `--MMDD` in the cards of Google and of 4.0, the year 1604 with `X-APPLE-OMIT-YEAR` in Apple's; 2.1 has no such form. A few cards have a `UID`, most have none. `CATEGORIES`, a label of Apple and the lines of Outlook are there and no column holds them.
 - One e-mail address is an Exchange path (`invalid_email`) and one telephone number is words (`invalid_phone`).
 - No column is the customer's own: the columns are the reader's.
 
@@ -1706,7 +1708,9 @@ The table is known by `full_name`, `email_1`, `phone_1_type` and `uid`; all its 
 - `full_name` says what `first_name` and `last_name` say.
 - `uid` is not the id of a row: Google writes none and the two real Apple files of the note have none (`google-contacts.md` 2.8, `apple-icloud-contacts.md` 2), so a file may hold cards with and without one.
 - Every card with a person or a company becomes a contact; a card of a company alone has no last name. No company record is made.
-- The reader has no column for categories, department, e-mail or address labels, photos or groups, so none of these is imported. A fourth e-mail or telephone, a further address and a middle name are not imported either.
+- The reader joins the parts of `ORG` in the one column `organisation`, so a card with a department gives `company_name` as `Company, Department`.
+- The oldest Apple files write a web address as `http\://…`. The reader keeps the backslash, so such an address is refused (`invalid_url`) and the contact comes without a website.
+- The reader has no column for categories, e-mail or address labels, photos or groups, so none of these is imported. A fourth e-mail or telephone, a further address and a middle name are not imported either.
 - A birthday is private and is not imported.
 
 Limits:

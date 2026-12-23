@@ -6170,6 +6170,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS07b, chosen, `uid` of a vCard is `none: system` and never `sourceId`: Google writes none and the two real Apple files of the note have none, so not every card of a real export has one, and a re-upload is matched as any list without ids.
 - TIMPPS07b, chosen, the vCard table is known by `full_name`, `email_1`, `phone_1_type` and `uid`, four of the reader's 23 columns that no list of another program in the fixtures has together; all are always there.
 - TIMPPS07b, chosen, from memory, the fixture file `contacts.vcf` (the `PRODID`, the order of the properties and the line breaks of 2.1 notes as CR LF); its people are the shared address book, so `people.ts` got no new ones.
+- TIMPPS07b review, chosen, the forms of the cards follow the notes: no birthday without a year in 2.1, Apple's as the year 1604 with `X-APPLE-OMIT-YEAR` (the cell is that day as written; the column is never imported), an empty `N` on a company card, a department in `ORG` of 3.0 (joined to the company by the reader, TIMPRS02a) and `tel:` addresses in 4.0.
 
 ## Final build, track TADL
 

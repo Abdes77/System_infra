@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T12:23:30Z",
   "runner": "01Mqro99SZDWfXDwid4Cu8oW",
   "lean": true,
-  "current": {
-    "id": "TIMPPS07b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "37f31d015046861e831ab5175a76b03de0c8eab7",
-    "issued": false,
-    "issued_at": "2026-12-23T22:55:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPPS01": {
       "status": "done",
@@ -114,8 +105,12 @@
       "review": "applied"
     },
     "TIMPPS07b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:30:50Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TIMPPS08b": {
       "status": "todo",
@@ -159,5 +154,6 @@
   ],
   "watchdog": "trig_01Vmxn8FATkPMLvUM4za5U18",
   "runner_started_at": "2026-12-22T12:23:33Z",
-  "taken_over_at": "2026-12-23T12:50:42Z"
+  "taken_over_at": "2026-12-23T12:50:42Z",
+  "reason": "merge TIMPR's finished steps"
 }
