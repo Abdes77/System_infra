@@ -1,0 +1,30 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The sample with the media library. The page is the owner.",
+  "ctx": {},
+  "input": {
+    "name": "roof.jpg"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/images?action=initializeUpload",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "initializeUploadRequest": {
+        "owner": "urn:li:organization:2414183",
+        "mediaLibraryMetadata": {
+          "associatedAccount": "urn:li:sponsoredAccount:510000001",
+          "assetName": "roof.jpg"
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

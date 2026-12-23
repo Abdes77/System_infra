@@ -9,7 +9,7 @@ the designs of parts 8, 12, 14 and 15 were read for what they build first, and t
 
 | Track | What it builds | Needs | Steps | Numbers | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T16V | The package `@erp/stock`: exact quantities, moving average valuation, the posting plan of a stock move and of its reversal | none | 8 | none | `autobuild/specs/T16V/SPEC.md` |
+| T16V | The package `@erp/stock`: exact quantities, moving average valuation, the posting plan of a stock move and of its reversal | none | 8 | none | `autobuild/archive/T16V/SPEC.md` |
 | T16C | Stock in warehouses: warehouses, the five typed tables, posting, reversal, the stock ledger and balances, reorder levels, counts, template content, blocks and pages | T15I, T16V | 25 | tenant `1600` to `1603` | `autobuild/specs/T16C/SPEC.md` |
 | T16I | Posted invoices take goods out of stock: settings per legal entity, a warehouse on the invoice, the issue job | T16C | 10 | tenant `1620` | `autobuild/specs/T16I/SPEC.md` |
 | T16W | Stock in workflows: the step `inventory.post` and a low-stock alert in the template | T16C, T08E | 6 | none | `autobuild/specs/T16W/SPEC.md` |
