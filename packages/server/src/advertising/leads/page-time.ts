@@ -31,7 +31,10 @@ export type PageLeadVerdict =
 export interface ChainState {
   /** The first proof of the chain; null when there is no chain. */
   chainFrom: string | null;
-  /** The last proof of the chain; null when there is no chain. */
+  /**
+   * The last proof of the chain. While `chainFrom` is null it proves nothing: it is then the last round
+   * of lists without the Page, so that a proof asked for before that round is known as overtaken.
+   */
   chainUntil: string | null;
   /** Since when every sign-in's complete list has lacked the Page; null: it is not missing. */
   missingSince: string | null;
@@ -117,7 +120,8 @@ export function judgePageLead(input: {
 /**
  * The chain of sign-in proofs after one more event. Any `has` of a round is a proof; a round in which
  * every sign-in lacks the Page ends the chain; any other round says nothing. An event older than the
- * state is ignored, and at one instant a round without the Page beats a proof.
+ * state is ignored, and at one instant a round without the Page beats a proof, which then only makes
+ * the 60 minutes begin again.
  */
 export function nextChain(state: ChainState, event: ChainEvent): NextChain {
   const { chainFrom, chainUntil, missingSince } = state;
@@ -128,8 +132,10 @@ export function nextChain(state: ChainState, event: ChainEvent): NextChain {
   if ((until !== null && at < until) || (missing !== null && at < missing)) return same;
 
   if (event.kind === 'proved' || event.answers.includes('has')) {
-    if (missing !== null && at <= missing) return same;
-    const goesOn = missing === null && until !== null && at - until <= GAP_MS;
+    if (missing !== null && at <= Math.max(missing, until ?? missing)) {
+      return { ...same, chainFrom: null, missingSince: chainUntil ?? missingSince };
+    }
+    const goesOn = chainFrom !== null && missing === null && until !== null && at - until <= GAP_MS;
     return {
       chainFrom: goesOn ? chainFrom : event.at,
       chainUntil: event.at,
@@ -142,7 +148,7 @@ export function nextChain(state: ChainState, event: ChainEvent): NextChain {
   if (!allLack) return same;
   return {
     chainFrom: null,
-    chainUntil: null,
+    chainUntil: event.at,
     missingSince: missingSince ?? event.at,
     lost: missing !== null && at - missing >= LOST_AFTER_MS,
   };

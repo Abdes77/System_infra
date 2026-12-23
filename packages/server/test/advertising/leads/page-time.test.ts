@@ -137,15 +137,15 @@ describe('nextChain: the attack cases', () => {
 
   it('gives the Page up when both sign-ins lack it twice, 60 minutes apart', () => {
     expect(leadAttack('page-proof-3').step).toBe('TADIS10a');
-    const gone = { chainFrom: null, chainUntil: null, missingSince: day(10, '08:00:00') };
+    const gone = { chainFrom: null, missingSince: day(10, '08:00:00') };
     const out = run(
       BEFORE,
       lists(day(10, '08:00:00'), 'lacks', 'lacks'),
       lists(day(10, '09:00:00'), 'lacks', 'lacks'),
     );
     expect(out).toEqual([
-      { ...gone, lost: false },
-      { ...gone, lost: true },
+      { ...gone, chainUntil: day(10, '08:00:00'), lost: false },
+      { ...gone, chainUntil: day(10, '09:00:00'), lost: true },
     ]);
   });
 
@@ -219,7 +219,46 @@ describe('nextChain: the attack cases', () => {
     expect(nextChain(state, lists(day(10, '07:30:00'), 'lacks'))).toEqual(unchanged(state));
     const ended = { chainFrom: null, chainUntil: null, missingSince: day(10, '09:00:00') };
     expect(nextChain(ended, proved(day(10, '08:30:00')))).toEqual(unchanged(ended));
-    expect(nextChain(ended, lists(day(10, '10:00:00'), 'lacks'))).toEqual({ ...ended, lost: true });
+    expect(nextChain(ended, lists(day(10, '10:00:00'), 'lacks'))).toEqual({
+      ...ended,
+      chainUntil: day(10, '10:00:00'),
+      lost: true,
+    });
+  });
+
+  it('ignores a proof asked for before the last of several rounds without the Page', () => {
+    const rounds = [lists(day(10, '08:00:00'), 'lacks'), lists(day(10, '08:40:00'), 'lacks')];
+    const out = run(BEFORE, ...rounds, proved(day(10, '08:20:00')), proved(day(10, '10:00:00')));
+    expect(out[2]).toEqual(out[1]);
+    // The round of 08:40 is a gap: no time before the next proof is signed.
+    expect(out[3]).toEqual({
+      chainFrom: day(10, '10:00:00'),
+      chainUntil: day(10, '10:00:00'),
+      missingSince: null,
+      lost: false,
+    });
+  });
+
+  it('signs nothing and counts the 60 minutes anew when a round and a proof are of one instant', () => {
+    const first = lists(day(10, '08:00:00'), 'lacks');
+    const gone = lists(day(10, '08:40:00'), 'lacks');
+    const proof = proved(day(10, '08:40:00'));
+    for (const both of [
+      [gone, proof],
+      [proof, gone],
+    ]) {
+      const out = run(BEFORE, first, ...both, lists(day(10, '09:39:59'), 'lacks'));
+      const missingSince = day(10, '08:40:00');
+      expect(out[2]).toEqual({
+        chainFrom: null,
+        chainUntil: missingSince,
+        missingSince,
+        lost: false,
+      });
+      expect(out[3]?.lost).toBe(false);
+      const later = nextChain(out[2] as ChainState, proved(day(10, '10:00:00')));
+      expect(later.chainFrom).toBe(day(10, '10:00:00'));
+    }
   });
 
   it('keeps the first round without the Page across a broken one', () => {
@@ -278,6 +317,10 @@ interface Seen {
 interface Reference {
   /** The minutes that count as signed: those of the present chain of sign-in proofs. */
   signed: Set<number>;
+  /** The last complete round without the Page, when no proof came after it. */
+  lastGone: number | null;
+  /** The first such round since the last proof. */
+  missingSince: number | null;
   /** Whether the Page was ever to be given up. */
   lost: boolean;
 }
@@ -286,7 +329,7 @@ interface Reference {
  * "A gap is more than 48 hours without a proof, a complete list without the Page, or a time in which
  * only staff vouched." A gap begins the chain anew, so only the minutes of the last chain are signed.
  * "Only when each of them gave a complete list and none had the Page, twice, 60 minutes apart." At one
- * minute, a round without the Page beats a proof.
+ * minute, a round without the Page beats a proof, which only makes the 60 minutes begin again.
  */
 function reference(history: readonly Seen[]): Reference {
   const byMinute = new Map<number, Seen[]>();
@@ -296,6 +339,7 @@ function reference(history: readonly Seen[]): Reference {
   const end = Math.max(-1, ...byMinute.keys());
   const signed = new Set<number>();
   let lastProof: number | null = null;
+  let lastGone: number | null = null;
   let missingSince: number | null = null;
   let lost = false;
   for (let minute = 0; minute <= end; minute += 1) {
@@ -308,18 +352,20 @@ function reference(history: readonly Seen[]): Reference {
     );
     const proof = now.some((s) => s.kind === 'proved' || s.answers.includes('has'));
     if (gone) {
-      if (missingSince === null) missingSince = minute;
+      if (missingSince === null || proof) missingSince = minute;
       else if (minute - missingSince >= 60) lost = true;
       lastProof = null;
+      lastGone = minute;
       signed.clear();
     } else if (proof) {
       if (lastProof === null) signed.clear();
       for (let m = lastProof ?? minute; m <= minute; m += 1) signed.add(m);
       lastProof = minute;
+      lastGone = null;
       missingSince = null;
     }
   }
-  return { signed, lost };
+  return { signed, lastGone, missingSince, lost };
 }
 
 /** "Rules in acceptLead for every lead of a Page", in their order, over the reference's minutes. */
@@ -407,19 +453,22 @@ function shuffled(random: Random, seen: readonly Seen[]): Seen[] {
 }
 
 /**
- * The one case in which three members of a state cannot remember the order: the Page is already
- * missing and, within one minute, a further round without it and a proof arrive.
+ * The one case in which the order of one minute shows: the Page is already missing and a further round
+ * without it and a proof arrive. The state is the same after both, but a round that is given first has
+ * already answered `lost` when 60 minutes had passed.
  */
-function cannotRemember(seen: readonly Seen[]): boolean {
+function lostHangsOnOrder(seen: readonly Seen[]): boolean {
   return seen.some(({ minute }) => {
     const here = seen.filter((s) => s.minute === minute);
     return (
       chainOf(seen.filter((s) => s.minute < minute)).missingSince !== null &&
       here.some((s) => s.kind === 'proved' || s.answers.includes('has')) &&
-      here.some((s) => s.answers.length > 0 && s.answers.every((a) => a === 'lacks'))
+      here.some(isGone)
     );
   });
 }
+
+const isGone = (s: Seen) => s.answers.length > 0 && s.answers.every((a) => a === 'lacks');
 
 describe('5,000 generated histories against the slow reference', () => {
   it('judges as the reference does, and takes no unproved time without own form and own ad', () => {
@@ -429,21 +478,24 @@ describe('5,000 generated histories against the slow reference', () => {
     for (let n = 0; n < 5000; n += 1) {
       const histories = [history(random)];
       if (int(random, 4) === 0) histories.push(history(random));
-      if (histories.some(cannotRemember)) continue;
-      compared += 1;
-
       const states = histories.map(chainOf);
       const references = histories.map(reference);
       for (const [i, seen] of histories.entries()) {
-        expect(chainOf(shuffled(random, seen)), `history ${n}`).toEqual(states[i]);
-        const state = states[i] as ReturnType<typeof chainOf>;
-        expect(state.lost, `history ${n}`).toBe(references[i]?.lost);
-        const signed = [...(references[i] as Reference).signed];
-        expect([state.chainFrom, state.chainUntil], `history ${n}`).toEqual(
-          signed.length === 0
-            ? [null, null]
-            : [text(signed[0] as number), text(signed.at(-1) as number)],
-        );
+        const { lost, ...state } = states[i] as ReturnType<typeof chainOf>;
+        const { lost: lostToo, ...again } = chainOf(shuffled(random, seen));
+        expect(again, `history ${n}`).toEqual(state);
+        const slow = references[i] as Reference;
+        if (!lostHangsOnOrder(seen)) {
+          compared += 1;
+          expect([lost, lostToo], `history ${n}`).toEqual([slow.lost, slow.lost]);
+        }
+        const signed = [...slow.signed];
+        const at = (minute: number | null | undefined) => (minute == null ? null : text(minute));
+        expect(state, `history ${n}`).toEqual({
+          chainFrom: at(signed[0]),
+          chainUntil: at(signed.at(-1) ?? slow.lastGone),
+          missingSince: at(slow.missingSince),
+        });
       }
 
       const from = int(random, 50);
@@ -471,21 +523,32 @@ describe('5,000 generated histories against the slow reference', () => {
         }
       }
     }
-    expect(compared).toBeGreaterThan(4500);
+    expect(compared).toBeGreaterThan(5000);
     expect(verdicts.size).toBe(7);
   }, 60_000);
 
-  it('signs no earlier time, whatever the order, where the order cannot be remembered', () => {
-    const at = 600;
-    const before: Seen[] = [{ minute: 100, kind: 'lists', answers: ['lacks'] }];
-    const gone: Seen = { minute: at, kind: 'lists', answers: ['lacks'] };
-    const proof: Seen = { minute: at, kind: 'proved', answers: [] };
-    for (const seen of [
-      [...before, gone, proof],
-      [...before, proof, gone],
-    ]) {
-      expect(cannotRemember(seen)).toBe(true);
-      expect([null, text(at)]).toContain(chainOf(seen).chainFrom);
+  it('begins no chain at or before a round without the Page, in whatever order events arrive', () => {
+    const random = seeded(4152);
+    let overtaken = 0;
+    for (let n = 0; n < 5000; n += 1) {
+      const arrival = history(random)
+        .map((seen) => ({ seen, key: random(1) }))
+        .sort((a, b) => a.key - b.key)
+        .map((x) => x.seen);
+      let state: ChainState = NOTHING;
+      let lastGone = -1;
+      for (const seen of arrival) {
+        // A round older than the last proof is ignored (page-proof-13); every other one is a gap.
+        const until = state.chainFrom === null ? null : state.chainUntil;
+        if (isGone(seen) && (until === null || text(seen.minute) >= until)) {
+          lastGone = Math.max(lastGone, seen.minute);
+        } else if (seen.minute < lastGone) overtaken += 1;
+        state = nextChain(state, event(seen));
+        if (state.chainFrom !== null && lastGone >= 0) {
+          expect(state.chainFrom > text(lastGone), `history ${n}`).toBe(true);
+        }
+      }
     }
+    expect(overtaken).toBeGreaterThan(1000);
   });
 });
