@@ -5243,3 +5243,7 @@ repeated after this merge.
 both `--reviewed` checks exit 0; the tests of the touched packages pass, but for one older time-of-day failure of K1's "TSCH attack 10"
 that passed alone; K1 0 leaks over 2,782 cases in 204 s; K2 19,007 of 19,007. The full `pnpm verify`, `pnpm test:e2e`, K3 and K6 were not run
 again on this tree; GitHub's checks on the pull request are the full run.
+
+**After the merge of main 7e4746361** (track T14K; reviewed in `autobuild/archive/T14F/reports/T14FmergeMain2.review.md`): typecheck, lint, check and both
+`--reviewed` checks exit 0; the tests of the touched packages pass; K1 0 leaks over 2,804 cases; K2 19,019 of 19,019. The full
+`pnpm verify`, `pnpm test:e2e`, K3 and K6 were not run again on this tree.
