@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 41 findings, 34 closed by a test, 6 accepted, 1 open (F-18).
+- Security: 42 findings, 34 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -367,6 +367,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TINB2-2 | low | K1 attack case TINB2 9 passed with either widget origin check left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
 | F-TINB2-3 | low | K1 attack case TINB2 7 passed with the WhatsApp account proof left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
 | F-TINB2-4 | low | A Meta channel whose access was taken away keeps its account's route and messages until it is removed | accepted: low: it needs an account that changes hands between two workspaces of the platform while Meta still delivers its webhooks to the platform's app, and the holder can end it by removing the channel. Not repaired with the merge review because the change is neither small nor safe in passing: a platform migration with two definer functions across tenants, the pair and business account routes, and a new proof on reactivation. The short form (such a channel takes no hooks, or its route is released at once) would drop the customers' messages of every workspace whose token merely ran out, and Meta does not deliver them again. |
+| F-TWEM-1 | low | A website chat session revoked before its first good messages call leaves that page reconnecting for up to 12 hours | open: low: only a member with the right `customize` causes it, in the one round trip between a new session and its first list, or while those lists fail for another reason; nothing leaks or is stored elsewhere, the words stay on the page as failed, the page makes about one call a minute, and a reload ends it, though the failed words must then be typed again (docs/HUMAN_TODO.md item 11.5) |
 
 ## Skipped live checks
 
@@ -5104,3 +5105,39 @@ Frozen change: `docs/contracts/records.md` 1.8 and the attachment clause of 6.8 
 Security findings F-TINB2-1 to 3 are closed by a test and F-TINB2-4 is accepted (low); see "Security findings". Left open for later: record-store statements name no `tenant_id`, so each is planned over all partitions of `records_v2` (TINB2S17); a member cannot send an image to a website visitor; the website chat has no embed script.
 
 Not verified: the live Meta check. No Meta app exists, so `pnpm test:live inbox-meta` was never run and no real Meta webhook was received (`docs/HUMAN_TODO.md` 9.TINB2-1, 9.TINB2-2); the channels are proven against fake Graph servers behind the real outgoing-call gate. The Graph API version `v27.0` is unchecked. No live mailbox either (9.TINB-1).
+
+## Final build, track TWEM
+
+Track TWEM built `packages/inbox-widget-client`, the logic of the website chat in a visitor's browser, on the widget routes of track TINB2, and `pnpm build:widget`. No screen and no browser test (builder rule 16; `autobuild/UI_DEFERRED.md`), no table, procedure or feature key, nothing to deploy. Design: `docs/ARCHITECTURE.md`, "Website chat client (track TWEM)"; use: `docs/HOWTO.md`, "Use the widget client".
+
+| Requirement | Asks | Proof |
+| --- | --- | --- |
+| Q37.150 | the package: `start`, `send`, `onMessages`, `stop` (and `retry`, `discard`, `setVisible`), token per widget key and origin, polling, backoff, one new session after a `401` | `packages/inbox-widget-client/test/` (`client`, `client-recovery`, `input`, `store`, `transport`, `attacks`); a real `401` cannot be read on another site, so D1 to D12 of `docs/DECISIONS.md` |
+| Q37.151 | one minified script exposing only `window.VanyreWidget.createClient`, at most 15 KiB gzipped, no route | `tools/build/test/widget.test.ts`, `pnpm build:widget` |
+| Q37.152 | the contract cases on a fake server and on TINB2's real routes | `test/contract.test.ts`, `packages/server/test/inbox/widget/client-contract.test.ts` |
+| Q37.153 | no screen, no browser test; ported code recorded | no change under `e2e/`, no app imports the package; `THIRD_PARTY.md`; this section |
+
+Steps: TWEMS01 (package, input rules, token storage, transport), S02 (fake server and contract cases), S03 (the client), S04 (the script), S05 (proof against the real routes), S06 (independent review on a stranger's website), S07 (acceptance), S08 and S08a (documents). Reports `autobuild/archive/TWEM/reports/TWEMS0*.md`; S01 to S06 were each reviewed.
+
+Commands and results (TWEMS07):
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 1232 s; 1562 files, 58596 tests: 58546 passed, 0 failed, 50 skipped; typecheck, lint and check ok |
+| `pnpm accept:run --only check:selftest --strict` | pass |
+| `node tools/checks/frozen.mjs --reviewed` | ok, 53 frozen files |
+| `node tools/checks/e2e-gate.mjs --reviewed` | ok, 0 recorded exceptions |
+| `pnpm test:e2e` | at closing, on 378d734ef: exit 0, 190 passed (33.1 min); `pnpm verify` again there: exit 0, 1198 s |
+
+| KPI | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| KW1 client | 459 of 459 cases in 11 files, on the fake and on the real routes (the count includes the bundle test) | every case passes on both | met |
+| KW2 bundle | 5638 bytes gzipped | builds; at most 15 KiB (15360 bytes) | met |
+
+Drift: TWEMS05 found seven differences between the wire page and the real routes (the lines `contract drift:` of `docs/DECISIONS.md`); one was a fault of the client (lengths are code points) and is repaired. Six changes planted in the server each turned the contract test red. TWEMS06 and its review found and repaired faults of recovery and of answers from a hostile or broken server; one finding stays open, F-TWEM-1 (low, `docs/HUMAN_TODO.md` 11.5).
+
+Deviations: the requirement's "stops on `401`" is met as D1 says, since a browser cannot read TINB2's `401` across sites; `retry`, `discard` and `setVisible` were added (D7, D8); no upload (D11); TWEMS06 changed the recovery rules of TWEMS03 (`docs/DECISIONS.md`, `TWEMS06`).
+
+Known limits: `docs/HOWTO.md`, "Use the widget client". In short: repeats behind a stuck message (D6); after a conversation was closed a reload shows only the new one; a message the server put aside stays `sent` and is never listed; no images to or from the visitor (D11; a member's image is refused by the server); a typed e-mail address or phone number is unproven, never a sign-in and never shown as verified; a session revoked before its first good call leaves the page `reconnecting` (F-TWEM-1); the assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
+
+Not verified: no real browser ran the client or the built script; no real website and no second origin. The browser suite passes but opens no website chat.

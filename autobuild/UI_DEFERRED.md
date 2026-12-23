@@ -351,3 +351,11 @@ The rows of "Screens for later" in `autobuild/archive/TINB2/SPEC.md`, with the s
 | TINB2 | TINB2S08b | Attachments in the conversation view: images inline, other files to download, the not-stored note in the body | `inbox.leads.timeline`, `inbox.messages.list`, `files.info`, `files.download` |
 | TINB2 | TINB2S18 | The website chat on a tenant's site (embed script and bubble, TINB2S09's service): start or resume with the start form, greeting, poll the conversation, send text, send a file (upload start, `PUT` to the signed link, send `fileId`), show `429` with `retry-after` | `POST /api/inbox/widget/session`, `POST` and `GET /api/inbox/widget/messages?after=` |
 | TINB2 | TINB2S14 | Replying to a lead with a website chat: the server does not pick the chat by itself (`inbox_no_channel`), so the view lets the member choose the conversation | `inbox.messages.send` (`conversationId`), `inbox.leads.timeline` |
+
+### Track TWEM (website chat client), added by TWEMS08
+
+The row of "Screens for later" in `autobuild/SPEC.md` of track TWEM (owner rule of 9 December 2026, builder rule 16). The client is built and tested without a real browser.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TWEM | the screen's own step | The widget on the customer's website: bubble, panel, start form (before `start`), messages with retry and discard of a failed one, input, upload (`uploadStart` and `fileId` are still missing in the client), greeting, built on `@erp/inbox-widget-client`; the route that serves the script (`dist/widget.js` of `pnpm build:widget`), with its embed snippet and a version in its address. First check of that step, because no real browser ran in TWEM: the built script on a second origin in a real browser (start, send, reply, expired token, `429`) | widget routes of TINB2 |

@@ -1854,3 +1854,70 @@ tests read every table of its schema `tenant`.
 5. The one exception: tests of parity and replay (and any that change the records table) run on
    scratch databases copied from the template (`scratchTenantDatabase(<own prefix>)`), dropped in
    `afterAll`.
+
+## Use the widget client
+
+`@erp/inbox-widget-client` is the logic of the website chat in the visitor's browser (`docs/ARCHITECTURE.md`, "Website chat client"). It has no screen.
+
+**1. Make a widget channel.** The tenant needs the features `inbox.core` and `inbox.widget` and a bound inbox (`inbox.settings.bind`); the caller needs the grant `customize`. Call `inbox.channels.create` with `{ kind: 'widget', name, settings: { allowedOrigins: ['https://www.example.com'], greeting } }`: no `externalId`, no `secrets`. `allowedOrigins` holds at most 10 exact `https://` origins (the site the chat stands on; `http://` only under `APP_ENV=test`), `greeting` is optional, 1 to 500 characters. The answer's `externalId` is the public widget key (`wpk_...`). `inbox.channels.update` replaces the whole `settings`. `inbox.widget.rotateKey` gives a new signing secret and ends every visitor session; the public key stays.
+
+**2. Build the script.** `pnpm build:widget` writes `packages/inbox-widget-client/dist/widget.js`, which defines `window.VanyreWidget.createClient`. No route serves it yet. The page must stand on **another origin** than the API: a `GET` from the API's own origin carries no `Origin` header and is refused.
+
+**3. Create the client** when the page loads; it does nothing by itself.
+
+```js
+const chat = VanyreWidget.createClient({ baseUrl: 'https://<app host>', key: 'wpk_...' });
+const unsubscribe = chat.onMessages((messages, status) => render(messages, status));
+
+const seen = () => chat.setVisible(document.visibilityState === 'visible');
+document.addEventListener('visibilitychange', seen);
+window.addEventListener('online', seen);
+seen();
+```
+
+A wrong address or key is a programmer's mistake and throws a `TypeError`. In code with a bundler use `createWidgetClient({ baseUrl, key, storage, fetch, clock })`.
+
+**4. Show the start form, then call `start`, and only when the visitor opens the chat.** The server allows 10 new sessions an hour per address and key. A resumed session does not count, but the visitors of one office or mobile network share an address, so a `start` for everyone who only looks at the page would use them up.
+
+```js
+const { greeting, resumed, profileTaken } = await chat.start({ name, email, phone });
+```
+
+All three members are optional; leave an empty field out (`name: value.trim() || undefined`), because an empty text is refused as `invalid_input`. The server stores them only with a **new** session: details typed after the chat was opened are **not** taken by a resumed session. `profileTaken` is then `false`, as it is when no details were given. So show the form before `start`, and do not tell the visitor they were saved when `profileTaken` is `false`.
+
+**5. Messages.**
+
+- `onMessages` calls the listener at once and on each change with the whole ordered list and the status (`idle`, `starting`, `live`, `reconnecting`, `refused`, `stopped`). Each message is `{ id, author, body, at, state }`; `author` is `customer`, `member` or `ai`; `state` is `sent`, `sending` or `failed`. It returns the function that ends it.
+- **Show `body` as text, never as HTML** (`textContent`): it is whatever a person wrote. Show `greeting` the same way.
+- `await chat.send(text)` adds the message at once. A send that is rejected after that leaves it in the list as `failed`, and the error has `localId`. A text rejected as `invalid_input`, or a send rejected as `not_started`, adds nothing to the list: keep the words in the input field.
+- `chat.retry(id)` sends a `failed` message again; `chat.discard(id)` removes it. A message whose answer was lost is never sent again by itself, because it may be stored: let the visitor decide.
+- `chat.setVisible(false)` slows polling to every 30 s; `setVisible(true)`, also when already visible, asks now (for `visibilitychange` and `online`).
+- `chat.stop()` ends polling and rejects waiting sends; the token stays in the storage, and `start` goes on again.
+
+**6. Lengths.** A text is 1 to 2,000 characters and a name 1 to 80, both after trimming (a name also after each run of spaces became one), counted in **code points**. Do not use the `maxlength` attribute or `value.length`: they count UTF-16 units and stop an emoji text at half. Count `[...value.trim()].length`.
+
+**7. Error codes.** `WidgetClientError` carries only a `code` (and `field`, `retryAfterMs`, `localId` where they apply); the screen has the words.
+
+| Code | Meaning | What the screen does |
+| --- | --- | --- |
+| `invalid_input` | the text or a form field (`field`) breaks the rules; nothing was called. Also `retry` of an id that is no failed message | mark the field |
+| `not_started` | `send` or `retry` before a good `start` | call `start` first |
+| `limited` | the server's `429` | wait `retryAfterMs`, then let the visitor try again |
+| `refused` | a `401` the script could read. On another site a refusal usually arrives as `unreachable` | say the chat is not available |
+| `unreachable` | no readable answer: offline, a timeout, a refusal without CORS headers, the limiter, or a page that broke a built-in | offer to try again |
+| `server` | an answer the client cannot use | offer to try again |
+| `stopped` | `stop` was called | nothing |
+
+A failed `start` leaves the status `idle`, or `refused`.
+
+**8. When a contract test goes red** (`pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts`), the server and the client differ. Decide which is meant. If the server's change is meant, change in this order: the case (`src/testing/contract-cases.ts`), the fake (`src/testing/fake-server.ts`), the client (`src/`), and write a `contract drift:` line in `docs/DECISIONS.md`. Never loosen a case to get a pass.
+
+**Known limits.**
+
+- While one message is stuck on its way the server repeats the ones after it; the client drops the repeats, but more than 100 newer messages do not show until it is settled.
+- After a conversation was closed, a reload shows only the new one.
+- A message the server put aside (a blocked sender, a payload it cannot use) stays `sent` and is never listed.
+- No images go to or from the visitor in this client; a member's image to a website visitor is refused by the server.
+- An e-mail address or phone number typed in is **unproven**: it is never a sign-in and is never shown as verified.
+- A session revoked (by `inbox.widget.rotateKey` or a change of its row) before its first good list or send leaves the page `reconnecting`, its sends failing with `unreachable` (the words stay as `failed`), until the 12-hour renewal, `stop` and `start`, or a reload, which loses the failed words (finding F-TWEM-1).
+- The assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.

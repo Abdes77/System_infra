@@ -42,6 +42,7 @@
     "push:keys": "node tools/push/keys.mjs",
     "isolation:probe": "tsx tools/isolation/probe.mjs",
     "build": "turbo run build",
+    "build:widget": "node tools/build/widget.mjs",
     "check:licences": "node tools/checks/licences.mjs",
     "check:imports": "node tools/checks/imports.mjs",
     "check:db-access": "node tools/checks/db-access.mjs",

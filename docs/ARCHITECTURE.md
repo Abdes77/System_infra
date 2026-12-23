@@ -30,6 +30,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
 | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
 | `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
+| `packages/inbox-widget-client` | the logic of the website chat in a visitor's browser: session, sending, polling, recovery; no screen, no DOM, no framework, no run-time dependency (track TWEM, "Website chat client" below) | browser-safe (only tests of `packages/server` import it so far) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -53,6 +54,7 @@ experiment-rules -> ads-signals
 ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
+inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
 ledger        -> (none)
 purchasing    -> (none)
 einvoice      -> (none)
@@ -8728,3 +8730,41 @@ A test that makes a generated table uses the local target `moved`, never `test`
 (`docs/HOWTO.md`, "Write a test that makes a generated table"). The workflow
 `.github/workflows/generated-migrations.yml` runs the phase every hour and by hand, on `main` only,
 in its own concurrency group with a 15 minute limit, and does nothing without the migrator secret.
+
+## Website chat client (track TWEM)
+
+`packages/inbox-widget-client` (`@erp/inbox-widget-client`) is the visitor's side of the routes of "The website chat" above. It shows no text (errors and states are codes) and no route serves it yet. How to use it: `docs/HOWTO.md`, "Use the widget client".
+
+**Parts.**
+
+| File | Holds |
+| --- | --- |
+| `src/ports.ts` | what the caller passes in: `StoragePort`, `FetchPort`, `ClockPort` |
+| `src/wire.ts` | paths, limits and body types of the three calls |
+| `src/input.ts` | what may be sent: text, start form, API address, widget key |
+| `src/store.ts` | the token, and nothing else, in the given storage |
+| `src/errors.ts`, `src/index.ts` | `WidgetClientError` and its codes; the public exports |
+| `src/transport.ts` | the three calls, each answered as one value; 15 s timeout; no cookie, no redirect |
+| `src/client.ts`, `src/messages.ts` | `createWidgetClient` and the one ordered message list |
+| `src/browser.ts` | the script's entry: `createClient` with the page's storage, `fetch`, timers and clock; the only file that names a global |
+| `src/testing/` | entry `@erp/inbox-widget-client/testing`: a browser's `fetch`, a fake server, the contract cases |
+
+`pnpm build:widget` (`tools/build/widget.mjs`, esbuild) writes `dist/widget.js` (not committed), an IIFE that defines `window.VanyreWidget.createClient`, at most 15 KiB gzipped.
+
+**State rules in short.** Status is `idle`, `starting`, `live`, `reconnecting`, `refused` or `stopped`; a message is `sending`, `sent` or `failed`. One session call and one list run at a time; sends go one by one. The list is asked every 3 s while the page is visible and every 30 s while hidden, with a growing pause after failures and a wait for `retry-after` after `429`. Two unreachable lists, a readable `401`, or a refused send lead to one session check, whose answer says whether the session lives (`resumed`) or a new one begins; a new session that has not worked yet is not replaced by another. The session is renewed every 12 hours.
+
+**Where it differs from the plain reading of the requirement** (`docs/DECISIONS.md`, `TWEMS01: D..`):
+
+- D1. A real `401` has no CORS headers, so on a customer's site it looks like being offline: after two failed polls the client asks `POST session` with its token, and `resumed` tells whether the session lives.
+- D2. Only the service's `429` is readable; the limiter in memory and `TENANT_BUSY` are handled as failed calls with backoff.
+- D3. A dead token at `POST session` starts a new session, so the stored token is always offered; its age is never judged by the visitor's clock.
+- D4. Polling does not extend a session (24 hours), so the client renews every 12 hours.
+- D5. A bad text or start form also answers `401`, so the client checks them first and rejects with a code.
+- D6. The list repeats messages while an older one is on its way; repeats are dropped by id. With more than 100 behind a stuck message, newer ones do not show until it is settled.
+- D7. There is no idempotency key: a message whose answer was lost is never sent again by itself. Only a readable `401` allows one more try.
+- D8. Beyond the four named functions: `setVisible`, `retry`, `discard`; `onMessages` gives the whole ordered list and a status.
+- D9. The storage key is `vanyre-widget:<origin of the API>:<widget key>`.
+- D10. The page must stand on another origin than the API (a same-origin `GET` carries no `Origin`).
+- D11. No files are sent by this client.
+
+**The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.

@@ -951,7 +951,6 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - T10PS11: `docs/BUILD_REPORT.md` gives KP1 as 121 ms (the value in `.tmp/print-kpi/KP1.json`), not the 114 ms of the T10PS10 report: a later browser run rewrote the file; both pass.
 - OWNER (8 December 2026): MIT-0 is added to the allowed licences (it is MIT without the notice requirement): `docs/SPEC.md` section 4, `CLAUDE.md` and `tools/checks/licences.mjs`. Needed by the email code to be ported from the owner's Customer-Support repository (nodemailer, postal-mime).
 
-
 ## Final build, track T10C
 
 - T10CS01: `form.defaults` is a list `{ field, from }[]`, not the record `Record<fieldId, Operand>` of design 4.4, because the builder's generated settings form (`widgetOf`) shows a record-shaped schema as the "unsupported schema" fallback and `packages/builder/src/**` is not changed in this track.
@@ -4089,7 +4088,6 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
 - T05 merge: `docs/acceptance/suites.json` and `autobuild/kpi.json` are main's (CHAIN rules 5 and 8); T05's four `signin:*` suites are run again after the merge.
 - T05 merge: the `me` row of the procedure table in `docs/ARCHITECTURE.md` names `signIn` among the members of `me.get` (the merged `meSchema` has it; `contract.test.ts` "answers me.get with every member the table lists" reads the row word by word, so the row names members only).
 
-
 ## Final build, track T11A
 
 - T11A plan: the spec's step T11AS03 ("Writers and readers") is split in three, because the code now names `tenant.audit_log` or `tenant.outbox` in 17 files outside `packages/db` against the design's 6 (design 4.1 predates T02B, T03, T07, TINB and TRST1): T11AS03 the write path (`packages/db/src/logs.ts`, `write-path.ts`, `processOutbox`, the test databases' flag, tenancy §5 and the frozen `write-path.test.ts`), T11AS04 the job runner, `cancelJob`, the rebuild, `jobs.retry` and `audit.list`, T11AS05 the remaining readers. The other spec steps are renumbered: spec T11AS04 (switch) is T11AS07, T11AS05 (cron and sweep) is T11AS08, T11AS06 (check) stays T11AS06, T11AS07 (isolation) is T11AS09, T11AS08 (rehearsal and measurement) is T11AS10, T11AS09 (acceptance) is T11AS11, T11AS10 (documents) is T11AS12.
@@ -5144,7 +5142,6 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
 - T15JS07: when T15K removes `starter.ts`, the merge collides with this track's edits of `packages/tax/test/edge.test.ts`, `packages/tax/test/edge.node.test.ts` and `packages/tax/src/index.ts`; resolve by keeping both sides' names minus `starter.ts`, `STARTER_CHECKED_ON`, `starterCodes` and `StarterCode`.
 - T15JS08: the track's K6 reading (navigation p95 76.1 ms, shell 317.25 kB) is above main's (63.2 ms, 307.61 kB) and is written so in `docs/BUILD_REPORT.md`, not as "not worse"; both are inside the target, and no app imports `@erp/tax`.
 - T15JS03: a US buyer without a region is `buyer_region_required`, decided before the state's flag is read; the flag is not checked when the region is `null`.
-
 
 ## Final build, track T16V
 
@@ -7567,6 +7564,45 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - CONTRACT 2026-12-23 | file: `docs/contracts/configuration.md` | sha256: 44355d4e537f933c6df0641f148c61efce096bd8fd7a0111009dd88b36321f95 | merge of: 2ed45713f6b8178add00f0f1bad4c9505c354067112f1db2e931bb77b890a9be, 527ee3d1a58071b4bf59ceb61e134e4d92c0e101fa2c4b4d1df930753ab09622
 - CONTRACT 2026-12-23 | file: `docs/contracts/records.md` | sha256: e5d217d43dbb5ab19cae010bc63de35ddbac2e0353414e45562257966f1866be | merge of: 143cee0cf6f88e9d9d22bccb4e50e3f0617435861800c59de3c19e37817ccd2a, abfb26be669c0cb63f93188dcba412d1355002a9b32cf8e55dd9273180b29082
 - CONTRACT 2026-12-23 | file: `docs/contracts/tenancy.md` | sha256: 6ace32de5dc3d9df070e089f43e02eb107308bfabe2cd8a52d0f3c1f62f2819f | merge of: d357a76243fe837961d9757418a7cb7fd409f2f9c6ccc475a825446dea523be0, ba5a90733e7cda377a3b22ffa2d72811269a30876cefc3edb55ddd7a86af2156
+
+## Final build, track TWEM
+
+- TWEMS01: D1. The spec says "stops on `401`". The real `401` has no CORS headers, so on a customer's site it arrives as a failed `fetch`, the same as being offline. The client treats a readable `401` as the spec says, and after two failed polls in a row asks `POST session` with its token: `resumed` tells whether the session still lives.
+- TWEMS01: D2. Only the service's own `429` is readable in a browser. The limiter in memory (20 calls a minute per address on the session path, **preflights counted**) and `TENANT_BUSY` answer without CORS headers and are handled as failed calls, with backoff.
+- TWEMS01: D3. A dead token at `POST session` is not refused; it starts a new session. So the client always offers the stored token and never judges its age by the visitor's clock, which can be wrong.
+- TWEMS01: D4. Polling does not extend a session: it ends 24 hours after the last `POST session`. The client renews every 12 hours; a clock set back counts as due.
+- TWEMS01: D5. Text and start-form faults also answer `401`. So the client checks them first by the same rules and rejects with a code, without a call.
+- TWEMS01: D6. The list repeats messages while an older one is on its way: repeats are dropped by id. With more than 100 behind a stuck message, newer ones do not show until it is settled (known limit of TINB2).
+- TWEMS01: D7. The server has no idempotency key: a message whose answer was lost is **never** sent again by itself, because it may be stored, whatever a later session check says. It is `failed` and the visitor decides. Only a readable `401` proves that nothing was stored and allows one more try.
+- TWEMS01: D8. More than the spec's four functions: `setVisible(boolean)`, because reading the page is DOM work; `retry(id)` and `discard(id)`, because of D7. `onMessages` gives the whole ordered list and a status, not single messages.
+- TWEMS01: D9. The storage key is `vanyre-widget:<origin of baseUrl>:<widget key>`. The browser's storage is already separate per site, and the server ties a session to its site; the API's origin in the key keeps a token from another server.
+- TWEMS01: D10. The widget must stand on another origin than the API: a same-origin `GET` carries no `Origin` header, and the server refuses it.
+- TWEMS01: D11. Files are not sent by this client (`uploadStart`, `fileId`): Q37.150 names text only. The upload comes with the screen (`autobuild/UI_DEFERRED.md`).
+- TWEMS01: D12. The browser suite runs once, at closing, before the pull request (`autobuild/CHAIN.md` step 6 c), not in the acceptance step: no app imports the package and `e2e/` is untouched.
+- TWEMS01: a `200` of `POST session` whose `token` does not fit the server's bearer rule is `server`: a token the client could never send back is not a token.
+- TWEMS01: `retry-after: 0` is read as 1 s (the server writes at least 1); only a missing or non-numeric header means 60 s.
+- TWEMS01: the start form's `name` is measured after each run of whitespace became one space, which is what is sent, so the server takes it whichever way it measures.
+- TWEMS02: the fake checks texts and the start form with `src/input.ts`, so the server's rules stand once in the package; the samples prove that file and the fake against the same `ok`.
+- TWEMS02: the fake's ids come from `crypto.randomUUID()`, not `newId()`: the package has no dependency at all, and the ids stand for the server's and never reach a database.
+- TWEMS02: the fake leaves out the 60 ms floor of a `401` and the limiter's IPv6 `/64` key: no case can see the first without waiting on real time, and tests use IPv4 addresses.
+- TWEMS02: `W01` and `W02` take the server's now as this process's `Date.now()`, with or without the time the cases moved the target (5 minutes of slack): `ContractTarget` gives no clock to read.
+- TWEMS02: `W14`, `W15` and `W18` try a second time with a new address or session before they fail, so a fixed window turning over in the middle does not fail a correct server.
+- TWEMS02: `W15` sends two messages, counts 28 with `fillMessages` and expects the 31st refused with a `retry-after` of at most 60 s (the window is a minute).
+- TWEMS02 (review): `W18` still takes 20 to 40 calls in one run, but a run that lets more than 20 through is run once more with a new address: only a minute turning over explains it once, and a limit of 30 or a count per method would otherwise pass.
+- TWEMS02 (review): `W02` also moves 5 minutes past the first token's end (that one is dead, the resumed one works), and `W05` moves past 24 hours for an expired token, so its one body is compared for a dead token, a parameter, a text and a start form too.
+- TWEMS03: `send`, `retry` during `starting` and after `refused` reject with `not_started`, as before the first start: only a good `start` makes sending possible. `retry` of an id that is no failed message is `invalid_input`; `discard` of one does nothing.
+- TWEMS03: `profileTaken` is true when the details of this call (or, without any, the kept ones) are those the new session was made with. A second `start` with other details, at the same moment or later, gets false, and its details are kept for a later new session.
+- TWEMS03: "never more than one new session without a good messages call" counts the session of `start` too. So while a new session has not worked yet (no good list or send) no failed list or refused send leads to a session call: lists go on with their pauses, the status is `reconnecting`, a send goes out directly and proves the session. Only the renewal after 12 hours still asks, because the token is dead after 24.
+- TWEMS03: status `reconnecting` lasts until a good session check; when the lists then still fail it is `live` until the next check, because sends work (rule 5, "Good: back to polling").
+- TWEMS03: a send, or `setVisible(true)`, within 3 s after a failed session check moves the next check to those 3 s instead of leaving the visitor to the whole wait (up to 300 s).
+- TWEMS03: after another tab's token the list is replaced only when we had listed messages and the first page with messages (or the last empty one) shares no id with them. A failed message of before such a replacement, or of before a new session, is never taken for a listed one: it was sent to another conversation.
+- TWEMS03: a failed message whose first attempt was lost stays matchable after a `retry` that fails too, and one listed message takes the place of at most one failed one. While a send with the same text is under way the match waits for its answer, which tells whose message it is.
+- TWEMS03: `stop` and `refused` tell the listener once more, with the waiting messages `failed`; the one under way counts as lost, so after `start` the server's version can take its place.
+- TWEMS03: a retried message keeps its id `local:<n>`, so the page can keep its element.
+- TWEMS03 (review): a send, or `setVisible(true)`, during a session check that then fails also moves the next check to 3 s after it, once: the call under way may have begun before the network was back, and the wait can be 300 s.
+- TWEMS03 (review): "the first list after a good check" is meant literally: a readable `401` after a list that merely failed leads to a new check, unless the session is a new one that has not worked yet; then it is `refused`.
+- TWEMS04: the script takes the in-memory storage also when `localStorage` is absent or null, not only when reading it throws; a script over KW2 is still written to `dist/` and the command then exits 1.
+
 - TINB2S01: the two new keep tables (`inbox_widget_sessions`, `inbox_wa_templates`) raise the keep count of `packages/db/test/tenant-tables.test.ts` from 21 to 23, and `packages/db/test/inbox-tables.test.ts`, which lists every `tenant.inbox_%` table, now expects them too (held to the same `tenant_id`-first key and no foreign key); both tests are outside the step's Owns but enumerate tables, so they had to follow. Reuse existing `tenant.connector_calls` (check widened by 3612) instead of a separate inbox call table.
 
 - TINB2: verify_timeout_s 900 -> 1,000 (owner, 17 December 2026). The acceptance limit of `pnpm verify` stays 1,000 s; no test dropped, skipped or loosened.
@@ -7700,3 +7736,25 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TINB2S13a: the staff Connectors table got wider than its container because the `whatsapp_cloud` and `meta_messaging` rows hold long lists and `TableCell` never wraps (axe `scrollable-region-focusable`); the hosts and operations cells now wrap. A focusable container in `packages/ui/src/components/ui/table.tsx` would settle it for every table and is left to the UI work.
 
 - CONTRACT 2026-12-23 | file: `docs/contracts/records.md` | sha256: 448de0e79f6854d09bebb2c29e0c7d5c897020cc8090f79daaac3a7a41cb2b04 | merge of: e5d217d43dbb5ab19cae010bc63de35ddbac2e0353414e45562257966f1866be, 410d4d1cd2833637f849fe12e417c4c70946428d3b6c3404b38e97cdfebffdfa
+- TWEMS05: contract drift: lengths are counted in code points (Zod 4.6.7), not in JavaScript `length`: 2,000 emoji are a text and 80 a name. `checkText` and `checkProfile` refused texts the server takes; they now count as it does, packages/inbox-widget-client/src/input.ts
+- TWEMS05: contract drift: the 200 characters of `after` are code points too, packages/inbox-widget-client/src/testing/fake-server.ts
+- TWEMS05: contract drift: a new session of a request without a client address is not counted against the 10 an hour (TINB2 `d2e6dc323`); the host always sets one, so D2 stands, packages/inbox-widget-client/src/testing/fake-server.ts
+- TWEMS05: contract drift: while there is no conversation a readable `after` comes back as the cursor, not `""`; the client starts each new session without a cursor and is not touched, packages/inbox-widget-client/src/testing/fake-server.ts
+- TWEMS05: contract drift: the server reads a body as JSON whatever its `content-type` says; the client goes on sending `application/json`, packages/inbox-widget-client/src/testing/fake-server.ts
+- TWEMS05: contract drift: any text of 1 to 2,000 characters may be offered as `token` at `POST session`; one that does not look like a token starts a new session, only an empty or longer one is refused. The client still offers only what the bearer rule reads, packages/inbox-widget-client/src/testing/fake-server.ts
+- TWEMS05: contract drift: a name is measured as it was sent, before its runs of whitespace are joined; the client sends it joined (TWEMS01), so `checkProfile` stays and only the fake measures both, packages/inbox-widget-client/src/testing/fake-server.ts
+- TWEMS05: accepted, not repaired in the fake: it refuses `{ uploadStart }` and `{ fileId }`, which the server takes, because this client sends no files (D11); and the two gaps of TWEMS02 stay (no 60 ms floor, IPv6 counted whole).
+- TWEMS05: `client-real:` runs the client against a second app over the same tenant, with a server clock of its own: after the cases moved theirs by days, a visitor's message would carry a later time than the reply to it, which real time cannot produce.
+- TWEMS06: catch-up without pauses ends after 50 pages in a row (5,000 messages); the rest of a longer conversation comes a page per usual pause, so that a cursor that moves for ever makes no loop.
+- TWEMS06: rule 5 of TWEMS03 is changed in two places: after a check that made a **new** session the first list goes out at once (not after the pause of rule 4), because a session that ends before it ever worked is not replaced; and a `429` of the session call is waited out for at least 6 s, whatever its `retry-after` says.
+- TWEMS06: a cursor of more than 200 characters is not kept (the last good one stays), and an id that begins with `local:` is not taken from the server: that name belongs to the messages the visitor has not sent.
+- TWEMS06: a send answered after its session was replaced leaves the list, as every answered message of an old session does; `send` still resolves with its id.
+- TWEMS06: when another tab has begun a new session and this page has nothing listed, the doubt stays until the first list with items; answered messages it does not hold then leave the list.
+- TWEMS06: a built-in of the page that throws makes `start` reject with `unreachable`, as a call it breaks already did; no new code, because the page can do nothing else about it.
+- TWEMS06: a session revoked before its first good messages call is kept as it is (F-TWEM-1, low): every way to notice it on another site makes a second new session, which `attack-flood:` forbids; the window is cut to one round trip.
+- TWEMS06: session answers that are lost after the server made the session cannot be told from a server that is down; what bounds them is the growing pause (at most 300 s) and the server's 10 new sessions an hour. Tested, not counted as a finding.
+- TWEMS06 (review): rule 5 of TWEMS03 is changed once more: after a check that made a **new** session, the next recovery waits 6 s before its session call, once (a send or `setVisible(true)` still brings it after 3 s). The first list of that session no longer has a pause before it, and without this wait sessions that work and end again and again cost 2,400 calls an hour instead of 1,200.
+- TWEMS06 (review): a `start` that fails on something the page did (a start form whose property throws) ends only the run it began itself; a conversation that is there or starting goes on.
+- TWEMS07: the full `pnpm verify` ran in this step, by the builder, exit 0 after 1,232 s (not `pnpm accept:run --only verify`, which stops at 1,000 s); the browser suite `pnpm test:e2e` runs at closing (D12).
+- TWEMS08: the deferred screen stands as its own headed table at the end of `autobuild/UI_DEFERRED.md`, as other tracks did, not inside TINB2's table; `THIRD_PARTY.md` already had a row for every file named under `Copied files:`, so it is unchanged.
+- TWEMS08a: the track's own check autobuild/archive/TWEM/steps/twem-checks.mjs was wrong, not the text: it no longer counts the generated line "- Security: ..." of docs/BUILD_REPORT.md as a line of others removed, as long as exactly one stands there; "findings --report" in pnpm check still holds that line to the register.
