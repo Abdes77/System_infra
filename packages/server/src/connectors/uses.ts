@@ -225,12 +225,12 @@ function knownFormat(schemaVersion: unknown): void {
 async function entriesOfStored(stored: unknown, rows: () => Promise<EntryRow[]>): Promise<Entries> {
   const entries: Entries = new Map();
   if (isObject(stored)) knownFormat(stored.schemaVersion);
-  if (isObject(stored) && Array.isArray(stored.objects)) {
+  if (isObject(stored) && Array.isArray(stored.objects) && stored.stored === undefined) {
     for (const entry of stored.objects) {
       const id = String(isObject(entry) ? entry.id : entry);
       entries.set(id, [...(entries.get(id) ?? []), entry]);
     }
-  } else if (isObject(stored) && stored.stored === 'rows') {
+  } else if (isObject(stored) && stored.stored === 'rows' && stored.objects === undefined) {
     for (const row of await rows()) {
       if (row.entry !== null) knownFormat(row.format);
       entries.set(row.id, [row.entry]);

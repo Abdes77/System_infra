@@ -4440,7 +4440,7 @@ One full `pnpm verify` exited 0 in 1,674 s: 1,472 test files and 55,660 tests pa
 
 **Steps and reviews.** TIMPDWS01 (tests first), TIMPDWS02a (the version; TIMPDWS02 was stopped by
 a test limit that `main` has since repaired), TIMPDWS03 (`uses.ts`), TIMPDWS04 (independent
-review on Opus at high instead of Fable, `autobuild/FABLE_OWED.md`: two kinds of stored use that
+review on Opus at high instead of Fable, whose look followed on 23 December: two kinds of stored use that
 `connectionUses` missed, repaired), TIMPDWS05 (acceptance and these documents). No frozen contract
 file changed and no file was copied.
 
@@ -4460,11 +4460,13 @@ choice (above); `connectionUses` gives such a warning its numbers.
 
 - The import keeps only the first 100 row errors. A writer of changes reads what became of its lines
   from `tenant.command_log`, so it keeps its own command ids.
-- Two lines of one import that change the same record at the same version conflict with each other.
+- Two lines of one import that change the same field of one record at the same version to different
+  values conflict: the first is written, the second refused.
 - The person in `created_by` of an import can cancel it, a batch of changes too.
 - A stored line with a member other than `commandId`, `cells` and `version` is `invalid_row`.
 - `connectionUses` is a snapshot outside any lock. "Remove unless used" needs a guard of its own.
-- One answer of it takes about 80 to 100 ms: it is not asked once per row of a list.
+- One answer of it takes some 30 to 100 ms (readings of two reviews on test workspaces): it is not
+  asked once per row of a list.
 - It judges no person: the caller checks `config.edit.workflows` first.
 - It throws for a configuration it cannot read, one of a later format too, and for an id that is no
   UUID. The caller must not turn that into "no use".

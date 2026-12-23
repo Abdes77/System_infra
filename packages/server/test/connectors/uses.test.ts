@@ -524,6 +524,39 @@ describe.each([1, 2] as const)('a format this build does not know, storage %i', 
   });
 });
 
+describe('stored rows and documents at the edge', () => {
+  it('U-29 a row without an entry is of no format: the object is gone, whatever wrote it', async () => {
+    const db = await workspace([], 2);
+    const conn = await connection(db);
+    await plantVersion(db, 2, [entryOf(source(sourceBodyOf(conn.key, { broken: true })))]);
+    await plant(db, (tx) => plantRevs(tx, 2, [{ id: newId(), entry: null }], 99));
+    resetLoaderCaches();
+    expect(await usesOf(db, conn.id)).toEqual(sources(1));
+  });
+
+  it('U-09 throws for a document that is of both forms', async () => {
+    const db = await workspace([], 2);
+    const conn = await connection(db);
+    await plant(db, async (tx) => {
+      await tx.query(
+        `insert into tenant.config_versions (tenant_id, version, doc, pins, source)
+         values ($1::uuid, 2, '{"schemaVersion":2,"stored":"rows","objects":[]}'::jsonb,
+                 $2::jsonb, 'publish')`,
+        [tx.tenantId, JSON.stringify([pin])],
+      );
+      await plantRevs(tx, 2, [entryOf(source(sourceBodyOf(conn.key)))]);
+      await tx.query(
+        `update tenant.config_state set published_version = 2 where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      );
+    });
+    resetLoaderCaches();
+    await expect(usesOf(db, conn.id)).rejects.toThrow(
+      'a stored configuration document cannot be read',
+    );
+  });
+});
+
 describe('the other kinds', () => {
   it('U-10 counts the scheduling link', async () => {
     const conn = newId();
