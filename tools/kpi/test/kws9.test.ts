@@ -6,9 +6,18 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DoorDeps, SiteRef } from '../../../packages/server/src/sites/door/index.ts';
+import { openDoor } from '../../../packages/server/src/sites/door/index.ts';
+import {
+  newPlace,
+  newRule,
+  newSite,
+  newStand,
+} from '../../../packages/server/test/sites/door/support.ts';
 import { readKpi } from '../lib.mjs';
 import { childEnv, DATABASE, judge, kpi, measure, parseArgs } from '../sites/kws9.mjs';
 import { hourFrom, newClock } from '../sites/kws9-clock.mjs';
+import { type Hour, straightRequest } from '../sites/kws9-hour.ts';
 import {
   countStored,
   HOUR,
@@ -19,6 +28,14 @@ import {
   wordsOf,
 } from '../sites/kws9-plan.mjs';
 import { chosen, runKpi } from '../sites.mjs';
+
+// No test here touches a database: a run that wants one finds that it does not answer.
+vi.mock('../../db/lib.mjs', async (original) => ({
+  ...(await original<object>()),
+  psql: () => {
+    throw new Error('psql failed: no server');
+  },
+}));
 
 const plan = planOf();
 const share = <T>(list: T[], pick: (one: T) => unknown) => {
@@ -188,6 +205,38 @@ describe('the plan', () => {
   });
 });
 
+describe('a sending straight to the address', () => {
+  const site: SiteRef = newSite();
+  const { deps } = newStand();
+  const hour = {
+    deps,
+    site,
+    otherSite: { ...site, siteId: newSite().siteId },
+    otherTenant: { ...site, tenantId: newSite().tenantId },
+    place: newPlace(),
+  } as Omit<Hour, 'clock' | 'endpoint'> as Hour;
+  const rule = newRule();
+  const ask = (request: Request) => openDoor(request, site, rule, deps as DoorDeps);
+
+  it.each(STRAIGHT)(
+    '%s: held in every form, let in with the wrong part put right',
+    async (kind) => {
+      for (const variant of [0, 1, 2]) {
+        for (const withPlace of [true, false]) {
+          const address = `10.${variant}.${Number(withPlace)}.${STRAIGHT.indexOf(kind)}`;
+          const one = { id: 'a1', at: 0, kind, address, withPlace, variant };
+          expect((await ask(straightRequest(hour, one))).ok).toBe(false);
+          expect(await ask(straightRequest(hour, one, true))).toMatchObject({
+            ok: true,
+            body: { who: ['a1'], message: [wordsOf('a1')] },
+            suspect: false,
+          });
+        }
+      }
+    },
+  );
+});
+
 describe('what the stored rows say', () => {
   const row = (who: string, over = {}) => ({ who, words: wordsOf(who), suspect: false, ...over });
   const all = plan.people.map((p) => row(p.id, { words: lastWords(p) }));
@@ -337,6 +386,18 @@ describe('the command', () => {
     expect(() => log()).toThrow();
     const wrong = await measure({ argv: ['--sendings', 'many'] });
     expect(wrong).toMatchObject({ value: null, pass: false, record: false });
+  });
+
+  it('a small run writes nothing either when the database does not answer', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const argv = ['--gate', '--sendings', '500'];
+    const signals = process.listenerCount('SIGTERM');
+    expect(await measure({ argv })).toMatchObject({ value: null, pass: false, record: false });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('not dropped'));
+    expect(process.listenerCount('SIGTERM')).toBe(signals);
+    expect(await runKpi({ kpi, measure }, argv, root)).toBe(1);
+    expect(readKpi(root)).toEqual({});
+    expect(() => log()).toThrow();
   });
 
   it('takes --sendings and --proof-after; without them it is the measurement', () => {

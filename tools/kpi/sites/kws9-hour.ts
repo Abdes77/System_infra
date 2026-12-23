@@ -234,7 +234,10 @@ export async function runHour(hour: Hour, plan: Plan): Promise<{ made: Tally; an
   return { made, answers };
 }
 
-/** The request of one of (a). `good` leaves out what makes it wrong, for the control. */
+/**
+ * The request of one of (a). `good`, for the control: built the same way, with the right value in
+ * place of the one that makes it wrong.
+ */
 export function straightRequest(hour: Hour, one: Straight, good = false): Request {
   const { deps, site, otherSite, otherTenant, place } = hour;
   const { kind, variant } = one;
@@ -242,51 +245,56 @@ export function straightRequest(hour: Hour, one: Straight, good = false): Reques
     ticketOf(where, over, age, place);
   const fields = { who: one.id, message: wordsOf(one.id), _more: '' };
   const over: Sending = { fields, ip: one.address, ...(one.withPlace ? { place } : {}) };
-  if (good) return sending(site, { ...over, ticket: at(site) });
   switch (kind) {
     case 'no-ticket':
-      return sending(site, { fields, ip: one.address });
+      return sending(site, { fields, ip: one.address, ...(good ? { ticket: at(site) } : {}) });
     case 'no-ticket-with-place':
-      return sending(site, { ...over, place });
+      return sending(site, { ...over, place, ...(good ? { ticket: at(site) } : {}) });
     case 'made-up': {
       const [version, payload = '', mac = ''] = at(site).split('.');
       const values = JSON.parse(Buffer.from(payload, 'base64url').toString()) as unknown[];
-      const altered = Buffer.from(JSON.stringify(values.with(2, 1))).toString('base64url');
+      const issuedAt = good ? values[2] : 1;
+      const altered = Buffer.from(JSON.stringify(values.with(2, issuedAt))).toString('base64url');
       const tickets = [`${version}.${altered}.${mac}`, `v1.${payload}.${'A'.repeat(43)}`, one.id];
-      return sending(site, { ...over, ticket: tickets[variant] });
+      return sending(site, { ...over, ticket: tickets[good ? 0 : variant] });
     }
     case 'other-key': {
       const env = { SITES_SIGNING_KEY: 'another-key-of-the-same-length-0123456789' };
-      return sending(site, { ...over, ticket: at(site, 5_000, { ...deps, env } as DoorDeps) });
+      const other = { ...deps, env } as DoorDeps;
+      return sending(site, { ...over, ticket: at(site, 5_000, good ? deps : other) });
     }
     case 'other-site':
-      return sending(site, { ...over, ticket: at(otherSite) });
+      return sending(site, { ...over, ticket: at(good ? site : otherSite) });
     case 'other-tenant':
-      return sending(site, { ...over, ticket: at(otherTenant) });
-    case 'old':
-      return sending(site, { ...over, ticket: at(site, ([24.01, 25, 240][variant] ?? 25) * HOUR) });
+      return sending(site, { ...over, ticket: at(good ? site : otherTenant) });
+    case 'old': {
+      const hours = good ? 23 : ([24.01, 25, 240][variant] ?? 25);
+      return sending(site, { ...over, ticket: at(site, hours * HOUR) });
+    }
     case 'wrong-origin': {
-      const headers = [
-        { origin: 'https://robot.example' },
-        { origin: 'null' },
-        { origin: `https://${site.host}.robot.example` },
-      ][variant];
-      return sending(site, { ...over, ticket: at(site), ...(headers ? { headers } : {}) });
+      const wrong = ['https://robot.example', 'null', `https://${site.host}.robot.example`];
+      const origin = good ? `https://${site.host}` : (wrong[variant] ?? 'null');
+      return sending(site, { ...over, ticket: at(site), headers: { origin } });
     }
     case 'wrong-method': {
       const request = sending(site, { ...over, ticket: at(site) });
       const { headers, body } = request;
-      const method = ['PUT', 'PATCH', 'GET'][variant] ?? 'PUT';
+      const method = good ? 'POST' : (['PUT', 'PATCH', 'GET'][variant] ?? 'PUT');
       if (method === 'GET') return new Request(request.url, { method, headers });
       return new Request(request.url, { method, headers, body, duplex: 'half' } as RequestInit);
     }
     case 'wrong-type': {
-      const type = ['application/json', 'text/plain', 'multipart/form-data; boundary=x'][variant];
-      const headers = { 'content-type': type ?? 'text/plain' };
+      const wrong = ['application/json', 'text/plain', 'multipart/form-data; boundary=x'];
+      const right = 'application/x-www-form-urlencoded';
+      const headers = { 'content-type': good ? right : (wrong[variant] ?? 'text/plain') };
       return sending(site, { ...over, ticket: at(site), headers });
     }
     case 'trap':
-      return sending(site, { ...over, fields: { ...fields, _more: 'x' }, ticket: at(site) });
+      return sending(site, {
+        ...over,
+        fields: { ...fields, _more: good ? '' : 'x' },
+        ticket: at(site),
+      });
     default:
       throw new Error(`unknown kind "${kind}"`);
   }

@@ -50,7 +50,7 @@ try {
     endpoint: newEndpoint(site, rule, deps),
   };
 
-  // The control: what (a) sends is stored once what is wrong with it is left out, at a site of
+  // The control: what (a) sends is stored once what is wrong with it is put right, at a site of
   // its own. Without it a mistake in this file could look like a door that holds.
   const control = { ...site, siteId: newId() };
   const atControl = newEndpoint(control, rule, deps);

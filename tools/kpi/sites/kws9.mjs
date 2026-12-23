@@ -30,8 +30,8 @@ import { KWS9_RULE, planOf } from './kws9-plan.mjs';
 
 export const DATABASE = 'erp_kws9_kpi';
 const SENDINGS = 10_000;
-/** With the ending of the child and the dropping of the database under 9 minutes. */
-const CHILD_MAX_MS = 8 * 60_000;
+/** All commands of a run together; with their ending and the last drop under 9 minutes. */
+const RUN_MAX_MS = 8 * 60_000;
 
 export const kpi = {
   id: 'KWS9',
@@ -161,7 +161,7 @@ export async function measure({ argv, root = repoRoot }) {
     return { value: null, pass: false, detail: error.message, reading: null, record: false };
   }
   const { sendings, proofAfter, small } = args;
-  const env = childEnv(process.env, root);
+  const end = Date.now() + RUN_MAX_MS;
   let child;
   let stopped = false;
   const signal = (how) => {
@@ -178,12 +178,12 @@ export async function measure({ argv, root = repoRoot }) {
       if (stopped) return fail(new Error('stopped'));
       child = spawn(command, args, {
         cwd: root,
-        env,
+        env: childEnv(process.env, root),
         detached: true,
         stdio: ['ignore', 'pipe', 'inherit'],
       });
-      const late = setTimeout(() => signal('SIGTERM'), CHILD_MAX_MS);
-      const never = setTimeout(() => signal('SIGKILL'), CHILD_MAX_MS + 10_000);
+      const late = setTimeout(() => signal('SIGTERM'), end - Date.now());
+      const never = setTimeout(() => signal('SIGKILL'), end + 10_000 - Date.now());
       let text = '';
       child.stdout.setEncoding('utf8');
       child.stdout.on('data', (chunk) => {
@@ -206,6 +206,7 @@ export async function measure({ argv, root = repoRoot }) {
   for (const name of ['SIGINT', 'SIGTERM']) process.on(name, onSignal);
   let result;
   try {
+    await run(process.execPath, ['tools/db/ensure.mjs'], 'the check of PostgreSQL');
     drop();
     psql(`create database ${DATABASE} owner erp_migrator`);
     const tsx = ['--import', 'tsx'];
@@ -225,7 +226,12 @@ export async function measure({ argv, root = repoRoot }) {
     result = { value: null, pass: false, detail: `measurement broke: ${why}`, reading: null };
   } finally {
     signal('SIGKILL');
-    drop();
+    try {
+      drop();
+    } catch (error) {
+      // Not thrown: it would hide the result, and a small run would then be written.
+      console.error(`kws9: ${DATABASE} not dropped: ${error.message}`);
+    }
     for (const name of ['SIGINT', 'SIGTERM']) process.off(name, onSignal);
   }
   return small ? { ...result, record: false } : result;
