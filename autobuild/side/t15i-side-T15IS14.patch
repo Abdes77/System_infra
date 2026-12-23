@@ -1,0 +1,829 @@
+diff --git a/packages/config/test/integration/crm-roles.test.ts b/packages/config/test/integration/crm-roles.test.ts
+index 7ba5b5744..62423fb95 100644
+--- a/packages/config/test/integration/crm-roles.test.ts
++++ b/packages/config/test/integration/crm-roles.test.ts
+@@ -1,5 +1,5 @@
+ // The configuration milestone as one piece (step S036): the CRM template seeded the way
+-// `pnpm seed:templates` seeds it, a tenant provisioned on a pin of it, and each of its three roles
++// `pnpm seed:templates` seeds it, a tenant provisioned on a pin of it, and each of its four roles
+ // resolved through the loader. Runs in one database (`pnpm test`) and in three (`pnpm test:split`).
+ import { join } from 'node:path';
+ import { getTenantDb } from '@erp/db';
+@@ -37,9 +37,15 @@ const ROLES = {
+   admin: objectOf('role', 'admin').id,
+   sales: objectOf('role', 'sales').id,
+   viewer: objectOf('role', 'viewer').id,
++  finance: objectOf('role', 'finance').id,
+ };
+ type RoleKey = keyof typeof ROLES;
+-const USERS: Record<RoleKey, string> = { admin: newId(), sales: newId(), viewer: newId() };
++const USERS: Record<RoleKey, string> = {
++  admin: newId(),
++  sales: newId(),
++  viewer: newId(),
++  finance: newId(),
++};
+ const FEATURES = ['core'];
+ const seedActor = { userId: null, staffId: null, requestId: 'config-integration-seed' };
+ 
+@@ -88,6 +94,9 @@ describe('a tenant pinned to the seeded crm template', () => {
+       'inbox_conversation',
+       'inbox_message',
+       'interaction',
++      'invoice',
++      'invoice_line',
++      'invoice_tax',
+       'lead',
+       'note',
+       'product',
+@@ -138,6 +147,31 @@ describe('a tenant pinned to the seeded crm template', () => {
+     expect(schemaDeal?.fields.map((f) => f.id)).toContain(AMOUNT);
+   });
+ 
++  it('resolves for finance (T15IS14): invoices, products and customers, and nothing else', async () => {
++    const { config, policy } = await accessOf('finance');
++    expect(config.heldRoleIds).toEqual([ROLES.finance]);
++    expect(Object.values(config.grants)).not.toContain(true);
++    expect(config.recordTypes.map((t) => t.key)).toEqual([
++      'company',
++      'contact',
++      'invoice',
++      'invoice_line',
++      'invoice_tax',
++      'product',
++    ]);
++    const invoice = objectOf('record_type', 'invoice').id;
++    // `export` is what the role reads (permissions.md §2.2).
++    const allow = { allow: true };
++    expect(policy.types[invoice]?.actions).toEqual({ export: allow, post: allow, pay: allow });
++    const company = config.recordTypes.find((t) => t.key === 'company');
++    expect(company?.access).toEqual({
++      read: { allow: true },
++      create: { allow: false },
++      update: { allow: false },
++      delete: { allow: false },
++    });
++  });
++
+   it('keeps the amount out of what the viewer reads through the record store', async () => {
+     const storeOf = async (role: RoleKey) => {
+       const access = await accessOf(role);
+diff --git a/packages/config/test/templates/crm-inbox-upgrade.test.ts b/packages/config/test/templates/crm-inbox-upgrade.test.ts
+index 29c60271d..257ea212c 100644
+--- a/packages/config/test/templates/crm-inbox-upgrade.test.ts
++++ b/packages/config/test/templates/crm-inbox-upgrade.test.ts
+@@ -124,6 +124,7 @@ describe('the CRM upgrade that brings the inbox types', () => {
+       onDelete: 'block',
+     });
+     for (const role of target.doc.objects.filter((o) => o.kind === 'role')) {
++      if (role.key === 'finance') continue; // Came later (T15IS14), without a rule on these types.
+       const rules = (role.body as { rules: Record<string, unknown> }).rules;
+       for (const id of INBOX_IDS) expect(Object.keys(rules)).toContain(id);
+     }
+@@ -220,7 +221,11 @@ describe('the inbox types of the CRM template', () => {
+       Object.fromEntries(
+         ['read', 'create', 'update', 'delete'].filter((a) => a in rule).map((a) => [a, rule[a]]),
+       );
+-    const roles = full.objects.filter((o) => o.kind === 'role');
++    // `finance` (T15IS14) came later and has no rule on the inbox types.
++    const later = full.objects.filter((o) => o.kind === 'role' && o.key === 'finance');
++    const named = later.map((o) => Object.keys((o.body as { rules: object }).rules));
++    expect(named.map((ids) => ids.filter((id) => INBOX_IDS.has(id)))).toEqual([[]]);
++    const roles = full.objects.filter((o) => o.kind === 'role' && !later.includes(o));
+     expect(roles.length).toBe(3);
+     for (const role of roles) {
+       const rules = (role.body as { rules: Record<string, Record<string, unknown>> }).rules;
+diff --git a/packages/config/test/templates/crm-product-upgrade.test.ts b/packages/config/test/templates/crm-product-upgrade.test.ts
+index e664bfb61..f7f010835 100644
+--- a/packages/config/test/templates/crm-product-upgrade.test.ts
++++ b/packages/config/test/templates/crm-product-upgrade.test.ts
+@@ -53,7 +53,7 @@ interface Rules {
+   rules: Record<string, { read?: unknown; fields?: Record<string, string> }>;
+ }
+ 
+-/** The CRM document as this step left it, as far as the types go: without those of `LATER`. */
++/** The CRM document as this step left it: without the types of `LATER` and what names them. */
+ function withoutLater(doc: ConfigDoc): ConfigDoc {
+   const ids = doc.objects
+     .filter((o) => o.kind === 'record_type' && LATER.includes(o.key))
+@@ -61,7 +61,18 @@ function withoutLater(doc: ConfigDoc): ConfigDoc {
+   expect(ids).toHaveLength(LATER.length);
+   return {
+     ...doc,
+-    objects: doc.objects.filter((o) => !ids.includes(o.id) && !ids.includes(typeIdOf(o) ?? '')),
++    objects: doc.objects
++      .filter((o) => !ids.includes(o.id) && !ids.includes(typeIdOf(o) ?? ''))
++      // The role `finance` and the rules on invoices came with them (T15IS14).
++      .filter((o) => o.kind !== 'role' || o.key !== 'finance')
++      .map((o) => {
++        if (o.kind !== 'role') return o;
++        const body = o.body as Rules;
++        const rules = Object.fromEntries(
++          Object.entries(body.rules).filter(([id]) => !ids.includes(id)),
++        );
++        return { ...o, body: { ...body, rules } } as ConfigObject;
++      }),
+   };
+ }
+ 
+diff --git a/packages/config/test/templates/crm-schedule-upgrade.test.ts b/packages/config/test/templates/crm-schedule-upgrade.test.ts
+index 1d4606c82..d2f8a7eb8 100644
+--- a/packages/config/test/templates/crm-schedule-upgrade.test.ts
++++ b/packages/config/test/templates/crm-schedule-upgrade.test.ts
+@@ -82,7 +82,10 @@ describe('the CRM upgrade that brings the booking type', () => {
+   });
+ 
+   it('gives each role on bookings exactly its rights on tasks, without a fields map', () => {
+-    const roles = full.objects.filter((o) => o.kind === 'role');
++    // `finance` (T15IS14) came later and has no rule on bookings.
++    const later = full.objects.filter((o) => o.kind === 'role' && o.key === 'finance');
++    expect(later.map((o) => BOOKING in (o.body as { rules: object }).rules)).toEqual([false]);
++    const roles = full.objects.filter((o) => o.kind === 'role' && !later.includes(o));
+     expect(roles.length).toBe(3);
+     for (const role of roles) {
+       const rules = (role.body as { rules: Record<string, Record<string, unknown>> }).rules;
+diff --git a/packages/config/test/templates/templates.test.ts b/packages/config/test/templates/templates.test.ts
+index bdc63a486..aa3e3e1e5 100644
+--- a/packages/config/test/templates/templates.test.ts
++++ b/packages/config/test/templates/templates.test.ts
+@@ -215,7 +215,7 @@ describe('templates', () => {
+     ]);
+   });
+ 
+-  it('crm has the sixteen record types, their storage, and three roles', () => {
++  it('crm has the sixteen record types, their storage, and four roles', () => {
+     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
+     const doc = parseConfigDoc(t.doc);
+     const types = doc.objects.filter((o) => o.kind === 'record_type');
+@@ -255,7 +255,7 @@ describe('templates', () => {
+         .filter((o) => o.kind === 'role')
+         .map((o) => o.key)
+         .sort(),
+-    ).toEqual(['admin', 'sales', 'viewer']);
++    ).toEqual(['admin', 'finance', 'sales', 'viewer']);
+     const deal = types.find((o) => o.key === 'deal');
+     const stage = doc.objects.find(
+       (o) =>
+diff --git a/packages/permissions/test/matrix/actions-oracle.ts b/packages/permissions/test/matrix/actions-oracle.ts
+index ee36f7626..a4089bb88 100644
+--- a/packages/permissions/test/matrix/actions-oracle.ts
++++ b/packages/permissions/test/matrix/actions-oracle.ts
+@@ -2,7 +2,8 @@
+ // `../contract/matrix.test.ts`) and the reference model that says what each of them must give.
+ // Each reader (the four single roles of the frozen matrix, two that read through a link and one
+ // that reads nothing) gets each form of the `export` rule: none, refused, for every record, on a
+-// condition narrower or wider than what it reads, through a link; and a second key, `approve`.
++// condition narrower or wider than what it reads, through a link; and further keys: `approve`, `post`
++// and `pay`.
+ // Each frozen role with a rule also stands beside each other frozen role without one.
+ //
+ // The model is independent of the code it judges: it reads the `RoleDef`s itself, evaluates the
+@@ -118,8 +119,11 @@ const isOne = (field: string, ...values: string[]): Json => ({
+ });
+ const OWN: Json = { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } };
+ 
+-/** The two keys looked at: `export`, which follows `read` when absent, and one that does not. */
+-export const KEYS = ['export', 'approve'] as const;
++/**
++ * The keys looked at: `export`, which follows `read` when absent, and those that do not: `approve`,
++ * and `post` and `pay` of the invoice roles (T15IS14).
++ */
++export const KEYS = ['export', 'approve', 'post', 'pay'] as const;
+ export type ActionKey = (typeof KEYS)[number];
+ 
+ /** The forms of `TypeRule.actions`. */
+@@ -145,6 +149,8 @@ function shapesOf({ contact }: ActionTypes): Record<string, TypeRule['actions']
+       approve: { allow: true, via },
+       export: on(OWN),
+     },
++    // As an invoice has them: two keys of their own, neither of which gives the other.
++    'post every record, pay own records': { post: ALLOW, pay: on(OWN) },
+   };
+ }
+ 
+diff --git a/packages/server/test/crm-template.test.ts b/packages/server/test/crm-template.test.ts
+index e00772d98..6d93cd8e0 100644
+--- a/packages/server/test/crm-template.test.ts
++++ b/packages/server/test/crm-template.test.ts
+@@ -16,8 +16,9 @@ import {
+   toSchemaView,
+ } from '@erp/config';
+ import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
++import { newId } from '@erp/db/id';
+ import { createTestTenant, purgeTenant } from '@erp/db/testing';
+-import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
++import { buildAccessPolicy, covers, type RoleDef } from '@erp/permissions';
+ import {
+   buildUniqueKeys,
+   createRecordStore,
+@@ -34,6 +35,8 @@ import { columnKindOf, documentTypeOf, fieldOfColumn, typedTable } from '@erp/re
+ import { systemPolicy } from '@erp/records/system';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
++import { inTenant } from '../../db/test/contract/support.ts';
++import { documentWrite, must, OK, postOutcome } from '../../db/test/documents/support.ts';
+ 
+ const P = '0190f200-0000-7000-8000-';
+ const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
+@@ -1004,3 +1007,362 @@ describe('invoice types', () => {
+     ).rejects.toBeInstanceOf(ForbiddenError);
+   }, 30_000);
+ });
++
++// ---------- the roles on invoices, and who may post and pay (step T15IS14) ----------
++
++describe('invoice roles', () => {
++  const ROLES = ['admin', 'sales', 'viewer', 'finance'] as const;
++  type Role = (typeof ROLES)[number];
++  /** A member with no role stands beside the four. */
++  type Who = Role | 'nobody';
++  const WHO: readonly Who[] = [...ROLES, 'nobody'];
++  const TYPES = ['invoice', 'invoice_line', 'invoice_tax', 'product'] as const;
++  type Key = (typeof TYPES)[number];
++  /** `approve` is a key no role names: it must never allow. */
++  const ACTIONS = ['read', 'create', 'update', 'delete', 'post', 'pay', 'approve'] as const;
++  type Action = (typeof ACTIONS)[number];
++  /** `draft`: only while the invoice is a draft. */
++  type Reach = 'all' | 'draft';
++  const four = { read: 'all', create: 'all', update: 'all', delete: 'all' } as const;
++  const read = { read: 'all' } as const;
++  const bookkeeper = {
++    invoice: { ...four, post: 'all', pay: 'all' },
++    invoice_line: four,
++    invoice_tax: read,
++    product: four,
++  } as const;
++  /** Who may do what; what is not named here is refused. */
++  const MAY: Record<Who, Record<Key, Partial<Record<Action, Reach>>>> = {
++    admin: bookkeeper,
++    finance: bookkeeper,
++    sales: {
++      invoice: { read: 'all', create: 'all', update: 'draft', delete: 'draft' },
++      invoice_line: four,
++      invoice_tax: read,
++      product: read,
++    },
++    viewer: { invoice: read, invoice_line: read, invoice_tax: read, product: read },
++    nobody: { invoice: {}, invoice_line: {}, invoice_tax: {}, product: {} },
++  };
++
++  const idOf = (key: string): string => {
++    const found = doc.objects.find((o) => o.kind === 'record_type' && o.key === key);
++    if (!found) throw new Error(`the CRM template has no type ${key}`);
++    return found.id;
++  };
++  const f = (key: Key, field: string) => fieldId(idOf(key), field);
++  const roleDef = (key: Role): RoleDef => {
++    const found = doc.objects.find((o) => o.kind === 'role' && o.key === key);
++    if (!found) throw new Error(`the CRM template has no role ${key}`);
++    const body = found.body as { grants: RoleDef['grants']; rules: RoleDef['rules'] };
++    return { id: found.id, grants: body.grants, rules: body.rules };
++  };
++  const EUR = (amount: number) => ({ amount, currency: 'EUR' });
++
++  let tenant: TestTenant;
++  let db: TenantDb;
++  let entity = '';
++  const sys = (): RecordStore =>
++    createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(OTHER) });
++  const as = (who: Who): RecordStore =>
++    createRecordStore({
++      db,
++      schema,
++      policy: buildAccessPolicy(who === 'nobody' ? [] : [roleDef(who)], { id: USER }),
++      actor: actorOf(USER),
++    });
++
++  const invoiceValues = (note: string): Values => ({
++    [f('invoice', 'legal_entity')]: entity,
++    [f('invoice', 'issue_date')]: '2026-03-15',
++    [f('invoice', 'note')]: note,
++  });
++  const lineValues = (invoice: string, description: string): Values => ({
++    [f('invoice_line', 'invoice')]: invoice,
++    [f('invoice_line', 'description')]: description,
++    [f('invoice_line', 'quantity')]: 2,
++    [f('invoice_line', 'unit_price')]: EUR(1999),
++  });
++  const productValues = (name: string): Values => ({
++    [f('product', 'name')]: name,
++    [f('product', 'unit_price')]: EUR(1999),
++  });
++
++  /**
++   * An invoice of another user with one line and one tax row; posted as the tests of the document
++   * guards do, with a value in every money column of the invoice.
++   */
++  async function planted(state: 'draft' | 'posted') {
++    const invoice = await sys().create(idOf('invoice'), { values: invoiceValues(state) });
++    const line = await sys().create(idOf('invoice_line'), {
++      values: lineValues(invoice.id, state),
++    });
++    const tax = newId();
++    await inTenant(
++      'admin',
++      tenant.target,
++      tenant.tenantId,
++      async (c) => {
++        const money = (table: string) =>
++          Object.entries(typedTable(table)?.columns ?? {})
++            .filter(([, column]) => column.kind === 'money')
++            .map(([name]) => name);
++        const set = (names: string[]) =>
++          names.map((name) => `${name} = 4711, ${name}_currency = 'EUR'`).join(', ');
++        await documentWrite(c, true);
++        await must(
++          c,
++          `insert into tenant.rt_invoice_tax (tenant_id, id, type_id, invoice_id, tax_code)
++           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'S')`,
++          [tenant.tenantId, tax, idOf('invoice_tax'), invoice.id],
++        );
++        for (const [table, id, names] of [
++          ['rt_invoice_tax', tax, money('rt_invoice_tax')],
++          ['rt_invoice', invoice.id, money('rt_invoice')],
++          [
++            'rt_invoice_line',
++            line.id,
++            money('rt_invoice_line').filter((name) => name !== 'unit_price'),
++          ],
++        ] as const) {
++          await must(c, `update tenant.${table} set ${set(names)} where id = $1::uuid`, [id]);
++        }
++        if (state === 'posted') expect(await postOutcome(c, invoice.id)).toBe(OK);
++      },
++      true,
++    );
++    return { invoice: invoice.id, invoice_line: line.id, invoice_tax: tax };
++  }
++
++  beforeAll(async () => {
++    tenant = await createTestTenant();
++    db = getTenantDb(tenant.tenantId);
++    entity = (
++      await ensureDefaultEntity(db, actorOf(OTHER), { name: 'Harbour AB', baseCurrency: 'EUR' })
++    ).id;
++  }, 30_000);
++  afterAll(async () => {
++    await purgeTenant(tenant.tenantId);
++  });
++
++  it('name exactly these rules', () => {
++    const draft = {
++      allow: true,
++      when: {
++        v: 1,
++        root: { op: 'eq', left: { field: f('invoice', 'status') }, right: { value: 'draft' } },
++      },
++    };
++    const rule = (reach: Reach) => (reach === 'draft' ? draft : { allow: true });
++    for (const role of ROLES) {
++      for (const key of TYPES) {
++        const { fields: _fields, ...found } = roleDef(role).rules[idOf(key)] ?? {};
++        const { post, pay, ...actions } = Object.fromEntries(
++          Object.entries(MAY[role][key]).map(([action, reach]) => [action, rule(reach)]),
++        );
++        const expected = post === undefined ? actions : { ...actions, actions: { post, pay } };
++        expect(found, `${role} on ${key}`).toEqual(expected);
++      }
++    }
++    // `finance` reads the customers and nothing else of the CRM, and holds no grant.
++    const finance = roleDef('finance');
++    expect(finance.grants).toEqual({});
++    expect(Object.keys(finance.rules).sort()).toEqual(
++      [...TYPES.map(idOf), COMPANY, CONTACT].sort(),
++    );
++    for (const id of [COMPANY, CONTACT]) {
++      expect(finance.rules[id]).toEqual({ read: { allow: true } });
++    }
++  });
++
++  it('an admin may hand out finance; sales, viewer and finance may not hand out admin', () => {
++    expect(covers([roleDef('admin')], roleDef('finance'))).toEqual({ ok: true });
++    for (const role of ['sales', 'viewer', 'finance'] as const) {
++      expect(covers([roleDef(role)], roleDef('admin')).ok, role).toBe(false);
++    }
++    for (const role of ['sales', 'viewer'] as const) {
++      expect(covers([roleDef(role)], roleDef('finance')).ok, role).toBe(false);
++    }
++  });
++
++  it('answer every action of every type, on a draft and on a posted invoice', async () => {
++    const product = await sys().create(idOf('product'), { values: productValues('Hour') });
++    for (const state of ['draft', 'posted'] as const) {
++      const ids = { ...(await planted(state)), product: product.id };
++      for (const who of WHO) {
++        const store = as(who);
++        for (const key of TYPES) {
++          for (const action of ACTIONS) {
++            const reach = MAY[who][key][action];
++            const at = `${who}: ${action} on ${key}, ${state}`;
++            expect(await store.allows(idOf(key), action), `${at}, the type`).toBe(
++              reach !== undefined,
++            );
++            // Nobody creates a record that is there; the type's answer above is the whole rule.
++            if (action === 'create') continue;
++            expect(await store.allows(idOf(key), action, ids[key]), at).toBe(
++              reach === 'all' || (reach === 'draft' && state === 'draft'),
++            );
++          }
++        }
++      }
++    }
++  }, 60_000);
++
++  /** What a write answered: `done`, `forbidden`, or the code of the first issue. */
++  async function answer(work: () => Promise<unknown>): Promise<string> {
++    try {
++      await work();
++      return 'done';
++    } catch (e) {
++      if (e instanceof ValidationError) return String(e.issues[0]?.code);
++      return refusal(e);
++    }
++  }
++
++  it.each(WHO)(
++    '%s writes what the table says, and nothing on a posted invoice',
++    async (who) => {
++      const store = as(who);
++      const may = (key: Key, action: Action) => MAY[who][key][action];
++      const [INVOICE, LINE, TAX, PRODUCT] = TYPES.map(idOf) as [string, string, string, string];
++      for (const state of ['draft', 'posted'] as const) {
++        const ids = await planted(state);
++        /**
++         * The rule first; then the guard, which takes no write on a posted document. A record the
++         * member may not read does not exist for them (permissions.md §4.3).
++         */
++        const expected = (key: Key, action: Action) => {
++          const reach = may(key, action);
++          if (action !== 'create' && may(key, 'read') === undefined) return 'not_found';
++          if (reach === undefined || (reach === 'draft' && state === 'posted')) return 'forbidden';
++          return state === 'posted' ? 'document_posted' : 'done';
++        };
++        const now = async (typeId: string, id: string) => (await sys().get(typeId, id)).version;
++        const at = (what: string) => `${who}: ${what}, ${state}`;
++
++        const before = await sys().get(INVOICE, ids.invoice);
++        const added = await answer(() =>
++          store.create(LINE, { values: lineValues(ids.invoice, 'one more') }),
++        );
++        expect(added, at('create a line')).toBe(expected('invoice_line', 'create'));
++
++        for (const [key, typeId, field] of [
++          ['invoice_line', LINE, 'description'],
++          ['invoice', INVOICE, 'note'],
++        ] as const) {
++          const id = ids[key];
++          const version = await now(typeId, id);
++          const values = { [f(key, field)]: `${who} was here` };
++          const updated = await answer(() =>
++            store.update(typeId, id, { expectedVersion: version, values }),
++          );
++          expect(updated, at(`update ${key}`)).toBe(expected(key, 'update'));
++          const kept = (await sys().get(typeId, id)).values[f(key, field)];
++          expect(kept, at(`${key} kept`)).toBe(updated === 'done' ? `${who} was here` : state);
++        }
++
++        for (const work of [
++          () => store.update(TAX, ids.invoice_tax, { expectedVersion: 1, values: {} }),
++          () => store.remove(TAX, ids.invoice_tax, { expectedVersion: 1 }),
++          () => store.create(TAX, { values: { [f('invoice_tax', 'invoice')]: ids.invoice } }),
++        ]) {
++          expect(await answer(work), at('write a tax row')).toBe('forbidden');
++        }
++
++        if (state === 'posted') {
++          // No write went through: the invoice is, to the version, what it was.
++          expect(await sys().get(INVOICE, ids.invoice), at('unchanged')).toEqual(before);
++        }
++        for (const [key, typeId] of [
++          ['invoice_line', LINE],
++          ['invoice', INVOICE],
++        ] as const) {
++          const version = await now(typeId, ids[key]);
++          const removed = await answer(() =>
++            store.remove(typeId, ids[key], { expectedVersion: version }),
++          );
++          expect(removed, at(`delete ${key}`)).toBe(expected(key, 'delete'));
++          const left = await sys()
++            .get(typeId, ids[key])
++            .catch((e: unknown) => {
++              if (e instanceof NotFoundError) return null;
++              throw e;
++            });
++          expect(left === null, at(`${key} is gone`)).toBe(removed === 'done');
++        }
++      }
++
++      const made = await answer(() => store.create(INVOICE, { values: invoiceValues(who) }));
++      expect(made, `${who} creates an invoice`).toBe(
++        may('invoice', 'create') ? 'done' : 'forbidden',
++      );
++      const product = await sys().create(PRODUCT, { values: productValues(`for ${who}`) });
++      const saved = await answer(() =>
++        store.update(PRODUCT, product.id, {
++          expectedVersion: product.version,
++          values: { [f('product', 'name')]: `${who} saved` },
++        }),
++      );
++      expect(saved, `${who} updates a product`).toBe(
++        may('product', 'update') ? 'done' : who === 'nobody' ? 'not_found' : 'forbidden',
++      );
++    },
++    60_000,
++  );
++
++  it('viewer gets no money of the four types, in get, list and totals; finance gets it all', async () => {
++    const ids = {
++      ...(await planted('posted')),
++      product: (await sys().create(idOf('product'), { values: productValues('Seen') })).id,
++    };
++    for (const key of TYPES) {
++      const typeId = idOf(key);
++      const money = typeOf(typeId)
++        .fields.filter((x) => x.type === 'money')
++        .map((x) => x.id)
++        .sort();
++      expect(money.length, key).toBeGreaterThan(0);
++      expect(Object.keys(roleDef('viewer').rules[typeId]?.fields ?? {}).sort(), key).toEqual(money);
++      for (const who of ['viewer', 'finance'] as const) {
++        const seen = who === 'finance' ? money : [];
++        const store = as(who);
++        const moneyIn = (values: Values) => Object.keys(values).filter((id) => money.includes(id));
++        const row = await store.get(typeId, ids[key]);
++        expect(moneyIn(row.values).sort(), `${who} gets ${key}`).toEqual(seen);
++        const listed = (await store.list({ typeId })).rows.find((r) => r.id === ids[key]);
++        expect(moneyIn(listed?.values ?? {}).sort(), `${who} lists ${key}`).toEqual(seen);
++        for (const field of money) {
++          const sum = store.totals({ typeId, measures: [{ fn: 'sum', field }] });
++          if (who === 'finance') {
++            expect(JSON.stringify(await sum), `${who} sums ${key}`).toContain('EUR');
++          } else {
++            await expect(sum, `${who} sums ${key}`).rejects.toBeInstanceOf(Error);
++          }
++        }
++      }
++    }
++  }, 60_000);
++
++  it('finance reads a company and a contact, and no other type of the CRM', async () => {
++    const store = as('finance');
++    const company = await sys().create(COMPANY, { values: { [fieldId(COMPANY, 'name')]: 'Acme' } });
++    expect((await store.get(COMPANY, company.id)).id).toBe(company.id);
++    const change = store.update(COMPANY, company.id, {
++      expectedVersion: company.version,
++      values: { [fieldId(COMPANY, 'name')]: 'Mine' },
++    });
++    await expect(change).rejects.toBeInstanceOf(ForbiddenError);
++    const mine = new Set([...TYPES.map(idOf), COMPANY, CONTACT]);
++    const others = schema.types.filter((t) => !mine.has(t.id));
++    expect(others.length).toBe(schema.types.length - 6);
++    for (const type of others) {
++      for (const action of ACTIONS) {
++        expect(await store.allows(type.id, action), `${action} on ${type.key}`).toBe(false);
++      }
++      await expect(store.list({ typeId: type.id }), type.key).rejects.toBeInstanceOf(
++        ForbiddenError,
++      );
++    }
++  }, 30_000);
++});
+diff --git a/templates/crm/objects/roles.json b/templates/crm/objects/roles.json
+index 23b90dfe0..dfa3e0e6b 100644
+--- a/templates/crm/objects/roles.json
++++ b/templates/crm/objects/roles.json
+@@ -195,6 +195,47 @@
+             "delete": {
+               "allow": true
+             }
++          },
++          "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
++            "read": {
++              "allow": true
++            },
++            "create": {
++              "allow": true
++            },
++            "update": {
++              "allow": true
++            },
++            "delete": {
++              "allow": true
++            },
++            "actions": {
++              "post": {
++                "allow": true
++              },
++              "pay": {
++                "allow": true
++              }
++            }
++          },
++          "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
++            "read": {
++              "allow": true
++            },
++            "create": {
++              "allow": true
++            },
++            "update": {
++              "allow": true
++            },
++            "delete": {
++              "allow": true
++            }
++          },
++          "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
++            "read": {
++              "allow": true
++            }
+           }
+         }
+       }
+@@ -670,6 +711,63 @@
+             "read": {
+               "allow": true
+             }
++          },
++          "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
++            "read": {
++              "allow": true
++            },
++            "create": {
++              "allow": true
++            },
++            "update": {
++              "allow": true,
++              "when": {
++                "v": 1,
++                "root": {
++                  "op": "eq",
++                  "left": {
++                    "field": "01a2a4c9-29a4-74a7-afc7-fadcfe15713b"
++                  },
++                  "right": {
++                    "value": "draft"
++                  }
++                }
++              }
++            },
++            "delete": {
++              "allow": true,
++              "when": {
++                "v": 1,
++                "root": {
++                  "op": "eq",
++                  "left": {
++                    "field": "01a2a4c9-29a4-74a7-afc7-fadcfe15713b"
++                  },
++                  "right": {
++                    "value": "draft"
++                  }
++                }
++              }
++            }
++          },
++          "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
++            "read": {
++              "allow": true
++            },
++            "create": {
++              "allow": true
++            },
++            "update": {
++              "allow": true
++            },
++            "delete": {
++              "allow": true
++            }
++          },
++          "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
++            "read": {
++              "allow": true
++            }
+           }
+         }
+       }
+@@ -762,6 +860,122 @@
+             "fields": {
+               "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden"
+             }
++          },
++          "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
++            "read": {
++              "allow": true
++            },
++            "fields": {
++              "01a2a4c9-29a5-7795-89e7-b89b67c90a76": "hidden",
++              "01a2a4c9-29a5-7796-83c4-582bd2005703": "hidden",
++              "01a2a4c9-29a5-7797-a093-0ddd13e54653": "hidden",
++              "01a2a4c9-29a5-7798-811f-5c7825726ed0": "hidden",
++              "01a2a4c9-29a5-7799-95cb-c01efd72a9d4": "hidden",
++              "01a2a4c9-29a5-779a-adbb-5dda4287722b": "hidden",
++              "01a2a4c9-29a5-779b-8756-5da516f6b16a": "hidden",
++              "01a2a4c9-29a5-779c-9636-2a010f1d9abd": "hidden",
++              "01a2a4c9-29a5-779d-a3c4-f2b9d02da91d": "hidden"
++            }
++          },
++          "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
++            "read": {
++              "allow": true
++            },
++            "fields": {
++              "01a2a4c9-29a5-77a9-8456-4af85f47fb8b": "hidden",
++              "01a2a4c9-29a5-77ad-b82c-37f0b3eef1db": "hidden",
++              "01a2a4c9-29a5-77ae-a9ec-f3920a6e352e": "hidden"
++            }
++          },
++          "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
++            "read": {
++              "allow": true
++            },
++            "fields": {
++              "01a2a4c9-29a5-77b6-867b-67faa6abb1f4": "hidden",
++              "01a2a4c9-29a5-77b7-ad1d-f1d38bb921ce": "hidden",
++              "01a2a4c9-29a5-77b8-a63f-83990f9f7e73": "hidden",
++              "01a2a4c9-29a5-77b9-8426-5d43e42e26bf": "hidden"
++            }
++          }
++        }
++      }
++    },
++    {
++      "id": "01a2a4cb-9bbd-756c-842f-d7a32fd29a23",
++      "kind": "role",
++      "key": "finance",
++      "rev": 1,
++      "body": {
++        "name": {
++          "en": "Finance"
++        },
++        "grants": {},
++        "rules": {
++          "0190f200-0000-7000-8000-000000000101": {
++            "read": {
++              "allow": true
++            }
++          },
++          "0190f200-0000-7000-8000-000000000102": {
++            "read": {
++              "allow": true
++            }
++          },
++          "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
++            "read": {
++              "allow": true
++            },
++            "create": {
++              "allow": true
++            },
++            "update": {
++              "allow": true
++            },
++            "delete": {
++              "allow": true
++            }
++          },
++          "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
++            "read": {
++              "allow": true
++            },
++            "create": {
++              "allow": true
++            },
++            "update": {
++              "allow": true
++            },
++            "delete": {
++              "allow": true
++            },
++            "actions": {
++              "post": {
++                "allow": true
++              },
++              "pay": {
++                "allow": true
++              }
++            }
++          },
++          "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
++            "read": {
++              "allow": true
++            },
++            "create": {
++              "allow": true
++            },
++            "update": {
++              "allow": true
++            },
++            "delete": {
++              "allow": true
++            }
++          },
++          "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
++            "read": {
++              "allow": true
++            }
+           }
+         }
+       }

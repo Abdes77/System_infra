@@ -1,0 +1,75 @@
+diff --git a/packages/config/test/format/field-options.test.ts b/packages/config/test/format/field-options.test.ts
+index 2ae953dfd..6d96b0856 100644
+--- a/packages/config/test/format/field-options.test.ts
++++ b/packages/config/test/format/field-options.test.ts
+@@ -250,10 +250,20 @@ describe('existing documents', () => {
+       '01a2a4c9-29a5-77b2-9337-ab8500da4e12': 'cascade',
+     },
+   };
+-  // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01).
++  // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01)
++  // and the invoice's (T15IS01b).
+   // Every other field of every document has none.
+   const AUTO_NUMBERS: Record<string, Record<string, unknown>> = {
+-    'template crm': { '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' } },
++    'template crm': {
++      '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' },
++      // An invoice's number, taken when it is posted (step T15IS01b).
++      '01a2a4c9-29a4-74a5-9104-b8db567a1f06': {
++        pattern: 'INV-{FY}-{seq:6}',
++        perFieldId: '01a2a4c9-29a4-74a8-8c4a-e8acf8545d5a',
++        dateFieldId: '01a2a4c9-29a5-777e-b7a1-f03194161b72',
++        at: 'post',
++      },
++    },
+   };
+ 
+   // The unique fields a document sets on purpose: the CRM product's code (step T15IS01a).
+diff --git a/packages/server/test/crm-template.test.ts b/packages/server/test/crm-template.test.ts
+index 756c87630..f6451df2a 100644
+--- a/packages/server/test/crm-template.test.ts
++++ b/packages/server/test/crm-template.test.ts
+@@ -910,6 +910,24 @@ describe('invoice types', () => {
+     ]);
+   });
+ 
++  it('number an invoice when it is posted: per company, by the year of its issue date', () => {
++    const numbered = KEYS.flatMap((key) =>
++      typeOf(idOf(key)).fields.flatMap((f) => (f.autoNumber ? [[f.key, f.autoNumber]] : [])),
++    );
++    const f = (key: string) => fieldId(idOf('invoice'), key);
++    expect(numbered).toEqual([
++      [
++        'number',
++        {
++          pattern: 'INV-{FY}-{seq:6}',
++          perFieldId: f('legal_entity'),
++          dateFieldId: f('issue_date'),
++          at: 'post',
++        },
++      ],
++    ]);
++  });
++
+   it('offer exactly the options the checks of the tables take, units as on a product', async () => {
+     const options = (id: string) =>
+       (objectById(id).body as { options: { id: string; label: { en: string } }[] }).options;
+diff --git a/templates/crm/objects/invoice.json b/templates/crm/objects/invoice.json
+index 39e8e58fc..3c5c5977b 100644
+--- a/templates/crm/objects/invoice.json
++++ b/templates/crm/objects/invoice.json
+@@ -29,7 +29,13 @@
+           "en": "Number"
+         },
+         "order": 10,
+-        "column": "number"
++        "column": "number",
++        "autoNumber": {
++          "pattern": "INV-{FY}-{seq:6}",
++          "perFieldId": "01a2a4c9-29a4-74a8-8c4a-e8acf8545d5a",
++          "dateFieldId": "01a2a4c9-29a5-777e-b7a1-f03194161b72",
++          "at": "post"
++        }
+       }
+     },
+     {
