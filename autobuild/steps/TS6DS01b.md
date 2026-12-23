@@ -27,7 +27,7 @@ owner tool writes a tenant behind a move's back (Q30.50, design 3.5, 6.3).
 - **A tenant can still be deleted.** The table references `platform.tenants` without a cascade: `deleteTenant`
   (`packages/server-admin/src/lifecycle/delete.ts`) deletes the tenant's move rows with the other platform rows,
   with a case in `packages/server-admin/test/lifecycle/delete.test.ts`; `tools/db/prune-test-tenants.mjs` and
-  `removeMultiTenant` still work. (That a deletion waits for an open move is TS6DS11b.)
+  `removeMultiTenant` still work. (That a deletion waits for an open move is TS6DS06c.)
 - **Owner tools wait.** The migrator passes `hosting.enter` and its lock by, so its tools must look themselves.
   `packages/db/src/move-guard.ts` (not exported from the entry): `movesInProgress(platform: SqlRunner,
   tenantId?)`, the moves in `copying`, `ready`, `read_only`, `verifying` or `switching`.
@@ -36,9 +36,12 @@ owner tool writes a tenant behind a move's back (Q30.50, design 3.5, 6.3).
     refuses while any such move exists, naming the ids; one line, exit 1, nothing recorded for the step.
     TS6DS07a takes the same lock around the start of a copy and the window, so neither can begin inside the
     other.
-  - `pnpm db:logs switch`, `pnpm db:storage` and `pnpm feed:reset` refuse such a tenant by name, or skip it with
-    a line when they walk all tenants (and then exit as for a tenant that failed). `pnpm jobs:rebuild` needs
-    nothing: it writes as the client or admin role, which `hosting.enter` checks.
+  - `pnpm db:logs switch` and `pnpm db:storage` refuse such a tenant by name, or skip it with a line when they
+    walk all tenants (and then exit as for a tenant that failed). `pnpm feed:reset` does so only in `read_only`,
+    `verifying` and `switching`: after a switch to the standby it must raise every epoch
+    (`tools/standby/after-switch.mjs`), and a raised epoch makes the runner copy anew (TS6DS07a).
+    `pnpm jobs:rebuild` needs nothing: it writes as the client or admin role, which `hosting.enter` checks.
+    Generated migrations of a moving tenant: TS6DS01c.
   - A platform database without the table (an older one) is not refused.
 - **Contract** (design 6.3): `docs/contracts/tenancy.md` §3 gets three rows, §8 the sentence "`pnpm db:online`
   refuses to start while a move of a tenant database is between `copying` and `switched` (S6)."; `pnpm
@@ -79,17 +82,19 @@ owner tool writes a tenant behind a move's back (Q30.50, design 3.5, 6.3).
 
 ## Out of scope
 
-- Writing or reading moves for the runner (TS6DS07a), the sweep and the procedure (TS6DS10b).
+- Writing or reading moves for the runner (TS6DS06b), the sweep and the procedure (TS6DS10b).
 
 ## Rules of every step of this plan
 
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
-- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
-  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
-  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
-  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
-  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
+  files behind that break lint.
+- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
+  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
+  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
+  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
+  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
+  `Findings:`; red twice is `STATUS: BLOCKED`.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.

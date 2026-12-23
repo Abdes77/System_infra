@@ -14,29 +14,34 @@
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkfeuYsHUHB2SzpoSG",
   "last_step_before_merge": "TS6DS10a",
   "notes": [
-    "The merge. Group 1 (field group: 1) needs nothing of TS6A or T11F; its last step is TS6DS10a. Order: when TS6DS10a's REVIEWER has ended, run `node autobuild/ab.mjs pause \"merge TS6A and T11F\"` BEFORE that review's gate; then run the gate (it works while paused, commits, and issues nothing); merge main with TS6A and T11F into the branch, pnpm install, pnpm db:setup; start one sonnet agent at medium with the prompt autobuild/steps/after-merge-check.md; have its corrections and any 'Plan changes needed:' written into the briefs (opus, high) and run replan; then resume. Kind integrate on TS6DS10a is the backstop: without the pause its gate still issues nothing until `next` is run. Never run `next` before the merge: TS6DS01a would be issued with the pre-merge commit as its base. Its first check proves the merge by four files.",
+    "DONE 23 December 2026 (9560001ce, d675b8be1; briefs corrected after it). The merge. Group 1 (field group: 1) needs nothing of TS6A or T11F; its last step is TS6DS10a. Order: when TS6DS10a's REVIEWER has ended, run `node autobuild/ab.mjs pause \"merge TS6A and T11F\"` BEFORE that review's gate; then run the gate (it works while paused, commits, and issues nothing); merge main with TS6A and T11F into the branch, pnpm install, pnpm db:setup; start one sonnet agent at medium with the prompt autobuild/steps/after-merge-check.md; have its corrections and any 'Plan changes needed:' written into the briefs (opus, high) and run replan; then resume. Kind integrate on TS6DS10a is the backstop: without the pause its gate still issues nothing until `next` is run. Never run `next` before the merge: TS6DS01a would be issued with the pre-merge commit as its base. Its first check proves the merge by four files.",
     "No building on Fable. max_attempts is 2, because ab.mjs gives an opus step to fable from attempt 3. In rescue always replan (the same id is allowed), never `retry`: it runs on the strongest model. A sonnet step that failed is replanned with model opus, effort high.",
     "Two exceptions to ORCHESTRATOR.md, both from COORDINATION.md section 13: a third review try of a step whose review is on opus runs on opus at high although ab.mjs prints fable; and every rewriting of a brief or the plan (rescue, milestone refresh, after the merge) is done by opus at high, not by the strongest model.",
-    "Fable reviews: TS6DS01b, TS6DS07b, TS6DS10b, TS6DS11a, TS6DS14. Read the account's Fable usage BEFORE the last gate of the step before each in plan order (TS6DS01a, TS6DS07a, TS6DS08b, TS6DS10c, TS6DS13c). At 70 % or more: pause, run that gate, set the next step's review.model to opus, replan, resume, and add the line to autobuild/FABLE_OWED.md; the brief says what the opus review covers. The plan cannot be edited once a step is issued.",
+    "Fable reviews: TS6DS01b, TS6DS07b, TS6DS07c, TS6DS10b, TS6DS10c, TS6DS11a, TS6DS14. Read the account's Fable usage BEFORE the last gate of the step before each in plan order (TS6DS01a, TS6DS07a, TS6DS07b, TS6DS08b, TS6DS10b, TS6DS10d, TS6DS13c). At 70 % or more: pause, run that gate, set the next step's review.model to opus, replan, resume, and add the line to autobuild/FABLE_OWED.md; the brief says what the opus review covers. The plan cannot be edited once a step is issued.",
     "After an integrate step (TS6DS10a, TS6DS01a, TS6DS08b, TS6DS11d) read its 'Plan changes needed:' before `next`.",
     "Gates: CHAIN_C.md difference 8, in the order report lines, lint, typecheck, check, tests, KPI. Every step has skip_verify and needs the report line 'Verify: exit 0' of one full pnpm verify; a reviewer who changed something needs it too.",
     "The 1,000,000-record move runs once in TS6DS13b, once in TS6DS15, and in TS6DS14 only if that step changed the engine.",
     "Rescue of TS6DS03a (23 December 2026): the hook of tools/kpi/test/kpi.test.ts was slow because every test setup loaded the server's delete code (about 3.3 s) although nothing was to be deleted; the step loads it only when a tenant is there to delete. TS6A adds a second `pnpm db:migrate` to tools/db/global-setup.mjs (about 1 s more in that hook after the merge; measured 4.7 s alone with a stand-in for it, a second migrate of target test). Merging main: tools/db/prune-test-tenants.mjs is changed on both sides, in different places (a trial merge had no conflict); keep both. Until the merge no other step touches that file.",
-    "PENDING for the replan at the merge pause (from chain session A and TS6E): TS6DS11b must also refuse an in-place tenant restore to a moment before a move of that tenant. Reproduce first with a test (moved tenant, restore to before the move: the past of the PRESENT database holds no rows of it and the swap deletes the live ones), then refusal moved_since in checkRestoreGuards (packages/server-admin/src/restore/replay.ts), before anything is staged and again before the swap, judged by platform.tenant_moves.switched_at after the restore point (covers A to B to A) and by snapshot tenants.database_id <> the present one. Add replay.ts and its test to Owns, name it in the fable review of TS6DS14. If it does not reproduce tell session_016VpDmofqeEMTHahKnhzyj4 and session_016VpDmkayNDkECv3ua17Guo.",
-    "MERGE (chain session A, 23 December 2026, 07:39 and 09:40 UTC): at the pause after TS6DS10a merge TS6A 97c0c027dcaf269cd59636b351426141cf6204a6 (claude/final-build-ts6a; not 9b907688 or 1d8fa6c3) and T11F b230194b2 (claude/final-build-t11f-a), or main if both are in it. Keep OUR autobuild/plan.json, state.json, SPEC.md, PLAN_REVIEW.md, steps/, reports/, failed/: T11F's run is not archived. After that no step waits for T11F. The pull request lands after both. If they are not yet in main, check every gate check that compares with `git merge-base origin/main HEAD`: the merge itself then shows as a change.",
-    "T11F's parts for this track: packages/server-admin/src/restore/neon.ts (neonSource; branchPrefix, open without `at`, readyWithinMs), tools/neon-mock/server.mjs with packages/server-admin/test/lifecycle/neon-mock.d.ts, packages/server-admin/src/lifecycle/branch.ts (scratch branches erp-export-<op>, 24 h sweep).",
-    "PENDING for the same replan, from TS6A: (1) hosting.set_state (3001_hosting.sql:112-135) takes no lock itself: the move tool takes the lock erp:hosting:<tenant> exclusively before it sets the state, as hosting.enter's comment promises, with a test (TS6DS07b, TS6DS07c). (2) TS6A-F10 in its autobuild/FINDINGS.md: a member's sign-in in a move's window gives a bare 500 instead of TENANT_MOVING (TS6DS10c).",
-    "PENDING for the same replan, from reports of group 1: TS6DS05 and TS6DS06 with their reviews, sections Findings, 'For TS6DS07a' and 'For later steps' (age of a saved horizon; a throttle for the window's repair; a small batchRows on a busy tenant does not end; the check has no throttle); autobuild/failed/TS6DS04.md, last section (moved_since, TS6DS07a databaseRefusals, UI_DEFERRED step ids).",
+    "WORKED IN (TS6DS11b; named in the review of TS6DS14). PENDING for the replan at the merge pause (from chain session A and TS6E): TS6DS11b must also refuse an in-place tenant restore to a moment before a move of that tenant. Reproduce first with a test (moved tenant, restore to before the move: the past of the PRESENT database holds no rows of it and the swap deletes the live ones), then refusal moved_since in checkRestoreGuards (packages/server-admin/src/restore/replay.ts), before anything is staged and again before the swap, judged by platform.tenant_moves.switched_at after the restore point (covers A to B to A) and by snapshot tenants.database_id <> the present one. Add replay.ts and its test to Owns, name it in the fable review of TS6DS14. If it does not reproduce tell session_016VpDmofqeEMTHahKnhzyj4 and session_016VpDmkayNDkECv3ua17Guo.",
+    "DONE, but for its last two sentences. MERGE (chain session A, 23 December 2026, 07:39 and 09:40 UTC): at the pause after TS6DS10a merge TS6A 97c0c027dcaf269cd59636b351426141cf6204a6 (claude/final-build-ts6a; not 9b907688 or 1d8fa6c3) and T11F b230194b2 (claude/final-build-t11f-a), or main if both are in it. Keep OUR autobuild/plan.json, state.json, SPEC.md, PLAN_REVIEW.md, steps/, reports/, failed/: T11F's run is not archived. After that no step waits for T11F. The pull request lands after both. If they are not yet in main, check every gate check that compares with `git merge-base origin/main HEAD`: the merge itself then shows as a change.",
+    "WORKED IN (TS6DS06c for branch.ts; the rest is for TS6E). T11F's parts for this track: packages/server-admin/src/restore/neon.ts (neonSource; branchPrefix, open without `at`, readyWithinMs), tools/neon-mock/server.mjs with packages/server-admin/test/lifecycle/neon-mock.d.ts, packages/server-admin/src/lifecycle/branch.ts (scratch branches erp-export-<op>, 24 h sweep).",
+    "WORKED IN (TS6DS06b setHosting, used by TS6DS07a, TS6DS07b, TS6DS07d; TS6DS10c). PENDING for the same replan, from TS6A: (1) hosting.set_state (3001_hosting.sql:112-135) takes no lock itself: the move tool takes the lock erp:hosting:<tenant> exclusively before it sets the state, as hosting.enter's comment promises, with a test (TS6DS07b, TS6DS07c). (2) TS6A-F10 in its autobuild/FINDINGS.md: a member's sign-in in a move's window gives a bare 500 instead of TENANT_MOVING (TS6DS10c).",
+    "WORKED IN (TS6DS07a horizon, batchRows, throttle of the check, not_migrated; TS6DS07b throttle of the window; TS6DS11b; TS6DS16 step ids of UI_DEFERRED). PENDING for the same replan, from reports of group 1: TS6DS05 and TS6DS06 with their reviews, sections Findings, 'For TS6DS07a' and 'For later steps' (age of a saved horizon; a throttle for the window's repair; a small batchRows on a busy tenant does not end; the check has no throttle); autobuild/failed/TS6DS04.md, last section (moved_since, TS6DS07a databaseRefusals, UI_DEFERRED step ids).",
     "Briefs and the plan are edited only while the run is paused and no step is issued: `pause` before the last gate of the step before, gate, edit, `replan`, `resume`. An edit after `next` is counted against the builder (this cost TS6DS05 its first attempt).",
     "Container of 23 December 2026: full verify 1,741 s on the branch as taken over, 1,713 to 1,872 s in the steps since, always exit 0.",
-    "PENDING for the replan at the merge, IMPORTANT, danger of deleting live rows (chain session A, 11:30 UTC, from the review of TS6B): the cleanup of a move must NOT call purgeTenantBatch: it follows the registry and empties the tenant's CURRENT database, after the switch the destination. TS6DS07c: (1) a purge of its own that takes the source database's id explicitly, opens that database directly, and refuses unless the registry says the tenant lives somewhere else AND the source's own hosting state for the tenant is `moved`; both checked again in every batch; (2) tests seen red first: called for the database the tenant lives in now it deletes nothing and fails loudly; a move rolled back or repeated between switch and cleanup deletes nothing live; (3) correct docs/design/part-30.md (lines 538-545, 1306, 1319) and the spec, with a DECISIONS line; (4) this step gets an independent Fable review of its own before the merge (70 % usage rule as for the others). The brief already forbids the call; the refusals, tests and review are missing. TS6B's warning in packages/db/src/purge.ts comes with TS6B or main.",
-    "BINDING for the replan at the merge pause (chain session A, 23 December 2026, this container): points A to F. (A) is the note about purgeTenantBatch above (cleanup with a purge of its own by the source database's id, both refusals checked again in every batch, tests seen red first, an independent Fable review of its own); also wrong in this point: autobuild/specs/TS6D/SPEC.md lines 80 to 82 and docs/design/part-30.md; correct both with a DECISIONS line.",
-    "(B) hosting.set_state takes no lock itself: the move tool takes the lock erp:hosting:<tenant> exclusively BEFORE it sets the state, with a test (TS6DS07b, TS6DS07c).",
-    "(C) TS6A-F10: a member's sign-in in a move's window gives a bare 500 instead of TENANT_MOVING; the same for T12F's read of the network list. Both answer TENANT_MOVING, with tests (TS6DS10c). T12F reaches this branch only through main (pull request 134).",
-    "(D) From the review of the bundle: before the route is flipped, the destination's reporting copy must have replayed the tenant's `incoming` row, or a read on a copy treats 'no hosting row' as a refusal and runs on the database itself; otherwise a report shows no rows as if that were right (TS6DS07b; test in TS6DS07b or TS6DS12).",
-    "(E) A job refused by a move uses up an attempt; reads that also write (data source rows, AI conversations, audit export) answer TENANT_MOVING in the read-only window: decide and test what each does (jobs TS6DS07c, reads TS6DS10c).",
-    "(F) The restore guard `moved_since` of TS6DS11b stays in the plan.",
-    "Container from 13:42 UTC on 23 December 2026: implies.test.ts slowest case 2.8 s alone (three runs). A full verify red ONLY on tools/kpi/test/kpi.test.ts: take the repair, git fetch origin claude/final-build-tvsp2-b-a && git cherry-pick 43b7ef9c69dd107545e998d27e6c803ab162d694."
+    "WORKED IN (TS6DS07c the purge with its Fable review, TS6DS07d; spec, design part 30 and DECISIONS corrected 23 December 2026; part 11 and ARCHITECTURE by TS6DS07c). PENDING for the replan at the merge, IMPORTANT, danger of deleting live rows (chain session A, 11:30 UTC, from the review of TS6B): the cleanup of a move must NOT call purgeTenantBatch: it follows the registry and empties the tenant's CURRENT database, after the switch the destination. TS6DS07c: (1) a purge of its own that takes the source database's id explicitly, opens that database directly, and refuses unless the registry says the tenant lives somewhere else AND the source's own hosting state for the tenant is `moved`; both checked again in every batch; (2) tests seen red first: called for the database the tenant lives in now it deletes nothing and fails loudly; a move rolled back or repeated between switch and cleanup deletes nothing live; (3) correct docs/design/part-30.md (lines 538-545, 1306, 1319) and the spec, with a DECISIONS line; (4) this step gets an independent Fable review of its own before the merge (70 % usage rule as for the others). The brief already forbids the call; the refusals, tests and review are missing. TS6B's warning in packages/db/src/purge.ts comes with TS6B or main.",
+    "WORKED IN (TS6DS07c, TS6DS07d, SPEC, design). BINDING for the replan at the merge pause (chain session A, 23 December 2026, this container): points A to F. (A) is the note about purgeTenantBatch above (cleanup with a purge of its own by the source database's id, both refusals checked again in every batch, tests seen red first, an independent Fable review of its own); also wrong in this point: autobuild/specs/TS6D/SPEC.md lines 80 to 82 and docs/design/part-30.md; correct both with a DECISIONS line.",
+    "WORKED IN (TS6DS06b; TS6DS07a, TS6DS07b, TS6DS07d). (B) hosting.set_state takes no lock itself: the move tool takes the lock erp:hosting:<tenant> exclusively BEFORE it sets the state, with a test (TS6DS07b, TS6DS07c).",
+    "WORKED IN (TS6DS10c). (C) TS6A-F10: a member's sign-in in a move's window gives a bare 500 instead of TENANT_MOVING; the same for T12F's read of the network list. Both answer TENANT_MOVING, with tests (TS6DS10c). T12F reaches this branch only through main (pull request 134).",
+    "WORKED IN (TS6DS06b reportingCopySees, TS6DS07b, a case in TS6DS10d). (D) From the review of the bundle: before the route is flipped, the destination's reporting copy must have replayed the tenant's `incoming` row, or a read on a copy treats 'no hosting row' as a refusal and runs on the database itself; otherwise a report shows no rows as if that were right (TS6DS07b; test in TS6DS07b or TS6DS12).",
+    "WORKED IN (jobs TS6DS07e, reads TS6DS10c). (E) A job refused by a move uses up an attempt; reads that also write (data source rows, AI conversations, audit export) answer TENANT_MOVING in the read-only window: decide and test what each does (jobs TS6DS07c, reads TS6DS10c).",
+    "WORKED IN (TS6DS11b). (F) The restore guard `moved_since` of TS6DS11b stays in the plan.",
+    "Container from 13:42 UTC on 23 December 2026: implies.test.ts slowest case 2.8 s alone (three runs). A full verify red ONLY on tools/kpi/test/kpi.test.ts: take the repair, git fetch origin claude/final-build-tvsp2-b-a && git cherry-pick 43b7ef9c69dd107545e998d27e6c803ab162d694.",
+    "Merge of 23 December 2026: until TS6DS01a 69 tests of packages/db/test/copy are red (11 tables without an entry in MOVE_POLICIES). The rule that forbade the files of the unmerged tracks, and the gate check that compared them with main, stand only in the seven finished steps of group 1.",
+    "T11F. `node tools/checks/frozen.mjs --reviewed` needs autobuild/archive/T11F/reports/T11FS01.review.md, which comes only when T11F lands in main. Orchestrator: when TS6DS14's reviewer has ended, pause before that review's gate; run the gate (it accepts this one missing file and no other); when T11F is in main, merge main, then resume. If T11F is not in main yet, stay paused and say so to chain session A: TS6DS15 cannot pass without it, and this track's pull request lands after T11F anyway. The closing runs `frozen.mjs --reviewed` again.",
+    "Merge review of 23 December 2026, finding 1 (an export beside a move could end done with rows missing): WORKED IN (TS6DS06c; TS6DS07a names it; TS6DS14 reads it). Finding 3 (the purge is an opener): WORKED IN (TS6DS07c). Finding 4 (swap.test.ts:676 failed once under load): WORKED IN (TS6DS16, a line in FINDINGS).",
+    "Merge review of 23 December 2026, finding 2, four points left to track T11F through the chain session, NO step here: exportSourceFor picks `branch` for a database only the registry knows; lifecycle.exportLink and archiveLink write no row in the tenant's log (REQUIREMENTS section 9, B5); OPENER and DIRECT in packages/server-admin/test/tenant-access/logged.test.ts do not know purgeTenantBatch; finishArchiveRuns stays silent for a registry-only database. TS6DS14 checks whether main or T11F brought them; what is missing goes to the closing report.",
+    "Generated tables (track TS10A), decided: a placed type is copied (record policy by prefix, the ledger replayed on the target first); the move is refused while a placement is copying, switching or reverting or a column is filling, and with a standby configured; the hourly generated phase waits for a moving tenant (TS6DS01c). To tell TS10B when this track lands: its jobs should not start a copy while the tenant has an open move."
   ],
   "requirements": {
     "Q30.50": "Move rows: platform migration 3030 with platform.tenant_moves and three client functions; pnpm db:online refuses during a move; tenancy §3 and §8",
@@ -672,7 +677,7 @@
         "for f in packages/db/migrations/tenant/3001_hosting.sql packages/db/migrations/tenant/1135_purge_batch.sql packages/db/src/registry.ts packages/server-admin/src/lifecycle/alert-rules.ts; do test -f $f || { echo \"$f is missing: main with TS6A and T11F is not merged\"; exit 1; }; done",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS01a.md || { echo 'autobuild/reports/TS6DS01a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
         "f=autobuild/reports/TS6DS01a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
-        "grep -q '^## Final build, track TS6D$' docs/DECISIONS.md && grep -q 'Plan changes needed:' autobuild/reports/TS6DS01a.md && grep -q '\"./copy\"' packages/db/package.json",
+        "grep -q '^## Final build, track TS6D$' docs/DECISIONS.md && grep -q 'TS6DS02: ' docs/DECISIONS.md && grep -q 'Plan changes needed:' autobuild/reports/TS6DS01a.md && grep -q '\"./copy\"' packages/db/package.json",
         {
           "cmd": "node tools/verify.mjs --only lint",
           "timeout_s": 900
@@ -759,8 +764,138 @@
       "skip_verify": true
     },
     {
+      "id": "TS6DS01c",
+      "title": "Generated tables move with their tenant; a type that is being moved refuses the move",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Runs DDL recorded by another track in a second database and decides which tables belong to a tenant; Opus reviews it and the Fable review of TS6DS14 reads it.",
+      "depends_on": [
+        "TS6DS01b"
+      ],
+      "covers": [
+        "Q30.51",
+        "Q30.52"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS01c.md || { echo 'autobuild/reports/TS6DS01c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS01c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/generated",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS06b",
+      "title": "Connections of a move, its rows, the hosting state under its lock, and what the reporting copy has seen",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Four small pieces about lost connections, locks and replay, where a wrong one is silent; race tests at each and an Opus review.",
+      "depends_on": [
+        "TS6DS01b"
+      ],
+      "covers": [
+        "Q30.52",
+        "Q30.55"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS06b.md || { echo 'autobuild/reports/TS6DS06b.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS06b.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/write-path packages/db/test/hosting",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:replica",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS06c",
+      "title": "An export and a deletion whose tenant moves",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An export could end done with rows missing; a resumable cursor across two databases in two packages, so Opus builds and reviews it.",
+      "depends_on": [
+        "TS6DS01b"
+      ],
+      "covers": [
+        "Q30.56",
+        "Q30.57"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS06c.md || { echo 'autobuild/reports/TS6DS06c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS06c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/snapshot.test.ts packages/db/test/snapshot-fake.test.ts packages/server-admin/test/lifecycle packages/server-admin/test/export-delete packages/server-admin/test/restore packages/server-admin/test/tenant-access packages/server/test/isolation/tenant-restore.test.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TS6DS07a",
-      "title": "The runner from scheduled to ready: registry preflight, connections, rounds",
+      "title": "The runner from scheduled to ready: preflight, start, copy, rounds",
       "milestone": "M2",
       "group": 2,
       "kind": "build",
@@ -768,7 +903,9 @@
       "effort": "high",
       "why": "A resumable state machine over three databases; kill and race tests at each point and an Opus review.",
       "depends_on": [
-        "TS6DS01b"
+        "TS6DS01c",
+        "TS6DS06b",
+        "TS6DS06c"
       ],
       "covers": [
         "Q30.52",
@@ -845,13 +982,13 @@
     },
     {
       "id": "TS6DS07c",
-      "title": "Abort, cleaning, and jobs that meet the window",
+      "title": "The purge of the copy a move leaves behind",
       "milestone": "M2",
       "group": 2,
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Deletes a tenant's copy, where the wrong connection would delete live data; sums before and after prove it, Opus reviews it and the Fable review of TS6DS14 reads it.",
+      "why": "Deletes a tenant's copy, where the wrong connection would delete live data; two conditions held by locks in every batch, and the independent review on Fable that this step owes.",
       "depends_on": [
         "TS6DS07b"
       ],
@@ -873,8 +1010,92 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
+        "! grep -rnE 'purgeTenantBatch\\(|purgeTenantData\\(|purgeOrder\\(' packages/db/src/copy || { echo 'a move never calls the purge functions that follow the registry'; exit 1; }",
+        "! grep -nE 'purgeTenantBatch\\(tenantId, table, 1000\\)' docs/design/part-11.md docs/ARCHITECTURE.md || { echo 'a document still tells a move to use purgeTenantBatch'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/jobs",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/write-path packages/server-admin/test/tenant-access",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS07d",
+      "title": "Abort and cleaning",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A resumable sequence of states around a purge that has its own step and review; kill tests at each part, Opus reviews it and the Fable review of TS6DS14 reads it.",
+      "depends_on": [
+        "TS6DS07c"
+      ],
+      "covers": [
+        "Q30.57"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS07d.md || { echo 'autobuild/reports/TS6DS07d.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS07d.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS07e",
+      "title": "Jobs that meet the window",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes how every job of the platform ends, with two queues and outside calls; concurrency, so Opus on both sides.",
+      "depends_on": [
+        "TS6DS07b"
+      ],
+      "covers": [
+        "Q30.56"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS07e.md || { echo 'autobuild/reports/TS6DS07e.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS07e.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/jobs",
           "timeout_s": 900
         }
       ],
@@ -936,7 +1157,8 @@
       "why": "Joins the engine, the job rebuild and the schedule rules in one process across packages and repairs the seams; Opus reviews it.",
       "depends_on": [
         "TS6DS08a",
-        "TS6DS07c",
+        "TS6DS07d",
+        "TS6DS07e",
         "TS6DS09"
       ],
       "covers": [
@@ -1018,6 +1240,52 @@
     },
     {
       "id": "TS6DS10c",
+      "title": "What a request answers while its workspace moves: sign-in and reads that write",
+      "milestone": "M3",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Touches the sign-in path before the library, so the review is on Fable; the answers of four reads are decided in the brief.",
+      "depends_on": [
+        "TS6DS01a"
+      ],
+      "covers": [
+        "Q30.56",
+        "Q30.61"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS10c.md || { echo 'autobuild/reports/TS6DS10c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS10c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/hosting packages/server/test/auth packages/server/test/network packages/server/test/request-path packages/server/test/ai packages/server/test/datasources packages/server/test/procedures packages/server/test/csv",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS10d",
       "title": "The app while its tenant moves",
       "milestone": "M3",
       "group": 2,
@@ -1027,15 +1295,17 @@
       "why": "A real move seen through the API with a second database routed into the test app, across two packages; mostly tests, so an Opus review.",
       "depends_on": [
         "TS6DS07b",
-        "TS6DS10b"
+        "TS6DS07e",
+        "TS6DS10b",
+        "TS6DS10c"
       ],
       "covers": [
         "Q30.56",
         "Q30.61"
       ],
       "checks": [
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS10c.md || { echo 'autobuild/reports/TS6DS10c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
-        "f=autobuild/reports/TS6DS10c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS10d.md || { echo 'autobuild/reports/TS6DS10d.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS10d.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only lint",
           "timeout_s": 900
@@ -1070,7 +1340,7 @@
       "why": "Two staff packages, a new permission and audit rows; a change to permissions, so the review is on Fable.",
       "depends_on": [
         "TS6DS08b",
-        "TS6DS07c"
+        "TS6DS07d"
       ],
       "covers": [
         "Q30.62"
@@ -1107,13 +1377,13 @@
     },
     {
       "id": "TS6DS11b",
-      "title": "A move beside a deletion and a restore",
+      "title": "A move beside a deletion and a restore, and the restore guard moved_since",
       "milestone": "M3",
       "group": 2,
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Changes the deletion runner and the start of a restore, with races, across server-admin and the engine; Opus reviews it and the Fable review of TS6DS14 names these files.",
+      "why": "Changes the deletion runner and the guards of a restore, with races, across server-admin and the engine; Opus reviews it and the Fable review of TS6DS14 names these files.",
       "depends_on": [
         "TS6DS08b"
       ],
@@ -1197,7 +1467,7 @@
       "effort": "high",
       "why": "Two owner processes that delete rows must wait for each other, on the database and across packages; one slow case drops a real part and Opus reviews it. It closes the milestone.",
       "depends_on": [
-        "TS6DS07c"
+        "TS6DS07d"
       ],
       "covers": [
         "Q30.57"
@@ -1243,7 +1513,7 @@
       "effort": "high",
       "why": "Attack cases across packages need judgment about what would leak; the cases are tests, so an Opus review is enough and TS6DS14 has the Fable one.",
       "depends_on": [
-        "TS6DS10c",
+        "TS6DS10d",
         "TS6DS11a",
         "TS6DS11b"
       ],
@@ -1448,7 +1718,8 @@
       "checks": [
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS14.md || { echo 'autobuild/reports/TS6DS14.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
         "f=autobuild/reports/TS6DS14.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
-        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/frozen.mjs",
+        "o=$(node tools/checks/frozen.mjs --reviewed 2>&1); r=$?; [ $r -eq 0 ] || { echo \"$o\"; echo \"$o\" | grep -q 'T11FS01.review.md' && ! echo \"$o\" | grep '^  ' | grep -vE 'T11FS01\\.review\\.md .* does not exist$|how to record a change' | grep -q . ; } || { echo 'a review report is missing that is not T11F own'; exit 1; }",
         "git diff --quiet $(git log -1 --format=%H --grep '^TS6DS13c: ') -- packages/db/src/copy || node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS13c: '\"",
         {
           "cmd": "node tools/verify.mjs --only lint",
@@ -1463,7 +1734,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/hosting tools/db/test/move.test.ts packages/jobs packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts packages/server-admin/test/moves.test.ts packages/server-admin/test/databases",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/hosting tools/db/test/move.test.ts packages/jobs packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts packages/server-admin/test/moves.test.ts packages/server-admin/test/databases packages/server-admin/test/lifecycle/beside-move.test.ts",
           "timeout_s": 1500
         },
         {
@@ -1507,6 +1778,7 @@
         "Q30.64"
       ],
       "checks": [
+        "test -f autobuild/archive/T11F/reports/T11FS01.review.md || { echo 'track T11F is not in this branch through main: merge main first'; exit 1; }",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS15.md || { echo 'autobuild/reports/TS6DS15.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
         "grep -q '^Deploy:' autobuild/reports/TS6DS15.md",
         "node tools/checks/kpi-log.mjs KDB5 && node tools/checks/kpi-log.mjs KDB6 && node tools/checks/kpi-log.mjs KDB7",

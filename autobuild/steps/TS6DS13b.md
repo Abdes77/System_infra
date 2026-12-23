@@ -9,7 +9,7 @@ KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired u
 - `pnpm kpi:move --gate --log` at 1,000,000 records. It takes long: start it in the background, wait for it, and
   stop everything you started. Run it again only after a repair; try a repair first with `--records 100000`.
 - When a target is missed, measure where the time goes before changing anything. Allowed: query plans, lanes,
-  batch sizes, policies, when the last rounds and the online pass run. Not allowed: fewer rows checked, a weaker
+  batch sizes, policies, the window's own throttle (TS6DS07b), when the last rounds and the online pass run. Not allowed: fewer rows checked, a weaker
   check, a changed target, more load on the other tenants than the throttle gives.
 - `estimateWindow` against the real window: off by more than a factor of two, repair
   `packages/db/src/copy/plan.ts`.
@@ -42,12 +42,14 @@ KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired u
 ## Rules of every step of this plan
 
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
-- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
-  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
-  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
-  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
-  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
+  files behind that break lint.
+- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
+  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
+  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
+  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
+  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
+  `Findings:`; red twice is `STATUS: BLOCKED`.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.

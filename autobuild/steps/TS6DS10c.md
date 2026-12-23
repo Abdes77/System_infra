@@ -1,60 +1,93 @@
-# TS6DS10c · The app while its tenant moves
+# TS6DS10c · What a request answers while its workspace moves: sign-in and reads that write
 
-Group 2.
+Group 2. No move runs here: every case sets the hosting state of its own tenant.
 
 ## Outcome
 
-A test at the API proves what people using the app notice during a real move, and nothing else (Q30.61, Q30.56).
-No product code is expected; a defect it finds is repaired with its case.
+A person whose workspace is being moved gets `TENANT_MOVING` (503, `Retry-After: 30`) with nothing half done, or a
+right answer; never a bare 500 (Q30.56, Q30.61; TS6A-F10, F3 and F4 in `autobuild/FINDINGS.md`).
 
-- `testApp()` works on the databases of the run, and `packages/server` may not name their variables. So
-  `packages/db/test/copy/kit.ts` gains `secondTenantDatabase()`: a scratch database with own id `b` in
-  `hosting.settings`, a fresh row in its `jobs.workers`, and the variables a server test routes id `b` with
-  through `vi.stubEnv` (`mainTenantAt` in `packages/db/test/registry/scratch.ts` is the pattern). The database
-  it leaves behind is dropped; the shared `hosting.settings` is never touched.
-- `packages/server/test/hosting/app-during-move.test.ts`: one tenant with records, a signed-in member and a feed
-  cursor, moved from the run's `main` to `b` by the engine (imported by path), stopped where a case needs it.
+**Helper.** `assertTenantWritable(db, actor)` in `packages/server/src/hosting/writable.ts`: a `commitChange` that
+ends itself in `validate` with a private error, so `hosting.enter` has decided and nothing is written (the
+pattern: `closeConversation` in `ai/conversations.ts`). Refused, it throws the refusal of `@erp/db`.
+
+**Sign-in** (`packages/server/src/auth/`).
+- Before a code, password or second factor reaches the library on a tenant's host, the router reads once what the
+  session hook will read there: the tenant's policy (`policyOf`) and, with `signin.network`, its network list. A
+  refusal of the tenant's database (`incoming`, `moved` without a new route, `restored`) answers `TENANT_MOVING`
+  there: **no code is used up**, no wrong password is counted, and the answer and its time are the same for known
+  and unknown addresses. Today `methodOpen` skips that read while only the emailed code is deployed, and the hook
+  (`signin-hooks.ts:314-320`) then fails after the code is spent. `networkGate` already reads the list before the
+  library, but its cache may end in between.
+- `noting` in `unavailable.ts` notes a hosting refusal as it notes a lost connection: a call that changed nothing
+  answers `TENANT_MOVING`; one that had changed something keeps the reported 500, as after a used-up code. The
+  hook's own reads of the policy and the list are covered by this.
+- `read_only`: signing in works, for a session is a platform row and the reads are served. The hand-off keeps its
+  rule (`afterSpent`).
+- **Member changes the library makes first** (accepting an invitation, leaving, `members.invite`,
+  `members.revokeInvitation`): the library changes the sign-in rows and only then `recordChange` writes the
+  tenant's audit row, which `read_only` refuses: the change is made, unrecorded, and the answer is a 500. They ask
+  `assertTenantWritable` before the library is called. `grep -rn "recordChange" packages/server/src/auth` lists
+  them all; `members.remove` and `setRoles` write to the tenant first and need nothing.
+
+**Reads that also write, in `read_only`.** Decided:
+
+| Read | Answer |
+| --- | --- |
+| `records.exportCsv`, the audit export (`routes/audit-export.ts`) | `TENANT_MOVING`, before a byte of the file leaves: an export that is not recorded is not given. As built; this step adds the cases |
+| `dataSources.rows` | rows kept in memory are answered. Otherwise `assertTenantWritable` before the outside system is called (`load` in `procedures/data-sources.ts`): `TENANT_MOVING`, no call made, none counted; today the call is made and counted, and then its record is refused |
+| `ai.conversationGet`, `ai.conversationList` | answered; a conversation whose access changed is shown as closed and is written closed by the next read after the move (`closeQuietly`). As built; a case |
+| `ai.converse` (it writes the answer afterwards) | `assertTenantWritable` before the model is asked: `TENANT_MOVING`, no tokens spent, the daily count unchanged. If the window opens while the model answers, the answer is lost and the same `messageId` may be asked again |
+| `ai.ask` | answered; it writes nothing in the tenant's database |
 
 ## Read
 
-- `docs/design/part-30.md` 2.22 and section 7; `autobuild/SPEC.md` "What changes for people using the app"
-- `packages/db/test/copy/kit.ts`, `packages/db/test/registry/scratch.ts`; `packages/db/src/copy/{index,move}.ts`
-- `packages/server/test/request-path/tenant-moving.test.ts`, `packages/server/test/isolation/hosting.test.ts`
-  (top 130 lines), `packages/server/test/hosting/notice.test.ts`
+- `packages/server/src/auth/{router,unavailable,signin-hooks,changes}.ts`, `instance.ts` lines 600 to 870;
+  `packages/server/src/middleware/{network,hosting}.ts`, `network-policy.ts`
+- `packages/server/src/procedures/{data-sources,ai,members}.ts`, `csv.ts` lines 270 to 320
+- `packages/server/test/request-path/tenant-moving.test.ts` (the pattern),
+  `packages/server/test/auth/signin-policy.test.ts`, `packages/server/test/network/`
 
 ## Owns
 
-- `packages/server/test/hosting/app-during-move.test.ts`, `packages/db/test/copy/kit.ts`; repairs in this
-  track's code, each with its case
+- the files named under "Outcome"; `packages/server/src/hosting/writable.ts`;
+  `packages/server/test/hosting/{signin-moving,read-only-reads}.test.ts`; `packages/server/test/auth/census.json`
+  only if its own test asks
 
 ## Interfaces
 
-- Provides `secondTenantDatabase()` to TS6DS12.
+- Provides `assertTenantWritable`; TS6DS10d and TS6DS12 use the answers of the table.
 
 ## Done when
 
-- `pnpm test packages/server/test/hosting packages/db/test/copy` passes; one move in the file; no case over 5 s:
-  - while it copies: saving and reading work
-  - in the window: a save answers `TENANT_MOVING` with `Retry-After`; a list, a record and `hosting.notice`
-    answer; another tenant saves
-  - after the switch: saving works; the same list gives the same rows and totals; the session is still signed
-    in; `changes.since` with the old cursor answers `reset`, and the next poll works; an event written before
-    the window has run once
+- `pnpm test packages/server/test/hosting packages/server/test/auth packages/server/test/network
+  packages/server/test/request-path packages/server/test/ai packages/server/test/datasources
+  packages/server/test/procedures packages/server/test/csv` passes; no case over 5 s:
+  - the right code, a wrong code and an unknown address in `incoming`, `moved` and `restored`, with
+    `signin.policy` on and only the emailed code deployed: `TENANT_MOVING` with `Retry-After`, not reported, equal
+    answers; **the same code signs in once the tenant is `active`**. The report shows this case red before the
+    repair; the same with `signin.network` and a list, with the list's cache empty, and for a password
+  - `read_only`: a sign-in works; each member change of the list answers `TENANT_MOVING` and leaves no row changed
+  - a case per row of the table: status, what was called outside (0 calls), what was counted, what was written
+  - the refusals of an active tenant (a wrong code, an address outside the list) are as before
+- `pnpm kpi:k1 --gate` exits 0
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`
 
 ## Out of scope
 
-- The attack cases (TS6DS12); browser tests (deferred: owner, 9 December 2026).
+- The portal's sign-in (it answers `TENANT_MOVING` already); jobs (TS6DS07e); a real move (TS6DS10d).
 
 ## Rules of every step of this plan
 
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
-- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
-  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
-  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
-  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
-  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
+  files behind that break lint.
+- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
+  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
+  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
+  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
+  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
+  `Findings:`; red twice is `STATUS: BLOCKED`.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
@@ -63,3 +96,11 @@ No product code is expected; a defect it finds is repaired with its case.
 - A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
   TS6D`.
 - Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.
+
+## For the reviewer
+
+Fable, high: sign-in is touched. Check that no request reaches the library that did not before, that a refusal
+says nothing about an address, spends nothing and opens nothing, that the network list is still asked for every
+sign-in, and that a failed read never lets a person in. **If the account's Fable usage is 70 % or more**, an Opus
+high review covers these points and runs the cases of `packages/server/test/auth` and `packages/server/test/network`
+against the diff; the orchestrator then adds the line to `autobuild/FABLE_OWED.md`.

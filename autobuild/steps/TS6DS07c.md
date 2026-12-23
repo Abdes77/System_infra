@@ -1,90 +1,102 @@
-# TS6DS07c · Abort, cleaning, and jobs that meet the window
+# TS6DS07c · The purge of the copy a move leaves behind
 
-Group 2.
+Group 2. A step of its own because a mistake here deletes a customer's live data.
 
 ## Outcome
 
-A move can be given up before its switch, the old copy goes away seven days after it, and background jobs wait
-out the window (Q30.57; design 2.21 "Cleaning" and "Abort"). `packages/db/src/copy/clean.ts`.
+`emptyTenant({ databaseId, tenantId, expect, env, limit = 1000, signal, beforeTable })` in
+`packages/db/src/copy/purge.ts` deletes every row of one tenant in **one named database**, and only while the
+tenant lives in another one (Q30.57; design 2.21 "Cleaning"). TS6DS07d uses it for the cleaning (`expect:
+'moved'`, the source) and for the abort (`expect: 'incoming'`, the target). Both callers must name `expect`;
+there is no default.
 
-- **Emptying names its database.** `emptyTenant(side, tenantId, { limit = 1000, signal })` calls the owner
-  functions `tenant_fn.purge_order()` and `tenant_fn.purge_tenant_batch(tenant, table, limit)` **on the
-  connection of the side it is given**, until every table answers 0. Never `purgeTenantBatch` or
-  `purgeTenantData` of `@erp/db`: both look up the tenant's **current** database, so after the switch they would
-  delete the live data of the tenant, and during an abort the source. Before the first batch and before each
-  table, `emptyTenant` reads the platform's route and the side's hosting row and refuses (`MoveSafetyError`)
-  unless the route names another database and the row is `incoming` (abort) or `moved` (cleaning).
-- It never calls `tenant_fn.purge_tenant`. The tenant's rows in `jobs.due` and `jobs.failures` stay: a pointer
-  is a hint and a failure is evidence.
-- **Abort** `abortMove(id, deps)`, in every state before `switching`: `scheduled` → `aborted` at once; later, in
-  this order: `abort_requested` stored in the cursor (committed: the intent survives a kill), source `active` if
-  it was `read_only`, the target emptied, its hosting row put back to `stats.targetHostingBefore` (a `moved` row
-  of an earlier stay returns; removed only when there was none, because without a row the lazy rule of
-  `hosting.enter` would serve the tenant there), state `aborted`. A running runner sees `abort_requested` (also
-  set by staff, TS6DS11a) between batches and rounds and aborts itself; `runMove` finishes an abort it finds and
-  never copies on; the command waits for the runner's lock. From `switching` on it is refused with the state.
-  The states: the table in `autobuild/steps/TS6DS07b.md`.
-- **Cleaning** in `runMove`, from `cleanup_after` on: `cleaning`, `emptyTenant` on the source, `done`. The
-  `moved` row stays for ever. Resumable; `failed` never: a stopped cleaning stays `cleaning` and goes on.
-- **Jobs.** A queue job of the tenant whose handler or commit meets `TenantMovingError`, or `TenantMovedError`
-  or `TenantNotHostedError` that outlived the retry, is tried again after 30 s without using an attempt, exactly
-  as `TenantBusyError` is in `packages/jobs/src/run.ts`. Otherwise ten retries could run out in a long window
-  and an event would count as failed for good. And in `runJob`, a job with a `ref` whose `queue.databaseId` is
-  not the database the tenant's runtime names now ends `skipped`: the pointer written on the target owns the
-  event, and the queue's exclusive key works inside one database only, so its outside calls could otherwise
-  happen twice. A job without a `ref` goes on.
+- **It never looks the database up.** It opens `databaseId` itself (`openCopySide(databaseId, env, 1)`) and calls
+  the owner functions `tenant_fn.purge_order()` and `tenant_fn.purge_tenant_batch(tenant, table, limit)` on that
+  connection. Never `purgeTenantBatch`, `purgeOrder` or `purgeTenantData` of `@erp/db`: they act in the tenant's
+  **current** database, after the switch the one with the live rows (the warning is in the review of TS6B). A test
+  scans `packages/db/src/copy` and `tools/db/move.mjs` for the three names. Never `tenant_fn.purge_tenant`.
+- **Two conditions, both read again in every batch, so that they hold for the rows that batch deletes:**
+  1. the registry: `platform.tenants.database_id` is not `databaseId`, and the tenant's row exists;
+  2. the emptied database itself: its `hosting.settings` `database_id` is `databaseId`, and its own hosting row of
+     the tenant is `expect`.
+- **How they hold.** One batch is:
+  1. on the platform connection `begin`, then `select database_id … for share` on the tenant's row, kept open: the
+     switch of any move updates that row and has to wait, so the route stays as it was read;
+  2. on the database's connection `begin`, `pg_advisory_xact_lock(hashtextextended('erp:hosting:' || tenant, 0))`,
+     the exclusive lock every change of the hosting state takes first (`setHosting`): the state stays as it is
+     read next, and no write of the tenant is open there;
+  3. only now, in a statement after the lock, the hosting row and the own id are read;
+  4. `purge_tenant_batch`, in the same transaction;
+  5. a statement in the platform transaction proves that it is still open; then `commit` on the database, then on
+     the platform. A lost connection on either side rolls the batch back or, at the last `commit`, leaves it done:
+     both are right.
+  Both locks wait at most 5 s (`lock_timeout`), then the batch is tried again; the share lock is held for one
+  batch at most.
+- **Refusing is loud.** A condition that does not hold throws `MoveSafetyError` with `code` (`lives_here`,
+  `tenant_unknown`, `state_differs`, `own_id_differs`), the ids and the state found; nothing of that batch is
+  deleted. It never answers 0 as if the work were done. The caller stores the code in `error`.
+- It ends when a whole pass over `purge_order()` found every table empty, and answers the rows per table. It can
+  be stopped between batches and started again; `beforeTable(name)` is awaited before each table, and a throw
+  stops the purge there (TS6DS11d waits for an archive run with it). Generated tables (`rt_m_…`) are emptied like the others and stay.
+  The tenant's rows in `jobs.due` and `jobs.failures`, its ledger in `meta` and its hosting row are not touched: a
+  pointer is a hint, a failure is evidence, and the `moved` row refuses a stale route for ever.
+- **Guards.** `emptyTenant` is an opener of a tenant database. `packages/db/test/write-path/exports.test.ts`:
+  `purge.ts` on the list of files that open a transaction, if its scan names it, and neither `emptyTenant` nor
+  `openCopySide` among the functions of the entry. `packages/server-admin/test/tenant-access/logged.test.ts`:
+  `emptyTenant` in `DIRECT` and `OPENER`, so that staff code that ever names it is caught.
+- `docs/design/part-11.md` (sections "Moving a tenant" and "Later tracks", lines 882 and 948) and
+  `docs/ARCHITECTURE.md` (line 7218) still tell a move to use `purgeTenantBatch`: correct those sentences.
 
 ## Read
 
-- `docs/design/part-30.md` 2.21 (from step 5), 5.4 case 6
-- `packages/db/src/copy/*.ts`; `packages/db/migrations/tenant/1135_purge_batch.sql`; `packages/db/src/purge.ts`
-  (why it is not used)
-- `packages/jobs/src/run.ts` from `runJob` on, and the test of `TenantBusyError` (`grep -rl TenantBusyError
-  packages/jobs/test`)
+- `packages/db/migrations/tenant/1135_purge_batch.sql`, `3001_hosting.sql`; `packages/db/src/purge.ts` (why it is
+  not used); `packages/db/migrations/platform/3002_database_placement.sql`
+- `packages/db/src/copy/{open,hosting,rows,switch}.ts`; `packages/db/test/copy/kit.ts`
 
 ## Owns
 
-- `packages/db/src/copy/{clean,move,index}.ts`, `packages/db/test/copy/clean.test.ts`,
-  `packages/db/test/copy/kit.ts`; the few lines in `packages/jobs/src/run.ts` with a case in
-  `packages/jobs/test`
+- `packages/db/src/copy/{purge,index}.ts`, `packages/db/test/copy/purge.test.ts`, `kit.ts`; the two guard tests;
+  the three sentences in `docs/`
 
 ## Interfaces
 
-- Provides `abortMove`, `emptyTenant`, `MoveSafetyError` to TS6DS08b, TS6DS11a, TS6DS12.
+- Provides `emptyTenant` and `MoveSafetyError` to TS6DS07d, TS6DS11d and TS6DS12.
 
 ## Done when
 
-- `pnpm test packages/db/test/copy/clean.test.ts` passes on target `multi`:
-  - an abort from `scheduled`, `copying`, `ready`, `read_only` and `verifying`: the tenant writes on the source,
-    no row of it in a copied table of the target, no hosting row there, the neighbour in the target unchanged
-    (`tenantSums`); refused from `switching`, `switched` and `cleaning`
-  - `abort_requested` set while the runner copies: it stops within one batch; an abort killed after each part
-    and a `runMove` after it: `aborted`, never a copy that goes on over emptied tables; a move back that is
-    aborted leaves the old `moved` row and an app role is refused there
-  - cleaning before `cleanup_after` does nothing; after it, the source is empty, the `moved` row stays, a stale
-    route is still refused, the live copy on the target is unchanged (sums before and after) and the source's
-    neighbour too; killed after each table and started again
-  - `emptyTenant` pointed at the database the platform routes to deletes nothing and throws, for each hosting
-    state
-  - a move back after the cleaning passes the preflight
-- the job cases: a job during `read_only` is `again`, no attempt used; an event that waits on both queues after
-  the switch runs once, on the target; a job without a `ref` on the old queue runs
-- `pnpm test packages/db/test/copy packages/jobs` passes; no case over 5 s
+- The tests were written first and **seen red** against a version that calls `purgeTenantBatch` for each table:
+  the report quotes the failing cases. That version is not committed.
+- `pnpm test packages/db/test/copy/purge.test.ts` passes on `scratchMulti()`; every case compares the sums of the
+  live copy and of a neighbour in both databases before and after (`tenantSums`); no case over 5 s:
+  - pointed at the database the tenant lives in now, for each hosting state and both values of `expect`: throws
+    `lives_here`, 0 rows gone. The registry elsewhere but the state `active`, `read_only`, `incoming` or none with
+    `expect: 'moved'`: throws, 0 rows gone. The registry here and the state `moved` (the two disagree): the same
+  - **a move rolled back** between the switch and the cleaning (route and states put back to the source): throws,
+    nothing live is deleted. **A to B to A**: after the second switch a purge of A for the first move throws; a
+    purge of B empties B only
+  - the state or the route changes **between two batches**: the next batch throws, and exactly the rows of the
+    batches before are gone. A change that comes **during** a batch, held open by the test between its check and
+    its delete: `setHosting` and the switch's update both wait until the batch has committed
+  - each connection lost at each point of a batch; stopped and started again; a tenant with a generated table;
+    the normal case ends with every table of schema `tenant` empty for the tenant
+- `pnpm test packages/db/test/write-path packages/server-admin/test/tenant-access` passes
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`
 
 ## Out of scope
 
-- The staff "Cancel" (TS6DS11a); a deletion of the tenant while the old copy exists (TS6DS11b).
+- When a cleaning or an abort runs, and the states of the move (TS6DS07d); archive runs (TS6DS11d).
 
 ## Rules of every step of this plan
 
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
-- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
-  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
-  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
-  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
-  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
+  files behind that break lint.
+- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
+  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
+  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
+  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
+  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
+  `Findings:`; red twice is `STATUS: BLOCKED`.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
@@ -96,6 +108,9 @@ out the window (Q30.57; design 2.21 "Cleaning" and "Abort"). `packages/db/src/co
 
 ## For the reviewer
 
-The danger is deleting the live copy. Trace, for the abort and for the cleaning, which connection each delete
-runs on and what stops it if the platform's route is not what the runner believes. The Fable review of TS6DS14
-reads this file again.
+Fable, high: the review this step owes before the merge. Ask of every delete: on which connection does it run, what
+did it read in the same transaction, and which lock keeps that true until the commit? Try to delete one live row:
+a move back, two runners, a purge that was stopped for a week, a database reached under a second id, a registry
+row edited by hand, a connection that comes back as another backend. **If the account's Fable usage is 70 % or
+more**, an Opus high review that did not see the work covers exactly these points and writes for each condition
+the test that removes it; the orchestrator then adds the line to `autobuild/FABLE_OWED.md`.

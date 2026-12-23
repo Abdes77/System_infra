@@ -28,7 +28,8 @@ Tracks TS6A, T02A, T06A, T11A and T11F are merged (T01A and T03 with them).
   `bumpFeedEpoch`; the migrator writes no change-log row.
 - From T11A and T11F (`docs/design/part-11.md`, section 10 "For TS6"): dated parents in schema
   `tenant` (copied through the parent), `purgeOrder(databaseId)`,
-  `purgeTenantBatch(tenantId, table, limit)`, `defineAlertRule` and `raiseAlert`.
+  `purgeTenantBatch(tenantId, table, limit)` (it acts in the tenant's current database, so a move never
+  calls it: Q30.57), `defineAlertRule` and `raiseAlert`.
 - From T01A: `tenantAdmins(tenantId)`, the email templates' place.
 
 The first thing the planner does is compare these names with the code and list every table of
@@ -76,10 +77,17 @@ the migrated test database that has a `tenant_id` column (it becomes `MOVE_POLIC
   target; `cleanup_after = switched_at + 7 days` (`--keep-days`). After the switch a request of
   any process reaches the target (through the retry of TS6A for a stale cache); the change feed
   answers `reset` for old cursors; nobody is signed out.
-- **Q30.57 Abort and cleaning.** `abort` before `switching`: source `active`, the target emptied
-  with `purgeTenantBatch`, its hosting row removed, state `aborted`. Cleaning after
-  `cleanup_after`: `purgeOrder` and `purgeTenantBatch(…, 1000)` on the source until empty, the
-  `moved` row kept, state `done`. Never `purge_tenant` in one call.
+- **Q30.57 Abort and cleaning.** `abort` before `switching`: source `active`, the target emptied, its
+  hosting row put back to what it was before the move, state `aborted`. Cleaning after
+  `cleanup_after`: the source emptied, the `moved` row kept, state `done`. Both use a purge of the
+  move's own, `emptyTenant` (`packages/db/src/copy/purge.ts`): it is given the id of the database to
+  empty, opens that database directly and calls the owner functions `tenant_fn.purge_order()` and
+  `tenant_fn.purge_tenant_batch(…, 1000)` there. It deletes only while the registry says that the
+  tenant lives in another database **and** the emptied database's own hosting row says `moved` (abort:
+  `incoming`), both read again in the transaction of every batch, under the exclusive lock
+  `erp:hosting:<tenant>` and a share lock on the tenant's platform row. Never `purgeTenantBatch` or
+  `purgeTenantData` of `@erp/db`: they follow the registry and would delete the live rows after a
+  switch. Never `purge_tenant` in one call.
 - **Q30.58 Cross-region and hooks.** `registerMoveHook` of design 10.1 in
   `packages/db/src/copy/hooks.ts`, called at `preflight`, `beforeSwitch`, `afterSwitch`. A move
   to another region is refused with `CROSS_REGION` while the tenant has stored files, unless a

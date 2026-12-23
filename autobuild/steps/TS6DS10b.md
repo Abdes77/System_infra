@@ -13,7 +13,8 @@ for the notice it will show (Q30.60, Q30.61; design 2.22, 4.4). No screen is bui
   `feed/expire-job.ts` (process memory, cursor `hosting.notice`, at most once a minute, the tenant id ignored).
   For each of `tenant_moves_due_notices(50)`: `commitChange` in **that move's tenant** as the system actor,
   audit action and event `hosting.move_scheduled`, payload `{ moveId, windowAt, expectedMinutes }` as
-  `move-notice.ts` reads it (minutes null only for a move an hour old that nobody measured); then
+  `move-notice.ts` reads it: `windowAt` as `Date.toISOString()` writes it (another text form or offset is
+  refused), all three fields present (minutes null only for a move an hour old that nobody measured); then
   `tenant_move_notice_sent(id, windowAt)` with the window that was announced: a reschedule in between stays due.
   One tenant's failure (a tenant being moved, a database that does not answer) is one log line and the others go
   on. A stop between the two calls writes a second event; the mail's key makes it one mail.
@@ -57,19 +58,21 @@ for the notice it will show (Q30.60, Q30.61; design 2.22, 4.4). No screen is bui
 
 ## Out of scope
 
-- The app during a real move (TS6DS10c).
+- What requests answer during a move (TS6DS10c); the app during a real move (TS6DS10d).
 - The banner in `packages/runtime`, `e2e/hosting-move.spec.ts`, the accessibility scan (deferred: owner, 9
   December 2026).
 
 ## Rules of every step of this plan
 
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
-- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
-  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
-  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
-  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
-  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
+  files behind that break lint.
+- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
+  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
+  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
+  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
+  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
+  `Findings:`; red twice is `STATUS: BLOCKED`.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.

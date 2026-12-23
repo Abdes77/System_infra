@@ -497,12 +497,12 @@ differs (2.21). The catch-up only makes the window short; the verification makes
 At `window_at` (the tool sleeps until then; `--now` skips the wait when the move was scheduled
 with no notice):
 
-1. **Read-only.** Platform: state `read_only`, `read_only_started_at`. Source:
-   `hosting.set_state(tenant, 'read_only')`, committed; then the tool takes
-   `pg_advisory_lock(hashtextextended('erp:hosting:' || tenant, 0))` and releases it. Every write
-   transaction holds the shared form of that lock from its first statement (2.4), so when the
-   exclusive lock is granted every write that began before the flip has ended, and every later
-   write sees `read_only` and is refused. Reads go on.
+1. **Read-only.** Platform: state `read_only`, `read_only_started_at`. Source, in one transaction:
+   `pg_advisory_xact_lock(hashtextextended('erp:hosting:' || tenant, 0))`, then
+   `hosting.set_state(tenant, 'read_only')`, which takes no lock itself. Every write transaction
+   holds the shared form of that lock from its first statement (2.4), so when the exclusive lock is
+   granted every write that began before has ended, and every later write sees `read_only` and is
+   refused. Reads go on. Every other hosting state a move sets is set the same way.
 2. **Final round** of 2.20, up to the source's current transaction number.
 3. **Verify.** For every copied table, on both sides in parallel (four connections each): per
    bucket (`hashtextextended(<primary key as text>, 0) & (B-1)`, `B` = 64, or 1,024 above
@@ -535,14 +535,24 @@ The window ends at step 4's platform update. Target for a tenant of 1,000,000 re
 build machine: at most 300 seconds (KDB6).
 
 **Cleaning.** After `cleanup_after`, `pnpm db:move run` (or `--watch`) empties the tenant from
-the source with part 11's `purgeOrder(databaseId)` and `purgeTenantBatch(tenantId, table, 1000)`
-until every table is empty, never `purge_tenant` in one call (part 11, section 10). The `moved`
-row stays. State `done`. Until then the old copy is the fallback: a move back is a new move,
-allowed only after the cleaning, because the source must not hold rows of the tenant.
+the source, never `purge_tenant` in one call (part 11, section 10), and never with part 11's
+`purgeTenantBatch`: that function looks up the tenant's current database, after the switch the
+target, and would delete the live rows (corrected 23 December 2026). The move has a purge of its
+own (`packages/db/src/copy/purge.ts`): it is given the source's database id, opens that database
+directly and calls the owner functions `tenant_fn.purge_order()` and
+`tenant_fn.purge_tenant_batch(tenant, table, 1000)` there until every table is empty. It refuses
+unless the registry (`platform.tenants.database_id`) names another database and the source's own
+hosting row for the tenant is `moved`. Every batch is one transaction that first takes the
+exclusive lock `erp:hosting:<tenant>` in the source, then reads both again, while a share lock on
+the tenant's platform row keeps the route as it was read until the batch has committed; so both
+hold for the rows that batch deletes. The `moved` row stays. State `done`. Until then the old copy
+is the fallback: a move back is a new move, allowed only after the cleaning, because the source
+must not hold rows of the tenant.
 
 **Abort.** `pnpm db:move abort --id` (or staff "Cancel" before the window) at any state before
-`switching`: source back to `active` (if it was `read_only`), the target emptied with
-`purgeTenantBatch`, its hosting row deleted (`set_state(tenant, null)`), state `aborted`.
+`switching`: source back to `active` (if it was `read_only`), the target emptied with the same
+purge (there the hosting row must be `incoming`), its hosting row put back to what it was before
+the move (deleted when there was none), state `aborted`.
 After the switch there is no abort.
 
 **What moves with the tenant.** Every row of every listed table: records, configuration,
@@ -1302,8 +1312,9 @@ the suites each track adds to `tools/accept/suites.json`).
   `openTenantPool`. TS6D relies on part 6 section 10.4 (change log, horizon, epoch table).
 - **T11A, T11B, T11D, T11F.** Their loops over `platform.databases` keep working; they should
   call `tenantDatabaseIds()` (kinds `shared`, `dedicated`) so restore databases are skipped. TS6E
-  makes that change where it finds a raw read of `platform.databases`. TS6D relies on
-  `purgeOrder` and `purgeTenantBatch`; TS6E on `branch.ts`, `snapshotTenantDb`,
+  makes that change where it finds a raw read of `platform.databases`. TS6D relies on the owner
+  functions `tenant_fn.purge_order` and `tenant_fn.purge_tenant_batch`, called on the database it
+  names (2.21), not on `purgeTenantBatch`; TS6E on `branch.ts`, `snapshotTenantDb`,
   `exportSourceFor`, and the deletion's `purge` phase.
 - **Any later tenant table**: one line in `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`),
   or the policies test fails (`CHAIN.md` rule 10). A table outside schema `tenant` with a
@@ -1316,7 +1327,9 @@ the suites each track adds to `tools/accept/suites.json`).
 - Part 6 (T06A): `tenant.change_log (tenant_id, …, txid)` with an index `(tenant_id, txid)`;
   `tenant.change_feed_epoch`; a horizon readable as part 6 section 2 says; the migrator writes
   no change-log row. If a name differs, TS6D follows the code.
-- Part 11 (T11F): `purgeOrder(databaseId)`, `purgeTenantBatch(tenantId, table, limit)`,
+- Part 11 (T11F): the owner functions `tenant_fn.purge_order()` and
+  `tenant_fn.purge_tenant_batch(tenant, table, limit)` (a move never calls `purgeTenantBatch` of
+  `@erp/db`, which acts in the tenant's current database, 2.21),
   `branch.ts` creating and deleting a Neon branch with a read-only endpoint, the deletion's
   phases. Part 11 (T11A): dated parents in schema `tenant`, their parts elsewhere.
 - Part 2 (T02A): a rebuild for one tenant; if `pnpm jobs:rebuild` has no tenant option, TS6D

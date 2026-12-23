@@ -9,18 +9,20 @@ in each database, and any defect they find is repaired in the code with that cas
 
 `packages/server/test/isolation/hosting-move.test.ts`, titles starting `hosting: move <n>. …` (numbers of 5.4),
 `hosting.notice: …` and `tenant job hostingNoticeSweep: …`. A is moved from `main` to a scratch second database
-(`secondTenantDatabase()` of TS6DS10c); canary B lives in the source, C in the target. One move per file,
+(`secondTenantDatabase()` of TS6DS10d); canary B lives in the source, C in the target. One move per file,
 stopped at the points a case needs, not one per case.
 
 1. After the move B and C have the same counts and bucket sums per table as before (`tenantSums`).
 2. A forged batch with a row of B through `writeTenant` is refused with `42501` and nothing is written.
 3. In `read_only`: every procedure of A that writes answers `TENANT_MOVING`, B's writes in the same database
-   succeed, A's reads succeed (the generated list of `hosting.test.ts`, eight at a time).
+   succeed, A's reads succeed (the generated list of `hosting.test.ts`, eight at a time; the reads that also
+   write answer as the table in `autobuild/steps/TS6DS10c.md` says).
 4. Before the switch, an app request routed to the target by a forged route is refused.
 5. After the switch, client and admin are refused for A in the source, read and write; a process with a stale
    route reaches the target through the retry.
 6. After an abort no row of A is in the target and C is untouched; cleaning removes A from the source only,
-   keeps the `moved` row, and the live copy and B are unchanged.
+   keeps the `moved` row, and the live copy and B are unchanged. After A moved back, `emptyTenant` for the first
+   move deletes nothing and throws. B has a generated table (`rt_m_…`) in the source: not read, not changed.
 7. `hosting.notice` answers for the caller's tenant; ids of another tenant beside the call change nothing.
 8. `tenant job on.hosting.move_scheduled` has its generated case (TS6DS10a); here: the mail names A's window
    only while B and C have moves of their own.
@@ -35,7 +37,8 @@ roles, not copied; the report's table names both.
 - `docs/design/part-30.md` 5.4
 - `packages/server/test/isolation/hosting.test.ts`, `packages/server/test/hosting/notice.test.ts`,
   `packages/db/test/copy/kit.ts`
-- `packages/db/src/copy/index.ts`; `packages/server/test/isolation/world.ts` (top)
+- `packages/db/src/copy/index.ts`, `packages/db/test/copy/purge.test.ts`;
+  `packages/server/test/isolation/world.ts` (top)
 
 ## Owns
 
@@ -65,12 +68,14 @@ roles, not copied; the report's table names both.
 ## Rules of every step of this plan
 
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
-- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
-  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
-  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
-  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
-  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
+  files behind that break lint.
+- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
+  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
+  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
+  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
+  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
+  `Findings:`; red twice is `STATUS: BLOCKED`.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.

@@ -36,10 +36,17 @@ An operator schedules, plans, runs, watches and aborts moves from the terminal, 
     for a slice that ends before the next window; minutes for a move that staff scheduled without; a cleaning
     that is due. A move that fails does not stop the others.
   - `Ctrl-C` ends a run between batches; in the window it finishes or gives up the window first and says so.
-- `runMove` gets `rebuildPointers` of `packages/jobs/src/rebuild.ts` here. That function reads the process
-  environment: the command sets it as `tools/jobs/rebuild.ts` does (`rebuildEnv`), so it needs the client and
+- `runMove` gets `rebuildPointers` of `packages/jobs/src/rebuild.ts` here (`({ tenantId, role })`). It reads the
+  process environment: the command sets it as `tools/jobs/rebuild.ts` does (`rebuildEnv`), so it needs the client and
   admin URLs too.
+- **What the command must know of the installation.** The reporting copies are found by
+  `REPORTING_TENANT_DATABASE_URL` and `…_<ID>` in the command's own environment: `plan` and `run` print one line
+  per move, `reporting copy of <id>: checked` or `not configured here`, so an operator who left the variable out
+  sees it. No option for the rows of a batch (a very small batch may not end on a busy tenant).
 - **No secret in any output**: no URL, password or sealed value in stdout, stderr or the `error` column.
+
+`measureTenant` answers `refusals` as table names, not `Refusal` objects; `seconds` of `estimateWindow` includes
+its floor of 30 s. A cleaning stopped by a `MoveSafetyError` is not tried again by `--watch`; `run --id` does it.
 
 What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b.md`.
 
@@ -47,7 +54,7 @@ What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b
 
 - `docs/design/part-30.md` 2.17, 2.23; the table named above
 - `tools/db/databases.mjs` and its test; `tools/jobs/rebuild.ts`; `packages/db/test/registry/no-leak.test.ts`
-- `packages/db/src/copy/index.ts`, `move.ts`, `plan.ts`, `clean.ts`; `packages/db/src/move-rules.ts`;
+- `packages/db/src/copy/index.ts`, `move.ts`, `plan.ts`, `clean.ts`, `purge.ts` (header); `packages/db/src/move-rules.ts`;
   `packages/db/test/copy/kit.ts` (`scratchMulti`)
 
 ## Owns
@@ -73,7 +80,7 @@ What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b
     outbox events then run on the target; `abort`, `list`, a usage error for each command
   - `run --watch`: two moves whose copies take longer than the gap between their windows both keep their
     windows; a move left in `switching` and one left `switched` without its marks are finished first; `SIGTERM`
-    during the copy and a second run
+    during the copy and a second run; a tenant with a generated table moves and its placed type reads the same
   - every line printed in these cases, and every `error` stored, holds no `postgres://`, no password and no
     `v1.` value
 - the report has `Plan changes needed:` for the briefs TS6DS10b to TS6DS16, or "none"
@@ -87,12 +94,14 @@ What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b
 ## Rules of every step of this plan
 
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
-- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
-  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
-  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
-  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
-  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
+  files behind that break lint.
+- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
+  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
+  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
+  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
+  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
+  `Findings:`; red twice is `STATUS: BLOCKED`.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.

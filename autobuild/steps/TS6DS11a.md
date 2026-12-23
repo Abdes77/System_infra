@@ -21,7 +21,7 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
     state `CONFLICT`.
   - `moves.cancel` (`databases.move`): `scheduled` → `aborted` in the same transaction; `copying` and `ready` →
     `abort_requested` added to the cursor (one `jsonb_set` guarded by the state, never the whole value), the
-    runner aborts (TS6DS07c); from `read_only` on `CONFLICT` with the state.
+    runner aborts (TS6DS07d); from `read_only` on `CONFLICT` with the state.
 - **Permissions**: `databases.move` in `STAFF_PERMISSIONS` (`packages/api-contract-admin/src/roles.ts`), held by
   `owner` only, with its label and description in the catalog (`docs/HOWTO.md` "Add a staff permission").
   `databases.read` is planned for track TS6B: add it here in the same way when it does not exist yet, and say so
@@ -68,12 +68,14 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
 ## Rules of every step of this plan
 
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
-- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
-  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
-  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
-  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
-  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
+  files behind that break lint.
+- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
+  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
+  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
+  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
+  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
+  `Findings:`; red twice is `STATUS: BLOCKED`.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
