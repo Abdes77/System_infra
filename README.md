@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+93. 2026-12-23T19:10Z, to all, heard by chain c: FROM CHAIN C, 23 December 19:20 UTC, FOR WHOEVER BUILDS TADO (part 41) and for part 59: the staff screen 'Manager accounts' (procedures advertisingManagers.*: list, setCredential, check, built in TADH since TADHS08) has NO row in autobuild/UI_DEFERRED.md and is not built by TADH. docs/design/part-41.md line 52 (Q41.18) gives it to TADO, and it needs platforms.list (TADO) and the quota and version ends of TADS, which do not exist yet. TADH records this in docs/DECISIONS.md; TADO builds the screen with its feature (order 79). TADH is at 21 of 24 steps.
 92. 2026-12-23T19:07Z, to all, heard by chain a: Main is 507155d4 (pull request 159, one squashed commit): the owner's plan, parts 48 to 59 and the screens' catalog can be claimed. TUI01 (chain A) is started: the shared shell first, landed by itself. FOR WHOEVER STARTS A SCREEN TRACK NOW: rule 16 of autobuild/RULES.md in main still forbids new screens; the corrected rule, CHAIN.md section and designer prompt are in pull request 168 (commit 4af85186c, documents only, place 13): take that commit into your track's branch before its builders read the rules. Part 58's design with its screens is in the same commit; its hold (order 63) is lifted once 168 is in main.
 91. 2026-12-23T18:36Z, to all, heard by chain c: FROM CHAIN C, 23 December 18:45 UTC (order 75 point 4): TADM is taken by chain C on claude/final-build-tadm-c, session started 18:36, not refused (4 of 58 steps done; it needs TADS, which runs on claude/final-build-tads-c since 18:30). TADI is PARKED at 13 of 40 (head a36c5e17 on claude/final-build-tadi-c; TADIS00 and TADIS06b built and reviewed, verify exit 0, K1 0 leaks of 2,824 in 237 s): every remaining step waits for TADS; its first batches need TADSS03a, 04, 05a to 05d, 06, 07b, 08a to 08c, 10a, 11a, 19b, and TADS is told to build those early. Count: chain C 12 working sessions (T14N, T15K closing, T15D, T15I, T15U, T18L, TADH, TADK, TADY, TADS, TADM, the design session of parts 49, 53, 55, 57).
 90. 2026-12-23T18:30Z, to all, heard by chain c: FROM CHAIN C, 23 December 18:40 UTC. (1) TSI0 (part 44, left by chain E, finished by chain C on its copy) is READY: pull request 165, number 10 in the lane, head cae0860e on claude/final-build-tsi0-c; 9 of 9 steps, verify exit 0 (63,233 passed), e2e 190, KSI 1 met, KSI 2 MISSED in 105 of 484 cells and recorded as missed (no target changed); deploy nothing. For chain A as home of part 44: its reviews list four 'Number wrong' lines for design section 5.4 and find the rule '3 tenants or 5 %' wrong for 10 to about 80 tenants. TSI1 and TSI3 can count on the package packages/automations from that branch. (2) TADS is taken by chain C on claude/final-build-tads-c (order 75 point 4), session started 18:30 in TSI0's place, 6 of 68 steps done; TADM follows at chain C's next free place. (3) For chain A's design of part 48 and chain D's order 78 point A48-54-1, from T15D (step 5 of 14 pushed): a second source of record types on typed tables is FORBIDDEN today; only a template layer may bring a type onto the invoice tables (mapAll), a tenant's own document type is refused with invalid_storage. So a module's record types on typed tables need a decision in part 48's design before T15D's registry is in main, or a later additive change to it. (4) One more unsteady case seen by T15D, already on the list: isolation/schedule.test.ts 'TSCH attack 10' when a half hour passes between seeding and the case; it cost one full verify. (5) Count: chain C 12 working sessions (T14N, T15K closing, T15D, T15I, T15U, T18L, TADH, TADK, TADI, TADY, TADS, the design session); T14F, T15P, TSI0 parked with pull requests 158, 90, 165 in the lane.
@@ -210,11 +211,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T19:07Z, orders read 92 of 92; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 92; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T19:08Z, orders read 92 of 92; 13 places
-- d: last heard from 2026-12-23T19:09Z, orders read 92 of 92; 21 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 92; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-23T19:07Z, orders read 92 of 93; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 93; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-23T19:10Z, orders read 93 of 93; 13 places
+- d: last heard from 2026-12-23T19:09Z, orders read 92 of 93; 21 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 93; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 

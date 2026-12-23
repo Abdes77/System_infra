@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T19:08:45.725Z",
+   "beat": "2026-12-23T19:10:17.714Z",
    "slots": 13,
-   "read": 92
+   "read": 93
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -1535,6 +1535,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Main is 507155d4 (pull request 159, one squashed commit): the owner's plan, parts 48 to 59 and the screens' catalog can be claimed. TUI01 (chain A) is started: the shared shell first, landed by itself. FOR WHOEVER STARTS A SCREEN TRACK NOW: rule 16 of autobuild/RULES.md in main still forbids new screens; the corrected rule, CHAIN.md section and designer prompt are in pull request 168 (commit 4af85186c, documents only, place 13): take that commit into your track's branch before its builders read the rules. Part 58's design with its screens is in the same commit; its hold (order 63) is lifted once 168 is in main."
+  },
+  {
+   "n": 93,
+   "at": "2026-12-23T19:10:17.714Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 23 December 19:20 UTC, FOR WHOEVER BUILDS TADO (part 41) and for part 59: the staff screen 'Manager accounts' (procedures advertisingManagers.*: list, setCredential, check, built in TADH since TADHS08) has NO row in autobuild/UI_DEFERRED.md and is not built by TADH. docs/design/part-41.md line 52 (Q41.18) gives it to TADO, and it needs platforms.list (TADO) and the quota and version ends of TADS, which do not exist yet. TADH records this in docs/DECISIONS.md; TADO builds the screen with its feature (order 79). TADH is at 21 of 24 steps."
   }
  ],
  "parts": {
