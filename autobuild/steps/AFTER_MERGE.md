@@ -7,6 +7,14 @@
 
 Known merge points: the `restore` count of `packages/db/test/tenant-tables.test.ts` (each branch raised it), `client-role.extras.json`, `FEATURES` and its three lists, `packages/server/package.json` with the lockfile (`@erp/ledger` twice), tenancy.md §1.4 with its record lines, the section order of `docs/DECISIONS.md`.
 
+## Go on when (step ids of the needs' plans of 23 December 2026)
+
+- **Start (T18AS03b, T18AS10, T18AS04, T18AS05, T18AS06b, T18AS07):** done on claude/final-build-t18l: T18LS06, T18LS07b, T18LS09, T18LS10, T18LS12b, T18LS13; done on claude/final-build-t15i: T15IS01b, T15IS02b, T15IS06, T15IS09, T15IS10. They bring T14K, T15D, T15K and T12D with them.
+- **Before T18AS08a, T18AS08b, T18AS11, T18AS09, T18AS12:** also T18LS08b, T18LS14, T18LS15, T18LS16, T18LS23 and T15IS12, T15IS13, T15IS15 (merge the needs again).
+- **Before T18AS13 and after:** both tracks closed, best of all in `main`.
+
+The first check of T18AS03b asks for `autobuild/archive/<track>` of both needs: when starting before they close, the agent of point 3 replaces it by a check of these steps' files. While a wait lasts, the session's two reminders are switched off (chain session, 23 December 2026); it writes "T18A, go on". Then: switch the hourly check-in trig_01GGyzWjYUPt1ffpxaQWvheR on again, and start with point 2.
+
 ## Names to compare
 
 | From | Names in the briefs |
