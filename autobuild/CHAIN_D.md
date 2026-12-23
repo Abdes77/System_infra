@@ -41,8 +41,10 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
    code"). Builder rule 14 holds with this addition: the plan's first step names, for each thing
    the track needs, the code of this repository or the package it uses (design sections 13.1
    and 13.2), and a builder who finds a fitting piece later uses it and says so in its report.
-5. **No screen** (builder rule 16): a screen a track would need goes to
-   `autobuild/UI_DEFERRED.md`.
+5. **Screens** (builder rule 16, as changed on 23 December 2026): a track builds its screens with
+   its feature. A track whose plan was written under the old rule finishes that plan as it
+   stands and lists the screens it owes in its closing report; the chain session places them
+   (part 59 or a track of its own). No new rows go to `autobuild/UI_DEFERRED.md`.
 6. **Usage.** The account's limits are shared with chain C's tracks. Where steps of a plan do not
    depend on each other and own different files, their agents start side by side (the owner's
    order 15 of 22 December 2026, point 3); steps that share a file run one after another.
