@@ -57,6 +57,7 @@ export {
   tenantDomain,
 } from './domain.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
+export { keepStricterAfterRestore } from './knowledge/restore.ts';
 export type {
   AppEnv,
   HostInfo,

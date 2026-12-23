@@ -12,8 +12,10 @@
 // - cancel of a run that has not started; one of a finished run refused;
 // - the staff audit rows (`tenantRestore.preview`, `.start`, `.resume`, `.cancel`, `via: command`)
 //   and that nothing printed holds a URL, a password or the reason;
-// - capture and sweep on the fake source; `pnpm tenant:restore` as a process.
+// - capture and sweep on the fake source; `pnpm tenant:restore` as a process, and the replay hook a
+//   process has that loads only the command.
 import { execFile } from 'node:child_process';
+import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
@@ -515,6 +517,29 @@ describe('capture, sweep and the process', () => {
       const sweep = await cli(['sweep'], { source: capKit.source });
       expect([sweep.code, sweep.last]).toEqual([0, 'tenant:restore: swept 0 snapshot(s)']);
       expect((await capKit.leftovers()).length).toBeGreaterThan(0);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'the command loads the replay hook knowledge.audience, once',
+    async () => {
+      // A process of its own that loads what `cli.ts` imports and nothing else.
+      const { stdout } = await run(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          '--input-type=module',
+          '-e',
+          `import './cli.ts';
+           import { restoreReplays } from '../../packages/server-admin/src/restore/replay.ts';
+           console.log(JSON.stringify(restoreReplays().map((h) => h.name)));
+           process.exit(0);`,
+        ],
+        { cwd: resolve(import.meta.dirname, '..'), timeout: 60_000 },
+      );
+      expect(stdout.trim()).toBe('["knowledge.audience"]');
     },
     CASE_MS,
   );

@@ -945,7 +945,10 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `transient`: the restore's own working rows. Only `restore_stage` has it.
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
-   so a restore never brings an erased person back.
+   so a restore never brings an erased person back. A `restore` table that also holds a privacy
+   choice needs a hook that keeps the stricter side: `knowledge.audience`
+   (`packages/server-admin/src/restore/knowledge-replay.ts`, loaded by `restore/engine.ts`) is the
+   example.
 2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
 3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
    database of the `test` and `split` targets and fails for a table without an entry and for an
