@@ -6296,3 +6296,9 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - **A tenant can report a "no" it heard by telephone**, compared only with what it approached itself, always with the same answer. Rejected: a lookup that says found or not; it would tell what others did.
 - **While lead finding is off, advertising is kept from what is held or charged and not booked**, not only from what is charged (the review's wording): a letter going out at that moment is still to be paid.
 - Chain E (22 December 2026): `autobuild/CHAIN_E.md` tidied by order 13 of the board: its table of where the chain is, its own merge rule, the expired pause and the log of merges are removed (the board and the catalog hold them); what was still open is carried over into its section "Still open". The brief of the pause of 16:50 to 18:58 UTC is removed with it. The catalog of part 41 now has the step counts of the specs written since (TADS 58, TADM 33, TADP 16, TADA 18, TADI 20, TADV 10).
+
+## Final build, track TAB7
+
+- TAB7S01: the two guard tests of `packages/experiment-rules` import the token reader of `packages/ads-signals/test/source-tokens.ts` instead of copying it: the TypeScript of the catalog (7) has no parser API, and a text search would miss import forms.
+- TAB7S01: rules section 11 names the number 3 once; `src/constants.ts` holds it twice (`MIN_REFUSALS`, `REFUSAL_RATIO`) because section 9 uses it for two different things.
+- TAB7S01: `Move`, `MoveInput` and `ForecastInput` are exported types; the return of `forecast` stays unnamed, since [S22] names no other.
