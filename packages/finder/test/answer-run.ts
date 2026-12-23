@@ -140,6 +140,46 @@ export function registerAnswerTests(windowType: 'object' | 'undefined'): void {
       }
     });
 
+    it.each([
+      ['en', 'Hi Tom,', 'No', 'Best regards', 'Sent from my iPhone', 'wait, call me tomorrow'],
+      ['sv', 'Hej!', 'Nej', 'Mvh', 'Skickat från min iPhone', 'vänta, ring mig i morgon'],
+      ['fi', 'Hei,', 'Ei', 'Terveisin', 'Lähetetty iPhonesta', 'odottakaa, soittakaa huomenna'],
+      ['nb', 'Hei,', 'Nei', 'Hilsen', 'Sendt fra min iPhone', 'vent, ring meg i morgen'],
+      ['fr', 'Bonjour,', 'Non', 'Cordialement', 'Envoyé de mon iPhone', 'attendez, appelez-moi'],
+    ] as const)(
+      'counts a no alone on the first line in %s',
+      (language, hi, no, bye, phone, turn) => {
+        for (const word of [no, `${no}.`, `${no} !`, no.toLowerCase()]) {
+          for (const below of ['Anna', phone, `${bye}\nAnna Berg\nBerg AB\n+46 70 123 45 67`]) {
+            for (const text of [`${word}\n${below}`, `\n${hi}\r\n\r\n${word}\r\n\r\n${below}`]) {
+              expect(answerMeans(newTextOf(text), language), text).toBe('refusal');
+            }
+          }
+        }
+        for (const text of [`${no}\n${turn}`, `${hi}\n${no}\n\n${turn}`, `${hi}\n${turn}`]) {
+          expect(answerMeans(newTextOf(text), language), text).toBe('other');
+        }
+      },
+    );
+
+    it.each([
+      ['No\nbut thanks for asking', 'refusal'],
+      ['Nej\nmen tack ändå', 'refusal'],
+      ['Nej\nRing mig inte', 'refusal'],
+      ['Ei\nmutta kiitos', 'refusal'],
+      ['Nei\nmen takk for tilbudet', 'refusal'],
+      ['Non\nmais merci', 'refusal'],
+      ['No\nOne Stop Shop Ltd', 'refusal'],
+      ['No\nJo Smith', 'refusal'],
+      ['No\nremove us', 'stop'],
+      ['No\nno problem, Friday works', 'other'],
+      ['Nej\nmen ring i mars', 'other'],
+      ['We are open on Monday\nNo\nAnna', 'other'],
+      ['No idea\nAnna', 'other'],
+    ])('reads the lines below a no: %j is %s', (text, meaning) => {
+      expect(answerMeans(newTextOf(text), null)).toBe(meaning);
+    });
+
     it('lets a stop win over a refusal, and takes the longest phrase at each place', () => {
       expect(answerMeans('No thanks. Remove us.', 'en')).toBe('stop');
       expect(answerMeans("Don't stop", 'en')).toBe('other');
@@ -147,6 +187,27 @@ export function registerAnswerTests(windowType: 'object' | 'undefined'): void {
       expect(answerMeans('unstoppable nonstop', 'en')).toBe('other');
       expect(answerMeans('', null)).toBe('other');
     });
+  });
+
+  it.each([
+    "You don't need to call first, just come.",
+    'We are fine with Tuesday.',
+    "Don't send the offer by post, email it.",
+    'Ni behöver inte ringa innan, kom förbi.',
+    'Tisdag passar inte oss, men onsdag går bra.',
+    'Skicka inte offerten till mig utan till Anna.',
+    'Tiistai ei sovi meille, keskiviikko käy.',
+    'Haluan peruuttaa tiistain tapaamisen, sopiiko torstai?',
+    'Älkää lähettäkö tarjousta postitse.',
+    'Dere trenger ikke ringe først.',
+    'Tirsdag passer ikke for oss, men onsdag.',
+    'Ikke send tilbudet i posten.',
+    'Stopp gjerne innom på torsdag.',
+    'Je vais en discuter en interne et je reviens vers vous.',
+    'Pas besoin de rendez-vous, passez demain.',
+    'Mardi ne nous convient pas, mercredi oui.',
+  ])('does not take a customer for a no: %s', (text) => {
+    expect(answerMeans(text, null)).toBe('other');
   });
 
   describe('newTextOf', () => {
@@ -185,6 +246,22 @@ export function registerAnswerTests(windowType: 'object' | 'undefined'): void {
         'On 3/11/2026 we said no.\nOn 3 Nov 2026 a@b.se wrote:\n> stop',
         'On 3/11/2026 we said no.',
       ],
+      ['a time after the verb', 'Ei\n\nEsim Oy kirjoitti 3.11.2026 kello 10:02:\n\nstop', 'Ei'],
+      ['hard spaces', 'Non\n\nLe 3 nov. 2026, a@b.fr a\u00a0écrit\u00a0:\n\nstop', 'Non'],
+      ['a curly apostrophe', 'Non\n-----Message d’origine-----\nstop', 'Non'],
+      ['a forward of Apple', 'Non\n\nDébut du message réexpédié :\n\nstop', 'Non'],
+      ['double stars', 'Ok\n\n**From:** X\n**Sent:** d\n**To:** e\n\nstop', 'Ok'],
+      ['a name alone above marks', 'Exempel AB skrev:\n\n> stop\nNej tack', 'Nej tack'],
+      [
+        'around an answer between introduction and quote',
+        'On 3 Nov 2026, a@b.se wrote:\n\nNo thanks.\n\nAnna\n\n> stop',
+        'No thanks.\n\nAnna',
+      ],
+      [
+        'only the introduction below an answer with an address',
+        'Nej, skriv till chef@b.se\nExempel <a@b.se> skrev 3 nov. 2026:\n> stop',
+        'Nej, skriv till chef@b.se',
+      ],
     ])('cuts %s', (_name, message, expected) => {
       expect(newTextOf(message)).toBe(expected);
     });
@@ -194,6 +271,8 @@ export function registerAnswerTests(windowType: 'object' | 'undefined'): void {
       'From: Monday we are closed.\nNo thanks',
       'Den 3 skrev jag nej',
       'On second thought:\nno',
+      'As I wrote to you on 3/11/2026:\nplease remove us',
+      'Den 3 nov 2026 skrev jag till er:\nTa bort oss',
     ])('keeps %j', (message) => {
       expect(newTextOf(message)).toBe(message);
     });
