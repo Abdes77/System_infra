@@ -76,7 +76,7 @@ function isEncryptedPackage(bytes: Uint8Array): boolean {
 
 /** The value, or why there is none: the text is no JSON, or more than 1,000 levels deep. */
 function parseJson(text: string, budget: Budget): { value: unknown } | 'invalid' | 'deep' {
-  const scan = scanJson(text, budget.limits);
+  const scan = scanJson(text, budget);
   if (typeof scan === 'string') return scan;
   // Both are in Node 22 and not yet in the types of ES2023.
   const { rawJSON } = JSON as unknown as { rawJSON(source: string): unknown };

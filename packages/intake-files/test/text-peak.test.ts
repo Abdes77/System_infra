@@ -43,18 +43,27 @@ describe('memory of reading text', () => {
     expect(raisedMb).toBeLessThan(80);
   }, 30_000);
 
-  // 284 MB when the entries were listed first, 147 MB now, nearly all of it for `JSON.parse`.
+  // 74 MB when the entries were listed first, 50 MB now, nearly all of it for `JSON.parse`. A row may
+  // have no more keys than these: the scan refuses 200,001 different ones before they are parsed (G9).
   it.each([
-    ['a row', (keys: string) => `[{${keys}}]`],
-    ['an object in a row', (keys: string) => `[{"a":{${keys}}}]`],
+    ['a row', (keys: string) => `[{${keys}}]`, 200_000],
+    ['an object in a row', (keys: string) => `[{"a":{${keys}}}]`, 199_999],
   ])(
-    'refuses a million keys of %s before it lists them with their values',
-    (_what, of) => {
-      const keys = Array.from({ length: 1_000_000 }, (_, i) => `"k${i}":1`).join();
+    'refuses 200,000 keys of %s before it lists them with their values',
+    (_what, of, count) => {
+      const keys = Array.from({ length: count }, (_, i) => `"k${i}":1`).join();
       const { end, raisedMb } = peakOf(of(keys));
       expect(end).toBe('too_many_columns');
-      expect(raisedMb).toBeLessThan(215);
+      expect(raisedMb).toBeLessThan(62);
     },
     30_000,
   );
+
+  // `JSON.parse` alone held 727 MB for 3.9 million different keys in 50 MB.
+  it('refuses millions of different keys before they are parsed', () => {
+    const keys = Array.from({ length: 1_000_000 }, (_, i) => `"k${i}":1`).join();
+    const { end, raisedMb } = peakOf(`[{"a":{"b":{${keys}}}}]`);
+    expect(end).toBe('too_many_cells');
+    expect(raisedMb).toBeLessThan(60);
+  }, 30_000);
 });

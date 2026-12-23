@@ -17,7 +17,9 @@ export async function readSource(input: {
   limits?: Partial<ReadLimits>;
 }): Promise<ReadResult> {
   try {
-    const { bytes, fileName } = input;
+    const { bytes } = input;
+    // The name is a hint and a label, so one that is no text is none.
+    const fileName = typeof input.fileName === 'string' ? input.fileName : undefined;
     const budget = new Budget(effectiveLimits(input.limits));
     budget.checkFile(bytes.length);
     const found = await detect(bytes, fileName, budget);

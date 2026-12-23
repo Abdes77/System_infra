@@ -106,10 +106,8 @@ catalog:
   papaparse: 5.7.1
   read-excel-file: 9.3.25
   saxen: 11.2.0
-  vcf: 2.1.2
   yauzl: 3.4.0
   "@types/papaparse": 5.5.2
-  "@types/vcf": 2.0.7
   "@types/yauzl": 3.4.0
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
   esbuild: 0.28.2

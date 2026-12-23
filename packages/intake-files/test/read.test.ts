@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_READ_LIMITS, readSource } from '../src/index.ts';
+import { shapeFault } from './damage/shape.ts';
 
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -46,5 +47,64 @@ describe('DEFAULT_READ_LIMITS', () => {
 
   it('cannot be changed', () => {
     expect(Object.isFrozen(DEFAULT_READ_LIMITS)).toBe(true);
+  });
+});
+
+describe('arguments of a wrong type', () => {
+  const bytes = text('a,b\n1,2\n');
+  type Input = Parameters<typeof readSource>[0];
+  const read = (input: unknown) => readSource(input as Input);
+  const throwing = (member: string) =>
+    Object.defineProperty({}, member, {
+      get: () => {
+        throw new Error('read');
+      },
+    });
+
+  it.each<[string, unknown]>([
+    ['null', null],
+    ['a text', 'maxRows'],
+    ['a number', 0],
+    ['a list', [1]],
+    ...[null, '1', 1n, Symbol('1'), {}, [1], () => 1].map((value): [string, unknown] => [
+      `members that are ${Array.isArray(value) ? 'a list' : typeof value}`,
+      Object.fromEntries(Object.keys(DEFAULT_READ_LIMITS).map((member) => [member, value])),
+    ]),
+  ])('takes limits that are %s as none', async (_what, limits) => {
+    expect(await read({ bytes, fileName: 'x.csv', limits })).toMatchObject({
+      ok: true,
+      bundle: { tables: [{ name: 'x', rows: [['1', '2']] }] },
+    });
+  });
+
+  it.each<[string, unknown]>([
+    ['null', null],
+    ['a number', 7],
+    ['an object', {}],
+    ['a list', ['x.csv']],
+    ['a symbol', Symbol('x')],
+  ])('takes a file name that is %s as none', async (_what, fileName) => {
+    for (const file of [bytes, text('[{"a":1}]'), text('BEGIN:VCARD\nFN:A\nEND:VCARD')]) {
+      const result = await read({ bytes: file, fileName });
+      expect(result.ok).toBe(true);
+      expect(result).toEqual(await read({ bytes: file }));
+    }
+  });
+
+  it.each<[string, unknown]>([
+    ['nothing', undefined],
+    ['null', null],
+    ['an object', {}],
+    ['a text for the bytes', { bytes: 'a,b' }],
+    ['a list for the bytes', { bytes: [80, 75, 3, 4, 1] }],
+    ['a buffer for the bytes', { bytes: new ArrayBuffer(8) }],
+    ['bytes that throw', throwing('bytes')],
+    ['limits that throw', Object.assign(throwing('limits'), { bytes })],
+    ['a limit that throws', { bytes, limits: throwing('maxCells') }],
+    ['a name that throws', Object.assign(throwing('fileName'), { bytes })],
+  ])('answers %s with a code', async (_what, input) => {
+    const result = await read(input);
+    expect(result.ok).toBe(false);
+    expect(shapeFault(result, DEFAULT_READ_LIMITS)).toBeNull();
   });
 });
