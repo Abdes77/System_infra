@@ -571,6 +571,21 @@ describe('the name of a profile goes to every workspace', () => {
     }
   });
 
+  it('case 38: a phone number beside another number, or written with a long dash', async () => {
+    await refusedByBoth([
+      ['Known system 2024 +46 70 123 45 67', 'phone'],
+      ['Known system 2024+46701234567', 'phone'],
+      ['Known system 3 070-123 45 67', 'phone'],
+      ['Anna 070-123 45 67 (2026)', 'phone'],
+      ['Anna 070\u2013123 45 67', 'phone'],
+    ]);
+    // Several years and versions are none.
+    const { profileId } = await published();
+    for (const name of [`${RUN} 2.0 2019\u20132023 (2026)`, `${RUN} 365 2021 16.0.1`]) {
+      expect(await ok('rename', { profileId, name })).toEqual({ profileId, name });
+    }
+  });
+
   it('case 38: blanks, nothing, and more than 80 signs', async () => {
     await refusedByBoth([
       ['', 'required'],

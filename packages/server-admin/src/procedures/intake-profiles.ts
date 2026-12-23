@@ -48,6 +48,27 @@ const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u;
 const NUMBERS = /[+(]*\p{Nd}[\p{Nd}\s().+/-]*/gu;
 
 /**
+ * Whether a phone number stands anywhere in the text. `headerIssue` reads one only when it is the
+ * whole text, so each row of neighbouring words of a run is asked: in `2024 +46 70 123 45 67` the
+ * run as a whole is none.
+ */
+function holdsPhone(text: string): boolean {
+  const runs =
+    text
+      .normalize('NFKC')
+      .replace(/\p{Pd}/gu, '-')
+      .match(NUMBERS) ?? [];
+  return runs.some((run) => {
+    const words = run.trim().split(/\s+|(?=\+)/);
+    return words.some((_, from) =>
+      words
+        .slice(from)
+        .some((_, more) => headerIssue(words.slice(from, from + more + 1).join(' ')) === 'phone'),
+    );
+  });
+}
+
+/**
  * The name of a profile, trimmed. Every workspace that uses the profile reads it, so it is one line
  * of visible signs and no address or number of anybody's.
  */
@@ -60,11 +81,7 @@ function checkName(errors: unknown, raw: string): string {
   if (issue === 'email' || issue === 'url' || issue === 'phone') {
     return invalid(errors, 'name', issue);
   }
-  // `headerIssue` reads a phone number only when it is the whole text.
-  const numbers = name.normalize('NFKC').match(NUMBERS) ?? [];
-  if (numbers.some((run) => headerIssue(run.trim()) === 'phone')) {
-    return invalid(errors, 'name', 'phone');
-  }
+  if (holdsPhone(name)) return invalid(errors, 'name', 'phone');
   return name;
 }
 
