@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as kws14 from '../knowledge/kws14.mjs';
 import * as kws15 from '../knowledge/kws15.mjs';
+import * as speed from '../knowledge/tws5-speed.mjs';
 import { KPI_DIR, knownKpis, measureSuite, runKpis, selectKpis } from '../knowledge.mjs';
 import { readKpi } from '../lib.mjs';
 
@@ -42,10 +43,10 @@ const logged = () => readFileSync(join(root, 'docs', 'KPI_LOG.md'), 'utf8');
 
 describe('the arguments', () => {
   it('finds the files of the folder, by number', () => {
-    expect(knownKpis(KPI_DIR)).toEqual(expect.arrayContaining(['KWS14', 'KWS15']));
-    for (const id of ['KWS100', 'KWS9', 'KWS14']) kpiFile(id, met);
+    expect(knownKpis(KPI_DIR)).toEqual(expect.arrayContaining(['KWS14', 'KWS15', 'TWS5-SPEED']));
+    for (const id of ['TWS5-SPEED', 'KWS100', 'KWS9', 'KWS14']) kpiFile(id, met);
     writeFileSync(join(dir, 'helper.mjs'), '');
-    expect(knownKpis(dir)).toEqual(['KWS9', 'KWS14', 'KWS100']);
+    expect(knownKpis(dir)).toEqual(['KWS9', 'KWS14', 'KWS100', 'TWS5-SPEED']);
   });
 
   it('takes --only in both forms and any case; without it every KPI', () => {
@@ -135,5 +136,119 @@ describe('a measurement by test files', () => {
   it('asks at least 40 cases of KWS14 and 21 of KWS15', () => {
     expect([kws14.id, kws14.MIN_CASES]).toEqual(['KWS14', 40]);
     expect([kws15.id, kws15.MIN_CASES]).toEqual(['KWS15', 21]);
+  });
+});
+
+describe('the reading of the speed', () => {
+  /** 400 times of an ask, evenly up to `slowest`. */
+  const times = (slowest: number) =>
+    Array.from({ length: 400 }, (_, i) => (slowest * (i + 1)) / 400);
+  const run = (over: object = {}) => ({
+    tenants: 5000,
+    activeFacts: 2_500_000,
+    bytes: 3.14e9,
+    loadSeconds: 60,
+    ms: Object.fromEntries(speed.ASKS.map((ask, i) => [ask, times(10 + i)])),
+    maxQueries: 3,
+    nothing: 200,
+    freshMs: Object.fromEntries(speed.ASKS.map((ask) => [ask, [30, 30.04]])),
+    indexes: { state: ['knowledge_items_pkey'], facts: ['knowledge_items_category_idx'] },
+    sharedIndexScans: 0,
+    ...over,
+  });
+  const read = (over?: object) => speed.speedReading(run(over), { step: 'STEP1', at: 'NOW' });
+
+  it('is the largest p95 of the five asks, and says step, time, asks, size and indexes', () => {
+    const { value, pass, detail } = read();
+    expect([value, pass]).toEqual([13.3, true]);
+    expect(detail).toMatch(/^step STEP1 at NOW; /);
+    for (const text of [
+      'empty 5 / 9.5',
+      'everything 7 / 13.3',
+      'at most 3 queries',
+      'everything 2 calls 30;',
+      '2500000 active facts, database 3.1 GB',
+      'facts knowledge_items_category_idx',
+    ]) {
+      expect(detail).toContain(text);
+    }
+  });
+
+  it('misses above 20 ms, also when it rounds to 20, and with a fourth query', () => {
+    const ms = (p95: number) => ({ ms: { ...run().ms, core: Array(400).fill(p95) } });
+    expect(read(ms(20))).toMatchObject({ value: 20, pass: true });
+    expect(read(ms(20.04))).toMatchObject({ value: 20, pass: false });
+    expect(read({ maxQueries: 4 })).toMatchObject({ value: 13.3, pass: false });
+  });
+
+  it('is none when a plan walks the index all tenants share', () => {
+    expect(() => read({ sharedIndexScans: 1 })).toThrow('which all tenants share: 1 scans');
+    expect(() => read({ indexes: { state: [], facts: [speed.SHARED_INDEX] } })).toThrow(
+      'explained statements facts',
+    );
+  });
+
+  it('is none with fewer tenants, facts or calls than asked for', () => {
+    expect(() => read({ tenants: 4999 })).toThrow('4999 tenants');
+    expect(() => read({ activeFacts: 1 })).toThrow('1 active facts');
+    expect(() => read({ ms: { ...run().ms, search: times(1).slice(1) } })).toThrow(
+      'only 399 calls of the ask search',
+    );
+  });
+});
+
+describe('the run of the speed', () => {
+  /** Parts that write down what is called; `run` as given. */
+  const parts = (over: object = {}) => {
+    const called: string[] = [];
+    let end = (_: Error) => {};
+    const note = (name: string) => {
+      called.push(name);
+    };
+    return {
+      called,
+      drop: async () => note('drop'),
+      freeBytes: async () => 15e9,
+      // Runs until it is stopped, as the children do.
+      run: () => {
+        note('run');
+        return new Promise((_, reject) => {
+          end = (error) => {
+            note('ended');
+            reject(error);
+          };
+        });
+      },
+      stop: () => {
+        note('stop');
+        end(new Error('killed'));
+      },
+      ...over,
+    };
+  };
+
+  it('drops the database before and after', async () => {
+    const p = parts({ run: async () => 'result' });
+    expect(await speed.runParts(p, 1000)).toBe('result');
+    expect(p.called).toEqual(['drop', 'stop', 'drop']);
+  });
+
+  it('makes nothing with less than 15 GB free', async () => {
+    const p = parts({ freeBytes: async () => 14.9e9 });
+    await expect(speed.runParts(p, 1000)).rejects.toThrow('14.9 GB free');
+    expect(p.called).not.toContain('run');
+  });
+
+  it('drops the database after an error', async () => {
+    const p = parts({ run: async () => Promise.reject(new Error('no load')) });
+    await expect(speed.runParts(p, 1000)).rejects.toThrow('no load');
+    expect(p.called).toEqual(['drop', 'stop', 'drop']);
+  });
+
+  it('is stopped after its time, and dropped only when nothing runs any more', async () => {
+    const p = parts();
+    await expect(speed.runParts(p, 20)).rejects.toThrow('stopped: not finished');
+    expect(p.called).toEqual(['drop', 'run', 'stop', 'ended', 'drop']);
+    expect(speed.TOTAL_MAX_MS).toBe(30 * 60_000);
   });
 });

@@ -32,10 +32,17 @@ import {
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { KNOWLEDGE_AUDIENCES, type KnowledgeAudience, MAX_ACTIVE_ITEMS } from './items.ts';
 import { AI_SENDS_SQL, aiSendsOf, type MayLeave, mayLeaveAt } from './may-leave.ts';
-import { type KnowledgeImage, profileOf, type StoredFields } from './profile.ts';
+import {
+  type KnowledgeImage,
+  MAX_IMAGES_READ,
+  profileOf,
+  readImages,
+  type StoredFields,
+} from './profile.ts';
 import { assertKnowledgeReader, type KnowledgeReader } from './readers.ts';
 
 export type { BusinessProfile, KnowledgeImage, KnowledgeReader };
+export { MAX_IMAGES_READ };
 
 /** What the caller wants. What is not asked for is empty (or null) in the answer. */
 export interface KnowledgeAsk {
@@ -82,8 +89,7 @@ export const MAX_CORE_FACTS = 60;
 /** The facts a search returns when the ask names no limit, and the most it returns. */
 export const DEFAULT_SEARCH_LIMIT = 8;
 export const MAX_SEARCH_LIMIT = 20;
-/** The most pictures and pages of an answer. */
-export const MAX_IMAGES_READ = 100;
+/** The most pages of an answer; of pictures `MAX_IMAGES_READ`. */
 export const MAX_PAGES_READ = 200;
 /** The best word matches read for the ranking (a tenant holds at most 500 active facts). */
 const MATCH_ROWS = 100;
@@ -137,9 +143,12 @@ const ROW_STATE = `id::text || ':' || version || ':' || extract(epoch from updat
 /** The oldest website of the tenant (`$1`). */
 const SITE_SQL = `select id, url, host from tenant.knowledge_sources
     where tenant_id = $1::uuid and kind = 'website' order by created_at, id limit 1`;
+/** The address of a page from its host to the end of its path (`https://` has 8 characters). */
+const HOST_AND_PATH = `substr(split_part(split_part(url, '#', 1), '?', 1), 9)`;
 /** The pages of that website which were read: the shortest path first, then by address. */
 const PAGES_SQL = `select url, row_number() over (order by
-           char_length(substring(url from '^https://[^/?#]*([^?#]*)')), url collate "C") as n
+           char_length(${HOST_AND_PATH}) - char_length(split_part(${HOST_AND_PATH}, '/', 1)),
+           url collate "C") as n
       from tenant.knowledge_crawl_pages
      where tenant_id = $1::uuid and source_id = (select id from (${SITE_SQL}) as first_site)
        and state in ('read', 'unchanged') and url like 'https://%'
@@ -147,7 +156,7 @@ const PAGES_SQL = `select url, row_number() over (order by
 
 /**
  * `public_*` are of the facts for everyone, `every_*` of all active ones; which of them is used is
- * decided by what the reader may have. `$2`: whether the profile is asked for.
+ * decided by what the reader may have. `$2`: whether the profile is asked for, `$3`: the pages.
  */
 const STATE_SQL = `
   select ${AI_SENDS_SQL} as sends,
@@ -161,9 +170,7 @@ const STATE_SQL = `
          (select ${digest(`string_agg(${ROW_STATE}, ',' order by id)`)}
             from tenant.knowledge_images
            where tenant_id = $1::uuid and not hidden) as images_digest,
-         s.url as site_url, s.host as site_host,
-         (select ${digest(`string_agg(url, E'\\n' order by n)`)}
-            from (${PAGES_SQL}) as pages) as pages_digest
+         s.url as site_url, s.host as site_host, w.*
     from (select count(*) filter (where audience = 'public')::int as public_count,
                  count(*)::int as every_count,
                  ${digest(
@@ -173,7 +180,10 @@ const STATE_SQL = `
             from tenant.knowledge_items
            where tenant_id = $1::uuid and archived_at is null) as f
     left join tenant.knowledge_profile as p on p.tenant_id = $1::uuid
-    left join (${SITE_SQL}) as s on true`;
+    left join (${SITE_SQL}) as s on true
+   cross join (select ${digest(`string_agg(url, E'\\n' order by n)`)} as pages_digest,
+                      array_agg(url order by n) filter (where $3::boolean) as pages
+                 from (${PAGES_SQL}) as read_pages) as w`;
 
 type StateRow = {
   sends: { value: unknown } | null;
@@ -189,6 +199,8 @@ type StateRow = {
   site_url: string | null;
   site_host: string | null;
   pages_digest: string;
+  /** Null when not asked for or when there is none. */
+  pages: string[] | null;
 };
 
 // ---------- the facts ----------
@@ -334,25 +346,6 @@ function factsOf(rows: readonly FactRow[], wanted: FactsWanted): KnowledgeAnswer
   return [...new Set(ids)].map((id) => toFact(byId.get(id) as FactRow));
 }
 
-// ---------- the pictures and the pages ----------
-
-/** `$2`: whether the pictures are asked for, `$3`: the pages. */
-const LISTS_SQL = `
-  select case when $2::boolean then (
-           select jsonb_agg(jsonb_build_object('id', id, 'source', source, 'pageUrl', page_url,
-                    'objectKey', object_key, 'sha256', sha256, 'width', width, 'height', height,
-                    'role', role, 'alt', alt) order by n)
-             from (select *, row_number() over (
-                            order by role = 'logo' desc, width * height desc, id) as n
-                     from tenant.knowledge_images
-                    where tenant_id = $1::uuid and not hidden
-                    order by n limit ${MAX_IMAGES_READ}) as pictures) end as images,
-         case when $3::boolean then (
-           select jsonb_agg(jsonb_build_object('url', url) order by n)
-             from (${PAGES_SQL}) as pages) end as pages`;
-
-type ListsRow = { images: KnowledgeImage[] | null; pages: { url: string }[] | null };
-
 // ---------- the one way ----------
 
 /** The profile as it is given out: a logo whose picture is hidden or gone is left out. */
@@ -381,7 +374,7 @@ export async function readKnowledge(
   const website = ask.website === true;
 
   return db.read(async (tx) => {
-    const [state] = await tx.query<StateRow>(STATE_SQL, [tx.tenantId, profile]);
+    const [state] = await tx.query<StateRow>(STATE_SQL, [tx.tenantId, profile, website]);
     if (state === undefined) throw new Error('knowledge: the state query returned no row');
     const may = mayLeaveAt(aiSendsOf(tx.tenantId, state.sends), reader);
     if (may === 'nothing') return nothing(Number(state.every_count));
@@ -402,18 +395,17 @@ export async function readKnowledge(
             wanted.listed,
             wanted.limit,
           ]);
-    const [lists] =
-      images || website ? await tx.query<ListsRow>(LISTS_SQL, [tx.tenantId, images, website]) : [];
+    const pictures = images ? await readImages(tx) : [];
 
     return {
       facts: wanted === null ? [] : factsOf(rows, wanted),
       profile: profile ? givenProfile(state) : null,
-      images: lists?.images ?? [],
+      images: pictures,
       website:
         website && state.site_url !== null && state.site_host !== null
           ? { url: state.site_url, host: state.site_host }
           : null,
-      pages: lists?.pages ?? [],
+      pages: (state.pages ?? []).map((url) => ({ url })),
       withheld: all ? 0 : Number(state.every_count) - Number(state.public_count),
       // Nothing of what is withheld may be in this list, for a public reader not even a sign.
       revision: revisionOf([

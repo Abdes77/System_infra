@@ -798,6 +798,8 @@ describe('the way to the database', () => {
     for (const [ask, queries] of [
       [largest, 3],
       [{}, 1],
+      [{ profile: true, website: true }, 1],
+      [{ images: true }, 2],
       [{ profile: true, categories: [], query: 'roof' }, 1],
     ] as const) {
       const { db, count } = counted(a.db);

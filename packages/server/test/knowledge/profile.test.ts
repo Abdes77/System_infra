@@ -494,7 +494,7 @@ describe('a stored field that no longer parses', () => {
 });
 
 describe('readImages', () => {
-  it('gives the pictures of the tenant that are not hidden, oldest first', async () => {
+  it('gives the pictures of the tenant that are not hidden, the logo first', async () => {
     const seed = async (of: KnowledgeTenant, over: { hidden?: boolean; role?: string }) => {
       const id = newId();
       await inChange(of.db, (tx) =>
@@ -526,10 +526,10 @@ describe('readImages', () => {
       role,
       alt: null,
     });
-    const first = await seed(t, {});
+    const photo = await seed(t, { role: 'photo' });
     await seed(t, { hidden: true });
     await seed(other, {});
-    const second = await seed(t, { role: 'photo' });
-    expect(await t.db.read(readImages)).toEqual([image(first, 'logo'), image(second, 'photo')]);
+    const logo = await seed(t, {});
+    expect(await t.db.read(readImages)).toEqual([image(logo, 'logo'), image(photo, 'photo')]);
   });
 });
