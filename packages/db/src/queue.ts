@@ -14,11 +14,16 @@
 //   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not.
 //   dispatchDatabaseIds(env?)       the tenant database ids with a dispatch URL (`main`, `b`, ...);
 //                                   [] when not configured. The environment only.
-//   queueDatabases({ env? })        `{ id, kind, touchedAt }[]`, the databases whose queue a worker
+//   queueDatabases({ env?, maxAgeMs? })
+//                                   `{ id, kind, touchedAt }[]`, the databases whose queue a worker
 //                                   serves (TS6CS07): the environment's (`main` first), without
 //                                   those the registry names as a restored copy or in another state
-//                                   than active or draining; then the registry's own, by id, that
-//                                   have a `dispatch` credential that opens. A credential that is
+//                                   than active or draining, and without those it does not name at
+//                                   all (retired, or never registered; TS6CS08), `main` excepted;
+//                                   then the registry's own, by id, that
+//                                   have a `dispatch` credential that opens. `maxAgeMs`: from a list
+//                                   asked for at most so long ago (default: up to 60 s, the
+//                                   cache's). A credential that is
 //                                   missing or does not open leaves out its database only (one log
 //                                   line, looked at again after 60 s). An error of the platform
 //                                   rejects: the caller keeps the list it has. [] without a call when
@@ -135,14 +140,12 @@ import type { ConstructorOptions, JobWithMetadata, WorkOptions } from 'pg-boss';
 import { PgBoss } from 'pg-boss';
 import type { DatabaseEntry, DatabaseKind } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
-import { currentDbRole } from './db-role.ts';
 import { commandEnv, DbEnvError, type Env, loadDbEnv } from './env.ts';
 import {
   databaseUrl,
   dispatchCredentialOpens,
   environmentUrl,
   forgetCredential,
-  knownDatabaseKind,
   listDatabases,
 } from './registry.ts';
 import { scrubUrlError } from './url-scrub.ts';
@@ -431,7 +434,7 @@ export interface OpenQueueOptions {
 /** A tenant database whose queue a worker serves (`queueDatabases`). */
 export interface QueueDatabase {
   id: string;
-  /** `shared` for a database of the environment that the registry does not name. */
+  /** `shared` for `main` when the registry does not name it. */
   kind: DatabaseKind;
   /** When it was last noted as written to (dedicated ones only), up to 60 seconds old. */
   touchedAt: Date | null;
@@ -679,22 +682,36 @@ export function dispatchDatabaseIds(env: Env = process.env): string[] {
 const queueMayRunOn = (entry: DatabaseEntry): boolean =>
   entry.kind !== 'restore' && (entry.state === 'active' || entry.state === 'draining');
 
+/** The ids of the environment this process has logged as missing from the registry's list. */
+const unlisted = new Set<string>();
+
 /**
- * The databases whose queue a worker serves; see the contract at the top of this file. `retired`
- * rows are not in the registry's list, so a database of the environment that is not listed is
- * served as `shared` unless this process saw it listed before: then it was retired since.
+ * The databases whose queue a worker serves; see the contract at the top of this file. The
+ * registry's list leaves `retired` rows out, so a database of the environment that is not listed
+ * may be a retired one, a restored copy among them: it is left out, with one log line per process
+ * and id. No tenant is lost by it: `platform.tenants.database_id` references
+ * `platform.databases`. Only `main` is served without a row.
  */
-export async function queueDatabases(options: { env?: Env } = {}): Promise<QueueDatabase[]> {
+export async function queueDatabases(
+  options: { env?: Env; maxAgeMs?: number } = {},
+): Promise<QueueDatabase[]> {
   const env = options.env ?? process.env;
   const own = dispatchDatabaseIds(env);
   if (own.length === 0) return [];
-  const listed = await listDatabases({ env });
+  const listed = await listDatabases({
+    env,
+    ...(options.maxAgeMs === undefined ? {} : { maxAgeMs: options.maxAgeMs }),
+  });
   const byId = new Map(listed.map((entry) => [entry.id, entry]));
   const found: QueueDatabase[] = [];
   for (const id of own) {
     const entry = byId.get(id);
     if (entry && !queueMayRunOn(entry)) continue;
-    if (!entry && knownDatabaseKind(id, currentDbRole(), env) !== undefined) continue;
+    if (!entry && id !== 'main') {
+      if (!unlisted.has(id)) console.warn(`queue.database_unlisted ${JSON.stringify({ id })}`);
+      unlisted.add(id);
+      continue;
+    }
     found.push({ id, kind: entry?.kind ?? 'shared', touchedAt: entry?.touchedAt ?? null });
   }
   const named = new Set(own);

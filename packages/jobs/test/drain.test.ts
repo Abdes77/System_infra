@@ -5,8 +5,9 @@
 // heartbeat younger than 30 seconds keeps it away and it logs nothing; `drain` and `staff`
 // heartbeats do not count; with less than 3 seconds left no job starts; a job past the budget is
 // aborted and retried by the next pass; a job fetched by a pass that died runs after its expiry.
+// The note a worker writes on the platform (TS6CS08) obeys the same seams.
 import type { Actor, Change, Json } from '@erp/db';
-import { commitChange, getTenantDb } from '@erp/db';
+import { commitChange, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import {
@@ -25,6 +26,7 @@ import {
   drainOnce,
   type JobDef,
   jobEvent,
+  servesCursor,
 } from '../src/index.ts';
 
 const EXPIRE_SECONDS = 6;
@@ -345,6 +347,47 @@ describe('drainOnce', () => {
       c.query('select 1 from jobs.schedules where name = $1', [name]),
     );
     expect(rows).toEqual([]);
+  }, 30_000);
+
+  it('drain-live-worker: the note of a worker keeps the pass from opening the database only when workerIds names it, by the clock of now', async () => {
+    const ref = await enqueue(ok);
+    const worker = newId();
+    // On the shared platform: an hour ahead and of a worker nobody else names, it counts for no
+    // pass of another file.
+    const says = (ageMs: number) =>
+      platformApi().job_cursor_set(
+        servesCursor('worker'),
+        JSON.stringify({
+          at: new Date(HOUR_AHEAD.getTime() - ageMs).toISOString(),
+          worker,
+          serves: ['main'],
+        }),
+      );
+    try {
+      await says(1_000);
+      const { value, runs: lines, errors } = await logged(() => drain({ workerIds: [worker] }));
+      expect(value).toMatchObject({ ran: false, dispatched: 0, jobs: 0, failed: 0 });
+      expect([...lines, ...errors]).toEqual([]);
+      expect(count(ref)).toBe(0);
+      expect(await pointers()).toBe(1);
+      // Too old, it says nothing, and there is no heartbeat of that worker.
+      await says(30_000);
+      expect(await drain({ workerIds: [worker], budgetMs: 2_000 })).toMatchObject({
+        ran: true,
+        dispatched: 1,
+      });
+      // `[]` counts none, however fresh.
+      await says(0);
+      expect(await drain()).toMatchObject({ ran: true, jobs: 1, failed: 0 });
+      expect(count(ref)).toBe(1);
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.job_cursors where name = $1 and cursor like $2', [
+          servesCursor('worker'),
+          `%${worker}%`,
+        ]),
+      );
+    }
   }, 30_000);
 
   it('a database without a dispatch URL throws TypeError', async () => {

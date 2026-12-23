@@ -18,7 +18,14 @@ export {
   drainOnce,
 } from './drain.ts';
 export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
-export { BEAT_MS, DISPATCH_EVERY_MS } from './lane.ts';
+export {
+  BEAT_MS,
+  DISPATCH_EVERY_MS,
+  parseServesNote,
+  type ServesNote,
+  type ServingKind,
+  servesCursor,
+} from './lane.ts';
 export { type RebuildOptions, type RebuildResult, rebuildPointers } from './rebuild.ts';
 export {
   configureJobs,

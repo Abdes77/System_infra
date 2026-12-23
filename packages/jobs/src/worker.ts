@@ -1,27 +1,38 @@
 // The worker loop (docs/design/part-02.md sections 2.5 to 2.7 and 4, "Processes"): a process that
 // never stops. It keeps one lane (`lane.ts`) per tenant database of a list: the queue, the
-// heartbeat, the jobs and the loops of that database. The list is asked for again every 60
+// heartbeat, the jobs and the loops of that database. The list is `queueDatabases()`, the
+// environment and the registry together (TS6CS08), and is asked for again every 60
 // seconds (track TS6C): a new id gets a lane, an id that left loses it, and the other lanes never
-// notice. On `stop()` every lane takes no new job, stops dispatching, leaves the live builds (a
+// notice. At the start `main` alone is opened without it: only the registry knows whether another
+// database of the environment is a restored copy, or disabled. A list that fails, or has not
+// answered after 30 seconds, closes and opens nothing. Every 10 seconds the worker writes on the
+// platform which databases it serves (`ServesNote`), for the drain pass. On `stop()` every lane takes no new job, stops dispatching, leaves the live builds (a
 // heartbeat without its build), lets the running jobs end for up to 25 seconds and closes its
 // queue. A job cut off returns to the queue when it expires. A lost database connection is logged
 // and tried again; it never ends the process.
-import type { DbRole } from '@erp/db';
+import { type DbRole, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
-  dispatchDatabaseIds,
+  queueDatabases,
   type WorkerKind,
   type WorkQueueName,
 } from '@erp/db/queue';
 import {
+  answersWithin,
+  BEAT_MS,
   type Lane,
   type LaneSettings,
   logError,
   MIN_CLOSE_MS,
+  namedDatabases,
   pauses,
+  type ServedDatabase,
+  type ServesNote,
+  servesCursor,
   settlesWithin,
   startLane,
+  turns,
 } from './lane.ts';
 import { configuredReporter, scrubMessage } from './registry.ts';
 import { reportableError, settleReports, throttledReport } from './report.ts';
@@ -30,6 +41,15 @@ import { reportableError, settleReports, throttledReport } from './report.ts';
 export const STOP_GRACE_MS = 25_000;
 /** How often the list of tenant databases is asked for again. */
 export const DATABASES_EVERY_MS = 60_000;
+/** The database that is served whatever the platform answers, unless its registry row forbids it. */
+const MAIN = 'main';
+/** After this long a question to the platform counts as failed. */
+const PLATFORM_WAIT_MS = 30_000;
+/** How many lanes are opened at once, and after how long one that hangs counts no more. */
+const OPEN_AT_ONCE = 8;
+const OPEN_TURN_MS = 10_000;
+/** How long a start waits for the first list and its lanes, once `main` was tried. */
+const START_WAIT_MS = 5_000;
 /** The pause before a queue that could not be opened is tried again. */
 const REOPEN_MS = 5_000;
 /** What `stop()` gives a lane beside the grace of its jobs; then it resolves without that lane. */
@@ -63,14 +83,15 @@ export interface StartWorkerOptions {
   /** Sync and claim only these of the registered schedules (with `dispatch`, client only). */
   scheduleNames?: readonly string[];
   /**
-   * The tenant databases to serve, asked for at the start and every `DATABASES_EVERY_MS` after
-   * (default: every one with a dispatch URL). An answer that rejects changes nothing; one that
-   * never comes is waited for, so the function has a time limit of its own.
+   * Test seam: the ids of the tenant databases to serve, asked for at the start and every
+   * `DATABASES_EVERY_MS` after (default: `queueDatabases()`, with `main` opened before the first
+   * answer). An answer that rejects, or does not come within 30 seconds, changes nothing. An id
+   * has no kind here, so it is opened as a shared database.
    */
   databases?: () => Promise<readonly string[]>;
   /**
-   * Test seam: a fixed list of tenant databases, never asked for again (not with `databases`). A
-   * scratch `schema` exists in one database only, so a test that passes `schema` names that
+   * Test seam: a fixed list of tenant databases of the environment or the registry, never asked
+   * for again (not with `databases`). A scratch `schema` exists in one database only, so a test that passes `schema` names that
    * database.
    */
   databaseIds?: readonly string[];
@@ -78,6 +99,12 @@ export interface StartWorkerOptions {
   refreshMs?: number;
   /** Test seam: the pause before a database that could not be opened is tried again (5000). */
   reopenMs?: number;
+  /**
+   * Test seam: whether the worker says on the platform which databases it serves (`ServesNote`).
+   * Default true, but false with `tenantIds` or `schema`: such a worker serves only a part of a
+   * database.
+   */
+  serves?: boolean;
 }
 
 /** A running worker. `stop()` resolves once its queues are closed; it is safe to call again. */
@@ -140,9 +167,11 @@ export async function reportStray(
 
 /**
  * Starts the worker loop in this process. Resolves once every tenant database of the list was
- * tried once; a database that could not be reached is tried again every 5 seconds, a list that
+ * tried once, but does not wait for a slow platform: 5 seconds after `main` was tried it resolves
+ * all the same. A database that could not be reached is tried again every 5 seconds, a list that
  * could not be read likewise until it was read once. Throws `DbEnvError` (from
- * `assertDispatchConfigured`) when the queue's connection URL is not set.
+ * `assertDispatchConfigured`) when the queue's connection URL is not set, and `TypeError` for an id
+ * of `databaseIds` nobody knows.
  */
 export async function startWorker(options: StartWorkerOptions): Promise<WorkerHandle> {
   const { role, kind, dispatch } = options;
@@ -156,16 +185,17 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   }
   // The error names the variable.
   assertDispatchConfigured();
-  if (!options.databases) {
-    const configured = dispatchDatabaseIds();
-    for (const databaseId of options.databaseIds ?? []) {
-      if (!configured.includes(databaseId)) {
-        throw new TypeError(`startWorker: no dispatch URL for tenant database "${databaseId}"`);
-      }
-    }
-  }
-  const databases = options.databases ?? (async () => dispatchDatabaseIds());
+  const fixed = options.databaseIds && (await namedDatabases(options.databaseIds, 'startWorker'));
+  const { databases } = options;
+  const list = databases
+    ? async (): Promise<ServedDatabase[]> =>
+        (await databases()).map((databaseId) => ({ id: databaseId, kind: 'shared' }))
+    : // Never the answer to an earlier look, which the 60 seconds of the cache would allow: a new
+      // database would then wait for two looks.
+      () => queueDatabases({ maxAgeMs: 0 });
   const id = newId();
+  /** Whether the last look at the list failed: then nothing but `main` is opened. */
+  let lookFailed = false;
   const settings: LaneSettings = {
     id,
     startedAt: new Date(),
@@ -176,6 +206,9 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     build,
     graceMs,
     reopenMs,
+    turn: turns(OPEN_AT_ONCE, OPEN_TURN_MS),
+    // A database that is not open yet may have been retired since the last list that answered.
+    mayOpen: (databaseId) => !lookFailed || databaseId === MAIN,
     ...(options.schema === undefined ? {} : { schema: options.schema }),
     ...(options.superviseIntervalSeconds === undefined
       ? {}
@@ -184,17 +217,17 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     ...(options.scheduleNames === undefined ? {} : { scheduleNames: options.scheduleNames }),
   };
   /** The databases that should have a lane, and the lanes there are, closing ones included. */
-  const wanted = new Set<string>();
+  const wanted = new Map<string, ServedDatabase>();
   const lanes = new Map<string, Lane>();
   const { pause, wake } = pauses();
   let stopping = false;
   let stopped: Promise<void> | null = null;
 
   /** Gives a database its lane; one whose lane still closes gets a new one after the close. */
-  const openLane = (databaseId: string): void => {
+  const openLane = (database: ServedDatabase): void => {
     if (stopping) return;
-    wanted.add(databaseId);
-    if (!lanes.has(databaseId)) lanes.set(databaseId, startLane(databaseId, settings));
+    wanted.set(database.id, database);
+    if (!lanes.has(database.id)) lanes.set(database.id, startLane(database, settings));
   };
 
   /** Closes the lane of a database. Resolves once it is closed; never rejects. */
@@ -205,22 +238,30 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     await lane.close();
     if (lanes.get(databaseId) === lane) lanes.delete(databaseId);
     // It came back meanwhile.
-    if (wanted.has(databaseId)) openLane(databaseId);
+    const again = wanted.get(databaseId);
+    if (again) openLane(again);
   };
 
   /** Asks for the list once and starts what it changes, waiting for none of it. */
   const refresh = async (): Promise<boolean> => {
-    let ids: Set<string>;
+    let found: Map<string, ServedDatabase>;
     try {
+      const answer = await answersWithin(PLATFORM_WAIT_MS, list());
       // `openQueue` knows an id in lower case: two spellings are one database, so one lane.
-      ids = new Set((await databases()).map((databaseId) => databaseId.toLowerCase()));
+      found = new Map(
+        answer.map(({ id, kind }) => [id.toLowerCase(), { id: id.toLowerCase(), kind }]),
+      );
     } catch (error) {
+      lookFailed = true;
       if (!stopping) logError('worker.error', { step: 'databases' }, error);
       return false;
     }
+    lookFailed = false;
     if (stopping) return true;
-    for (const databaseId of [...wanted]) if (!ids.has(databaseId)) void closeLane(databaseId);
-    for (const databaseId of ids) openLane(databaseId);
+    for (const databaseId of [...wanted.keys()]) {
+      if (!found.has(databaseId)) void closeLane(databaseId);
+    }
+    for (const database of found.values()) openLane(database);
     return true;
   };
 
@@ -228,23 +269,56 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   const refreshLoop = async (read: boolean): Promise<void> => {
     let known = read;
     while (!stopping) {
-      // Without any list yet there is no lane: that is tried again as soon as a database is.
+      // Without any list yet there is `main` at most: that is tried again as soon as a database is.
       await pause(known ? refreshMs : Math.min(reopenMs, refreshMs));
       if (!stopping) known = (await refresh()) || known;
     }
   };
 
-  if (options.databaseIds) for (const databaseId of options.databaseIds) openLane(databaseId);
-  else void refreshLoop(await refresh());
-  await Promise.all([...lanes.values()].map((lane) => lane.tried));
+  const says = options.serves ?? (options.tenantIds === undefined && options.schema === undefined);
+  let saying: Promise<void> | null = null;
+  /** Says which databases this worker serves: one write for all, never two at once. */
+  const say = (): void => {
+    if (!says || saying || stopping) return;
+    const serves = [...lanes.values()].filter((l) => l.serves()).map((l) => l.databaseId);
+    const note: ServesNote = { at: new Date().toISOString(), worker: id, serves };
+    const write = async () =>
+      platformApi(role).job_cursor_set(servesCursor(kind), JSON.stringify(note));
+    saying = answersWithin(PLATFORM_WAIT_MS, write())
+      .catch((error) => logError('worker.error', { step: 'serves' }, error))
+      .finally(() => {
+        saying = null;
+      });
+  };
+  const sayTimer = setInterval(say, BEAT_MS);
+
+  /** Every lane there is now was tried once. */
+  const allTried = async (): Promise<void> => {
+    await Promise.all([...lanes.values()].map((lane) => lane.tried));
+  };
+  if (fixed) {
+    for (const database of fixed) openLane(database);
+    await allTried();
+  } else {
+    if (!databases) openLane({ id: MAIN, kind: 'shared' });
+    const first = refresh();
+    void first.then(refreshLoop);
+    // Without the registry's list as its source the start waits for what the test gave it.
+    if (!databases) await allTried();
+    const rest = first.then(allTried);
+    if (databases) await rest;
+    else await settlesWithin(START_WAIT_MS, rest);
+  }
 
   const openIds = [...lanes.values()].filter((l) => l.isOpen()).map((l) => l.databaseId);
   console.log(
     `worker.started ${JSON.stringify({ id, kind, queues, dispatch, build, databases: openIds })}`,
   );
+  say();
 
   const stop = async (): Promise<void> => {
     stopping = true;
+    clearInterval(sayTimer);
     wake();
     console.log(`worker.stopping ${JSON.stringify({ id, kind, graceMs })}`);
     await Promise.all(
@@ -257,6 +331,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
         logError('worker.error', { step: 'close', databaseId: lane.databaseId }, error);
       }),
     );
+    if (saying) await settlesWithin(STOP_SLACK_MS, saying);
     console.log(`worker.stopped ${JSON.stringify({ id, kind })}`);
   };
 

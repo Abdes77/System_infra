@@ -218,7 +218,9 @@ describe('which databases a queue runs on', () => {
       dedicated,
       touched,
     ]);
+    // One the environment names needs its row, but no sealed credential.
     const only = id('only');
+    await register(only, { url: null });
     expect(await queueDatabases({ env: naming(only) })).toEqual([
       { id: 'main', kind: 'shared', touchedAt: null },
       { id: only, kind: 'shared', touchedAt: null },
@@ -250,10 +252,97 @@ describe('which databases a queue runs on', () => {
       UnknownDatabaseError,
     );
     expect(await rejection(openQueue({ databaseId: copy, env }))).toBeInstanceOf(DbEnvError);
-    // Retired it leaves the list; the process that saw it does not take it for an unknown one.
+    // Retired it leaves the list: neither the process that saw it before nor a new one serves it.
     await setState(copy, 'retired');
     now += 60_000;
     expect(await idsOf(named)).toEqual(['main']);
+    resetRegistryCaches();
+    expect(await idsOf(named)).toEqual(['main']);
+  });
+
+  it('dispatch-unlisted: a database of the environment that the registry does not list is left out, with one line per id; main is served', async () => {
+    const [retired, never] = [id('a'), id('b')];
+    await register(retired, { state: 'retired' });
+    const e: Env = { ...naming(retired), ...naming(never) };
+    // As in a process that has never seen the registry before.
+    expect(await idsOf(e)).toEqual(['main']);
+    now += 60_000;
+    expect(await idsOf(e)).toEqual(['main']);
+    expect(lines('queue.database_unlisted')).toEqual(
+      [retired, never].map((one) => `queue.database_unlisted ${JSON.stringify({ id: one })}`),
+    );
+    // Back in service it is served again.
+    await setState(retired, 'active');
+    now += 60_000;
+    expect(await idsOf(e)).toEqual(['main', retired]);
+    // `main` needs no row, but a row may forbid it.
+    await owner.unsafe(`update platform.databases set id = 'x' where id = 'main'`);
+    try {
+      now += 60_000;
+      expect(await idsOf(e)).toEqual(['main', retired]);
+    } finally {
+      await owner.unsafe(`update platform.databases set id = 'main' where id = 'x'`);
+    }
+    await setState('main', 'disabled');
+    try {
+      now += 60_000;
+      expect(await idsOf(e)).toEqual([retired]);
+    } finally {
+      await setState('main', 'active');
+    }
+  });
+
+  it('dispatch-list-age: with maxAgeMs no older list is used, calls at the same time share one query, and a failed one leaves the cached list', async () => {
+    const added = id('a');
+    const fresh = async (maxAgeMs: number) =>
+      (await queueDatabases({ env, maxAgeMs })).map((d) => d.id);
+    expect(await idsOf()).toEqual(['main']);
+    await register(added);
+    now += 1_000;
+    expect([await idsOf(), await fresh(1_000)]).toEqual([['main'], ['main']]);
+    expect(await fresh(999)).toEqual(['main', added]);
+    // The new list is the cached one now, for 60 seconds of its own.
+    expect(await idsOf()).toEqual(['main', added]);
+
+    // Two calls while the query is held share it.
+    const lock = postgres(platformUrlFor('migrator', scratch).toString(), { max: 1 });
+    const waiting = () =>
+      Number(
+        superuserSql(
+          `select count(*) from pg_stat_activity
+            where datname = '${scratch}' and wait_event_type = 'Lock'`,
+        ),
+      );
+    try {
+      await lock.unsafe('begin');
+      await lock.unsafe('lock table platform.databases in access exclusive mode');
+      now += 1_000;
+      const both = [fresh(0), fresh(0)];
+      await vi.waitFor(() => expect(waiting()).toBe(1));
+      now += 29_000;
+      both.push(fresh(0));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(waiting()).toBe(1);
+      // One that has not answered for more than 30 seconds is asked again beside it.
+      now += 2_000;
+      both.push(fresh(0));
+      await vi.waitFor(() => expect(waiting()).toBe(2));
+      await lock.unsafe('rollback');
+      expect(await Promise.all(both)).toEqual(both.map(() => ['main', added]));
+    } finally {
+      await lock.end({ timeout: 5 });
+    }
+
+    const right = (verb: string) =>
+      owner.unsafe(`${verb} erp_client`.replace('$', 'platform_api.databases_list()'));
+    now += 1_000;
+    await right('revoke execute on function $ from');
+    try {
+      expect((await rejection(fresh(0))).code).toBe('42501');
+      expect(await idsOf()).toEqual(['main', added]);
+    } finally {
+      await right('grant execute on function $ to');
+    }
   });
 
   it('dispatch-states: preparing, disabled and retired databases are not served, active and draining are', async () => {
@@ -339,6 +428,7 @@ describe('which databases a queue runs on', () => {
   it("dispatch-no-key: without DATABASE_SECRET_KEYS, or with a malformed one, the environment's databases are served", async () => {
     const [sealed, own] = [id('a'), id('own')];
     await register(sealed);
+    await register(own, { url: null });
     const codes = { '': 'SEAL_FAILED', [`k1:${secret()}`]: 'BAD_KEY_RING' };
     for (const [ring, code] of Object.entries(codes)) {
       const e: Env = { ...naming(own), DATABASE_SECRET_KEYS: ring };

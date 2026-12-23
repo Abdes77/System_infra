@@ -28,14 +28,21 @@ export const REGISTRY_LIST_TTL_MS = 60_000;
 export const CREDENTIAL_TTL_MS = 5 * 60_000;
 /** How long a missing or unopenable `dispatch` credential is remembered, in milliseconds. */
 export const UNUSABLE_TTL_MS = 60_000;
+/** How long a query for the list still without an answer is waited for by a call with `maxAgeMs`. */
+const LIST_SHARE_MS = 30_000;
 
 export interface ListDatabasesOptions {
   /** The role whose platform connection reads the list; default the process role. */
   role?: DbRole;
   env?: Env;
+  /**
+   * An answer asked for at most this many milliseconds ago (`listDatabases` only; default: the 60
+   * seconds of the cache). An older one is asked for anew, and the new answer is then the cached one.
+   */
+  maxAgeMs?: number;
 }
 
-export interface TenantDatabaseIdsOptions extends ListDatabasesOptions {
+export interface TenantDatabaseIdsOptions extends Omit<ListDatabasesOptions, 'maxAgeMs'> {
   /** Default `shared` and `dedicated` (a restored copy is no database to serve). */
   kinds?: readonly DatabaseKind[];
   /** Default `active` and `draining`. */
@@ -124,20 +131,39 @@ async function scrubbing<T>(url: string, run: () => Promise<T>): Promise<T> {
 /**
  * The tenant databases of the registry that are not retired, by id, as `role` reads them
  * (`platform_api.databases_list`); cached 60 seconds per platform URL and role. `dispatch` has no
- * platform connection: its list is empty.
+ * platform connection: its list is empty. With `maxAgeMs` a cached list asked for longer ago is
+ * not used; calls at the same time still share one query, unless that one has not answered for
+ * `LIST_SHARE_MS`. When the new query fails, the list it would have replaced stays for the callers
+ * that take one of that age.
  */
 export async function listDatabases(opts: ListDatabasesOptions = {}): Promise<DatabaseEntry[]> {
   const role = opts.role ?? currentDbRole();
   if (role === 'dispatch') return [];
   const platformUrl = platformOf(role, opts.env);
-  const entries = await cached(lists, `${platformUrl}\0${role}`, REGISTRY_LIST_TTL_MS, () =>
-    scrubbing(platformUrl, async () => {
-      const list = await platformApi(role, opts.env).databases_list();
-      for (const entry of list) kinds.set(credentialKey(platformUrl, entry.id, role), entry.kind);
-      return list;
-    }),
-  );
-  return entries.map((entry) => ({ ...entry }));
+  const key = `${platformUrl}\0${role}`;
+  let older: Entry<DatabaseEntry[]> | undefined;
+  const hit = opts.maxAgeMs === undefined ? undefined : lists.get(key);
+  if (hit) {
+    // Its age counts from the time it was asked for, so what the list says is never older.
+    const age = clock() - (hit.expiresAt - REGISTRY_LIST_TTL_MS);
+    if (age > (hit.settled ? (opts.maxAgeMs as number) : LIST_SHARE_MS)) {
+      older = hit;
+      lists.delete(key);
+    }
+  }
+  try {
+    const entries = await cached(lists, key, REGISTRY_LIST_TTL_MS, () =>
+      scrubbing(platformUrl, async () => {
+        const list = await platformApi(role, opts.env).databases_list();
+        for (const entry of list) kinds.set(credentialKey(platformUrl, entry.id, role), entry.kind);
+        return list;
+      }),
+    );
+    return entries.map((entry) => ({ ...entry }));
+  } catch (error) {
+    if (older?.settled && !lists.has(key)) lists.set(key, older);
+    throw error;
+  }
 }
 
 /**

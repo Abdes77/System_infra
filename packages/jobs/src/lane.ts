@@ -4,16 +4,24 @@
 // seconds after, runs the jobs of its queues through `runJob`, and, when asked, dispatches the due
 // pointers once a second, syncs its schedules and claims the due ones every 10 seconds (client
 // only), and takes the final failures of queue `dead`. A database that cannot be opened is tried
-// again until it is open or the lane closes. Every loop and timer belongs to the lane and ends
+// again until it is open or the lane closes; the lanes of one worker take turns at that (`turns`).
+// Every loop and timer belongs to the lane and ends
 // with it: closing takes no new job, leaves the live builds (a heartbeat without its build), lets
 // the running jobs end within the grace and closes the queue; after that the lane sends no query.
+//
+// The sign of life of a worker (`ServesNote`, TS6CS08) is here too, since the worker writes it and
+// the drain pass reads it: one job cursor of the platform per kind, `jobs.serves:<kind>`, which
+// names the databases the worker serves, so the drain pass leaves them alone without asking them.
 import type { DbRole } from '@erp/db';
 import {
+  dispatchDatabaseIds,
   JobFailure,
   type JobFailureInfo,
   MAX_CLAIM,
   openQueue,
   type Queue,
+  type QueueDatabase,
+  queueDatabases,
   type WorkerKind,
   type WorkHandler,
   type WorkQueueName,
@@ -25,6 +33,8 @@ import { runSchedules, SCHEDULE_EVERY_MS, syncSchedules } from './schedules.ts';
 
 /** The heartbeat interval in milliseconds. */
 export const BEAT_MS = 10_000;
+/** A lane whose last heartbeat landed longer ago than this does not count as serving. */
+const BEAT_LOST_MS = 3 * BEAT_MS;
 /** The pause between two dispatch passes that found fewer than 500 pointers. */
 export const DISPATCH_EVERY_MS = 1_000;
 /**
@@ -100,6 +110,126 @@ export async function settlesWithin(ms: number, work: Promise<unknown>): Promise
   }
 }
 
+/** What `work` resolves to, or an error with the code `TIMEOUT` when it takes longer than `ms`. */
+export async function answersWithin<T>(ms: number, work: Promise<T>): Promise<T> {
+  if (await settlesWithin(ms, work)) return work;
+  throw Object.assign(new Error(`no answer within ${ms} ms`), { code: 'TIMEOUT' });
+}
+
+/** One turn: it waits until `mine` resolves, and lasts until `end` is called or its time is over. */
+export interface Turn {
+  /** Resolves when the turn has begun, or when it was left. */
+  mine: Promise<void>;
+  /** Ends the turn, or gives up waiting for it; safe to call again. */
+  end(): void;
+  /** Gives up waiting for the turn; one that has begun goes on. */
+  leave(): void;
+}
+
+/**
+ * Turns in the order asked for, at most `most` at once. One that lasts longer than `limitMs` counts
+ * no more, so what hangs cannot keep the others waiting for ever.
+ */
+export function turns(most: number, limitMs: number): () => Turn {
+  const waiting = new Set<() => void>();
+  let under = 0;
+  const next = (): void => {
+    for (const begin of waiting) {
+      if (under >= most) return;
+      waiting.delete(begin);
+      under++;
+      begin();
+    }
+  };
+  return () => {
+    let state: 'waits' | 'runs' | 'over' = 'waits';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let resolveMine: () => void = () => {};
+    const mine = new Promise<void>((resolve) => {
+      resolveMine = resolve;
+    });
+    const begin = (): void => {
+      state = 'runs';
+      timer = setTimeout(end, limitMs);
+      resolveMine();
+    };
+    const end = (): void => {
+      if (state === 'runs') under--;
+      if (state === 'waits') waiting.delete(begin);
+      state = 'over';
+      clearTimeout(timer);
+      resolveMine();
+      next();
+    };
+    waiting.add(begin);
+    next();
+    return {
+      mine,
+      end,
+      leave() {
+        if (state === 'waits') end();
+      },
+    };
+  };
+}
+
+/** A tenant database as a worker or a drain pass serves it. */
+export type ServedDatabase = Pick<QueueDatabase, 'id' | 'kind'>;
+
+/**
+ * The databases a test names (`databaseIds`): one of the environment as it is, without asking the
+ * platform; another one when the registry lets a queue run on it. Throws `TypeError` for an id
+ * neither knows; `caller` stands in its message.
+ */
+export async function namedDatabases(
+  ids: readonly string[],
+  caller: string,
+): Promise<ServedDatabase[]> {
+  const configured = dispatchDatabaseIds();
+  const beyond = ids.some((id) => !configured.includes(id));
+  const listed = new Map(
+    beyond ? (await queueDatabases()).map((database) => [database.id, database.kind]) : [],
+  );
+  return ids.map((id) => {
+    const kind = listed.get(id) ?? (configured.includes(id) ? 'shared' : undefined);
+    if (kind) return { id, kind };
+    throw new TypeError(`${caller}: no dispatch URL for tenant database "${id}"`);
+  });
+}
+
+/** The kinds of worker that say on the platform which databases they serve. */
+export type ServingKind = Extract<WorkerKind, 'worker' | 'staff'>;
+
+/** The platform's job cursor that holds the last `ServesNote` of a worker of `kind`. */
+export const servesCursor = (kind: ServingKind): string => `jobs.serves:${kind}`;
+
+/** What a worker says every `BEAT_MS` for all its databases at once (JSON in `servesCursor`). */
+export interface ServesNote {
+  /** The time it was written, by the clock of the worker (ISO 8601). */
+  at: string;
+  /** The worker's id, that of its heartbeats. */
+  worker: string;
+  /** The tenant databases it serves. */
+  serves: string[];
+}
+
+/** The note a cursor holds; null when there is none or it is not one. */
+export function parseServesNote(cursor: string | null): ServesNote | null {
+  if (cursor === null) return null;
+  let note: Partial<ServesNote> | null;
+  try {
+    note = JSON.parse(cursor) as Partial<ServesNote> | null;
+  } catch {
+    return null;
+  }
+  if (typeof note !== 'object' || note === null) return null;
+  const { at, worker, serves } = note;
+  if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) return null;
+  if (typeof worker !== 'string' || !Array.isArray(serves)) return null;
+  if (!serves.every((id) => typeof id === 'string')) return null;
+  return { at, worker, serves };
+}
+
 /**
  * The handler of `queue.work`: one `runJob`. The runner settles a job itself (complete, fail);
  * under `work` pg-boss settles it after the handler, so the runner's settle of this job is
@@ -148,6 +278,10 @@ export interface LaneSettings {
   graceMs: number;
   /** The pause before a database that could not be opened is tried again. */
   reopenMs: number;
+  /** The turn a lane waits for before it opens its database. */
+  turn: () => Turn;
+  /** Whether a database may be opened now; asked before every try. */
+  mayOpen: (databaseId: string) => boolean;
   schema?: string;
   superviseIntervalSeconds?: number;
   tenantIds?: readonly string[];
@@ -161,14 +295,23 @@ export interface Lane {
   /** True from the moment its queue is open until that queue is closed. */
   isOpen(): boolean;
   /**
+   * True while it takes jobs and its heartbeats land: a database this process has lost does not
+   * count as served, so that a drain pass elsewhere tries it.
+   */
+  serves(): boolean;
+  /**
    * Closes the lane; it cannot be opened again. An opening under way ends first. Resolves, and
    * never rejects, once its queue is closed; safe to call again.
    */
   close(): Promise<void>;
 }
 
-/** Starts the lane of one tenant database: opens it, and tries again until it is open. */
-export function startLane(databaseId: string, settings: LaneSettings): Lane {
+/**
+ * Starts the lane of one tenant database: opens it, and tries again until it is open. One of kind
+ * `dedicated` holds one tenant, so its queue is opened with `oneTenant`.
+ */
+export function startLane(database: ServedDatabase, settings: LaneSettings): Lane {
+  const databaseId = database.id;
   const { id, kind, role, dispatch, build, graceMs, startedAt } = settings;
   const queues = [...settings.queues];
   const waitMs = Math.max(graceMs, MIN_CLOSE_MS);
@@ -180,6 +323,9 @@ export function startLane(databaseId: string, settings: LaneSettings): Lane {
   let served = false;
   let closing = false;
   let closed: Promise<void> | null = null;
+  /** When the last heartbeat that landed was sent; null after one that failed. */
+  let beatAt: number | null = null;
+  let turn: Turn | null = null;
   let tried: () => void = () => {};
   const triedOnce = new Promise<void>((resolve) => {
     tried = resolve;
@@ -191,8 +337,16 @@ export function startLane(databaseId: string, settings: LaneSettings): Lane {
     work.then(ended, ended);
   };
 
-  const beat = (queue: Queue, as: string | null) =>
-    queue.beat({ id, kind, queues, build: as, startedAt });
+  const beat = async (queue: Queue, as: string | null): Promise<void> => {
+    const at = Date.now();
+    try {
+      await queue.beat({ id, kind, queues, build: as, startedAt });
+      beatAt = at;
+    } catch (error) {
+      beatAt = null;
+      throw error;
+    }
+  };
 
   /** A heartbeat without its build, which `liveBuilds` does not count (T08ES16b). */
   const leave = async (queue: Queue): Promise<void> => {
@@ -225,6 +379,7 @@ export function startLane(databaseId: string, settings: LaneSettings): Lane {
     const queue = await openQueue({
       databaseId,
       supervise: true,
+      oneTenant: database.kind === 'dedicated',
       ...(settings.superviseIntervalSeconds === undefined
         ? {}
         : { superviseIntervalSeconds: settings.superviseIntervalSeconds }),
@@ -317,18 +472,24 @@ export function startLane(databaseId: string, settings: LaneSettings): Lane {
   /** Tries the database until it is open or the lane closes. */
   const openUntilOpen = async (): Promise<void> => {
     while (!closing) {
+      turn = settings.turn();
+      await turn.mine;
       try {
-        open = await openOnce();
-        if (!closing) {
-          served = true;
-          console.log(`worker.database_opened ${JSON.stringify({ id, databaseId })}`);
-          run(open);
+        if (closing) return;
+        if (settings.mayOpen(databaseId)) {
+          open = await openOnce();
+          if (!closing) {
+            served = true;
+            console.log(`worker.database_opened ${JSON.stringify({ id, databaseId })}`);
+            run(open);
+          }
+          return;
         }
-        return;
       } catch (error) {
         // A database nobody wants any more needs no line about its opening.
         if (!closing) logError('worker.error', { step: 'open', databaseId }, error);
       } finally {
+        turn.end();
         tried();
       }
       await pause(settings.reopenMs);
@@ -339,6 +500,7 @@ export function startLane(databaseId: string, settings: LaneSettings): Lane {
   const close = async (): Promise<void> => {
     for (const timer of timers) clearInterval(timer);
     wake();
+    turn?.leave();
     tried();
     await opening;
     const queue = open;
@@ -364,6 +526,8 @@ export function startLane(databaseId: string, settings: LaneSettings): Lane {
     databaseId,
     tried: triedOnce,
     isOpen: () => open !== null,
+    serves: () =>
+      open !== null && !closing && beatAt !== null && Date.now() - beatAt < BEAT_LOST_MS,
     close() {
       closing = true;
       closed ??= close();

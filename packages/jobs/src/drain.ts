@@ -1,24 +1,34 @@
 // The stand-in for the missing worker host, "drain mode" (docs/design/part-02.md sections 2.7 and
 // 4, "Processes"): the every-minute cron route runs one bounded pass of the worker's job when no
-// worker has shown a heartbeat for 30 seconds. Per tenant database the pass opens a queue, beats
+// worker has shown a heartbeat for 30 seconds. The databases are those a worker serves
+// (`queueDatabases()`, TS6CS08). A worker says on the platform which databases it serves
+// (`ServesNote`, lane.ts): while that is fresh the pass leaves them alone without a connection, so
+// it costs their hosts nothing. Per other tenant database the pass opens a queue, beats
 // as kind `drain`, runs one supervise pass (pg-boss returns expired jobs only there), dispatches
 // once (when asked), then fetches and runs one job at a time with `runJob` while at least 3
 // seconds of the budget are left (a client pass with dispatch syncs and claims its schedules
 // first), takes the final failures of `dead` (client only) and closes the
 // queue. It never uses pg-boss's `work` loop: `fetch` and the queue's exclusive keys decide which
 // pass runs a job, so two overlapping passes never run one job twice.
-import type { DbRole } from '@erp/db';
+import { type DbRole, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
-  dispatchDatabaseIds,
   openQueue,
   type Queue,
+  queueDatabases,
   type WorkerKind,
   type WorkQueueName,
 } from '@erp/db/queue';
 import { consumeDead } from './dead.ts';
 import { buildsOverlap, dispatchOnce } from './dispatch.ts';
+import {
+  answersWithin,
+  namedDatabases,
+  parseServesNote,
+  type ServedDatabase,
+  servesCursor,
+} from './lane.ts';
 import { scrubMessage } from './registry.ts';
 import { RUN_LIMIT_MS, runJob } from './run.ts';
 import { runSchedules, syncSchedules } from './schedules.ts';
@@ -27,6 +37,11 @@ import { runSchedules, syncSchedules } from './schedules.ts';
 export const DRAIN_LIVE_SECONDS = 30;
 /** A job starts only while at least this much of the budget is left (milliseconds). */
 export const DRAIN_MIN_START_MS = 3_000;
+/** The time of a worker's note may be this far ahead of this machine's clock (milliseconds). */
+const NOTE_AHEAD_MS = 60_000;
+/** After this long the platform's answer to the question for that note is not waited for. */
+const NOTE_WAIT_MS = 3_000;
+const MINUTE_MS = 60_000;
 const CLOSE_MS = 1_000;
 const MAX_LOG_MESSAGE = 300;
 
@@ -43,14 +58,18 @@ export interface DrainOptions {
   dispatch: boolean;
   /** The build this process runs, written into the drain heartbeat. */
   build?: string | null;
-  /** Test seam: the time the heartbeat window ends at (default: the database's now). */
+  /**
+   * Test seam: the time the heartbeat window ends at (default: the database's now), and the time
+   * the note of a worker is judged by (default: this machine's).
+   */
   now?: Date;
-  /** Test seam: look only at these heartbeat rows ([] looks at none). */
+  /** Test seam: look only at the heartbeat rows and notes of these workers ([] looks at none). */
   workerIds?: readonly string[];
   /** Test seam: a scratch pg-boss schema; its queues were created by the test. */
   schema?: string;
   /**
-   * Test seam: the tenant databases to drain (default: every one with a dispatch URL). A scratch
+   * Test seam: the tenant databases to drain, of the environment or the registry (default:
+   * `queueDatabases()`). A scratch
    * `schema` exists in one database only, so a test that passes `schema` names that database.
    */
   databaseIds?: readonly string[];
@@ -101,8 +120,48 @@ function logError(fields: Record<string, unknown>, error: unknown): void {
 }
 
 /**
- * One bounded pass of the worker's job over the configured tenant databases. A database with a
- * live heartbeat of `kind` is skipped and logs nothing. Throws `DbEnvError` when the dispatch URL
+ * The databases a worker of the kind says it serves; none when its note is missing, unreadable, not
+ * fresh, or not one of `workerIds`: then each database is asked for a heartbeat, as without a note.
+ * An error is not logged: the platform is asked for the list next, and that one is.
+ */
+async function servedByWorker(options: DrainOptions): Promise<ReadonlySet<string>> {
+  const { kind, role, workerIds } = options;
+  if (workerIds?.length === 0) return new Set();
+  const read = async () => platformApi(role).job_cursor_get(servesCursor(kind));
+  const cursor = await answersWithin(NOTE_WAIT_MS, read()).catch(() => null);
+  const note = parseServesNote(cursor);
+  if (!note || (workerIds && !workerIds.includes(note.worker))) return new Set();
+  const ageMs = (options.now?.getTime() ?? Date.now()) - Date.parse(note.at);
+  if (ageMs >= DRAIN_LIVE_SECONDS * 1000 || ageMs < -NOTE_AHEAD_MS) return new Set();
+  return new Set(note.serves);
+}
+
+/** The last list of databases this process read. */
+let lastList: readonly ServedDatabase[] | undefined;
+
+/**
+ * The databases a worker serves. When the platform does not answer within `waitMs`, or refuses, one
+ * `drain.error` line and the last list this process read, or `main` alone: whether another
+ * database of the environment may be served only the registry knows.
+ */
+async function databasesToServe(
+  kind: DrainOptions['kind'],
+  waitMs: number,
+): Promise<readonly ServedDatabase[]> {
+  try {
+    lastList = await answersWithin(waitMs, queueDatabases());
+    return lastList;
+  } catch (error) {
+    logError({ kind, step: 'databases' }, error);
+    return lastList ?? [{ id: 'main', kind: 'shared' }];
+  }
+}
+
+/**
+ * One bounded pass of the worker's job over the tenant databases. A database that a worker of
+ * `kind` says it serves is left alone without a connection; one with a live heartbeat of `kind` is
+ * skipped; neither logs anything. The pass starts at another database each minute, so none is
+ * starved when the budget ends before the list does. Throws `DbEnvError` when the dispatch URL
  * is not set and `TypeError` for a database id without one; an error inside one database is
  * logged (`drain.error`) and the next database is tried.
  */
@@ -113,13 +172,13 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
   const started = Date.now();
   const left = () => budgetMs - (Date.now() - started);
   assertDispatchConfigured();
-  const configured = dispatchDatabaseIds();
-  const databaseIds = options.databaseIds ? [...options.databaseIds] : configured;
-  for (const databaseId of databaseIds) {
-    if (!configured.includes(databaseId)) {
-      throw new TypeError(`drainOnce: no dispatch URL for tenant database "${databaseId}"`);
-    }
-  }
+  const named = options.databaseIds && (await namedDatabases(options.databaseIds, 'drainOnce'));
+  const served = await servedByWorker(options);
+  const databases = (named ?? (await databasesToServe(kind, Math.max(0, left() / 2)))).filter(
+    (database) => !served.has(database.id),
+  );
+  const minute = Math.floor((options.now?.getTime() ?? Date.now()) / MINUTE_MS);
+  const first = databases.length > 0 ? minute % databases.length : 0;
   drainId ??= newId();
   const id = drainId;
   const result: DrainResult = { ran: false, dispatched: 0, jobs: 0, failed: 0, ms: 0 };
@@ -192,12 +251,16 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     );
   };
 
-  for (const databaseId of databaseIds) {
+  for (const { id: databaseId, kind: databaseKind } of [
+    ...databases.slice(first),
+    ...databases.slice(0, first),
+  ]) {
     if (left() <= 0) break;
     let queue: Queue | null = null;
     try {
       queue = await openQueue({
         databaseId,
+        oneTenant: databaseKind === 'dedicated',
         ...(options.schema === undefined ? {} : { schema: options.schema }),
         ...(options.superviseIntervalSeconds === undefined
           ? {}
