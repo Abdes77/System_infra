@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:30:31Z",
   "runner": "016VpDmk7bb4Py3uzx8aG1y7",
   "lean": true,
-  "current": {
-    "id": "TAS9S06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "473a668d3c30505c828dd6423990ec6773ec8be6",
-    "issued": false,
-    "issued_at": "2026-12-23T10:27:52Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS9S01": {
       "status": "done",
@@ -58,8 +49,12 @@
       "review": "applied"
     },
     "TAS9S06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:12:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TAS9S07": {
       "status": "todo",
@@ -86,5 +81,6 @@
     "TAS9S09"
   ],
   "watchdog": "trig_01GBpAk5WjocCe1PctYW3Zc9",
-  "runner_started_at": "2026-12-23T02:30:34Z"
+  "runner_started_at": "2026-12-23T02:30:34Z",
+  "reason": "add a review note to the S07 brief"
 }

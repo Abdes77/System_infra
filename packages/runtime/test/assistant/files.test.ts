@@ -163,6 +163,14 @@ describe('text', () => {
     expect(prepared).toMatchObject({ name, contentType });
   });
 
+  it.each([
+    ['.csv', 'text.csv'],
+    [' .MD', 'text.md'],
+    ['\u202e.log', 'text.log'],
+  ])('named only "%s" gets a name files.uploadStart takes', async (from, name) => {
+    expect((await prepareFile(file('a;b', from))).name).toBe(name);
+  });
+
   it('in UTF-8 passes byte for byte, with its mark', async () => {
     const original = file([0xef, 0xbb, 0xbf, 0xc3, 0xa5, 0x0d, 0x0a], 'a.csv');
     const prepared = await prepareFile(original);

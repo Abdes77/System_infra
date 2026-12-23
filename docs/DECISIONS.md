@@ -6310,3 +6310,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAS9S06: the runtime keeps its own copy of the 25 MB upload limit, because the server's constant cannot be imported by browser code and the contract (frozen for this step) does not export it.
 - TAS9S06: a redrawn picture keeps the name's stem, cut at 200 characters, plus `.jpg`; a stem with no letter, digit or symbol becomes `picture.jpg`, so the name always fits its type for `files.uploadStart`.
 - TAS9S06: pictures are redrawn with the browser's own `createImageBitmap` and canvas, no package (rule 14: `pica` 10.0.3 resizes only, `browser-image-compression` 2.0.2 was last changed in 2023).
+- TAS9S06 (review): a text file whose name is only its extension (`.csv`) is sent as `text.csv`, by the rule that names a picture `picture.jpg`, because `files.uploadStart` refuses a name without a stem.

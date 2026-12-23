@@ -60,16 +60,22 @@ const checkSize = (size: number, max: number): void => {
   if (size < 1 || size > max) throw new FileNotPreparedError('file_size');
 };
 
+const stemOf = (name: string): string => {
+  const dot = name.lastIndexOf('.');
+  return dot < 0 ? name : name.slice(0, dot);
+};
+
+/**
+ * The server drops dots, spaces, control characters and folders from a name; a stem made of those
+ * only would leave a name without an extension, which `files.uploadStart` refuses.
+ */
+const staysAName = (stem: string): boolean =>
+  /[\p{L}\p{N}\p{S}]/u.test(stem.split(/[/\\]/).pop() ?? '');
+
 /** `IMG_1.HEIC` to `IMG_1.jpg`; `picture.jpg` when the name has nothing else to keep. */
 function jpegName(name: string): string {
-  const dot = name.lastIndexOf('.');
-  const stem = Array.from(dot < 0 ? name : name.slice(0, dot))
-    .slice(0, MAX_STEM)
-    .join('');
-  // The server drops dots, spaces, control characters and folders from a name; a stem made of
-  // those only would leave a name without an extension.
-  const last = stem.split(/[/\\]/).pop() ?? '';
-  return /[\p{L}\p{N}\p{S}]/u.test(last) ? `${stem}.jpg` : 'picture.jpg';
+  const stem = Array.from(stemOf(name)).slice(0, MAX_STEM).join('');
+  return staysAName(stem) ? `${stem}.jpg` : 'picture.jpg';
 }
 
 /** The picture drawn upright on white, at most `MAX_SIDE` long and never larger, as JPEG. */
@@ -150,6 +156,8 @@ export async function prepareFile(file: File): Promise<PreparedFile> {
     contentType = 'image/jpeg';
   } else if (textType) {
     contentType = textType;
+    // `.csv` alone becomes `text.csv`.
+    if (!staysAName(stemOf(file.name))) name = `text.${extension}`;
     const bytes = new Uint8Array(await file.arrayBuffer());
     const utf8 = asUtf8(bytes);
     if (utf8 !== bytes) blob = new Blob([utf8], { type: textType });
