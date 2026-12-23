@@ -14,3 +14,6 @@ Written by the orchestrator from each closed step's report and review; read by T
 - T18LS04a: a formula corpus test keeps an old copy of the option id pattern (review, minor).
 - T18LS04a: dotted option ids in CSV and in printing were checked by reading only, not by a test.
 - T18LS04a: an assertion for a dotted id in `apps/admin/test/upgrade-choices.test.ts` (`option:a.b/label/en`) was not added: `apps` was protected in that step.
+- T18LS13: `isRealDay` of `packages/server/src/money/rates.ts` is exported now (one word outside "Owns").
+- T18LS13: with `expectedVersion` left out, two writers at once both succeed, the second on top of the first; one `CONFLICT` only when both send a version.
+- T18LS13: the settings page must send only changed roles: a role whose account was switched off since is refused with `inactive_account` (for `autobuild/UI_DEFERRED.md`, T18LS26).
