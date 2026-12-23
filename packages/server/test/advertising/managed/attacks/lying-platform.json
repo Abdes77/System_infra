@@ -1,0 +1,232 @@
+{
+  "group": "lying-platform",
+  "cases": [
+    {
+      "id": "M5-1",
+      "title": "createAccount answers the id of T2's account",
+      "given": ["T2 has the open Google account 2222222222; T1 is ready at google"],
+      "attempt": ["the job creates the account of T1; the platform answers accountId 2222222222"],
+      "expect": [
+        "T1's request waits with the reason unclear; external_id is 2222222222",
+        "T1 has no row in ads_accounts; route and slot of 2222222222 still name T2",
+        "task account_unclear for T1; alarm wrong_account once",
+        "a second run of the job sends no createAccount"
+      ],
+      "step": "TADMS14"
+    },
+    {
+      "id": "M5-2",
+      "title": "the platform gives two tenants one new id",
+      "given": ["T1 and T2 are ready at google; nobody has 5555555555"],
+      "attempt": ["both jobs run at once; the platform answers accountId 5555555555 to both"],
+      "expect": [
+        "exactly one request is made; the other one waits with the reason unclear",
+        "exactly one used slot, one route and one account row have 5555555555",
+        "alarm wrong_account once, for the tenant that did not get it"
+      ],
+      "step": "TADMS14"
+    },
+    {
+      "id": "M5-3",
+      "title": "the search for T1's marker answers T2's account",
+      "given": [
+        "T1's request at google is unknown, sent_at 2027-03-01T10:00:00.000Z",
+        "findAccounts({ marker: [T1 google/1] }) answers one account: 2222222222, named \"Zweite GmbH [T2 google/1]\""
+      ],
+      "attempt": ["the read-back at 10:05"],
+      "expect": [
+        "T1's request is still unknown; external_id is null",
+        "the slot, route and account row of 2222222222 still name T2",
+        "createAccount requests since sent_at: 0"
+      ],
+      "step": "TADMS15b"
+    },
+    {
+      "id": "M5-4",
+      "title": "T1's marker stands in the account that T2 uses",
+      "given": [
+        "T2's open Google account 2222222222 was renamed at the platform to \"Zweite GmbH [T1 google/1]\"",
+        "T1's request at google is unknown, sent_at 2027-03-01T10:00:00.000Z"
+      ],
+      "attempt": ["the read-back at 10:05 gets 2222222222 as the only hit"],
+      "expect": [
+        "T1's request waits with the reason unclear; task account_unclear; alarm wrong_account",
+        "T1 has no account row; route and slot still name T2",
+        "the answer and the task of T1 name nobody"
+      ],
+      "step": "TADMS15b"
+    },
+    {
+      "id": "M5-5",
+      "title": "T1's marker stands in an account of another manager",
+      "given": [
+        "T1's request at tiktok is unknown, sent_at 2027-03-01T10:00:00.000Z; our Business Center is 7000000000000000001",
+        "findAccounts answers 7333333333333333333 with managerId 7000000000000000002, named \"Bakery [T1 tiktok/1]\""
+      ],
+      "attempt": ["the read-back at 10:05"],
+      "expect": [
+        "T1's request is not made",
+        "no account row, route or used slot has 7333333333333333333",
+        "no request names 7333333333333333333 afterwards"
+      ],
+      "step": "TADMS15b"
+    },
+    {
+      "id": "M5-6",
+      "title": "a list of accounts that never ends",
+      "given": [
+        "T1's request at google is unknown, sent_at 2027-03-01T10:00:00.000Z",
+        "every page of findAccounts is empty and has a nextCursor: the same one each time, in a second run a new one each time"
+      ],
+      "attempt": [
+        "the job runs at every reading time until 2027-03-03T10:00:00.000Z; reading was always allowed"
+      ],
+      "expect": [
+        "every run ends by itself within its slice",
+        "missing_reads is 0: no read was complete",
+        "createAccount requests since sent_at: 0; the request is still unknown",
+        "task account_unclear since 2027-03-02T10:00:00.000Z"
+      ],
+      "step": "TADMS15b"
+    },
+    {
+      "id": "M5-7",
+      "title": "an empty page with a cursor is taken for the end",
+      "given": [
+        "T1's request at google is unknown; its account 1111111111 exists",
+        "findAccounts answers an empty page with a cursor, a second empty page with a cursor, then 1111111111 with the marker [T1 google/1]"
+      ],
+      "attempt": ["the read-back 5 minutes after sent_at"],
+      "expect": [
+        "the request is made with 1111111111",
+        "at the platform exactly one account has the marker"
+      ],
+      "step": "TADMS15b"
+    },
+    {
+      "id": "M5-8",
+      "title": "the look at T1's new account answers T2's",
+      "given": [
+        "T1's request at google is made with 1111111111",
+        "getAccount answers accountId 2222222222, usable: true, payable: true"
+      ],
+      "attempt": ["the job runs 5, 15 and 60 minutes after made_at"],
+      "expect": [
+        "T1's request stays made; its account is not active",
+        "no column of T1 holds 2222222222",
+        "T2's account is unchanged"
+      ],
+      "step": "TADMS15b"
+    },
+    {
+      "id": "M5-9",
+      "title": "the list of T1's transfers holds one of T2 with the same amount",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "T1 has a deposit in doubt: delta_minor 20000, sent_at 2027-03-01T10:00:00.000Z",
+        "listTransfers for 7111111111111111111 answers one entry: { id: \"x2\", accountId: \"7222222222222222222\", deltaMinor: 20000, outOfCenterMinor: 20000, at: \"2027-03-01T10:00:05.000Z\" }"
+      ],
+      "attempt": ["the read at 10:05"],
+      "expect": [
+        "the deposit of T1 is still unknown; its transaction_id is null",
+        "no row outside is written at T1 or T2",
+        "alarm wrong_account for T1"
+      ],
+      "step": "TADMS20c"
+    },
+    {
+      "id": "M5-10",
+      "title": "a list of transfers that never ends",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "T1 has a deposit in doubt: delta_minor 20000, sent_at 2027-03-01T10:00:00.000Z",
+        "every page of listTransfers has a nextCursor; the first page has an entry of 20000 that would match"
+      ],
+      "attempt": ["the job runs at every reading time until 2027-03-03T10:00:00.000Z"],
+      "expect": [
+        "the deposit is still unknown: nothing was matched and nothing concluded",
+        "transfers_read_at is unchanged",
+        "moveBalance requests since sent_at: 0",
+        "task deposit_unclear"
+      ],
+      "step": "TADMS20c"
+    },
+    {
+      "id": "M5-11",
+      "title": "an entry of 10^15 in the list of transfers",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "T1 has one deposit done of 20000; 100000 received",
+        "listTransfers answers that deposit and { id: \"x3\", deltaMinor: 1000000000000000, outOfCenterMinor: 1000000000000000, at: \"2027-03-01T10:00:00.000Z\", transfer: true }"
+      ],
+      "attempt": ["the daily look reads the list twice", "the job advertising.deposits of T1 runs"],
+      "expect": [
+        "one row outside, done, delta_minor 1000000000000000 exactly; task deposit_outside once",
+        "the deposit of 20000 keeps its state and its own transaction_id",
+        "moveBalance requests with a positive amount: 0 for T1",
+        "the deposits of T2 go on as before"
+      ],
+      "step": "TADMS20c"
+    },
+    {
+      "id": "M5-12",
+      "title": "a negative balance",
+      "given": [
+        "T1's TikTok account A1: need 30000, month and free above 100000",
+        "readBalance answers -5000"
+      ],
+      "attempt": ["the job advertising.deposits of T1 runs"],
+      "expect": [
+        "one deposit of exactly 30000: the balance counts as 0 and not as -5000",
+        "free of T1 is not higher than with the balance 0"
+      ],
+      "step": "TADMS19b"
+    },
+    {
+      "id": "M5-13",
+      "title": "a balance of 10^15",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "both tenants received 100000 and need 30000",
+        "readBalance answers 1000000000000000 for 7111111111111111111 and 0 for 7222222222222222222"
+      ],
+      "attempt": ["the job advertising.deposits of T1 runs, then that of T2"],
+      "expect": [
+        "balance_minor of A1 is 1000000000000000 exactly",
+        "T1 gets no deposit with a positive delta_minor",
+        "T2 gets its 30000: the balance of T1 frees and takes nothing at T2"
+      ],
+      "step": "TADMS19b"
+    },
+    {
+      "id": "M5-14",
+      "title": "one account stands on two pages of the list, and one page is very long",
+      "given": [
+        "the list of our Google manager has 1111111111 (T1) on page 1 and again on page 2",
+        "page 2 holds 1,200 accounts, among them 8888888888, which no slot has"
+      ],
+      "attempt": ["the daily look ads-managed-check runs to its end"],
+      "expect": [
+        "no task account_twice: one id twice is one account",
+        "one task account_unknown with the subject 8888888888 and a null tenant_id",
+        "no call of ads_unknown_accounts had more than 500 ids"
+      ],
+      "step": "TADMS24"
+    },
+    {
+      "id": "M5-15",
+      "title": "the platform's whole list breaks off or never ends",
+      "given": [
+        "T1 and T2 each have a used slot at google, taken 30 days ago",
+        "the list answers page 1 without either account and then an error; on the next day pages with a new nextCursor without end"
+      ],
+      "attempt": ["the daily look runs on both days"],
+      "expect": [
+        "ads_look_end is not called; no task account_gone",
+        "the slots of T1 and T2 are used as before",
+        "the entry of the cron job ends within its slice on both days"
+      ],
+      "step": "TADMS24"
+    }
+  ]
+}

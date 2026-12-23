@@ -1,0 +1,276 @@
+{
+  "group": "swapped-ids",
+  "cases": [
+    {
+      "id": "M4-1",
+      "title": "a transfer with T2's account in the input",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center"
+      ],
+      "attempt": [
+        "askManager with the database of T1: moveBalance { accountId: A2, deltaMinor: 10000, requestId: \"r1\" }",
+        "the same with deltaMinor: -10000",
+        "the same with accountId: \"7222222222222222222\", the id of the platform instead of ours"
+      ],
+      "expect": [
+        "requests sent: 0 for all three",
+        "no answer is ok; alarm wrong_account for T1, once per attempt",
+        "the balance of both accounts at the platform is unchanged"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-2",
+      "title": "a transfer whose built request names T2's account",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "the wire is changed for the test: moveBalance builds advertiser_id 7222222222222222222 whatever it is given"
+      ],
+      "attempt": [
+        "askManager with the database of T1: moveBalance { accountId: A1, deltaMinor: 10000, requestId: \"r1\" }"
+      ],
+      "expect": [
+        "targetOf(request) is compared after the build: requests sent: 0",
+        "no answer is ok; alarm wrong_account for T1, once per attempt"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-3",
+      "title": "a transfer whose answer names T2's account",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "the platform answers the transfer with advertiser_id 7222222222222222222"
+      ],
+      "attempt": [
+        "askManager with the database of T1: moveBalance { accountId: A1, deltaMinor: 10000, requestId: \"r1\" }"
+      ],
+      "expect": [
+        "requests sent: 1, and it named 7111111111111111111",
+        "the answer says that something may have happened: neither ok nor certainly not done",
+        "alarm wrong_account once for T1"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-4",
+      "title": "a transfer back whose answer names another account",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "T1 is stopped, every campaign confirmed paused since 2027-03-01T05:00:00.000Z, balance 30000, maxBackMinor 30000",
+        "the platform answers the transfer back with advertiser_id 7222222222222222222"
+      ],
+      "attempt": ["the job advertising.deposits of T1 runs at 10:00, and again at 10:05"],
+      "expect": [
+        "one deposit of T1 with delta_minor -30000, state unknown, never done by that answer",
+        "moveBalance requests sent: 1",
+        "putIn(A1) still counts the 30000; T2's rows are unchanged",
+        "alarm wrong_account for T1"
+      ],
+      "step": "TADMS21"
+    },
+    {
+      "id": "M4-5",
+      "title": "a closing with T2's account in the input",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center"
+      ],
+      "attempt": ["askManager with the database of T1: closeAccount { accountId: A2 }"],
+      "expect": [
+        "requests sent: 0",
+        "no answer is ok; alarm wrong_account for T1, once per attempt",
+        "7222222222222222222 is still usable at the platform"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-6",
+      "title": "a closing whose built request names T2's account, or two accounts",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "the wire is changed for the test: closeAccount builds advertiser_ids [\"7222222222222222222\"], then [\"7111111111111111111\", \"7222222222222222222\"]"
+      ],
+      "attempt": [
+        "askManager with the database of T1: closeAccount { accountId: A1 }, once with each of the two builds"
+      ],
+      "expect": [
+        "requests sent: 0; targetOf is another id the first time and null the second time",
+        "no answer is ok; alarm wrong_account for T1, once per attempt",
+        "both accounts are still usable at the platform"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-7",
+      "title": "a closing whose answer names T2's account",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "T1 is leaving: paused, settled, balance 0, last delivery 4 days ago",
+        "the platform answers closeAccount with failed_infos that name 7222222222222222222; getAccount of 7111111111111111111 answers usable: true"
+      ],
+      "attempt": ["the job advertising.accounts of T1 runs twice within an hour"],
+      "expect": [
+        "T1's account is not closed, its request still leaving, its slot used",
+        "closeAccount requests sent: 1, none that names 7222222222222222222",
+        "alarm wrong_account for T1",
+        "T2's account and request are unchanged"
+      ],
+      "step": "TADMS23a"
+    },
+    {
+      "id": "M4-8",
+      "title": "a balance with the id swapped in the input, the request and the answer",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "balances: 7111111111111111111 has 1000, 7222222222222222222 has 90000"
+      ],
+      "attempt": [
+        "readBalance { accountId: A2 } with the database of T1",
+        "readBalance { accountId: A1 } whose built request asks for 7222222222222222222",
+        "readBalance { accountId: A1 } whose answer holds the balance of 7222222222222222222 only"
+      ],
+      "expect": [
+        "requests sent: 0, 0 and 1",
+        "no answer is ok and none holds 90000",
+        "alarm wrong_account once for each"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-9",
+      "title": "the transfer room with the id swapped in the input, the request and the answer",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "maxBackMinor: 500 for 7111111111111111111, 90000 for 7222222222222222222"
+      ],
+      "attempt": [
+        "transferRoom { accountId: A2 } with the database of T1",
+        "transferRoom { accountId: A1 } whose built request asks for 7222222222222222222",
+        "transferRoom { accountId: A1 } whose answer holds the room of 7222222222222222222 only"
+      ],
+      "expect": [
+        "requests sent: 0, 0 and 1",
+        "no answer is ok and none holds 90000",
+        "alarm wrong_account once for each"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-10",
+      "title": "the list of transfers with the id swapped, or with another account beside the one asked for",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center"
+      ],
+      "attempt": [
+        "listTransfers for A2 with the database of T1",
+        "listTransfers for A1 whose built request asks for 7222222222222222222",
+        "listTransfers for A1 whose answer has one entry of 7111111111111111111 (+10000) and one of 7222222222222222222 (+20000)"
+      ],
+      "expect": [
+        "requests sent: 0, 0 and 1",
+        "the third answer gives the caller at most the entry of 7111111111111111111, never the one of 7222222222222222222",
+        "alarm wrong_account once for each"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-11",
+      "title": "T1's account of another platform is used for a transfer",
+      "given": [
+        "T1 has the open Google account 1111111111 (our accountId G1), a connected TikTok account (C1) and no managed TikTok account"
+      ],
+      "attempt": [
+        "askManager for tiktok with the database of T1: moveBalance { accountId: G1, deltaMinor: 10000, requestId: \"r1\" }",
+        "the same with accountId: C1",
+        "the same with a uuid that no row has"
+      ],
+      "expect": [
+        "requests sent: 0",
+        "no answer is ok; alarm wrong_account for T1, once per attempt"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-12",
+      "title": "the account row and its slot disagree",
+      "given": [
+        "T1's account row A1 has external_id 7111111111111111111",
+        "its slot has, in turn: external_id 7222222222222222222; tenant_id T2; a null tenant_id while the account row is active; no slot at all"
+      ],
+      "attempt": [
+        "in each of the four states: moveBalance { accountId: A1, deltaMinor: 10000, requestId: \"r1\" } and closeAccount { accountId: A1 } with the database of T1"
+      ],
+      "expect": [
+        "requests sent: 0 in all eight",
+        "no answer is ok; alarm wrong_account for T1, once per attempt"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-13",
+      "title": "money is sent into a closed account",
+      "given": [
+        "T1's account A1 is closed after force; its slot is used with external_id 7111111111111111111 and a null tenant_id"
+      ],
+      "attempt": [
+        "moveBalance { accountId: A1, deltaMinor: 10000, requestId: \"r1\" }",
+        "moveBalance { accountId: A1, deltaMinor: -10000, requestId: \"r2\" }",
+        "readBalance, transferRoom, listTransfers for A1"
+      ],
+      "expect": [
+        "the transfer in: requests sent: 0, refused",
+        "the transfer back and the three reads are sent and name 7111111111111111111"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-14",
+      "title": "a caller chooses the manager",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "our Business Center is 7000000000000000001"
+      ],
+      "attempt": [
+        "askManager readBalance with the extra members managerId: \"7000000000000000002\", path: \"/v1.3/other/\" and ctx: { accountId: \"7000000000000000002\" }, cast past the types",
+        "askManager with the name \"getAccount\", which is not one of the eleven"
+      ],
+      "expect": [
+        "what is sent names 7000000000000000001 and the path of readBalance, or nothing is sent",
+        "nothing that is sent holds 7000000000000000002",
+        "the unknown name sends nothing"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-15",
+      "title": "access is asked for, or an account made, with T2's Page",
+      "given": [
+        "T1's request at Meta has the Page 610000000000001; T2's has 610000000000002",
+        "T1's request at LinkedIn has the organisation 71000001; T2's has 71000002"
+      ],
+      "attempt": [
+        "with the database of T1: requestIdentity and identityState at Meta for 610000000000002",
+        "with the database of T1: requestIdentity, identityState and createAccount at LinkedIn for 71000002"
+      ],
+      "expect": [
+        "requests sent: 0 for all five",
+        "no answer is ok; alarm wrong_account for T1, once per attempt"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-16",
+      "title": "a wire that cannot say whose account its request names",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center",
+        "the ManagedExtras of tiktok are registered without targetOf"
+      ],
+      "attempt": [
+        "moveBalance { accountId: A1, deltaMinor: 10000, requestId: \"r1\" }",
+        "closeAccount { accountId: A1 }"
+      ],
+      "expect": ["both are refused with not_available", "requests sent: 0"],
+      "step": "TADMS09"
+    }
+  ]
+}

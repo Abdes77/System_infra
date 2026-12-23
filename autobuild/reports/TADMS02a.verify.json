@@ -1,0 +1,23 @@
+{
+ "step": "TADMS02a",
+ "at": "2026-12-23T00:12:37.592Z",
+ "exit": 0,
+ "seconds": 1511,
+ "files": 1552,
+ "tests": 59393,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "b309a3087e863cfa2acdd22276cddb43886ef0769ef83b653bccccfd9cc19e40",
+ "code": {
+  "packages/server/test/advertising/managed/attacks/cases.test.ts": "44837d2bc4bc3e3587d82040a5c635ebecb530f6c266198ba1e16b0041cf92a4",
+  "packages/server/test/advertising/managed/attacks/cases.ts": "b26b8b55d59d3cf1930aaa9bee0e34148f4d4811e4ed0f24697b5ac756a7e77a",
+  "packages/server/test/advertising/managed/attacks/foreign-ids.json": "20680ffd818f7b4babda7093a5da4f510ebd3d0ca56944ec5532bb64eb40713b",
+  "packages/server/test/advertising/managed/attacks/greedy-tenant.json": "39703723d9dfba8b95c805162f1e9fca00aafbe0089a6c3210bbfad005c7cdf0",
+  "packages/server/test/advertising/managed/attacks/hand-accounts.json": "72194236015af9f55844fd592f5c6867879a449bd5ac647bf761a0452aee4232",
+  "packages/server/test/advertising/managed/attacks/leaks.json": "3ff6b64a8459d62b933eca1f740993bcdb409e2ad715c429185956ce0da9696e",
+  "packages/server/test/advertising/managed/attacks/lying-platform.json": "5ae8b3af67d5b9b0ad335e64082bd7c30199f43187c7aad0f774e4ed62a56fe4",
+  "packages/server/test/advertising/managed/attacks/pages.json": "eb1cca9469059331bcb54d3274199bfc5ae0fdbb90fad761c94e2dfc6a2abdc2",
+  "packages/server/test/advertising/managed/attacks/people.json": "0590af85537aabbf8b154d28a62a79999f617cdaeed5f92ddf0357cb848dcce3",
+  "packages/server/test/advertising/managed/attacks/swapped-ids.json": "f42b35ffb16882bdedd19d014de7da0a2ae4f56ca4ac6fdfdfcec0f1df2bcb4a"
+ }
+}

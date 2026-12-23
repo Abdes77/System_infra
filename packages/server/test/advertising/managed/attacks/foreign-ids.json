@@ -1,0 +1,281 @@
+{
+  "group": "foreign-ids",
+  "cases": [
+    {
+      "id": "M1-1",
+      "title": "a deposit of T2 is settled under T1's name",
+      "given": [
+        "T1 and T2 each have an open TikTok account: 7111111111111111111 and 7222222222222222222",
+        "D2 is a deposit of T2: delta_minor 20000, state unknown, sent_at 2027-02-28T09:00:00.000Z; its task deposit_unclear is open",
+        "S is staff with advertising.read, .manage and .money"
+      ],
+      "attempt": [
+        "S calls deposits.settle { tenantId: T1, depositId: D2, was: \"failed\", note: \"not found\" }",
+        "S calls it again with was: \"done\""
+      ],
+      "expect": [
+        "both answers: NOT_FOUND",
+        "D2 is still unknown, its note, failed_how and moved_minor are null",
+        "the task deposit_unclear of T2 is still open",
+        "no new audit row in the schema of T1 or of T2",
+        "requests sent: 0"
+      ],
+      "step": "TADMS27"
+    },
+    {
+      "id": "M1-2",
+      "title": "money is asked back from, and written off at, T2's account under T1's name",
+      "given": [
+        "T2 has the open TikTok account 7222222222222222222 with our accountId A2, 40000 put in, 30000 spent, balance 5000",
+        "T1 has the open TikTok account 7111111111111111111 with deposits of its own",
+        "S is staff with advertising.read, .manage and .money"
+      ],
+      "attempt": [
+        "S calls deposits.back { tenantId: T1, accountId: A2, amountMinor: null }",
+        "S calls deposits.writeOff { tenantId: T1, accountId: A2, amountMinor: 5000, note: \"lost\" }",
+        "S calls deposits.list { tenantId: T1 }"
+      ],
+      "expect": [
+        "deposits.back and deposits.writeOff answer NOT_FOUND",
+        "back_asked_at and back_asked_minor of A2 are null; T2 has no row with cause loss or staff",
+        "no job advertising.deposits was queued for T1 or T2",
+        "deposits.list holds deposits of T1 only"
+      ],
+      "step": "TADMS27"
+    },
+    {
+      "id": "M1-3",
+      "title": "accounts are entered and closed for T1 on a platform where only T2 has a request",
+      "given": [
+        "T2 has an open Google account 2222222222; T1 has no row for google",
+        "S is staff with advertising.read, .manage and .money"
+      ],
+      "attempt": [
+        "S calls accounts.enter { tenantId: T1, platform: \"google\", externalId: \"2222222222\" }",
+        "S calls accounts.close { tenantId: T1, platform: \"google\", force: true, note: \"gone\" }"
+      ],
+      "expect": [
+        "both answers: NOT_FOUND",
+        "T1 has no row in ads_account_requests and none in ads_accounts",
+        "T2's request stays open and its slot stays used with tenant_id T2",
+        "no job is queued"
+      ],
+      "step": "TADMS26"
+    },
+    {
+      "id": "M1-4",
+      "title": "T1 is looked up and nothing of T2 comes with it",
+      "given": [
+        "T1 and T2 each have an open Google account (1111111111, 2222222222) and one open staff task details_changed",
+        "S is staff with advertising.read only"
+      ],
+      "attempt": [
+        "S calls accounts.get { tenantId: T1 }",
+        "S calls tasks.list { tenantId: T1, state: \"open\", cursor: null }",
+        "S calls accounts.get with the uuid of a tenant that does not exist"
+      ],
+      "expect": [
+        "the first two answers hold 1111111111 and the task of T1",
+        "they hold neither 2222222222, the id of T2 nor the id of its task",
+        "the third answer: NOT_FOUND"
+      ],
+      "step": "TADMS26"
+    },
+    {
+      "id": "M1-5",
+      "title": "the answer to T2's task reaches T1",
+      "given": [
+        "T1 and T2 both wait at google with the reason trade_check for the trade locksmith; each has its own open task trade_check, K1 and K2",
+        "S is staff with advertising.read and .manage"
+      ],
+      "attempt": ["S calls tasks.done { taskId: K2, answer: \"allow\", note: \"licence seen\" }"],
+      "expect": [
+        "trade_allowed of T2 is locksmith; trade_allowed of T1 is null",
+        "K2 is done; K1 is open",
+        "the request of T1 still waits with the reason trade_check",
+        "the tenant's audit row stands in the schema of T2 only"
+      ],
+      "step": "TADMS26"
+    },
+    {
+      "id": "M1-6",
+      "title": "the job advertising.accounts of T1 is given T2's request",
+      "given": [
+        "T2 has a request for google, state ready, with our account_id R2",
+        "T1 never started advertising and has no request",
+        "opening.all and opening.google are true"
+      ],
+      "attempt": [
+        "a job advertising.accounts of tenant T1 runs with the payload { platform: \"google\", accountId: R2 }",
+        "the same job runs a second time"
+      ],
+      "expect": [
+        "every row of T2 is as before, updated_at included",
+        "T1 has no request with account_id R2",
+        "no slot has changed",
+        "requests sent: 0"
+      ],
+      "step": "TADMS13c"
+    },
+    {
+      "id": "M1-7",
+      "title": "the job advertising.deposits of T1 is given T2's account",
+      "given": [
+        "T2 has the open TikTok account 7222222222222222222 with our accountId A2, balance 0 and a need of 30000",
+        "T1 has 100000 received and no TikTok account",
+        "deposits.on is true"
+      ],
+      "attempt": [
+        "a job advertising.deposits of tenant T1 runs with the payload { accountId: A2 }"
+      ],
+      "expect": [
+        "no row in ads_deposits or ads_balances of T1 or T2",
+        "requests sent: 0",
+        "T2's ads_due row is unchanged"
+      ],
+      "step": "TADMS19b"
+    },
+    {
+      "id": "M1-8",
+      "title": "a task of T1 is put and ended while T2 has the same one open",
+      "given": [
+        "T1 and T2 each have an open task for staff: platform tiktok, code close_by_hand, subject 7111111111111111111 for both, count 1",
+        "every call goes through platform_api as erp_client"
+      ],
+      "attempt": [
+        "ads_task_put(\"tiktok\", T1, \"staff\", \"close_by_hand\", null, \"7111111111111111111\", 2027-03-01T10:00:00.000Z)",
+        "ads_task_end for the same platform, tenant, code and subject at 2027-03-01T10:01:00.000Z"
+      ],
+      "expect": [
+        "T1's task: count 2, then done at 10:01",
+        "T2's task: open, count 1, last_at unchanged",
+        "a second ads_task_end for T1 answers false and changes no row"
+      ],
+      "step": "TADMS05a"
+    },
+    {
+      "id": "M1-9",
+      "title": "T1 frees or uses a place that T2 holds",
+      "given": [
+        "platform.ads_slots, meta: T2 has a row held, taken_at 2027-03-01T09:00:00.000Z; T1 has none",
+        "every call goes through platform_api as erp_client"
+      ],
+      "attempt": [
+        "ads_slot_free(\"meta\", T1, 2027-03-01T10:00:00.000Z)",
+        "ads_slot_used(\"meta\", T1, \"100000000000111\", 2027-03-01T10:00:00.000Z)"
+      ],
+      "expect": [
+        "T2's row is still held with the same taken_at and a null external_id",
+        "its tenant_id is still T2"
+      ],
+      "step": "TADMS04"
+    },
+    {
+      "id": "M1-10",
+      "title": "a slot whose tenant was deleted, and whose id comes back for the next tenant",
+      "given": [
+        "T1 had the Google account 1111111111: its slot is used; then deleteTenant removed T1",
+        "T2 holds a place at google (held)"
+      ],
+      "attempt": [
+        "ads_slot_used(\"google\", T2, \"1111111111\", 2027-03-01T10:00:00.000Z)",
+        "the same after the slot of T1 was freed: its row is freed, not used"
+      ],
+      "expect": [
+        "both answers: false",
+        "T2's row is still held with a null external_id",
+        "exactly one row of google has external_id 1111111111 and its tenant_id is null"
+      ],
+      "step": "TADMS04"
+    },
+    {
+      "id": "M1-11",
+      "title": "a request of T2 is read and moved through the database of T1",
+      "given": ["T2 has a request for tiktok: state ready, attempt 0; T1 has none"],
+      "attempt": [
+        "readRequest(getTenantDb(T1), \"tiktok\")",
+        "in a transaction of T1: moveRequest(tx, { platform: \"tiktok\", from: \"ready\", attempt: 0, to: \"sending\", set: {}, now: 2027-03-01T10:00:00.000Z })"
+      ],
+      "expect": [
+        "both answers: null",
+        "T2's request is still ready with attempt 0",
+        "no audit row and no event advertising.request.changed in T1 or T2"
+      ],
+      "step": "TADMS13a"
+    },
+    {
+      "id": "M1-12",
+      "title": "T1's data are filled from T2, or written over T2's",
+      "given": [
+        "T2 saved legal_name \"Zweite GmbH\", street \"Hafenweg 2\", website_url \"https://zwei.example\"; T1 saved nothing and has no legal entity, no domain and no Stripe customer"
+      ],
+      "attempt": [
+        "readDetails(getTenantDb(T1))",
+        "saveDetails(getTenantDb(T1), actor, { values: { legal_name: \"Erste GmbH\" }, source: \"tenant\", now: 2027-03-01T10:00:00.000Z })",
+        "readDetails(getTenantDb(T2))"
+      ],
+      "expect": [
+        "the first answer has no value for legal name, street and website; missingFor names them",
+        "the last answer is still \"Zweite GmbH\" with version unchanged",
+        "Stripe is never asked with a customer of T2"
+      ],
+      "step": "TADMS11a"
+    },
+    {
+      "id": "M1-13",
+      "title": "T1 asks for the proof of T2's Page",
+      "given": [
+        "T2 has an open Meta account with the Page 610000000000002, identity_state granted, identity_signed_at 2027-03-01T09:00:00.000Z",
+        "T1 has an open Meta account with the Page 610000000000001, proved at the same time"
+      ],
+      "attempt": [
+        "pageProof(getTenantDb(T1), { platform: \"meta\", identityId: \"610000000000002\" })",
+        "the same with after: \"2027-03-01T09:30:00.000Z\"",
+        "pageHolders(getTenantDb(T1))"
+      ],
+      "expect": [
+        "the first two answers: null",
+        "requests sent: 0",
+        "pageHolders names 610000000000001 only",
+        "no column of T2 has changed"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M1-14",
+      "title": "T1 leaves and an account of T2 is closed with it",
+      "given": [
+        "T1 and T2 each have an open TikTok account under one Business Center: 7111111111111111111 and 7222222222222222222, both with balance 0",
+        "T1's campaigns are confirmed paused, its figures complete, its last delivery is 4 days old"
+      ],
+      "attempt": [
+        "leaveManaged(getTenantDb(T1), actor, { platform: null, cause: \"staff\" })",
+        "the job advertising.accounts of T1 runs until nothing is due"
+      ],
+      "expect": [
+        "closeAccount was sent once and names 7111111111111111111",
+        "T1's request is left, its account closed",
+        "T2's request is open, its account active, its slot used with tenant_id T2, its campaigns not stopped"
+      ],
+      "step": "TADMS23a"
+    },
+    {
+      "id": "M1-15",
+      "title": "a line of an invoice for an account that belongs to nobody any more",
+      "given": [
+        "T1 had the Google account 1111111111, closed with force: its slot is used with a null tenant_id; T1 came back and has 3333333333",
+        "S is staff with advertising.read, .manage and .money"
+      ],
+      "attempt": [
+        "S calls invoices.put { platform: \"google\", month: \"2027-02\", lines: [ { externalId: \"1111111111\", invoicedMinor: 12000, taxMinor: 0, currency: \"EUR\" }, { externalId: \"4444444444\", invoicedMinor: 500, taxMinor: 0, currency: \"EUR\" } ] }"
+      ],
+      "expect": [
+        "the line of 1111111111 is stored with a null tenant_id and is shown so",
+        "4444444444 is answered as unknown and not stored",
+        "no task invoice_mismatch for T1 or T2",
+        "no booking changed at any tenant"
+      ],
+      "step": "TADMS25"
+    }
+  ]
+}

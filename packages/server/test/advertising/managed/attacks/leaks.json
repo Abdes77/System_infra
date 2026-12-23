@@ -1,0 +1,241 @@
+{
+  "group": "leaks",
+  "cases": [
+    {
+      "id": "M7-1",
+      "title": "a task is given a name, an address, an amount, a token or a platform's message",
+      "given": ["T1 exists and has no task"],
+      "attempt": [
+        "putAdsTask for T1 with the code advertiser_data and params { missing: [\"Hafenweg 1, Hamburg\"] }",
+        "with params { name: \"Bakery GmbH\" }",
+        "with the code deposit_unclear and params { amountMinor: 7654321 }",
+        "with params { error: \"Your account was disabled\" }",
+        "with params { token: \"EAABsbCS1234\" }",
+        "with a code that is not in the list"
+      ],
+      "expect": ["every call throws before it writes", "platform.ads_tasks has no row of T1"],
+      "step": "TADMS12a"
+    },
+    {
+      "id": "M7-2",
+      "title": "a tenant reads tasks that are meant for staff, or for somebody else",
+      "given": [
+        "T1 has the open tasks page_choose (tenant) and trade_check, alarm_wrong_account (staff); T2 has advertiser_data (tenant); one open_by_hand has no tenant"
+      ],
+      "attempt": [
+        "ads_tasks_of(T1) as erp_client",
+        "ads_tasks_of(null) as erp_client",
+        "select from platform.ads_tasks as erp_client"
+      ],
+      "expect": [
+        "first answer: page_choose and nothing else, with code, platform and params only",
+        "second answer: no row, or refused",
+        "the select: 42501"
+      ],
+      "step": "TADMS05a"
+    },
+    {
+      "id": "M7-3",
+      "title": "the customer's data in the audit row, the event and the log",
+      "given": [
+        "T1 saves legal_name \"ZZNAME\", street \"ZZSTREET\", phone \"+49301234567\"",
+        "Stripe fails with a message that holds ZZSTRIPE"
+      ],
+      "attempt": [
+        "saveDetails(getTenantDb(T1), actor, { values, source: \"tenant\", now })",
+        "readDetails(getTenantDb(T1)) with the failing Stripe"
+      ],
+      "expect": [
+        "audit row and event advertising.details.changed hold the names legal_name, street and phone and none of the three values",
+        "no log line holds a value or ZZSTRIPE",
+        "readDetails answers and does not throw"
+      ],
+      "step": "TADMS11a"
+    },
+    {
+      "id": "M7-4",
+      "title": "the tenant is shown what only staff may know",
+      "given": [
+        "the trade of T1 is locksmith; staff refused it with the note ZZNOTE; tiktokTrades has the number 290101 for it",
+        "T2 has saved its data"
+      ],
+      "attempt": ["an admin of T1 calls advertising.details.get"],
+      "expect": [
+        "the answer holds neither ZZNOTE nor 290101 nor anything of T2",
+        "members, sources, missing and the trades with their labels are there"
+      ],
+      "step": "TADMS11b"
+    },
+    {
+      "id": "M7-5",
+      "title": "T1 sees T2's needs in its own status",
+      "given": [
+        "T2 has the open tenant tasks page_choose at meta and tiktok_link at tiktok; T1 has verification at google",
+        "neither has an account row"
+      ],
+      "attempt": ["a member of T1 calls advertising.status, then a member of T2"],
+      "expect": [
+        "T1: one need, { code: \"verification\", platform: \"google\" }",
+        "T2: its own two",
+        "no answer holds a staff code, a count, a note or params of a staff task"
+      ],
+      "step": "TADMS12b"
+    },
+    {
+      "id": "M7-6",
+      "title": "a platform's message in the audit row of a move",
+      "given": [
+        "T1 has a request at google in sending; error jsonb will hold { class: \"policy\", code: \"X1\" }"
+      ],
+      "attempt": [
+        "requestChange from sending to refused with set.error { class: \"policy\", code: \"X1\" }, through commitChange"
+      ],
+      "expect": [
+        "the detail of the audit row has exactly platform, reason, round and attempt",
+        "the event advertising.request.changed has exactly platform, state and reason",
+        "neither holds external_id, marker, advertiser or error"
+      ],
+      "step": "TADMS13a"
+    },
+    {
+      "id": "M7-7",
+      "title": "the platform repeats the customer's data and our token in its refusal",
+      "given": [
+        "marked values of T1: legal name \"ZZNAME\", street \"ZZSTREET\", phone \"+49ZZPHONE\", amount 7654321, staff note \"ZZNOTE\", platform message \"ZZMESSAGE\", token \"ZZTOKEN\"",
+        "createAccount is refused with class policy and the message \"ZZNAME, ZZSTREET: ZZMESSAGE access_token=ZZTOKEN\""
+      ],
+      "attempt": ["the job creates the account of T1"],
+      "expect": [
+        "the request is refused; error jsonb has class and code and no message",
+        "no task, event, audit row, log line or job payload holds ZZNAME, ZZSTREET, ZZMESSAGE or ZZTOKEN"
+      ],
+      "step": "TADMS14"
+    },
+    {
+      "id": "M7-8",
+      "title": "an answer about a taken account tells whose it is",
+      "given": [
+        "T2 \"ZZOTHER GmbH\" uses the Google account 2222222222, and 3333333333 belongs to a deleted tenant",
+        "both accounts were renamed at the platform to end with [T1 google/1]",
+        "T1 waits at google with the reason by_hand"
+      ],
+      "attempt": [
+        "enterAccount for T1 with 2222222222; the job runs",
+        "enterAccount for T1 with 3333333333; the job runs"
+      ],
+      "expect": [
+        "both answers are account_in_use and equal but for the id that was entered",
+        "ZZOTHER, the id and the slug of T2 stand in no answer, task, event or log line"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M7-9",
+      "title": "the functions of the daily look are used to find out about others",
+      "given": [
+        "a scratch database; google: 1111111111 has a used slot of T1, 2222222222 one of T2; microsoft has none of them; 4444444444 is unknown",
+        "every call goes through platform_api as erp_client"
+      ],
+      "attempt": [
+        "ads_unknown_accounts(\"google\", [\"1111111111\", \"2222222222\", \"4444444444\"])",
+        "ads_unknown_accounts(\"microsoft\", [\"1111111111\"])",
+        "ads_look_note(\"microsoft\", now, [\"1111111111\"])",
+        "ads_look_end(\"microsoft\", now)",
+        "ads_unknown_accounts(\"google\", 501 ids)"
+      ],
+      "expect": [
+        "first answer: 4444444444 only; second: 1111111111",
+        "listed_at of the slot at google is unchanged",
+        "ads_look_end answers two numbers, 0 and 0, and no id",
+        "501 ids are refused"
+      ],
+      "step": "TADMS05b"
+    },
+    {
+      "id": "M7-10",
+      "title": "the daily look runs as T1 and finds what belongs to T2",
+      "given": [
+        "the run borrows the share of T1; the account 2222222222 of T2 has vanished from the list; 4444444444 is unknown",
+        "both tenants have an open Google account"
+      ],
+      "attempt": ["ads-managed-check runs to its end as T1"],
+      "expect": [
+        "task account_gone with the subject 2222222222, account_unknown with 4444444444 and a null tenant_id",
+        "no log line, job payload or answer of the run as T1 holds the id, slug or name of T2",
+        "nothing is written in the schema of T1 or T2"
+      ],
+      "step": "TADMS24"
+    },
+    {
+      "id": "M7-11",
+      "title": "what stays behind after a deletion names the tenant",
+      "given": [
+        "T1 \"ZZNAME\" is deleted; money may still lie at its TikTok account 7111111111111111111; close_by_hand is open for it",
+        "T2 has an open TikTok account 7222222222222222222"
+      ],
+      "attempt": [
+        "deleteTenant(T1)",
+        "staff end the task money_left of 7111111111111111111 with a note"
+      ],
+      "expect": [
+        "money_left and close_by_hand have a null tenant_id and the subject 7111111111111111111; their params hold no name and no amount",
+        "the slot has a null tenant_id; left_minor is set, and null after the end of the task",
+        "the slot, the tasks and left_minor of T2 are unchanged"
+      ],
+      "step": "TADMS23b"
+    },
+    {
+      "id": "M7-12",
+      "title": "staff answers hold a secret or a platform's raw message",
+      "given": [
+        "marked values of T1: legal name \"ZZNAME\", street \"ZZSTREET\", phone \"+49ZZPHONE\", amount 7654321, staff note \"ZZNOTE\", platform message \"ZZMESSAGE\", token \"ZZTOKEN\"",
+        "the request of T1 at google is refused; the platform answered ZZMESSAGE"
+      ],
+      "attempt": [
+        "S with advertising.read calls accounts.list, accounts.get for T1, tasks.list and managedSettings.get"
+      ],
+      "expect": [
+        "accounts.get shows the class and the code of the error",
+        "no answer holds ZZMESSAGE or ZZTOKEN",
+        "the exact name to type is in accounts.get only"
+      ],
+      "step": "TADMS26"
+    },
+    {
+      "id": "M7-13",
+      "title": "the note and the amount of a money decision reach the tenant",
+      "given": [
+        "marked values of T1: legal name \"ZZNAME\", street \"ZZSTREET\", phone \"+49ZZPHONE\", amount 7654321, staff note \"ZZNOTE\", platform message \"ZZMESSAGE\", token \"ZZTOKEN\"",
+        "T1 has a deposit in doubt of 7654321"
+      ],
+      "attempt": [
+        "S with advertising.money calls deposits.settle { was: \"failed\", note: \"ZZNOTE\" }",
+        "a member of T1 calls advertising.status"
+      ],
+      "expect": [
+        "the note stands in ads_deposits.note and the audit row",
+        "no event, task, log line or job payload holds ZZNOTE or 7654321",
+        "the answer to T1 holds neither"
+      ],
+      "step": "TADMS27"
+    },
+    {
+      "id": "M7-14",
+      "title": "a whole life of T1 is searched for its marked values",
+      "given": [
+        "marked values of T1: legal name \"ZZNAME\", street \"ZZSTREET\", phone \"+49ZZPHONE\", amount 7654321, staff note \"ZZNOTE\", platform message \"ZZMESSAGE\", token \"ZZTOKEN\"",
+        "the simulated platforms put ZZMESSAGE and ZZTOKEN into every error"
+      ],
+      "attempt": [
+        "T1 starts, gets a Page and accounts on all five platforms, money in and back, one lost answer each, is stopped, leaves and is deleted; T2 lives beside it",
+        "tasks, events, audit rows, log lines, job payloads, the answers to T2 and the browser bundle are searched, before the deletion and after it"
+      ],
+      "expect": [
+        "no marked value in a task, event, log line, job payload or answer to T2",
+        "in audit rows at most the staff note",
+        "nothing of managed/ is in the browser bundle"
+      ],
+      "step": "TADMS28"
+    }
+  ]
+}

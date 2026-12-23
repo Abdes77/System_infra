@@ -1,0 +1,187 @@
+{
+  "group": "people",
+  "cases": [
+    {
+      "id": "M8-1",
+      "title": "a member who is no admin changes the data",
+      "given": [
+        "U1 is a member of T1 with the grant config.edit.workflows and not in tenantAdmins(T1); U2 has neither; U3 is an admin of T2 only"
+      ],
+      "attempt": [
+        "each of the three calls advertising.details.set on T1 with legal_name \"Hijack\"",
+        "each calls advertising.details.get on T1"
+      ],
+      "expect": [
+        "advertising.details.set is refused for all three: FORBIDDEN for U1 and U2",
+        "advertising.details.get answers U1 and refuses U2 with FORBIDDEN; U3 gets no answer from T1 at all",
+        "ads_advertisers of T1 is unchanged, no audit row, no event"
+      ],
+      "step": "TADMS11b"
+    },
+    {
+      "id": "M8-2",
+      "title": "an admin whose right was taken away a moment ago",
+      "given": ["U1 is an admin of T1 and has an open session"],
+      "attempt": [
+        "another admin removes U1 from the admins",
+        "U1 calls advertising.details.set with the session it has"
+      ],
+      "expect": ["FORBIDDEN", "nothing is written"],
+      "step": "TADMS11b"
+    },
+    {
+      "id": "M8-3",
+      "title": "an API key, and a tenant without the feature",
+      "given": [
+        "K is an API key of T1 made by an admin with every scope there is",
+        "T2 does not have advertising.managed; U2 is its admin"
+      ],
+      "attempt": ["advertising.details.get and .set with K", "U2 calls both on T2"],
+      "expect": [
+        "K is refused for both",
+        "U2 is answered NOT_FOUND, like an unknown path",
+        "nothing is written at T1 or T2"
+      ],
+      "step": "TADMS11b"
+    },
+    {
+      "id": "M8-4",
+      "title": "staff with read only change something",
+      "given": [
+        "S has advertising.read and nothing else of advertising; T1 waits at google and has an open task trade_check",
+        "the present version of the setting opening is 3"
+      ],
+      "attempt": [
+        "S calls accounts.request, accounts.hold, accounts.enter, accounts.close, identities.enter, details.set, tasks.done, tasks.add and managedSettings.set for T1, each with a valid input"
+      ],
+      "expect": [
+        "all nine: FORBIDDEN",
+        "no row, task, setting, audit row or job has changed",
+        "accounts.list, accounts.get, tasks.list and managedSettings.get answer S"
+      ],
+      "step": "TADMS26"
+    },
+    {
+      "id": "M8-5",
+      "title": "staff with manage but without money touch deposits",
+      "given": [
+        "S has advertising.read and .manage, not .money",
+        "T1 has an open TikTok account A1 and a deposit D1 in doubt"
+      ],
+      "attempt": [
+        "deposits.back { tenantId: T1, accountId: A1, amountMinor: null }",
+        "deposits.settle { tenantId: T1, depositId: D1, was: \"failed\", note: \"x\" }",
+        "deposits.writeOff { tenantId: T1, accountId: A1, amountMinor: 1, note: \"x\" }"
+      ],
+      "expect": [
+        "all three: FORBIDDEN",
+        "D1 is still unknown; back_asked_at is null; no row with cause loss",
+        "no audit row, no job; deposits.list answers"
+      ],
+      "step": "TADMS27"
+    },
+    {
+      "id": "M8-6",
+      "title": "staff with manage but without money put in an invoice",
+      "given": ["S has advertising.read and .manage, not .money"],
+      "attempt": [
+        "invoices.put { platform: \"google\", month: \"2027-02\", lines: [ { externalId: \"1111111111\", invoicedMinor: 1, taxMinor: 0, currency: \"EUR\" } ] }",
+        "invoices.get for the same month"
+      ],
+      "expect": ["invoices.put: FORBIDDEN and no line stored", "invoices.get answers"],
+      "step": "TADMS25"
+    },
+    {
+      "id": "M8-7",
+      "title": "manage reaches money by a side door",
+      "given": [
+        "S has advertising.read and .manage, not .money",
+        "T1 has an open TikTok account with balance 5000"
+      ],
+      "attempt": [
+        "accounts.close { tenantId: T1, platform: \"tiktok\", force: true, note: \"x\" }",
+        "managedSettings.set for the key deposits { on: true }",
+        "managedSettings.set for the key slots with meta active 500",
+        "managedSettings.set for the key opening"
+      ],
+      "expect": [
+        "the first three: FORBIDDEN, nothing written",
+        "the fourth is allowed with the right version",
+        "accounts.close without force is allowed for S"
+      ],
+      "step": "TADMS26"
+    },
+    {
+      "id": "M8-8",
+      "title": "staff end a task that only its state may end",
+      "given": ["the closed list TASKS"],
+      "attempt": [
+        "mayEnd for deposit_small, center_empty and account_gone with again",
+        "mayEnd for trade_check and page_check with again",
+        "mayEnd for manager_access with give_up",
+        "mayEnd for page_access with allow"
+      ],
+      "expect": [
+        "all are refused",
+        "trade_check with allow and with refuse, account_unclear with again and with give_up are allowed"
+      ],
+      "step": "TADMS12a"
+    },
+    {
+      "id": "M8-9",
+      "title": "force on an account in doubt",
+      "given": [
+        "T1's request at meta is unknown since 2027-03-01T09:00:00.000Z; its place is held; the account 100000000000111 exists there with the marker [T1 meta/1], but we do not know it"
+      ],
+      "attempt": [
+        "forceClose for T1 at meta by staff with advertising.money, note \"gone\"",
+        "ads_look_end for meta 3 days later",
+        "wantAccount for T1 begins a new round",
+        "ads_unknown_accounts(\"meta\", [\"100000000000111\"])"
+      ],
+      "expect": [
+        "the request is left at once; requests sent: 0",
+        "the slot is used with a null external_id and a null tenant_id, counts under the limit and never becomes account_gone",
+        "round 2 has a new marker and a place of its own",
+        "the last call answers 100000000000111, so that the daily look shows it to staff; no account row, route or slot has it"
+      ],
+      "step": "TADMS23b"
+    },
+    {
+      "id": "M8-10",
+      "title": "two of the staff decide about one deposit, or one clicks twice",
+      "given": [
+        "T1 has a deposit D1 in doubt, delta_minor 20000; its account A1 has a loss room of 5000",
+        "S1 and S2 have advertising.money"
+      ],
+      "attempt": [
+        "S1 settles D1 as done and S2 as failed at the same moment",
+        "S1 calls deposits.writeOff with amountMinor 5000 twice at the same moment",
+        "S1 calls deposits.writeOff with amountMinor 5001"
+      ],
+      "expect": [
+        "exactly one settle succeeds, the other one is refused; D1 has the state of the one that succeeded",
+        "the losses of A1 add up to 5000 and not to 10000",
+        "the third call is refused and writes nothing"
+      ],
+      "step": "TADMS27"
+    },
+    {
+      "id": "M8-11",
+      "title": "a tenant is closed or deleted while its money or an unknown account is out",
+      "given": [
+        "T1 has, in turn: a request unknown at google; a deposit in doubt at tiktok; an open account whose campaigns are not confirmed paused"
+      ],
+      "attempt": [
+        "tenants.close(T1) in each of the first two states",
+        "deleteTenant(T1) in each of the three, with its status set to closed for the test"
+      ],
+      "expect": [
+        "tenants.close: CONFLICT with opening, then with money_out",
+        "deleteTenant is refused with opening, money_out and account_open",
+        "T1 and its rows are still there each time"
+      ],
+      "step": "TADMS23b"
+    }
+  ]
+}

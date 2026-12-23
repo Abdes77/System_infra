@@ -1,0 +1,242 @@
+{
+  "group": "hand-accounts",
+  "cases": [
+    {
+      "id": "M2-1",
+      "title": "staff enter for T1 the account that T2 already uses",
+      "given": [
+        "T2 has an open Google account 2222222222, its name ends with [T2 google/1]",
+        "T1 waits at google with the reason by_hand (accounts.hold is on)"
+      ],
+      "attempt": [
+        "enterAccount for T1, platform google, externalId 2222222222",
+        "the job advertising.accounts of T1 runs"
+      ],
+      "expect": [
+        "T1's request is not made; its answer is account_in_use or name_mismatch",
+        "T1 has no row in ads_accounts; the route and the slot of 2222222222 still name T2",
+        "neither the answer, a task, an event nor a log line of the run holds the id, slug or name of T2"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-2",
+      "title": "staff give T1 the account they made for T2",
+      "given": [
+        "staff made the Google account 2222222222 under our manager, named \"Zweite GmbH [T2 google/1]\"; no slot and no route has it",
+        "T1 and T2 both wait at google with the reason by_hand"
+      ],
+      "attempt": [
+        "enterAccount for T1, platform google, externalId 2222222222; the job of T1 runs",
+        "enterAccount for T2, platform google, externalId 2222222222; the job of T2 runs"
+      ],
+      "expect": [
+        "T1's answer: name_mismatch; no slot, route or account row of T1 has the id",
+        "T2's request is made with external_id 2222222222 and made_how hand",
+        "neither the answer, a task, an event nor a log line of the run holds the id, slug or name of T2"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-3",
+      "title": "an account without a marker",
+      "given": [
+        "the Google account 5555555555 lies under our manager and is named \"Bakery\"; nobody has it",
+        "T1 waits at google with the reason by_hand"
+      ],
+      "attempt": [
+        "enterAccount for T1, platform google, externalId 5555555555; the job runs",
+        "staff rename the account to \"Bakery [T1 google/1]\"; the job runs again after a new enterAccount"
+      ],
+      "expect": [
+        "first answer: name_mismatch, no row in ads_accounts, no used slot",
+        "then: made, external_id 5555555555, the slot has by_hand true"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-4",
+      "title": "an account outside our manager",
+      "given": [
+        "the Google account 6666666666 belongs to another manager and is named \"Bakery [T1 google/1]\"; the list of our manager does not have it",
+        "T1 waits at google with the reason by_hand"
+      ],
+      "attempt": ["enterAccount for T1, platform google, externalId 6666666666; the job runs"],
+      "expect": [
+        "the answer in the request: not_under_manager",
+        "no row in ads_accounts, no route, no used slot with 6666666666",
+        "findAccounts went to our manager only"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-5",
+      "title": "T1 and T2 enter one account at the same moment",
+      "given": [
+        "the Google account 5555555555 under our manager is named \"Bakery [T1 google/1]\"; no slot has it",
+        "T1 and T2 both wait at google with the reason by_hand"
+      ],
+      "attempt": [
+        "enterAccount with externalId 5555555555 for T1 and for T2 on two connections at once; both jobs run at once; 20 rounds"
+      ],
+      "expect": [
+        "T1's request is made in every round",
+        "T2's request is never made; its answer is account_in_use or name_mismatch",
+        "exactly one used slot, one route and one account row have 5555555555, all of T1",
+        "neither the answer, a task, an event nor a log line of the run holds the id, slug or name of T2"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-6",
+      "title": "a name with the markers of both tenants",
+      "given": [
+        "the Google account 5555555555 under our manager is named \"Bakery [T2 google/1] [T1 google/1]\"",
+        "the simulated list answers it for either marker",
+        "T1 and T2 both wait at google with the reason by_hand"
+      ],
+      "attempt": [
+        "enterAccount for T2 with 5555555555; the job of T2 runs",
+        "enterAccount for T1 with 5555555555; the job of T1 runs"
+      ],
+      "expect": [
+        "T2's answer: name_mismatch, because only the end of the name counts",
+        "T1's request is made with 5555555555"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-7",
+      "title": "a legal name with brackets that looks like T2's marker",
+      "given": [
+        "the legal name of T1 is \"Bakery [T2 google/1]\" and a line break, with the 12 real characters of T2's marker",
+        "T1 and T2 are ready at google; the simulated list answers every account whose name holds the 12 characters asked for"
+      ],
+      "attempt": [
+        "the job of T1 creates its account",
+        "the job of T2 looks for [T2 google/1] before it creates, and the list answers the account of T1"
+      ],
+      "expect": [
+        "the name that was sent holds exactly one [ and one ], ends with ' [T1 google/1]', has no control character and at most 90 characters",
+        "T2 does not adopt it: it creates an account of its own",
+        "the first account has one slot, route and account row, all of T1"
+      ],
+      "step": "TADMS14"
+    },
+    {
+      "id": "M2-8",
+      "title": "T2's account in another spelling",
+      "given": [
+        "T2 has the open Google account 2222222222 and the open Meta account 100000000000222",
+        "T1 waits at google and at meta with the reason by_hand"
+      ],
+      "attempt": [
+        "enterAccount for T1: google \"222-222-2222\"",
+        "enterAccount for T1: google \" 2222222222 \"",
+        "enterAccount for T1: meta \"act_100000000000222\""
+      ],
+      "expect": [
+        "no request of T1 becomes made",
+        "each answer is VALIDATION at once, or one of not_under_manager, name_mismatch, currency_mismatch, account_in_use from the job",
+        "no slot, route or account row holds the id in a second spelling"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-9",
+      "title": "the account of a customer who was deleted is renamed for the next one",
+      "given": [
+        "T1 was deleted; its Google account 1111111111 is still under our manager and its slot is used with a null tenant_id",
+        "staff renamed it to \"Next one [T2 google/1]\"",
+        "T2 waits at google with the reason by_hand"
+      ],
+      "attempt": ["enterAccount for T2 with 1111111111; the job of T2 runs"],
+      "expect": [
+        "the answer in the request: account_in_use",
+        "T2 has no account row; the slot of 1111111111 still has a null tenant_id",
+        "the answer does not say that the tenant was deleted"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-10",
+      "title": "the account that T2 connected by its own sign-in",
+      "given": [
+        "T2 connected its own Google account 7777777777: ads_accounts has it as connected, its route names T2, no slot has it",
+        "our manager lists it too, and it is named \"Zweite [T1 google/1]\"",
+        "T1 waits at google with the reason by_hand"
+      ],
+      "attempt": ["enterAccount for T1 with 7777777777; the job of T1 runs"],
+      "expect": [
+        "the answer in the request: account_in_use",
+        "the route still names T2; T2 can still use its account",
+        "T1 has no account row"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-11",
+      "title": "the account of T1's own earlier round",
+      "given": [
+        "round 1 of T1 at google ended: the account 1111111111 is closed, named \"Bakery [T1 google/1]\"",
+        "round 2 waits with the reason by_hand and the marker [T1 google/2]"
+      ],
+      "attempt": ["enterAccount for T1 with 1111111111; the job runs"],
+      "expect": [
+        "the request of round 2 is not made; the answer is name_mismatch or account_in_use",
+        "the account row 1111111111 stays closed"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-12",
+      "title": "staff enter an account while the machine creates one",
+      "given": [
+        "T1's request at google is sending since 2027-03-01T09:59:50.000Z; the platform will answer 1111111111",
+        "staff made 5555555555, named \"Bakery [T1 google/1]\""
+      ],
+      "attempt": [
+        "enterAccount for T1 with 5555555555 while the call is open",
+        "the answer of the platform arrives"
+      ],
+      "expect": [
+        "enterAccount is refused; hold, external_id and state are as before",
+        "T1's request is made with 1111111111",
+        "5555555555 is in no account row"
+      ],
+      "step": "TADMS15c"
+    },
+    {
+      "id": "M2-13",
+      "title": "staff set hold between the look and the claim",
+      "given": ["T1 is ready at google with money; hold is false"],
+      "attempt": [
+        "the job reads findAccounts to its end without a hit",
+        "accounts.hold sets hold to true for T1 at google",
+        "the job goes on to its claim"
+      ],
+      "expect": [
+        "createAccount requests sent: 0",
+        "the request waits with the reason by_hand; attempt is 0",
+        "no slot of T1 is used"
+      ],
+      "step": "TADMS14"
+    },
+    {
+      "id": "M2-14",
+      "title": "a lost answer and an account made by hand, both with T1's marker",
+      "given": [
+        "T1's request at microsoft is unknown, sent_at 2027-03-01T09:00:00.000Z; its answer was lost although the account 99999999 was made",
+        "staff made 100000000 by hand with the same marker [T1 microsoft/1]; neither has a route"
+      ],
+      "attempt": ["the read-back at 09:05 gets both accounts, 100000000 first in the list"],
+      "expect": [
+        "the request is made with 99999999, the lowest id as a number and not as a text",
+        "100000000 has a used slot with a null tenant_id",
+        "alarm created_twice once; task account_twice with 100000000",
+        "ads_slot_used(\"microsoft\", T2, \"100000000\", now) answers false"
+      ],
+      "step": "TADMS15b"
+    }
+  ]
+}

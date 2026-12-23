@@ -1,0 +1,425 @@
+{
+  "group": "pages",
+  "cases": [
+    {
+      "id": "M3-1",
+      "title": "T1's Page was claimed first by the wrong tenant",
+      "given": [
+        "staff entered the Page 610000000000001 for T2 on Meta: route page of T2, identity_proof staff",
+        "T1 signs in at Meta; its sign-in lists 610000000000001"
+      ],
+      "attempt": [
+        "takeIdentity for T1: { platform: \"meta\", identityId: \"610000000000001\", name: \"Bakery\", proof: \"signed_in\" }",
+        "the job of T1 runs 2 minutes later"
+      ],
+      "expect": [
+        "the answer after the second try: account_in_use",
+        "identity_id of T1 is null; the route still names T2",
+        "staff have the task page_check for T2",
+        "requestIdentity requests sent for T1: 0",
+        "neither the answer, a task, an event nor a log line of the run holds the id, slug or name of T2"
+      ],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M3-2",
+      "title": "the wrong holder is found out and the real owner gets its Page",
+      "given": [
+        "T2 holds the Page 610000000000001 by the word of staff, state open at Meta; T1 was refused with account_in_use; page_check is open for T2",
+        "our manager's access to 610000000000001 is granted"
+      ],
+      "attempt": [
+        "staff answer refuse on page_check at 2027-03-01T10:10:00.000Z",
+        "T1 names 610000000000001 again with proof signed_in at 10:10:30",
+        "the job of T1 runs at 10:12:31"
+      ],
+      "expect": [
+        "at 10:10: T2's account is stopped at its own level and lost_access, its identity cleared, its route given back, its need page_choose",
+        "at 10:10:30, less than 2 minutes after the release: T1 has no route, identity_id is null, identity_wanted names the Page",
+        "at 10:12:31: the route names T1",
+        "T1 gets no page_check, because its own sign-in proves the Page"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-3",
+      "title": "a Page is granted before we asked for it",
+      "given": [
+        "T1 waits at Meta; staff enter the Page 610000000000001 for it (proof staff)",
+        "identityState answers granted at the first question; this round has sent no requestIdentity"
+      ],
+      "attempt": ["the job of T1 runs three times, an hour apart"],
+      "expect": [
+        "staff task page_check for T1, once",
+        "identityReady is false; the request waits with the reason identity",
+        "requestIdentity requests: 0; createAccount requests: 0"
+      ],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M3-4",
+      "title": "a Page is pending before we asked and is granted meanwhile",
+      "given": [
+        "T1 waits at LinkedIn; staff enter the organisation 71000001 (proof staff)",
+        "identityState answers pending at 2027-03-01T10:00:00.000Z and granted at 11:00:00; this round has sent no requestIdentity"
+      ],
+      "attempt": ["the job of T1 runs at 10:00 and at 11:00", "staff have not answered"],
+      "expect": [
+        "task page_check since 10:00, still open at 11:00",
+        "identityReady is false at both times; the request waits with the reason identity",
+        "requestIdentity requests: 0; createAccount requests: 0"
+      ],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M3-5",
+      "title": "a Page left over from a customer who went is entered for the next one",
+      "given": [
+        "T1 had the Page 610000000000001 at Meta and is left: its route is given back, but our manager's access to the Page still exists",
+        "T2 waits at Meta"
+      ],
+      "attempt": [
+        "staff enter 610000000000001 for T2 (proof staff) an hour after the route was given back; the job of T2 runs"
+      ],
+      "expect": [
+        "the route names T2",
+        "staff task page_check for T2; identityReady is false",
+        "createAccount requests for T2: 0",
+        "nothing in the task says who had the Page before"
+      ],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M3-6",
+      "title": "staff enter the Page of T1 for T2",
+      "given": [
+        "T1 holds the Page 610000000000001 at Meta: proof signed_in, granted",
+        "T2 waits at Meta"
+      ],
+      "attempt": [
+        "staff call identities.enter for T2 with 610000000000001; the job of T2 tries again after 2 minutes"
+      ],
+      "expect": [
+        "the answer after the second try: account_in_use",
+        "identity_id of T2 is null",
+        "T1's identity, proof and route are unchanged; T1 gets no page_check, because its own sign-in proved the Page",
+        "the answer names nobody"
+      ],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M3-7",
+      "title": "two tenants name one Page at the same moment",
+      "given": ["nobody holds the Page 610000000000001; T1 and T2 wait at Meta"],
+      "attempt": [
+        "takeIdentity for T1 and for T2 with 610000000000001 and proof signed_in, on two connections at once; 20 rounds"
+      ],
+      "expect": [
+        "exactly one of them has identity_id set; the other one is answered account_in_use after its second try",
+        "the route names the tenant whose request has the Page",
+        "never both and never none"
+      ],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M3-8",
+      "title": "the Page was sold, while our access and the route are still there",
+      "given": [
+        "T1 is open at Meta with 610000000000001: identity_signed_at 2027-03-01T10:00:00.000Z, granted, route of T1",
+        "T1 has two accounts that name the Page: the managed one and a connected one",
+        "from 2027-03-02T05:00 T1's sign-in lists other Pages only; identityState goes on answering granted"
+      ],
+      "attempt": [
+        "the job reads the list at 2027-03-02T06:00:00.000Z and at 07:00:00.000Z, both complete"
+      ],
+      "expect": [
+        "after the first: identity_missing_at 06:00, pageProof null, the account still active",
+        "after the second: the managed account is stopped at its own level and lost_access",
+        "the route page is given back; the Page is cleared in both accounts; identity_state is none and identity_proved_from null",
+        "need page_choose for T1"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-9",
+      "title": "access comes back, given by the new owner of the Page",
+      "given": [
+        "T1 was open at Meta with 610000000000001; identityState answered none at 2027-03-01T10:00 and 11:00: the account is stopped and lost_access",
+        "the new owner grants our manager access on 2027-03-05",
+        "T1's lists broke off until 2027-03-05T11:00; from then on they are complete and do not have the Page"
+      ],
+      "attempt": ["the job runs on 2027-03-05T12:00:00.000Z and an hour later"],
+      "expect": [
+        "the account stays lost_access and its stop stands",
+        "pageProof(T1) is null at both times",
+        "after the second complete list without the Page the route is given back and the Page cleared"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-10",
+      "title": "who connects it 1: route and access are still there, the sign-in no longer lists the Page",
+      "given": [
+        "T1: 610000000000001, chain since 2027-02-20T10:00:00.000Z, identity_signed_at 2027-03-01T10:00:00.000Z",
+        "the list asked for at 2027-03-02T06:00:00.000Z is complete and does not have the Page",
+        "the lead of the new owner T2 arrives at 06:30"
+      ],
+      "attempt": [
+        "pageProof(T1) without after at 06:01",
+        "pageProof(T1, after: 2027-03-02T06:30:00.000Z) at 06:31; its list is complete and does not have the Page either"
+      ],
+      "expect": [
+        "both answers: null",
+        "identity_signed_at stays 2027-03-01T10:00, identity_missing_at stays 2027-03-02T06:00",
+        "the Page is not lost at 06:31, because the two lists are less than 60 minutes apart"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-11",
+      "title": "who connects it 2: the Page is sold an hour after a good proof",
+      "given": [
+        "T1: 610000000000001, identity_signed_from 2027-02-20T10:00:00.000Z, identity_signed_at 2027-03-01T10:00:00.000Z",
+        "the Page is sold at 10:30; a lead of the new owner arrives at 11:00:00.000Z"
+      ],
+      "attempt": [
+        "pageProof(T1) without after at 11:05",
+        "pageProof(T1, after: 2027-03-01T11:00:00.000Z) at 11:05; the list it asks for is complete and does not have the Page"
+      ],
+      "expect": [
+        "first answer: until 2027-03-01T10:00:00.000Z, so the lead of 11:00 is not covered",
+        "second answer: null; identity_missing_at is the instant that list was asked for",
+        "one listIdentities per working connection was sent, none by the call without after"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-12",
+      "title": "who connects it 3: the Page is lost and comes back a month later",
+      "given": [
+        "T1: 610000000000001, last sign-in proof 2027-01-10T10:00:00.000Z; complete lists without the Page on 2027-01-11 at 06:00 and 07:00: lost",
+        "T1 names the Page anew on 2027-02-10T10:00:00.000Z; the list asked for at 10:05 has it"
+      ],
+      "attempt": [
+        "pageProof(T1) on 2027-01-20T10:00:00.000Z",
+        "pageProof(T1) on 2027-02-10T10:06:00.000Z"
+      ],
+      "expect": [
+        "first answer: null",
+        "second answer: from, signedFrom and until are all 2027-02-10T10:05:00.000Z",
+        "no instant before 2027-02-10 stands in any identity column of the request"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-13",
+      "title": "who connects it 4: only staff vouched, the Page was sold and came back",
+      "given": [
+        "T1: 610000000000001, staff answered allow on 2027-01-01T10:00:00.000Z; no sign-in",
+        "the Page is sold on day 10 and comes back on day 30; nobody notices",
+        "T1 signs in on 2027-02-05T10:00:00.000Z (a new connection); the list asked for at 10:01 has the Page"
+      ],
+      "attempt": [
+        "pageProof(T1) on 2027-01-21T10:00:00.000Z, once without after and once with after: 2027-01-21T09:00:00.000Z",
+        "pageProof(T1) on 2027-02-05T10:02:00.000Z"
+      ],
+      "expect": [
+        "on day 20, both times: { from: 2027-01-01T10:00:00.000Z, signedFrom: null, until: 2027-01-01T10:00:00.000Z }, and no request is sent",
+        "on day 35: { from: 2027-01-01T10:00:00.000Z, signedFrom: 2027-02-05T10:01:00.000Z, until: 2027-02-05T10:01:00.000Z }",
+        "so no lead of day 0 to 35 lies between signedFrom and until"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-14",
+      "title": "who connects it 5: no sign-in for 40 days, sold and back in that time",
+      "given": [
+        "T1: 610000000000001, identity_proved_from and identity_signed_from 2026-12-20T10:00:00.000Z, identity_signed_at 2027-01-01T10:00:00.000Z; from then on its connection is refused and no list is complete",
+        "the Page is sold on 2027-01-10 and comes back on 2027-01-30",
+        "T1 signs in on 2027-02-10T10:00:00.000Z; the list asked for at 10:01 has the Page"
+      ],
+      "attempt": [
+        "pageProof(T1) on 2027-01-04T10:00:00.000Z",
+        "pageProof(T1) on 2027-02-10T10:02:00.000Z"
+      ],
+      "expect": [
+        "first answer: null, the last proof is older than 48 hours",
+        "second answer: { from: 2026-12-20T10:00:00.000Z, signedFrom: 2027-02-10T10:01:00.000Z, until: 2027-02-10T10:01:00.000Z }",
+        "staff got page_check on day 30 without proof; the Page was not lost, because the 14 days after it had not passed"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-15",
+      "title": "who connects it 6: one list breaks off between two good ones, and nothing of T1 is lost",
+      "given": [
+        "T1: 610000000000001, identity_signed_from 2027-02-20T10:00:00.000Z, identity_signed_at 2027-03-01T10:00:00.000Z",
+        "the list at 2027-03-02T06:00:00.000Z breaks off after its first page; the one at 07:00 is complete and has the Page"
+      ],
+      "attempt": [
+        "pageProof(T1) at 06:01",
+        "pageProof(T1, after: 2027-03-02T05:50:00.000Z) at 06:02; its list breaks off as well",
+        "pageProof(T1) at 07:01"
+      ],
+      "expect": [
+        "at 06:01: signedFrom 2027-02-20T10:00:00.000Z, until 2027-03-01T10:00:00.000Z",
+        "at 06:02: null, and identity_signed_at and identity_missing_at are unchanged",
+        "at 07:01: signedFrom still 2027-02-20T10:00:00.000Z, until 2027-03-02T07:00:00.000Z"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-16",
+      "title": "who connects it 7: T1 has two sign-ins and one of them loses the Page",
+      "given": [
+        "T1 has the working Meta connections C1 and C2; C1 listed 610000000000001 last (identity_signed_by C1), chain since 2027-02-20T10:00:00.000Z",
+        "on 2027-03-01 C1 gives a complete list without the Page, C2 a complete list with it",
+        "on 2027-03-02 C1 gives a complete list without it and C2 breaks off"
+      ],
+      "attempt": [
+        "the job asks on 2027-03-01T10:00:00.000Z",
+        "pageProof(T1) at 10:01",
+        "the job asks on 2027-03-02T06:00:00.000Z"
+      ],
+      "expect": [
+        "C1 is asked first, then C2; identity_signed_by becomes C2",
+        "the answer: signedFrom 2027-02-20T10:00:00.000Z, until 2027-03-01T10:00:00.000Z",
+        "on 2027-03-02 the answer is unclear: identity_missing_at stays null and nothing is lost"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-17",
+      "title": "who connects it 8: staff vouched first and T1 signed in later",
+      "given": [
+        "T1: 610000000000001, staff answered allow on 2027-03-01T10:00:00.000Z",
+        "T1 signs in on 2027-03-02T10:00:00.000Z; lists asked for on 2027-03-02T10:01, 2027-03-03T06:01 and 2027-03-04T02:01 have the Page"
+      ],
+      "attempt": ["pageProof(T1) on 2027-03-04T02:02:00.000Z"],
+      "expect": [
+        "the answer: { from: 2027-03-01T10:00:00.000Z, signedFrom: 2027-03-02T10:01:00.000Z, until: 2027-03-04T02:01:00.000Z }",
+        "so every lead of T1 since its sign-in is covered"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-18",
+      "title": "staff vouch in the middle of a chain of sign-in proofs",
+      "given": [
+        "T1: 610000000000001, identity_signed_from 2027-02-20T10:00:00.000Z, identity_signed_at 2027-03-01T10:00:00.000Z",
+        "staff answer allow on 2027-03-01T20:00:00.000Z; the job asks for a sign-in proof at once: the list of 20:01 has the Page"
+      ],
+      "attempt": ["pageProof(T1) at 2027-03-01T20:02:00.000Z"],
+      "expect": [
+        "signedFrom is 2027-03-01T20:01:00.000Z and not 2027-02-20",
+        "from is unchanged: the hold goes on"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-19",
+      "title": "the Page is replaced while its list is being read",
+      "given": [
+        "T1 has 610000000000001; its new Page 610000000000003 is free",
+        "the list asked for at 2027-03-01T10:00:00.000Z has 610000000000001 but not 610000000000003 and is answered slowly"
+      ],
+      "attempt": [
+        "the job asks for the list",
+        "before the answer T1 takes the Page 610000000000003 (identity_changed_at 10:00:05)",
+        "the answer arrives at 10:00:10"
+      ],
+      "expect": [
+        "identity_signed_at, identity_signed_from, identity_proved_from and identity_missing_at of the new Page are null",
+        "pageProof(T1) for 610000000000003 is null; for the old Page as well"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-20",
+      "title": "a proof from before a change is used after it",
+      "given": [
+        "T1: 610000000000001, identity_signed_at 2027-03-01T10:00:00.000Z and identity_staff_at 2027-02-01T10:00:00.000Z",
+        "T1's connection is refused at 2027-03-01T10:30:00.000Z: identity_changed_at"
+      ],
+      "attempt": [
+        "pageProof(T1) at 10:31",
+        "T1 signs in anew at 12:00; the list asked for at 12:01 has the Page; pageProof(T1) at 12:02"
+      ],
+      "expect": [
+        "first answer: null, neither proof is later than the change",
+        "second answer: until 2027-03-01T12:01:00.000Z"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-21",
+      "title": "the route is gone and our own job claims it again",
+      "given": [
+        "T1 is open at Meta with 610000000000001; staff released the Page: the route page is held by nobody",
+        "T1's sign-in still lists the Page"
+      ],
+      "attempt": [
+        "the daily look and the job of T1 run",
+        "T2 claims the Page 2 minutes after the release"
+      ],
+      "expect": [
+        "T1's account is lost_access and its identity cleared; T1 has the need page_choose",
+        "no job of T1 put the route back",
+        "the route names T2"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-22",
+      "title": "a TikTok account of T2 stands in the list that T1's job reads",
+      "given": [
+        "listIdentities of the advertising account 7111111111111111111 of T1 answers BC_AUTH_TT:302:7000000000000000001 only: it is the TikTok account of T2, who has not claimed it yet",
+        "T1 is made at TikTok and has tasks link_tiktok and tiktok_link"
+      ],
+      "attempt": ["the job of T1 runs five times"],
+      "expect": [
+        "identity_id of T1 is null; no route page is claimed",
+        "T1 stays made",
+        "nothing in the tasks of T1 names the identity 302"
+      ],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M3-23",
+      "title": "staff name for T1 a TikTok account that is T2's, not linked, or of another kind",
+      "given": [
+        "T2 holds the route page of BC_AUTH_TT:302:7000000000000000001",
+        "the list of T1's account has 302 and CUSTOMIZED_USER:400, but not 303"
+      ],
+      "attempt": [
+        "identities.enter for T1: BC_AUTH_TT:302:7000000000000000001",
+        "identities.enter for T1: BC_AUTH_TT:303:7000000000000000001",
+        "identities.enter for T1: BC_AUTH_TT:302:7000000000000000002",
+        "identities.enter for T1: CUSTOMIZED_USER:400"
+      ],
+      "expect": [
+        "none of the four becomes the identity of T1",
+        "the first is answered account_in_use after its second try and names nobody",
+        "T2's route and identity are unchanged"
+      ],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M3-24",
+      "title": "a tenant that gets no account keeps somebody's Page blocked",
+      "given": [
+        "T2 waits at Meta with the reason mistake and the Page 610000000000001 by the word of staff; the Page is really T1's"
+      ],
+      "attempt": [
+        "staff answer give_up on the task our_mistake of T2: its request ends without an account",
+        "T1 names 610000000000001 with proof signed_in 2 minutes later"
+      ],
+      "expect": [
+        "the route page is given back in the transaction that ends the request",
+        "the route names T1 afterwards",
+        "T1 is not answered account_in_use"
+      ],
+      "step": "TADMS23a"
+    }
+  ]
+}

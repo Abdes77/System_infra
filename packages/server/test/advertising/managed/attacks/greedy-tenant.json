@@ -1,0 +1,244 @@
+{
+  "group": "greedy-tenant",
+  "cases": [
+    {
+      "id": "M6-1",
+      "title": "T1 asks for a hundred accounts at once",
+      "given": ["T1 has no request for google; opening.all and opening.google are true"],
+      "attempt": [
+        "100 calls of wantAccount(getTenantDb(T1), actor, \"google\", \"staff\") on 20 connections at once",
+        "the job advertising.accounts of T1 runs"
+      ],
+      "expect": [
+        "one row in ads_account_requests: round 1, one account_id, one marker",
+        "one audit row for its first state",
+        "at most one slot row of google has tenant_id T1"
+      ],
+      "step": "TADMS13c"
+    },
+    {
+      "id": "M6-2",
+      "title": "T1 takes a hundred places",
+      "given": [
+        "a scratch database: opening is true for meta, slots default to 5 active and 5 a week; nobody has a place"
+      ],
+      "attempt": [
+        "100 calls of ads_slot_take(\"meta\", T1, false, 2027-03-01T10:00:00.000Z) on 50 connections",
+        "then ads_slot_take(\"meta\", T2, false, 2027-03-01T10:00:01.000Z)"
+      ],
+      "expect": [
+        "one row of T1, held; every answer to T1 is taken",
+        "T2 is answered taken",
+        "held and used together: 2"
+      ],
+      "step": "TADMS04"
+    },
+    {
+      "id": "M6-3",
+      "title": "T1 asks every minute to get ahead of T2",
+      "given": [
+        "a scratch database: slots.meta is { active: 20, perWeek: 1 }; the last place was taken at 2027-02-23T09:59:30.000Z",
+        "T2 asked at 2027-03-01T09:00:00.000Z and once more 12 hours later; T1 first asked at 09:30"
+      ],
+      "attempt": [
+        "T1 calls ads_slot_take(\"meta\", T1, false, t) every minute from 09:30 to 2027-03-02T10:00:00.000Z",
+        "at 2027-03-02T10:00:00.000Z T1 asks first, then T2"
+      ],
+      "expect": [
+        "asked_at of T1 is still 2027-03-01T09:30:00.000Z",
+        "T1 is answered wait, T2 taken"
+      ],
+      "step": "TADMS04"
+    },
+    {
+      "id": "M6-4",
+      "title": "T1 stops and starts in a loop before its account exists",
+      "given": [
+        "T1 waits at google with the reason slot; asked_at of its place is 2027-03-01T09:00:00.000Z"
+      ],
+      "attempt": [
+        "50 times within an hour: advertising is stopped, the job runs, advertising is started, the job runs"
+      ],
+      "expect": [
+        "one request, round 1, the same account_id and marker",
+        "one slot row of T1",
+        "one open task per code; no createAccount was sent"
+      ],
+      "step": "TADMS13c"
+    },
+    {
+      "id": "M6-5",
+      "title": "T1 stops and starts in a loop with an open account",
+      "given": ["T1 has the open Google account 1111111111; leaveAfterDays is 90"],
+      "attempt": [
+        "5 times: stopped for 89 days, then started for a day; the job runs after each change"
+      ],
+      "expect": [
+        "the request is open, round 1, external_id 1111111111 to the end",
+        "no closing, no freed slot, no second slot row of T1",
+        "createAccount requests: 0"
+      ],
+      "step": "TADMS23a"
+    },
+    {
+      "id": "M6-6",
+      "title": "T1 leaves and comes back to use up the platform's places",
+      "given": [
+        "meta has 5 active places, which are not reusable: T1 (round 1) and three other tenants use one each",
+        "T1 is leaving at meta and step (4) has begun; T2 is ready at meta"
+      ],
+      "attempt": [
+        "wantAccount for T1 twice",
+        "round 1 ends as left; T2's job takes a place; then T1's job runs, and wantAccount is called twice more"
+      ],
+      "expect": [
+        "round is 2 and not higher",
+        "T2 has the fifth place",
+        "round 2 waits with the reason slot, because the place of round 1 counts for good; createAccount requests for it: 0"
+      ],
+      "step": "TADMS23a"
+    },
+    {
+      "id": "M6-7",
+      "title": "T1 stops and starts to move our money to and fro",
+      "given": [
+        "T1 has the open TikTok account A1, need 30000, 100000 received; transfers are answered at once"
+      ],
+      "attempt": [
+        "on one day, from 00:00 to 24:00 of the zone of the account: 12 times started for an hour, then stopped for an hour; the job runs after each change"
+      ],
+      "expect": [
+        "at most 4 deposits with a positive delta_minor",
+        "no transfer back: 3 hours since the last pause never passed",
+        "after every claim Σ putIn is at most 100000"
+      ],
+      "step": "TADMS21"
+    },
+    {
+      "id": "M6-8",
+      "title": "T1 changes its trade between the allowed check and the claim",
+      "given": [
+        "the trade of T1 was locksmith, trade_allowed is locksmith, its request at google is ready",
+        "the job has read findAccounts to its end without a hit"
+      ],
+      "attempt": ["T1 saves the trade gambling", "the job goes on to its claim"],
+      "expect": [
+        "createAccount requests: 0; attempt is 0",
+        "the request waits with the reason trade_check",
+        "no slot of T1 is used"
+      ],
+      "step": "TADMS14"
+    },
+    {
+      "id": "M6-9",
+      "title": "one allowed trade opens the door for the next one",
+      "given": ["trade_allowed of T1 is locksmith; heldTrades is not set, so the defaults hold"],
+      "attempt": [
+        "tradeState for the trade gambling, for weapons and for locksmith, each on google"
+      ],
+      "expect": [
+        "gambling and weapons: trade_check; locksmith: ok",
+        "allowTrade for gambling afterwards makes gambling ok and weapons not"
+      ],
+      "step": "TADMS11a"
+    },
+    {
+      "id": "M6-10",
+      "title": "T1 avoids the check by not saying what it does",
+      "given": ["T1 has no trade_allowed"],
+      "attempt": [
+        "tradeState for the trade other on each of the five platforms",
+        "saveDetails with the trade \"Other\" and with the trade \"unknown-trade\"",
+        "missingFor with the trade null"
+      ],
+      "expect": [
+        "other: trade_check on every platform",
+        "a trade that is not in trades.json is refused and not stored",
+        "null: the trade is missing, so nothing is ready"
+      ],
+      "step": "TADMS11a"
+    },
+    {
+      "id": "M6-11",
+      "title": "T1 changes its trade after the account exists",
+      "given": ["T1 has an open Google account; it was sent the trade bakery"],
+      "attempt": ["an admin of T1 calls advertising.details.set with the trade gambling"],
+      "expect": [
+        "the answer: { ok: true, laterOnly: true }",
+        "staff task details_changed for T1",
+        "advertiser jsonb of the request still holds the trade that was sent",
+        "the params of the task hold the name of the member and no value"
+      ],
+      "step": "TADMS11b"
+    },
+    {
+      "id": "M6-12",
+      "title": "a refused tenant tries again with another trade",
+      "given": [
+        "staff refused the trade gambling: T1's request at google is refused, barred_at is set, need not_possible"
+      ],
+      "attempt": [
+        "T1 saves another trade that is not held",
+        "T1 stops and starts advertising; the job runs after each"
+      ],
+      "expect": [
+        "the request is still refused, round 1",
+        "barred_at is unchanged",
+        "no slot row of T1; requests sent: 0"
+      ],
+      "step": "TADMS13c"
+    },
+    {
+      "id": "M6-13",
+      "title": "T1 makes us ask a stranger for a Page again and again",
+      "given": [
+        "T1 has the Page 610000000000001 (proof staff) at Meta; identityState answers none, after our request pending"
+      ],
+      "attempt": ["the job of T1 runs 100 times within 7 days"],
+      "expect": [
+        "requestIdentity requests in this round: 1",
+        "one open task page_access for T1 with a count",
+        "identityState requests: at most one an hour"
+      ],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M6-14",
+      "title": "T1 blocks Pages by changing its own twenty times",
+      "given": [
+        "T1 waits at Meta; the Pages 610000000000101 to 610000000000120 are held by nobody"
+      ],
+      "attempt": [
+        "takeIdentity for T1 with each of the twenty Pages, one after the other",
+        "T2 names 610000000000101 2 minutes later"
+      ],
+      "expect": ["T1 holds exactly one route page: 610000000000120", "T2 gets 610000000000101"],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M6-15",
+      "title": "T1 spends money that T2 paid, through our common Business Center",
+      "given": [
+        "T1 received 10000, T2 received 1000000; both have an open TikTok account with balance 0",
+        "T1's campaigns need 500000 for the next 7 days; our Business Center holds 1000000"
+      ],
+      "attempt": ["the job advertising.deposits of T1 runs five times on one day"],
+      "expect": [
+        "Σ putIn of T1 is at most 10000 after every claim",
+        "free of T2 is the same before and after"
+      ],
+      "step": "TADMS19b"
+    },
+    {
+      "id": "M6-16",
+      "title": "one fault of T1 fills the staff's list",
+      "given": ["connectAdsTasks() has run; T1 and T2 have no open task"],
+      "attempt": ["the alarm wrong_account is raised 1,000 times for T1 at tiktok and once for T2"],
+      "expect": [
+        "two open tasks alarm_wrong_account: one of T1 with count 1000, one of T2 with count 1",
+        "the caller of the alarm never sees an error"
+      ],
+      "step": "TADMS12b"
+    }
+  ]
+}
