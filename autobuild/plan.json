@@ -52,7 +52,7 @@
       "name": "Navigation and shell size",
       "target": "at target with --gate, and not worse than at the start of the branch",
       "how": "pnpm kpi:k6 --gate; compared with autobuild/kpi.json at the merge base",
-      "step": "TIMPV1S09"
+      "step": "TIMPV1S09a"
     }
   ],
   "milestones": [
@@ -2625,7 +2625,7 @@
       ]
     },
     {
-      "id": "TIMPV1S09",
+      "id": "TIMPV1S09a",
       "title": "Acceptance: the live test file, the readings and the acceptance commands",
       "milestone": "M4",
       "kind": "accept",
@@ -2699,7 +2699,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node -e \"const fs=require('fs');const r=fs.readFileSync('autobuild/reports/TIMPV1S09.md','utf8');const j=JSON.parse(fs.readFileSync('.tmp/timpv1-verify-TIMPV1S09.json','utf8'));const bad=[];const known='packages/server/test/limits/import-start.test.ts';const failed=j.testResults.filter((f)=>f.status!=='passed'||f.assertionResults.some((a)=>a.status==='failed')).map((f)=>String(f.name));const other=failed.filter((n)=>n.endsWith(known)===false);const ok=/^Verify: exit 0 in [0-9.,]+ s/m.test(r);const only=new RegExp('^Verify: exit [1-9][0-9]* in [0-9.,]+ s, only '+known.split('.').join('[.]')+' failed','m').test(r);if((j.numTotalTests>=45000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(other.length)bad.push('failed: '+other.join(', '));if(failed.length===0&&j.success!==true)bad.push('success is not true');if(failed.length===0&&ok===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(failed.length>0&&(ok||only===false))bad.push('the report must say Verify: exit <code> in <s> s, only '+known+' failed');const e=j.testResults.find((f)=>String(f.name).endsWith('packages/server/test/intake/sources/pipedrive.test.ts'));if(e===undefined||e.status!=='passed')bad.push('no passing entry for packages/server/test/intake/sources/pipedrive.test.ts');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "cmd": "node -e \"const fs=require('fs');const r=fs.readFileSync('autobuild/reports/TIMPV1S09a.md','utf8');const j=JSON.parse(fs.readFileSync('.tmp/timpv1-verify-TIMPV1S09a.json','utf8'));const bad=[];const known='packages/server/test/limits/import-start.test.ts';const failed=j.testResults.filter((f)=>f.status!=='passed'||f.assertionResults.some((a)=>a.status==='failed')).map((f)=>String(f.name));const other=failed.filter((n)=>n.endsWith(known)===false);const ok=/^Verify: exit 0 in [0-9.,]+ s/m.test(r);const only=new RegExp('^Verify: exit [1-9][0-9]* in [0-9.,]+ s, only '+known.split('.').join('[.]')+' failed','m').test(r);if((j.numTotalTests>=45000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(other.length)bad.push('failed: '+other.join(', '));if(failed.length===0&&j.success!==true)bad.push('success is not true');if(failed.length===0&&ok===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(failed.length>0&&(ok||only===false))bad.push('the report must say Verify: exit <code> in <s> s, only '+known+' failed');const e=j.testResults.find((f)=>String(f.name).endsWith('packages/server/test/intake/sources/pipedrive.test.ts'));if(e===undefined||e.status!=='passed')bad.push('no passing entry for packages/server/test/intake/sources/pipedrive.test.ts');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         },
         {
@@ -2922,7 +2922,7 @@
       "effort": "medium",
       "why": "Added sections written from the code and the reports; the gate pins headings and words, and an opus reviewer at medium, stronger than the builder, reads the texts against the code.",
       "depends_on": [
-        "TIMPV1S09"
+        "TIMPV1S09a"
       ],
       "covers": [
         "Q40.210"

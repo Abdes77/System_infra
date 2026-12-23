@@ -19,7 +19,7 @@ Say in the architecture section what holds in the code for each of them.
 
 - autobuild/SPEC.md (Q40.210, "What changes for people using the app", "Screens for later");
   docs/design/part-40-sources.md sections 3, 7.1, 8 ("Screens for later") and 10
-- autobuild/reports/TIMPV1S01.md to S09.md, with the review reports
+- autobuild/reports/TIMPV1S01.md to S09a.md, with the review reports
 - packages/server/src/intake/sources/define.ts, run.ts, wait.ts, pipedrive.ts; connectors/types/pipedrive.ts
 - docs/HOWTO.md "Add a connector" and "Commands"; docs/ARCHITECTURE.md "OAuth connections (track TOAU)"; the
   last section of docs/BUILD_REPORT.md and of docs/HUMAN_TODO.md; the last rows of docs/KPI_LOG.md

@@ -1,4 +1,4 @@
-# TIMPV1S09 · Acceptance: the live test file, the readings and the acceptance commands
+# TIMPV1S09a · Acceptance: the live test file, the readings and the acceptance commands
 
 ## Gate note (chain C, differences 5 and 8)
 
@@ -7,7 +7,7 @@ The gate runs the step's own checks and `node tools/verify.mjs --only typecheck`
 
 - Run it **once, last**, in the background, after everything else passes (`pg_ctlcluster 16 main start`
   first). Run it again only if a file changed after it. A failing test is not `exit 0`.
-- Right after it ends: `cp .tmp/verify/vitest.json .tmp/timpv1-verify-TIMPV1S09.json`. The gate reads the
+- Right after it ends: `cp .tmp/verify/vitest.json .tmp/timpv1-verify-TIMPV1S09a.json`. The gate reads the
   copy: no failed test, and a passing entry for `packages/server/test/intake/sources/pipedrive.test.ts`.
 - Write `Verify: exit 0 in <s> s` at the start of a line of your report, with the file and test counts.
 - One known failure is not this track's: `packages/server/test/limits/import-start.test.ts` can fail 9 of 9
@@ -30,7 +30,7 @@ The gate runs the step's own checks and `node tools/verify.mjs --only typecheck`
 The suite `verify` of `pnpm accept:run` is not used: it stops at 1,000 s and the run needs more on this
 machine, with every test passing (`docs/DECISIONS.md`, T14US08, did the same). The proof above and the three
 `--only` phases stand in its place. This departs from the spec's outline: write the decision line
-`- TIMPV1S09:` that says so, and that the full `pnpm verify` is run again at the track's closing, after `main`
+`- TIMPV1S09a:` that says so, and that the full `pnpm verify` is run again at the track's closing, after `main`
 is merged, where only a true exit 0 counts. No limit is raised.
 
 ## Outcome
@@ -46,7 +46,7 @@ The V lines were proved by S02 to S08; your report needs no table.
 ## Read
 
 - autobuild/SPEC.md (Q40.211, the KPIs); docs/design/part-40-sources.md section 7.1
-- autobuild/reports/TIMPV1S06.md, S07.md and S08.md
+- autobuild/reports/TIMPV1S06.md, S07a.md and S08.md, with S08.review.md
 - packages/server/src/intake/sources/define.ts, pipedrive.ts; packages/server/src/connectors/types/pipedrive.ts
 - packages/server/test/live/schedule-calendly.live.test.ts (the pattern); .env.example near
   `CALENDLY_LIVE_TOKEN`; the head and the last rows of docs/KPI_LOG.md
@@ -56,7 +56,7 @@ The V lines were proved by S02 to S08; your report needs no table.
 - packages/server/test/live/intake-pipedrive.live.test.ts (new); in .env.example `INTAKE_PIPEDRIVE_TOKEN=` with a
   comment line
 - docs/KPI_LOG.md: one row each for KIMP20, KIMP21, KIMP22 (the commands add K1, K2, K6 themselves)
-- docs/DECISIONS.md: `- TIMPV1S09:` lines in the track's section
+- docs/DECISIONS.md: `- TIMPV1S09a:` lines in the track's section
 - written by the commands: docs/acceptance/suites.json, autobuild/kpi.json
 
 ## Do not change
