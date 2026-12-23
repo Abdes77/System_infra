@@ -85,6 +85,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T20C: chain e, since 2026-12-22T14:35Z
 - T21C: chain b, since 2026-12-22T14:07Z
 - TAB1: chain a, since 2026-12-23T02:06Z
+- TAB2: chain a, since 2026-12-23T06:57Z
 - TAB7: chain a, since 2026-12-23T02:06Z
 - TADA: chain e, since 2026-12-22T22:33Z
 - TADB: chain e, since 2026-12-22T14:06Z
