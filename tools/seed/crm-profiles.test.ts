@@ -20,7 +20,13 @@ import { FRESH } from '../../packages/intake/test/fixtures/fresh/index.ts';
 import { FIXTURES, HELD_OUT } from '../../packages/intake/test/fixtures/index.ts';
 import { EXPORTS } from '../../templates/crm/intake/fixtures/index.ts';
 import type { ExportTable, VendorExport } from '../../templates/crm/intake/fixtures/types.ts';
-import { crmProfiles, crmTargets, mappedOf, planExport } from './crm-exports-run.ts';
+import {
+  crmProfiles,
+  crmTargets,
+  mappedOf,
+  type PlannedExport,
+  planExport,
+} from './crm-exports-run.ts';
 import { TARGETS } from './crm-exports-score.ts';
 import { NEW_FIELDS } from './crm-new-fields.ts';
 import { groupIds, profileIssues, valueKey } from './profile-issues.ts';
@@ -245,6 +251,55 @@ function ownerFaults(profile: Profile, { tables }: Section): string[] {
   });
 }
 
+// ---------- links and options ----------
+
+/**
+ * The links of a plan that find nothing in the table they point at. The score compares the key of
+ * a link, never the column it is looked up in: a name looked up among ids would pass unseen.
+ */
+function linkFaults({ objects, tables }: Pick<PlannedExport, 'objects' | 'tables'>): string[] {
+  const cells = (name: string, column: string | undefined) => {
+    const table = tables.find((one) => one.name === name);
+    const at = column === undefined ? -1 : (table?.columns.indexOf(column) ?? -1);
+    return (table?.rows ?? []).map((row) => (row[at] ?? '').trim()).filter((cell) => cell !== '');
+  };
+  return objects.flatMap(({ source, fields }) =>
+    fields.flatMap((field) => {
+      const { to, transform } = field;
+      if (transform.kind !== 'reference') return [];
+      const { object, by } = transform;
+      const column =
+        by === 'sourceId' ? objects.find((one) => one.source === object)?.sourceId : by.column;
+      const there = new Set(cells(object, column));
+      const keys = readBy(field).flatMap((header) => cells(source, header));
+      return keys.some((key) => there.has(key))
+        ? []
+        : [`${source}: ${valueKey(to)}: no key is in ${object}: ${column}`];
+    }),
+  );
+}
+
+/** The fields whose words a customer chooses: nobody guesses which of ours one means. */
+const OWN_WORDS = ['stage', 'industry'];
+
+/** The words of a stage or an industry that fill an option with another label, won and lost apart. */
+function joinedWords(profile: Profile): string[] {
+  return recordTables(profile).flatMap((table) => {
+    const type = crmTargets().find(({ key }) => key === typeKeyOf(table));
+    return table.object.fields.flatMap(({ to, transform }) => {
+      const key = valueKey(to);
+      if (!OWN_WORDS.includes(key) || transform.kind !== 'choice') return [];
+      const options = type?.fields.find((field) => field.key === key)?.options ?? [];
+      return Object.entries(transform.map).flatMap(([word, ref]) => {
+        const id = 'optionId' in ref ? ref.optionId : '';
+        if (key === 'stage' && (id === 'won' || id === 'lost')) return [];
+        const labels = options.find((option) => option.id === id)?.labels ?? [];
+        return labels.includes(word) ? [] : [`${profile.id}: ${table.id}: ${key}: ${word}`];
+      });
+    });
+  });
+}
+
 // ---------- the profiles ----------
 
 describe.each(PROFILED)('$profile.id', ({ profile, exports }) => {
@@ -372,10 +427,18 @@ describe.each(PROFILED)('$profile.id', ({ profile, exports }) => {
       for (const miss of misses) console.warn(`columns: ${made.id}: ${miss}`);
       expect(1 - misses.length / count, misses.join('\n')).toBeGreaterThanOrEqual(TARGETS.columns);
     });
+
+    it(`links: ${made.id}`, async () => {
+      expect(linkFaults(await planExport(made))).toEqual([]);
+    });
   }
 });
 
 describe('all profiles', () => {
+  it('options: a stage or an industry joins no words that are not equal', () => {
+    expect(PROFILES.flatMap(joinedWords)).toEqual([]);
+  });
+
   it('labels: one key of a new field has one label in every profile', () => {
     const labels = new Map<string, Set<string>>();
     for (const table of PROFILES.flatMap(recordTables))
@@ -724,6 +787,27 @@ describe('a damaged profile', () => {
     const profile = good();
     damage(profile);
     expect(sorted(faultsOf(profile))).toEqual(sorted(says));
+  });
+
+  it('broken: a stage joined to an option with another label', () => {
+    const profile = good();
+    const { transform } = fieldOf(profile, 'deals', 'stage');
+    if (transform.kind === 'choice') transform.map['Contract sent'] = { optionId: 'negotiation' };
+    expect(joinedWords(profile)).toEqual(['hubspot: deals: stage: Contract sent']);
+  });
+
+  it('broken: a link looked up in a column that has no such key', async () => {
+    const made = EXPORTS.find(({ profile }) => profile === 'hubspot');
+    if (!made) throw new Error('no export of hubspot');
+    const profile = good();
+    fieldOf(profile, 'contacts', 'company').transform = {
+      kind: 'reference',
+      object: 'companies',
+      by: { column: 'company name' },
+    };
+    const faults = linkFaults(await planExport(made, { profiles: [profile] }));
+    expect(faults).toHaveLength(1);
+    expect(faults[0]).toMatch(/contacts.*: company: no key is in .*companies.*: Company name$/);
   });
 
   it('broken: a README that says otherwise than the profile', () => {

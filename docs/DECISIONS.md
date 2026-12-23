@@ -6142,6 +6142,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS05, chosen, the forms a profile states where the notes know none: ISO dates, a decimal point, and for `Activity - Done` the words `Done` and `To do` besides plain yes and no; the form found in the column wins, and an unknown word is an issue of its row.
 - TIMPPS05, chosen, `profileIssues` asks `planIssues` about an override by a plan in which its words are the map of the field, and about each alternative by a plan of its own; it has no check of fields and options itself.
 - TIMPPS05, chosen, the README of a profile: `### <table>` with `Column | Aliases | Goes to | From`, one table `Left out | Reason` with the reasons of the profile word for word, and `Limits:`. Which limits must be named the test reads from the profile and its exports (a money field: `currency`; a link to another table: `split-parent`; one column for links to several tables: `mixed-ids`; a field `converted` or `private`: `row-filter`; `ids-joined` and `client-rows` from the marked rows), so a later profile needs no line in the test.
+- TIMPPS05, chosen in review, two more titles in `crm-profiles.test.ts`, since a target of 95 % lets one wrong column pass and the score never sees where a link is looked up: `options:` (a `stage` or an `industry` maps only words equal to the option's label, won and lost apart) and `links: <export>` (each link of the plan finds at least one of its keys in the table it points at).
 
 ## Final build, track TADL
 
