@@ -194,6 +194,12 @@ describe('chat conversation helpers', () => {
     expect(errorKey('TENANT_READ_ONLY')).toBe('error.readOnly');
     expect(errorKey('AI_DECLINED')).toBe('error.declined');
     expect(errorKey('AI_UNAVAILABLE')).toBe('error.unavailable');
+    expect(errorKey('TENANT_MOVING')).toBe('error.moving');
     expect(errorKey(undefined)).toBe('error.failed');
+  });
+
+  it('maps the refusals of a stored conversation to their history keys', () => {
+    expect(errorKey('CONVERSATION_CLOSED')).toBe('history.closed');
+    expect(errorKey('CONVERSATION_FULL')).toBe('history.full');
   });
 });
