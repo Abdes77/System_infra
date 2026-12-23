@@ -242,7 +242,7 @@ export const REPORT_FAILED = defineNotificationKind({
   link: outputsLink,
 });
 
-// The kinds of tenant payments (autobuild/SPEC.md Q45.905), raised by the job `payments.tell`
+// The kinds of tenant payments (autobuild/SPEC.md Q45.905, Q45.907), raised by the job `payments.tell`
 // (`tenant-payments/notices.ts`) for the tenant's administrators. The subject holds the payment's
 // id, the code and, for a dispute that is open, the last day to answer: no payer and no sum. Their
 // feature is `core`, because the payments of a tenant that was switched off are still worked off.
@@ -272,4 +272,13 @@ export const PAYMENTS_DISPUTE_CLOSED = defineNotificationKind({
   defaults: { inbox: true, email: 'instant', push: false },
   titleKey: 'payments.dispute_closed.title',
   bodyKey: 'payments.dispute_closed.body',
+});
+
+/** A refund did not reach the payer, or nobody can find out here whether it did (Q45.907). */
+export const PAYMENTS_REFUND_FAILED = defineNotificationKind({
+  key: 'payments.refund_failed',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.refund_failed.title',
+  bodyKey: 'payments.refund_failed.body',
 });

@@ -34,7 +34,7 @@ import {
   toldOf,
   topicsOf,
 } from './payments-rig.ts';
-import { type PayingTenant, payingTenant, prepared } from './support.ts';
+import { type PayingTenant, payingTenant, prepared, withoutIds } from './support.ts';
 
 const actor: Actor = { userId: null, staffId: null, requestId: 'payments-apply-test' };
 let rig: AppRig;
@@ -136,6 +136,8 @@ describe('what is written', () => {
       received_minor: 24_950,
       received_currency: 'SEK',
       refunded_minor: 0,
+      refund_pending: false,
+      refunded_at: null,
       dispute: null,
       alarm_code: null,
       looked_at: expect.any(Date),
@@ -378,7 +380,7 @@ describe('what is written', () => {
       return value;
     });
     expect([...keys].filter((key) => !allowed.has(key))).toEqual([]);
-    expect(JSON.stringify([events, audit])).not.toMatch(
+    expect(withoutIds(JSON.stringify([events, audit]))).not.toMatch(
       /4_?321|1_?234|SEK|payer|Chair|cs_|pi_|re_/,
     );
     expect(events.map((e) => e.topic)).toEqual([
@@ -420,7 +422,7 @@ describe('looks that are stored in another order than they began', () => {
     }
   });
 
-  it('a look that only grows a payment is merged however early it began', async () => {
+  it('what only grows is merged however early a look began; a dispute and what was given back are not', async () => {
     const p = await rig.start(shop);
     const began = await clock(p);
     await apply(p, look(p));
@@ -431,9 +433,35 @@ describe('looks that are stored in another order than they began', () => {
       disputes: [dispute('open')],
     });
     expect((await apply(p, early, { began })).payment).toMatchObject({
-      ...{ state: 'partly_refunded', refundedMinor: 100, dispute: null },
+      ...{ state: 'paid', refundedMinor: 0, dispute: null },
     });
     expect(await mergedAt(p)).toBe(later);
+    expect((await apply(p, early)).payment).toMatchObject({
+      ...{ state: 'partly_refunded', refundedMinor: 100, dispute: 'open' },
+    });
+  });
+
+  it('a refund that failed: whichever look is stored last, the later one counts, and it is told once', async () => {
+    for (const order of ['in order', 'swapped'] as const) {
+      const p = await rig.start(shop);
+      const by = (state: 'succeeded' | 'failed') =>
+        paid(p, {
+          refunds: [{ id: `re_${p.paymentId}`, refundRef: null, amountMinor: 100, state }],
+        });
+      await apply(p, by('succeeded'));
+      const first = { began: await clock(p) };
+      const second = { began: await clock(p) };
+      if (order === 'in order') await apply(p, by('succeeded'), first);
+      await apply(p, by('failed'), second);
+      if (order === 'swapped') await apply(p, by('succeeded'), first);
+      expect(await storedPayment(p), order).toMatchObject({ state: 'paid', refunded_minor: 0 });
+      expect(await refundEffectsOf(p), order).toEqual([100, -100]);
+      expect(await toldOf(p), order).toEqual([['refund_failed', null]]);
+      expect((await topicsOf(p)).filter((t) => t.startsWith('payments.refund'))).toEqual([
+        'payments.refunded',
+        'payments.refund_failed',
+      ]);
+    }
   });
 
   it('a look that began first counts after one that failed, and after one about something else', async () => {
@@ -589,7 +617,7 @@ describe('at once', () => {
   });
 });
 
-describe('refunds of a look (step TWS9S07)', () => {
+describe('what a look says was given back (step TWS9S14)', () => {
   const byHand = (extra: Partial<ProviderRefund> = {}): ProviderRefund => ({
     id: `re_${newId().replaceAll('-', '')}`,
     refundRef: null,
@@ -598,37 +626,36 @@ describe('refunds of a look (step TWS9S07)', () => {
     ...extra,
   });
 
-  it('paid and given back at the first look: the handlers in this order, rows, events, audit', async () => {
+  it('paid and given back at the first look: each handler once, no row of ours, one event', async () => {
     const p = await rig.start(shop);
     const refunds = [byHand(), byHand({ amountMinor: 500 }), byHand({ state: 'pending' })];
     expect((await apply(p, paid(p, { refunds }))).payment).toMatchObject({
       state: 'partly_refunded',
-      refundedMinor: 1_500,
+      refundedMinor: 2_500,
     });
-    expect((await effectsOf(p)).map(([kind]) => kind)).toEqual(['paid', 'refunded', 'refunded']);
-    expect(await refundEffectsOf(p)).toEqual([1_000, 500]);
-    const rows = await refundRowsOf(p);
-    expect(rows.map((r) => [r.source, r.provider_refund_id, r.state, r.told_at !== null])).toEqual([
-      ['provider', refunds[0]?.id, 'succeeded', true],
-      ['provider', refunds[1]?.id, 'succeeded', true],
-      ['provider', refunds[2]?.id, 'pending', false],
-    ]);
-    expect((await outboxOf(p)).slice(-3)).toEqual([
+    expect((await effectsOf(p)).map(([kind]) => kind)).toEqual(['paid', 'refunded']);
+    expect(await refundEffectsOf(p)).toEqual([2_500]);
+    expect(await refundRowsOf(p)).toEqual([]);
+    const stored = await storedPayment(p);
+    expect(stored).toMatchObject({ refund_pending: true, refunded_at: expect.any(Date) });
+    expect((await outboxOf(p)).slice(-2)).toEqual([
       { topic: 'payments.paid', payload: payload(p) },
-      ...rows.slice(0, 2).map((r) => ({
-        topic: 'payments.refunded',
-        payload: { ...payload(p), refundId: r.id },
-      })),
+      { topic: 'payments.refunded', payload: payload(p) },
     ]);
-    const [audit] = await auditOf(p);
-    expect(audit?.refunds).toEqual(rows.map((r) => ({ refundId: r.id, state: r.state })));
     // The same look again.
     expect((await apply(p, paid(p, { refunds }))).result).toBe('no_change');
-    expect(await refundRowsOf(p)).toEqual(rows);
-    expect(await refundEffectsOf(p)).toEqual([1_000, 500]);
+    expect(await refundEffectsOf(p)).toEqual([2_500]);
+    // One failed: the time is that of the last rise.
+    const failed = refunds.map((r) => (r.state === 'pending' ? { ...r, state: 'failed' } : r));
+    await apply(p, paid(p, { refunds: failed as ProviderRefund[] }));
+    expect(await storedPayment(p)).toMatchObject({
+      ...{ refunded_minor: 1_500, refund_pending: false, refunded_at: stored.refunded_at },
+    });
+    expect(await refundEffectsOf(p)).toEqual([2_500, -1_000]);
+    expect(await toldOf(p)).toEqual([['refund_failed', null]]);
   });
 
-  it('a handler that throws leaves no refund; ten looks at once tell once', async () => {
+  it('a handler that throws leaves the sum as it was; ten looks at once tell once', async () => {
     const p = await rig.start(shop);
     await apply(p, paid(p));
     const refunds = [byHand()];
@@ -636,25 +663,25 @@ describe('refunds of a look (step TWS9S07)', () => {
       throw new Error('no stock');
     });
     await expect(apply(p, paid(p, { refunds }))).rejects.toThrow('no stock');
-    expect(await refundRowsOf(p)).toEqual([]);
+    expect(await storedPayment(p)).toMatchObject({ refunded_minor: 0, refunded_at: null });
     onEffect(null);
     await Promise.all(Array.from({ length: 10 }, () => apply(p, paid(p, { refunds }))));
-    expect(await refundRowsOf(p)).toHaveLength(1);
+    expect(await storedPayment(p)).toMatchObject({ refunded_minor: 1_000 });
     expect(await refundEffectsOf(p)).toEqual([1_000]);
   });
 
-  it('more than was paid: the alarm, once', async () => {
+  it('more than came in: the alarm, once, and the sum stays within it', async () => {
     const p = await rig.start(shop);
     const report = vi.fn();
     const refunds = [byHand({ amountMinor: 24_950 }), byHand()];
     for (let n = 0; n < 2; n += 1) await apply(p, paid(p, { refunds }), { report });
     expect(await storedPayment(p)).toMatchObject({
-      state: 'refunded',
-      alarm_code: 'refund_excess',
+      ...{ state: 'refunded', refunded_minor: 24_950, alarm_code: 'refund_excess' },
     });
     expect(report.mock.calls.map(([e]) => (e as Error).message)).toEqual([
       'payments: refund_excess',
     ]);
+    expect(await refundEffectsOf(p)).toEqual([24_950]);
   });
 });
 

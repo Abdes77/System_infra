@@ -1,7 +1,8 @@
-// Refunds (step TWS9S07; autobuild/SPEC.md Q45.907): an administrator gives money back, never more
-// than was paid and once for each command, against the stand-in for Stripe. What is held
-// throughout: every refund that is `requested` has a try to come or an alarm. Calls at once are in
-// refund-races.test.ts.
+// Refunds (steps TWS9S07 and TWS9S14; autobuild/SPEC.md Q45.907): an administrator gives money back,
+// never more than came in and once for each command, against the stand-in for Stripe; what was given
+// back is Stripe's own total, whoever gave it. What is held throughout: every refund that is `asked`
+// has a try to come, unless its account is closed for good. "The walk" stops a refund at every place
+// and ends it. Calls at once are in refund-races.test.ts.
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +21,7 @@ import {
   setPaymentProviderForTests,
 } from '../../src/tenant-payments/provider/index.ts';
 import { refundPayment } from '../../src/tenant-payments/refunds.ts';
-import type { PaymentRow } from '../../src/tenant-payments/types.ts';
+import type { PaymentRow, PaymentSnapshot } from '../../src/tenant-payments/types.ts';
 import { asMigrator } from '../schedule/support.ts';
 import {
   type AppRig,
@@ -36,10 +37,17 @@ import {
   setStored,
   startPaymentsRig,
   storedPayment,
+  toldOf,
   topicsOf,
   triesOf,
 } from './payments-rig.ts';
-import { giveAccount, type PayingTenant, setPayments } from './support.ts';
+import {
+  type Delivered,
+  giveAccount,
+  type PayingTenant,
+  setPayments,
+  setStage,
+} from './support.ts';
 
 const root = fileURLToPath(new URL('../../../..', import.meta.url));
 const childFile = fileURLToPath(new URL('./refund-child.ts', import.meta.url));
@@ -48,16 +56,20 @@ const ALL = 24_950;
 const HALF = ALL / 2;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const admin: Actor = { userId: newId(), staffId: null, requestId: 'payments-refund-test' };
 
 let rig: AppRig;
 let shop: PayingTenant;
 let other: PayingTenant;
 const tenants: PayingTenant[] = [];
+/** Those made in the test that runs. */
+const fresh: PayingTenant[] = [];
 const logged: string[] = [];
 async function newShop(): Promise<PayingTenant> {
   const t = await plannedTenant(rig);
   tenants.push(t);
+  fresh.push(t);
   return t;
 }
 beforeAll(async () => {
@@ -97,21 +109,19 @@ afterEach(async () => {
   expect(logged.join('\n')).not.toMatch(
     /acct_|cs_test|pi_mock|re_mock|evt_|@example\.test|https?:\/\//,
   );
-  for (const t of tenants) await expectNoneForgotten(t);
+  for (const t of new Set([shop, other, ...fresh.splice(0)])) await expectNoneForgotten(t);
 });
 
-/** Every refund that waits has a try to come, or its payment has the alarm. */
+/** Every refund that waits has a try to come, unless nobody will ever find out about it here. */
 async function expectNoneForgotten(t: PayingTenant): Promise<void> {
-  const waiting = await asMigrator<{ id: string; alarm_code: string | null }>(
+  const waiting = await asMigrator<{ id: string }>(
     t.tenantId,
-    `select r.id, p.alarm_code from tenant.payment_refunds r
-       join tenant.payments p on p.tenant_id = r.tenant_id and p.id = r.payment_id
-      where r.tenant_id = $1::uuid and r.state = 'requested'`,
+    `select id from tenant.payment_refunds
+      where tenant_id = $1::uuid and state = 'asked'
+        and error_code is distinct from 'account_closed'`,
     [t.tenantId],
   );
-  for (const { id, alarm_code: alarm } of waiting) {
-    if (alarm !== 'refund_stuck') expect(await triesOf(t, id), id).not.toEqual([]);
-  }
+  for (const { id } of waiting) expect(await triesOf(t, id), id).not.toEqual([]);
 }
 
 const refund = (
@@ -134,8 +144,24 @@ async function refusal(call: Promise<unknown>): Promise<string> {
 }
 /** The refunds at the stand-in: `[amount, status]`, the oldest first. */
 const atStripe = (p: Paid) => rig.refundsAt(p.intentId).map((r) => [r.amount, r.status]);
-const states = async (p: Started) =>
-  (await refundRowsOf(p)).map((r) => [r.source, r.amount_minor, r.state]);
+/** Ours: `[amount, state]`, the oldest first. */
+const states = async (p: Started) => (await refundRowsOf(p)).map((r) => [r.amount_minor, r.state]);
+/**
+ * Whatever happened: the sum is Stripe's own total, the purpose heard exactly that, never a
+ * difference of nothing, and no refund of ours lives twice at Stripe.
+ */
+async function expectBooks(p: Paid): Promise<void> {
+  const total = rig.totalAt(p.intentId);
+  expect((await storedPayment(p)).refunded_minor).toBe(total);
+  const heard = await refundEffectsOf(p);
+  expect(heard).not.toContain(0);
+  expect(heard.reduce((sum, amount) => sum + amount, 0)).toBe(total);
+  const live = rig
+    .refundsAt(p.intentId)
+    .filter((r) => r.status !== 'failed' && r.metadata.erp_refund !== undefined)
+    .map((r) => r.metadata.erp_refund);
+  expect(new Set(live).size).toBe(live.length);
+}
 /** Changes refunds as their owner, past the guard: what the clock would do. */
 const setRefunds = (p: Started, change: string) =>
   asMigrator(
@@ -148,7 +174,23 @@ const sendAll = async (step: () => Promise<unknown>) => {
 };
 const daily = (t: PayingTenant) => runOnce(t, PAYMENTS_DAILY_JOB, null);
 const alarms = (code: string) => logged.filter((line) => line.startsWith(`payments: ${code} `));
-const provider = () => paymentProvider({ budgetMs: 8_000 }) as PaymentProvider;
+const provider = () => paymentProvider({ budgetMs: 60_000 }) as PaymentProvider;
+/** The provider of the next call or run, with some of its calls replaced; they get the real one. */
+function providerWith(change: (real: PaymentProvider) => Partial<PaymentProvider>): void {
+  setPaymentProviderForTests(undefined);
+  const real = provider();
+  setPaymentProviderForTests({ ...real, ...change(real) });
+}
+/** Every look shows another payment. */
+const mismatched = () =>
+  providerWith((real) => ({
+    readPayment: async (i) => ({ ...(await real.readPayment(i)), paymentRef: newId() }),
+  }));
+/** Takes the platform's access away in Stripe; `heard`: the event of it comes. */
+async function takeAccess(t: PayingTenant, heard = true): Promise<void> {
+  const [event] = await rig.during(() => rig.connect.revokeAccess(t.accountId));
+  if (heard) expect(await rig.send(event as Delivered)).toBe(200);
+}
 /** Stripe is down for sending refunds: nothing is made, and no answer comes. */
 const sendingFails = () => rig.connect.fail('refunds.create', 503, { times: 3 });
 /** A refund that waits: its first sending got no answer and did nothing. */
@@ -159,7 +201,7 @@ async function waiting(t: PayingTenant, amountMinor = HALF) {
   await refund(p, amountMinor, commandId);
   stop();
   const [row] = await refundRowsOf(p);
-  expect(row?.state).toBe('requested');
+  expect(row?.state).toBe('asked');
   expect(rig.refundsAt(p.intentId)).toEqual([]);
   return { ...p, commandId, refundId: row?.id as string };
 }
@@ -181,14 +223,12 @@ describe('an administrator gives money back', () => {
     const [there] = rig.refundsAt(p.intentId);
     expect(row).toEqual({
       id: there?.metadata.erp_refund,
-      source: 'own',
       command_id: commandId,
       amount_minor: ALL,
-      state: 'succeeded',
+      state: 'done',
       provider_refund_id: there?.id,
       error_code: null,
       created_by: admin.userId,
-      told_at: expect.any(Date),
     });
     const audit = await asMigrator<{ action: string; actor_user_id: string; detail: object }>(
       shop.tenantId,
@@ -234,12 +274,36 @@ describe('an administrator gives money back', () => {
     expect(await refundEffectsOf(p)).toEqual([1, ALL - 1]);
   });
 
-  it('while the feature is off', async () => {
+  it('while the feature is off and the workspace is shut for not paying us', async () => {
     const t = await newShop();
     const p = await rig.paid(t);
     await setPayments(t.tenantId, false);
+    await setStage(t.tenantId, 'shut');
     expect(await refund(p, HALF)).toMatchObject({ refundedMinor: HALF });
   });
+
+  it.each([
+    ['less than was agreed', { amount: 300 }, 300, 'SEK'],
+    ['more than was agreed', { amount: ALL + 50 }, ALL + 50, 'SEK'],
+    ['our number in another currency', { currency: 'eur' }, ALL, 'EUR'],
+  ])(
+    'of a sum that differs (%s): up to what came in, in its currency',
+    async (_name, how, came, currency) => {
+      const o = await rig.opened(shop);
+      await sendAll(() => rig.connect.paySession(o.sessionId, how));
+      const p = { ...o, intentId: rig.intentOf(o.sessionId) };
+      expect(await storedPayment(p)).toMatchObject({ state: 'differs' });
+      expect(await refusal(refund(p, came + 1))).toBe('amountMinor refund_too_large');
+      // Nobody has decided about the rest.
+      expect(await refund(p, 100)).toMatchObject({ state: 'differs', refundedMinor: 100 });
+      expect(await refund(p, came - 100)).toMatchObject({
+        ...{ state: 'refunded', refundedMinor: came, receivedCurrency: currency, paidAt: null },
+      });
+      const requested = (await outboxOf(p)).filter((e) => e.topic === 'payments.refund_requested');
+      expect(requested.map((e) => e.payload.currency)).toEqual([currency, currency]);
+      await expectBooks(p);
+    },
+  );
 
   it('on the account the payment was made on, when the tenant has another one now', async () => {
     const t = await newShop();
@@ -325,18 +389,17 @@ describe('it is refused, and nothing is reserved', () => {
     rig.connect.fail('sessions.read', 503, { times: 3 });
     expect(await refusal(refund(p, HALF))).toMatch(/^payment payments_provider_unavailable /);
     rig.connect.fail('sessions.read', 400);
-    expect(await refusal(refund(p, HALF))).toMatch(/^payment refund_refused /);
+    const commandId = newId();
+    expect(await refusal(refund(p, HALF, commandId))).toMatch(/^payment refund_refused /);
     expect(await refundRowsOf(p)).toEqual([]);
     expect(atStripe(p)).toEqual([]);
+    // The same command starts anew.
+    expect(await refund(p, HALF, commandId)).toMatchObject({ refundedMinor: HALF });
   });
 
   it('when the look shows another payment', async () => {
     const p = await rig.paid(shop);
-    const real = provider();
-    setPaymentProviderForTests({
-      ...real,
-      readPayment: async (i) => ({ ...(await real.readPayment(i)), paymentRef: newId() }),
-    });
+    mismatched();
     expect(await refusal(refund(p, HALF))).toBe('payment refund_refused');
     expect(await refundRowsOf(p)).toEqual([]);
     expect(await storedPayment(p)).toMatchObject({ alarm_code: 'session_mismatch' });
@@ -359,75 +422,100 @@ describe('Stripe says how it went', () => {
     const first = await refusal(refund(p, ALL, commandId));
     expect(first).toMatch(/^payment refund_refused /);
     const [row] = await refundRowsOf(p);
-    expect(row).toMatchObject({ state: 'failed', provider_refund_id: null, told_at: null });
+    expect(row).toMatchObject({ state: 'failed', provider_refund_id: null });
     expect(first.endsWith(row?.error_code as string)).toBe(true);
     // The same command says the same and sends nothing.
     rig.sent.length = 0;
     expect(await refusal(refund(p, ALL, commandId))).toBe(first);
     expect(rig.sent).toEqual([]);
     expect(await storedPayment(p)).toMatchObject({ state: 'paid' });
+    // Who asked has heard it, and nobody else is told. What Stripe said leaves ids and codes.
+    expect(await toldOf(p)).toEqual([]);
+    const said = (await outboxOf(p)).find((e) => e.topic === 'payments.refund_refused');
+    expect(said?.payload).toEqual({ paymentId: p.paymentId, refundId: row?.id });
+    const audit = await asMigrator<{ detail: object }>(
+      p.t.tenantId,
+      `select detail from (
+         select action, object_id, detail from tenant.audit_log where tenant_id = $1::uuid
+         union all
+         select action, object_id, detail from tenant.audit_log_v2 where tenant_id = $1::uuid) a
+        where object_id = $2 and action = 'payments.refund_refused'`,
+      [p.t.tenantId, p.paymentId],
+    );
+    expect(audit).toEqual([{ detail: { refundId: row?.id, code: row?.error_code } }]);
     expect(await refund(p, ALL)).toMatchObject({ state: 'refunded' });
     expect(await refundEffectsOf(p)).toEqual([ALL]);
   });
 
-  it('pending counts against the limit and not as given back; then it succeeds, once', async () => {
-    const p = await rig.paid(shop);
-    const commandId = newId();
-    const real = provider();
-    setPaymentProviderForTests({
-      ...real,
+  /** The provider of this process, whose refunds a bank still works on. */
+  const slowBank = () =>
+    providerWith((real) => ({
       createRefund: async (i) => {
         const made = await real.createRefund(i);
         await rig.during(() => rig.connect.setRefund(made.id, 'pending'));
         return { ...made, state: 'pending' };
       },
-    });
-    expect(await refund(p, HALF, commandId)).toMatchObject({ state: 'paid', refundedMinor: 0 });
-    expect(await states(p)).toEqual([['own', HALF, 'pending']]);
+    }));
+
+  it('a bank still works on it: it is given back, and its end changes nothing more', async () => {
+    const p = await rig.paid(shop);
+    const commandId = newId();
+    slowBank();
+    expect(await refund(p, HALF, commandId)).toMatchObject({ refundedMinor: HALF });
+    expect(await states(p)).toEqual([[HALF, 'done']]);
+    expect(await storedPayment(p)).toMatchObject({ refund_pending: true });
     expect(await refusal(refund(p, HALF + 1))).toBe('amountMinor refund_too_large');
-    expect(await refund(p, HALF, commandId)).toMatchObject({ state: 'paid' });
-    expect(await refundEffectsOf(p)).toEqual([]);
+    expect(await refund(p, HALF, commandId)).toMatchObject({ refundedMinor: HALF });
     const id = rig.refundsAt(p.intentId)[0]?.id as string;
     const events = await rig.during(() => rig.connect.setRefund(id, 'succeeded'));
     for (const event of [...events, ...events]) expect(await rig.send(event)).toBe(200);
-    expect(await storedPayment(p)).toMatchObject({ state: 'partly_refunded' });
+    expect(await storedPayment(p)).toMatchObject({
+      ...{ state: 'partly_refunded', refund_pending: false },
+    });
     expect(await refundEffectsOf(p)).toEqual([HALF]);
     expect(atStripe(p)).toHaveLength(1);
   });
 
-  it('pending, then failed: refused from then on, nothing told, free again', async () => {
+  it.each([
+    ['while it is under way', true],
+    ['after it had succeeded', false],
+  ])(
+    'the bank returns it (%s): the sum falls, once, the admins are told, and it can be given again',
+    async (_name, slow) => {
+      const p = await rig.paid(shop);
+      const commandId = newId();
+      if (slow) slowBank();
+      await refund(p, ALL, commandId);
+      setPaymentProviderForTests(undefined);
+      expect(await storedPayment(p)).toMatchObject({ state: 'refunded' });
+      const id = rig.refundsAt(p.intentId)[0]?.id as string;
+      const events = await rig.during(() => rig.connect.setRefund(id, 'failed'));
+      for (const event of [...events, ...events]) expect(await rig.send(event)).toBe(200);
+      expect(await storedPayment(p)).toMatchObject({
+        ...{ state: 'paid', refunded_minor: 0, refund_pending: false, alarm_code: null },
+      });
+      expect(await states(p)).toEqual([[ALL, 'failed']]);
+      expect(await refundEffectsOf(p)).toEqual([ALL, -ALL]);
+      expect(await toldOf(p)).toEqual([['refund_failed', null]]);
+      // The same command is over; another one gives it again.
+      expect(await refusal(refund(p, ALL, commandId))).toBe('payment refund_refused');
+      expect(await refund(p, ALL)).toMatchObject({ state: 'refunded' });
+      await expectBooks(p);
+    },
+  );
+
+  it('Stripe takes it and it fails at once: the caller hears it, and nobody else', async () => {
     const p = await rig.paid(shop);
-    const commandId = newId();
-    const real = provider();
-    setPaymentProviderForTests({
-      ...real,
+    providerWith((real) => ({
       createRefund: async (i) => {
         const made = await real.createRefund(i);
-        await rig.during(() => rig.connect.setRefund(made.id, 'pending'));
-        return { ...made, state: 'pending' };
+        await rig.during(() => rig.connect.setRefund(made.id, 'failed'));
+        return made;
       },
-    });
-    await refund(p, ALL, commandId);
-    setPaymentProviderForTests(undefined);
-    const id = rig.refundsAt(p.intentId)[0]?.id as string;
-    await sendAll(() => rig.connect.setRefund(id, 'failed'));
-    expect(await states(p)).toEqual([['own', ALL, 'failed']]);
-    expect(await refusal(refund(p, ALL, commandId))).toBe('payment refund_refused');
-    expect(await refundEffectsOf(p)).toEqual([]);
-    expect(await refund(p, ALL)).toMatchObject({ state: 'refunded' });
-  });
-
-  it('succeeded, and later the bank returns it: the sum falls, with an alarm', async () => {
-    const p = await rig.paid(shop);
-    await refund(p, ALL);
-    const id = rig.refundsAt(p.intentId)[0]?.id as string;
-    await sendAll(() => rig.connect.setRefund(id, 'failed'));
-    expect(await storedPayment(p)).toMatchObject({ state: 'paid', alarm_code: 'refund_returned' });
-    expect(alarms('refund_returned')).toHaveLength(1);
-    expect(alarms('refund_returned')[0]).toContain(p.paymentId);
-    expect(await refundEffectsOf(p)).toEqual([ALL]);
-    // It can be given again.
-    expect(await refund(p, ALL)).toMatchObject({ state: 'refunded' });
+    }));
+    expect(await refusal(refund(p, HALF))).toBe('payment refund_refused');
+    expect(await states(p)).toEqual([[HALF, 'failed']]);
+    expect([await refundEffectsOf(p), await toldOf(p)]).toEqual([[], []]);
   });
 });
 
@@ -436,7 +524,7 @@ describe("refunds made in Stripe's dashboard", () => {
     const p = await rig.paid(shop);
     await sendAll(() => rig.connect.refundByHand(p.intentId, 1_000));
     expect(await storedPayment(p)).toMatchObject({ state: 'partly_refunded' });
-    expect(await states(p)).toEqual([['provider', 1_000, 'succeeded']]);
+    expect(await refundRowsOf(p)).toEqual([]);
     expect(await refundEffectsOf(p)).toEqual([1_000]);
     expect(await refusal(refund(p, ALL - 999))).toBe('amountMinor refund_too_large');
     expect(await refund(p, ALL - 1_000)).toMatchObject({ state: 'refunded' });
@@ -446,7 +534,7 @@ describe("refunds made in Stripe's dashboard", () => {
     const p = await rig.paid(shop);
     await rig.during(() => rig.connect.refundByHand(p.intentId, 1_000));
     expect(await refusal(refund(p, ALL - 999))).toBe('amountMinor refund_too_large');
-    expect(await states(p)).toEqual([['provider', 1_000, 'succeeded']]);
+    expect(await storedPayment(p)).toMatchObject({ refunded_minor: 1_000 });
     const t = await newShop();
     const q = await rig.paid(t);
     await rig.during(() => rig.connect.refundByHand(q.intentId));
@@ -455,6 +543,48 @@ describe("refunds made in Stripe's dashboard", () => {
     expect(await storedPayment(q)).toMatchObject({ state: 'refunded' });
     expect(await refundEffectsOf(q)).toEqual([ALL]);
   });
+
+  it.each(['lost', 'repeated', 'swapped'] as const)(
+    'ours, by hand and both, with every event %s: the total is Stripe’s, and each sum is heard once',
+    async (fate) => {
+      const t = await newShop();
+      const p = await rig.paid(t);
+      const held: Delivered[] = [];
+      /** A step at Stripe or here, and what becomes of its events. */
+      const step = async (work: () => Promise<unknown>) => {
+        const events = await rig.during(work);
+        if (fate === 'swapped') held.unshift(...events);
+        if (fate !== 'repeated') return;
+        for (const event of [...events, ...events, ...events]) {
+          expect(await rig.send(event)).toBe(200);
+        }
+        await expectBooks(p);
+      };
+      const at = (n: number) => rig.refundsAt(p.intentId)[n]?.id as string;
+      await step(() => refund(p, 1_000));
+      await step(() => rig.connect.refundByHand(p.intentId, 2_000));
+      await step(() => refund(p, 3_000));
+      await step(() => rig.connect.refundByHand(p.intentId, 4_000));
+      await step(() => rig.connect.setRefund(at(0), 'failed'));
+      await step(() => rig.connect.setRefund(at(1), 'failed'));
+      await step(() => rig.connect.setRefund(at(3), 'pending'));
+      for (const event of [...held, ...held]) expect(await rig.send(event)).toBe(200);
+      if (fate === 'lost') {
+        await setStored(p, 'looked_at = null');
+        expect(await daily(t)).toBe('done');
+      }
+      await expectBooks(p);
+      expect(await storedPayment(p)).toMatchObject({ refunded_minor: 7_000, refund_pending: true });
+      expect(await states(p)).toEqual([
+        [1_000, 'failed'],
+        [3_000, 'done'],
+      ]);
+      expect((await toldOf(p)).length).toBeGreaterThan(0);
+      expect(await refusal(refund(p, ALL - 6_999))).toBe('amountMinor refund_too_large');
+      expect(await refund(p, ALL - 7_000)).toMatchObject({ state: 'refunded' });
+      await expectBooks(p);
+    },
+  );
 });
 
 describe('the same command again is the same refund', () => {
@@ -504,7 +634,7 @@ describe('the same command again is the same refund', () => {
       const commandId = newId();
       rig.connect.fail('refunds.create', 503, { times: 3, acted });
       expect(await refund(p, HALF, commandId)).toMatchObject({ state: 'paid', refundedMinor: 0 });
-      expect(await states(p)).toEqual([['own', HALF, 'requested']]);
+      expect(await states(p)).toEqual([[HALF, 'asked']]);
       expect(atStripe(p)).toHaveLength(acted ? 1 : 0);
       if (!acted) expect(await refusal(refund(p, HALF + 1))).toBe('amountMinor refund_too_large');
       rig.connect.clearFaults();
@@ -521,7 +651,7 @@ describe('the same command again is the same refund', () => {
       rig.connect.fail('sessions.read', status, { times: 3 });
       expect(await refund(p, HALF, p.commandId)).toMatchObject({ refundedMinor: 0 });
       rig.connect.clearFaults();
-      expect(await states(p)).toEqual([['own', HALF, 'requested']]);
+      expect(await states(p)).toEqual([[HALF, 'asked']]);
       expect(atStripe(p)).toEqual([]);
     }
   });
@@ -541,11 +671,13 @@ describe('the same command again is the same refund', () => {
         amountMinor: 1_000,
       }),
     );
-    expect(await states(p)).toEqual([
-      ['own', 1_000, 'succeeded'],
-      ['provider', 1_000, 'succeeded'],
-    ]);
-    expect(await storedPayment(p)).toMatchObject({ alarm_code: 'refund_double' });
+    expect(await states(p)).toEqual([[1_000, 'done']]);
+    expect(await storedPayment(p)).toMatchObject({
+      ...{ alarm_code: 'refund_double', refunded_minor: 2_000 },
+    });
+    expect(await refundEffectsOf(p)).toEqual([1_000, 1_000]);
+    // Later looks find it again, and it is not told again.
+    expect(await rig.send(rig.another(p))).toBe(200);
     expect(alarms('refund_double')).toHaveLength(1);
     expect(await refusal(refund(p, ALL - 1_999))).toBe('amountMinor refund_too_large');
   });
@@ -577,18 +709,18 @@ describe('payments.refund.send', () => {
     rig.connect.fail('refunds.create', 503, { times: 3, acted: true });
     await refund(p, HALF);
     const [row] = await refundRowsOf(p);
-    expect(row?.state).toBe('requested');
+    expect(row?.state).toBe('asked');
     rig.connect.clearFaults();
     rig.connect.forgetKeys();
     rig.sent.length = 0;
     expect(await runRefundJob(shop, row?.id as string)).toBe('done');
     expect(rig.sent.filter((s) => s.method === 'POST')).toEqual([]);
-    expect(await states(p)).toEqual([['own', HALF, 'succeeded']]);
+    expect(await states(p)).toEqual([[HALF, 'done']]);
     expect(atStripe(p)).toHaveLength(1);
     expect(await refundEffectsOf(p)).toEqual([HALF]);
   });
 
-  it('is refused by Stripe: failed, and no further try', async () => {
+  it('is refused by Stripe: failed, no further try, and the admins are told', async () => {
     const p = await waiting(shop);
     await rig.during(() => rig.connect.refundByHand(p.intentId));
     expect(await runRefundJob(shop, p.refundId)).toBe('done');
@@ -596,6 +728,7 @@ describe('payments.refund.send', () => {
     expect(row).toMatchObject({ state: 'failed', error_code: 'charge_already_refunded' });
     expect(await triesOf(shop, p.refundId)).toEqual([]);
     expect(atStripe(p)).toEqual([[ALL, 'succeeded']]);
+    expect(await toldOf(p)).toEqual([['refund_failed', null]]);
   });
 
   it('a reference somebody else wrote does not settle it with another amount', async () => {
@@ -611,19 +744,13 @@ describe('payments.refund.send', () => {
     );
     rig.connect.forgetKeys();
     expect(await runRefundJob(shop, p.refundId)).toBe('done');
-    expect(await states(p)).toEqual([
-      ['own', HALF, 'succeeded'],
-      ['provider', 700, 'succeeded'],
-    ]);
+    expect(await states(p)).toEqual([[HALF, 'done']]);
+    expect(await storedPayment(p)).toMatchObject({ refunded_minor: HALF + 700 });
   });
 
   it('an answer about something else: it still waits, with a try in an hour', async () => {
     const p = await waiting(shop);
-    const real = provider();
-    setPaymentProviderForTests({
-      ...real,
-      readPayment: async (i) => ({ ...(await real.readPayment(i)), paymentRef: newId() }),
-    });
+    mismatched();
     expect(await runRefundJob(shop, p.refundId)).toBe('done');
     expect(atStripe(p)).toEqual([]);
     await expectNextIn(shop, p.refundId, HOUR);
@@ -653,7 +780,7 @@ describe('payments.refund.send', () => {
       });
     }
     expect(rig.sent).toEqual([]);
-    expect(await states(theirs)).toEqual([['own', HALF, 'requested']]);
+    expect(await states(theirs)).toEqual([[HALF, 'asked']]);
   });
 });
 
@@ -683,7 +810,7 @@ describe('a refund that cannot be settled', () => {
       expect(Date.now() - began).toBeLessThan(2 * 10_000);
       // Stripe has made the one whose answer hangs, and nobody here knows.
       expect(atStripe(p)).toHaveLength(op === 'refunds.create' ? 1 : 0);
-      expect(await states(p)).toEqual([['own', HALF, 'requested']]);
+      expect(await states(p)).toEqual([[HALF, 'asked']]);
       await expectNextIn(shop, p.refundId, HOUR);
       expect(
         logged.filter((l) => l.startsWith('payments look: ') && l.includes(p.paymentId)),
@@ -699,7 +826,7 @@ describe('a refund that cannot be settled', () => {
     const p = await waiting(shop);
     rig.connect.fail('sessions.read', 400);
     expect(await runRefundJob(shop, p.refundId, true)).toBe('done');
-    expect(await states(p)).toEqual([['own', HALF, 'requested']]);
+    expect(await states(p)).toEqual([[HALF, 'asked']]);
     expect(atStripe(p)).toEqual([]);
     await expectNextIn(shop, p.refundId, HOUR);
   });
@@ -711,7 +838,7 @@ describe('a refund that cannot be settled', () => {
     });
     await expect(refund(p, HALF)).rejects.toThrow('no stock');
     const [row] = await refundRowsOf(p);
-    expect(row?.state).toBe('requested');
+    expect(row?.state).toBe('asked');
     expect(await runRefundJob(shop, row?.id as string, true)).toBe('done');
     await expectNextIn(shop, row?.id as string, HOUR);
     onEffect(null);
@@ -727,20 +854,43 @@ describe('a refund that cannot be settled', () => {
     await expectNextIn(shop, p.refundId, HOUR);
   });
 
-  it('after 7 days: the alarm, once, no further try, and it still counts', async () => {
+  it('after 7 days: once a day, without an end, and the operators are told once', async () => {
     const t = await newShop();
     const p = await waiting(t);
     await setRefunds(p, `created_at = now() - interval '7 days 1 minute'`);
-    expect(await runRefundJob(t, p.refundId)).toBe('done');
-    expect(await triesOf(t, p.refundId)).toEqual([]);
-    expect(await storedPayment(p)).toMatchObject({ alarm_code: 'refund_stuck' });
+    // It is not over: this try is made, and Stripe does not answer.
+    const stop = rig.connect.fail('sessions.read', 503, { times: 9 });
+    for (let n = 0; n < 3; n += 1) {
+      rig.sent.length = 0;
+      expect(await runRefundJob(t, p.refundId, true)).toBe('done');
+      expect(rig.sent.length).toBeGreaterThan(0);
+      await expectNextIn(t, p.refundId, DAY);
+      expect((await refundRowsOf(p))[0]).toMatchObject({
+        ...{ state: 'asked', error_code: 'refund_stuck' },
+      });
+    }
     expect(alarms('refund_stuck')).toHaveLength(1);
-    expect(atStripe(p)).toEqual([]);
-    await setRefunds(p, `updated_at = now() - interval '3 hours'`);
-    expect(await daily(t)).toBe('done');
-    expect(await triesOf(t, p.refundId)).toEqual([]);
-    expect(alarms('refund_stuck')).toHaveLength(1);
+    // It stands in its own row, so another alarm of the payment does not hide it, nor it another.
+    expect(await storedPayment(p)).toMatchObject({ alarm_code: null });
+    expect(await refusal(refund(p, HALF + 1))).toMatch(/payments_provider_unavailable/);
+    stop();
+    rig.connect.clearFaults();
     expect(await refusal(refund(p, HALF + 1))).toBe('amountMinor refund_too_large');
+    // Months later Stripe answers.
+    await setRefunds(p, `created_at = now() - interval '90 days'`);
+    rig.connect.forgetKeys();
+    expect(await runRefundJob(t, p.refundId)).toBe('done');
+    expect((await refundRowsOf(p))[0]).toMatchObject({ state: 'done', error_code: null });
+    await expectBooks(p);
+  });
+
+  it('without a key for more than 7 days: once a day too', async () => {
+    const p = await waiting(await newShop());
+    await setRefunds(p, `created_at = now() - interval '8 days'`);
+    setPaymentProviderForTests(null);
+    expect(await runRefundJob(p.t, p.refundId)).toBe('done');
+    await expectNextIn(p.t, p.refundId, DAY);
+    expect(alarms('refund_stuck')).toHaveLength(1);
   });
 });
 
@@ -777,44 +927,24 @@ describe('payments.daily', () => {
     expect(await refundEffectsOf(p)).toEqual([HALF]);
   });
 
-  it('one of more than 7 days whose job is gone: the alarm', async () => {
+  it('one of more than 7 days whose job is gone: revived after 25 hours, with the alarm', async () => {
     const t = await newShop();
     const p = await waiting(t);
     await deleteTries(p, p.refundId);
-    await setRefunds(
-      p,
-      `created_at = now() - interval '8 days', updated_at = now() - interval '3 hours'`,
-    );
+    const old = `created_at = now() - interval '8 days'`;
+    await setRefunds(p, `${old}, updated_at = now() - interval '24 hours 50 minutes'`);
     expect(await daily(t)).toBe('done');
     expect(await triesOf(t, p.refundId)).toEqual([]);
-    expect(await storedPayment(p)).toMatchObject({ alarm_code: 'refund_stuck' });
-    expect(alarms('refund_stuck')).toHaveLength(1);
-  });
-
-  it('compares payments of any age while a refund of theirs is open', async () => {
-    const t = await newShop();
-    const [open, over] = [await rig.paid(t), await rig.paid(t)];
-    for (const p of [open, over]) {
-      await refund(p, HALF);
-      await setStored(
-        p,
-        `created_at = now() - interval '40 days', looked_at = now() - interval '1 day'`,
-      );
-    }
-    // The bank still works on this one.
-    await setRefunds(open, `state = 'pending', told_at = null`);
-    await setStored(open, `state = 'paid', refunded_minor = 0`);
+    await setRefunds(p, `updated_at = now() - interval '25 hours 1 minute'`);
     expect(await daily(t)).toBe('done');
-    expect(await states(open)).toEqual([['own', HALF, 'succeeded']]);
-    const age = async (p: Started) =>
-      Date.now() - ((await storedPayment(p)).looked_at?.getTime() ?? 0);
-    expect(await age(open)).toBeLessThan(30_000);
-    expect(await age(over)).toBeGreaterThan(20 * HOUR);
+    await expectNextIn(t, p.refundId, 0);
+    expect(alarms('refund_stuck')).toHaveLength(1);
+    expect(await storedPayment(p)).toMatchObject({ alarm_code: null });
   });
 });
 
 describe('a process that is killed with SIGKILL', () => {
-  /** A call in a process of its own that kills itself at the moment. */
+  /** A call or a run of the job in a process of its own that kills itself at the moment. */
   async function killedCall(input: object): Promise<void> {
     const { STRIPE_CONNECT_SECRET_KEY: _key, ...env } = process.env;
     const child = spawn(process.execPath, ['--import', 'tsx', childFile, JSON.stringify(input)], {
@@ -843,10 +973,11 @@ describe('a process that is killed with SIGKILL', () => {
   it.each([
     ['after the read', 'read', null, 0],
     ['after the look', 'looked', null, 0],
-    ['after the reservation', 'reserved', 'requested', 0],
-    ['after the sending', 'sent', 'requested', 1],
-    ['inside the change that settles', 'settling', 'requested', 1],
-    ['after the settling', 'settled', 'succeeded', 1],
+    ['after the reservation', 'reserved', 'asked', 0],
+    ['after the sending', 'sent', 'asked', 1],
+    ['after the new look', 'seen', 'asked', 1],
+    ['inside the change that settles', 'settling', 'asked', 1],
+    ['after the settling', 'settled', 'done', 1],
   ] as const)(
     '%s: one refund and one effect in the end',
     { timeout: 60_000 },
@@ -876,4 +1007,632 @@ describe('a process that is killed with SIGKILL', () => {
       expect(await refundEffectsOf(p)).toEqual([HALF]);
     },
   );
+
+  it.each([
+    ['after its look', 'looked', 0],
+    ['after its sending', 'sent', 1],
+    ['after its new look', 'seen', 1],
+    ['inside its change', 'settling', 1],
+  ] as const)(
+    'the job, %s: the queue repeats it, and one refund is made',
+    { timeout: 60_000 },
+    async (_name, killed, made) => {
+      const p = await waiting(await newShop());
+      const [{ outboxId } = { outboxId: '' }] = await triesOf(p.t, p.refundId);
+      await killedCall({ tenantId: p.t.tenantId, ref: outboxId, killed });
+      expect(await states(p)).toEqual([[HALF, 'asked']]);
+      expect(atStripe(p)).toHaveLength(made);
+      rig.connect.forgetKeys();
+      expect(await runOnce(p.t, PAYMENTS_REFUND_JOB, outboxId)).toBe('done');
+      expect(await states(p)).toEqual([[HALF, 'done']]);
+      expect(atStripe(p)).toEqual([[HALF, 'succeeded']]);
+      await expectBooks(p);
+    },
+  );
+});
+
+// ---- the walk of a refund ----
+
+/** What ends a process at a place: nothing here knows it, so nothing is stored after it. */
+class Killed extends Error {
+  constructor() {
+    super('killed');
+  }
+}
+const die = () => Promise.reject(new Killed());
+
+/** Where a refund stops, and what is there then. */
+interface Stop {
+  name: string;
+  /** Ends the call, or the run of the job whose pointer it answers. */
+  stop: (p: Paid, commandId: string) => Promise<string | undefined>;
+  state: 'asked' | 'done' | 'failed';
+  /** Refunds of ours at Stripe. */
+  made: 0 | 1;
+  /** What it comes to; Stripe refuses it when it `failed`. */
+  end?: 'failed';
+  /** Every try gets the stored 500 of the key, until Stripe forgot it. */
+  stored500?: true;
+}
+const ask = (p: Paid, commandId: string) => refund(p, HALF, commandId);
+const killedCallOf = async (p: Paid, commandId: string) => {
+  await expect(ask(p, commandId)).rejects.toThrow(Killed);
+  return undefined;
+};
+/** The first call is killed before it sends, and the first run of the job where `change` says. */
+const killedJob = (change: () => void) => async (p: Paid, commandId: string) => {
+  providerWith(() => ({ createRefund: die }));
+  await killedCallOf(p, commandId);
+  const [row] = await refundRowsOf(p);
+  const [{ outboxId } = { outboxId: '' }] = await triesOf(p.t, row?.id as string);
+  setPaymentProviderForTests(undefined);
+  change();
+  expect(await runOnce(p.t, PAYMENTS_REFUND_JOB, outboxId)).toBe('failed');
+  return outboxId;
+};
+const dieInChange = () =>
+  onEffect(() => {
+    throw new Killed();
+  });
+/** The new look after the sending is `after(answer)`. */
+const newLook = (after: (answer: PaymentSnapshot) => Promise<PaymentSnapshot>) =>
+  providerWith((real) => {
+    let sent = false;
+    return {
+      createRefund: async (i) => {
+        const made = await real.createRefund(i);
+        sent = true;
+        return made;
+      },
+      readPayment: async (i) => {
+        const answer = await real.readPayment(i);
+        return sent ? after(answer) : answer;
+      },
+    };
+  });
+
+/** The SDK repeats nothing by itself, so one failure is enough and no pause is waited for. */
+const onceOnly = () => providerWith(() => ({}));
+
+const STOPS: Stop[] = [
+  {
+    ...{ name: '3: reserved, killed before the sending', state: 'asked', made: 0 },
+    stop: (p, id) => {
+      providerWith(() => ({ createRefund: die }));
+      return killedCallOf(p, id);
+    },
+  },
+  {
+    ...{ name: '4: sent, and Stripe never got it', state: 'asked', made: 0 },
+    stop: async (p, id) => {
+      onceOnly();
+      rig.connect.fail('refunds.create', 503);
+      expect(await ask(p, id)).toMatchObject({ refundedMinor: 0 });
+      return undefined;
+    },
+  },
+  {
+    ...{ name: '5: Stripe acted, and the answer was lost', state: 'asked', made: 1 },
+    stop: async (p, id) => {
+      onceOnly();
+      rig.connect.fail('refunds.create', 503, { acted: true });
+      expect(await ask(p, id)).toMatchObject({ refundedMinor: 0 });
+      return undefined;
+    },
+  },
+  {
+    ...{ name: '5: Stripe acted, killed', state: 'asked', made: 1 },
+    stop: (p, id) => {
+      providerWith((real) => ({ createRefund: (i) => real.createRefund(i).then(die) }));
+      return killedCallOf(p, id);
+    },
+  },
+  {
+    ...{ name: '6: refused, killed before that was stored', state: 'asked', made: 0 },
+    end: 'failed',
+    stop: (p, id) => {
+      rig.connect.fail('refunds.create', 400, { times: 2 });
+      providerWith((real) => ({ createRefund: (i) => real.createRefund(i).catch(die) }));
+      return killedCallOf(p, id);
+    },
+  },
+  {
+    ...{ name: '7: a 500 that Stripe keeps under our key', state: 'asked', made: 0 },
+    stored500: true,
+    stop: async (p, id) => {
+      rig.connect.fail('refunds.create', 500);
+      expect(await ask(p, id)).toMatchObject({ refundedMinor: 0 });
+      return undefined;
+    },
+  },
+  {
+    ...{ name: '8: the look after the answer failed', state: 'asked', made: 1 },
+    stop: async (p, id) => {
+      const off = rig.connect.onRequest(({ op, phase }) => {
+        if (op === 'refunds.create' && phase === 'done') rig.connect.fail('sessions.read', 503);
+      });
+      onceOnly();
+      expect(await ask(p, id)).toMatchObject({ refundedMinor: 0 });
+      off();
+      return undefined;
+    },
+  },
+  {
+    ...{ name: '9: that look is dropped, and the newer one had it', state: 'done', made: 1 },
+    stop: async (p, id) => {
+      newLook(async (answer) => {
+        setPaymentProviderForTests(undefined);
+        expect(await rig.send(rig.another(p))).toBe(200);
+        return answer;
+      });
+      expect(await ask(p, id)).toMatchObject({ refundedMinor: HALF });
+      return undefined;
+    },
+  },
+  {
+    ...{ name: '9: that look is dropped, and it is still asked', state: 'asked', made: 1 },
+    stop: async (p, id) => {
+      newLook(async (answer) => {
+        await setStored(p, 'merged_look_at = clock_timestamp()');
+        return answer;
+      });
+      expect(await ask(p, id)).toMatchObject({ refundedMinor: 0 });
+      return undefined;
+    },
+  },
+  {
+    ...{ name: '10: that look shows another payment', state: 'asked', made: 1 },
+    stop: async (p, id) => {
+      newLook(async (answer) => ({ ...answer, paymentRef: newId() }));
+      expect(await ask(p, id)).toMatchObject({ refundedMinor: 0 });
+      expect(await storedPayment(p)).toMatchObject({ alarm_code: 'session_mismatch' });
+      return undefined;
+    },
+  },
+  {
+    ...{ name: '11: killed in the change that settles', state: 'asked', made: 1 },
+    stop: (p, id) => {
+      dieInChange();
+      return killedCallOf(p, id);
+    },
+  },
+  {
+    ...{ name: '12: settled, killed before the caller heard', state: 'done', made: 1 },
+    stop: async (p, id) => {
+      await ask(p, id);
+      return undefined;
+    },
+  },
+  {
+    ...{ name: '13: the job killed after its look', state: 'asked', made: 0 },
+    stop: killedJob(() => providerWith(() => ({ createRefund: die }))),
+  },
+  {
+    ...{ name: '13: the job killed after its sending', state: 'asked', made: 1 },
+    stop: killedJob(() =>
+      providerWith((real) => ({ createRefund: (i) => real.createRefund(i).then(die) })),
+    ),
+  },
+  {
+    ...{ name: '13: the job killed after its new look', state: 'asked', made: 1 },
+    stop: killedJob(() => newLook(die)),
+  },
+  {
+    ...{ name: '13: the job killed in its change', state: 'asked', made: 1 },
+    stop: killedJob(dieInChange),
+  },
+];
+
+/** What happens before the next try, and while its look is under way. */
+const BETWEEN = {
+  'nothing else': '',
+  '(a) Stripe forgot the key': 'a',
+  '(b) a look that failed and a mismatch are stored': 'b',
+  '(c) a newer look of an event is merged first': 'c',
+  '(a) and (b)': 'ab',
+  '(a) and (c)': 'ac',
+} as const;
+
+describe('the walk of a refund, at a Stripe without a limit of its own', () => {
+  let limited: AppRig;
+  beforeAll(async () => {
+    limited = rig;
+    rig = await startPaymentsRig('gate', {}, { enforceRefundLimit: false });
+    rig.use();
+  });
+  afterAll(async () => {
+    await rig.close();
+    rig = limited;
+  });
+
+  /** `meanwhile` runs after the next look here began and has its answer, and before it is stored. */
+  const duringLook = (meanwhile: () => Promise<void>) =>
+    providerWith((real) => {
+      let first = true;
+      return {
+        readPayment: async (i) => {
+          const answer = await real.readPayment(i);
+          if (first) {
+            first = false;
+            setPaymentProviderForTests(undefined);
+            await meanwhile();
+          }
+          return answer;
+        },
+      };
+    });
+  /** The daily run looks at the payment and fails, and once more and finds another payment. */
+  async function failedLooks(p: Paid): Promise<void> {
+    await setStored(p, 'looked_at = null');
+    const off = rig.connect.fail('sessions.read', 400);
+    expect(await daily(p.t)).toBe('done');
+    off();
+    expect(await storedPayment(p)).toMatchObject({ looked_at: expect.any(Date) });
+    await setStored(p, 'looked_at = null');
+    mismatched();
+    expect(await daily(p.t)).toBe('done');
+    setPaymentProviderForTests(undefined);
+    expect(await storedPayment(p)).toMatchObject({ alarm_code: 'session_mismatch' });
+  }
+
+  for (const [between, how] of Object.entries(BETWEEN)) {
+    it.each(STOPS)(`$name; ${between}`, { timeout: 30_000 }, async (line) => {
+      const p = await rig.paid(await newShop());
+      const commandId = newId();
+      const ref = await line.stop(p, commandId);
+      setPaymentProviderForTests(undefined);
+      onEffect(null);
+      const [row, ...more] = await refundRowsOf(p);
+      const refundId = row?.id as string;
+      expect([row?.state, more]).toEqual([line.state, []]);
+      expect(atStripe(p)).toHaveLength(line.made);
+
+      const next = () =>
+        ref === undefined
+          ? runRefundJob(p.t, refundId, true)
+          : runOnce(p.t, PAYMENTS_REFUND_JOB, ref, true);
+      if (how.includes('a')) rig.connect.forgetKeys();
+      if (how.includes('b')) duringLook(() => failedLooks(p));
+      if (how.includes('c')) {
+        duringLook(async () => {
+          expect(await rig.send(rig.another(p))).toBe(200);
+        });
+      }
+      rig.sent.length = 0;
+      expect(await next()).toBe('done');
+      setPaymentProviderForTests(undefined);
+      const sendings = () => rig.sent.filter((s) => s.method === 'POST');
+      if (line.made === 1) expect(sendings()).toEqual([]);
+      if (line.stored500 && !how.includes('a')) {
+        // Once more in an hour, for as long as the key is kept.
+        for (let n = 0; n < 2; n += 1) {
+          expect(await states(p)).toEqual([[HALF, 'asked']]);
+          await expectNextIn(p.t, refundId, HOUR);
+          if (n === 1) rig.connect.forgetKeys();
+          expect(await runRefundJob(p.t, refundId, true)).toBe('done');
+        }
+      }
+
+      const { end = 'done' } = line;
+      // The look of the try may have been dropped as the older one, when it had nothing to send.
+      if ((await refundRowsOf(p))[0]?.state === 'asked') {
+        expect(await triesOf(p.t, refundId)).toHaveLength(1);
+        expect(await runRefundJob(p.t, refundId)).toBe('done');
+      }
+      expect(await states(p)).toEqual([[HALF, end]]);
+      expect(atStripe(p)).toEqual(end === 'done' ? [[HALF, 'succeeded']] : []);
+      expect(await refundEffectsOf(p)).toEqual(end === 'done' ? [HALF] : []);
+      expect(await toldOf(p)).toEqual(end === 'done' ? [] : [['refund_failed', null]]);
+      await expectBooks(p);
+
+      // The same command answers what became of it, and sends nothing; the rest can be given.
+      rig.sent.length = 0;
+      if (end === 'done') {
+        expect(await ask(p, commandId)).toMatchObject({ refundedMinor: HALF });
+        expect(await refusal(refund(p, HALF + 1))).toBe('amountMinor refund_too_large');
+      } else {
+        expect(await refusal(ask(p, commandId))).toMatch(/^payment refund_refused/);
+        expect(await refund(p, ALL)).toMatchObject({ state: 'refunded' });
+      }
+      expect(sendings()).toHaveLength(end === 'done' ? 0 : 1);
+    });
+  }
+
+  it('10: no try sends anything while Stripe shows another payment, however often', async () => {
+    const p = await rig.paid(await newShop());
+    providerWith(() => ({ createRefund: die }));
+    const commandId = newId();
+    await killedCallOf(p, commandId);
+    const [row] = await refundRowsOf(p);
+    mismatched();
+    rig.sent.length = 0;
+    for (let n = 0; n < 3; n += 1) {
+      expect(await runRefundJob(p.t, row?.id as string)).toBe('done');
+      expect(await ask(p, commandId)).toMatchObject({ refundedMinor: 0 });
+      await expectNextIn(p.t, row?.id as string, HOUR);
+    }
+    expect(rig.sent.filter((s) => s.method === 'POST')).toEqual([]);
+    expect(await storedPayment(p)).toMatchObject({ alarm_code: 'session_mismatch' });
+  });
+
+  it('one that is at Stripe and failed there is not sent again: it is over, and the admins hear it', async () => {
+    const p = await rig.paid(await newShop());
+    providerWith((real) => ({ createRefund: (i) => real.createRefund(i).then(die) }));
+    await killedCallOf(p, newId());
+    setPaymentProviderForTests(undefined);
+    const [there] = rig.refundsAt(p.intentId);
+    await rig.during(() => rig.connect.setRefund(there?.id as string, 'failed'));
+    rig.connect.forgetKeys();
+    const [row] = await refundRowsOf(p);
+    expect(await runRefundJob(p.t, row?.id as string)).toBe('done');
+    expect(await states(p)).toEqual([[HALF, 'failed']]);
+    expect(atStripe(p)).toEqual([[HALF, 'failed']]);
+    expect(await toldOf(p)).toEqual([['refund_failed', null]]);
+    await expectBooks(p);
+  });
+
+  it('5: the look of the next try is dropped as the older one and shows it all the same: nothing is sent', async () => {
+    const p = await rig.paid(await newShop());
+    providerWith((real) => ({ createRefund: (i) => real.createRefund(i).then(die) }));
+    await killedCallOf(p, newId());
+    setPaymentProviderForTests(undefined);
+    rig.connect.forgetKeys();
+    const [row] = await refundRowsOf(p);
+    duringLook(() => setStored(p, 'merged_look_at = clock_timestamp()').then(() => {}));
+    rig.sent.length = 0;
+    expect(await runRefundJob(p.t, row?.id as string)).toBe('done');
+    expect(rig.sent.filter((s) => s.method === 'POST')).toEqual([]);
+    expect(await states(p)).toEqual([[HALF, 'asked']]);
+    await expectNextIn(p.t, row?.id as string, HOUR);
+    expect(await runRefundJob(p.t, row?.id as string)).toBe('done');
+    expect(await states(p)).toEqual([[HALF, 'done']]);
+    expect(atStripe(p)).toHaveLength(1);
+    await expectBooks(p);
+  });
+
+  // ---- 14: access taken away ----
+
+  it('14: before the look: refused with account_closed, and nothing is reserved', async () => {
+    for (const heard of [true, false]) {
+      const p = await rig.paid(await newShop());
+      await takeAccess(p.t, heard);
+      expect(await refusal(refund(p, HALF))).toBe('payment account_closed');
+      expect(await refundRowsOf(p)).toEqual([]);
+    }
+  });
+
+  it('14: at the first sending: failed with account_closed, and the amount is free', async () => {
+    const p = await rig.paid(await newShop());
+    const off = rig.connect.onRequest(async ({ op, phase }) => {
+      if (op === 'refunds.create' && phase === 'received') {
+        await rig.connect.revokeAccess(p.t.accountId);
+      }
+    });
+    const commandId = newId();
+    expect(await refusal(ask(p, commandId))).toBe('payment account_closed');
+    off();
+    expect(await refundRowsOf(p)).toMatchObject([
+      { state: 'failed', error_code: 'account_closed', provider_refund_id: null },
+    ]);
+    expect(atStripe(p)).toEqual([]);
+    // Who asked has heard it; the same command says it again, and the job finds nothing to do.
+    expect(await toldOf(p)).toEqual([]);
+    rig.sent.length = 0;
+    expect(await refusal(ask(p, commandId))).toBe('payment account_closed');
+    const [row] = await refundRowsOf(p);
+    expect(await runRefundJob(p.t, row?.id as string)).toBe('done');
+    expect(rig.sent).toEqual([]);
+  });
+
+  it('14: at the sending of the job, after a look that did not show it: failed, and the admins hear it', async () => {
+    const p = await waiting(await newShop());
+    const off = rig.connect.onRequest(async ({ op, phase }) => {
+      if (op === 'refunds.create' && phase === 'received') {
+        await rig.connect.revokeAccess(p.t.accountId);
+      }
+    });
+    expect(await runRefundJob(p.t, p.refundId)).toBe('done');
+    off();
+    expect(await refundRowsOf(p)).toMatchObject([
+      { state: 'failed', error_code: 'account_closed' },
+    ]);
+    expect(await toldOf(p)).toEqual([['refund_failed', null]]);
+    expect(await triesOf(p.t, p.refundId)).toEqual([]);
+  });
+
+  it.each(['the job', 'the same command'] as const)(
+    '14: before %s: it may have been made, so it stays asked and counts, the admins hear it once, and no try follows',
+    async (by) => {
+      const p = await waiting(await newShop());
+      await takeAccess(p.t);
+      if (by === 'the job') expect(await runRefundJob(p.t, p.refundId)).toBe('done');
+      else expect(await refusal(ask(p, p.commandId))).toBe('payment account_closed');
+      const left = async () => {
+        expect(await refundRowsOf(p)).toMatchObject([
+          { state: 'asked', error_code: 'account_closed' },
+        ]);
+        expect(await toldOf(p)).toEqual([['refund_unclear', null]]);
+      };
+      await left();
+      if (by === 'the same command') expect(await runRefundJob(p.t, p.refundId)).toBe('done');
+      expect(await triesOf(p.t, p.refundId)).toEqual([]);
+      rig.sent.length = 0;
+      expect(await refusal(ask(p, p.commandId))).toBe('payment account_closed');
+      expect(rig.sent).toEqual([]);
+      // The daily run leaves it alone, however long it waits.
+      await setRefunds(
+        p,
+        `created_at = now() - interval '9 days', updated_at = now() - interval '5 days'`,
+      );
+      expect(await daily(p.t)).toBe('done');
+      expect(await triesOf(p.t, p.refundId)).toEqual([]);
+      expect(alarms('refund_stuck')).toEqual([]);
+      await left();
+    },
+  );
+
+  it('14: refused while the account is not closed here (a wrong key): the tries go on', async () => {
+    const p = await waiting(await newShop());
+    await takeAccess(p.t, false);
+    expect(await runRefundJob(p.t, p.refundId, true)).toBe('done');
+    expect(await ask(p, p.commandId)).toMatchObject({ refundedMinor: 0 });
+    expect(await refundRowsOf(p)).toMatchObject([{ state: 'asked', error_code: null }]);
+    await expectNextIn(p.t, p.refundId, HOUR);
+    expect(await toldOf(p)).toEqual([]);
+  });
+
+  // ---- 15: two senders of one command ----
+
+  /** Calls of one command, each held just before its sending and after it, as `Stripe` is told. */
+  function sender(p: Paid, commandId: string, refuse: boolean) {
+    const gate = () => {
+      let open = () => {};
+      const opened = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      return { opened, open };
+    };
+    const [reached, send, sent, look] = [gate(), gate(), gate(), gate()];
+    providerWith((real) => {
+      let done = false;
+      return {
+        createRefund: async (i) => {
+          reached.open();
+          await send.opened;
+          // Not kept under the key, as when the access or the key of the platform is refused.
+          if (refuse) rig.connect.fail('refunds.create', 400);
+          const answer = await real.createRefund(i);
+          done = true;
+          sent.open();
+          return answer;
+        },
+        readPayment: async (i) => {
+          if (done) await look.opened;
+          return real.readPayment(i);
+        },
+      };
+    });
+    const answer = ask(p, commandId).then(
+      (payment) => payment.refundedMinor,
+      (error: ValidationError) => error.issues[0]?.code,
+    );
+    const { opened: atSending } = reached;
+    return { atSending, send: send.open, sent: sent.opened, look: look.open, answer };
+  }
+
+  it.each([
+    ['the refused one first', true],
+    ['the refused one last', false],
+  ])(
+    '15: one is refused while the other acts (%s): failed until a look sees it, and never beyond the limit',
+    async (_name, refusedFirst) => {
+      const p = await rig.paid(await newShop());
+      const commandId = newId();
+      const refused = sender(p, commandId, true);
+      await refused.atSending;
+      const acts = sender(p, commandId, false);
+      await acts.atSending;
+      setPaymentProviderForTests(undefined);
+      const order = [
+        async () => {
+          refused.send();
+          expect(await refused.answer).toBe('refund_refused');
+        },
+        async () => {
+          acts.send();
+          await acts.sent;
+        },
+      ];
+      for (const step of refusedFirst ? order : order.reverse()) await step();
+      expect(await states(p)).toEqual([[HALF, 'failed']]);
+      expect(atStripe(p)).toEqual([[HALF, 'succeeded']]);
+      // Another refund looks first, sees that the money left, and gets only what is left.
+      expect(await refusal(refund(p, HALF + 1))).toBe('amountMinor refund_too_large');
+      expect(await states(p)).toEqual([[HALF, 'done']]);
+      acts.look();
+      expect(await acts.answer).toBe(HALF);
+      expect(await refund(p, HALF)).toMatchObject({ state: 'refunded' });
+      expect(await refusal(refund(p, 1))).toBe('amountMinor refund_too_large');
+      expect(await refundEffectsOf(p)).toEqual([HALF, HALF]);
+      expect(await storedPayment(p)).toMatchObject({ alarm_code: null });
+      await expectBooks(p);
+    },
+  );
+
+  it.each([
+    ['its event', 'event'],
+    ['the daily run', 'daily'],
+  ])(
+    '15: the one that acted is killed: %s finds the refund, and the row is done',
+    async (_name, by) => {
+      const p = await rig.paid(await newShop());
+      const commandId = newId();
+      const refused = sender(p, commandId, true);
+      await refused.atSending;
+      const acts = sender(p, commandId, false);
+      await acts.atSending;
+      setPaymentProviderForTests(undefined);
+      const events = await rig.during(async () => {
+        acts.send();
+        await acts.sent;
+      });
+      refused.send();
+      expect(await refused.answer).toBe('refund_refused');
+      expect(await states(p)).toEqual([[HALF, 'failed']]);
+      // Its look never comes back.
+      if (by === 'event') for (const event of events) expect(await rig.send(event)).toBe(200);
+      else {
+        const old = `created_at = now() - interval '40 days'`;
+        await setStored(p, `${old}, looked_at = now() - interval '1 day'`);
+        expect(await daily(p.t)).toBe('done');
+      }
+      expect(await states(p)).toEqual([[HALF, 'done']]);
+      expect(await refundEffectsOf(p)).toEqual([HALF]);
+      await expectBooks(p);
+      acts.look();
+      expect(await acts.answer).toBe(HALF);
+    },
+  );
+
+  it('15: the one that acted comes back from the bank before anybody looked: nothing is told twice', async () => {
+    const p = await rig.paid(await newShop());
+    const commandId = newId();
+    const refused = sender(p, commandId, true);
+    await refused.atSending;
+    const acts = sender(p, commandId, false);
+    await acts.atSending;
+    setPaymentProviderForTests(undefined);
+    acts.send();
+    await acts.sent;
+    refused.send();
+    expect(await refused.answer).toBe('refund_refused');
+    const [there] = rig.refundsAt(p.intentId);
+    for (const e of await rig.during(() => rig.connect.setRefund(there?.id as string, 'failed'))) {
+      expect(await rig.send(e)).toBe(200);
+    }
+    expect(await refundRowsOf(p)).toMatchObject([
+      { state: 'failed', provider_refund_id: there?.id },
+    ]);
+    acts.look();
+    expect(await acts.answer).toBe('refund_refused');
+    // Both callers heard it, and nobody ever thought that the money was given back.
+    expect([await toldOf(p), await refundEffectsOf(p)]).toEqual([[], []]);
+    await expectBooks(p);
+  });
+
+  it('15: one is refused while the other still looks: that one sends nothing any more', async () => {
+    const p = await rig.paid(await newShop());
+    const commandId = newId();
+    const refused = sender(p, commandId, true);
+    await refused.atSending;
+    duringLook(async () => {
+      refused.send();
+      expect(await refused.answer).toBe('refund_refused');
+      // The amount is free, and somebody takes it.
+      expect(await refund(p, ALL)).toMatchObject({ state: 'refunded' });
+    });
+    expect(await refusal(ask(p, commandId))).toMatch(/^payment refund_refused/);
+    expect(atStripe(p)).toEqual([[ALL, 'succeeded']]);
+    await expectBooks(p);
+  });
 });

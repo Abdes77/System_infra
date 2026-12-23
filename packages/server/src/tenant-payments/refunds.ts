@@ -1,20 +1,23 @@
-// Giving money back (autobuild/SPEC.md Q45.907): never more than was paid, and once for each
-// command. Four steps, and a process may die between any two of them: the payment is compared with
-// the provider, so that refunds made by hand are in our rows; the refund is reserved under the
-// payment's lock, with a job that carries on when we do not; it is sent; the answer is stored.
+// Giving money back (autobuild/SPEC.md Q45.907): never more than came in, and once for each command.
+// Five steps, and a process may die between any two of them: the payment is compared with the
+// provider, so that refunds made by hand count; the refund is reserved under the payment's lock, with
+// a job that carries on when we do not; it is sent; a new look sees it; what that look shows, the total
+// and the state of the refund, is stored in one change. The answer of the sending settles nothing.
 //
-// A reserved refund counts against the limit until it is known that no money left. Only the
-// provider's refusal of the sending proves that. No answer proves nothing, and neither does a look
-// that is refused. The provider forgets an idempotency key after about a day, so everybody but the
-// very first sender looks for the refund before sending it.
+// A reserved refund is `asked` and counts against the limit until it is known what became of it.
+// Only the provider's refusal of the sending proves that no money left. No answer proves nothing,
+// and neither does a look that is refused. The provider forgets an idempotency key after about a
+// day, so everybody but the very first sender looks for the refund before sending it, in the
+// provider's own list and never in what is stored here: a look that was not stored, as an older one
+// is not, has seen it all the same.
 //
-// The callers check the sign-in (./access.ts, `assertMoneyActor`). Whether the tenant still has the
-// feature is not asked: who paid may still be owed money (Q45.909).
+// The callers check the sign-in (./access.ts, `assertMoneyActor`). Neither the tenant's feature nor
+// its billing stage is asked: who paid may still be owed money (Q45.909).
 import {
   type Actor,
   type Change,
   commitChange,
-  ForbiddenError,
+  platformApi,
   type Row,
   type TenantDb,
   type TenantWriteTx,
@@ -23,6 +26,7 @@ import {
 import { newId } from '@erp/db/id';
 import { enqueueJob } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
+import { assertMember } from './access.ts';
 import {
   applySnapshot,
   factsOf,
@@ -32,18 +36,22 @@ import {
   readLook,
 } from './apply.ts';
 import { PaymentProviderError } from './errors.ts';
-import { mergeFacts, type RefundState } from './facts.ts';
+import { isRefundOf, mismatchOf, type RefundState } from './facts.ts';
+import { tellAdmins } from './notices.ts';
 import { isId } from './prepare.ts';
 import { type PaymentProvider, paymentProvider } from './provider/index.ts';
 import { lockPayment, paymentRow } from './rows.ts';
-import type { PaymentRow, ProviderRefund, RefundPayment } from './types.ts';
+import type { PaymentRow, RefundPayment } from './types.ts';
 
 /** The job that carries on with a reserved refund (./look.ts, `sendRefund`). */
 export const PAYMENTS_REFUND_JOB = 'payments.refund.send';
 /** By then the call that reserved it has ended: its provider object has 20 seconds. */
 const FIRST_TRY_MS = 60_000;
 
-const refused = (path: string, code: string, message?: string) =>
+/** The platform may no longer act on the tenant's account (Q45.905, `deauthorized`). */
+export const ACCOUNT_CLOSED = 'account_closed';
+
+export const refused = (path: string, code: string, message?: string) =>
   new ValidationError([{ path, code, ...(message === undefined ? {} : { message }) }]);
 
 // ---- the rows ----
@@ -78,7 +86,7 @@ async function findRefund(
   };
 }
 
-async function findPayment(tx: Reads, paymentId: string): Promise<Row | null> {
+export async function findPayment(tx: Reads, paymentId: string): Promise<Row | null> {
   const [row] = await tx.query<Row>(
     'select * from tenant.payments where tenant_id = $1::uuid and id = $2::uuid',
     [tx.tenantId, paymentId],
@@ -103,16 +111,16 @@ export interface RefundRun {
   commit: <T>(change: Change<T>) => Promise<T>;
   provider: PaymentProvider;
   /**
-   * Runs last in the transaction that stores the provider's answer, when the refund still waits
-   * after it: the answer was not about it.
+   * Given by the job, where nobody waits for the outcome: the admins are told when it failed. Runs
+   * last in the transaction that stores a look, when the refund is still `asked` after it.
    */
-  stillWaits?: (tx: TenantWriteTx) => Promise<void>;
+  stillAsked?: (tx: TenantWriteTx) => Promise<void>;
 }
 
 /** What became of a refund. */
 export interface SettledRefund {
   state: RefundState;
-  /** Why the provider refused it. */
+  /** Why the provider refused it, or why nobody knows (`payment_refunds.error_code`, 4533). */
   errorCode: string | null;
 }
 
@@ -138,16 +146,14 @@ async function settle(
   refundId: string,
   look: PaymentLook,
 ): Promise<SettledRefund> {
-  let settled: SettledRefund = { state: 'requested', errorCode: null };
+  const { commit, actor, stillAsked } = run;
+  let settled: SettledRefund = { state: 'asked', errorCode: null };
   await applySnapshot({
-    commit: run.commit,
-    actor: run.actor,
-    paymentId,
-    look,
-    event: null,
+    ...{ commit, actor, paymentId, look, event: null },
+    ...(stillAsked ? {} : { awaited: refundId }),
     after: async (tx) => {
       settled = await stateOfRefund(tx, refundId);
-      if (settled.state === 'requested') await run.stillWaits?.(tx);
+      if (settled.state === 'asked') await stillAsked?.(tx);
     },
   });
   return settled;
@@ -155,7 +161,7 @@ async function settle(
 
 /** The provider refused the sending: no money left, and the amount is free again. */
 async function settleRefused(run: RefundRun, r: ToSend, code: string): Promise<SettledRefund> {
-  const { paymentId, refundId, amountMinor } = r;
+  const { paymentId, refundId } = r;
   try {
     return await run.commit<SettledRefund>({
       actor: run.actor,
@@ -170,17 +176,16 @@ async function settleRefused(run: RefundRun, r: ToSend, code: string): Promise<S
           `update tenant.payment_refunds
               set state = 'failed', error_code = $3, updated_at = now()
             where tenant_id = $1::uuid and id = $2::uuid
-              and state = 'requested' and provider_refund_id is null
+              and state = 'asked' and provider_refund_id is null
             returning id`,
           [tx.tenantId, refundId, code],
         );
         if (rows.length === 0) throw new Settled(await stateOfRefund(tx, refundId));
+        if (run.stillAsked) await tellAdmins(tx, { paymentId, code: 'refund_failed', day: null });
         return { state: 'failed', errorCode: code };
       },
-      audit: () => ({ refundId, amountMinor, code }),
-      events: () => [
-        { topic: 'payments.refund_refused', payload: { paymentId, refundId, amountMinor } },
-      ],
+      audit: () => ({ refundId, code }),
+      events: () => [{ topic: 'payments.refund_refused', payload: { paymentId, refundId } }],
     });
   } catch (error) {
     if (error instanceof Settled) return error.refund;
@@ -188,48 +193,138 @@ async function settleRefused(run: RefundRun, r: ToSend, code: string): Promise<S
   }
 }
 
-/** Sends a refund and stores the answer; `look`: the last look at its payment. */
-async function send(run: RefundRun, r: ToSend, look: PaymentLook): Promise<SettledRefund> {
-  let answer: ProviderRefund;
+/** Sends a refund, looks again and stores what that look shows. */
+async function send(run: RefundRun, r: ToSend, sessionId: string): Promise<SettledRefund> {
   try {
-    answer = await run.provider.createRefund(r);
+    await run.provider.createRefund(r);
   } catch (error) {
     if (!(error instanceof PaymentProviderError && error.kind === 'refused')) throw error;
-    return settleRefused(run, r, error.code);
+    const { code } = error;
+    return settleRefused(run, r, code === 'account_revoked' ? ACCOUNT_CLOSED : code);
   }
-  const { began, snapshot } = look;
-  const refunds = [...snapshot.refunds, { ...answer, refundRef: r.refundId }];
-  return settle(run, r.paymentId, r.refundId, { began, snapshot: { ...snapshot, refunds } });
+  const { accountId, paymentId, refundId } = r;
+  return settle(
+    run,
+    paymentId,
+    refundId,
+    await readLook(run.db, run.provider, { accountId, sessionId }),
+  );
 }
 
 /**
  * Carries on with a refund that was reserved before and may have been sent: looks for it at the
- * provider first, and sends it only when it is not there. Nothing is sent when the look fails
- * (`PaymentProviderError`, whatever its kind) or is not about this payment.
+ * provider first, and sends it only when it is not there, whatever became of it there. Nothing is
+ * sent when a look fails (`PaymentProviderError`, whatever its kind) or is not about this payment.
  */
 export async function resumeRefund(run: RefundRun, refundId: string): Promise<SettledRefund> {
-  const [refund, payment] = await run.db.read(async (tx) => {
+  const [refund, payment, facts] = await run.db.read(async (tx) => {
     const found = await findRefund(tx, 'id', refundId);
-    return [found, found && (await findPayment(tx, found.paymentId))] as const;
+    const row = found && (await findPayment(tx, found.paymentId));
+    return [found, row, row && (await factsOf(tx, row))] as const;
   });
-  if (refund === null || payment === null) throw new Error('payments: no such refund');
-  if (refund.state !== 'requested') return refund;
+  if (refund === null || payment === null || facts === null) {
+    throw new Error('payments: no such refund');
+  }
+  if (refund.state !== 'asked') return refund;
   const { paymentId, amountMinor } = refund;
   const accountId = payment.account_id as string;
-  const sessionId = payment.session_id as string | null;
-  if (sessionId === null) throw new Error('payments: the payment of a refund has no session');
+  const { sessionId, intentId } = facts;
+  if (sessionId === null || intentId === null) {
+    throw new Error('payments: the payment of a refund has no session or no intent');
+  }
 
   const look = await readLook(run.db, run.provider, { accountId, sessionId });
-  // What storing this look would make of the refund, by the same rules; a dispute is not asked here.
-  const seen = await run.db.read(async (tx) =>
-    mergeFacts(await factsOf(tx, payment), look.snapshot, true),
-  );
-  const waits = seen.facts.refunds.some((r) => r.id === refundId && r.state === 'requested');
-  const { intentId } = seen.facts;
-  if (seen.outcome === 'mismatch' || !waits || intentId === null) {
+  const isThere = look.snapshot.refunds.some((seen) => isRefundOf(refund, seen));
+  if (isThere || mismatchOf(facts, look.snapshot) !== null) {
     return settle(run, paymentId, refundId, look);
   }
-  return send(run, { refundId, paymentId, accountId, intentId, amountMinor }, look);
+  // Another sender of the command may have been refused meanwhile, and then the amount is free.
+  const now = await run.db.read((tx) => stateOfRefund(tx, refundId));
+  if (now.state !== 'asked') return now;
+  return send(run, { refundId, paymentId, accountId, intentId, amountMinor }, sessionId);
+}
+
+/**
+ * Whether `error` is a look at an account that will never answer again: the provider refuses the
+ * platform's access, and the account is `closed` here. While it is not, a wrong key of the platform
+ * may be the cause.
+ */
+export async function isAccountGone(accountId: string, error: unknown): Promise<boolean> {
+  if (!(error instanceof PaymentProviderError && error.code === 'account_revoked')) return false;
+  return (await platformApi().payment_account_find(accountId))?.state === 'closed';
+}
+
+/**
+ * Nobody will ever find out here whether a refund of such an account was made. It stays `asked` and
+ * holds its amount, there is no further try, and the admins are told once to look at the provider.
+ */
+export async function leaveToAdmins(
+  run: Pick<RefundRun, 'actor' | 'commit'>,
+  r: { paymentId: string; refundId: string },
+): Promise<void> {
+  const { paymentId, refundId } = r;
+  try {
+    await run.commit<void>({
+      actor: run.actor,
+      action: 'payments.refund_unclear',
+      object: { kind: 'payment', id: paymentId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        await lockPayment(tx, paymentId);
+        const rows = await tx.query(
+          `update tenant.payment_refunds set error_code = $3, updated_at = now()
+            where tenant_id = $1::uuid and id = $2::uuid
+              and state = 'asked' and error_code is distinct from $3
+            returning id`,
+          [tx.tenantId, refundId, ACCOUNT_CLOSED],
+        );
+        if (rows.length === 0) throw new Settled(await stateOfRefund(tx, refundId));
+        await tellAdmins(tx, { paymentId, code: 'refund_unclear', day: null });
+      },
+      audit: () => ({ refundId, code: ACCOUNT_CLOSED }),
+      events: () => [{ topic: 'payments.refund_unclear', payload: { paymentId, refundId } }],
+    });
+  } catch (error) {
+    if (!(error instanceof Settled)) throw error;
+  }
+}
+
+// ---- before a member decides ----
+
+/** The provider of a member's call; its time counts from the first look on. */
+export function memberProvider(): PaymentProvider {
+  const provider = paymentProvider();
+  if (provider === null) throw refused('payment', 'payments_not_configured');
+  return provider;
+}
+
+/**
+ * Compares a payment with the provider before a member decides about its money, so that what was
+ * given back or disputed there counts although its event was lost. `code`: the refusal when the
+ * provider does not show this payment.
+ */
+export async function lookFirst(
+  db: TenantDb,
+  actor: Actor,
+  provider: PaymentProvider,
+  payment: { id: string; accountId: string; sessionId: string },
+  code: string,
+): Promise<void> {
+  const { id: paymentId, accountId, sessionId } = payment;
+  let look: PaymentLook;
+  try {
+    look = await readLook(db, provider, { accountId, sessionId });
+  } catch (error) {
+    if (!(error instanceof PaymentProviderError)) throw error;
+    if (error.code === 'account_revoked') throw refused('payment', ACCOUNT_CLOSED);
+    if (error.kind === 'refused') throw refused('payment', code, error.code);
+    throw refused('payment', 'payments_provider_unavailable', error.code);
+  }
+  const commit = <T>(change: Change<T>) => commitChange(db, change);
+  const { result } = await applySnapshot({ commit, actor, paymentId, look, event: null });
+  // Not our payment any more, so what happened to its money is not known. The alarm is set.
+  if (result === 'mismatch') throw refused('payment', code);
 }
 
 // ---- asking for a refund ----
@@ -262,7 +357,7 @@ function reserve(
       if (seen !== null) throw new SeenBefore(seen);
       const payment = paymentRow(row);
       const intentId = row.intent_id as string | null;
-      if (payment.paidAt === null || intentId === null) {
+      if (payment.receivedMinor === 0 || intentId === null) {
         throw refused('payment', 'payment_not_paid');
       }
       // The bank decides about this money, and a refund beside it would pay twice.
@@ -272,9 +367,10 @@ function reserve(
       if (!Number.isSafeInteger(amountMinor) || amountMinor < 1) {
         throw refused('amountMinor', 'invalid_amount');
       }
+      // What is `done` is in the provider's total.
       const { refunds } = await factsOf(tx, row);
-      const taken = refunds.reduce((sum, r) => sum + (r.state === 'failed' ? 0 : r.amountMinor), 0);
-      if (amountMinor > payment.receivedMinor - taken) {
+      const asked = refunds.reduce((sum, r) => sum + (r.state === 'asked' ? r.amountMinor : 0), 0);
+      if (amountMinor > payment.receivedMinor - payment.refundedMinor - asked) {
         throw refused('amountMinor', 'refund_too_large');
       }
       // Before money leaves: what it means has to be known where the answer is stored.
@@ -282,9 +378,9 @@ function reserve(
       const refundId = newId();
       const inserted = await tx.query(
         `insert into tenant.payment_refunds
-           (tenant_id, id, payment_id, source, command_id, amount_minor, state, created_by)
-         values ($1::uuid, $2::uuid, $3::uuid, 'own', $4::uuid, $5::bigint, 'requested', $6::uuid)
-         on conflict (tenant_id, command_id) where command_id is not null do nothing
+           (tenant_id, id, payment_id, command_id, amount_minor, state, created_by)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::bigint, 'asked', $6::uuid)
+         on conflict (tenant_id, command_id) do nothing
          returning id`,
         [tx.tenantId, refundId, paymentId, commandId, amountMinor, actor.userId],
       );
@@ -303,7 +399,7 @@ function reserve(
       refundId,
       referenceId: payment.referenceId,
       amountMinor,
-      currency: payment.currency,
+      currency: payment.receivedCurrency,
     }),
     events: ({ refundId, payment }) => [
       {
@@ -312,49 +408,24 @@ function reserve(
           paymentId,
           purpose: payment.purpose,
           referenceId: payment.referenceId,
-          amountMinor: payment.amountMinor,
-          currency: payment.currency,
           refundId,
           refundMinor: amountMinor,
+          currency: payment.receivedCurrency,
         },
       },
     ],
   });
 }
 
-/** Compares the payment with the provider, so that refunds made by hand are in our rows. */
-async function lookFirst(
-  run: RefundRun,
-  payment: PaymentRow,
-  sessionId: string,
-): Promise<PaymentLook> {
-  const { id: paymentId, accountId } = payment;
-  let look: PaymentLook;
-  try {
-    look = await readLook(run.db, run.provider, { accountId, sessionId });
-  } catch (error) {
-    if (!(error instanceof PaymentProviderError)) throw error;
-    if (error.kind === 'refused') throw refused('payment', 'refund_refused', error.code);
-    throw refused('payment', 'payments_provider_unavailable', error.code);
-  }
-  const { commit, actor } = run;
-  const { result } = await applySnapshot({ commit, actor, paymentId, look, event: null });
-  // Not our payment any more: what was given back of it is not known. The alarm is set.
-  if (result === 'mismatch') throw refused('payment', 'refund_refused');
-  return look;
-}
-
 /**
- * Gives a payment back, wholly or in part. The same command by the same person for the same
- * payment and amount is one refund, whenever it comes again; the answer is the payment as it is
- * then, which counts the refund only once it succeeded. Another tenant's payment is a
+ * Gives a payment back, wholly or in part, in the currency that came in, also one whose sum
+ * `differs`. The same command by the same person for the same payment and amount is one refund,
+ * whenever it comes again; the answer is the payment as it is then. Another tenant's payment is a
  * `NotFoundError`, an actor who is no member or is in a support session a `ForbiddenError`; the
  * other refusals are the codes of the procedure `payments.refund` (`@erp/api-contract`).
  */
 export const refundPayment: RefundPayment = async (db, actor, input) => {
-  if (actor.userId === null || actor.staffId !== null) {
-    throw new ForbiddenError('a member of the tenant gives money back');
-  }
+  assertMember(actor);
   const { paymentId, amountMinor, commandId } = input;
   if (!isId(paymentId)) throw new NotFoundError();
   if (!isId(commandId)) throw refused('commandId', 'invalid_id');
@@ -363,45 +434,41 @@ export const refundPayment: RefundPayment = async (db, actor, input) => {
       [await findPayment(tx, paymentId), await findRefund(tx, 'command_id', commandId)] as const,
   );
   if (row === null) throw new NotFoundError();
+  const accountId = row.account_id as string;
 
   const asItIs = async (): Promise<PaymentRow> => {
     const now = await db.read((tx) => findPayment(tx, paymentId));
     if (now === null) throw new NotFoundError();
     return paymentRow(now);
   };
-  const provider = (): PaymentProvider => {
-    const configured = paymentProvider();
-    if (configured === null) throw refused('payment', 'payments_not_configured');
-    return configured;
-  };
-  const runWith = (p: PaymentProvider): RefundRun => ({
+  const runWith = (provider: PaymentProvider): RefundRun => ({
     db,
     actor,
     commit: (change) => commitChange(db, change),
-    provider: p,
+    provider,
   });
-  /** Waits for what became of the refund; without an answer the job carries on. */
-  const answered = async (settling: Promise<SettledRefund>): Promise<PaymentRow> => {
-    let settled: SettledRefund;
-    try {
-      settled = await settling;
-    } catch (error) {
-      if (!(error instanceof PaymentProviderError)) throw error;
-      return asItIs();
-    }
-    if (settled.state === 'failed') {
-      throw refused('payment', 'refund_refused', settled.errorCode ?? undefined);
-    }
+  const answer = ({ state, errorCode }: SettledRefund): Promise<PaymentRow> => {
+    if (errorCode === ACCOUNT_CLOSED) throw refused('payment', ACCOUNT_CLOSED);
+    if (state === 'failed') throw refused('payment', 'refund_refused', errorCode ?? undefined);
     return asItIs();
   };
-  const seenBefore = (seen: StoredRefund, p?: PaymentProvider): Promise<PaymentRow> => {
+  const seenBefore = async (seen: StoredRefund, p?: PaymentProvider): Promise<PaymentRow> => {
     const same =
       seen.paymentId === paymentId &&
       seen.amountMinor === amountMinor &&
       seen.createdBy === actor.userId;
     if (!same) throw refused('commandId', 'key_reused');
-    if (seen.state !== 'requested') return answered(Promise.resolve(seen));
-    return answered(resumeRefund(runWith(p ?? provider()), seen.id));
+    if (seen.state !== 'asked' || seen.errorCode === ACCOUNT_CLOSED) return answer(seen);
+    const run = runWith(p ?? memberProvider());
+    try {
+      return await answer(await resumeRefund(run, seen.id));
+    } catch (error) {
+      if (!(error instanceof PaymentProviderError)) throw error;
+      if (!(await isAccountGone(accountId, error))) return asItIs();
+      const refund = { paymentId, refundId: seen.id };
+      await leaveToAdmins(run, refund);
+      return answer(await db.read((tx) => stateOfRefund(tx, seen.id)));
+    }
   };
 
   const sessionId = row.session_id as string | null;
@@ -410,15 +477,24 @@ export const refundPayment: RefundPayment = async (db, actor, input) => {
 
   // One provider object: its time counts from the look on, and a call that stood still for long
   // does not send any more.
-  const run = runWith(provider());
-  const look = await lookFirst(run, paymentRow(row), sessionId);
+  const provider = memberProvider();
+  const payment = { id: paymentId, accountId, sessionId };
+  await lookFirst(db, actor, provider, payment, 'refund_refused');
   let reserved: Reserved;
   try {
     reserved = await reserve(db, actor, { paymentId, amountMinor, commandId });
   } catch (error) {
     if (!(error instanceof SeenBefore)) throw error;
-    return seenBefore(error.refund, run.provider);
+    return seenBefore(error.refund, provider);
   }
   const { payment: _, ...toSend } = reserved;
-  return answered(send(run, toSend, look));
+  let settled: SettledRefund;
+  try {
+    settled = await send(runWith(provider), toSend, sessionId);
+  } catch (error) {
+    if (!(error instanceof PaymentProviderError)) throw error;
+    // Without a clear answer the job carries on.
+    return asItIs();
+  }
+  return answer(settled);
 };

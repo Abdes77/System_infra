@@ -1,13 +1,24 @@
-// The mail to a tenant's admins about a payment that needs them (autobuild/SPEC.md Q45.905): money
-// came in that is not our sum, or a payer's bank asks for the money back or has decided. Sent by
-// the job `payments.tell` where the tenant has no notification centre. Texts come from the catalog
-// namespace `paymentMail`. It names the workspace, the payment's id and the last day, and no payer,
-// address or sum: those are in Stripe, where the admin has to look.
+// The mail to a tenant's admins about a payment that needs them (autobuild/SPEC.md Q45.905, Q45.907):
+// money came in that is not our sum, a payer's bank asks for the money back or has decided, or a
+// refund did not reach the payer. Sent by the job `payments.tell` where the tenant has no
+// notification centre. Texts come from the catalog namespace `paymentMail`. It names the workspace,
+// the payment's id and the last day, and no payer, address or sum: those are in Stripe, where the
+// admin has to look.
 import { Text } from 'react-email';
 import { EmailLayout, mutedStyle, textStyle } from './layout.tsx';
 import { emailText } from './text.ts';
 
-export type PaymentNoticeMailKind = 'differs' | 'dispute_open' | 'dispute_won' | 'dispute_lost';
+/**
+ * `refund_failed`: no money left, or it came back. `refund_unclear`: nobody can find out here any
+ * more, because the workspace took the platform's access to its Stripe account away.
+ */
+export type PaymentNoticeMailKind =
+  | 'differs'
+  | 'dispute_open'
+  | 'dispute_won'
+  | 'dispute_lost'
+  | 'refund_failed'
+  | 'refund_unclear';
 
 export interface PaymentNoticeEmailProps {
   kind: PaymentNoticeMailKind;
@@ -41,6 +52,10 @@ function textOf(props: PaymentNoticeEmailProps, part: Part): string {
       return emailText(`paymentMail.dispute_won.${part}`, lang, v);
     case 'dispute_lost':
       return emailText(`paymentMail.dispute_lost.${part}`, lang, v);
+    case 'refund_failed':
+      return emailText(`paymentMail.refund_failed.${part}`, lang, v);
+    case 'refund_unclear':
+      return emailText(`paymentMail.refund_unclear.${part}`, lang, v);
   }
 }
 
@@ -75,5 +90,9 @@ export function paymentNoticeSubject(props: PaymentNoticeEmailProps): string {
       return emailText('paymentMail.dispute_won.subject', lang, v);
     case 'dispute_lost':
       return emailText('paymentMail.dispute_lost.subject', lang, v);
+    case 'refund_failed':
+      return emailText('paymentMail.refund_failed.subject', lang, v);
+    case 'refund_unclear':
+      return emailText('paymentMail.refund_unclear.subject', lang, v);
   }
 }

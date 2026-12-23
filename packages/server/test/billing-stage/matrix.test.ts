@@ -123,6 +123,19 @@ describe('the classification of the contract', () => {
     expect(missing).toEqual([]);
   });
 
+  it('of tenant payments only giving money back goes on in every stage (Q45.909)', () => {
+    const of = all.filter((p) => p.name.startsWith('payments.'));
+    const answers = Object.fromEntries(
+      of.map((p) => [p.name, (['restricted', 'shut'] as const).map((s) => expected(p.meta, s))]),
+    );
+    expect(answers).toEqual({
+      'payments.account.get': [null, 'TENANT_LOCKED'],
+      'payments.account.connect': ['TENANT_READ_ONLY', 'TENANT_LOCKED'],
+      'payments.account.disconnect': ['TENANT_READ_ONLY', 'TENANT_LOCKED'],
+      'payments.refund': [null, null],
+    });
+  });
+
   it('classifies the procedures the design names', () => {
     const effectOf = Object.fromEntries(all.map((p) => [p.name, p.meta.effect]));
     const reads = `records.list records.get records.totals records.labels records.exportCsv

@@ -39,6 +39,7 @@ export interface PaymentRow {
   /** What came in; 0: nothing yet. */
   receivedMinor: number;
   receivedCurrency: string | null;
+  /** The provider's total of what was given back, by whomever; it falls when a refund fails. */
   refundedMinor: number;
   accountId: string;
   createdAt: Date;
@@ -49,11 +50,16 @@ export interface PaymentRow {
 /** What a module does when its payment moves; each runs in the transaction that stores the event. */
 export interface PaymentPurpose {
   key: string;
+  /** Our sum came in, or somebody accepted another one (`p.receivedMinor`). */
   paid(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
   /** The payer chose a method that pays later. */
   waiting(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
   /** Over without money. */
   expired(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
+  /**
+   * `p.refundedMinor` changed by `amountMinor`, whoever gave the money back and in however many
+   * refunds; below 0 when a bank returned one.
+   */
   refunded(tx: TenantWriteTx, p: PaymentRow, amountMinor: number): Promise<void>;
   /** `p.dispute` changed: the payer's bank asks the money back, or has decided. */
   disputed(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
@@ -120,6 +126,18 @@ export type RefundPayment = (
   db: TenantDb,
   actor: Actor,
   input: RefundPaymentInput,
+) => Promise<PaymentRow>;
+
+export interface AcceptPaymentInput {
+  paymentId: string;
+  commandId: string;
+}
+
+/** The function `acceptPayment`: a sum that differs counts as paid from now on. */
+export type AcceptPayment = (
+  db: TenantDb,
+  actor: Actor,
+  input: AcceptPaymentInput,
 ) => Promise<PaymentRow>;
 
 // ---- the tenant's account ----

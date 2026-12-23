@@ -594,8 +594,8 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
-  // Tenant payments (TWS9, migrations 4531 to 4533). The refund is one made at the provider: an own
-  // one is refused while its payment is not paid, and a new payment never is.
+  // Tenant payments (TWS9, migrations 4531 to 4533). A refund is stored by the owner only here:
+  // the app's role is refused one of a payment without money, and a new payment has none.
   payments: (tenantId) => ({ row: paymentRow(tenantId) }),
   payment_events: (tenantId) => {
     const payment = paymentRow(tenantId);
@@ -619,10 +619,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
         tenant_id: tenantId,
         id: newId(),
         payment_id: payment.id,
-        source: 'provider',
+        command_id: newId(),
         amount_minor: 100,
-        state: 'succeeded',
-        provider_refund_id: `re_${newId()}`,
+        state: 'asked',
       },
     };
   },

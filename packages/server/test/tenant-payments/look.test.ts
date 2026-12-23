@@ -29,6 +29,7 @@ import {
   paymentProvider,
   setPaymentProviderForTests,
 } from '../../src/tenant-payments/provider/index.ts';
+import { refundPayment } from '../../src/tenant-payments/refunds.ts';
 import { lockPayment } from '../../src/tenant-payments/rows.ts';
 import { inChange } from '../inbox/support.ts';
 import { asMigrator } from '../schedule/support.ts';
@@ -37,6 +38,7 @@ import {
   effectsOf,
   onEffect,
   outboxOf,
+  refundEffectsOf,
   type Started,
   setStored,
   startPaymentsRig,
@@ -983,6 +985,27 @@ describe('a look that got lost', () => {
 });
 
 describe('payments.daily', () => {
+  /** A member gives a part of a payment back. */
+  const giveBack = (p: Started, amountMinor: number) =>
+    refundPayment(
+      p.t.db,
+      { userId: newId(), staffId: null, requestId: 'payments-look-test' },
+      { paymentId: p.paymentId, amountMinor, commandId: newId() },
+    );
+  /** The clock: everything that happened to the payment is this long ago. */
+  async function longAgo(p: Started, ago: string): Promise<void> {
+    const at = `now() - interval '${ago}'`;
+    await setStored(
+      p,
+      `created_at = ${at}, looked_at = ${at}, refunded_at = case when refunded_at is not null then ${at} end`,
+    );
+    await asMigrator(
+      p.t.tenantId,
+      `update tenant.payment_refunds set created_at = ${at}, updated_at = ${at}
+        where tenant_id = $1::uuid and payment_id = $2::uuid`,
+      [p.t.tenantId, p.paymentId],
+    );
+  }
   /** `n` payments with a page, the first the oldest. */
   async function openedMany(t: PayingTenant, n: number) {
     const made: Awaited<ReturnType<AppRig['opened']>>[] = [];
@@ -1005,6 +1028,71 @@ describe('payments.daily', () => {
     }
     expect(runs.map((ids) => ids.length)).toEqual([25, 25, 10, 0]);
     expect(runs.flat()).toEqual(made.map((p) => p.sessionId));
+  });
+
+  it.each([
+    ['ours, given 10 days ago', 'ours', '10 days'],
+    ['by hand, given 10 days ago', 'by hand', '10 days'],
+    ['ours, given 29 days ago', 'ours', '29 days'],
+  ])(
+    'a refund that fails with its event lost (%s): the sum falls, the purpose and the admins hear it',
+    async (_name, by, ago) => {
+      const t = await newShop();
+      const p = await rig.paid(t);
+      if (by === 'ours') await giveBack(p, 5_000);
+      else
+        for (const e of await rig.during(() => rig.connect.refundByHand(p.intentId, 5_000)))
+          await rig.send(e);
+      await longAgo(p, ago);
+      const [refund] = rig.refundsAt(p.intentId);
+      await rig.during(() => rig.connect.setRefund(refund?.id as string, 'failed'));
+      expect(await storedPayment(p)).toMatchObject({ refunded_minor: 5_000 });
+      for (let n = 0; n < 2; n += 1) {
+        await setStored(p, `looked_at = now() - interval '1 day'`);
+        expect(await daily(t)).toBe('done');
+      }
+      expect(await storedPayment(p)).toMatchObject({ state: 'paid', refunded_minor: 0 });
+      expect(await refundEffectsOf(p)).toEqual([5_000, -5_000]);
+      expect(await toldOf(p)).toEqual([['refund_failed', null]]);
+    },
+  );
+
+  it('a payment is left alone 31 days after its last refund, unless one is still under way', async () => {
+    const t = await newShop();
+    const [over, slow] = [await rig.paid(t), await rig.paid(t)];
+    for (const p of [over, slow]) await giveBack(p, 5_000);
+    const [refund] = rig.refundsAt(slow.intentId);
+    for (const e of await rig.during(() =>
+      rig.connect.setRefund(refund?.id as string, 'pending'),
+    )) {
+      expect(await rig.send(e)).toBe(200);
+    }
+    for (const p of [over, slow]) await longAgo(p, '31 days');
+    rig.sent.length = 0;
+    expect(await daily(t)).toBe('done');
+    expect(readSessions()).toEqual([slow.sessionId]);
+    // Compared today: not again before tomorrow.
+    expect(await daily(t)).toBe('done');
+    expect(readSessions()).toEqual([]);
+  });
+
+  it('a payment of any age whose refund of ours changed in the last three days is compared', async () => {
+    const t = await newShop();
+    const [young, old] = [await rig.paid(t), await rig.paid(t)];
+    for (const p of [young, old]) {
+      rig.connect.fail('refunds.create', 400);
+      await expect(giveBack(p, 5_000)).rejects.toThrow();
+      await longAgo(p, '4 days');
+    }
+    await asMigrator(
+      t.tenantId,
+      `update tenant.payment_refunds set updated_at = now() - interval '2 days'
+        where tenant_id = $1::uuid and payment_id = $2::uuid`,
+      [t.tenantId, young.paymentId],
+    );
+    rig.sent.length = 0;
+    expect(await daily(t)).toBe('done');
+    expect(readSessions()).toEqual([young.sessionId]);
   });
 
   it('compares the last three days only, and leaves the next look as it is', async () => {

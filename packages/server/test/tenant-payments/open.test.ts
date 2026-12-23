@@ -36,6 +36,7 @@ import {
   startRig,
   testSeams,
   tokenOf,
+  withoutIds,
 } from './support.ts';
 
 const PURPOSE = 'test.open';
@@ -630,7 +631,7 @@ describe('strangers', () => {
     expect([two, three]).toEqual([one, one]);
     expect(v6too).toBe(v6);
     expect(new Set([one, sender, tenant, v6, none]).size).toBe(5);
-    expect(keys.join()).not.toMatch(/203\.0|2001|db8/);
+    expect(withoutIds(keys.join())).not.toMatch(/203\.0|2001|db8/);
     expect(keys.join()).not.toContain(p.token);
   });
 
@@ -833,7 +834,7 @@ describe('the token', () => {
       );
       for (const { text } of rows) {
         expect(text).not.toContain(p.token);
-        expect(text).not.toMatch(/pages\.stripe|cs_test|payer@|24950/);
+        expect(withoutIds(text)).not.toMatch(/pages\.stripe|cs_test|payer@|24950/);
       }
     }
   });

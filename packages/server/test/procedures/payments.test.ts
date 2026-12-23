@@ -17,7 +17,7 @@ import {
   refundRowsOf,
   startPaymentsRig,
 } from '../tenant-payments/payments-rig.ts';
-import { giveAccount } from '../tenant-payments/support.ts';
+import { giveAccount, setStage } from '../tenant-payments/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
 
 const GET = 'payments.account.get';
@@ -407,19 +407,19 @@ describe('payments.refund', () => {
     expect(JSON.stringify(res.data)).not.toMatch(/acct_|pi_mock|cs_test/);
   });
 
-  it('is refused like every change while the workspace is read-only for not paying us', async () => {
-    const w = await freshWorkspace();
-    const p = await paidOf(w);
-    await withConn('migrator', 'platform', (c) =>
-      c.query(
-        `insert into platform.tenant_billing (tenant_id, past_due_since)
-         values ($1::uuid, now() - interval '15 days')
-         on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
-        [w.tenantId],
-      ),
-    );
-    const res = await call(REFUND, input(p), w);
-    expect([res.status, res.data.code]).toEqual([402, 'TENANT_READ_ONLY']);
-    await untouched(p);
+  it('goes on while the workspace is read-only or shut for not paying us; connecting does not', async () => {
+    for (const stage of ['restricted', 'shut'] as const) {
+      const w = await freshWorkspace();
+      const p = await paidOf(w);
+      await setStage(w.tenantId, stage);
+      const res = await call<{ refundedMinor: number }>(REFUND, input(p), w);
+      expect([res.status, res.data.refundedMinor], stage).toEqual([200, 1_000]);
+      expect(rig.refundsAt(p.intentId), stage).toHaveLength(1);
+      const connect = await call('payments.account.connect', { country: 'SE' }, w);
+      expect([connect.status, connect.data.code], stage).toEqual([
+        402,
+        stage === 'shut' ? 'TENANT_LOCKED' : 'TENANT_READ_ONLY',
+      ]);
+    }
   });
 });

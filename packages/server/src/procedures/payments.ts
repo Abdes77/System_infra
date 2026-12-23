@@ -1,7 +1,8 @@
 // `payments`: the tenant's own Stripe account and refunds (autobuild/SPEC.md Q45.902, Q45.907).
 // Thin handlers over `../tenant-payments`. The request path has checked the feature of the procedure
 // and the grant `customize` before a handler runs. The account is always the one stored for the
-// tenant of the host. A support session may see the state and change nothing.
+// tenant of the host. A support session may see the state and change nothing. `refund` also answers a
+// workspace that is read-only or shut (`lockExempt`).
 import { tenantContext } from '../middleware/context.ts';
 import {
   accountStatus,

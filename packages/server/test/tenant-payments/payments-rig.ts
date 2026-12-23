@@ -77,6 +77,8 @@ export interface StoredPaymentRow {
   received_minor: number;
   received_currency: string | null;
   refunded_minor: number;
+  refund_pending: boolean;
+  refunded_at: Date | null;
   dispute: string | null;
   alarm_code: string | null;
   looked_at: Date | null;
@@ -87,7 +89,8 @@ export async function storedPayment(p: Started): Promise<StoredPaymentRow> {
     p.t.tenantId,
     `select state, session_id, intent_id, email, paid_at, waiting_at, expired_at,
             received_minor::float8 as received_minor, received_currency,
-            refunded_minor::float8 as refunded_minor, dispute, alarm_code, looked_at
+            refunded_minor::float8 as refunded_minor, refund_pending, refunded_at, dispute,
+            alarm_code, looked_at
        from tenant.payments where tenant_id = $1::uuid and id = $2::uuid`,
     [p.t.tenantId, p.paymentId],
   );
@@ -149,7 +152,7 @@ export const effectsOf = async (p: Started) =>
     .filter((e) => e.topic === 'test.effect')
     .map((e) => [e.payload.kind, e.payload.state]);
 
-/** The amounts the purpose was told were given back, in order. */
+/** The differences the purpose was told of what was given back, in order. */
 export const refundEffectsOf = async (p: Started) =>
   (await outboxOf(p))
     .filter((e) => e.topic === 'test.effect' && e.payload.kind === 'refunded')
@@ -157,21 +160,18 @@ export const refundEffectsOf = async (p: Started) =>
 
 export interface StoredRefundRow {
   id: string;
-  source: string;
-  command_id: string | null;
+  command_id: string;
   amount_minor: number;
   state: string;
   provider_refund_id: string | null;
   error_code: string | null;
   created_by: string | null;
-  told_at: Date | null;
 }
-/** The refunds of a payment as they are stored, the oldest first. */
+/** Our refunds of a payment as they are stored, the oldest first. */
 export const refundRowsOf = (p: Started) =>
   asMigrator<StoredRefundRow>(
     p.t.tenantId,
-    `select id, source, command_id, amount_minor::int, state, provider_refund_id, error_code,
-            created_by, told_at
+    `select id, command_id, amount_minor::int, state, provider_refund_id, error_code, created_by
        from tenant.payment_refunds where tenant_id = $1::uuid and payment_id = $2::uuid
       order by created_at, id`,
     [p.t.tenantId, p.paymentId],
@@ -366,6 +366,21 @@ export async function startPaymentsRig(
     return { ...p, intentId: intentOf(p.sessionId) };
   }
 
+  /** Stripe's own total of what was given back of an intent. */
+  const totalAt = (intentId: string): number =>
+    connect.books().charges.find((c) => c.object.payment_intent === intentId)?.object
+      .amount_refunded ?? 0;
+
+  /** A true event of a paid session that was not sent before: it causes a look and says nothing. */
+  function another(p: { sessionId: string }): Delivered {
+    const entry = connect
+      .events()
+      .find((e) => e.type === 'checkout.session.completed' && e.payload.includes(p.sessionId));
+    if (entry === undefined) throw new Error('the session has no event');
+    const headers = { 'content-type': 'application/json; charset=utf-8' };
+    return forged({ payload: entry.payload, headers, type: entry.type }, {});
+  }
+
   /** The refunds of an intent at the stand-in, the oldest first. */
   const refundsAt = (intentId: string) =>
     connect
@@ -375,7 +390,7 @@ export async function startPaymentsRig(
 
   return {
     ...{ ...rig, app, connect, taken, during, start, open, opened, intentOf, post, send, forged },
-    ...{ paid, refundsAt },
+    ...{ paid, refundsAt, totalAt, another },
   };
 }
 export type AppRig = Awaited<ReturnType<typeof startPaymentsRig>>;

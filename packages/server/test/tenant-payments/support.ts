@@ -313,5 +313,17 @@ export function prepared(p: PreparedPayment): { paymentId: string; payUrl: strin
   return p;
 }
 
+/**
+ * A text without what is drawn at random or is a time, before a test looks for a number or a few
+ * letters in it: an id or the end of a second holds any of them now and then. `names`: the names
+ * of a tenant and the like.
+ */
+export const withoutIds = (text: string, ...names: string[]): string =>
+  names
+    .reduce((left, name) => left.replaceAll(name, ''), text)
+    .replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '')
+    .replace(/\bevt_(mock|forged)[0-9a-f]+/g, '')
+    .replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?/g, '');
+
 /** The token of a pay address. */
 export const tokenOf = (payUrl: string): string => payUrl.split('/').at(-1) as string;

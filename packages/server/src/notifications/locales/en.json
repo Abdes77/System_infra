@@ -57,6 +57,10 @@
   "payments.dispute_closed.title.noRecord": "A dispute about a payment was decided",
   "payments.dispute_closed.body": "The payer's bank has decided. Look in Stripe whether the money stays with you.",
   "payments.dispute_closed.label": "Decided disputes",
+  "payments.refund_failed.title": "A refund needs you",
+  "payments.refund_failed.title.noRecord": "A refund needs you",
+  "payments.refund_failed.body": "Money that was to be given back did not reach the payer, or we could not find out whether it did. Look in Stripe whether the refund was made, and make it again if it is still owed.",
+  "payments.refund_failed.label": "Refunds that failed",
   "unknown.title": "You have a notification",
   "actor.unknown": "Someone",
   "day.unknown": "none given"

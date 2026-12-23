@@ -1,5 +1,6 @@
 // Telling the admins of a tenant that a payment needs them (autobuild/SPEC.md Q45.905): another sum
-// than ours came in, or a payer's bank asks for the money back or has decided about it.
+// than ours came in, a payer's bank asks for the money back or has decided about it, or a refund did
+// not reach the payer (Q45.907).
 // `tellAdmins` queues the job `payments.tell` in the transaction that stores the fact, so the fact
 // and the telling exist together; the job (./jobs.ts) tells each admin once, however often it runs.
 //
@@ -21,6 +22,7 @@ import {
   PAYMENTS_DIFFERS,
   PAYMENTS_DISPUTE,
   PAYMENTS_DISPUTE_CLOSED,
+  PAYMENTS_REFUND_FAILED,
 } from '../notifications/kinds.ts';
 import { MAX_RECIPIENTS, notify } from '../notifications/notify.ts';
 import { CHANNEL_FEATURES } from '../notifications/prefs.ts';
@@ -44,6 +46,8 @@ const KIND_OF: Readonly<Record<AdminNoticeCode, NotificationKind>> = {
   dispute_open: PAYMENTS_DISPUTE,
   dispute_won: PAYMENTS_DISPUTE_CLOSED,
   dispute_lost: PAYMENTS_DISPUTE_CLOSED,
+  refund_failed: PAYMENTS_REFUND_FAILED,
+  refund_unclear: PAYMENTS_REFUND_FAILED,
 };
 
 /** Queues the telling in the transaction of the change that is told of. */

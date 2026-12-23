@@ -255,6 +255,20 @@
       "intro": "The bank decided about a disputed payment to {{workspace}} in the payer's favour, and the money went back to the payer.",
       "action": "Please look in Stripe for the details, and stop what is still to be delivered for this payment."
     },
+    "refund_failed": {
+      "subject": "A refund of a payment to {{workspace}} did not go through",
+      "preview": "The money did not reach the payer",
+      "heading": "A refund did not go through",
+      "intro": "Money of a payment to {{workspace}} was to be given back, but it did not reach the payer: Stripe refused the refund, or the payer's bank returned it.",
+      "action": "Please look in Stripe for the reason, and give the money back again or in another way if it is still owed."
+    },
+    "refund_unclear": {
+      "subject": "Please check a refund of a payment to {{workspace}}",
+      "preview": "We cannot find out whether a refund was made",
+      "heading": "Was this refund made?",
+      "intro": "Money of a payment to {{workspace}} was to be given back, but we no longer have access to your Stripe account and cannot find out whether it was.",
+      "action": "Please look in Stripe whether the refund was made, and make it there if it was not."
+    },
     "deadline": "The last day to answer is {{day}} (UTC).",
     "payment": "Payment: {{payment}}",
     "note": "You get this email because you manage the members, or are responsible for payment, of {{workspace}}."

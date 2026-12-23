@@ -12,6 +12,11 @@
 -- from a look that began later. `looked_at` is "last tried", also when that learned nothing; it
 -- chooses what the daily run looks at and is never compared with a look.
 --
+-- `refunded_minor` is the provider's own total of what was given back, whoever gave it, and it can
+-- fall again when a bank returns a refund. So the daily run keeps looking at a payment of any age
+-- while `refund_pending` (the latest look showed a refund that is under way) and for 30 days after
+-- `refunded_at` (when `refunded_minor` last rose).
+--
 -- The pay address: `pay_token_hash` is the SHA-256 of its token, never the token. The token is
 -- derived from the payment and a key of the server (tenant-payments/pay-token.ts), so the same
 -- address can be given out again. It makes a page until `pay_until`, an hour after the start.
@@ -47,6 +52,8 @@ create table tenant.payments (
   received_minor bigint not null default 0,
   received_currency text,
   refunded_minor bigint not null default 0,
+  refund_pending boolean not null default false,
+  refunded_at timestamptz,
   dispute text,
   state text not null,
   alarm_code text,
@@ -109,6 +116,9 @@ create index payments_look_idx on tenant.payments (tenant_id, look_at)
 create index payments_reference_idx on tenant.payments (tenant_id, purpose, reference_id);
 create index payments_opened_idx on tenant.payments (tenant_id, created_at)
   where session_id is not null;
+create index payments_refund_pending_idx on tenant.payments (tenant_id, id) where refund_pending;
+create index payments_refunded_idx on tenant.payments (tenant_id, refunded_at)
+  where refunded_at is not null;
 select tenant_fn.protect('tenant.payments');
 revoke delete on tenant.payments from erp_client, erp_admin;
 
@@ -130,7 +140,8 @@ begin
        or new.paid_at is not null or new.expired_at is not null or new.waiting_at is not null
        or new.looked_at is not null or new.merged_look_at is not null
        or new.received_minor is distinct from 0 or new.received_currency is not null
-       or new.refunded_minor is distinct from 0 or new.dispute is not null then
+       or new.refunded_minor is distinct from 0 or new.refund_pending
+       or new.refunded_at is not null or new.dispute is not null then
       raise exception 'a new payment is started, without a fact of the provider'
         using errcode = '42501';
     end if;

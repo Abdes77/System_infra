@@ -9,8 +9,13 @@
 // `look_at` passes and the daily run queues another. Only a payment that is stuck for weeks gets
 // none: it has an alarm then.
 //
-// A refund that is `requested` has a next try or an alarm in the same way (`sendRefund`, the job
-// `payments.refund.send`; ./refunds.ts); its `updated_at` is the time of the last one.
+// A refund that is `asked` has a next try in the same way (`sendRefund`, the job
+// `payments.refund.send`; ./refunds.ts), however old it is; its `updated_at` is the time of the last
+// one. The only end without an answer is an account that will never answer again.
+//
+// What was given back can fall for weeks after it was given: a bank returns it, and the event of that
+// may be lost. So the daily run also compares payments of any age with a refund that is under way,
+// or whose last one is less than 30 days old, by anybody.
 //
 // When the tenant took the platform's access to its account away, the provider refuses every look. An
 // open payment then ends a day after the account was closed here: nobody could learn any more that
@@ -28,14 +33,18 @@ import { applySnapshot, purposeOf, readLook } from './apply.ts';
 import { PaymentProviderError } from './errors.ts';
 import { PAYMENTS_LOOK_JOB } from './prepare.ts';
 import { type PaymentProvider, paymentProvider } from './provider/index.ts';
-import { PAYMENTS_REFUND_JOB, resumeRefund } from './refunds.ts';
+import {
+  ACCOUNT_CLOSED,
+  isAccountGone,
+  leaveToAdmins,
+  PAYMENTS_REFUND_JOB,
+  resumeRefund,
+} from './refunds.ts';
 import {
   isOpenState,
   lockPayment,
   OPEN_STATES,
-  type PaymentAlarmCode,
   pageEnd,
-  paymentAlarm,
   paymentRow,
   reportPaymentAlarm,
 } from './rows.ts';
@@ -64,7 +73,7 @@ async function tell(ctx: JobContext, error: unknown, paymentId?: string): Promis
 const tellStuck = (
   { tenantId, actor }: JobContext,
   paymentId: string,
-  code: PaymentAlarmCode = 'payment_stuck',
+  code: 'payment_stuck' | 'refund_stuck' = 'payment_stuck',
 ): Promise<void> => reportPaymentAlarm({ tenantId, paymentId, code, requestId: actor.requestId });
 
 /** Failures no look may take for its own: no place at the database, or the run was cut. */
@@ -336,32 +345,36 @@ export async function lookAgain(ctx: JobContext, paymentId: string): Promise<voi
 
 // ---- a refund that waits ----
 
-/** What one try to send a refund may take of the provider's time, its look included. */
-const REFUND_BUDGET_MS = 8_000;
-/** A refund that waits longer than this gets no further try. */
+/** What one try to send a refund may take of the provider's time, with both its looks. */
+const REFUND_BUDGET_MS = 14_000;
+/** A refund that waits longer than this is an alarm, and is tried once a day only. */
 const REFUND_OLD = `created_at < now() - interval '7 days'`;
 
 /**
- * Writes the next try of a refund that is `requested`, or the alarm when it is too old for one;
- * true when that alarm is new. The transaction has locked its payment.
+ * Writes the next try of a refund that is `asked`: in an hour, or in a day for an old one, or `now`.
+ * True when it is `refund_stuck` from now on. The transaction has locked its payment.
  */
 async function setNextTry(
   tx: TenantWriteTx,
-  r: { refundId: string; paymentId: string },
-  inMs: number,
+  refundId: string,
+  { now = false }: { now?: boolean } = {},
 ): Promise<boolean> {
-  const { refundId, paymentId } = r;
-  const [row] = await tx.query<{ old: boolean }>(
-    `update tenant.payment_refunds set updated_at = now()
-      where tenant_id = $1::uuid and id = $2::uuid and state = 'requested'
-      returning ${REFUND_OLD} as old`,
-    [tx.tenantId, refundId],
+  const [row] = await tx.query<{ old: boolean; stuck: boolean }>(
+    `update tenant.payment_refunds r
+        set updated_at = now(),
+            error_code = case when before.old then 'refund_stuck' else r.error_code end
+       from (select id, ${REFUND_OLD} as old, error_code from tenant.payment_refunds
+              where tenant_id = $1::uuid and id = $2::uuid) before
+      where r.tenant_id = $1::uuid and r.id = before.id and r.state = 'asked'
+        and r.error_code is distinct from $3
+      returning before.old, before.old and before.error_code is distinct from 'refund_stuck' as stuck`,
+    [tx.tenantId, refundId, ACCOUNT_CLOSED],
   );
   if (row === undefined) throw new Moved();
-  if (row.old) return paymentAlarm(tx, paymentId, 'refund_stuck');
+  const inMs = now ? 0 : row.old ? DAY : HOUR;
   const runAt = new Date(Date.now() + inMs);
   await enqueueJob(tx, PAYMENTS_REFUND_JOB, { refundId }, { runAt });
-  return false;
+  return row.stuck;
 }
 
 /** Writes the next try and nothing else. */
@@ -380,7 +393,7 @@ async function postponeRefund(
       validate: async () => {},
       apply: async (tx) => {
         await lockPayment(tx, paymentId);
-        return setNextTry(tx, r, HOUR);
+        return setNextTry(tx, refundId);
       },
       audit: () => ({ refundId }),
       events: () => [{ topic: 'payments.checked', payload: { paymentId, refundId } }],
@@ -393,34 +406,40 @@ async function postponeRefund(
 }
 
 /**
- * Carries on with a refund of the run's tenant that is still `requested`: its caller was killed or
- * got no answer. A failure reaches the queue, which runs the job again; that of the last attempt is
+ * Carries on with a refund of the run's tenant that is still `asked`: its caller was killed or got
+ * no answer. A failure reaches the queue, which runs the job again; that of the last attempt is
  * told here, and the next try is written instead. Another tenant's id is one that is not there.
  */
 export async function sendRefund(ctx: JobContext, refundId: string): Promise<void> {
   const [found] = await ctx.db.read((tx) =>
-    tx.query<{ payment_id: string; old: boolean }>(
-      `select payment_id, ${REFUND_OLD} as old from tenant.payment_refunds
-        where tenant_id = $1::uuid and id = $2::uuid and state = 'requested'`,
-      [tx.tenantId, refundId],
+    tx.query<{ payment_id: string; account_id: string }>(
+      `select r.payment_id, p.account_id from tenant.payment_refunds r
+         join tenant.payments p on p.tenant_id = r.tenant_id and p.id = r.payment_id
+        where r.tenant_id = $1::uuid and r.id = $2::uuid and r.state = 'asked'
+          and r.error_code is distinct from $3`,
+      [tx.tenantId, refundId, ACCOUNT_CLOSED],
     ),
   );
   if (found === undefined) return;
   const refund = { refundId, paymentId: found.payment_id };
   const provider = paymentProvider({ budgetMs: REFUND_BUDGET_MS });
-  if (found.old || provider === null) {
+  if (provider === null) {
     await postponeRefund(ctx, refund);
     return;
   }
+  const { db, actor } = ctx;
+  const commit: JobContext['commit'] = (change) => ctx.commit(change);
   let stuck = false;
-  const stillWaits = async (tx: TenantWriteTx) => {
-    stuck = await setNextTry(tx, refund, HOUR);
+  const stillAsked = async (tx: TenantWriteTx) => {
+    stuck = await setNextTry(tx, refundId);
   };
   try {
-    const { db, actor } = ctx;
-    const commit: JobContext['commit'] = (change) => ctx.commit(change);
-    await resumeRefund({ db, actor, commit, provider, stillWaits }, refundId);
+    await resumeRefund({ db, actor, commit, provider, stillAsked }, refundId);
   } catch (error) {
+    if (await isAccountGone(found.account_id, error)) {
+      await leaveToAdmins({ actor, commit }, refund);
+      return;
+    }
     if (!ctx.lastAttempt || isTheRuns(ctx, error)) throw error;
     await postponeRefund(ctx, refund);
     await tell(ctx, error, refund.paymentId);
@@ -460,16 +479,13 @@ interface ToCompare {
   open: boolean;
 }
 
-/**
- * Refunds `r` of payments `p` that wait although their next try is an hour late, or that are too
- * old for one and whose payment does not say so yet.
- */
+/** Refunds `r` of payments `p` that wait although their next try is an hour late. */
 const OVERDUE_REFUNDS = `tenant.payment_refunds r
          join tenant.payments p on p.tenant_id = r.tenant_id and p.id = r.payment_id
-        where r.tenant_id = $1::uuid and r.state = 'requested'
-          and r.updated_at < now() - interval '2 hours'
-          and (r.created_at >= now() - interval '7 days'
-               or p.alarm_code is distinct from 'refund_stuck')`;
+        where r.tenant_id = $1::uuid and r.state = 'asked'
+          and r.error_code is distinct from '${ACCOUNT_CLOSED}'
+          and r.updated_at < now() - case when r.${REFUND_OLD} then interval '25 hours'
+                                          else interval '2 hours' end`;
 
 interface DailyWork {
   overdue: boolean;
@@ -479,7 +495,8 @@ interface DailyWork {
 
 /**
  * What there is to do: whether a look or a refund is overdue, and the payments to compare, oldest
- * first: those of the last three days, and any with a refund that is not over.
+ * first: those of the last three days, and those of any age whose refunds may still change. Each part
+ * of the choice has its index (4531, 4533).
  */
 const work = (ctx: JobContext): Promise<DailyWork> =>
   ctx.db.read(async (tx) => {
@@ -500,9 +517,18 @@ const work = (ctx: JobContext): Promise<DailyWork> =>
     }>(
       `select id, account_id, session_id, state from tenant.payments
         where tenant_id = $1::uuid and session_id is not null
-          and (created_at > now() - interval '3 days'
-               or id in (select payment_id from tenant.payment_refunds
-                          where tenant_id = $1::uuid and state in ('requested', 'pending')))
+          and id in (
+            select id from tenant.payments
+             where tenant_id = $1::uuid and session_id is not null
+               and created_at > now() - interval '3 days'
+            union
+            select id from tenant.payments where tenant_id = $1::uuid and refund_pending
+            union
+            select id from tenant.payments
+             where tenant_id = $1::uuid and refunded_at > now() - interval '30 days'
+            union
+            select payment_id from tenant.payment_refunds
+             where tenant_id = $1::uuid and updated_at > now() - interval '3 days')
           and (looked_at is null
                or looked_at < date_trunc('day', now() at time zone 'utc') at time zone 'utc')
         order by created_at
@@ -581,7 +607,7 @@ async function reviveOverdue(ctx: JobContext): Promise<number> {
 
 /**
  * A next try now for refunds whose own is late: its job failed for good, was cut or got lost. One
- * of more than 7 days gets the alarm instead. Answers how many there were. The payment is locked
+ * of more than 7 days gets the alarm too. Answers how many there were. The payment is locked
  * first, as everywhere, and one that is locked at this moment is being worked on.
  */
 async function reviveRefunds(ctx: JobContext): Promise<number> {
@@ -609,7 +635,7 @@ async function reviveRefunds(ctx: JobContext): Promise<number> {
         let count = 0;
         for (const { id: refundId, payment_id: paymentId } of rows) {
           try {
-            if (await setNextTry(tx, { refundId, paymentId }, 0)) stuck.push(paymentId);
+            if (await setNextTry(tx, refundId, { now: true })) stuck.push(paymentId);
             count += 1;
           } catch (error) {
             // It was settled just before the lock.
@@ -683,9 +709,9 @@ async function compareOnce(
 
 /**
  * The daily run of a tenant: its account, then looks and refunds that are overdue, then its payments
- * of the last three days, whatever their state, and those with an open refund, each once a day. A
- * slice of each; `again` while there is more. A provider that does not answer fails the run, which
- * the queue repeats (`holdsUpAll`).
+ * of the last three days, whatever their state, and those whose refunds may still change, each once
+ * a day. A slice of each; `again` while there is more. A provider that does not answer fails the
+ * run, which the queue repeats (`holdsUpAll`).
  */
 export async function lookDaily(ctx: JobContext): Promise<JobResult> {
   const began = performance.now();

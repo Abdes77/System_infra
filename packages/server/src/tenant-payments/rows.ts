@@ -67,11 +67,7 @@ export type PaymentAlarmCode =
   /** The provider holds two refunds for one of ours: money left twice. */
   | 'refund_double'
   /** More was given back than came in. */
-  | 'refund_excess'
-  /** A bank returned a refund that had succeeded. */
-  | 'refund_returned'
-  /** For 7 days nobody could find out whether a refund was made; it is not tried any more. */
-  | 'refund_stuck';
+  | 'refund_excess';
 
 /**
  * Sets the alarm of a payment in the transaction; false when it has this one already. After the
@@ -94,14 +90,18 @@ export async function paymentAlarm(
 /**
  * Tells the platform's operators of an alarm: ids and the code, nothing else. The
  * server log names the payment, because `reportError` sends nothing without `SENTRY_DSN`. An
- * alarm that cannot be sent fails nothing; one of the row stands there, committed before.
+ * alarm that cannot be sent fails nothing; one of a row stands there, committed before.
  */
 export async function reportPaymentAlarm(
   alarm: {
     tenantId: string;
     paymentId: string;
-    /** `mail_not_configured`, `no_admin`: the admins could not be told (./notices.ts). */
-    code: PaymentAlarmCode | 'mail_not_configured' | 'no_admin';
+    /**
+     * `refund_stuck`: for 7 days nobody could find out whether a refund was made; it stands in the
+     * row of the refund (./look.ts). `mail_not_configured`, `no_admin`: the admins could not be
+     * told (./notices.ts).
+     */
+    code: PaymentAlarmCode | 'refund_stuck' | 'mail_not_configured' | 'no_admin';
     requestId: string;
   },
   report: ErrorReporter = reportError,

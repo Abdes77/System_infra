@@ -559,7 +559,10 @@ export function createConnect(options, kit) {
     return { refund: clone(refund), sent };
   }
 
-  /** The charge of an intent as `charge.refunded` shows it. */
+  /**
+   * The charge of an intent as `charge.refunded` shows it. `amount_refunded` is Stripe's own total:
+   * a refund counts from the moment it is made, and no longer once it failed.
+   */
   function chargeOf({ object: intent }) {
     const charge = connectFixture('charge');
     charge.id = intent.latest_charge;
@@ -1293,6 +1296,10 @@ export function createConnect(options, kit) {
         intents: objects(state.intents),
         refunds: objects(state.refunds),
         disputes: objects(state.disputes),
+        /** What each payment that was paid says of itself, with the total that was given back. */
+        charges: [...state.intents.values()]
+          .filter((r) => r.object.status === 'succeeded')
+          .map((r) => ({ account: r.account, object: chargeOf(r) })),
       };
     },
 

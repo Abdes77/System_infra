@@ -38,6 +38,7 @@ import {
   type PayingTenant,
   payingTenant,
   setPayments,
+  withoutIds,
 } from './support.ts';
 
 /** The accounts whose tenant was looked up, by whatever object of `platformApi()` it was. */
@@ -551,6 +552,7 @@ describe('the table of Q45.905, from the signed event to state, handler, event r
     steps: (p: Opened) => (() => Promise<unknown>)[];
     types: string[];
     end: Record<string, unknown>;
+    endSwapped?: Record<string, unknown>;
     effects: string[];
     swapped?: string[];
     told?: [string, string | null][];
@@ -616,6 +618,28 @@ describe('the table of Q45.905, from the signed event to state, handler, event r
       ],
       end: { state: 'refunded', refunded_minor: 24_950 },
       effects: ['paid', 'refunded', 'refunded'],
+      // The first look finds both, and the purpose hears their sum.
+      swapped: ['paid', 'refunded'],
+    },
+    {
+      name: 'given back, and the bank returns it',
+      steps: (p) => [
+        pay(p),
+        () => connect().refundByHand(rig.intentOf(p.sessionId), 950),
+        () =>
+          connect().setRefund(rig.refundsAt(rig.intentOf(p.sessionId))[0]?.id as string, 'failed'),
+      ],
+      types: [
+        'checkout.session.completed',
+        ...['refund.created', 'charge.refunded', 'refund.updated', 'refund.failed'],
+      ],
+      end: { state: 'paid', refunded_minor: 0, refunded_at: expect.any(Date) },
+      endSwapped: { state: 'paid', refunded_minor: 0, refunded_at: null },
+      effects: ['paid', 'refunded', 'refunded'],
+      swapped: ['paid'],
+      told: [['refund_failed', null]],
+      // Nobody ever heard that it was given back.
+      toldSwapped: [],
     },
     {
       name: 'disputed and lost',
@@ -669,7 +693,7 @@ describe('the table of Q45.905, from the signed event to state, handler, event r
     const q = await rig.opened(shop);
     const events = (await all(line.steps(q))).reverse();
     for (const event of [...events, ...events]) expect((await sent(event)).status).toBe(200);
-    expect(await storedPayment(q)).toMatchObject(line.end);
+    expect(await storedPayment(q)).toMatchObject(line.endSwapped ?? line.end);
     expect(await kindsOf(q)).toEqual(line.swapped ?? line.effects);
     expect(await toldOf(q)).toEqual(line.toldSwapped ?? line.told ?? []);
     expect(Object.keys(await eventsOf(q)).sort()).toEqual(events.map(idOf).sort());
@@ -677,7 +701,7 @@ describe('the table of Q45.905, from the signed event to state, handler, event r
     // Ids and codes, whoever caused it.
     for (const one of [p, q]) {
       const events = (await outboxOf(one)).filter((e) => e.topic !== 'test.effect');
-      const written = JSON.stringify([events, await auditOf(one)]);
+      const written = withoutIds(JSON.stringify([events, await auditOf(one)]));
       expect(written).not.toMatch(/acct_|cs_test|pi_|re_mock|24_?950|25000|SEK|@|Chair|[Mm]inor/);
     }
   });

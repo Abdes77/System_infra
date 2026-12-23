@@ -98,7 +98,7 @@ const request = (op: string, extra: Row): Row => ({
   ...extra,
 });
 
-/** Gives money back, there and here: ours with a row and a call, one by hand with a row. */
+/** Gives money back, there and here: ours with a row and a call, one by hand in the total alone. */
 function refund(
   run: Run,
   n: number,
@@ -114,13 +114,11 @@ function refund(
       metadata: ours ? { erp_refund: id, erp_payment: 'p1' } : {},
     },
   });
-  run.rows.refunds.push({
-    ...{ id, tenantId: TENANT, paymentId: 'p1', amountMinor: amount, state: 'succeeded' },
-    ...{ commandId: ours ? `c${n}` : null, providerRefundId: `re_${n}` },
-    reservedAt: ours ? n * 1_000 + 30 : how.byHand,
-  });
-  run.rows.effects.push(effect(`f${n}`, 'refunded', amount));
   if (ours) {
+    run.rows.refunds.push({
+      ...{ id, tenantId: TENANT, paymentId: 'p1', amountMinor: amount, state: 'done' },
+      ...{ commandId: `c${n}`, providerRefundId: `re_${n}`, reservedAt: n * 1_000 + 30 },
+    });
     const from = n * 1_000;
     run.calls.push({ commandId: `c${n}`, paymentId: 'p1', pid: 1, from, until: from + 50 });
     const look = { intent: 'pi_1', at: from + 10, doneAt: from + 20, handMinor: how.looked ?? 0 };
@@ -128,7 +126,11 @@ function refund(
   } else run.hands.push({ id: `re_${n}`, intent: 'pi_1', amountMinor: amount, at: how.byHand });
   const [payment] = run.rows.payments as [Row];
   const back = run.books.refunds.reduce((sum, r) => sum + (r.object.amount as number), 0);
+  const before = payment.refundedMinor as number;
   payment.refundedMinor = Math.min(back, 10_000);
+  // The purpose hears by how much the total changed, and nothing when it did not.
+  const change = payment.refundedMinor - before;
+  if (change !== 0) run.rows.effects.push(effect(`f${n}`, 'refunded', change));
   payment.state = back >= 10_000 ? 'refunded' : 'partly_refunded';
 }
 
@@ -264,6 +266,20 @@ describe('effectWithoutPayment', () => {
     expect(countsOf(run)).toEqual({});
     run.rows.effects.push(effect('f3', 'refunded', 4_000));
     expect(countsOf(run)).toEqual({ effectWithoutPayment: 1 });
+    // One that failed takes its amount back, and one look may bring two.
+    const back = paidRun();
+    refund(back, 1, 4_000);
+    refund(back, 2, 3_000);
+    back.rows.effects.splice(-2, 2, effect('f1', 'refunded', 7_000));
+    expect(countsOf(back)).toEqual({});
+    (back.books.refunds[0]?.object as Row).status = 'failed';
+    expect(countsOf(back)).toEqual({ effectWithoutPayment: 1, wrongState: 2 });
+    (back.rows.refunds[0] as Row).state = 'failed';
+    paymentOf(back).refundedMinor = 3_000;
+    back.rows.effects.push(effect('f2', 'refunded', -4_000));
+    expect(countsOf(back)).toEqual({});
+    back.rows.effects.push(effect('f3', 'refunded', 0));
+    expect(countsOf(back)).toEqual({ effectWithoutPayment: 1 });
     run.rows.effects.push(effect('f4', 'paid', 4_000, { paymentId: 'p9' }));
     expect(countsOf(run)).toEqual({ effectWithoutPayment: 2 });
   });
@@ -333,8 +349,17 @@ describe('refundedBeyond', () => {
     refund(run, 1, 6_000);
     refund(run, 2, 6_000);
     expect(countsOf(run)).toEqual({ refundedBeyond: 1 });
-    objectOf(run, 'intents').amount_received = 9_900;
+    objectOf(run, 'intents').status = 'processing';
     expect(countsOf(run)).toMatchObject({ refundedBeyond: 2 });
+  });
+
+  it('is measured by what came in, also when that is another sum', () => {
+    const run = paidRun();
+    refund(run, 1, 9_000);
+    refund(run, 2, 2_000);
+    expect(countsOf(run)).toEqual({ refundedBeyond: 1 });
+    objectOf(run, 'intents').amount_received = 11_000;
+    expect(countsOf(run)).not.toHaveProperty('refundedBeyond');
   });
 
   it('a refund by hand that was there when the look was answered counts', () => {
@@ -421,12 +446,14 @@ describe('wrongState', () => {
     expect(countsOf(run)).toEqual({ wrongState: 1 });
   });
 
-  it('a refund that waits without a next try or an alarm', () => {
+  it('a refund that waits without a next try, whatever alarm the payment has', () => {
     const run = paidRun();
     run.rows.refunds.push({
-      ...{ id: 'r1', tenantId: TENANT, paymentId: 'p1', amountMinor: 1_000, state: 'requested' },
+      ...{ id: 'r1', tenantId: TENANT, paymentId: 'p1', amountMinor: 1_000, state: 'asked' },
       ...{ commandId: 'c1', providerRefundId: null },
     });
+    expect(countsOf(run)).toEqual({ wrongState: 1 });
+    paymentOf(run).alarm = 'session_mismatch';
     expect(countsOf(run)).toEqual({ wrongState: 1 });
     run.rows.tries = ['r1'];
     expect(countsOf(run)).toEqual({});
@@ -451,16 +478,22 @@ describe('wrongState', () => {
     expect(countsOf(twice)).toEqual({ wrongState: 1 });
   });
 
-  it('a refund no row knows, one in another state, one without its effect', () => {
+  it('a refund of ours no row knows, one in another state, one without its effect', () => {
     const unknown = paidRun();
-    refund(unknown, 1, 1_000, { byHand: 1_500 });
+    refund(unknown, 1, 1_000);
     unknown.rows.refunds = [];
     expect(countsOf(unknown)).toEqual({ wrongState: 1 });
 
-    const pending = paidRun();
-    refund(pending, 1, 1_000);
-    (pending.rows.refunds[0] as Row).state = 'pending';
-    expect(countsOf(pending)).toEqual({ wrongState: 1 });
+    const other = paidRun();
+    refund(other, 1, 1_000);
+    // It was refused to one sender, and another one of the command acted: `done` in the end.
+    Object.assign(other.rows.refunds[0] as Row, { state: 'failed', providerRefundId: null });
+    expect(countsOf(other)).toEqual({ wrongState: 1 });
+
+    const underWay = paidRun();
+    refund(underWay, 1, 1_000);
+    (underWay.books.refunds[0]?.object as Row).status = 'pending';
+    expect(countsOf(underWay)).toEqual({});
 
     const silent = paidRun();
     refund(silent, 1, 1_000);

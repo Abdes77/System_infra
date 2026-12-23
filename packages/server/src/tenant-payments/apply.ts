@@ -11,7 +11,6 @@
 // can erase them. Whether the tenant still has the feature is not asked: a running payment is
 // worked off (Q45.909).
 import type { Actor, Change, Json, Row, TenantDb, TenantWriteTx } from '@erp/db';
-import { newId } from '@erp/db/id';
 import type { ErrorReporter } from '../middleware/report.ts';
 import { mergeFacts, type PaymentFacts, type RefundFacts, stateOf } from './facts.ts';
 import { type AdminNoticeCode, tellAdmins } from './notices.ts';
@@ -55,6 +54,8 @@ export interface ApplySnapshotInput {
   look: PaymentLook;
   /** The event that caused the look; its id is stored with its effect. Null for a job. */
   event: { id: string; type: string } | null;
+  /** One of our refunds whose caller waits for the outcome: the admins are not told that it failed. */
+  awaited?: string;
   /** Runs last in the transaction, with the row as it is then. */
   after?: (tx: TenantWriteTx, payment: PaymentRow) => Promise<void>;
   /** Where alarms go; default `reportError`. */
@@ -77,10 +78,10 @@ class AlreadyDone extends Error {
 /** What can read: a transaction of either kind. */
 export type Reads = Pick<TenantWriteTx, 'tenantId' | 'query'>;
 
-/** The refunds of a payment, the oldest first. */
+/** Our refunds of a payment, the oldest first. */
 async function refundsOf(tx: Reads, paymentId: string): Promise<RefundFacts[]> {
   const rows = await tx.query<Row>(
-    `select id, source, provider_refund_id, amount_minor, state, told_at is not null as told
+    `select id, provider_refund_id, amount_minor, state
        from tenant.payment_refunds
       where tenant_id = $1::uuid and payment_id = $2::uuid
       order by created_at, id`,
@@ -88,11 +89,9 @@ async function refundsOf(tx: Reads, paymentId: string): Promise<RefundFacts[]> {
   );
   return rows.map((row) => ({
     id: row.id as string,
-    source: row.source as RefundFacts['source'],
     providerRefundId: row.provider_refund_id as string | null,
     amountMinor: Number(row.amount_minor),
     state: row.state as RefundFacts['state'],
-    told: row.told as boolean,
   }));
 }
 
@@ -109,6 +108,7 @@ export const factsOf = async (tx: Reads, row: Row): Promise<PaymentFacts> => ({
   waiting: row.waiting_at !== null,
   expired: row.expired_at !== null,
   refundedMinor: Number(row.refunded_minor),
+  refundPending: row.refund_pending as boolean,
   refunds: await refundsOf(tx, row.id as string),
   dispute: row.dispute as PaymentFacts['dispute'],
 });
@@ -161,6 +161,8 @@ async function storeFacts(
             waiting_at = case when $8::boolean then coalesce(waiting_at, now()) end,
             expired_at = case when $9::boolean then coalesce(expired_at, now()) end,
             refunded_minor = $10::bigint, dispute = $11, state = $12::text,
+            refunded_at = case when $10::bigint > refunded_minor then now() else refunded_at end,
+            refund_pending = $14::boolean,
             email = case when $12::text = 'started' then email end,
             merged_look_at = coalesce($13::timestamptz, merged_look_at),
             looked_at = now(), updated_at = now()
@@ -169,45 +171,31 @@ async function storeFacts(
     [
       ...[tx.tenantId, f.id, f.sessionId, f.intentId, f.receivedMinor, f.receivedCurrency],
       ...[f.paid, f.waiting, f.expired, f.refundedMinor, f.dispute, stateOf(f), began],
+      f.refundPending,
     ],
   );
   if (row === undefined) throw new Error('payments: the payment was not stored');
   return paymentRow(row);
 }
 
-type StoredRefund = RefundFacts & { id: string };
-
-/** Stores the refunds that are new or changed; answers these, each with its id. */
+/** Stores what became of our refunds; answers those that changed. */
 async function storeRefunds(
   tx: TenantWriteTx,
   before: PaymentFacts,
   after: PaymentFacts,
-): Promise<StoredRefund[]> {
-  const stored: StoredRefund[] = [];
-  for (const refund of after.refunds) {
-    if (before.refunds.includes(refund)) continue;
-    const { source, providerRefundId, amountMinor, state, told } = refund;
-    const id = refund.id ?? newId();
-    if (refund.id === null) {
-      await tx.query(
-        `insert into tenant.payment_refunds
-           (tenant_id, id, payment_id, source, amount_minor, state, provider_refund_id, told_at)
-         values ($1::uuid, $2::uuid, $3::uuid, $4, $5::bigint, $6, $7,
-                 case when $8::boolean then now() end)`,
-        [tx.tenantId, id, after.id, source, amountMinor, state, providerRefundId, told],
-      );
-    } else {
-      await tx.query(
-        `update tenant.payment_refunds
-            set state = $3, provider_refund_id = $4, updated_at = now(),
-                told_at = case when $5::boolean then coalesce(told_at, now()) end
-          where tenant_id = $1::uuid and id = $2::uuid`,
-        [tx.tenantId, id, state, providerRefundId, told],
-      );
-    }
-    stored.push({ ...refund, id });
+): Promise<RefundFacts[]> {
+  const changed = after.refunds.filter((refund) => !before.refunds.includes(refund));
+  for (const { id, state, providerRefundId } of changed) {
+    // The reason of the state before is over with it.
+    await tx.query(
+      `update tenant.payment_refunds
+          set state = $3, provider_refund_id = $4, updated_at = now(),
+              error_code = case when state = $3 then error_code end
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tx.tenantId, id, state, providerRefundId],
+    );
   }
-  return stored;
+  return changed;
 }
 
 /** The purpose of a payment whose handler has to run; without it nothing may be stored. */
@@ -229,10 +217,8 @@ interface Applied {
   topics: string[];
   /** The dispute is another one than before. */
   disputed: boolean;
-  /** The refunds that are new or changed. */
-  refunds: StoredRefund[];
-  /** Those of them that succeeded just now. */
-  refunded: StoredRefund[];
+  /** Those of ours that changed. */
+  refunds: RefundFacts[];
 }
 
 /** The ids by which a payment is known in an event of the outbox. */
@@ -271,21 +257,25 @@ export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedS
     const began = latest && outcome !== 'mismatch' ? look.began : null;
     const payment = await storeFacts(tx, facts, began);
     const refunds = await storeRefunds(tx, before, facts);
-    const refunded = refunds.filter((r) =>
-      became.refunded.some((told) => told.providerRefundId === r.providerRefundId),
-    );
     const newAlarms: PaymentAlarmCode[] = [];
-    for (const code of alarms) {
-      const isNew = await paymentAlarm(tx, paymentId, code);
-      // A mismatch is found again by every look; what is wrong with a refund happens once each time.
-      if (isNew || outcome !== 'mismatch') newAlarms.push(code);
+    // Every later look finds the same again; it is told once, and again when more money left.
+    const again = alarms.includes(row.alarm_code as PaymentAlarmCode) && became.refunded === 0;
+    for (const code of again ? [] : alarms) {
+      await paymentAlarm(tx, paymentId, code);
+      newAlarms.push(code);
     }
     const moves = (['paid', 'differs', 'waiting', 'expired'] as const).filter((m) => became[m]);
     for (const move of moves) await purposeOf(payment)[move](tx, payment);
-    for (const refund of refunded) {
-      await purposeOf(payment).refunded(tx, payment, refund.amountMinor);
-    }
+    if (became.refunded !== 0) await purposeOf(payment).refunded(tx, payment, became.refunded);
     if (became.differs) await tellAdmins(tx, { paymentId, code: 'differs', day: null });
+    // One that was refused here before only got its id there: that was told then.
+    const failedBefore = before.refunds.filter((r) => r.state === 'failed').map((r) => r.id);
+    const unheard = refunds.some(
+      ({ id, state }) => state === 'failed' && id !== input.awaited && !failedBefore.includes(id),
+    );
+    if (became.refunded < 0 || unheard) {
+      await tellAdmins(tx, { paymentId, code: 'refund_failed', day: null });
+    }
     if (became.disputed && payment.dispute !== null) {
       await purposeOf(payment).disputed(tx, payment);
       // The last day of an open one, in UTC as every time.
@@ -295,16 +285,17 @@ export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedS
     await after?.(tx, payment);
     const topics = moves.map((move) => `payments.${move}`);
     if (became.disputed) topics.push('payments.disputed');
+    if (became.refunded > 0) topics.push('payments.refunded');
+    if (became.refunded < 0) topics.push('payments.refund_failed');
     return {
       tenantId: tx.tenantId,
       payment,
       from: stateOf(before),
       outcome,
       alarms: newAlarms,
-      topics: topics.length + refunded.length > 0 ? topics : ['payments.checked'],
+      topics: topics.length > 0 ? topics : ['payments.checked'],
       disputed: became.disputed,
       refunds,
-      refunded,
     };
   };
 
@@ -330,19 +321,13 @@ export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedS
           ? {}
           : { refunds: refunds.map(({ id, state }) => ({ refundId: id, state })) }),
       }),
-      events: ({ payment, topics, refunded }) => {
+      events: ({ payment, topics }) => {
         const payload = idsOf(payment);
-        return [
-          ...topics.map((topic) => ({
-            topic,
-            payload:
-              topic === 'payments.disputed' ? { ...payload, dispute: payment.dispute } : payload,
-          })),
-          ...refunded.map((r) => ({
-            topic: 'payments.refunded',
-            payload: { ...payload, refundId: r.id },
-          })),
-        ];
+        return topics.map((topic) => ({
+          topic,
+          payload:
+            topic === 'payments.disputed' ? { ...payload, dispute: payment.dispute } : payload,
+        }));
       },
     });
   } catch (error) {

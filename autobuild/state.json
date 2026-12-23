@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS9S14",
+    "phase": "review",
+    "attempt": 1,
+    "base": "31b76db363cf0ea32d1dfad65dcf520da2c429cc",
+    "issued": false,
+    "issued_at": "2026-12-23T19:23:41Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -137,7 +146,7 @@
     },
     "TWS9S14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS9S15": {
       "status": "todo",
@@ -178,6 +187,5 @@
     "TWS9S10b"
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
-  "runner_started_at": "2026-12-23T04:38:35Z",
-  "reason": "after TWS9S16: the repair of the unstable test in notices.test.ts goes into the TWS9S14 brief"
+  "runner_started_at": "2026-12-23T04:38:35Z"
 }

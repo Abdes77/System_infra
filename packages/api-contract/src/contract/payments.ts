@@ -2,7 +2,8 @@
 // (docs/ARCHITECTURE.md, "Tenant payments (track TWS9)"; autobuild/SPEC.md Q45.902; step
 // TWS9S03). Feature `payments.tenant`, grant `customize`; `refund` (Q45.907; step TWS9S07) has the
 // feature `core`, because switching payments off stops new ones only, and customers who paid
-// before may still be owed money. No answer holds an account id.
+// before may still be owed money. For the same reason it is lock-exempt: it answers while the
+// workspace is read-only or shut for not paying us (Q45.909). No answer holds an account id.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -53,7 +54,10 @@ export const refundedPaymentSchema = z.object({
   /** What came in, in `receivedCurrency`; 0 and null while nothing did. */
   receivedMinor: z.number(),
   receivedCurrency: z.string().nullable(),
-  /** What was given back so far of it; a refund the bank still works on is not in it. */
+  /**
+   * What was given back so far of it, by Stripe's own total: here or by hand in Stripe, and also what
+   * a bank still works on. It falls again when a refund fails.
+   */
   refundedMinor: z.number(),
 });
 
@@ -84,17 +88,22 @@ export const payments = {
     disconnect: procedure({ ...admin, effect: 'change' }).output(paymentAccountSchema),
   },
   /**
-   * Gives a payment back, wholly or in part. `commandId` is one refund, whenever and however often
+   * Gives a payment back, wholly or in part, in the currency that came in; also one that `differs`.
+   * `commandId` is one refund, whenever and however often
    * it is sent. The answer is the payment as it is now: when Stripe's answer is late, the refund
    * is made or refused later by a job and `refundedMinor` does not count it yet. `NOT_FOUND` for a
    * payment that is not the tenant's; `SIGNIN_REQUIRED` reason `fresh` for a sign-in older than 15
    * minutes; `FORBIDDEN` for a support session. `VALIDATION`: path `payment`: `payment_not_paid`,
-   * `payment_disputed` (the bank decides), `payments_not_configured`,
+   * `payment_disputed` (the bank decides), `account_closed` (the platform may no longer act on the
+   * Stripe account; Stripe itself shows what was given back, and gives more), `payments_not_configured`,
    * `payments_provider_unavailable` (nothing happened; ask again), `refund_refused` (no money
    * left), the last two with Stripe's code in `message` when there is one; path `amountMinor`:
    * `invalid_amount`, `refund_too_large`; path `commandId`: `key_reused`.
    */
-  refund: procedure({ feature: 'core', scope: 'tenant', grant: 'customize', effect: 'change' })
+  refund: procedure({
+    ...{ feature: 'core', scope: 'tenant', grant: 'customize', effect: 'change' },
+    lockExempt: true,
+  })
     .input(
       z.object({
         paymentId: z.string().uuid(),

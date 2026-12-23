@@ -6,8 +6,12 @@
 //
 // Their feature is `core`, never `payments.tenant`: the runner skips a job whose feature is off and
 // counts it as done, and the running payments of a tenant that was switched off would never be
-// looked at again, nor would a refund that was asked for be made. A tenant that never took a payment has no `payments.look`, and `payments.daily`
-// costs it two reads.
+// looked at again, nor would a refund that was asked for be made. A tenant that never took a payment
+// has no `payments.look`, and `payments.daily` costs it two reads a day: its account, and one
+// transaction with three queries (overdue looks, overdue refunds, payments to compare). One with
+// payments costs one look at Stripe a day for each payment of the last three days and each whose
+// refunds may still change (one is under way, the last was made less than 30 days ago, or one of
+// ours changed in the last three days), 25 of them a run, and a run follows while there are more.
 import { defineJob, defineSchedule, jobByName } from '@erp/jobs';
 import { lookAgain, lookDaily, sendRefund } from './look.ts';
 import { PAYMENTS_TELL_JOB, tellJob } from './notices.ts';

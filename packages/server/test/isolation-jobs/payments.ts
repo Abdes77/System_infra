@@ -23,6 +23,7 @@ import {
   setPaymentProviderForTests,
 } from '../../src/tenant-payments/provider/index.ts';
 import { definePaymentPurpose } from '../../src/tenant-payments/purposes.ts';
+import type { ProviderRefund } from '../../src/tenant-payments/types.ts';
 import { asMigrator } from '../schedule/support.ts';
 import type { JobCaseIds, JobEntry, JobInputs } from './types.ts';
 
@@ -71,8 +72,8 @@ async function plantRefund(tenantId: string): Promise<{ paymentId: string; refun
   await asMigrator(
     tenantId,
     `insert into tenant.payment_refunds
-       (tenant_id, id, payment_id, source, command_id, amount_minor, state, created_by)
-     values ($1::uuid, $2::uuid, $3::uuid, 'own', $4::uuid, 400, 'requested', $4::uuid)`,
+       (tenant_id, id, payment_id, command_id, amount_minor, state, created_by)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 400, 'asked', $4::uuid)`,
     [tenantId, refundId, paymentId, newId()],
   );
   return { paymentId, refundId };
@@ -83,6 +84,7 @@ function refundEntry(): JobEntry {
   const topic = 'job.payments.refund.send';
   const none = { paymentId: '', refundId: '' };
   const asked: { op: string; accountId: string; paymentId?: string; refundId?: string }[] = [];
+  const made = new Map<string, ProviderRefund>();
   let planted = { a: none, b: none, c: none };
   const provider = {
     livemode: false,
@@ -99,14 +101,16 @@ function refundEntry(): JobEntry {
         amountMinor: 1000,
         currency: 'SEK',
         intentId: `pi_${sessionId}`,
-        refunds: [],
+        refunds: [...made].flatMap(([of, refund]) => (of === paymentRef ? [refund] : [])),
         disputes: [],
       };
     },
     createRefund: async ({ accountId, paymentId, refundId, amountMinor }) => {
       asked.push({ op: 'createRefund', accountId, paymentId, refundId });
       const id = `re_k1_${refundId.replaceAll('-', '')}`;
-      return { id, refundRef: refundId, amountMinor, state: 'succeeded' };
+      const refund: ProviderRefund = { id, refundRef: refundId, amountMinor, state: 'succeeded' };
+      made.set(paymentId, refund);
+      return refund;
     },
   } satisfies Partial<PaymentProvider> as unknown as PaymentProvider;
   return {
@@ -134,7 +138,7 @@ function refundEntry(): JobEntry {
         'select id, state, payment_id from tenant.payment_refunds where tenant_id = $1::uuid',
         [a.tenantId],
       );
-      if (refunds.find((r) => r.id === planted.a.refundId)?.state !== 'succeeded') {
+      if (refunds.find((r) => r.id === planted.a.refundId)?.state !== 'done') {
         throw new Error("the run did not settle A's refund");
       }
       const { paymentId, refundId } = planted.a;
@@ -142,6 +146,8 @@ function refundEntry(): JobEntry {
       const expected = [
         { op: 'readPayment', accountId, paymentId },
         { op: 'createRefund', accountId, paymentId, refundId },
+        // What is stored is what a new look shows.
+        { op: 'readPayment', accountId, paymentId },
       ];
       if (JSON.stringify(asked) !== JSON.stringify(expected)) {
         throw new Error(`the provider was asked ${asked.length} times, not about A's refund alone`);

@@ -896,6 +896,31 @@ describe('refunds and disputes', () => {
     await expect(mock.connect.setRefund(again.id, 'gone')).rejects.toThrow();
   });
 
+  it('a refund that fails later lowers the total of its charge', async () => {
+    const id = await readyAccount();
+    const { intentId } = await paidSession(id);
+    const total = () => {
+      const { charges } = mock.connect.books();
+      const [charge, ...more] = charges.filter((c) => c.object.payment_intent === intentId);
+      expect([charge?.account, more]).toEqual([id, []]);
+      return [charge?.object.amount_refunded, charge?.object.refunded];
+    };
+    expect(total()).toEqual([0, false]);
+    const first = await mock.connect.refundByHand(intentId, 4_000);
+    const second = await mock.connect.refundByHand(intentId, 6_000);
+    await mock.connect.setRefund(first.id, 'pending');
+    expect(total()).toEqual([10_000, true]);
+    await mock.connect.setRefund(first.id, 'failed');
+    expect(total()).toEqual([6_000, false]);
+    await mock.connect.setRefund(second.id, 'canceled');
+    expect(total()).toEqual([0, false]);
+    // And so does the event of the next refund.
+    sent = [];
+    await mock.connect.refundByHand(intentId, 500);
+    const event = sent.find((e) => e.event.type === 'charge.refunded');
+    expect(event?.event.data.object).toMatchObject({ amount_refunded: 500, refunded: false });
+  });
+
   it('lists refunds newest first, page by page', async () => {
     const id = await readyAccount();
     const as = { stripeAccount: id };

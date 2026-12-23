@@ -26,7 +26,7 @@ import { grantFeatures, inChange } from '../inbox/support.ts';
 import { rowsOf } from '../notifications/support.ts';
 import { asMigrator } from '../schedule/support.ts';
 import { type AppRig, runOnce, startPaymentsRig, storedPayment } from './payments-rig.ts';
-import { giveAccount, type PayingTenant, setPayments } from './support.ts';
+import { giveAccount, type PayingTenant, setPayments, withoutIds } from './support.ts';
 
 const DAY = '2027-01-08';
 let rig: AppRig;
@@ -147,6 +147,8 @@ describe('a tenant as it is made, without the notification centre', () => {
     ['dispute_open', DAY, /asks for the money .*back/],
     ['dispute_won', null, /in your favour/],
     ['dispute_lost', null, /went back to the payer/],
+    ['refund_failed', null, /did not reach the payer/],
+    ['refund_unclear', null, /cannot find out whether it was/],
   ])(
     '%s: each admin gets one mail, and it says what, of what, and where to look',
     async (code, day, what) => {
@@ -166,9 +168,8 @@ describe('a tenant as it is made, without the notification centre', () => {
         expect(flat.includes('The last day to answer is')).toBe(day !== null);
         if (day !== null) expect(flat).toContain(`The last day to answer is ${day} (UTC).`);
         // No name, no address and no sum of the payer; no placeholder left.
-        expect(`${subject} ${flat} ${html}`).not.toMatch(
-          /payer@|98[.,]?765|987|SEK|Chair|acct_|\{\{/,
-        );
+        const said = withoutIds(`${subject} ${flat} ${html}`, plain.name, plain.host, paymentId);
+        expect(said).not.toMatch(/payer@|98[.,]?765|987|SEK|Chair|acct_|\{\{/);
       }
       expect(await noticesOf(plain.tenantId, paymentId)).toEqual([]);
       expect(logged.filter((line) => line.startsWith('payments: '))).toEqual([]);
@@ -250,6 +251,8 @@ describe('a tenant with the notification centre', () => {
     ['dispute_open', 'payments.dispute', DAY, `The last day to answer: ${DAY}.`],
     ['dispute_open', 'payments.dispute', null, 'The last day to answer: none given.'],
     ['dispute_lost', 'payments.dispute_closed', null, 'has decided'],
+    ['refund_failed', 'payments.refund_failed', null, 'did not reach the payer'],
+    ['refund_unclear', 'payments.refund_failed', null, 'we could not find out whether it did'],
   ])(
     '%s: one notice for each admin (%s, %s), and no second mail',
     async (code, kind, day, says) => {

@@ -2164,6 +2164,10 @@ export const payments = tenantSchema.table(
     receivedMinor: bigint('received_minor', { mode: 'number' }).notNull().default(0),
     receivedCurrency: text('received_currency'),
     refundedMinor: bigint('refunded_minor', { mode: 'number' }).notNull().default(0),
+    /** The latest look showed a refund that is under way. */
+    refundPending: boolean('refund_pending').notNull().default(false),
+    /** When `refundedMinor` last rose. */
+    refundedAt: at('refunded_at'),
     dispute: text('dispute'),
     state: text('state').notNull(),
     alarmCode: text('alarm_code'),
@@ -2233,6 +2237,10 @@ export const payments = tenantSchema.table(
       .where(sql`${t.state} in ('started', 'waiting')`),
     index('payments_reference_idx').on(t.tenantId, t.purpose, t.referenceId),
     index('payments_opened_idx').on(t.tenantId, t.createdAt).where(sql`${t.sessionId} is not null`),
+    index('payments_refund_pending_idx').on(t.tenantId, t.id).where(sql`${t.refundPending}`),
+    index('payments_refunded_idx')
+      .on(t.tenantId, t.refundedAt)
+      .where(sql`${t.refundedAt} is not null`),
   ],
 );
 
@@ -2266,8 +2274,9 @@ export const paymentEvents = tenantSchema.table(
 );
 
 /**
- * The refunds of a payment (4533): `own` ones, asked for here, and `provider` ones, made by hand
- * at the provider. The database refuses (42501) an own refund above what is left of what came in.
+ * Our own refunds of a payment (4533): `asked`, then `done` or `failed`. One made by hand at the
+ * provider has no row and counts through `refundedMinor` of its payment. The database refuses
+ * (42501) one above what is left of what came in.
  */
 export const paymentRefunds = tenantSchema.table(
   'payment_refunds',
@@ -2275,29 +2284,22 @@ export const paymentRefunds = tenantSchema.table(
     tenantId: uuid('tenant_id').notNull(),
     id: uuid('id').notNull(),
     paymentId: uuid('payment_id').notNull(),
-    source: text('source').notNull(),
-    commandId: uuid('command_id'),
+    commandId: uuid('command_id').notNull(),
     amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
     state: text('state').notNull(),
-    providerRefundId: text('provider_refund_id'),
     errorCode: text('error_code'),
+    providerRefundId: text('provider_refund_id'),
     createdBy: uuid('created_by'),
-    /** When the handler of the payment's purpose was called for this refund. */
-    toldAt: at('told_at'),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
-    check('payment_refunds_source_check', sql`${t.source} in ('own', 'provider')`),
-    check(
-      'payment_refunds_command_check',
-      sql`(${t.source} = 'own') = (${t.commandId} is not null)`,
-    ),
     check('payment_refunds_amount_check', sql`${t.amountMinor} > 0`),
+    check('payment_refunds_state_check', sql`${t.state} in ('asked', 'done', 'failed')`),
     check(
-      'payment_refunds_state_check',
-      sql`${t.state} in ('requested', 'pending', 'succeeded', 'failed')`,
+      'payment_refunds_done_check',
+      sql`${t.state} <> 'done' or ${t.providerRefundId} is not null`,
     ),
     check(
       'payment_refunds_provider_refund_id_len',
@@ -2309,15 +2311,12 @@ export const paymentRefunds = tenantSchema.table(
       columns: [t.tenantId, t.paymentId],
       foreignColumns: [payments.tenantId, payments.id],
     }),
-    uniqueIndex('payment_refunds_command_idx')
-      .on(t.tenantId, t.commandId)
-      .where(sql`${t.commandId} is not null`),
+    uniqueIndex('payment_refunds_command_idx').on(t.tenantId, t.commandId),
     uniqueIndex('payment_refunds_provider_idx')
       .on(t.tenantId, t.providerRefundId)
       .where(sql`${t.providerRefundId} is not null`),
     index('payment_refunds_payment_idx').on(t.tenantId, t.paymentId),
-    index('payment_refunds_open_idx')
-      .on(t.tenantId, t.updatedAt)
-      .where(sql`${t.state} in ('requested', 'pending')`),
+    index('payment_refunds_changed_idx').on(t.tenantId, t.updatedAt),
+    index('payment_refunds_asked_idx').on(t.tenantId, t.updatedAt).where(sql`${t.state} = 'asked'`),
   ],
 );

@@ -1,5 +1,6 @@
 // Tenant payments (docs/ARCHITECTURE.md, "Tenant payments (track TWS9)"): what the other modules
 // of this package may use. Nothing is read from the environment when this file is imported.
+export { acceptPayment } from './accept.ts';
 export { assertMoneyActor, assertNoSupportSession } from './access.ts';
 export {
   type AccountStatus,
