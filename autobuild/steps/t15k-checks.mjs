@@ -12,7 +12,7 @@
 //   ready                   the orchestrator's merge of main before the acceptance is here, with its two facts
 //   k6                      the last K6 reading against the start reading T15KMAIN (merged main without this track)
 //   e2e                     the browser suite; run again only when it ended on time with no failed test
-//   docs                    what T15KS10 must have written
+//   docs                    what T15KS10a must have written
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -174,7 +174,7 @@ function k1TimeOnly() {
   const entry = JSON.parse(text('docs/acceptance/suites.json')).find((s) => s.id === 'kpi:k1');
   if (!entry || Date.now() - Date.parse(entry.at) > 600_000) stop('no fresh kpi:k1 entry in docs/acceptance/suites.json');
   if (entry.timedOut !== true) stop(`kpi:k1 ended "${entry.result}" and not on time: that is a failure`);
-  if ((entry.counts?.failed ?? 0) > 0) stop('kpi:k1 had a failed test before its time limit');
+  if ((entry.counts?.failed ?? 0) > 0 || /K1 failed( case)?:|^\s*(FAIL|✗|×) /m.test(entry.tail ?? '')) stop('kpi:k1 had a failed test before its time limit');
   ok(`kpi:k1 stopped at its time limit after ${entry.seconds} s; it stays recorded as missed and now runs to its end`);
 }
 
@@ -322,7 +322,7 @@ function section(file, heading) {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-/** The existing lines T15KS10 may change; the build report also has its verdict cells. */
+/** The existing lines T15KS10a may change; the build report also has its verdict cells. */
 const MAY_CHANGE = {
   'docs/ARCHITECTURE.md': [
     /import it \(any part of it\), no other package \(`\.dependency-cruiser\.cjs`, track T15T\); no package$/,
@@ -348,7 +348,7 @@ const MAY_CHANGE = {
 function docsBase() {
   const log = spawnSync('git', ['log', '--first-parent', '--format=%H %s'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
   if (log.status !== 0) stop(`git log failed: ${log.stderr}`);
-  const oldest = log.stdout.split('\n').filter((l) => /^\S+ T15KS10:/.test(l)).at(-1);
+  const oldest = log.stdout.split('\n').filter((l) => /^\S+ T15KS10a?:/.test(l)).at(-1);
   return oldest ? `${oldest.split(' ')[0]}^` : 'HEAD';
 }
 

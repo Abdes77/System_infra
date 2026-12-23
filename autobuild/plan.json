@@ -76,21 +76,21 @@
   ],
   "waits_for_t14k": [
     {
-      "step": "T15KS09a",
+      "step": "T15KS09b",
       "waits_for": "T14K merged into main (T14KS07, T14KS08, its closing) and main merged here by the orchestrator",
       "why": "the acceptance measures the code that ships",
       "who": "the orchestrator, by the checklist \"The merge before the acceptance\" of autobuild/PLAN_REVIEW.md, with an independent review of the merge",
       "check": "node autobuild/steps/t15k-checks.mjs ready"
     },
     {
-      "step": "T15KS09a",
+      "step": "T15KS09b",
       "waits_for": "T14K's outcome for K1's time (239 to 247 s of 240 s before this track)",
       "why": "that time belongs to main's keeper and to T14K; no step here repairs it and no limit moves",
       "who": "the orchestrator writes it into the line - T15K merge: of docs/DECISIONS.md before the acceptance starts",
       "check": "node autobuild/steps/t15k-checks.mjs ready"
     },
     {
-      "step": "T15KS09a",
+      "step": "T15KS09b",
       "waits_for": "a second K6 start reading (step label T15KMAIN) from the merged main without this track's commits",
       "why": "growth that came with main is not this track's",
       "who": "the orchestrator, in a separate worktree",
