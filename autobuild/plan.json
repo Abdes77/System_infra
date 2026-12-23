@@ -1956,7 +1956,7 @@
       ],
       "checks": [
         "git diff --numstat 6befe96f -- docs ':(exclude)docs/contracts' ':(exclude)docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
-        "grep -q '^## Generated tables (track TS10A)' docs/ARCHITECTURE.md && grep -q 'db:migrate --generated' docs/RUNBOOK.md && grep -q 'db:typemoves status' docs/RUNBOOK.md && grep -q '^## Write a test that makes a generated table' docs/HOWTO.md && grep -q 'Generated migrations' docs/HUMAN_TODO.md && grep -q '^## Final build, track TS10A' docs/BUILD_REPORT.md && grep -q 'MOVE_POLICIES' docs/BUILD_REPORT.md && ! grep -q 'filled at closing' autobuild/TS10A_FABLE_OWED.md && grep -q 'TS10A-F1' autobuild/FINDINGS.md && test ! -e autobuild/failed/TS10AS12.patch",
+        "grep -q '^## Generated tables (track TS10A)' docs/ARCHITECTURE.md && grep -q 'db:migrate --generated' docs/RUNBOOK.md && grep -q 'db:typemoves status' docs/RUNBOOK.md && grep -q '^## Write a test that makes a generated table' docs/HOWTO.md && grep -q 'Generated migrations' docs/HUMAN_TODO.md && grep -q '^## Final build, track TS10A' docs/BUILD_REPORT.md && grep -q 'MOVE_POLICIES' docs/BUILD_REPORT.md && ! grep -q 'filled at closing' autobuild/TS10A_FABLE_OWED.md && grep -q 'TS10A-F1' autobuild/FINDINGS.md && test ! -e autobuild/failed/TS10AS12.patch && test ! -e autobuild/failed/TS10AS10.patch",
         "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/runbook.mjs",
         "grep -q 'UI_DEFERRED: none' autobuild/reports/TS10AS11.md && grep -q 'FABLE_OWED: none open' autobuild/reports/TS10AS11.md",
         "node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check"

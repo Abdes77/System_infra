@@ -73,3 +73,5 @@ findings, each checked again by the same Fable reviewer outside the tool's loop;
 get gates as `CHAIN_C.md` difference 8, because `pnpm verify` takes 1,666 s here since the merge.
 
 TS10AS19 added by replan (23 December 2026): the second look approved the database part (no MUST) and named two SHOULDs the repairs had opened (N1, N2).
+
+The Fable review of TS10AS20 (`TS10Apages.review.md`, 23 December 2026) approved it: no MUST, one SHOULD (a wording in FINDINGS TS10A-F5, corrected) and two NITs that need no change.
