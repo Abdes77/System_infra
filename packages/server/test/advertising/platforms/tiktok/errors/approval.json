@@ -1,6 +1,6 @@
 {
   "requirement": "Q41.1580, 1",
-  "note": "TikTok has not approved this advertising account for Upgraded Smart+ (40118). The change waits for staff; the account stays `active` and is never taken for a lost sign-in; only lowering changes are claimed there. It is tried again when the task `smart_plus` ends, else once in 24 hours. The task is there for connected accounts too.",
+  "note": "TikTok has not approved this advertising account for Upgraded Smart+ (40118). The change waits for staff with the reason `account` and the need `platform_approval`; the account stays `active` and is never taken for a lost sign-in; only lowering changes are claimed there. It is tried again when the task `smart_plus` ends, else once in 24 hours. The task is there for connected accounts too.",
   "cases": [
     {
       "id": "error-31",
@@ -16,7 +16,7 @@
       },
       "expect": {
         "change": "waiting",
-        "code": "platform_approval",
+        "code": "account",
         "again": "need_ends",
         "account": "active",
         "holds": "account_raises",
@@ -40,7 +40,7 @@
       },
       "expect": {
         "change": "waiting",
-        "code": "platform_approval",
+        "code": "account",
         "again": "need_ends",
         "account": "active",
         "holds": "account_raises",
@@ -64,7 +64,7 @@
       },
       "expect": {
         "change": "waiting",
-        "code": "platform_approval",
+        "code": "account",
         "again": "need_ends",
         "account": "active",
         "holds": "account_raises",
@@ -89,7 +89,7 @@
       },
       "expect": {
         "change": "waiting",
-        "code": "platform_approval",
+        "code": "account",
         "again": "need_ends",
         "account": "active",
         "holds": "account_raises",
@@ -114,7 +114,7 @@
       },
       "expect": {
         "change": "waiting",
-        "code": "platform_approval",
+        "code": "account",
         "again": "need_ends",
         "account": "active",
         "holds": "account_raises",
@@ -139,7 +139,7 @@
       },
       "expect": {
         "change": "waiting",
-        "code": "platform_approval",
+        "code": "account",
         "again": "need_ends",
         "account": "active",
         "holds": "account_raises",
@@ -163,7 +163,7 @@
       },
       "expect": {
         "change": "waiting",
-        "code": "platform_approval",
+        "code": "account",
         "again": "need_ends",
         "account": "active",
         "holds": "account_raises",
@@ -298,7 +298,7 @@
       },
       "expect": {
         "change": "waiting",
-        "code": "platform_approval",
+        "code": "account",
         "again": "need_ends",
         "account": "active",
         "holds": "account_raises",

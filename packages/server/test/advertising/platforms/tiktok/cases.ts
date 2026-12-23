@@ -145,7 +145,7 @@ const PORTFOLIO = ['given', 'not_given', 'kept', 'forgotten'] as const;
 export interface ErrorExpect {
   /** Of the change the case is about; `none`: there is none. */
   change: (typeof CHANGE_ENDS)[number];
-  /** The code the change carries, or null. */
+  /** Why it failed, or the reason it waits with; the need behind that is `task`. null else. */
   code: string | null;
   /** When it goes on; null: never, or there is nothing to go on with. */
   again: (typeof AGAIN)[number] | null;

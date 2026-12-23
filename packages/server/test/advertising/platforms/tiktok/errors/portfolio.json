@@ -365,7 +365,7 @@
       },
       "expect": {
         "change": "waiting",
-        "code": "platform_approval",
+        "code": "account",
         "again": "need_ends",
         "account": "active",
         "holds": "account_raises",

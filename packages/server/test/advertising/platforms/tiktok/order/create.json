@@ -328,7 +328,7 @@
     },
     {
       "id": "order-05",
-      "title": "the campaign is lost and found by its marker: not sent again",
+      "title": "the campaign is lost and found by its marker, paused as asked: not sent again",
       "requirement": "Q41.1574",
       "step": "TADT2S09",
       "change": {
@@ -367,7 +367,10 @@
             "words": "home repair",
             "platformId": "7600200000000000001"
           }
-        ]
+        ],
+        "atTikTok": {
+          "status": "paused"
+        }
       },
       "answers": {
         "create": "lost"

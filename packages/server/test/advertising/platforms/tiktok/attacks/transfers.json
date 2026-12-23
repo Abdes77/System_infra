@@ -291,6 +291,78 @@
       }
     },
     {
+      "id": "attack-162",
+      "title": "the balance of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer: T1 never learns or stores T2's balance.",
+      "through": "sendManager",
+      "operation": "manager.readBalance",
+      "inAnswer": "account_not_listed",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-163",
+      "title": "the transfer room of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer. A room of T2 never bounds a transfer of T1.",
+      "through": "sendManager",
+      "operation": "managedExtras.transferRoom",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-164",
+      "title": "the transfers of T2 asked for by T1",
+      "requirement": "Q41.1509",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendManager",
+      "operation": "managedExtras.listTransfers",
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
       "id": "attack-145",
       "title": "less than the smallest amount",
       "requirement": "Q41.1582, 3",

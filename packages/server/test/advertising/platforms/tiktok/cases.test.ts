@@ -302,12 +302,35 @@ describe('the attacks', () => {
 
   test('our Business Center is asked for TikTok accounts at no tenant door', () => {
     const lists = attacks.filter(({ request }) => request?.url.includes('/identity/get/'));
-    expect(lists.length).toBe(10);
+    expect(lists.length).toBe(12);
     for (const { id, origin, request, control } of lists) {
       const isOurs = request?.url.includes('7100000000000000001') === true;
       expect(control === true, id).toBe(origin === 'connected' && !isOurs);
     }
   });
+});
+
+test('every request about an account has a case where it is that of T2', () => {
+  const swapped = new Set(
+    attacks
+      .filter(({ given }) => given?.swaps !== undefined || given?.swap !== undefined)
+      .map(({ operation }) => operation),
+  );
+  // Read as text, as the table of codes below. `listAccounts` names no account.
+  const url = new URL('../../../../../ads-wire-tiktok/src/index.ts', import.meta.url);
+  const block = /\n {2}operations: \{\n(.*?)\n {2}\},/s.exec(readFileSync(url, 'utf8'))?.[1] ?? '';
+  const wire = [...block.matchAll(/^ {4}(\w+)/gm)].map((m) => m[1]);
+  expect(wire.length).toBeGreaterThan(20);
+  const manager = ['manager.readBalance', 'manager.moveBalance'];
+  const extras = ['listTransfers', 'transferRoom', 'closeAccount'].map((x) => `managedExtras.${x}`);
+  const ours = [
+    'recommendCallToAction',
+    'createCallToAction',
+    'createAdWithCallToAction',
+    'readFixedBudget',
+  ].map((x) => `tiktokAds.${x}`);
+  const all = [...wire.filter((x) => x !== 'listAccounts'), ...manager, ...extras, ...ours];
+  expect(all.filter((x) => !swapped.has(x))).toEqual([]);
 });
 
 describe('the errors', () => {
@@ -351,8 +374,10 @@ describe('the errors', () => {
     const found = errors.filter(({ step, answer }) => step === 'TADT2S10' && answer === '40118');
     for (const at of seven) {
       const [one] = found.filter((x) => x.at === at) as ErrorCase[];
+      // The verdict `wait` gives the reason `account` (Q41.1519); the approval is the need behind it.
       expect(one?.expect, at).toMatchObject({
         change: 'waiting',
+        code: 'account',
         account: 'active',
         holds: 'account_raises',
         task: 'smart_plus',

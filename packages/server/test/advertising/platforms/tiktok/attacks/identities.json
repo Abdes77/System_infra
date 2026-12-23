@@ -284,6 +284,28 @@
       }
     },
     {
+      "id": "attack-161",
+      "title": "a connected account with a BC_AUTH_TT of a Business Center that is neither its own nor ours",
+      "requirement": "Q41.1578, 2",
+      "step": "TADT2S12",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The id is right, the Business Center is not the row's parent. That the sign-in lists it changes nothing.",
+      "through": "accounts.identity",
+      "given": {
+        "identity": "BC_AUTH_TT:7200000000000000011:7100000000000000093",
+        "signInLists": ["BC_AUTH_TT:7200000000000000011:7100000000000000093"]
+      },
+      "expect": {
+        "answer": "identity_not_supported",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
       "id": "attack-76",
       "title": "a custom identity for a connected account",
       "requirement": "Q41.1578, 2",
