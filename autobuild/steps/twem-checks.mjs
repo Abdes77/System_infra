@@ -50,7 +50,9 @@ const LINES = {
   TWEMS08: [],
 };
 
-const [cmd, id, draft] = process.argv.slice(2);
+const [cmd, step, draft] = process.argv.slice(2);
+/** TWEMS08a is TWEMS08 again, after this script was corrected (`GENERATED`). */
+const id = step === 'TWEMS08a' ? 'TWEMS08' : step;
 const bad = [];
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
 const json = (f) => { try { return JSON.parse(read(f)); } catch { return null; } };
@@ -80,6 +82,8 @@ const base = () => {
   return found;
 };
 /** The lines of others that are no longer in a file: taken out or changed, not moved. An empty line says nothing (the merge of TINB2 itself dropped three). */
+/** The summary line `tools/checks/findings.mjs --report --write` generates: a track that adds a finding must rewrite it (CHAIN.md, rule 8); `pnpm check` holds it to the register. */
+const GENERATED = { 'docs/BUILD_REPORT.md': /^- Security: \d+ findings, / };
 const goneFrom = (file) => {
   const now = new Map();
   for (const l of read(file).split('\n')) now.set(l, (now.get(l) ?? 0) + 1);
@@ -88,6 +92,7 @@ const goneFrom = (file) => {
     if (!l.trim() || /^(<{7} |={7}$|>{7} )/.test(l)) continue;
     const left = now.get(l) ?? 0;
     if (left) now.set(l, left - 1);
+    else if (GENERATED[file]?.test(l) && [...now.keys()].filter((x) => GENERATED[file].test(x)).length === 1) continue;
     else gone.push(l);
   }
   return gone;
@@ -285,7 +290,7 @@ function verified(text, mustBeGreen) {
 }
 
 function report() {
-  const file = draft ?? `autobuild/reports/${id}.md`;
+  const file = draft ?? `autobuild/reports/${step}.md`;
   const text = read(file);
   if (!text) return bad.push(`${file} is missing`);
   const lines = text.split('\n');

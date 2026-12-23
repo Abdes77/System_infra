@@ -1,0 +1,196 @@
+diff --git a/autobuild/UI_DEFERRED.md b/autobuild/UI_DEFERRED.md
+index f18fe970c..2325056a6 100644
+--- a/autobuild/UI_DEFERRED.md
++++ b/autobuild/UI_DEFERRED.md
+@@ -337,3 +337,11 @@ The rows of "Screens for later" in `autobuild/archive/TINB2/SPEC.md`, with the s
+ | TINB2 | TINB2S08b | Attachments in the conversation view: images inline, other files to download, the not-stored note in the body | `inbox.leads.timeline`, `inbox.messages.list`, `files.info`, `files.download` |
+ | TINB2 | TINB2S18 | The website chat on a tenant's site (embed script and bubble, TINB2S09's service): start or resume with the start form, greeting, poll the conversation, send text, send a file (upload start, `PUT` to the signed link, send `fileId`), show `429` with `retry-after` | `POST /api/inbox/widget/session`, `POST` and `GET /api/inbox/widget/messages?after=` |
+ | TINB2 | TINB2S14 | Replying to a lead with a website chat: the server does not pick the chat by itself (`inbox_no_channel`), so the view lets the member choose the conversation | `inbox.messages.send` (`conversationId`), `inbox.leads.timeline` |
++
++### Track TWEM (website chat client), added by TWEMS08
++
++The row of "Screens for later" in `autobuild/SPEC.md` of track TWEM (owner rule of 9 December 2026, builder rule 16). The client is built and tested without a real browser.
++
++| Track | Step | What the screen must do | API procedures |
++| --- | --- | --- | --- |
++| TWEM | the screen's own step | The widget on the customer's website: bubble, panel, start form (before `start`), messages with retry and discard of a failed one, input, upload (`uploadStart` and `fileId` are still missing in the client), greeting, built on `@erp/inbox-widget-client`; the route that serves the script (`dist/widget.js` of `pnpm build:widget`), with its embed snippet and a version in its address. First check of that step, because no real browser ran in TWEM: the built script on a second origin in a real browser (start, send, reply, expired token, `429`) | widget routes of TINB2 |
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 422731154..68071a448 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -29,6 +29,7 @@ details of §3–§8 and win over this file where they are more precise.
+ | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
+ | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
+ | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
++| `packages/inbox-widget-client` | the logic of the website chat in a visitor's browser: session, sending, polling, recovery; no screen, no DOM, no framework, no run-time dependency (track TWEM, "Website chat client" below) | browser-safe (only tests of `packages/server` import it so far) |
+ | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
+ | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
+ | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
+@@ -47,6 +48,7 @@ country-packs -> money, tax
+ stock         -> (none)
+ ads-signals   -> (none)
+ ads-wire-meta -> (none)
++inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
+ ledger        -> (none)
+ purchasing    -> (none)
+ einvoice      -> (none)
+@@ -7743,3 +7745,40 @@ ad set ends.
+ also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
+ input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
+ `docs/research/advertising-wire-meta.md`.
++
++## Website chat client (track TWEM)
++
++`packages/inbox-widget-client` (`@erp/inbox-widget-client`) is the visitor's side of the routes of "The website chat" above. It shows no text (errors and states are codes) and no route serves it yet. How to use it: `docs/HOWTO.md`, "Use the widget client".
++
++**Parts.**
++
++| File | Holds |
++| --- | --- |
++| `src/ports.ts` | what the caller passes in: `StoragePort`, `FetchPort`, `ClockPort` |
++| `src/wire.ts` | paths, limits and body types of the three calls |
++| `src/input.ts` | what may be sent: text, start form, API address, widget key |
++| `src/store.ts` | the token, and nothing else, in the given storage |
++| `src/transport.ts` | the three calls, each answered as one value; 15 s timeout; no cookie, no redirect |
++| `src/client.ts`, `src/messages.ts` | `createWidgetClient` and the one ordered message list |
++| `src/browser.ts` | the script's entry: `createClient` with the page's storage, `fetch`, timers and clock; the only file that names a global |
++| `src/testing/` | entry `@erp/inbox-widget-client/testing`: a browser's `fetch`, a fake server, the contract cases |
++
++`pnpm build:widget` (`tools/build/widget.mjs`, esbuild) writes `dist/widget.js` (not committed), an IIFE that defines `window.VanyreWidget.createClient`, at most 15 KiB gzipped.
++
++**State rules in short.** Status is `idle`, `starting`, `live`, `reconnecting`, `refused` or `stopped`; a message is `sending`, `sent` or `failed`. One session call and one list run at a time; sends go one by one. The list is asked every 3 s while the page is visible and every 30 s while hidden, with a growing pause after failures and a wait for `retry-after` after `429`. Two unreachable lists, a readable `401`, or a refused send lead to one session check, whose answer says whether the session lives (`resumed`) or a new one begins; a new session that has not worked yet is not replaced by another. The session is renewed every 12 hours.
++
++**Where it differs from the plain reading of the requirement** (`docs/DECISIONS.md`, `TWEMS01: D..`):
++
++- D1. A real `401` has no CORS headers, so on a customer's site it looks like being offline: after two failed polls the client asks `POST session` with its token, and `resumed` tells whether the session lives.
++- D2. Only the service's `429` is readable; the limiter in memory and `TENANT_BUSY` are handled as failed calls with backoff.
++- D3. A dead token at `POST session` starts a new session, so the stored token is always offered; its age is never judged by the visitor's clock.
++- D4. Polling does not extend a session (24 hours), so the client renews every 12 hours.
++- D5. A bad text or start form also answers `401`, so the client checks them first and rejects with a code.
++- D6. The list repeats messages while an older one is on its way; repeats are dropped by id. With more than 100 behind a stuck message, newer ones do not show until it is settled.
++- D7. There is no idempotency key: a message whose answer was lost is never sent again by itself. Only a readable `401` allows one more try.
++- D8. Beyond the four named functions: `setVisible`, `retry`, `discard`; `onMessages` gives the whole ordered list and a status.
++- D9. The storage key is `vanyre-widget:<origin of the API>:<widget key>`.
++- D10. The page must stand on another origin than the API (a same-origin `GET` carries no `Origin`).
++- D11. No files are sent by this client.
++
++**The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index aa2a41a72..867e74ffc 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -4485,3 +4485,39 @@ Frozen change: `docs/contracts/records.md` 1.8 and the attachment clause of 6.8
+ Security findings F-TINB2-1 to 3 are closed by a test and F-TINB2-4 is accepted (low); see "Security findings". Left open for later: record-store statements name no `tenant_id`, so each is planned over all partitions of `records_v2` (TINB2S17); a member cannot send an image to a website visitor; the website chat has no embed script.
+ 
+ Not verified: the live Meta check. No Meta app exists, so `pnpm test:live inbox-meta` was never run and no real Meta webhook was received (`docs/HUMAN_TODO.md` 9.TINB2-1, 9.TINB2-2); the channels are proven against fake Graph servers behind the real outgoing-call gate. The Graph API version `v27.0` is unchecked. No live mailbox either (9.TINB-1).
++
++## Final build, track TWEM
++
++Track TWEM built `packages/inbox-widget-client`, the logic of the website chat in a visitor's browser, on the widget routes of track TINB2, and `pnpm build:widget`. No screen and no browser test (builder rule 16; `autobuild/UI_DEFERRED.md`), no table, procedure or feature key, nothing to deploy. Design: `docs/ARCHITECTURE.md`, "Website chat client (track TWEM)"; use: `docs/HOWTO.md`, "Use the widget client".
++
++| Requirement | Asks | Proof |
++| --- | --- | --- |
++| Q37.150 | the package: `start`, `send`, `onMessages`, `stop` (and `retry`, `discard`, `setVisible`), token per widget key and origin, polling, backoff, one new session after a `401` | `packages/inbox-widget-client/test/` (`client`, `client-recovery`, `input`, `store`, `transport`, `attacks`); a real `401` cannot be read on another site, so D1 to D12 of `docs/DECISIONS.md` |
++| Q37.151 | one minified script exposing only `window.VanyreWidget.createClient`, at most 15 KiB gzipped, no route | `tools/build/test/widget.test.ts`, `pnpm build:widget` |
++| Q37.152 | the contract cases on a fake server and on TINB2's real routes | `test/contract.test.ts`, `packages/server/test/inbox/widget/client-contract.test.ts` |
++| Q37.153 | no screen, no browser test; ported code recorded | no change under `e2e/`, no app imports the package; `THIRD_PARTY.md`; this section |
++
++Steps: TWEMS01 (package, input rules, token storage, transport), S02 (fake server and contract cases), S03 (the client), S04 (the script), S05 (proof against the real routes), S06 (independent review on a stranger's website), S07 (acceptance), S08 (documents). Reports `autobuild/reports/TWEMS0*.md`; S01 to S06 were each reviewed.
++
++Commands and results (TWEMS07):
++
++| Command | Result |
++| --- | --- |
++| `pnpm verify` | exit 0, 1232 s; 1562 files, 58596 tests: 58546 passed, 0 failed, 50 skipped; typecheck, lint and check ok |
++| `pnpm accept:run --only check:selftest --strict` | pass |
++| `node tools/checks/frozen.mjs --reviewed` | ok, 53 frozen files |
++| `node tools/checks/e2e-gate.mjs --reviewed` | ok, 0 recorded exceptions |
++| `pnpm test:e2e` | not run: owed once at closing (decision D12) |
++
++| KPI | Reading | Target | Verdict |
++| --- | --- | --- | --- |
++| KW1 client | 459 of 459 cases in 11 files, on the fake and on the real routes (the count includes the bundle test) | every case passes on both | met |
++| KW2 bundle | 5638 bytes gzipped | builds; at most 15 KiB (15360 bytes) | met |
++
++Drift: TWEMS05 found seven differences between the wire page and the real routes (the lines `contract drift:` of `docs/DECISIONS.md`); one was a fault of the client (lengths are code points) and is repaired. Six changes planted in the server each turned the contract test red. TWEMS06 and its review found and repaired faults of recovery and of answers from a hostile or broken server; one finding stays open, F-TWEM-1 (low, `docs/HUMAN_TODO.md` 11.5).
++
++Deviations: the requirement's "stops on `401`" is met as D1 says, since a browser cannot read TINB2's `401` across sites; `retry`, `discard` and `setVisible` were added (D7, D8); no upload (D11); TWEMS06 changed the recovery rules of TWEMS03 (`docs/DECISIONS.md`, `TWEMS06`).
++
++Known limits: `docs/HOWTO.md`, "Use the widget client". In short: repeats behind a stuck message (D6); after a conversation was closed a reload shows only the new one; a message the server put aside stays `sent` and is never listed; no images to or from the visitor (D11; a member's image is refused by the server); a typed e-mail address or phone number is unproven, never a sign-in and never shown as verified; a session revoked before its first good call leaves the page `reconnecting` (F-TWEM-1); the assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
++
++Not verified: no real browser ran the client or the built script; no real website and no second origin; the browser suite is not run until closing.
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index e66d48c07..90ca2aa13 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -1599,3 +1599,70 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
+    `docs/DECISIONS.md`.
+ 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
+    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
++
++## Use the widget client
++
++`@erp/inbox-widget-client` is the logic of the website chat in the visitor's browser (`docs/ARCHITECTURE.md`, "Website chat client"). It has no screen.
++
++**1. Make a widget channel.** The tenant needs the features `inbox.core` and `inbox.widget` and a bound inbox (`inbox.settings.bind`); the caller needs the grant `customize`. Call `inbox.channels.create` with `{ kind: 'widget', name, settings: { allowedOrigins: ['https://www.example.com'], greeting } }`: no `externalId`, no `secrets`. `allowedOrigins` holds at most 10 exact `https://` origins (the site the chat stands on; `http://` only under `APP_ENV=test`), `greeting` at most 500 characters. The answer's `externalId` is the public widget key (`wpk_...`). `inbox.channels.update` replaces the whole `settings`. `inbox.widget.rotateKey` gives a new signing secret and ends every visitor session; the public key stays.
++
++**2. Build the script.** `pnpm build:widget` writes `packages/inbox-widget-client/dist/widget.js`, which defines `window.VanyreWidget.createClient`. No route serves it yet. The page must stand on **another origin** than the API: a `GET` from the API's own origin carries no `Origin` header and is refused.
++
++**3. Create the client** when the page loads; it does nothing by itself.
++
++```js
++const chat = VanyreWidget.createClient({ baseUrl: 'https://<app host>', key: 'wpk_...' });
++const unsubscribe = chat.onMessages((messages, status) => render(messages, status));
++
++const seen = () => chat.setVisible(document.visibilityState === 'visible');
++document.addEventListener('visibilitychange', seen);
++window.addEventListener('online', seen);
++seen();
++```
++
++A wrong address or key is a programmer's mistake and throws a `TypeError`. In code with a bundler use `createWidgetClient({ baseUrl, key, storage, fetch, clock })`.
++
++**4. Show the start form, then call `start`, and only when the visitor opens the chat.** The server allows 10 new sessions an hour per address and key, so a `start` on every page view would use them up.
++
++```js
++const { greeting, resumed, profileTaken } = await chat.start({ name, email, phone });
++```
++
++All three members are optional. The server stores them only with a **new** session. `profileTaken` is `false` when a session was resumed: details typed after the chat was opened are **not** taken by a resumed session. So show the form before `start`, and do not tell the visitor they were saved when `profileTaken` is `false`.
++
++**5. Messages.**
++
++- `onMessages` calls the listener at once and on each change with the whole ordered list and the status (`idle`, `starting`, `live`, `reconnecting`, `refused`, `stopped`). Each message is `{ id, author, body, at, state }`; `author` is `customer`, `member` or `ai`; `state` is `sent`, `sending` or `failed`. It returns the function that ends it.
++- **Show `body` as text, never as HTML** (`textContent`): it is whatever a person wrote. Show `greeting` the same way.
++- `await chat.send(text)` adds the message at once. A rejected send leaves it in the list as `failed`; the error has `localId`.
++- `chat.retry(id)` sends a `failed` message again; `chat.discard(id)` removes it. Nothing is sent again by itself, because a message whose answer was lost may be stored: let the visitor decide.
++- `chat.setVisible(false)` slows polling to every 30 s; `setVisible(true)`, also when already visible, asks now (for `visibilitychange` and `online`).
++- `chat.stop()` ends polling and rejects waiting sends; the token stays in the storage, and `start` goes on again.
++
++**6. Lengths.** A text is 1 to 2,000 characters and a name 1 to 80, both after trimming (a name also after each run of spaces became one), counted in **code points**. Do not use the `maxlength` attribute or `value.length`: they count UTF-16 units and stop an emoji text at half. Count `[...value.trim()].length`.
++
++**7. Error codes.** `WidgetClientError` carries only a `code` (and `field`, `retryAfterMs`, `localId` where they apply); the screen has the words.
++
++| Code | Meaning | What the screen does |
++| --- | --- | --- |
++| `invalid_input` | the text or a form field (`field`) breaks the rules; nothing was called. Also `retry` of an id that is no failed message | mark the field |
++| `not_started` | `send` or `retry` before a good `start` | call `start` first |
++| `limited` | the server's `429` | wait `retryAfterMs`, then let the visitor try again |
++| `refused` | a `401` the script could read. On another site a refusal usually arrives as `unreachable` | say the chat is not available |
++| `unreachable` | no readable answer: offline, a timeout, a refusal without CORS headers, the limiter, or a page that broke a built-in | offer to try again |
++| `server` | an answer the client cannot use | offer to try again |
++| `stopped` | `stop` was called | nothing |
++
++A failed `start` leaves the status `idle`, or `refused`.
++
++**8. When a contract test goes red** (`pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts`), the server and the client differ. Decide which is meant. If the server's change is meant, change in this order: the case (`src/testing/contract-cases.ts`), the fake (`src/testing/fake-server.ts`), the client (`src/`), and write a `contract drift:` line in `docs/DECISIONS.md`. Never loosen a case to get a pass.
++
++**Known limits.**
++
++- While one message is stuck on its way the server repeats the ones after it; the client drops the repeats, but more than 100 newer messages do not show until it is settled.
++- After a conversation was closed, a reload shows only the new one.
++- A message the server put aside (a blocked sender, a payload it cannot use) stays `sent` and is never listed.
++- No images go to or from the visitor in this client; a member's image to a website visitor is refused by the server.
++- An e-mail address or phone number typed in is **unproven**: it is never a sign-in and is never shown as verified.
++- A session revoked (by `inbox.widget.rotateKey` or a change of its row) before its first good list or send leaves the page `reconnecting`, its sends failing with `unreachable` (the words stay as `failed`), until the 12-hour renewal, `stop` and `start`, or a reload, which loses the failed words (finding F-TWEM-1).
++- The assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.

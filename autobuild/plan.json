@@ -462,7 +462,7 @@
       "skip_verify": true
     },
     {
-      "id": "TWEMS08",
+      "id": "TWEMS08a",
       "title": "Documents",
       "milestone": "B",
       "kind": "docs",
@@ -476,9 +476,9 @@
         "Q37.153"
       ],
       "checks": [
-        "node autobuild/steps/twem-checks.mjs report TWEMS08",
+        "node autobuild/steps/twem-checks.mjs report TWEMS08a",
         {
-          "cmd": "node autobuild/steps/twem-checks.mjs code TWEMS08",
+          "cmd": "node autobuild/steps/twem-checks.mjs code TWEMS08a",
           "timeout_s": 1200
         },
         {
