@@ -15,8 +15,13 @@
       "review": "applied"
     },
     "TAS8S02": {
-      "status": "todo",
-      "attempts": 0
+      "status": "blocked",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "partial_work": "autobuild/failed/TAS8S02.patch",
+      "reason": "it failed every attempt and its one rescue. Last failure: The agent changed files it must not touch: autobuild/steps/TAS8S02.md; autobuild/steps/TAS8S09.md. They were restored. Do the work without editing them.",
+      "blocked_at": "2026-12-23T06:59:56Z"
     },
     "TAS8S03": {
       "status": "todo",
@@ -31,52 +36,63 @@
       "attempts": 0
     },
     "TAS8S09": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S02, which was not built"
     },
     "TAS8S06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S09, which was not built"
     },
     "TAS8S07a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S06, which was not built"
     },
     "TAS8S07b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S07a, which was not built"
     },
     "TAS8S08a": {
       "status": "todo",
       "attempts": 0
     },
     "TAS8S08b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S06, which was not built"
     },
     "TAS8S08c": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S06, which was not built"
     },
     "TAS8S08d": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S06, which was not built"
     },
     "TAS8S10a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S07b, which was not built"
     },
     "TAS8S10b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S10a, which was not built"
     },
     "TAS8S11": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S10b, which was not built"
     },
     "TAS8S12": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S11, which was not built"
     }
   },
   "known": [
@@ -99,5 +115,13 @@
     "TAS8S12"
   ],
   "watchdog": "trig_01VXw3EbXmqrVwyrzFTNQeEb",
-  "runner_started_at": "2026-12-23T02:33:49Z"
+  "runner_started_at": "2026-12-23T02:33:49Z",
+  "last_failure": {
+    "id": "TAS8S02",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TAS8S02.md; autobuild/steps/TAS8S09.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-23T06:59:56Z"
+  }
 }

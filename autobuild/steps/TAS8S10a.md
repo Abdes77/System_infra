@@ -46,8 +46,9 @@
 - `KAS_STEP=TAS8S10a pnpm kpi:assistant --gate` exits 0; `autobuild/kpi.json` has passing `KAS1` (16 cells), `KAS2`, `KTAS8F`
 - `pnpm test packages/server/test/assistant` passes; the seconds of `parity.test.ts` in the normal suite stand in the report
 - the five attack cases exist and each fails without the guard it proves (say in the report which line you removed to see it, and that it is back)
-- `pnpm kpi:k1 --gate` passes; its seconds stand in the report as a line `K1: <seconds> s`: at most 235 (its limit is 240; it took 217
-  to 230 before the track). Above that make this step's own cases cheaper (one world per file, no second one)
+- `pnpm kpi:k1 --gate` passes; its seconds stand in the report as a line `K1: <seconds> s`, and beside it the seconds of the cases this step added
+  (from the JSON report of the suite): at most 10 s together. There is no ceiling on the whole run in this step: the unchanged code takes 250 to 364 s
+  on this machine (reports/TAS8S02.md), so the whole time says nothing about the step. The 240 s of the `kpi:k1` suite in `tools/accept` is not touched.
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0 (`check` includes the self-test of the checks)
 - then, once, when everything above passes: one full `pnpm verify` to its end, exit 0. It takes about 20 to 27 minutes: start it
   in the background with its output in `.tmp/verify-TAS8S10a.log`, wait with single commands of at most 9 minutes, print only its

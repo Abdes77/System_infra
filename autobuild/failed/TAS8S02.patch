@@ -1,0 +1,633 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index af286204a..48bcac1ac 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "2510 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
++    "detail": "2516 cases, 0 failed; tenant tables covered 97 of 97; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
+   },
+   "K2": {
+     "value": 100,
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index f2e2f8539..f5e17ca22 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -225,7 +225,7 @@ is named after its row.
+ | CF-7 (T01AS23) | billing and signup state of any tenant: `billing_set_past_due` starts or clears the non-payment clock, `billing_event_once` marks a Stripe event as seen, `signup_create` and `signup_mark_paid` make a paid signup without a payment, `provision_tenant` provisions it | admitted: the Stripe webhook and the signup flow of the client instance call them after the signature check, which the database cannot see | a free workspace, a lock avoided or forced, a webhook event suppressed. Recommended for later: these functions move to a separate role used only by the webhook handler, or take the capability key of CF-3 | `client-functions.test.ts` ("CF-7 recommended" case) |
+ | CF-7 (T06BS06) | the trial offers of track T06B (migration `0642`; `pg_temp` last): `trial_offer_resolve` (the first active offer with uses left for a plan: the campaign of a code, the prospect offer of an address, the plan's offer; answers its id, days and card rule) and `signup_set_offer` (stores an offer on a started signup after checking it is active, in time, has uses left, is for the signup's plan and, for a prospect offer, for the signup's address); `provision_tenant` now also counts a card offer's use (`trial_uses` row, `uses`, `tenant_billing.trial_offer_id`) | admitted: `signup.start` calls both for the signup it just created for the signed-in user; `trial_offer_resolve` names no tenant, signup or user and is keyed by plan, code and address; recommended for narrowing with the rest of CF-7: `signup_set_offer` | whether an address has a prospect offer, and a campaign code's offer, learnt by trying them; a started signup given any offer of its plan by its id (a campaign offer without knowing its code), so a later paid signup starts with that trial and uses it up; an offer's uses counted by provisioning a paid signup (CF-7) | `client-functions.test.ts` (SURFACE, the "CF-7 recommended" case), `packages/server/test/isolation/platform-api.test.ts` (the swaps of both), `packages/db/test/platform/billing-offers.test.ts` |
+ | CF-7 (T06BS07a) | the trial without card of track T06B (migration `0643`; `pg_temp` last): `signup_mark_trial` makes a started signup whose offer needs no card a `trial` (one `trial_uses` row, the offer's `uses` + 1) unless the address had a card-less trial before (a prospect offer excepted), 3 card-less trials came from the network-address hash in 24 hours, or the offer is ended, past `valid_until` or used up; `provision_tenant` provisions a `trial` signup without payment (`tenant_billing.trial_ends_at`, `trial_offer_id`, the tenant id on the `trial_uses` row); `funnel_track` accepts `trial_started` and `trial_refused` | admitted: `signup.verify` (T06BS07b) calls it for the signed-in user's own signup only after the six-digit code proved the address; the signup row is locked first and the counts run under per-address and per-network-address locks, so concurrent calls mark once and cannot pass a count together; recommended for narrowing with the rest of CF-7 | a client-role caller holding the id of a started signup with a card-less offer marks it `trial` without the code, passing a network-address hash of its choice (so the 3-in-24-hours rule binds only the server's callers), and provisions a workspace without payment that `billing_state` restricts at the trial's end and closes `trial_readonly_days` later; the address rule still holds, because the hash is the signup's own address | `client-functions.test.ts` (SURFACE, the "CF-7 recommended" case), `packages/server/test/isolation/platform-api.test.ts` (the swaps), `packages/db/test/platform/billing-trial-signup.test.ts` and `.slow.test.ts` |
+-| CF-8 (T01AS23) | the rest of the surface: custom domains (`domain_request`, `domain_activate`, `domain_check_record`, `domain_deactivate`, `domain_due`, `domain_list`; reaching only the named tenant's rows, the deactivation ending that tenant's sessions on that host), `usage_add`, `funnel_track`, `job_cursor_get` and `job_cursor_set`, the published templates, `billing_stage`, `handoff_staff` (the staff display name of a hand-off id, which the sessions of CF-3 show), and the reference rates `fx_rates_put` and `fx_rates_on` (public data of no tenant; a stored day and currency is never changed; `pg_temp` last since migration 1499), and tenant mail (track T09C: `email_domain_add`, `email_domain_set`, `email_domain_remove`, `email_domains_of`, `email_domains_due`, `email_send_note`, `email_send_find`, `email_tenant_info`, `email_tenant_pause`; `pg_temp` last since migration 0914), and the inbox routes (track TINB: `inbox_route_claim`, `inbox_route_release`, `inbox_route_find`, `inbox_routes_of`; `pg_temp` last since migration 3600), and the OAuth states (track TOAU: `oauth_state_put`, `oauth_state_peek`, `oauth_state_take`; `pg_temp` last since migration 3741), and the Calendly routes (track TSCH: `schedule_route_claim`, `schedule_route_release`, `schedule_route_find`; `pg_temp` last since migration 3722), and the platform's default design pack (track TDSNS: `design_default`, no argument, one pack key the same for every caller; migration 0060), and the scripts (track T19A: `script_run_target`, `scripts_of_tenant`; `pg_temp` last since migration 1901) | admitted: each is a call of an allowed route or job, keyed by tenant (tenancy.md §3); the reference rates belong to no tenant; `email_send_find` is keyed by the provider's message id instead, which the events route looks up only after the event's signature was checked; `inbox_route_claim`, `inbox_route_release` and `inbox_routes_of` are keyed by the tenant id the server passes (tenancy.md §3), a claim never takes an account id another tenant or channel holds (`ROUTE_TAKEN`) and a release deletes only the named tenant's own row; `inbox_route_find` is keyed by the provider's account id instead, read from an unproven webhook body only to find the route and the secret (the signature is checked with that secret before anything is written), like `email_send_find`, and answers only the tenant and channel id; `oauth_state_put` is keyed by the tenant id the server passes (tenancy.md §3) and touches only that tenant's rows; `oauth_state_take` and `oauth_state_peek` are keyed by the SHA-256 of a state that only the browser of the flow holds (a 32-byte random value) and answer nothing for an unknown or expired hash or a tenant that is not active; a row `take` answers is gone; `peek` answers the row without consuming it; the box opens only for its own hash (and tenant). The module settings of track TSET (`module_setting_presets_of`, `module_setting_preset_name`; `pg_temp` last since migration 3791) are admitted too: presets are platform data of no tenant, read by name, and a tenant's assigned preset name, read by the tenant id the server passes (tenancy.md §3), reveals no more than `tenant_runtime`'s plan (CF-2); `schedule_route_claim` and `schedule_route_release` are keyed the same way by the tenant id the server passes, a claim never takes a route key another tenant or connection holds (`ROUTE_TAKEN`) and a release deletes only the named tenant's own row; `schedule_route_find` is keyed by the route key of the open webhook route, read from the unproven request only to find the route and the secret, and answers only the tenant and connection id; `script_run_target` and `scripts_of_tenant` are keyed by the tenant id the server passes (tenancy.md §3; the server always passes the host's tenant, design part 19 section 5 case 9), only read, return no code (neither selects `source` or `compiled`), and reveal a script's key, name, purpose, role key, hosts, version number and flags of the named tenant only | a tenant's custom domain removed or a name held, usage and funnel counts falsified, a job cursor moved, a support staff member's display name read, a tenant's sending domain removed or held or its external mail paused, a tenant's name, subdomain and mail pause read (`email_tenant_info`), the tenant and message of a known provider message id read (`email_send_find`), a free provider account id claimed for a tenant or a tenant's own route released (its webhooks then find no tenant), the tenant and channel id of a known account id read (`inbox_route_find`), a tenant's account ids listed (`inbox_routes_of`), an OAuth state stored for a tenant (at most 20 live, ten minutes each), the tenant, connection id and sealed verifier of a state whose hash is known read (`oauth_state_peek`) or that state used up (`oauth_state_take`), a free Calendly route key claimed for a tenant or a tenant's own one released, the tenant and connection id of a known route key read (`schedule_route_find`), a tenant's script keys, names, role keys, hosts and stop flags read (`script_run_target`, `scripts_of_tenant`) | `client-functions.test.ts` ("CF-8 admitted" case), `packages/server/test/isolation/platform-api.test.ts`, `packages/db/test/domain-safety.test.ts`, `packages/db/test/inbox-tables.test.ts`, `packages/db/test/oauth-tables.test.ts`, `packages/db/test/platform-api-scripts.test.ts`, `packages/db/test/module-settings-tables.test.ts`, `packages/db/test/schedule-routes.test.ts` |
++| CF-8 (T01AS23) | the rest of the surface: custom domains (`domain_request`, `domain_activate`, `domain_check_record`, `domain_deactivate`, `domain_due`, `domain_list`; reaching only the named tenant's rows, the deactivation ending that tenant's sessions on that host), `usage_add`, `funnel_track`, `job_cursor_get` and `job_cursor_set`, the published templates, `billing_stage`, `handoff_staff` (the staff display name of a hand-off id, which the sessions of CF-3 show), and the reference rates `fx_rates_put` and `fx_rates_on` (public data of no tenant; a stored day and currency is never changed; `pg_temp` last since migration 1499), and tenant mail (track T09C: `email_domain_add`, `email_domain_set`, `email_domain_remove`, `email_domains_of`, `email_domains_due`, `email_send_note`, `email_send_find`, `email_tenant_info`, `email_tenant_pause`; `pg_temp` last since migration 0914), and the inbox routes (track TINB: `inbox_route_claim`, `inbox_route_release`, `inbox_route_find`, `inbox_routes_of`; `pg_temp` last since migration 3600), and the OAuth states (track TOAU: `oauth_state_put`, `oauth_state_peek`, `oauth_state_take`; `pg_temp` last since migration 3741), and the Calendly routes (track TSCH: `schedule_route_claim`, `schedule_route_release`, `schedule_route_find`; `pg_temp` last since migration 3722), and the platform's default design pack (track TDSNS: `design_default`, no argument, one pack key the same for every caller; migration 0060), and the scripts (track T19A: `script_run_target`, `scripts_of_tenant`; `pg_temp` last since migration 1901) | admitted: each is a call of an allowed route or job, keyed by tenant (tenancy.md §3); the reference rates belong to no tenant; `email_send_find` is keyed by the provider's message id instead, which the events route looks up only after the event's signature was checked; `inbox_route_claim`, `inbox_route_release` and `inbox_routes_of` are keyed by the tenant id the server passes (tenancy.md §3), a claim never takes an account id another tenant or channel holds (`ROUTE_TAKEN`) and a release deletes only the named tenant's own row; `inbox_route_find` is keyed by the provider's account id instead, read from an unproven webhook body only to find the route and the secret (the signature is checked with that secret before anything is written), like `email_send_find`, and answers only the tenant and channel id; `oauth_state_put` is keyed by the tenant id the server passes (tenancy.md §3) and touches only that tenant's rows; `oauth_state_take` and `oauth_state_peek` are keyed by the SHA-256 of a state that only the browser of the flow holds (a 32-byte random value) and answer nothing for an unknown or expired hash or a tenant that is not active; a row `take` answers is gone; `peek` answers the row without consuming it; the box opens only for its own hash (and tenant). The module settings of track TSET (`module_setting_presets_of`, `module_setting_preset_name`; `pg_temp` last since migration 3791) are admitted too: presets are platform data of no tenant, read by name, and a tenant's assigned preset name, read by the tenant id the server passes (tenancy.md §3), reveals no more than `tenant_runtime`'s plan (CF-2); `schedule_route_claim` and `schedule_route_release` are keyed the same way by the tenant id the server passes, a claim never takes a route key another tenant or connection holds (`ROUTE_TAKEN`) and a release deletes only the named tenant's own row; `schedule_route_find` is keyed by the route key of the open webhook route, read from the unproven request only to find the route and the secret, and answers only the tenant and connection id; `script_run_target` and `scripts_of_tenant` are keyed by the tenant id the server passes (tenancy.md §3; the server always passes the host's tenant, design part 19 section 5 case 9), only read, return no code (neither selects `source` or `compiled`), and reveal a script's key, name, purpose, role key, hosts, version number and flags of the named tenant only. The assistant's mode (track TAS8: `assistant_mode`; migration 4601) is admitted too: it takes no argument, only reads, and answers one of four words, the same for every caller, so it reveals nothing of any tenant | a tenant's custom domain removed or a name held, usage and funnel counts falsified, a job cursor moved, a support staff member's display name read, a tenant's sending domain removed or held or its external mail paused, a tenant's name, subdomain and mail pause read (`email_tenant_info`), the tenant and message of a known provider message id read (`email_send_find`), a free provider account id claimed for a tenant or a tenant's own route released (its webhooks then find no tenant), the tenant and channel id of a known account id read (`inbox_route_find`), a tenant's account ids listed (`inbox_routes_of`), an OAuth state stored for a tenant (at most 20 live, ten minutes each), the tenant, connection id and sealed verifier of a state whose hash is known read (`oauth_state_peek`) or that state used up (`oauth_state_take`), a free Calendly route key claimed for a tenant or a tenant's own one released, the tenant and connection id of a known route key read (`schedule_route_find`), a tenant's script keys, names, role keys, hosts and stop flags read (`script_run_target`, `scripts_of_tenant`) | `client-functions.test.ts` ("CF-8 admitted" case), `packages/server/test/isolation/platform-api.test.ts`, `packages/db/test/domain-safety.test.ts`, `packages/db/test/inbox-tables.test.ts`, `packages/db/test/oauth-tables.test.ts`, `packages/db/test/platform-api-scripts.test.ts`, `packages/db/test/module-settings-tables.test.ts`, `packages/db/test/schedule-routes.test.ts`, `packages/db/test/assistant-tables.test.ts` |
+ | CF-8 (T06BS02a) | the billing state of track T06B (migration `0641`; `pg_temp` last): `billing_state` (a tenant's state, stage, dates, policy key, reminder days, read-only features and trial rules by its id; `billing_stage` is computed by it), `plans_public` (the active public plans with features and limits; takes no id, `ACROSS_TENANTS` of `packages/server/test/isolation-inputs/platform-api.ts`) and `tenant_set_plan` (sets a tenant's plan to an existing plan) | admitted: `billing_state` is read by the request path for the tenant it serves and answers nothing but that tenant's billing rules; `plans_public` is plan data of no tenant; `tenant_set_plan` is called by the Stripe webhook after the signature check and by `billing.change` with the tenant id the server passes, like `billing_set_past_due` (CF-7), and is recommended for narrowing with it | a tenant's billing state and policy read by its id; any tenant's plan, and with it its features and limits, changed to another existing plan (retired ones included) | `client-functions.test.ts` ("CF-8 admitted" case), `packages/server/test/isolation/platform-api.test.ts` (the swaps of `billing_state` and `tenant_set_plan`, the own case of `plans_public`), `packages/db/test/platform/billing-state.test.ts` |
+ | CF-8 (T06BS02b) | the stored billing state and the notices of track T06B (migration `0644`; `pg_temp` last): `billing_advance` (stores the computed state of up to `lim` tenants whose stored copy differs and closes an active tenant whose card-less trial ended unpaid; takes no id, `ACROSS_TENANTS`), `billing_notices_claim` (claims the due billing notices of every tenant, each once, again after an hour up to 3 attempts; takes no id, `ACROSS_TENANTS`) and `billing_notice_sent` (marks a tenant's notice sent by tenant id and key) | admitted: `billing_advance` writes only what `billing_state` already decides (the stored copy, used for lists and mail, never for access) and closes only what rule (3) closes at the same moment, never sooner and never for a failed payment; recommended for narrowing: `billing_notices_claim` and `billing_notice_sent`, which the cron job and the mail job call | every tenant's stored state brought in line early (no access changes: access follows `billing_state`); an ended unpaid trial closed by a caller instead of the job, at the same time; tenant ids, notice keys and kinds of every tenant read through a claim; a tenant's reminder suppressed by claiming it before the job (three times over three hours) or by marking it sent | `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the own cases of `billing_advance` and `billing_notices_claim` in rolled-back transactions, the swaps of `billing_notice_sent`), `packages/db/test/platform/billing-notices.test.ts` |
+ | CF-9 (T01AS23) | what must stay closed: a table of `auth`, `platform` or `staff`; `branding_set`, `signup_create_staff`, `tenant_fn.purge_tenant`; another role; a new function; a session token by guess; a hand-off by anything but its token's hash | grants of tenancy.md §1 (42501 for each); keyed functions return no token; `handoff_redeem` takes the hash only | none known | `client-functions.test.ts` ("CF-9" cases), `packages/db/test/contract/client-role.test.ts` |
+diff --git a/packages/api-contract/test/contract.test.ts b/packages/api-contract/test/contract.test.ts
+index 0987fe7a2..2c4085d97 100644
+--- a/packages/api-contract/test/contract.test.ts
++++ b/packages/api-contract/test/contract.test.ts
+@@ -264,6 +264,8 @@ describe('feature keys', () => {
+       'money.entities',
+       'money.currencies',
+       'ai.builder',
++      'assistant.core',
++      'assistant.autosave',
+     ]);
+     for (const f of FEATURES) {
+       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
+diff --git a/packages/config/src/features.ts b/packages/config/src/features.ts
+index fa93592c0..3c59e78da 100644
+--- a/packages/config/src/features.ts
++++ b/packages/config/src/features.ts
+@@ -307,6 +307,16 @@ export const FEATURES = [
+     description:
+       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
+   },
++  {
++    key: 'assistant.core',
++    description:
++      'The assistant: it runs the actions of the app as the signed-in user, and asks before it saves; works with ai.chat, ai.history and ai.actions; off unless granted',
++  },
++  {
++    key: 'assistant.autosave',
++    description:
++      "Lets a user switch off the assistant's question before saving; works only with assistant.core; off unless granted",
++  },
+ ] as const satisfies readonly FeatureInfo[];
+ 
+ export type FeatureKey = (typeof FEATURES)[number]['key'];
+diff --git a/packages/db/migrations/platform/4601_assistant_switch.sql b/packages/db/migrations/platform/4601_assistant_switch.sql
+new file mode 100644
+index 000000000..1c07ee844
+--- /dev/null
++++ b/packages/db/migrations/platform/4601_assistant_switch.sql
+@@ -0,0 +1,43 @@
++-- The assistant's stop for everyone (track TAS8, docs/design/part-46.md section 3): one row at most,
++-- set by staff. `on`: as each user chose; `ask_always`: every save is asked; `read_only`: it changes
++-- nothing; `off`: it does nothing. `reason`, `set_by` (the staff id) and `set_at` tell of the last
++-- change; all three are null until staff make one.
++create table platform.assistant_switch (
++  id smallint primary key default 1,
++  mode text not null default 'on',
++  reason text,
++  set_by uuid,
++  set_at timestamptz,
++  constraint assistant_switch_id_check check (id = 1),
++  constraint assistant_switch_mode_check check (mode in ('on', 'ask_always', 'read_only', 'off'))
++);
++
++insert into platform.assistant_switch (id, mode) values (1, 'on');
++
++-- Every privilege on the table is stated here, so the catalog is the same whether this file runs
++-- before 0090, 0095 and the 01xx files or after them. The client role holds nothing on it
++-- (docs/contracts/tenancy.md §1.5) and reads the mode only through platform_api.assistant_mode();
++-- the staff role reads and writes it as it does every platform table (0001's default privileges,
++-- restated by name).
++revoke all on platform.assistant_switch from public;
++revoke all on platform.assistant_switch from erp_client;
++grant select, insert, update, delete on platform.assistant_switch to erp_admin;
++
++-- The stored mode, or `off` without a row: this is the emergency stop, so a gap stops. It takes no
++-- argument and answers one of four words, the same for every caller: it reveals nothing of any
++-- tenant, nor the reason or the staff member.
++create function platform_api.assistant_mode() returns pg_catalog.text
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_mode pg_catalog.text;
++begin
++  select s.mode into v_mode from platform.assistant_switch s where s.id = 1;
++  return coalesce(v_mode, 'off');
++end
++$fn$;
++
++revoke all on function platform_api.assistant_mode() from public;
++grant execute on function platform_api.assistant_mode() to erp_client, erp_admin;
+diff --git a/packages/db/migrations/tenant/4600_assistant_settings.sql b/packages/db/migrations/tenant/4600_assistant_settings.sql
+new file mode 100644
+index 000000000..6d2432489
+--- /dev/null
++++ b/packages/db/migrations/tenant/4600_assistant_settings.sql
+@@ -0,0 +1,14 @@
++-- A user's own settings of the assistant (track TAS8, docs/design/part-46.md section 3): whether it
++-- asks before it saves, and whether it speaks its answers. One row per user, created on the first
++-- change; no row means the defaults. `user_id` has no foreign key: the users live in the platform
++-- database. Existing tenants get an empty table; nothing is converted. The default grants of 0001
++-- apply (both roles, all verbs).
++create table tenant.assistant_settings (
++  tenant_id uuid not null,
++  user_id uuid not null,
++  ask_before_saving boolean not null default true,
++  speak_answers boolean not null default false,
++  updated_at timestamptz not null default now(),
++  primary key (tenant_id, user_id)
++);
++select tenant_fn.protect('tenant.assistant_settings');
+diff --git a/packages/db/src/contract.ts b/packages/db/src/contract.ts
+index 478a7913c..068e1865a 100644
+--- a/packages/db/src/contract.ts
++++ b/packages/db/src/contract.ts
+@@ -491,6 +491,11 @@ export interface PlatformApi {
+    * stored (QDSN.3). The caller checks the key against the registry.
+    */
+   design_default(): Promise<string>;
++  /**
++   * The assistant's mode for everyone (`platform.assistant_switch`): `on`, `ask_always`,
++   * `read_only` or `off`; `off` when the row is missing, because it is the emergency stop.
++   */
++  assistant_mode(): Promise<string>;
+   /**
+    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
+    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
+diff --git a/packages/db/src/platform-api.ts b/packages/db/src/platform-api.ts
+index 66852ce44..55fba894b 100644
+--- a/packages/db/src/platform-api.ts
++++ b/packages/db/src/platform-api.ts
+@@ -982,6 +982,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+       const r = await first('select platform_api.design_default() as pack');
+       return String((r as Row).pack);
+     },
++    async assistant_mode() {
++      const r = await first('select platform_api.assistant_mode() as mode');
++      return String((r as Row).mode);
++    },
+   };
+ }
+ 
+diff --git a/packages/db/src/schema/platform.ts b/packages/db/src/schema/platform.ts
+index e41264258..8b7de44dd 100644
+--- a/packages/db/src/schema/platform.ts
++++ b/packages/db/src/schema/platform.ts
+@@ -15,6 +15,7 @@ import {
+   jsonb,
+   pgSchema,
+   primaryKey,
++  smallint,
+   text,
+   timestamp,
+   unique,
+@@ -249,6 +250,28 @@ export const designSettings = platformSchema.table(
+   ],
+ );
+ 
++/**
++ * The assistant's stop for everyone (track TAS8, migration 4601): one row at most, set by staff.
++ * erp_client reads only its mode, through `platform_api.assistant_mode()`.
++ */
++export const assistantSwitch = platformSchema.table(
++  'assistant_switch',
++  {
++    id: smallint('id').primaryKey().default(1),
++    mode: text('mode').notNull().default('on'),
++    reason: text('reason'),
++    setBy: uuid('set_by'),
++    setAt: at('set_at'),
++  },
++  (t) => [
++    check('assistant_switch_id_check', sql`${t.id} = 1`),
++    check(
++      'assistant_switch_mode_check',
++      sql`${t.mode} in ('on', 'ask_always', 'read_only', 'off')`,
++    ),
++  ],
++);
++
+ /**
+  * A provider's account id held by one tenant's inbox channel (track TINB, migration 3600):
+  * reached by erp_client only through `platform_api.inbox_route_*`.
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index a8b1eb744..5e1329546 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -2127,3 +2127,19 @@ export const exchangeRates = tenantSchema.table(
+     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
+   ],
+ );
++
++/**
++ * A user's own settings of the assistant (track TAS8, migration 4600); no row means the defaults
++ * (ask before saving, do not speak).
++ */
++export const assistantSettings = tenantSchema.table(
++  'assistant_settings',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    userId: uuid('user_id').notNull(),
++    askBeforeSaving: boolean('ask_before_saving').notNull().default(true),
++    speakAnswers: boolean('speak_answers').notNull().default(false),
++    updatedAt: at('updated_at').notNull().defaultNow(),
++  },
++  (t) => [primaryKey({ columns: [t.tenantId, t.userId] })],
++);
+diff --git a/packages/db/src/tenant-tables.ts b/packages/db/src/tenant-tables.ts
+index b1545bec3..bc5405c3e 100644
+--- a/packages/db/src/tenant-tables.ts
++++ b/packages/db/src/tenant-tables.ts
+@@ -147,6 +147,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
+   // not undo them.
+   schedule_calendly: { restore: 'keep' },
++  // TAS8: a user's own assistant settings; a restore must never switch a user's "ask before
++  // saving" off again.
++  assistant_settings: { restore: 'keep' },
+   imports: { restore: 'restore' },
+   import_chunks: { restore: 'restore' },
+   // counter: sequences of issued numbers.
+diff --git a/packages/db/test/assistant-tables.test.ts b/packages/db/test/assistant-tables.test.ts
+new file mode 100644
+index 000000000..428c83491
+--- /dev/null
++++ b/packages/db/test/assistant-tables.test.ts
+@@ -0,0 +1,236 @@
++// The tables of the assistant (TAS8S02, docs/design/part-46.md section 3): `tenant.assistant_settings`
++// of tenant migration 4600, written as erp_client inside a tenant context, and
++// `platform.assistant_switch` of platform migration 4601 with `platform_api.assistant_mode()`. The
++// switch is one row that every test of the run shares: whatever changes it here is rolled back.
++import postgres from 'postgres';
++import { describe, expect, it } from 'vitest';
++import type { SqlRunner } from '../src/contract.ts';
++import { commandEnv, loadDbEnv } from '../src/env.ts';
++import { newId } from '../src/id.ts';
++import { platformApi } from '../src/platform-api.ts';
++import { LOCAL_SUPERUSER, newTenantId, tenantDatabases, withConn } from '../src/testing.ts';
++import { countOrCode, DENIED, insertSql, inTenant } from './contract/support.ts';
++
++const CHECK = '23514';
++const UNIQUE = '23505';
++const NOT_NULL = '23502';
++const MODES = ['on', 'ask_always', 'read_only', 'off'];
++
++const setTenant = (c: SqlRunner, tenantId: string) =>
++  c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++/** Runs a writing statement in a savepoint: the number of rows it touched, or the SQLSTATE. */
++const attempt = (c: SqlRunner, text: string, params: readonly unknown[] = []) =>
++  countOrCode(c, `with w as (${text} returning 1) select count(*)::int as n from w`, params);
++const insertSettings = (c: SqlRunner, tenantId: string, userId: string) => {
++  const { text, params } = insertSql('assistant_settings', {
++    tenant_id: tenantId,
++    user_id: userId,
++  });
++  return attempt(c, text, params);
++};
++
++describe('tenant.assistant_settings', () => {
++  it('a row with only its key asks before saving and does not speak', async () => {
++    const [tenant, user] = [newTenantId(), newId()];
++    for (const { id, target } of tenantDatabases()) {
++      const rows = await inTenant('client', target, tenant, async (c) => {
++        await insertSettings(c, tenant, user);
++        return c.query(
++          `select tenant_id, user_id, ask_before_saving, speak_answers, updated_at = now() as stamped
++             from tenant.assistant_settings`,
++        );
++      });
++      expect(rows, id).toEqual([
++        {
++          tenant_id: tenant,
++          user_id: user,
++          ask_before_saving: true,
++          speak_answers: false,
++          stamped: true,
++        },
++      ]);
++    }
++  });
++
++  it('refuses a second row of one user in one tenant, not another user’s or another tenant’s', async () => {
++    const [a, b, user] = [newTenantId(), newTenantId(), newId()];
++    for (const { id, target } of tenantDatabases()) {
++      const got = await inTenant('client', target, a, async (c) => {
++        const own = [
++          await insertSettings(c, a, user),
++          await insertSettings(c, a, user),
++          await insertSettings(c, a, newId()),
++        ];
++        await setTenant(c, b);
++        return [...own, await insertSettings(c, b, user)];
++      });
++      expect(got, id).toEqual([1, UNIQUE, 1, 1]);
++    }
++  });
++
++  it('another tenant’s context reads and changes nothing, nor does a session without a tenant', async () => {
++    const [a, b, user] = [newTenantId(), newTenantId(), newId()];
++    for (const { id, target } of tenantDatabases()) {
++      const got = await inTenant('client', target, a, async (c) => {
++        await insertSettings(c, a, user);
++        const tried: Record<string, unknown> = {};
++        for (const [who, tenantId] of [
++          ['b', b],
++          ['none', ''],
++        ] as const) {
++          await setTenant(c, tenantId);
++          tried[who] = [
++            await countOrCode(c, 'select count(*)::int as n from tenant.assistant_settings'),
++            await attempt(c, 'update tenant.assistant_settings set ask_before_saving = false'),
++            await attempt(c, 'delete from tenant.assistant_settings'),
++            await insertSettings(c, a, newId()),
++          ];
++        }
++        await setTenant(c, a);
++        const left = await c.query(
++          'select user_id, ask_before_saving from tenant.assistant_settings',
++        );
++        return { ...tried, left };
++      });
++      expect(got, id).toEqual({
++        b: [0, 0, 0, DENIED],
++        none: [0, 0, 0, DENIED],
++        left: [{ user_id: user, ask_before_saving: true }],
++      });
++    }
++  });
++
++  it('has its primary key start with tenant_id, no foreign key, and is protected', async () => {
++    for (const { id, target } of tenantDatabases()) {
++      const [shape] = await withConn('migrator', target, (c) =>
++        c.query(
++          `select (select string_agg(a.attname::text, ',' order by k.n) from pg_index i
++                     cross join unnest(i.indkey) with ordinality k(attnum, n)
++                     join pg_attribute a on a.attrelid = c.oid and a.attnum = k.attnum
++                    where i.indrelid = c.oid and i.indisprimary) as key,
++                  (select count(*)::int from pg_constraint o
++                    where o.conrelid = c.oid and o.contype = 'f') as fks,
++                  c.relrowsecurity as rls, c.relforcerowsecurity as forced
++             from pg_class c join pg_namespace n on n.oid = c.relnamespace
++            where n.nspname = 'tenant' and c.relname = 'assistant_settings'`,
++        ),
++      );
++      expect(shape, id).toEqual({ key: 'tenant_id,user_id', fks: 0, rls: true, forced: true });
++    }
++  });
++});
++
++/** Runs `fn` as `role` on the platform database in a transaction that is rolled back. */
++const rolledBack = <T>(role: 'client' | 'admin', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
++  withConn(role, 'platform', async (c) => {
++    await c.query('begin');
++    try {
++      return await fn(c);
++    } finally {
++      await c.query('rollback');
++    }
++  });
++
++/**
++ * What `assistant_mode()` answers erp_client after each of `changes`, all in one transaction that
++ * is rolled back. No product role may both write the switch and act as erp_client, so the session
++ * is the local superuser's, who becomes erp_client for the call alone.
++ */
++async function modesAsClient(changes: readonly string[]): Promise<unknown[]> {
++  const url = new URL(loadDbEnv('migrator', commandEnv(undefined)).platformUrl);
++  url.username = LOCAL_SUPERUSER.name;
++  url.password = LOCAL_SUPERUSER.password;
++  const sql = postgres(url.toString(), { max: 1, onnotice: () => {} });
++  try {
++    await sql.unsafe('begin');
++    const out: unknown[] = [];
++    for (const change of changes) {
++      await sql.unsafe(change);
++      await sql.unsafe('set local session authorization erp_client');
++      const [row] = await sql.unsafe(
++        'select current_user::text as who, platform_api.assistant_mode() as mode',
++      );
++      out.push({ ...row });
++      await sql.unsafe('reset session authorization');
++    }
++    return out;
++  } finally {
++    // Closing the connection rolls the open transaction back.
++    await sql.end({ timeout: 5 });
++  }
++}
++
++describe('platform.assistant_switch', () => {
++  it('refuses a second row, an unknown mode and a null mode; erp_admin updates the row', async () => {
++    const got = await rolledBack('admin', async (c) => {
++      const insert = 'insert into platform.assistant_switch (id, mode) values';
++      const update = 'update platform.assistant_switch set mode =';
++      const refused = {
++        second: await attempt(c, `${insert} (2, 'on')`),
++        sameId: await attempt(c, `${insert} (1, 'on')`),
++        unknown: await attempt(c, `${update} 'paused'`),
++        empty: await attempt(c, `${update} ''`),
++        null: await attempt(c, `${update} null`),
++      };
++      const updated: (number | string)[] = [];
++      for (const mode of MODES) updated.push(await attempt(c, `${update} '${mode}'`));
++      const staff = await attempt(
++        c,
++        `${update} 'read_only', reason = 'a test', set_by = $1::uuid, set_at = now()`,
++        [newId()],
++      );
++      return { refused, updated, staff };
++    });
++    expect(got).toEqual({
++      refused: { second: CHECK, sameId: UNIQUE, unknown: CHECK, empty: CHECK, null: NOT_NULL },
++      updated: [1, 1, 1, 1],
++      staff: 1,
++    });
++  });
++
++  it('a row with only its defaults has the id 1 and the mode on', async () => {
++    const rows = await rolledBack('admin', async (c) => {
++      await c.query('delete from platform.assistant_switch');
++      await c.query('insert into platform.assistant_switch default values');
++      return c.query('select * from platform.assistant_switch');
++    });
++    expect(rows).toEqual([{ id: 1, mode: 'on', reason: null, set_by: null, set_at: null }]);
++  });
++
++  it('erp_client cannot select, insert, update or delete it', async () => {
++    const got = await rolledBack('client', async (c) => [
++      await countOrCode(c, 'select count(*)::int as n from platform.assistant_switch'),
++      // Without `returning`, which would ask for SELECT as well and hide a granted write.
++      await countOrCode(c, `insert into platform.assistant_switch (id, mode) values (1, 'on')`),
++      await countOrCode(c, `update platform.assistant_switch set mode = 'on'`),
++      await countOrCode(c, 'delete from platform.assistant_switch'),
++    ]);
++    expect(got).toEqual([DENIED, DENIED, DENIED, DENIED]);
++  });
++});
++
++describe('platform_api.assistant_mode', () => {
++  it('gives erp_client each of the four modes, and off when the row is missing', async () => {
++    const got = await modesAsClient([
++      ...MODES.map((mode) => `update platform.assistant_switch set mode = '${mode}'`),
++      `update platform.assistant_switch set mode = 'on'`,
++      'delete from platform.assistant_switch',
++    ]);
++    expect(got).toEqual([...MODES, 'on', 'off'].map((mode) => ({ who: 'erp_client', mode })));
++  });
++
++  it('answers the client and the staff role through platformApi, and nobody else may run it', async () => {
++    expect(MODES).toContain(await platformApi('client').assistant_mode());
++    expect(MODES).toContain(await platformApi('admin').assistant_mode());
++    const [held] = await withConn('migrator', 'platform', (c) =>
++      c.query(
++        `select (select array_agg(r.rolname::text order by r.rolname) from pg_roles r
++                  where r.rolname like 'erp\\_%' and r.oid <> p.proowner
++                    and has_function_privilege(r.oid, p.oid, 'EXECUTE')) as may_run,
++                exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0) as open
++           from pg_proc p where p.oid = 'platform_api.assistant_mode()'::regprocedure`,
++      ),
++    );
++    expect(held).toEqual({ may_run: ['erp_admin', 'erp_client'], open: false });
++  });
++});
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index 78a5f77b4..b994b1181 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -140,5 +140,7 @@
+   "EXECUTE on feed.expire",
+   "SELECT, INSERT, UPDATE on tenant.legal_entities",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
+-  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates"
++  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.assistant_settings",
++  "EXECUTE on platform_api.assistant_mode"
+ ]
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index 74cf3b1a4..870baecf8 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -676,6 +676,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+     },
+   }),
+   change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
++  // A user's assistant settings (TAS8, migration 4600): the key alone, every other column has a
++  // default.
++  assistant_settings: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
+   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
+   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
+   restore_stage: (tenantId) => ({
+diff --git a/packages/db/test/tenant-tables.test.ts b/packages/db/test/tenant-tables.test.ts
+index ecb67c77b..cc579e2cb 100644
+--- a/packages/db/test/tenant-tables.test.ts
++++ b/packages/db/test/tenant-tables.test.ts
+@@ -94,22 +94,25 @@ describe('the kinds of design part 38, 2.4', () => {
+   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
+   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
+   // merge of main (T05)").
++  // TAS8S02 adds the users' `assistant_settings` as `keep` (a restore must never switch a user's
++  // "ask before saving" off again).
+   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
+   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
+-  it('keeps the change log and the feed epoch, 38 keep in all (T06A, T11A, T19A, T20A, T05)', () => {
++  it('keeps the change log and the feed epoch, 39 keep in all (T06A, T11A, T19A, T20A, T05, TAS8)', () => {
+     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
+-    expect(of('keep')).toHaveLength(38);
++    expect(of('keep')).toHaveLength(39);
+   });
+ 
+-  it('has 53 restore, 36 keep, two counters, two transient and one guard', () => {
++  it('has 53 restore, 37 keep, two counters, two transient and one guard', () => {
+     expect(of('restore')).toHaveLength(53);
+     // T06A's two tables are counted by the case before this one.
+-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(36);
++    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(37);
+     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
+     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
+     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
+     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
+     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
++    expect(TENANT_TABLES.assistant_settings?.restore).toBe('keep');
+     expect(TENANT_TABLES.imports?.restore).toBe('restore');
+     expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
+     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
+diff --git a/packages/server/src/testing.ts b/packages/server/src/testing.ts
+index a897fe2a4..17f7d5ae5 100644
+--- a/packages/server/src/testing.ts
++++ b/packages/server/src/testing.ts
+@@ -86,7 +86,7 @@ export interface PortalTestApp {
+ // `email.domains` is left out like `domains.custom`: a test switches it on through an override.
+ // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
+ // A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*` and `access.rules`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities` and `money.currencies` of part 14).
+-// `ai.builder` of part 13 (builder help) is off unless granted: a test grants it by override.
++// `ai.builder` of part 13 (builder help) is off unless granted: a test grants it by override; so are `assistant.*` of part 46.
+ const TENANT_FEATURES = FEATURE_KEYS.filter(
+   (key) =>
+     key !== 'admin.core' &&
+@@ -133,7 +133,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
+     key !== 'ai.route_eu' &&
+     key !== 'money.entities' &&
+     key !== 'money.currencies' &&
+-    key !== 'ai.builder',
++    key !== 'ai.builder' &&
++    !key.startsWith('assistant.'),
+ );
+ 
+ /**
+diff --git a/packages/server/test/billing/support.ts b/packages/server/test/billing/support.ts
+index 0d6521137..5e374fa3c 100644
+--- a/packages/server/test/billing/support.ts
++++ b/packages/server/test/billing/support.ts
+@@ -37,7 +37,7 @@ export async function ensureStandardPlan(): Promise<void> {
+     );
+     // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
+     // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6 too; `ai.route_eu` is switched on per tenant; `money.entities` and `money.currencies` are granted by override).
+-    // `ai.builder` (builder help, part 13) is granted by override.
++    // `ai.builder` (builder help, part 13) and `assistant.*` (the assistant, part 46) are granted by override.
+     for (const key of FEATURE_KEYS.filter(
+       (k) =>
+         k !== 'admin.core' &&
+@@ -84,7 +84,8 @@ export async function ensureStandardPlan(): Promise<void> {
+         k !== 'ai.route_eu' &&
+         k !== 'money.entities' &&
+         k !== 'money.currencies' &&
+-        k !== 'ai.builder',
++        k !== 'ai.builder' &&
++        !k.startsWith('assistant.'),
+     )) {
+       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+         key,
+diff --git a/packages/server/test/isolation-inputs/platform-api.ts b/packages/server/test/isolation-inputs/platform-api.ts
+index 169663ead..43b17d1ec 100644
+--- a/packages/server/test/isolation-inputs/platform-api.ts
++++ b/packages/server/test/isolation-inputs/platform-api.ts
+@@ -1173,4 +1173,7 @@ export const functions: PlatformInputs = {
+   // answers one pack key, the same for every caller. Its case is the no-argument case of
+   // isolation/platform-api.test.ts.
+   design_default: { args: [] },
++  // The assistant's mode for everyone (migration 4601): no argument, so no id of B to swap; it
++  // answers one of four words, the same for every caller. Its case is the no-argument case too.
++  assistant_mode: { args: [] },
+ };
+diff --git a/packages/server/test/isolation/client-functions.test.ts b/packages/server/test/isolation/client-functions.test.ts
+index 1854fd2c4..7e115727d 100644
+--- a/packages/server/test/isolation/client-functions.test.ts
++++ b/packages/server/test/isolation/client-functions.test.ts
+@@ -155,6 +155,9 @@ const SURFACE: Record<string, Surface> = {
+   // CF-8 too: the platform's default design pack (track TDSNS, migration 0060): no argument, one
+   // pack key, the same for every caller.
+   design_default: at('CF-8'),
++  // CF-8 too: the assistant's mode for everyone (track TAS8, migration 4601): no argument, one
++  // word, the same for every caller.
++  assistant_mode: at('CF-8'),
+   // CF-8 too: the inbox routes of track TINB (migration 3600; pg_temp last), claimed, released
+   // and listed by the tenant id the server passes; found by the provider's account id alone.
+   inbox_route_claim: at('CF-8'),
+@@ -1099,6 +1102,10 @@ describe('the chain, as erp_client, from no id at all', () => {
+       expect(Object.values(design ?? {})).toEqual([
+         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
+       ]);
++      const [assistant] = await rowsOf(q, 'assistant_mode', [], []);
++      expect(Object.values(assistant ?? {})).toEqual([
++        expect.stringMatching(/^(on|ask_always|read_only|off)$/),
++      ]);
+     });
+   });
+ 
+@@ -1185,6 +1192,7 @@ describe('the chain, as erp_client, from no id at all', () => {
+         'select * from platform.handoffs',
+         'select * from platform.signups',
+         'select * from platform.design_settings',
++        'select * from platform.assistant_switch',
+         'select * from staff."user"',
+         `update auth.session set expires_at = now() where tenant_id = '${w.b.ids.tenantId}'`,
+         `select platform_api.branding_set('${w.b.ids.tenantId}'::uuid, '{}'::jsonb)`,
