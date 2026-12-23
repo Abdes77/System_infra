@@ -85,28 +85,42 @@ export function changeRow(
 }
 
 /**
- * Shows a new row at once. In a list sorted descending first it goes to the top of the first page;
- * in any other list it goes to the end when the last page is loaded. A list with more pages to
- * load and an ascending order does not show it (its place is on a page not loaded yet). The
- * refetch after the call settles puts every list right, filters included.
+ * Where a new row shows in one cached list. In a list sorted descending first it goes to the top
+ * of the first page; in any other list it goes to the end when the last page is loaded. A list
+ * with no pages, or with more pages to load and an ascending order, does not show it (its place
+ * is on a page not loaded yet): the answer is then `null`. Pure: `data` is not changed.
+ */
+export function placeRow(
+  data: ListData,
+  row: RecordRow,
+  sort: readonly { dir: string }[] | null | undefined,
+): ListData | null {
+  if (data.pages.length === 0) return null;
+  const descending = sort?.[0]?.dir === 'desc';
+  const pages = data.pages.slice();
+  if (descending) {
+    const first = pages[0];
+    if (!first) return null;
+    pages[0] = { ...first, rows: [row, ...first.rows] };
+  } else {
+    const last = pages[pages.length - 1];
+    if (!last || last.nextCursor !== null) return null;
+    pages[pages.length - 1] = { ...last, rows: [...last.rows, row] };
+  }
+  return { ...data, pages };
+}
+
+/**
+ * Shows a new row at once, in every cached list of its type where `placeRow` gives it a place.
+ * The refetch after the call settles puts every list right, filters included.
  */
 export function insertRow(client: QueryClient, tenantId: string, row: RecordRow): void {
   const lists = client.getQueriesData<ListData>({ queryKey: listPrefix(tenantId, row.typeId) });
   for (const [key, data] of lists) {
-    if (!data || data.pages.length === 0) continue;
+    if (!data) continue;
     const params = key[4] as { sort?: { dir: string }[] | null } | undefined;
-    const descending = params?.sort?.[0]?.dir === 'desc';
-    const pages = data.pages.slice();
-    if (descending) {
-      const first = pages[0];
-      if (!first) continue;
-      pages[0] = { ...first, rows: [row, ...first.rows] };
-    } else {
-      const last = pages[pages.length - 1];
-      if (!last || last.nextCursor !== null) continue;
-      pages[pages.length - 1] = { ...last, rows: [...last.rows, row] };
-    }
-    client.setQueryData<ListData>(key, { ...data, pages });
+    const next = placeRow(data, row, params?.sort);
+    if (next) client.setQueryData<ListData>(key, next);
   }
   client.setQueryData(recordKey(tenantId, row.typeId, row.id), row);
 }

@@ -1,0 +1,1125 @@
+{
+  "version": 1,
+  "project": "erp-final-T11E",
+  "branch": "claude/final-build-t11e",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzkEWftmiuANdSb4jX",
+  "requirements": {
+    "Q11.55": "Migration 1115_rollouts.sql creates platform.rollouts, rollout_targets, change_sets and change_set_runs as design 3.5, additive (plus the open-rollout and list indexes); rollout_targets classified keep in RESTORE_OUTSIDE",
+    "Q11.56": "rollouts.create checks the version is published, no other open rollout of the template (CONFLICT rollout_open) and the input ranges; the rollout starts in planning",
+    "Q11.57": "runRolloutTick plans a planning rollout in slices: candidates from tenant_health.pins (tenants without a snapshot read directly), confirmed and planned with planUpgrade, nothing written to the tenant; planned, blocked or skipped; waves assigned (tenant one wave 0); ready or empty",
+    "Q11.58": "A running rollout applies the planned targets of its wave with applyUpgrade([tenantId]), four at a time within the budget; applied (config_version, applied_at, errors_at_apply) or failed; at most once with two processes and after a cut-off tick (lease and recheck)",
+    "Q11.59": "The gate after observe_minutes: failures <= max_failures, no new open job failure, no api_errors rise >= error_threshold; else paused with pause_reason and alert rollout_paused (warning); after the last wave done",
+    "Q11.60": "rollouts.start, pause, resume, cancel change the state as design 4.5; rollouts.rollback rolls back applied targets whose newest version is still the upgrade (others not_upgraded) with the tenant store's rollback, target rolled_back",
+    "Q11.61": "rollouts.list, rollouts.get (counts, waves and gate results), rollouts.targets (filters, keyset paging) as design 4.5",
+    "Q11.62": "changeSets.create stores 1 to 200 ops valid under draftOpSchema; preview applies them to a copy of each published document and writes nothing; apply publishes a new version per template, skips draft_open, records a run per template, leaves no partial draft",
+    "Q11.63": "Rollouts need upgrades.run; change sets templates.read to read and preview, templates.write to create and apply; writes leave staff audit rows; staff permission rows for the fourteen procedures",
+    "Q11.64": "Pages deferred to autobuild/UI_DEFERRED.md (owner, 9 December 2026): the procedures they call exist; no screen or browser test is added",
+    "Q11.65": "The T11E isolation cases of design section 5 in the K1 suite",
+    "Q11.66": "pnpm kpi:rollout (tools/kpi/rollout.mjs, suite kpi:rollout) measures KF3 on 1,000 tenants in erp_perf with a planted failure in wave 2",
+    "Q11.67": "docs/ARCHITECTURE.md (sections 3, 8, 13, 17 and a T11E section), docs/RUNBOOK.md (a rollout step by step, a paused rollout, rollback), docs/BUILD_REPORT.md; added lines only"
+  },
+  "kpis": [
+    {
+      "id": "KF3",
+      "name": "Rollout over 1,000 tenants",
+      "target": "0 targets lost, 0 applied twice; the planted failure in wave 2 pauses before wave 3; duration recorded; the command at most about 600 s",
+      "how": "pnpm kpi:rollout --gate in T11ES05b and in the acceptance run; node autobuild/steps/t11e-checks.mjs kpi KF3",
+      "step": "T11ES07"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0, the T11E cases of design 5 included",
+      "how": "pnpm accept:run --only ...,kpi:k1 --strict in T11ES07",
+      "step": "T11ES07"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix (tenant)",
+      "target": "100 %, unchanged (no tenant procedure is added)",
+      "how": "pnpm accept:run --only ...,kpi:k2 --strict in T11ES07",
+      "step": "T11ES07"
+    },
+    {
+      "id": "K2S",
+      "name": "Staff rows of the fourteen rollout and change-set procedures",
+      "target": "every row passes (owner, support, custom roles, no session)",
+      "how": "packages/server-admin/test/rollouts/permissions.test.ts, inside verify of the T11ES07 acceptance run (count from .tmp/verify/vitest.json), reported as \"K2 (staff rows, T11E)\"",
+      "step": "T11ES07"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under load",
+      "target": "0 failed of at least 5,000 with 1115 in the tree",
+      "how": "K4_STEP=T11ES01 pnpm kpi:k4 --gate in T11ES01; K4_STEP=T11ES07 pnpm accept:run --only ...,kpi:k4 --strict",
+      "step": "T11ES07"
+    },
+    {
+      "id": "K7",
+      "name": "Configuration fixtures",
+      "target": "100 % open",
+      "how": "pnpm accept:run --only ...,kpi:k7 --strict in T11ES07",
+      "step": "T11ES07"
+    },
+    {
+      "id": "KR",
+      "name": "K3, K5, K6 not worse than at the start",
+      "target": "K3 not worse than the plan commit (k3-compare); K5 and K6 pass",
+      "how": "pnpm accept:run --only kpi:k3 then node tools/kpi/k3-compare.mjs --base <plan commit>; pnpm accept:run --only kpi:k5,kpi:k6 --strict; the gate reads the records (t11e-checks accept)",
+      "step": "T11ES07"
+    },
+    {
+      "id": "KB",
+      "name": "Browser suite",
+      "target": "100 % pass; no browser test added",
+      "how": "pnpm accept:run --only ...,test:e2e --strict and node tools/accept/run.mjs --floor",
+      "step": "T11ES07"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Rollouts, change sets, staff procedures and their proof"
+    },
+    {
+      "id": "M2",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T11ES01",
+      "title": "Tables, creation, planning functions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Planning shares invariants with the shared plan function moved out of applyUpgrade and reads every candidate tenant's configuration, so opus at high as the spec gives T11ES01; an opus review at high by a fresh agent checks that planning writes nothing to tenants, that a tenant not pinned to the template gets no row, and that upgrades.plan and the frozen applyUpgrade are unchanged.",
+      "depends_on": [],
+      "covers": [
+        "Q11.55",
+        "Q11.56",
+        "Q11.57"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        "pnpm check:migrations",
+        {
+          "cmd": "pnpm test packages/server-admin/test/rollouts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/upgrades",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server-admin/test/contract/apply-upgrade.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "K4_STEP=T11ES01 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        "node autobuild/steps/t11e-checks.mjs files packages/db/migrations/platform/1115_rollouts.sql packages/server-admin/src/fleet/rollouts/plan.ts packages/server-admin/test/rollouts/schema.test.ts packages/server-admin/test/rollouts/plan.test.ts",
+        "node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/restore/outside.ts platform.rollout_targets && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/config/upgrade.ts planTenantUpgrade workflowIssues && node autobuild/steps/t11e-checks.mjs words packages/db/migrations/platform/1115_rollouts.sql rollouts_open_template_idx platform.rollout_targets platform.change_set_runs && node autobuild/steps/t11e-checks.mjs words packages/server/src/index.ts STAFF_FEATURE && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/fleet/rollouts/plan.ts createRollout planRolloutPage",
+        {
+          "cmd": "node autobuild/steps/t11e-checks.mjs durations",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES01"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages/server-admin/test/upgrades"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11ES01b",
+      "title": "The rollout tick: frame, lease, planning, cron route and staff worker",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Split from the spec's T11ES01: the one-statement lease that keeps two processes from planning or applying twice, and wiring that touches the tests of the whole admin app, are concurrency and integration judgment, so opus at high, with an opus review at high by a fresh agent; the slow two-tick test and the unchanged-but-for-the-seam cron tests catch the rest.",
+      "depends_on": [
+        "T11ES01"
+      ],
+      "covers": [
+        "Q11.57"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/rollouts packages/server-admin/test/cron packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/report packages/server-admin/test/tenant-domain",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/rollouts/tick.slow.test.ts packages/server-admin/test/fleet/stack.slow.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/dispatch-role.test.ts",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/t11e-checks.mjs files packages/server-admin/src/fleet/rollouts/tick.ts packages/server-admin/test/rollouts/tick.test.ts packages/server-admin/test/rollouts/tick.slow.test.ts",
+        "node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/app.ts runRolloutTick rolloutTick ROLLOUT_CRON_BUDGET_MS && node autobuild/steps/t11e-checks.mjs words apps/admin/server/worker.ts runRolloutTick startFleetTicks withFleetTicks && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/fleet/rollouts/tick.ts planRolloutPage lease_until ROLLOUT_MIN_LEFT_MS",
+        "node autobuild/steps/t11e-checks.mjs kept T11ES01 packages/db/migrations packages/server-admin/test/rollouts/schema.test.ts packages/server-admin/test/rollouts/plan.test.ts",
+        {
+          "cmd": "node autobuild/steps/t11e-checks.mjs durations",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES01b"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages/db/migrations",
+        "packages/server-admin/test/rollouts/schema.test.ts",
+        "packages/server-admin/test/rollouts/plan.test.ts",
+        "packages/server-admin/test/upgrades"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11ES02a",
+      "title": "The gate and the alert rollout_paused",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Split from the spec's T11ES02 (over a dozen files): the gate is a pure reading whose three reasons, the new grouped queue read and the rollout scope of the alert engine are written down in the contract, so opus at medium; an opus review at high (fresh agent) checks the additions to T11D's alert engine and that the alert text carries no tenant data.",
+      "depends_on": [
+        "T11ES01"
+      ],
+      "covers": [
+        "Q11.59"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/rollouts packages/server-admin/test/fleet packages/db/test/queue-tables.test.ts",
+          "timeout_s": 900
+        },
+        "pnpm check:literal-text",
+        "node autobuild/steps/t11e-checks.mjs files packages/server-admin/src/fleet/rollouts/gate.ts packages/server-admin/test/rollouts/gate.test.ts packages/server-admin/test/rollouts/alert.test.ts",
+        "node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/fleet/locales/en.json rollout_paused && node autobuild/steps/t11e-checks.mjs words packages/db/src/queue.ts openCountsSince openCounts && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/fleet/alerts.ts rolloutIds && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/fleet/rollouts/index.ts gateOf ROLLOUT_PAUSED_RULE",
+        "node autobuild/steps/t11e-checks.mjs kept T11ES01b,T11ES01 packages/db/migrations packages/server-admin/test/fleet packages/server-admin/test/rollouts/schema.test.ts packages/server-admin/test/rollouts/plan.test.ts",
+        {
+          "cmd": "node autobuild/steps/t11e-checks.mjs durations",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES02a"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages/db/migrations",
+        "packages/server-admin/test/fleet",
+        "packages/server-admin/test/rollouts/schema.test.ts",
+        "packages/server-admin/test/rollouts/plan.test.ts",
+        "packages/server-admin/test/rollouts/tick.test.ts",
+        "packages/server-admin/test/rollouts/tick.slow.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11ES02",
+      "title": "Applying waves and control",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Applying at most once under the lease with a recheck, two processes and a cut-off tick, the wave state machine and staff control are concurrency judgment, so opus at high as the spec says, with an opus review at high (fresh agent) because tests catch such races only partly.",
+      "depends_on": [
+        "T11ES01b",
+        "T11ES02a"
+      ],
+      "covers": [
+        "Q11.58",
+        "Q11.59",
+        "Q11.60"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/rollouts packages/server-admin/test/upgrades",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/rollouts/waves.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server-admin/test/contract/apply-upgrade.test.ts",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/t11e-checks.mjs files packages/server-admin/src/fleet/rollouts/waves.ts packages/server-admin/src/fleet/rollouts/control.ts packages/server-admin/test/rollouts/waves.test.ts packages/server-admin/test/rollouts/control.test.ts packages/server-admin/test/rollouts/waves.slow.test.ts",
+        "node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/fleet/rollouts/index.ts startRollout pauseRollout resumeRollout cancelRollout runRolloutTick && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/fleet/rollouts/waves.ts gateOf raiseAlert applyUpgrade",
+        "node autobuild/steps/t11e-checks.mjs kept T11ES02a,T11ES01b packages/db/migrations packages/db/src packages/server-admin/test/rollouts/schema.test.ts packages/server-admin/test/rollouts/plan.test.ts packages/server-admin/test/rollouts/gate.test.ts packages/server-admin/test/rollouts/alert.test.ts",
+        {
+          "cmd": "node autobuild/steps/t11e-checks.mjs durations",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES02"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages/db/migrations",
+        "packages/db/src",
+        "packages/server-admin/test/rollouts/schema.test.ts",
+        "packages/server-admin/test/rollouts/plan.test.ts",
+        "packages/server-admin/test/rollouts/gate.test.ts",
+        "packages/server-admin/test/rollouts/alert.test.ts",
+        "packages/server-admin/test/upgrades"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11ES02b",
+      "title": "Rollback of a rollout",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Split from the spec's T11ES02 so the bulk write of tenant configuration gets its own focused review; moving the existing rollback rule into a shared function and calling it per target under the rollout lease is narrow work against written rules and the unchanged upgrades tests, so opus at medium, reviewed by a fresh opus at high because a wrong rollback loses tenant changes (a focused review, not owed to Fable).",
+      "depends_on": [
+        "T11ES02"
+      ],
+      "covers": [
+        "Q11.60"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/rollouts packages/server-admin/test/upgrades",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/rollouts/rollback.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server-admin/test/contract/apply-upgrade.test.ts",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/t11e-checks.mjs files packages/server-admin/test/rollouts/rollback.test.ts packages/server-admin/test/rollouts/rollback.slow.test.ts && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/config/upgrade.ts rollbackUpgrade expectVersion && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/procedures/upgrades.ts rollbackUpgrade && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/fleet/rollouts/index.ts rollbackRollout ROLLBACK_MAX && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/fleet/rollouts/control.ts rollout_busy rollout_running",
+        "test \"$(grep -cE \"source (!|=)== 'upgrade'\" packages/server-admin/src/procedures/upgrades.ts)\" -eq 0",
+        "node autobuild/steps/t11e-checks.mjs kept T11ES02,T11ES02a,T11ES01b packages/db/migrations packages/server-admin/test/rollouts/schema.test.ts packages/server-admin/test/rollouts/plan.test.ts packages/server-admin/test/rollouts/tick.test.ts packages/server-admin/test/rollouts/tick.slow.test.ts packages/server-admin/test/rollouts/gate.test.ts packages/server-admin/test/rollouts/alert.test.ts packages/server-admin/test/rollouts/waves.test.ts packages/server-admin/test/rollouts/control.test.ts packages/server-admin/test/rollouts/waves.slow.test.ts",
+        {
+          "cmd": "node autobuild/steps/t11e-checks.mjs durations",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES02b"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages/db/migrations",
+        "packages/server-admin/test/rollouts/schema.test.ts",
+        "packages/server-admin/test/rollouts/plan.test.ts",
+        "packages/server-admin/test/rollouts/tick.test.ts",
+        "packages/server-admin/test/rollouts/tick.slow.test.ts",
+        "packages/server-admin/test/rollouts/gate.test.ts",
+        "packages/server-admin/test/rollouts/alert.test.ts",
+        "packages/server-admin/test/rollouts/waves.test.ts",
+        "packages/server-admin/test/rollouts/control.test.ts",
+        "packages/server-admin/test/rollouts/waves.slow.test.ts",
+        "packages/server-admin/test/upgrades"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11ES03",
+      "title": "Change sets",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Validation, a read-only preview and a per-template transaction through the existing template store, written down in the contract, so opus at medium with an opus review at medium as the spec says; it depends on T11ES01 only for the tables of 1115; the unchanged template tests and the frozen store test catch a broken store.",
+      "depends_on": [
+        "T11ES01"
+      ],
+      "covers": [
+        "Q11.62"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/change-sets packages/server-admin/test/templates",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server-admin/test/contract/templates.test.ts",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/t11e-checks.mjs files packages/server-admin/src/config/change-sets.ts packages/server-admin/test/change-sets/change-sets.test.ts && node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/config/change-sets.ts draftOpSchema saveTemplateDraft publishTemplateVersion",
+        {
+          "cmd": "node autobuild/steps/t11e-checks.mjs durations",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES03"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages/db/migrations",
+        "packages/server-admin/test/templates",
+        "packages/server-admin/test/rollouts",
+        "packages/server-admin/src/fleet",
+        "packages/server-admin/test/upgrades"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T11ES04",
+      "title": "Staff procedures and permissions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Thin handlers over the earlier steps behind existing permissions, written to the design 4.5 table and the contract, so opus at medium as the spec says; the spec's fable review (permissions) runs on opus at high by a fresh agent that did not see the work (owner rule of 9 December 2026; owed to Fable).",
+      "depends_on": [
+        "T11ES02",
+        "T11ES02b",
+        "T11ES03"
+      ],
+      "covers": [
+        "Q11.61",
+        "Q11.63",
+        "Q11.64"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/rollouts packages/server-admin/test/change-sets packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/staff-roles packages/server-admin/test/overrides packages/api-contract-admin/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/staff.test.ts",
+          "timeout_s": 900
+        },
+        "pnpm check:contract",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs",
+        "node autobuild/steps/t11e-checks.mjs files packages/server-admin/src/procedures/rollouts.ts packages/server-admin/src/procedures/change-sets.ts packages/server-admin/test/rollouts/permissions.test.ts packages/server-admin/test/rollouts/procedures.test.ts packages/server-admin/test/change-sets/procedures.test.ts",
+        "node autobuild/steps/t11e-checks.mjs words packages/server-admin/src/audit.ts rollouts.list rollouts.get rollouts.targets changeSets.list changeSets.get changeSets.preview rolloutId changeSetId && node autobuild/steps/t11e-checks.mjs words packages/api-contract-admin/src/contract.ts rollouts changeSets upgrades.run templates.write draftOpSchema",
+        "node autobuild/steps/t11e-checks.mjs kept T11ES03,T11ES02b packages/db/migrations packages/api-contract-admin/src/roles.ts packages/server-admin/test/rollouts/schema.test.ts packages/server-admin/test/rollouts/plan.test.ts packages/server-admin/test/rollouts/tick.test.ts packages/server-admin/test/rollouts/tick.slow.test.ts packages/server-admin/test/rollouts/gate.test.ts packages/server-admin/test/rollouts/alert.test.ts packages/server-admin/test/rollouts/waves.test.ts packages/server-admin/test/rollouts/control.test.ts packages/server-admin/test/rollouts/waves.slow.test.ts packages/server-admin/test/rollouts/rollback.test.ts packages/server-admin/test/rollouts/rollback.slow.test.ts packages/server-admin/test/change-sets/change-sets.test.ts packages/server-admin/test/upgrades packages/server-admin/test/templates",
+        {
+          "cmd": "node autobuild/steps/t11e-checks.mjs durations",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES04"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages/db/migrations",
+        "packages/api-contract-admin/src/roles.ts",
+        "packages/server-admin/test/rollouts/schema.test.ts",
+        "packages/server-admin/test/rollouts/plan.test.ts",
+        "packages/server-admin/test/rollouts/tick.test.ts",
+        "packages/server-admin/test/rollouts/tick.slow.test.ts",
+        "packages/server-admin/test/rollouts/gate.test.ts",
+        "packages/server-admin/test/rollouts/alert.test.ts",
+        "packages/server-admin/test/rollouts/waves.test.ts",
+        "packages/server-admin/test/rollouts/control.test.ts",
+        "packages/server-admin/test/rollouts/waves.slow.test.ts",
+        "packages/server-admin/test/rollouts/rollback.test.ts",
+        "packages/server-admin/test/rollouts/rollback.slow.test.ts",
+        "packages/server-admin/test/change-sets/change-sets.test.ts",
+        "packages/server-admin/test/upgrades",
+        "packages/server-admin/test/templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11ES05",
+      "title": "Isolation cases of rollouts and change sets (K1)",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what the earlier tests do not prove about tenant reach, planning writes, rollback and op validation is judgment, so opus at high as the spec says; the review is raised from the spec's opus medium to opus at high by a fresh agent because it is a tenant-isolation change (docs/REQUIREMENTS.md section 12; owed to Fable).",
+      "depends_on": [
+        "T11ES04"
+      ],
+      "covers": [
+        "Q11.65"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/rollouts.test.ts packages/server/test/isolation/staff.test.ts packages/server/test/isolation/fleet.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test/rollouts packages/server-admin/test/change-sets",
+          "timeout_s": 900
+        },
+        "node -e \"const t=require('fs').readFileSync('packages/server/test/isolation/rollouts.test.ts','utf8');const n=(t.match(/['\\\"\\x60]rollouts:/g)||[]).length;if(n<8){console.error('rollouts.test.ts has '+n+' cases titled rollouts:, at least 8 are needed');process.exit(1)}\"",
+        "node autobuild/steps/t11e-checks.mjs kept T11ES04 packages/server-admin/test packages/db/migrations tools/kpi",
+        {
+          "cmd": "node autobuild/steps/t11e-checks.mjs durations",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES05"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages/server-admin/test",
+        "packages/db/migrations",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11ES05b",
+      "title": "KF3: a rollout over 1,000 tenants (pnpm kpi:rollout)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Split from the spec's T11ES05 (two unrelated verbs); seeding tenants, configuration and health pins on the KPI's own template, planting a real failure, making the reading trustworthy and finding room in a full acceptance budget need judgment, so opus at medium; the review is raised to opus at high (fresh agent) because the measurement's honesty and any speed repair of the at-most-once code matter, and the gate reruns the measurement.",
+      "depends_on": [
+        "T11ES02b"
+      ],
+      "covers": [
+        "Q11.66"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm kpi:rollout --gate",
+          "timeout_s": 1000
+        },
+        "node autobuild/steps/t11e-checks.mjs kpi KF3",
+        {
+          "cmd": "pnpm test tools/kpi/test/rollout.test.ts tools/accept/test",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/t11e-checks.mjs suites",
+        "node autobuild/steps/t11e-checks.mjs files tools/kpi/rollout.mjs tools/perf/rollout-run.ts tools/kpi/test/rollout.test.ts && grep -q '\"kpi:rollout\": \"node tools/kpi/rollout.mjs\"' package.json",
+        {
+          "cmd": "pnpm test packages/server-admin/test/rollouts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "test ! -f packages/server/test/isolation/rollouts.test.ts || pnpm test:contract packages/server/test/isolation/rollouts.test.ts",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs kept T11ES05,T11ES04,T11ES03,T11ES02b packages/server-admin/test packages/server/test packages/db/migrations packages/server-admin/src/fleet/rollouts/gate.ts packages/server-admin/src/fleet/rollouts/control.ts packages/server-admin/src/config packages/server-admin/src/procedures packages/server-admin/src/fleet/alerts.ts",
+        {
+          "cmd": "node autobuild/steps/t11e-checks.mjs durations",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES05b"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/fleet.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "packages/server-admin/test",
+        "packages/server/test",
+        "packages/db/migrations",
+        "packages/server-admin/src/fleet/rollouts/gate.ts",
+        "packages/server-admin/src/fleet/rollouts/control.ts",
+        "packages/server-admin/src/config",
+        "packages/server-admin/src/procedures",
+        "packages/server-admin/src/fleet/alerts.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11ES06",
+      "title": "Integration: a change set, two rollouts, a pause, a resume",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Wires the parts together against a written scenario and may change the tick and the cron route, which carry the at-most-once guarantee, so opus at high, and an opus review at high by a fresh agent that reads the source diff; the reviewed modules are protected and checked unchanged, and the slow end-to-end test proves the scenario (the browser suite runs in T11ES07, since no screen changes).",
+      "depends_on": [
+        "T11ES01",
+        "T11ES01b",
+        "T11ES02a",
+        "T11ES02",
+        "T11ES02b",
+        "T11ES03",
+        "T11ES04",
+        "T11ES05",
+        "T11ES05b"
+      ],
+      "covers": [
+        "Q11.56",
+        "Q11.57",
+        "Q11.58",
+        "Q11.59",
+        "Q11.60",
+        "Q11.61",
+        "Q11.62"
+      ],
+      "checks": [
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/rollouts/stack.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test/rollouts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/rollouts.test.ts",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs kept T11ES05b,T11ES05,T11ES04 packages/server-admin/src/fleet/rollouts/plan.ts packages/server-admin/src/fleet/rollouts/waves.ts packages/server-admin/src/fleet/rollouts/gate.ts packages/server-admin/src/fleet/rollouts/control.ts packages/server-admin/src/config packages/server-admin/src/procedures packages/server-admin/src/fleet/alerts.ts packages/server-admin/src/fleet/locales packages/api-contract-admin packages/db/src packages/db/migrations packages/server/test/isolation packages/server-admin/test/rollouts/schema.test.ts packages/server-admin/test/rollouts/plan.test.ts packages/server-admin/test/rollouts/tick.test.ts packages/server-admin/test/rollouts/tick.slow.test.ts packages/server-admin/test/rollouts/gate.test.ts packages/server-admin/test/rollouts/alert.test.ts packages/server-admin/test/rollouts/waves.test.ts packages/server-admin/test/rollouts/control.test.ts packages/server-admin/test/rollouts/waves.slow.test.ts packages/server-admin/test/rollouts/rollback.test.ts packages/server-admin/test/rollouts/rollback.slow.test.ts packages/server-admin/test/change-sets/change-sets.test.ts packages/server-admin/test/rollouts/permissions.test.ts packages/server-admin/test/rollouts/procedures.test.ts packages/server-admin/test/change-sets/procedures.test.ts packages/server-admin/test/change-sets packages/server-admin/test/upgrades packages/server-admin/test/templates packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/cron/cron.test.ts packages/server-admin/test/report/api-report.test.ts packages/server-admin/test/tenant-domain/deploy-mode.test.ts packages/server-admin/test/tenant-domain/deploy-mode-review.test.ts packages/server-admin/test/fleet/stack.slow.test.ts tools",
+        "node autobuild/steps/t11e-checks.mjs report T11ES06 'Plan changes needed:'",
+        "test -z \"$(pgrep -f 'dev/[s]tack.mjs')\"",
+        {
+          "cmd": "node autobuild/steps/t11e-checks.mjs durations",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES06"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages/server-admin/src/fleet/rollouts/plan.ts",
+        "packages/server-admin/src/fleet/rollouts/waves.ts",
+        "packages/server-admin/src/fleet/rollouts/gate.ts",
+        "packages/server-admin/src/fleet/rollouts/control.ts",
+        "packages/server-admin/src/config",
+        "packages/server-admin/src/procedures",
+        "packages/server-admin/src/fleet/alerts.ts",
+        "packages/server-admin/src/fleet/locales",
+        "packages/api-contract-admin",
+        "packages/db/src",
+        "packages/db/migrations",
+        "packages/server/test/isolation",
+        "packages/server-admin/test/rollouts/schema.test.ts",
+        "packages/server-admin/test/rollouts/plan.test.ts",
+        "packages/server-admin/test/rollouts/tick.test.ts",
+        "packages/server-admin/test/rollouts/tick.slow.test.ts",
+        "packages/server-admin/test/rollouts/gate.test.ts",
+        "packages/server-admin/test/rollouts/alert.test.ts",
+        "packages/server-admin/test/rollouts/waves.test.ts",
+        "packages/server-admin/test/rollouts/control.test.ts",
+        "packages/server-admin/test/rollouts/waves.slow.test.ts",
+        "packages/server-admin/test/rollouts/rollback.test.ts",
+        "packages/server-admin/test/rollouts/rollback.slow.test.ts",
+        "packages/server-admin/test/change-sets/change-sets.test.ts",
+        "packages/server-admin/test/rollouts/permissions.test.ts",
+        "packages/server-admin/test/rollouts/procedures.test.ts",
+        "packages/server-admin/test/change-sets/procedures.test.ts",
+        "packages/server-admin/test/change-sets",
+        "packages/server-admin/test/upgrades",
+        "packages/server-admin/test/templates",
+        "packages/server-admin/test/fleet/tick.test.ts",
+        "packages/server-admin/test/cron/cron.test.ts",
+        "packages/server-admin/test/report/api-report.test.ts",
+        "packages/server-admin/test/tenant-domain/deploy-mode.test.ts",
+        "packages/server-admin/test/tenant-domain/deploy-mode-review.test.ts",
+        "packages/server-admin/test/fleet/stack.slow.test.ts",
+        "tools"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11ES07",
+      "title": "Acceptance: run and record",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs fixed commands once and writes their readings; the gate checks that each suite was recorded pass after the newest code commit, so sonnet at medium as the spec says and no review.",
+      "depends_on": [
+        "T11ES06"
+      ],
+      "covers": [
+        "Q11.55",
+        "Q11.56",
+        "Q11.57",
+        "Q11.58",
+        "Q11.59",
+        "Q11.60",
+        "Q11.61",
+        "Q11.62",
+        "Q11.63",
+        "Q11.64",
+        "Q11.65",
+        "Q11.66"
+      ],
+      "checks": [
+        "node autobuild/steps/t11e-checks.mjs accept",
+        "node tools/accept/run.mjs --floor",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 && node autobuild/steps/t11e-checks.mjs kpi KF3",
+        "(git rev-parse --is-shallow-repository | grep -q true && git fetch -q --unshallow origin || true) && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/checks/findings.mjs --schema",
+        "node autobuild/steps/t11e-checks.mjs report T11ES07 'K1:' 'K2:' 'K2 (staff rows, T11E):' 'K4:' 'K7:' 'KF3:' 'K3:' 'K5:' 'K6:' 'E2E:' 'Frozen:' 'Skipped:' 'Steps:'",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES07",
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "test \"$(git worktree list | wc -l)\" -eq 1"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T11ES08",
+      "title": "Documents",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Added lines written from the reports and the code into named sections, so sonnet, at high as the spec says because the architecture section is the reference later tracks build on; no code changes, so the gate runs the check phase and the tests that read these documents instead of the full verify, and its checks prove that no line was removed and that every named part is described.",
+      "depends_on": [
+        "T11ES07"
+      ],
+      "covers": [
+        "Q11.64",
+        "Q11.67"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "f=$(grep -rlE --include='*.test.ts' --include='*.test.tsx' --exclude-dir=node_modules --exclude-dir=fixtures '(ARCHITECTURE|RUNBOOK|HOWTO|HUMAN_TODO|BUILD_REPORT|DECISIONS|THREAT_MODEL)\\.md' packages apps tools | grep -vE '\\.(live|slow)\\.test\\.'); test -n \"$f\" && pnpm test $f",
+          "timeout_s": 1800
+        },
+        "node autobuild/steps/t11e-checks.mjs scope",
+        "node tools/checks/report.mjs",
+        "node tools/checks/runbook.mjs",
+        "node tools/checks/owner-docs.mjs",
+        "node autobuild/steps/t11e-checks.mjs words docs/ARCHITECTURE.md 1115_rollouts runRolloutTick planTenantUpgrade rollbackUpgrade rollout_paused draftOpSchema change_set_runs ROLLOUT_CRON_BUDGET_MS KF3",
+        "grep -q \"^## Rollouts: step by step\" docs/RUNBOOK.md && grep -q \"^## Rollouts: a paused rollout\" docs/RUNBOOK.md && grep -q \"^## Rollouts: rolling back\" docs/RUNBOOK.md && grep -q \"^## Final build, track T11E\" docs/BUILD_REPORT.md",
+        "node autobuild/steps/t11e-checks.mjs decision T11ES08"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "docs/HUMAN_TODO.md",
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "docs/HOWTO.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    }
+  ]
+}

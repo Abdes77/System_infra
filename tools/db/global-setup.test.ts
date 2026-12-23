@@ -11,9 +11,11 @@ import { emailProvider } from '../../packages/server/src/adapters/email-provider
 import {
   buildScratchTemplate,
   deleteStaleTestTenants,
+  logsTestFlag,
   onceForAllProjects,
   pruneFakeInbox,
   SETUP_DELETE,
+  setLogsFlagOf,
 } from './global-setup.mjs';
 import { literal, lockedSql, psql, TEST_LOCKS } from './lib.mjs';
 
@@ -238,5 +240,47 @@ describe('the scratch template', () => {
       false,
     );
     expect(exists(copy)).toBe(false);
+  });
+});
+
+// T11AS03: the flag `logs` of the shared test databases follows `LOGS_TEST_FLAG` (default
+// `legacy`), as `storage.defaults` follows `RECORDS_TEST_LAYOUT`; tried on copies, never on the
+// shared databases.
+describe('the logs flag of the test databases', () => {
+  const made: string[] = [];
+  afterAll(() => {
+    for (const db of made) psql(`drop database if exists "${db}" with (force)`);
+  });
+  const flagOf = (db: string) =>
+    psql(`select value from lifecycle.settings where key = 'logs'`, { db });
+
+  it('is LOGS_TEST_FLAG, legacy by default, and refuses any other value', () => {
+    expect(logsTestFlag({})).toBe('legacy');
+    expect(logsTestFlag({ LOGS_TEST_FLAG: '' })).toBe('legacy');
+    expect(logsTestFlag({ LOGS_TEST_FLAG: 'legacy' })).toBe('legacy');
+    expect(logsTestFlag({ LOGS_TEST_FLAG: 'v2' })).toBe('v2');
+    expect(() => logsTestFlag({ LOGS_TEST_FLAG: 'V2' })).toThrow(/LOGS_TEST_FLAG/);
+    // The setup of this run gave the shared database the run's flag.
+    const shared = process.env.ERP_TEST_ENV === 'split' ? 'erp_test_tenant' : 'erp_test';
+    expect(flagOf(shared)).toBe(logsTestFlag());
+  });
+
+  it('is the run flag in a copy of the scratch template, is set on a migrated database and left alone on one without lifecycle.settings', () => {
+    const copy = `erp_t11a_logsflag_${randomBytes(3).toString('hex')}`;
+    made.push(copy);
+    expect(createFromScratchTemplate(copy, (sql) => psql(sql))).toBe(true);
+    // A copy of the run's template writes as the shared databases do.
+    expect(flagOf(copy)).toBe(logsTestFlag());
+    for (const value of ['legacy', 'v2', 'v2', 'legacy']) {
+      setLogsFlagOf(copy, value);
+      expect(flagOf(copy)).toBe(value);
+    }
+    expect(psql(`select count(*) from lifecycle.settings`, { db: copy })).toBe('1');
+    expect(() => setLogsFlagOf(copy, 'v3')).toThrow(/unknown logs flag/);
+    const empty = `erp_t11a_logsnone_${randomBytes(3).toString('hex')}`;
+    made.push(empty);
+    psql(`create database "${empty}"`);
+    setLogsFlagOf(empty, 'v2');
+    expect(psql(`select to_regclass('lifecycle.settings') is null`, { db: empty })).toBe('t');
   });
 });

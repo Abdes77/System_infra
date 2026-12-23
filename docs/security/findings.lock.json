@@ -178,5 +178,47 @@
     "step": "TSETS09",
     "severity": "low",
     "fix": "Closed in the independent whole-track review TSETS09: remove checks the module and key against the patterns of the table (`MODULE_PATTERN`, `KEY_PATTERN` of @erp/settings-registry; not the registry, so a row of a setting no longer declared can still be removed) and answers 422 VALIDATION `invalid_module` or `invalid_key`; a list cursor whose module or key does not match those patterns is `invalid_cursor`."
+  },
+  {
+    "id": "F-31",
+    "step": "TEVLS05",
+    "severity": "low",
+    "fix": "Closed in the independent review TEVLS05: `writeRunFiles` no longer reads `process.env` (the package reads no environment variable, design M1/M4); it and `writeReports` replace each secret the caller names (`redact`, a live run passes its model key) and every value shaped like a well-known key or bearer token (`hideSecrets`, packages/ai-evals/src/redact.ts) by `[redacted]`, so the Markdown and HTML reports no longer keep a key a bot or the judge wrote while the JSON files hid it."
+  },
+  {
+    "id": "F-32",
+    "step": "TOAUS10",
+    "severity": "low",
+    "fix": "Closed in the independent review of track TOAU (TOAUS10): the finish route answers 404 and takes nothing on the platform app host (`platformAppHost()`), not only when the host has no tenant, so a preview tenant (`?__tenant=` or `x-tenant`, outside production, tenancy.md §4.2) no longer lets the app host finish a flow. The callback never forwarded there; the flow stayed bound to the starter's session, so nothing could be finished by another person. A host that answers for the workspace only through a preview tenant (the app host with a trailing dot, another workspace's host) is refused the same way: the finish runs only where `resolveWorkspace` of the hostname alone names the tenant (review of TOAUS10)."
+  },
+  {
+    "id": "F-33",
+    "step": "TSCHS12",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review of TSCH (TSCHS12): a `held` hold's age is counted from its `updated_at`, the moment it became `held`, in the read and in the re-checked delete of `schedule.holds.sweep` (rule 1); a confirmed hold keeps its `created_at`. A refused `schedule.book` sent again more than 10 minutes later moves its old hold back to `held` through `writeHold` (which sets `updated_at`), so the sweep no longer deletes the hold of a booking whose record is being written, and the record is never left without the hold that keeps its time. A half-done `schedule.book` (its hold still `held`, no record) sent again likewise takes its hold again through `writeHold` before its record is written (review of TSCHS12)."
+  },
+  {
+    "id": "F-34",
+    "step": "TKNWS11",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TKNWS11: the in-place update of a website fact by the extraction repeats `edited_by is null` in its own WHERE and returns the row, so PostgreSQL re-checks the row's newest version after waiting for a person's transaction; a fact a person edited or archived meanwhile is kept (`kept` in the audit) and never changed by the crawl (autobuild/SPEC.md Q37.4)."
+  },
+  {
+    "id": "F-35",
+    "step": "TKNWS11",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TKNWS11: a call the gate ends after it may have read part of the answer (`timeout`, `connect_failed`, as before `response_too_large`) counts the whole per-call answer limit against the slice's `maxBytes`, so no call starts whose answer could pass the slice's bytes whatever the earlier calls ended with."
+  },
+  {
+    "id": "F-36",
+    "step": "TINB3S10",
+    "severity": "medium",
+    "fix": "The AI's handover (`handOver` of the reply commit) set the thread's hold to reason `ai`, by nobody, whatever hold it found. `recordFailure` (a turn's last attempt failed) hands over without the turn's pause check, so a member's live hold on the same thread, written while the model ran, became the AI's own; the send-time withhold ignores a hold of reason `ai`, so an AI message queued before the member took over was sent after the member's hold committed (QINB.47, D13, KINB7). `handOver` now keeps the reason and the member of a live hold that is not the AI's and only sets its end to 'infinity'."
+  },
+  {
+    "id": "F-37",
+    "step": "T06BS11",
+    "severity": "low",
+    "fix": "Closed by T06BS11: the trial's offer limits (`trial_limits` of `billing_state`, default `email.external` 0) were laid over the limits in the request path only (`tenant-state.ts`), while tenant mail read `tenant_runtime` limits directly, so a card-less trial sent external mail and added sending domains. `tenantAllowance` (packages/server/src/billing/state.ts) applies the billing state as the request path does (`allowanceIn`: trial, then read-only policy), and `tenantMailLimits` (packages/server/src/email/limits.ts) reads the limits through it for `sendEmail`'s tenant path, `emailDomains.add`/`list` and `emailSettings.get`."
   }
 ]

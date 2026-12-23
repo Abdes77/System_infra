@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { currentContracts } from '../../contract/current.mjs';
 import {
   casesOf,
   coverageOf,
@@ -25,6 +26,7 @@ import {
   UNCOVERED_JOB,
   uncoveredJobProof,
 } from '../k1-selftest.mjs';
+import { repoRoot } from '../lib.mjs';
 
 const expected = { tables: ['records', 'files'], procedures: ['me.get', 'records.get'] };
 
@@ -212,6 +214,54 @@ describe('K1', () => {
     expect(all.tables).toContain('jobs_done');
     expect(all.procedures.length).toBeGreaterThan(0);
   }, 60_000);
+
+  it('expects every procedure of the portal contract by its path, besides the tenant procedures', async () => {
+    const all = await expectedCoverage();
+    const { tenant, portal } = await currentContracts(repoRoot);
+    const portalPaths = portal.procedures.map((p: { path: string }) => p.path);
+    expect(portalPaths).toEqual(expect.arrayContaining(['portal.me', 'portal.profileSet']));
+    expect(all.procedures).toEqual([
+      ...tenant.procedures.map((p: { path: string }) => p.path),
+      ...portalPaths,
+    ]);
+    // The four tables of the portal (T20A, migration 2000) are tenant tables K1 asks a case for.
+    expect(all.tables).toEqual(
+      expect.arrayContaining([
+        'portal_settings',
+        'portal_users',
+        'portal_codes',
+        'portal_sessions',
+      ]),
+    );
+  }, 60_000);
+
+  it('fails the reading for a portal procedure without a case "tenant procedure portal.<name>:" and names it', () => {
+    const withPortal = {
+      ...expected,
+      procedures: [...expected.procedures, 'portal.me', 'portal.profileSet'],
+    };
+    const covered = [
+      ...titles,
+      "tenant procedure portal.me: A's portal session on B's portal host 401",
+      // A title that names the procedure elsewhere is no case of it.
+      "tenant portal: portal.profileSet answers 401 with A's member cookie",
+    ];
+    const seen = { cases: covered.map((title) => ({ title, status: 'passed' })), failedFiles: [] };
+    const reading = k1Reading({ total: 44, passed: 44, failed: 0 }, seen, withPortal);
+    expect(reading.pass).toBe(false);
+    expect(reading.detail).toContain('tenant procedures covered 3 of 4');
+    expect(reading.detail).toContain('not covered: procedure portal.profileSet');
+    const all = [
+      ...seen.cases,
+      {
+        title: 'tenant procedure portal.profileSet: the valid call as A answers 200',
+        status: 'passed',
+      },
+    ];
+    expect(
+      k1Reading({ total: 44, passed: 44, failed: 0 }, { ...seen, cases: all }, withPortal),
+    ).toMatchObject({ value: 0, pass: true });
+  });
 
   it('passes only with no failed case, no failed file, 40 cases and full coverage', () => {
     const all = titles.map((title) => ({ title, status: 'passed' }));

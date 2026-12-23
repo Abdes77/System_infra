@@ -1,0 +1,17 @@
+{
+  "step": "TADNS08",
+  "startedAt": "2026-12-22T05:32:29.527Z",
+  "files": 1433,
+  "passed": 53999,
+  "failed": 0,
+  "skipped": 46,
+  "packageTests": 3561,
+  "hash": "f19d67fa31adfb8d6c403d7a4e77d031ef8bdec99e7e915cd36698aad300b091",
+  "amended": [
+    {
+      "at": "2026-12-22T06:03:48.269Z",
+      "hash": "b31bf59938ea52fea8989f613e4145f06b161ce8c9cb87fa579bf0bb2e1a15a4",
+      "packageTests": 3563
+    }
+  ]
+}

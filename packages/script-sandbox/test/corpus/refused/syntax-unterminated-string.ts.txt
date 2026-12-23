@@ -1,0 +1,7 @@
+// expect: syntax line 5 column 17
+import type { Json, ScriptContext } from '@erp/script-sdk';
+
+export default async (ctx: ScriptContext): Promise<Json> => {
+  const value = 'never closed;
+  return { value, tenant: ctx.tenant.id };
+};

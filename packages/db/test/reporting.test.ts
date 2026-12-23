@@ -142,7 +142,7 @@ describe('TS9AS01: getTenantDb(tenantId, role?, { copy: "reporting" })', () => {
     expect(seen.hasSource).toBe(false);
     expect(seen.hasAsOf).toBe(false);
     const handle = getTenantDb(tenant.tenantId, 'client', REPORTING);
-    expect(Object.keys(handle).sort()).toEqual(['read', 'tenantId']);
+    expect(Object.keys(handle).sort()).toEqual(['copy', 'read', 'tenantId']);
     expect(() => getTenantDb(tenant.tenantId, 'client', { copy: 'other' as never })).toThrow(
       TypeError,
     );

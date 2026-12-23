@@ -1,13 +1,20 @@
 // `pnpm kpi:fleet [--gate]`: the fleet KPIs of part 11 (docs/design/part-11.md section 9).
-// KF1, the staff tenant list: the p95 of the first page, a search and a filtered next page of
-// `tenants.list`, at 5,000 tenants (target: each at most 200 ms) and at 50,000 (recorded, no
-// target). It removes whatever an interrupted run left, seeds the fleet to each level
-// (`pnpm perf:fleet-seed`), times it (tools/perf/fleet-run.ts) and removes the fleet again, in a
-// `finally` and on SIGTERM and SIGINT, so `erp_perf` is left as K3 found it. Writes
-// autobuild/kpi.json and a row of docs/KPI_LOG.md and exits 0 once measured (with `--gate`, 1
-// when the target is missed); exits 1 and records nothing when the measurement cannot be
-// trusted (a short page, a wrong total, too few runs, a plan that sorts every tenant). Built
-// so that a second fleet reading (KF2, T11D) can be added to the same run.
+// KF1, the staff tenant list: the p95 of the first page, a search, a filtered next page and the
+// next page of the list filtered by health (`health: 'watch'`) of `tenants.list`, at 5,000
+// tenants (target: each at most 200 ms) and at 50,000 (recorded, no target). KF2, the health
+// pass: at 5,000 tenants, how many ticks of one minute (8,000 ms budget each, the first one running
+// the hourly isolation check) it takes until every active fleet tenant has a snapshot refreshed in
+// this pass (target: at most 10, and no tick over its budget; tools/perf/fleet-tick-run.ts). It
+// removes whatever an interrupted run left, seeds the fleet to each level (`pnpm perf:fleet-seed`,
+// which also gives every fleet tenant a real published configuration and a health snapshot),
+// times it and removes the fleet again, in a `finally` and on SIGTERM and SIGINT, so `erp_perf` is
+// left as K3 found it (the `crm` template the seed publishes stays: a published template version
+// is never deleted). Writes autobuild/kpi.json and a row of docs/KPI_LOG.md per KPI and exits 0
+// once measured (with `--gate`, 1 when a target is missed); exits 1 and records nothing when a
+// measurement cannot be trusted (a short page, a wrong total, too few runs, a plan that sorts
+// every tenant; for KF2 too few tenants, a tick without a wall time or with another budget, no
+// isolation tick, a part that failed, a tenant whose reads failed or whose configuration was not
+// read).
 import { spawn } from 'node:child_process';
 import { psql } from '../db/lib.mjs';
 import { logRow } from './k3.mjs';
@@ -20,12 +27,50 @@ export const LEVELS = [5000, 50000];
 export const MIN_RUNS = 40;
 /** The index the first page of each sort must be read on at the last level. */
 export const SORT_INDEXES = { created_desc: 'tenants_created_idx', name_asc: 'tenants_name_idx' };
-const QUERY_NAMES = { first: 'first page', search: 'search', next: 'filtered next page' };
+const QUERY_NAMES = {
+  first: 'first page',
+  search: 'search',
+  next: 'filtered next page',
+  health: 'health next page',
+};
 
-/** Removes every fleet row: the seed's connection, usage, hostnames, tenants and plans. */
+/** KF2: the level it is measured at, the tick budget and clock step the harness must use. */
+export const KF2_LEVEL = 5000;
+export const KF2_BUDGET_MS = 8000;
+export const KF2_STEP_MS = 60_000;
+export const KF2_TARGET_TICKS = 10;
+export const KF2_TARGET =
+  'all 5,000 tenants refreshed within 10 ticks of one minute; no tick over its budget';
+
+/** The fleet tenants, for the statements of the cleanup. */
+const FLEET_IDS = `(select id from platform.tenants where subdomain like 'fleet-%')`;
+/** The start of an interrupted KF2 run (its `kf2.run` cursor), or null when there was none. */
+const KF2_FROM = `(select (cursor::jsonb ->> 'from')::timestamptz from platform.job_cursors
+                    where name = 'kf2.run')`;
+
+/**
+ * Removes every fleet row: the seed's connection; what the KF2 harness wrote (the alerts and
+ * isolation checks since its run began, its `kf2.*` cursors); the fleet's tenant rows (all rows of
+ * the reference tenant, whose first version wrote an audit row, then the config store's rows of the
+ * others); then the snapshots, usage, hostnames, tenants and plans. Run as the database superuser.
+ * The audit row is looked for in both log tables (part 11: the flag `logs` decides which one a
+ * save writes, and a fresh database writes `audit_log_v2`); the tools cannot import `logs.ts`.
+ */
 export const CLEANUP_SQL = `
   select pg_terminate_backend(pid) from pg_stat_activity
    where datname = 'erp_perf' and application_name = 'erp-fleet-seed' and pid <> pg_backend_pid();
+  delete from platform.alerts where first_seen_at >= ${KF2_FROM};
+  delete from platform.isolation_checks where checked_at >= ${KF2_FROM};
+  delete from platform.job_cursors where name like 'kf2.%';
+  select tenant_fn.purge_tenant(t.id) from platform.tenants t
+   where t.subdomain like 'fleet-%'
+     and (exists (select 1 from tenant.audit_log a where a.tenant_id = t.id)
+          or exists (select 1 from tenant.audit_log_v2 a where a.tenant_id = t.id));
+  delete from tenant.config_draft_entries where tenant_id in ${FLEET_IDS};
+  delete from tenant.config_object_revs where tenant_id in ${FLEET_IDS};
+  delete from tenant.config_versions where tenant_id in ${FLEET_IDS};
+  delete from tenant.config_state where tenant_id in ${FLEET_IDS};
+  delete from platform.tenant_health where tenant_id in ${FLEET_IDS};
   delete from platform.usage_daily
    where tenant_id in (select id from platform.tenants where subdomain like 'fleet-%');
   delete from platform.tenant_domains
@@ -53,8 +98,8 @@ export function refusal(r, { explain = false } = {}) {
   const at = `at ${r.level}`;
   const size = r.pageSize;
   if (r.tenants !== r.level) return `${at}: platform.tenants holds ${r.tenants} tenants`;
-  const { first, search, next } = r.queries ?? {};
-  if (!first || !search || !next) return `${at}: a query is missing`;
+  const { first, search, next, health } = r.queries ?? {};
+  if (!first || !search || !next || !health) return `${at}: a query is missing`;
   if (first.total !== r.tenants) {
     return `${at}: the first page says ${first.total} tenants, platform.tenants holds ${r.tenants}`;
   }
@@ -64,7 +109,10 @@ export function refusal(r, { explain = false } = {}) {
   if (next.page1Rows !== size || next.rows !== size) {
     return `${at}: the filtered pages are not full (${next.page1Rows}, ${next.rows} of ${size})`;
   }
-  for (const [name, q] of Object.entries({ first, search, next })) {
+  if (health.page1Rows !== size || health.rows !== size) {
+    return `${at}: the health pages are not full (${health.page1Rows}, ${health.rows} of ${size})`;
+  }
+  for (const [name, q] of Object.entries({ first, search, next, health })) {
     if (typeof q.p95Ms !== 'number' || !Number.isFinite(q.p95Ms)) return `${at}: ${name} untimed`;
     if (!(q.runs >= MIN_RUNS))
       return `${at}: ${name} timed ${q.runs} times, fewer than ${MIN_RUNS}`;
@@ -104,6 +152,78 @@ export function fleetReading(results) {
     : '';
   const detail = `p95 at 5,000: ${p95s(atTarget)}; at 50,000 (no target): ${p95s(atRecorded)}${plans}; search "${atTarget.queries.search.search}" matched ${atTarget.queries.search.total} at 5,000; page ${atTarget.pageSize}`;
   return { value, target: KF1_TARGET, pass, detail };
+}
+
+// ---- KF2 ----
+
+/** The harness's `KF2_RESULT {json}` line, or null when there is none or it is not one. */
+export function parseKf2Result(out) {
+  const line = out.split('\n').find((l) => l.startsWith('KF2_RESULT '));
+  if (!line) return null;
+  try {
+    const r = JSON.parse(line.slice('KF2_RESULT '.length));
+    return r && typeof r === 'object' && Array.isArray(r.ticks) ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+const finite = (n) => typeof n === 'number' && Number.isFinite(n);
+
+/**
+ * Why the KF2 result cannot be recorded, or null when it can. `activeFleet` is the number of
+ * active fleet tenants the database held before the harness ran.
+ */
+export function kf2Refusal(r, { activeFleet }) {
+  const at = `KF2 at ${KF2_LEVEL}`;
+  if (r.level !== KF2_LEVEL) return `${at}: platform.tenants holds ${r.level} tenants`;
+  if (!(activeFleet > 0)) return `${at}: no active fleet tenant was counted`;
+  if (!(r.tenants >= activeFleet)) {
+    return `${at}: the harness followed ${r.tenants} tenants, the active fleet is ${activeFleet}`;
+  }
+  if (r.ticks.length === 0) return `${at}: no tick ran`;
+  for (const [i, t] of r.ticks.entries()) {
+    if (!finite(t?.wallMs)) return `${at}: tick ${i + 1} has no wall time`;
+    if (t.budgetMs !== KF2_BUDGET_MS) {
+      return `${at}: tick ${i + 1} had a budget of ${t.budgetMs} ms, not ${KF2_BUDGET_MS}`;
+    }
+    if (i > 0 && Date.parse(t.now) - Date.parse(r.ticks[i - 1].now) !== KF2_STEP_MS) {
+      return `${at}: tick ${i + 1} is not one minute after tick ${i}`;
+    }
+    if (!Array.isArray(t.parts)) return `${at}: tick ${i + 1} names no parts`;
+    if (t.unreadable > 0) return `${at}: tick ${i + 1} could not read ${t.unreadable} tenants`;
+    // A part that threw did less than the product would: the tick's time says nothing.
+    if (!Array.isArray(t.errors)) return `${at}: tick ${i + 1} reports no error list`;
+    if (t.errors.length > 0)
+      return `${at}: tick ${i + 1} had failed parts (${t.errors.join(', ')})`;
+  }
+  const isolation = r.ticks.find((t) => t.parts.includes('isolation'));
+  if (!isolation || !r.isolation) return `${at}: no tick ran the isolation check`;
+  if (!finite(r.isolation.probeMs)) return `${at}: the isolation check has no probe time`;
+  if (r.ticksNeeded !== null && !(r.refreshed >= r.tenants)) {
+    return `${at}: ${r.ticksNeeded} ticks said to be enough, ${r.refreshed} of ${r.tenants} refreshed`;
+  }
+  if (!(r.withConfig >= r.refreshed)) {
+    return `${at}: ${r.refreshed - r.withConfig} refreshed tenants hold no configuration version`;
+  }
+  return null;
+}
+
+/** The KF2 reading: the ticks needed against 10, and every tick within its budget. */
+export function kf2Reading(r) {
+  const slowest = r.ticks.reduce((a, b) => (b.wallMs > a.wallMs ? b : a));
+  const over = r.ticks.filter((t) => t.wallMs > t.budgetMs);
+  const refreshedAll = r.ticksNeeded !== null && r.refreshed >= r.tenants;
+  const value = refreshedAll ? r.ticksNeeded : r.ticksRun;
+  const pass = refreshedAll && r.ticksNeeded <= KF2_TARGET_TICKS && over.length === 0;
+  const done = refreshedAll
+    ? `${r.refreshed} of ${r.tenants} active tenants refreshed in ${r.ticksNeeded} ticks (${r.simulatedMinutes} simulated minutes)`
+    : `${r.refreshed} of ${r.tenants} active tenants refreshed after ${r.ticksRun} ticks: not all`;
+  const overText = over.length
+    ? `; over budget: ${over.map((t) => `tick ${t.tick} ${t.wallMs} ms`).join(', ')}`
+    : '; no tick over its budget';
+  const detail = `${done}; slowest tick ${slowest.tick} ${slowest.wallMs} ms of its ${slowest.budgetMs} ms budget (${slowest.parts.join('+')})${overText}; isolation check on tick ${r.isolation.tick}: probe ${r.isolation.probeMs} ms (part ${r.isolation.partMs} ms, ${r.isolation.databases} database(s)); pages per tick ${r.ticks.map((t) => t.pages).join('/')}, rows per tick ${r.ticks.map((t) => t.rows).join('/')}; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, ${r.withConfig} snapshots carry its version`;
+  return { value, target: KF2_TARGET, pass, detail };
 }
 
 // ---- the command ----
@@ -175,8 +295,12 @@ async function main() {
   process.on('SIGTERM', () => stop('SIGTERM'));
   process.on('SIGINT', () => stop('SIGINT'));
   const results = [];
+  let kf2 = null;
   let failure = null;
   try {
+    // The cleanup names the tables of the newest migrations: an `erp_perf` an older run left is
+    // brought up to date first (migrations are additive; the seed runs the same command).
+    if (erpPerfExists()) step(await run('pnpm', ['db:migrate', '--target', 'perf']), 'db:migrate');
     cleanup();
     for (const level of LEVELS) {
       step(await run('pnpm', ['perf:fleet-seed', '--tenants', String(level)]), 'perf:fleet-seed');
@@ -192,6 +316,26 @@ async function main() {
       if (why) throw new Error(why);
       console.log(`kpi:fleet: ${level} tenants: ${p95s(r)}`);
       results.push(r);
+      if (level === KF2_LEVEL) {
+        const activeFleet = Number(
+          psql(
+            `select count(*) from platform.tenants where subdomain like 'fleet-%' and status = 'active'`,
+            { db: 'erp_perf' },
+          ),
+        );
+        const tickOut = step(
+          await run('pnpm', ['exec', 'tsx', 'tools/perf/fleet-tick-run.ts'], true),
+          'fleet-tick-run',
+        );
+        const k = parseKf2Result(tickOut);
+        if (!k) throw new Error('the KF2 harness printed no result');
+        const kWhy = kf2Refusal(k, { activeFleet });
+        if (kWhy) throw new Error(kWhy);
+        console.log(
+          `kpi:fleet: KF2 ${k.refreshed} of ${k.tenants} refreshed in ${k.ticksNeeded ?? `more than ${k.ticksRun}`} ticks`,
+        );
+        kf2 = k;
+      }
     }
   } catch (e) {
     failure = e;
@@ -204,15 +348,27 @@ async function main() {
     process.exit(1);
   }
 
+  if (!kf2) {
+    console.error('kpi:fleet: KF2 was not measured; no reading recorded');
+    process.exit(1);
+  }
+
   const reading = fleetReading(results);
-  const { exitCode } = record('KF1', reading);
+  const health = kf2Reading(kf2);
+  const kf1Exit = record('KF1', reading).exitCode;
+  const kf2Exit = record('KF2', health).exitCode;
   const date = new Date().toISOString().slice(0, 10);
   logRow(
     repoRoot,
     `| ${date} | ${process.env.KF1_STEP || 'T11BS05'} | KF1 | max p95 ${reading.value} ms at 5,000 tenants | ${reading.pass ? 'target met' : 'target missed'}; ${reading.detail} |`,
   );
+  logRow(
+    repoRoot,
+    `| ${date} | ${process.env.KF2_STEP || 'T11DS05b'} | KF2 | ${health.value} ticks of one minute at 5,000 tenants | ${health.pass ? 'target met' : 'target missed'}; ${health.detail} |`,
+  );
   console.log(`KF1: ${reading.detail}; target ${reading.pass ? 'met' : 'missed'}`);
-  process.exit(exitCode);
+  console.log(`KF2: ${health.detail}; target ${health.pass ? 'met' : 'missed'}`);
+  process.exit(Math.max(kf1Exit, kf2Exit));
 }
 
 if (isMain(import.meta.url)) await main();

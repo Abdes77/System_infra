@@ -44,7 +44,15 @@ export interface TotalsQuery {
   typeId: string;
   filter?: Expr;
   groupBy?: RecordGroupBy;
+  /** A second grouping (records.md §6.7); needs `groupBy`. Each group then has `key2`. */
+  thenBy?: RecordGroupBy;
   measures: RecordMeasure[];
+  /**
+   * Converts each money measure to one currency (`records.totals` `convert`; feature
+   * `money.currencies`). `currency` defaults to the tenant's base currency. The runtime drops it
+   * when the tenant does not have the feature.
+   */
+  convert?: { currency?: string };
 }
 
 /**

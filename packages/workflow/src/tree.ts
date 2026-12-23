@@ -76,8 +76,11 @@ function shapeIssues(input: unknown, issues: readonly z.core.$ZodIssue[]): Workf
   });
 }
 
-/** The issues of a body of the right shape: ids, the tree, names and trigger events. */
-function bodyIssues(body: WorkflowBody): WorkflowIssue[] {
+/**
+ * The issues of a body of the right shape: ids, the tree, names and trigger events (unsorted).
+ * Package-internal; the editor model (`src/editor/tree.ts`) reads the tree codes of its input.
+ */
+export function bodyIssues(body: WorkflowBody): WorkflowIssue[] {
   const issues: WorkflowIssue[] = [];
   const at = (path: string, code: string) => issues.push({ path, code });
 
@@ -172,7 +175,7 @@ function bodyIssues(body: WorkflowBody): WorkflowIssue[] {
  * The record an updateRecord (`target`) or notify (`record`) step names other than by formula:
  * the trigger record (no `var`) or a variable.
  */
-function namedRecord(step: Step): { member: string; var?: string } | undefined {
+export function namedRecord(step: Step): { member: string; var?: string } | undefined {
   if (step.type === 'updateRecord') {
     if (step.target.kind === 'trigger') return { member: 'target' };
     if (step.target.kind === 'var') return { member: 'target', var: step.target.name };
@@ -186,7 +189,7 @@ function namedRecord(step: Step): { member: string; var?: string } | undefined {
 }
 
 /** Whether `name` is a record saved by a step above (an entry of kind `record` with `from`). */
-const savedRecord = (scope: ScopeEntry[], name: string): boolean =>
+export const savedRecord = (scope: ScopeEntry[], name: string): boolean =>
   scope.some((e) => e.kind === 'record' && e.name === name && 'from' in e);
 
 /** Path, then code, then `from` (an issue without `from` first); code-unit order. */

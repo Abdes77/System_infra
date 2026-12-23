@@ -1,7 +1,10 @@
 // @erp/server/testing: helpers of the server tests (docs/contracts/tenancy.md §9). A stub throws
 // until the step named in its message replaces it. Nothing outside tests imports this file.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { FEATURE_KEYS } from '@erp/config';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { type DbTarget, getTenantDb, type SqlRunner } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, grantTenantFeature, withConn } from '@erp/db/testing';
 import { readFakeInboxSince } from './adapters/email.ts';
 import { type ProviderEventStatus, signFakeEvent } from './adapters/email-provider.ts';
 import { type AppDeps, createApp } from './app.ts';
@@ -14,6 +17,17 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { instanceOf } from './auth/instance.ts';
+import {
+  createPortalApp,
+  dropPortalSettings,
+  PORTAL_COOKIE,
+  PORTAL_SIGNIN_START_PATH,
+  PORTAL_SIGNIN_VERIFY_PATH,
+  type PortalAppDeps,
+  readPortalSession,
+  resolvePortalHost,
+  sessionHostOf,
+} from './portal/index.ts';
 import { EMAIL_EVENTS_PATH } from './routes/email-events.ts';
 
 /** Removes a module of settings a test registered with `registerModuleSettings`. */
@@ -58,11 +72,21 @@ export interface TestApp {
   /** A client on one hostname, with a session's cookie or (null) without one. */
   as(session: { cookie: string } | null, host: string): TestClient;
 }
+export interface PortalTestClient extends TestClient {
+  /** `POST https://<host><path>` with a JSON body; redirects are not followed. */
+  post(path: string, body: unknown): Promise<Response>;
+}
+export interface PortalTestApp {
+  fetch(request: Request): Promise<Response>;
+  /** A client on one portal hostname, with a portal session's cookie or (null) without one. */
+  as(session: { cookie: string } | null, host: string): PortalTestClient;
+}
 
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
 // `email.domains` is left out like `domains.custom`: a test switches it on through an override.
 // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
-// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*` and `access.rules`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37).
+// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*` and `access.rules`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities` and `money.currencies` of part 14).
+// `ai.builder` of part 13 (builder help) is off unless granted: a test grants it by override.
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -76,6 +100,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'builder.role_preview' &&
     key !== 'builder.role_apps' &&
     key !== 'builder.theme' &&
+    key !== 'design.packs' &&
     key !== 'calendar.view' &&
     key !== 'records.history' &&
     key !== 'files.attachments' &&
@@ -91,10 +116,24 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'notifications.email' &&
     key !== 'notifications.push' &&
     key !== 'records.comments' &&
+    key !== 'records.formulas' &&
     !key.startsWith('inbox.') &&
+    key !== 'api.keys' &&
     key !== 'tenant_restore' &&
     key !== 'views.core' &&
-    key !== 'settings.module',
+    key !== 'settings.module' &&
+    !key.startsWith('schedule.') &&
+    !key.startsWith('reports.') &&
+    !key.startsWith('knowledge.') &&
+    key !== 'billing.self_service' &&
+    !key.startsWith('signin.') &&
+    key !== 'changes.feed' &&
+    key !== 'portal' &&
+    key !== 'portal.domains' &&
+    key !== 'ai.route_eu' &&
+    key !== 'money.entities' &&
+    key !== 'money.currencies' &&
+    key !== 'ai.builder',
 );
 
 /**
@@ -204,6 +243,120 @@ export async function signInAs(email: string, host: string, via?: TestApp): Prom
   return { cookie, userId: user.id, host };
 }
 
+/** A client of an app on one hostname: same-origin requests with the session's cookie, if any. */
+function clientOn(
+  fetch: (request: Request) => Promise<Response>,
+  session: { cookie: string } | null,
+  host: string,
+): PortalTestClient {
+  const headers = (extra: Record<string, string> = {}): Record<string, string> => ({
+    origin: `https://${host}`,
+    ...(session ? { cookie: session.cookie } : {}),
+    ...extra,
+  });
+  return {
+    async call(procedure, input) {
+      const path = procedure.split('.').join('/');
+      const res = await fetch(
+        new Request(`https://${host}/api/rpc/${path}`, {
+          method: 'POST',
+          headers: headers({ 'content-type': 'application/json' }),
+          body: JSON.stringify({ json: input }),
+        }),
+      );
+      const text = await res.text();
+      const body = text ? (JSON.parse(text) as { json?: unknown }) : {};
+      return { status: res.status, data: body.json };
+    },
+    get: (path) =>
+      fetch(new Request(`https://${host}${path}`, { headers: headers(), redirect: 'manual' })),
+    post: (path, body) =>
+      fetch(
+        new Request(`https://${host}${path}`, {
+          method: 'POST',
+          headers: headers({ 'content-type': 'application/json' }),
+          body: JSON.stringify(body),
+          redirect: 'manual',
+        }),
+      ),
+  };
+}
+
+/**
+ * The key of the session advisory lock `withPlatformDesignPack` holds (`pg_advisory_lock`, int8):
+ * every test that writes or asserts the platform's default design pack takes it, so two test
+ * files running at once never see each other's row.
+ */
+export const PLATFORM_DESIGN_LOCK_KEY = '6006000060';
+
+/**
+ * Runs `fn` with the platform's default design pack (`platform.design_settings`) set to `pack`
+ * (`null` deletes the row, which means `default`), then puts back the row it found, also when
+ * `fn` throws. The row is shared by every test file running in parallel (docs/HOWTO.md "Write a
+ * test that runs beside the whole suite"): the helper holds `PLATFORM_DESIGN_LOCK_KEY` on its own
+ * migrator connection from before it reads the row until after it restored it. Every test that
+ * writes or asserts the platform default runs inside it. A call inside `fn` is nested: it runs
+ * on the connection that holds the lock and restores the row the outer call set.
+ */
+export async function withPlatformDesignPack<T>(
+  pack: string | null,
+  fn: () => Promise<T>,
+): Promise<T> {
+  // A call inside `fn` of another call already holds the lock: it reuses that connection (a
+  // second connection would wait for the lock its own caller holds).
+  const held = designLockHeld.getStore();
+  if (held) return swapPlatformDesignRow(held, pack, fn);
+  return withConn('migrator', 'platform', async (c) => {
+    await c.query('select pg_advisory_lock($1::int8)', [PLATFORM_DESIGN_LOCK_KEY]);
+    try {
+      return await designLockHeld.run(c, () => swapPlatformDesignRow(c, pack, fn));
+    } finally {
+      await c.query('select pg_advisory_unlock($1::int8)', [PLATFORM_DESIGN_LOCK_KEY]);
+    }
+  });
+}
+
+/** The connection that holds `PLATFORM_DESIGN_LOCK_KEY`, inside `withPlatformDesignPack`. */
+const designLockHeld = new AsyncLocalStorage<SqlRunner>();
+
+interface PlatformDesignRow {
+  pack: string;
+  updated_at?: Date;
+  updated_by: string | null;
+}
+
+/** Sets the row to `pack`, runs `fn` and puts back the row it found, also when `fn` throws. */
+async function swapPlatformDesignRow<T>(
+  c: SqlRunner,
+  pack: string | null,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const [found] = await c.query<{ pack: string; updated_at: Date; updated_by: string | null }>(
+    'select pack, updated_at, updated_by from platform.design_settings where id',
+  );
+  try {
+    await setPlatformDesignRow(c, pack === null ? null : { pack, updated_by: null });
+    return await fn();
+  } finally {
+    await setPlatformDesignRow(c, found ?? null);
+  }
+}
+
+/** Writes the one platform design row, or deletes it for `null`. */
+async function setPlatformDesignRow(c: SqlRunner, row: PlatformDesignRow | null): Promise<void> {
+  if (row === null) {
+    await c.query('delete from platform.design_settings where id');
+    return;
+  }
+  await c.query(
+    `insert into platform.design_settings (id, pack, updated_at, updated_by)
+     values (true, $1, coalesce($2::timestamptz, now()), $3::uuid)
+     on conflict (id) do update
+       set pack = excluded.pack, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+    [row.pack, row.updated_at ?? null, row.updated_by],
+  );
+}
+
 /** The client API made by `createApp`, without a network. */
 export function testApp(deps?: AppDeps): TestApp {
   const app = createApp(deps);
@@ -211,30 +364,134 @@ export function testApp(deps?: AppDeps): TestApp {
   return {
     fetch,
     as(session, host) {
-      const headers = (extra: Record<string, string> = {}): Record<string, string> => ({
-        origin: `https://${host}`,
-        ...(session ? { cookie: session.cookie } : {}),
-        ...extra,
-      });
-      return {
-        async call(procedure, input) {
-          const path = procedure.split('.').join('/');
-          const res = await fetch(
-            new Request(`https://${host}/api/rpc/${path}`, {
-              method: 'POST',
-              headers: headers({ 'content-type': 'application/json' }),
-              body: JSON.stringify({ json: input }),
-            }),
-          );
-          const text = await res.text();
-          const body = text ? (JSON.parse(text) as { json?: unknown }) : {};
-          return { status: res.status, data: body.json };
-        },
-        get: (path) =>
-          fetch(new Request(`https://${host}${path}`, { headers: headers(), redirect: 'manual' })),
-      };
+      const { call, get } = clientOn(fetch, session, host);
+      return { call, get };
     },
   };
+}
+
+/**
+ * The portal API made by `createPortalApp`, without a network (docs/design/part-20.md 4.2): the
+ * one shape every portal test uses. No start floor unless `deps.startMinMs` gives one. It writes
+ * no environment variable and keeps nothing between calls.
+ */
+export function portalApp(deps: PortalAppDeps = {}): PortalTestApp {
+  const app = createPortalApp({ ...deps, startMinMs: deps.startMinMs ?? 0 });
+  const fetch = async (request: Request): Promise<Response> => app.fetch(request);
+  return { fetch, as: (session, host) => clientOn(fetch, session, host) };
+}
+
+/**
+ * Signs a portal user in on a portal host (docs/design/part-20.md 2.5, 2.7): the start and verify
+ * routes of `portalApp()` (no floor), the code from the fake inbox among the messages written since
+ * the start began, as `signInAs` reads them. Returns the `cookie` request header that carries the
+ * session and the portal user's id. Writes no environment variable and keeps nothing between calls.
+ */
+export async function portalSignIn(
+  email: string,
+  portalHost: string,
+): Promise<{ cookie: string; portalUserId: string }> {
+  const client = portalApp().as(null, portalHost);
+  const since = Date.now();
+  const start = await client.post(PORTAL_SIGNIN_START_PATH, { email });
+  if (start.status !== 200) throw new Error(`portalSignIn: the start answered ${start.status}`);
+  const { challengeId } = (await start.json()) as { challengeId: string };
+  const address = email.trim().toLowerCase();
+  const message = (await readFakeInboxSince(address, since)).at(-1);
+  const code = message?.subject.match(SIGN_IN_CODE)?.[1];
+  if (!code) throw new Error(`portalSignIn: no sign-in code arrived for ${address}`);
+  const verify = await client.post(PORTAL_SIGNIN_VERIFY_PATH, { challengeId, code });
+  if (verify.status !== 200) throw new Error(`portalSignIn: the verify answered ${verify.status}`);
+  const pair = verify.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0] as string)
+    .find((c) => c.startsWith(`${PORTAL_COOKIE}=`));
+  if (!pair) throw new Error('portalSignIn: the verify set no session cookie');
+  const tenant = await resolvePortalHost(portalHost);
+  if (!tenant) throw new Error(`portalSignIn: ${portalHost} is not a portal host`);
+  const user = await readPortalSession(
+    getTenantDb(tenant.tenantId),
+    pair.slice(PORTAL_COOKIE.length + 1),
+    sessionHostOf(`https://${portalHost}/`),
+  );
+  if (!user) throw new Error('portalSignIn: the session cookie finds no session');
+  return { cookie: pair, portalUserId: user.id };
+}
+
+export interface SeedPortalUserInput {
+  tenantId: string;
+  /** Trimmed and lower-cased before it is stored. */
+  email: string;
+  /** Default 'Portal user'. */
+  name?: string;
+  /** The record the portal user stands for. */
+  record?: { typeId: string; id: string };
+  /** Accepted and ignored until T20B (portal roles): nothing is written. */
+  roleIds?: string[];
+  /** Default 'invited'. */
+  status?: 'invited' | 'active' | 'disabled';
+}
+
+/** The tenant database a tenant lives in, from `platform.tenants`. */
+async function targetOf(tenantId: string): Promise<DbTarget> {
+  const [row] = await withConn('migrator', 'platform', (c) =>
+    c.query<{ database_id: string }>('select database_id from platform.tenants where id = $1', [
+      tenantId,
+    ]),
+  );
+  if (!row) throw new Error(`seedPortalUser: no tenant ${tenantId}`);
+  return row.database_id === 'main' ? 'tenant' : `tenant:${row.database_id}`;
+}
+
+/**
+ * A portal user of a tenant, written directly as the migrator (docs/design/part-20.md 3.1). The
+ * tenant's portal is switched on first when it is off: the feature `portal` by
+ * `platform.tenant_overrides.features` (its key inserted into `platform.features` first, as no
+ * migration fills it) and an enabled `portal_settings` row; then `dropPortalSettings(tenantId)`,
+ * so every app of this process reads the row again. An app's tenant-state cache (30 s) is not
+ * dropped: make the app, or its first request of the tenant, after this call. Writes no
+ * environment variable and keeps nothing between calls.
+ */
+export async function seedPortalUser(
+  input: SeedPortalUserInput,
+): Promise<{ portalUserId: string }> {
+  const { tenantId } = input;
+  await grantTenantFeature(tenantId, 'portal');
+  const portalUserId = newId();
+  await withConn('migrator', await targetOf(tenantId), async (c) => {
+    await c.query('begin');
+    try {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      await c.query(
+        `insert into tenant.portal_settings (tenant_id, enabled) values ($1::uuid, true)
+         on conflict (tenant_id) do update
+           set enabled = true, version = portal_settings.version + 1, updated_at = now()
+           where not portal_settings.enabled`,
+        [tenantId],
+      );
+      await c.query(
+        `insert into tenant.portal_users
+           (tenant_id, id, email, name, status, record_type_id, record_id, activated_at)
+         values ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7::uuid,
+                 case when $5 = 'active' then now() end)`,
+        [
+          tenantId,
+          portalUserId,
+          input.email.trim().toLowerCase(),
+          input.name ?? 'Portal user',
+          input.status ?? 'invited',
+          input.record?.typeId ?? null,
+          input.record?.id ?? null,
+        ],
+      );
+      await c.query('commit');
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+  });
+  dropPortalSettings(tenantId);
+  return { portalUserId };
 }
 
 /** Resend's event type of each delivery status (`email-provider.ts`, `parseEvent`). */

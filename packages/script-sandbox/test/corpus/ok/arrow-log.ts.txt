@@ -1,0 +1,15 @@
+import type { Json, ScriptContext } from '@erp/script-sdk';
+
+interface Totals {
+  count: number;
+}
+
+// An arrow function with a block body that logs through ctx.log.
+export default async (ctx: ScriptContext): Promise<Json> => {
+  const totals: Totals = { count: 0 };
+  for (const word of String(ctx.input ?? '').split(' ')) {
+    if (word !== '') totals.count += 1;
+  }
+  ctx.log('counted', totals.count, { run: ctx.run.id });
+  return { count: totals.count };
+};

@@ -1,0 +1,44 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "`reference` is not required. `billingReference` applies to ENTERPRISE accounts only, so our billingId is not sent.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "name": "Example Roofing [ab12]",
+    "marker": "ab12",
+    "currency": "EUR",
+    "timeZone": "America/Chicago",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Roofing LLC",
+      "websiteUrl": "https://example.com",
+      "trade": "roofing",
+      "street": "1 Example Street",
+      "city": "Springfield",
+      "region": "IL",
+      "postalCode": "62701",
+      "phone": null
+    },
+    "identityId": null,
+    "billingId": "900000001"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "name": "Example Roofing [ab12]",
+      "currency": "EUR",
+      "type": "BUSINESS"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

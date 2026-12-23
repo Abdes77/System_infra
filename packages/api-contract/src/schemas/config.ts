@@ -108,12 +108,27 @@ export const recordTypeBodySchema = z.object({
   storage: storageKindSchema,
   table: z.string().optional(),
   labelFieldId: z.string().optional(),
+  /** Part 7 (configuration.md §2.2): formulas a record must satisfy to be saved. */
+  rules: z
+    .array(
+      z.object({
+        id: z.string(),
+        check: z.string(),
+        message: localizedTextSchema,
+        fieldId: z.string().optional(),
+      }),
+    )
+    .optional(),
 });
 export const fieldOptionSchema = z.object({ id: z.string(), label: localizedTextSchema });
 /** `autoNumber` of a field (configuration.md §2.3); its limits are judged by `@erp/config`. */
 export const autoNumberSchema = z.object({
   prefix: z.string().optional(),
   digits: z.number().optional(),
+  // Part 7 (configuration.md §2.3): the number patterns.
+  pattern: z.string().optional(),
+  dateFieldId: z.string().optional(),
+  perFieldId: z.string().optional(),
 });
 /**
  * Every member of configuration.md §2.3, so that a body read with `builder.draftGet` comes back
@@ -129,10 +144,15 @@ export const fieldBodySchema = z.object({
   column: z.string().optional(),
   options: z.array(fieldOptionSchema).optional(),
   targetTypeId: z.string().optional(),
+  // Part 3 (configuration.md §2.3).
   unique: z.boolean().optional(),
   onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
   autoNumber: autoNumberSchema.optional(),
   orgUnitDefault: z.literal('creator').optional(),
+  // Part 7 (configuration.md §2.3): the formulas of a field.
+  computed: z.object({ formula: z.string(), stored: z.boolean().optional() }).optional(),
+  defaultValue: z.object({ formula: z.string() }).optional(),
+  showWhen: z.object({ formula: z.string() }).optional(),
 });
 export const navItemBodySchema = z.object({
   label: localizedTextSchema,
@@ -315,6 +335,8 @@ export const issueSchema = z.object({
   path: z.string(),
   code: z.string(),
   message: z.string().optional(),
+  /** The record type rule that refused a save (`rule_failed`, `rule_error`). */
+  ruleId: z.string().optional(),
 });
 
 // ---------- resolveConfig (configuration.md §5) ----------
@@ -331,6 +353,8 @@ export const resolvedFieldSchema = fieldBodySchema.extend({
   id: z.string(),
   key: z.string(),
   readonly: z.boolean(),
+  /** A preview only: a field only the draft has, drawn empty (configuration.md §8.3). */
+  unpublished: z.literal(true).optional(),
   /** `reference` and `multiReference`: what a delete of the target does (records.md §6.10). */
   onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
 });

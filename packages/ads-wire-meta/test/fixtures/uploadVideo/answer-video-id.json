@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/advideos",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page has both id and video_id in its list of members and does not say when which is sent.",
+  "input": {
+    "name": "Spring",
+    "url": "https://example.com/media/spring.mp4?key=a%2Bb&v=1"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "video_id": "8001",
+      "success": true
+    }
+  },
+  "value": {
+    "id": "8001"
+  }
+}

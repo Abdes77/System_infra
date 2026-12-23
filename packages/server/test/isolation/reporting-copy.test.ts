@@ -11,10 +11,16 @@ import { commitVersion } from '@erp/config/server';
 import {
   type Change,
   commitChange,
+  failEvent,
   getTenantDb,
+  markEventDone,
   reportingState,
+  setTenantWorkLimit,
+  settleEvents,
+  TenantBusyError,
   type TenantReadTx,
   TransactionTimeoutError,
+  tenantWorkInUse,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -24,6 +30,7 @@ import {
   purgeTenant,
   reportingStandInEnv,
   setReportingProbeForTests,
+  setTenantWorkWaitMs,
   tenantDatabases,
   withConn,
 } from '@erp/db/testing';
@@ -494,6 +501,28 @@ describe('the reporting copy of TS9A', () => {
       await expect(failure, role).rejects.toBeInstanceOf(TypeError);
       await expect(failure, role).rejects.toThrow(READ_ONLY);
     }
+    // The outbox-only transactions, on a real open event of A: refused too, and it stays open.
+    const event = await superuserQuery<{ id: string }>(
+      'main',
+      'select id::text as id from tenant.outbox where tenant_id = $1 and processed_at is null limit 1',
+      [a.tenantId],
+    ).then(([row]) => row?.id as string);
+    expect(event).toEqual(expect.any(String));
+    for (const role of ['client', 'admin'] as const) {
+      const db = getTenantDb(a.tenantId, role, REPORTING);
+      await expect(markEventDone(db, event, 'x', []), role).rejects.toThrow(READ_ONLY);
+      await expect(settleEvents(db, [event]), role).rejects.toThrow(READ_ONLY);
+      await expect(failEvent(db, event), role).rejects.toThrow(READ_ONLY);
+    }
+    const [open] = await superuserQuery<{ open: boolean; attempts: number; done: number }>(
+      'main',
+      `select processed_at is null as open, attempts,
+              (select count(*) from tenant.jobs_done d
+                where d.tenant_id = $1 and d.outbox_id = $2)::int as done
+         from tenant.outbox where tenant_id = $1 and id = $2`,
+      [a.tenantId, event],
+    );
+    expect(open).toMatchObject({ open: true, attempts: 0, done: 0 });
     expect(ran).toBe(0);
     // The same change for B on its own handle: B's rows with this request id are there.
     await commitChange(getTenantDb(b.tenantId, 'admin'), change);
@@ -687,6 +716,59 @@ describe('the reporting copy of TS9A', () => {
         expect(seen.records, what).toEqual(plain.records);
       }
       expect(lines, what).toEqual([fallbackLine('error')]);
+    }
+  }, 60_000);
+
+  it('TS9A case 8: reporting reads of A take the places of A alone: with every place of A taken on the copy, A is refused without a run on the database itself and B is served its own rows; a rerun of A takes no second place', async () => {
+    listenForFallback();
+    withCopy();
+    setTenantWorkWaitMs(100);
+    setTenantWorkLimit(a.tenantId, { max: 1, enforce: true });
+    setTenantWorkLimit(b.tenantId, { max: 1, enforce: true });
+    try {
+      const db = getTenantDb(a.tenantId, 'client', REPORTING);
+      let release: () => void = () => {};
+      const until = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let holds: () => void = () => {};
+      const holding = new Promise<void>((resolve) => {
+        holds = resolve;
+      });
+      const first = db.read(async (tx) => {
+        expect(tx.source).toBe('reporting');
+        holds();
+        await until;
+      });
+      await holding;
+      expect(tenantWorkInUse(a.tenantId)).toBe(1);
+      expect(tenantWorkInUse(b.tenantId)).toBe(0);
+      let ran = 0;
+      await expect(
+        db.read(async () => {
+          ran++;
+        }),
+      ).rejects.toBeInstanceOf(TenantBusyError);
+      expect(ran).toBe(0);
+      const ofB = await getTenantDb(b.tenantId, 'client', REPORTING).read(see);
+      expect(ofB.tenant).toBe(b.tenantId);
+      expect(new Set(ofB.records.map((r) => r.tenant))).toEqual(new Set([b.tenantId]));
+      expect(ofB.records.map((r) => r.id).sort()).toEqual(b.records);
+      release();
+      await first;
+
+      const rerun = await db.read(async (tx) => {
+        expect(tenantWorkInUse(a.tenantId)).toBe(1);
+        if (tx.source === 'reporting') throw CONFLICT;
+        return see(tx);
+      });
+      expectOnlyA(rerun, 'the rerun at the cap');
+      expect(tenantWorkInUse(a.tenantId)).toBe(0);
+      expect(tenantWorkInUse(b.tenantId)).toBe(0);
+      expect(lines).toEqual([]);
+    } finally {
+      setTenantWorkWaitMs(null);
+      for (const t of [a, b]) setTenantWorkLimit(t.tenantId, { max: 4, enforce: false });
     }
   }, 60_000);
 });

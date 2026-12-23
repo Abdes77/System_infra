@@ -1,0 +1,1087 @@
+{
+  "version": 1,
+  "project": "erp-final-TSCH",
+  "branch": "claude/final-build-tsch",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnubc6Uf4fWBo5w83n",
+  "requirements": {
+    "Q37.30": "Package @erp/scheduling, pure: busy, rules, preference, slots (freeSlots), time (IANA zones, DST-safe local dates) ported; the source's availability cases pass plus DST cases for Europe/Stockholm and America/New_York",
+    "Q37.31": "Record type schedule_booking in templates/crm (type ...037201, fields ...3721NN), rights as task's in roles.json; the template opens and upgrades without conflict",
+    "Q37.32": "Tenant 3720 schedule_settings, 3721 schedule_holds, 3723 call source, 3724 schedule_calendly; platform 3722 schedule_hook_routes with platform_api.schedule_route_claim/_release/_find; protected, Drizzle, row factories, client-role extras, restore manifest",
+    "Q37.33": "Binding by keys (schedule.settings.bind) and settings get/set (customize): meeting hours per weekday, time zone, slot step, meeting length, buffers, minimum lead time, days ahead, at most per day (zod)",
+    "Q37.34": "packages/server/src/schedule/records.ts the only schedule file building a system store, bound type only; in system-importers.allow.json and permissions.md 6.1/6.2 with record line and independent review",
+    "Q37.35": "schedule.slots from settings and busy bookings read through the store; schedule.book re-checks the slot inside the change that writes the hold (lock and overlap query), then creates the booking record (ids first, commandId); schedule.cancel",
+    "Q37.36": "Connector calendly (fixed host api.calendly.com, personal access token); connect and disconnect; route POST /api/schedule/hooks/calendly/<key> (1 MiB, signature first, 401/204); invitee created and canceled events become bookings (source calendly) and holds",
+    "Q37.37": "Jobs schedule.holds.sweep (every 10 minutes) and schedule.calendly.sync (daily)",
+    "Q37.38": "Contract schedule.ts, handlers, effect, isolation inputs for the nine schedule procedures (schedule.bookings.upcoming among them); features schedule.core and schedule.calendly off",
+    "Q37.39": "Attack cases (webhook unsigned, other tenant's key, replay outside 3 minutes; no booking in another tenant; member without create cannot book; two concurrent books of one slot give one hold) and the part-37 permission matrix",
+    "Q37.40": "No screen and no browser test; screens listed in UI_DEFERRED.md; every ported file in THIRD_PARTY.md; documents refreshed"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks; 3 schedule tenant tables, 9 schedule procedures, 2 schedule jobs covered (k1.mjs counts no routes or platform tables: the route and platform.schedule_hook_routes are proven by the TSCH attack cases)",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TSCHS13"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %, with part-37.test.ts",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TSCHS13"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade",
+      "target": "passes with tenant 3720, 3721, 3723, 3724 and platform 3722",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TSCHS13"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7",
+      "target": "not worse than main",
+      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+      "step": "TSCHS13"
+    },
+    {
+      "id": "KS1",
+      "name": "Slots",
+      "target": "the source's availability cases and the DST cases (Europe/Stockholm, America/New_York): 0 differences",
+      "how": "pnpm test packages/scheduling",
+      "step": "TSCHS01"
+    },
+    {
+      "id": "KS2",
+      "name": "Double booking",
+      "target": "100 concurrent books of 10 slots: 10 bookings, 0 overlaps",
+      "how": "pnpm test packages/server/test/schedule/book.test.ts",
+      "step": "TSCHS05"
+    },
+    {
+      "id": "KE2E",
+      "name": "Browser suite and screens",
+      "target": "0 new tests; 2,100 s cap untouched; no change under apps or the UI packages",
+      "how": "git diff --stat origin/main...HEAD -- e2e (and -- apps packages/blocks packages/blocks-staff packages/ui packages/builder) is empty",
+      "step": "TSCHS13"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Engine and record type"
+    },
+    {
+      "id": "M2",
+      "title": "Tables"
+    },
+    {
+      "id": "M3",
+      "title": "Binding, settings and booking"
+    },
+    {
+      "id": "M4",
+      "title": "Calendly"
+    },
+    {
+      "id": "M5",
+      "title": "Upkeep, API and screens recorded"
+    },
+    {
+      "id": "M6",
+      "title": "Hardening, review, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TSCHS01",
+      "title": "Package @erp/scheduling: availability engine and zone-safe time, ported, with DST cases (KS1)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Porting pure code onto the platform's own date helpers needs judgment where the source's zone code is replaced, but the source's cases and the DST cases prove it; opus at medium because the tests decide, reviewed on opus at medium for reuse and honest tests.",
+      "depends_on": [],
+      "covers": [
+        "Q37.30",
+        "Q37.40"
+      ],
+      "checks": [
+        "pnpm test packages/scheduling packages/formula",
+        "node tools/checks/layout.mjs",
+        "pnpm check:imports",
+        "pnpm check:no-crm-code",
+        "pnpm check:licences",
+        "pnpm install --frozen-lockfile",
+        "test $(cat packages/scheduling/test/*.test.ts | grep -cE '^\\s*(it|test)(\\.each\\([^)]*\\))?\\(') -ge 22"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TSCHS02",
+      "title": "Record type schedule_booking in the CRM template and its role rights",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Fully specified JSON following inbox_conversation.json and task's rights, proven by the template and upgrade tests and an id check; sonnet at medium, opus review at medium; the rights get their independent look in TSCHS12.",
+      "depends_on": [],
+      "covers": [
+        "Q37.31"
+      ],
+      "checks": [
+        "pnpm test packages/config/test/templates packages/config/test/integration/crm-roles.test.ts",
+        "pnpm check:no-crm-code",
+        "node -e \"const o=require('./templates/crm/objects/schedule_booking.json').objects;const t=o.find(x=>x.kind==='record_type'&&x.id==='0190f200-0000-7000-8000-000000037201'&&x.key==='schedule_booking');if(!t){console.error('missing type');process.exit(1)}const f=o.filter(x=>x.kind==='field'&&x.body.typeId===t.id);const want=['title','starts_at','ends_at','status','customer_name','customer_email','customer_phone','location','notes','assignee','source'];want.forEach((k,i)=>{const x=f.find(y=>y.key===k);const id='0190f200-0000-7000-8000-0000003721'+String(i+1).padStart(2,'0');if(!x||x.id!==id){console.error('field',k,'missing or not',id);process.exit(1)}})\""
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TSCHS03a",
+      "title": "Tenant tables 3720 settings, 3721 holds, 3723 call source, 3724 Calendly state",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Tenant tables with their checks, unique indexes, restore kinds and a widened shared check; a wrong key or grant is copied by every later step and it changes tenant isolation, so an independent opus review at high (Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q37.32"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test packages/db/test/schedule-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts",
+        "! grep -il 'create extension' packages/db/migrations/tenant/372*.sql",
+        "node tools/checks/connector-call-sources.mjs",
+        "pnpm check:selftest",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TSCHS03a pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TSCHS03b",
+      "title": "Platform route table 3722 with the schedule_route_* definer functions",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A platform table reached from an open route and three definer functions the client role may call, under strict definer rules; independent opus review at high (tenant isolation; Fable owed).",
+      "depends_on": [
+        "TSCHS03a"
+      ],
+      "covers": [
+        "Q37.32"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test packages/db/test/schedule-routes.test.ts packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server-admin/test/export-delete/export-delete.test.ts packages/server-admin/test/restore/outside.test.ts",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TSCHS03b pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TSCHS04a",
+      "title": "Binding by keys shared with the inbox, the schedule system store, its frozen clause, feature keys",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Extracts the inbox's binding into a shared module without changing the inbox, adds a system-store importer and changes a frozen permissions clause; opus at high, independent opus review at high (permissions and frozen contract; Fable owed).",
+      "depends_on": [
+        "TSCHS02",
+        "TSCHS03a"
+      ],
+      "covers": [
+        "Q37.33",
+        "Q37.34"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/schedule/binding.test.ts packages/server/test/schedule/records.test.ts packages/server/test/inbox packages/api-contract/test/contract.test.ts",
+        "pnpm test:contract packages/permissions/test/contract/system-importers.test.ts",
+        "node tools/checks/frozen.mjs",
+        "pnpm check:no-crm-code",
+        "pnpm check:imports",
+        "grep -q 'packages/server/src/schedule/records.ts' docs/contracts/permissions.md",
+        "test $(grep -rl '@erp/records/system' packages/server/src/schedule packages/server/src/binding | wc -l) -eq 1"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/inbox",
+        "packages/permissions/test/contract/enforce-read.test.ts",
+        "packages/permissions/test/contract/enforce-write.test.ts",
+        "packages/permissions/test/contract/matrix-oracle.ts",
+        "packages/permissions/test/contract/matrix.test.ts",
+        "packages/permissions/test/contract/policy.test.ts",
+        "packages/permissions/test/contract/role-cache.test.ts",
+        "packages/permissions/test/contract/support.ts",
+        "docs/contracts/records.md",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md"
+      ]
+    },
+    {
+      "id": "TSCHS04b",
+      "title": "Schedule settings: the zod schema, read and set with version",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A zod schema with ported limits and one commitChange write, fully specified; sonnet at high, its tests prove it, opus review at medium.",
+      "depends_on": [
+        "TSCHS04a"
+      ],
+      "covers": [
+        "Q37.33"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/schedule/settings.test.ts packages/api-contract",
+        "pnpm check:no-crm-code"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/schedule/binding.test.ts",
+        "packages/server/test/schedule/records.test.ts"
+      ]
+    },
+    {
+      "id": "TSCHS05",
+      "title": "Slots and booking: holds.ts lock and re-check, slots.ts, book.ts, the walking skeleton, KS2",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The lock, the in-change overlap query with buffers, ids first with commandId and the release on refusal are the guard against double booking; KS2 and the race tests prove it; opus review at high because a subtle race would pass simple tests.",
+      "depends_on": [
+        "TSCHS01",
+        "TSCHS04b"
+      ],
+      "covers": [
+        "Q37.35"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/schedule/slots.test.ts packages/server/test/schedule/book.test.ts packages/scheduling",
+        "grep -q 'KS2' packages/server/test/schedule/book.test.ts",
+        "pnpm check:no-crm-code"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/scheduling/test",
+        "packages/server/test/schedule/binding.test.ts",
+        "packages/server/test/schedule/records.test.ts",
+        "packages/server/test/schedule/settings.test.ts"
+      ]
+    },
+    {
+      "id": "TSCHS06",
+      "title": "Calendly connector, the call source schedule, the clean list of callConnector",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One more defineConnector file after slack.ts with every operation spelled out, plus a small extension of callConnector; tests through the gate's fakes prove it; opus review at high for the secret handling.",
+      "depends_on": [
+        "TSCHS03a",
+        "TSCHS04a"
+      ],
+      "covers": [
+        "Q37.36"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/schedule/calendly-connector.test.ts packages/server/test/connectors packages/i18n",
+        "node tools/checks/egress-only.mjs",
+        "env -u CALENDLY_LIVE_TOKEN pnpm test:live schedule-calendly 2>&1 | grep -q 'live schedule-calendly: skipped'",
+        {
+          "cmd": "pnpm test:live schedule-calendly",
+          "needs_env": [
+            "CALENDLY_LIVE_TOKEN"
+          ]
+        },
+        "grep -q '^CALENDLY_LIVE_TOKEN=' .env.example",
+        "grep -q '\"calendly\"' packages/i18n/locales/ar-XB.json",
+        "pnpm check:no-crm-code"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/egress",
+        "packages/server/test/schedule/binding.test.ts",
+        "packages/server/test/schedule/records.test.ts",
+        "packages/server/test/schedule/settings.test.ts"
+      ]
+    },
+    {
+      "id": "TSCHS07a",
+      "title": "Calendly connect and disconnect: route claim, signing key, subscription",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Claims a platform route for a tenant, seals a key and calls Calendly in an order that must leave nothing behind on failure or under concurrency; independent opus review at high (tenant isolation; Fable owed).",
+      "depends_on": [
+        "TSCHS03b",
+        "TSCHS05",
+        "TSCHS06"
+      ],
+      "covers": [
+        "Q37.36"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/schedule/calendly-connect.test.ts packages/server/test/procedures/workflow-hooks.test.ts",
+        "node tools/checks/egress-only.mjs",
+        "pnpm check:no-crm-code"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/src/workflows",
+        "packages/server/test/schedule/binding.test.ts",
+        "packages/server/test/schedule/records.test.ts",
+        "packages/server/test/schedule/settings.test.ts",
+        "packages/server/test/schedule/slots.test.ts",
+        "packages/server/test/schedule/book.test.ts",
+        "packages/server/test/schedule/calendly-connector.test.ts"
+      ]
+    },
+    {
+      "id": "TSCHS07b",
+      "title": "Calendly webhook route and invitee events to bookings",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Maps a request from the internet to one tenant and writes records as the system, signature first; independent opus review at high (tenant isolation; Fable owed).",
+      "depends_on": [
+        "TSCHS07a"
+      ],
+      "covers": [
+        "Q37.36"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/schedule/calendly-hook.test.ts",
+        "node tools/checks/egress-only.mjs",
+        "pnpm check:no-crm-code",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/src/workflows",
+        "packages/server/test/schedule/binding.test.ts",
+        "packages/server/test/schedule/records.test.ts",
+        "packages/server/test/schedule/settings.test.ts",
+        "packages/server/test/schedule/slots.test.ts",
+        "packages/server/test/schedule/book.test.ts",
+        "packages/server/test/schedule/calendly-connector.test.ts",
+        "packages/server/test/schedule/calendly-connect.test.ts"
+      ]
+    },
+    {
+      "id": "TSCHS08",
+      "title": "Jobs: schedule.holds.sweep and schedule.calendly.sync with their isolation entries",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two jobs on the documented defineJob/defineSchedule pattern with the rules spelled out; sonnet at high, tests and the K1 job coverage prove them; opus review at high because the sweep writes holds and reads records as the system.",
+      "depends_on": [
+        "TSCHS05",
+        "TSCHS07b"
+      ],
+      "covers": [
+        "Q37.37"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/schedule/sweep.test.ts packages/server/test/schedule/calendly-sync.test.ts packages/server/test/isolation/jobs.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/schedule/binding.test.ts",
+        "packages/server/test/schedule/records.test.ts",
+        "packages/server/test/schedule/settings.test.ts",
+        "packages/server/test/schedule/slots.test.ts",
+        "packages/server/test/schedule/book.test.ts",
+        "packages/server/test/schedule/calendly-connector.test.ts",
+        "packages/server/test/schedule/calendly-connect.test.ts",
+        "packages/server/test/schedule/calendly-hook.test.ts"
+      ]
+    },
+    {
+      "id": "TSCHS09",
+      "title": "Procedures: contract schedule.ts, handlers, effect, isolation inputs",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Nine procedures with grants, features and store-mediated reads decide who may do what; opus at high, independent opus review at high (permissions; Fable owed).",
+      "depends_on": [
+        "TSCHS04b",
+        "TSCHS05",
+        "TSCHS07a",
+        "TSCHS08"
+      ],
+      "covers": [
+        "Q37.33",
+        "Q37.35",
+        "Q37.38"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/schedule.test.ts packages/api-contract/test/contract.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/schedule/binding.test.ts",
+        "packages/server/test/schedule/records.test.ts",
+        "packages/server/test/schedule/settings.test.ts",
+        "packages/server/test/schedule/slots.test.ts",
+        "packages/server/test/schedule/book.test.ts",
+        "packages/server/test/schedule/calendly-connector.test.ts",
+        "packages/server/test/schedule/calendly-connect.test.ts",
+        "packages/server/test/schedule/calendly-hook.test.ts",
+        "packages/server/test/schedule/sweep.test.ts",
+        "packages/server/test/schedule/calendly-sync.test.ts"
+      ]
+    },
+    {
+      "id": "TSCHS10",
+      "title": "Screens recorded in UI_DEFERRED.md",
+      "milestone": "M5",
+      "kind": "docs",
+      "model": "haiku",
+      "effort": "low",
+      "why": "Copies three rows from the spec into one file; fully determined, greps prove it, no review and no verify (no code changes).",
+      "depends_on": [
+        "TSCHS09"
+      ],
+      "covers": [
+        "Q37.40"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "grep -q 'schedule.bookings.upcoming' autobuild/UI_DEFERRED.md && grep -q 'schedule.slots' autobuild/UI_DEFERRED.md && grep -q '### Track TSCH' autobuild/UI_DEFERRED.md",
+        "git diff --numstat HEAD -- autobuild/UI_DEFERRED.md | awk '$2 != 0 {bad=1} END {exit bad}'",
+        "test -z \"$(git diff --name-only HEAD -- packages apps tools templates e2e)\""
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ]
+    },
+    {
+      "id": "TSCHS11",
+      "title": "Hardening: the attack cases of Q37.39 and the part-37 permission matrix",
+      "milestone": "M6",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding the cases that would leak needs judgment across the route, the store and the race; the tests are the proof, and the independent TSCHS12 spot-checks them, so no separate review.",
+      "depends_on": [
+        "TSCHS08",
+        "TSCHS09"
+      ],
+      "covers": [
+        "Q37.39"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/isolation/schedule.test.ts packages/permissions/test/matrix/part-37.test.ts",
+        "test $(grep -c 'TSCH attack' packages/server/test/isolation/schedule.test.ts) -ge 12",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        "node tools/checks/findings.mjs --schema",
+        "pnpm check:selftest"
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TSCHS12",
+      "title": "Independent review of the whole track: route, signature, system store, slot race, role rights",
+      "milestone": "M6",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The independent review of docs/REQUIREMENTS.md section 12 that would have run on Fable runs on opus at high by an agent that saw none of the work; its own repairs get a fresh opus review at high.",
+      "depends_on": [
+        "TSCHS11"
+      ],
+      "covers": [
+        "Q37.31",
+        "Q37.34",
+        "Q37.36",
+        "Q37.39"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed TSCHS12",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/permissions/test/matrix/part-37.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q '| TSCH | TSCHS12 |' autobuild/FABLE_OWED.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TSCHS13",
+      "title": "Acceptance: accept:run of the track, K1-K7, KS1, KS2, no browser test, no screen",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs fixed commands and records readings; every code and test path is protected, so failures are recorded, not repaired; sonnet at medium, the checks rerun everything.",
+      "depends_on": [
+        "TSCHS12"
+      ],
+      "covers": [
+        "Q37.30",
+        "Q37.31",
+        "Q37.32",
+        "Q37.33",
+        "Q37.34",
+        "Q37.35",
+        "Q37.36",
+        "Q37.37",
+        "Q37.38",
+        "Q37.39",
+        "Q37.40"
+      ],
+      "checks": [
+        {
+          "cmd": "K4_STEP=TSCHS13 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "K3_STEP=TSCHS13 K5_STEP=TSCHS13 K6_STEP=TSCHS13 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "timeout_s": 3600
+        },
+        "pnpm test packages/scheduling",
+        "pnpm test packages/server/test/schedule/book.test.ts",
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\"",
+        "test -z \"$(git diff --stat origin/main...HEAD -- apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/findings.mjs --schema",
+        "for i in 03a 03b 04a 07a 07b 09 12; do test -s autobuild/reports/TSCHS$i.review.md && grep -q \"| TSCH | TSCHS$i |\" autobuild/FABLE_OWED.md || { echo \"missing review of TSCHS$i\"; exit 1; }; done"
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "packages/server/test/schedule",
+        "packages/scheduling",
+        "packages/db/test/schedule-tables.test.ts",
+        "packages/db/test/schedule-routes.test.ts",
+        "packages/server/test/isolation/schedule.test.ts",
+        "packages/permissions/test/matrix/part-37.test.ts",
+        "packages/permissions/test/matrix/part-37-oracle.ts",
+        "packages/server/src",
+        "packages/server/test/procedures/schedule.test.ts",
+        "packages/egress/src",
+        "packages/db/migrations",
+        "templates"
+      ]
+    },
+    {
+      "id": "TSCHS14",
+      "title": "Documents: architecture, how-to, runbook, human to-do, build report, THIRD_PARTY complete",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes added sections from the reports and the code; sonnet at medium, greps and the doc checks prove the shape, opus review at medium for accuracy against the code.",
+      "depends_on": [
+        "TSCHS13"
+      ],
+      "covers": [
+        "Q37.40"
+      ],
+      "checks": [
+        "grep -q '^## Book from code' docs/HOWTO.md && grep -q '^## Final build, track TSCH' docs/BUILD_REPORT.md",
+        "grep -q 'schedule.calendly.connect' docs/ARCHITECTURE.md && grep -q 'test:live schedule-calendly' docs/HUMAN_TODO.md",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "pnpm check:licences",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ]
+    }
+  ]
+}

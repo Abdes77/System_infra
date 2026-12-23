@@ -1,0 +1,556 @@
+// The OAuth token store (autobuild/SPEC.md Q37.61, Q37.64; design part 37 section 3): the one
+// module that writes and reads a connection's OAuth state. The routes (TOAUS05), the refresh
+// (TOAUS06, TOAUS07) and revoke (TOAUS08) go through it and never touch a box or the table.
+//
+// Where things live: the tokens only in the connection's own secret box
+// (`tenant.integration_connections.secret_box`) under `oauthAccessToken` and `oauthRefreshToken`,
+// sealed for the row's `boxOwner` exactly as `createConnection` and `updateConnection` seal; the
+// metadata (flow, expiry, scopes, when connected and refreshed, the last refresh failure, the
+// refresh lease) in `tenant.integration_oauth`. No token is written to the table, an audit row, an
+// event, an error or a log.
+//
+// One lock order everywhere: the `integration_connections` row first, then the `integration_oauth`
+// row (`storeTokens`, `claimRefreshLease` with its `for key share`, `ensureRefreshLease`,
+// `markRefreshFailed`, `releaseRefreshLease`, and `updateConnection` and `removeConnection` in
+// `../store.ts`).
+//
+// A token write does not raise the connection's version, so an administrator's
+// `connections.update` from the settings page gets no spurious `CONFLICT` from an hourly refresh.
+// Old tokens are kept out in two ways: a refresher writes only while its row holds its lease
+// (`OAuthLeaseLostError` otherwise), and `updateConnection` reseals from the box as it is under its
+// row lock.
+//
+// The refresh lease is the "one refresh at a time, through a row lock" of Q37.64, the claim
+// pattern of `claimSend` (`packages/server/src/inbox/send/job.ts`) as an upsert, so a connection
+// with no OAuth row yet (client credentials) is leased too. The vendor is called with no
+// transaction open (design part 8, 2.17): claim, call, then store or mark failed.
+import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { CONNECTIONS_OAUTH_FAILED } from '../../notifications/kinds.ts';
+import { notify } from '../../notifications/notify.ts';
+import { tenantAdmins } from '../../tenant-admins.ts';
+import { type ConnectorDef, getConnector } from '../registry.ts';
+import { openSecrets, SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
+import {
+  boxOwner,
+  ConnectionInputError,
+  ConnectionNotFoundError,
+  type ConnectionRow,
+  lockConnection,
+} from '../store.ts';
+import { MAX_TOKEN_BYTES, type OAuthTokens } from './flow.ts';
+
+const ACCESS = 'oauthAccessToken';
+const REFRESH = 'oauthRefreshToken';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CODE = /^[a-z0-9_]{1,60}$/;
+const CONTROL = /\p{Cc}/u;
+/** The table's own limit of `scopes`. */
+const MAX_SCOPES = 100;
+/**
+ * The default length of a refresh lease, in seconds: longer than the least that must be left when
+ * the vendor is called (`REFRESH_CALL_LEASE_SECONDS` of `refresh.ts`, the call's timeout and a
+ * margin to store the answer), so a claim normally covers the call without a renewal.
+ */
+export const REFRESH_LEASE_SECONDS = 60;
+
+/** The refresh lease named is no longer this caller's: nothing was written. */
+export class OAuthLeaseLostError extends Error {
+  constructor() {
+    super('the refresh lease of the connection was lost');
+    this.name = 'OAuthLeaseLostError';
+  }
+}
+
+/** What may be shown of a connection's OAuth state: no token, no box. */
+export interface OAuthStatus {
+  connectionId: string;
+  flow: 'code' | 'client_credentials';
+  /** A token was stored by a connect (`connected_at`) and the box holds the access token. */
+  connected: boolean;
+  expiresAt: Date | null;
+  scopes: string[];
+  connectedAt: Date | null;
+  refreshedAt: Date | null;
+  refreshFailedAt: Date | null;
+  refreshFailedCode: string | null;
+}
+
+const isId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);
+
+/** The flow of the connection's connector, or the refusal `oauth_off` for one without OAuth. */
+function flowOf(row: ConnectionRow): 'code' | 'client_credentials' {
+  const def = getConnector(row.connector);
+  if (def?.oauth === undefined) {
+    throw new ConnectionInputError([{ path: 'connector', code: 'oauth_off' }]);
+  }
+  return def.oauth.flow;
+}
+
+/** A token the platform keeps: text of 1 to `MAX_TOKEN_BYTES` UTF-8 bytes, no control character. */
+function isToken(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value !== '' &&
+    Buffer.byteLength(value, 'utf8') <= MAX_TOKEN_BYTES &&
+    !CONTROL.test(value)
+  );
+}
+
+/** The checks of the tokens a caller hands over; a TypeError never holds a value. */
+function checkTokens(tokens: OAuthTokens): void {
+  if (!isToken(tokens?.accessToken)) throw new TypeError('storeTokens: not an access token');
+  if (tokens.refreshToken !== undefined && !isToken(tokens.refreshToken)) {
+    throw new TypeError('storeTokens: not a refresh token');
+  }
+  const expires = tokens.expiresAt;
+  if (expires !== null && (!(expires instanceof Date) || Number.isNaN(expires.getTime()))) {
+    throw new TypeError('storeTokens: the expiry is not a date');
+  }
+  if (
+    !Array.isArray(tokens.scopes) ||
+    tokens.scopes.length > MAX_SCOPES ||
+    tokens.scopes.some((s) => typeof s !== 'string' || s === '' || CONTROL.test(s))
+  ) {
+    throw new TypeError('storeTokens: the scopes are not a list of scope tokens');
+  }
+}
+
+/** The connection's OAuth state, or null when it has no OAuth row (or no such connection). */
+export async function readOAuthStatus(
+  db: TenantDb,
+  connectionId: string,
+): Promise<OAuthStatus | null> {
+  if (!isId(connectionId)) return null;
+  const [row] = await db.read((tx) =>
+    tx.query<{
+      connection_id: string;
+      flow: 'code' | 'client_credentials';
+      expires_at: Date | null;
+      scopes: string[];
+      connected_at: Date | null;
+      refreshed_at: Date | null;
+      refresh_failed_at: Date | null;
+      refresh_failed_code: string | null;
+      has_token: boolean;
+    }>(
+      `select o.connection_id::text, o.flow, o.expires_at, o.scopes, o.connected_at,
+              o.refreshed_at, o.refresh_failed_at, o.refresh_failed_code,
+              $2 = any(c.secret_names) as has_token
+         from tenant.integration_oauth o
+         join tenant.integration_connections c
+           on c.tenant_id = o.tenant_id and c.id = o.connection_id
+        where o.connection_id = $1::uuid`,
+      [connectionId, ACCESS],
+    ),
+  );
+  if (row === undefined) return null;
+  return {
+    connectionId: row.connection_id,
+    flow: row.flow,
+    // A row made by a lease alone has no `connected_at`: never connected.
+    connected: row.connected_at !== null && row.has_token === true,
+    expiresAt: row.expires_at,
+    scopes: [...(row.scopes ?? [])],
+    connectedAt: row.connected_at,
+    refreshedAt: row.refreshed_at,
+    refreshFailedAt: row.refresh_failed_at,
+    refreshFailedCode: row.refresh_failed_code,
+  };
+}
+
+export interface StoreTokensInput {
+  connectionId: string;
+  flow: 'code' | 'client_credentials';
+  tokens: OAuthTokens;
+  /** 'connect': a person signed the connection in (or its first client-credentials token). */
+  kind: 'connect' | 'refresh';
+  /** The refresh lease the caller holds; the row must still hold it. */
+  leaseId?: string;
+}
+
+/**
+ * Seals the tokens into the connection's box beside its other secrets and records the expiry and
+ * scopes, in one `commitChange`. A refresh answer without a refresh token keeps the old one; a
+ * connect without one drops the old one (it belonged to an earlier sign-in). Clears the lease and
+ * the last failure. Throws `ConnectionNotFoundError`, `ConnectionInputError` (`oauth_off`),
+ * `OAuthLeaseLostError` (nothing written) or `SecretsUnavailableError` (the box does not open or
+ * cannot be sealed; nothing written).
+ */
+export async function storeTokens(
+  db: TenantDb,
+  actor: Actor,
+  input: StoreTokensInput,
+): Promise<{ expiresAt: Date | null }> {
+  const { connectionId, flow, tokens, kind, leaseId } = input;
+  if (kind !== 'connect' && kind !== 'refresh') throw new TypeError('storeTokens: unknown kind');
+  if (flow !== 'code' && flow !== 'client_credentials') {
+    throw new TypeError('storeTokens: unknown flow');
+  }
+  if (leaseId !== undefined && !isId(leaseId)) throw new TypeError('storeTokens: not a lease id');
+  checkTokens(tokens);
+  if (!isId(connectionId)) throw new ConnectionNotFoundError();
+  const id = connectionId.toLowerCase();
+  const expiresAt = tokens.expiresAt;
+  const scopes = [...tokens.scopes];
+  return commitChange(db, {
+    actor,
+    action: kind === 'connect' ? 'connection.oauth.connect' : 'connection.oauth.refresh',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      // 1. The connection row, then the OAuth row: one lock order everywhere.
+      const row = await lockConnection(tx, id, 'update');
+      if (row === null) throw new ConnectionNotFoundError();
+      if (flowOf(row) !== flow) throw new TypeError('storeTokens: not the flow of the connector');
+      const [oauth] = await tx.query<{ refresh_lease_id: string | null }>(
+        `select refresh_lease_id::text from tenant.integration_oauth
+          where connection_id = $1::uuid for update`,
+        [id],
+      );
+      // 2. A refresher writes only while the row holds its lease: a stale one never writes old
+      //    tokens back. Only the lease id is compared, never the lease's time: a lease that ran
+      //    out and that no one claimed since is still this caller's, so an answer whose refresh
+      //    token the vendor rotated is stored however long the call took (chain review S1).
+      if (leaseId !== undefined && oauth?.refresh_lease_id !== leaseId.toLowerCase()) {
+        throw new OAuthLeaseLostError();
+      }
+      // 3. The box as it is under the lock, opened and sealed again for the row's own owner.
+      const owner = boxOwner(row);
+      const values: Record<string, string> =
+        row.secretBox === null ? {} : openSecrets(row.tenantId, owner, row.secretBox);
+      values[ACCESS] = tokens.accessToken;
+      if (tokens.refreshToken !== undefined) values[REFRESH] = tokens.refreshToken;
+      else if (kind === 'connect') delete values[REFRESH];
+      const box = sealSecrets(row.tenantId, owner, values);
+      const names = Object.keys(values).sort();
+      // Not `version`: an administrator's update holds no stale version because of a token.
+      await tx.query(
+        `update tenant.integration_connections
+            set secret_box = $2::jsonb, secret_names = $3::text[], updated_at = now()
+          where id = $1::uuid`,
+        [id, JSON.stringify(box), names],
+      );
+      const connect = kind === 'connect';
+      await tx.query(
+        `insert into tenant.integration_oauth (tenant_id, connection_id, flow, expires_at, scopes,
+           connected_at, connected_by, refreshed_at)
+         values ($1::uuid, $2::uuid, $3, $4::timestamptz, $5::text[],
+           case when $6::boolean then now() end, case when $6::boolean then $7::uuid end,
+           case when $6::boolean then null else now() end)
+         on conflict (tenant_id, connection_id) do update
+           set flow = excluded.flow, expires_at = excluded.expires_at, scopes = excluded.scopes,
+               connected_at = case when $6::boolean then now()
+                                   else integration_oauth.connected_at end,
+               connected_by = case when $6::boolean then excluded.connected_by
+                                   else integration_oauth.connected_by end,
+               refreshed_at = excluded.refreshed_at,
+               refresh_failed_at = null, refresh_failed_code = null,
+               refresh_lease_id = null, refresh_lease_until = null,
+               version = integration_oauth.version + 1, updated_at = now()`,
+        [
+          tx.tenantId,
+          id,
+          flow,
+          expiresAt === null ? null : expiresAt.toISOString(),
+          scopes,
+          connect,
+          actor.userId,
+        ],
+      );
+      return { expiresAt };
+    },
+    audit: () => ({
+      flow,
+      scopes,
+      expiresAt: expiresAt === null ? null : expiresAt.toISOString(),
+    }),
+    events: () => [
+      {
+        topic: kind === 'connect' ? 'connection.oauth.connected' : 'connection.oauth.refreshed',
+        payload: { connectionId: id },
+      },
+    ],
+  });
+}
+
+/**
+ * The tokens in a connection's box, for the refresh and revoke code of this folder only (not
+ * exported from `connectors/index.ts`). The box opens only for the row's own owner, and only when
+ * the stored host is the connector's (as `callConnector` builds the owner); a box that does not
+ * open throws `SecretsUnavailableError`, which callers treat as `callConnector` does.
+ */
+export function openTokens(
+  row: ConnectionRow,
+  def: ConnectorDef,
+): { accessToken?: string; refreshToken?: string } {
+  if (row.secretBox === null) return {};
+  if (def.key !== row.connector || !('fixed' in def.hosts) || def.hosts.fixed[0] !== row.host) {
+    throw new SecretsUnavailableError('the secrets of this connection cannot be opened');
+  }
+  const opened = openSecrets(row.tenantId, boxOwner(row), row.secretBox);
+  return {
+    ...(Object.hasOwn(opened, ACCESS) ? { accessToken: opened[ACCESS] as string } : {}),
+    ...(Object.hasOwn(opened, REFRESH) ? { refreshToken: opened[REFRESH] as string } : {}),
+  };
+}
+
+class NotClaimed extends Error {}
+
+/**
+ * Claims the refresh lease of a connection for `seconds`, in its own `commitChange`, as one
+ * statement: an upsert of the OAuth row that takes the lease only when no lease is running, and
+ * only while the connection exists (its row `for key share`, the first lock of the order). Returns
+ * the lease id, or null when another holder has it or the connection is gone (no row is left).
+ */
+export async function claimRefreshLease(
+  db: TenantDb,
+  actor: Actor,
+  connectionId: string,
+  def: ConnectorDef,
+  seconds: number = REFRESH_LEASE_SECONDS,
+): Promise<string | null> {
+  if (def?.oauth === undefined) throw new TypeError('claimRefreshLease: not an OAuth connector');
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600) {
+    throw new TypeError('claimRefreshLease: the lease is 1 to 3600 seconds');
+  }
+  if (!isId(connectionId)) return null;
+  const id = connectionId.toLowerCase();
+  const flow = def.oauth.flow;
+  return commitChange(db, {
+    actor,
+    action: 'connection.oauth.lease',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const rows = await tx.query<{ refresh_lease_id: string }>(
+        `insert into tenant.integration_oauth
+           (tenant_id, connection_id, flow, refresh_lease_id, refresh_lease_until)
+         select $1::uuid, $2::uuid, $3, $4::uuid, now() + make_interval(secs => $5::int)
+          where exists (
+            select 1 from tenant.integration_connections
+             where tenant_id = $1::uuid and id = $2::uuid and connector = $6
+             for key share)
+         on conflict (tenant_id, connection_id) do update
+           set refresh_lease_id = excluded.refresh_lease_id,
+               refresh_lease_until = excluded.refresh_lease_until
+          where integration_oauth.refresh_lease_until is null
+             or integration_oauth.refresh_lease_until < now()
+         returning refresh_lease_id::text`,
+        [tx.tenantId, id, flow, newId(), seconds, def.key],
+      );
+      const lease = rows[0]?.refresh_lease_id;
+      if (lease === undefined) throw new NotClaimed();
+      return lease;
+    },
+    audit: () => ({ seconds }),
+    events: () => [{ topic: 'connection.oauth.leased', payload: { connectionId: id } }],
+  }).catch((error: unknown) => {
+    if (error instanceof NotClaimed) return null;
+    throw error;
+  });
+}
+
+/**
+ * Locks the connection row (`for key share`) and then the OAuth row while it holds `leaseId`;
+ * `OAuthLeaseLostError` when it does not (or either row is gone).
+ */
+async function lockLeased(
+  tx: TenantWriteTx,
+  id: string,
+  leaseId: string,
+): Promise<{ refresh_failed_at: Date | null }> {
+  const connection = await tx.query(
+    `select 1 from tenant.integration_connections where id = $1::uuid for key share`,
+    [id],
+  );
+  if (connection.length === 0) throw new OAuthLeaseLostError();
+  const [row] = await tx.query<{ refresh_failed_at: Date | null }>(
+    `select refresh_failed_at from tenant.integration_oauth
+      where connection_id = $1::uuid and refresh_lease_id = $2::uuid for update`,
+    [id, leaseId],
+  );
+  if (row === undefined) throw new OAuthLeaseLostError();
+  return row;
+}
+
+/**
+ * Records that the vendor refused a refresh: sets `refresh_failed_code`, and `refresh_failed_at`
+ * only when it was not set yet (`turned`: this failure is the first since the last success; a
+ * client-credentials connection's time is set again on each refusal, `turned` stays as said), and
+ * clears the lease. Only the lease holder marks: a refresher whose lease was lost (another one
+ * rotated the token since) would mark a connection that works, so it gets `OAuthLeaseLostError`
+ * and nothing is written. When the failure turns (`refresh_failed_at` was null), the tenant's
+ * administrators are told in the same change (`connections.oauth.failed`, one per turn: the lease
+ * id of the refresher is in its `dedupeKey`); the subject holds the connection id and the code
+ * only. They are read before the change, and only when the state read first shows a turn (the
+ * state read inside the change decides). A refusal found by a workflow's call and one found by
+ * the schedule `connections.oauth.refresh` notify alike.
+ */
+export async function markRefreshFailed(
+  db: TenantDb,
+  actor: Actor,
+  connectionId: string,
+  code: string,
+  leaseId: string,
+): Promise<{ turned: boolean }> {
+  if (typeof code !== 'string' || !CODE.test(code)) {
+    throw new TypeError('markRefreshFailed: the code is not [a-z0-9_]{1,60}');
+  }
+  if (!isId(leaseId)) throw new TypeError('markRefreshFailed: not a lease id');
+  if (!isId(connectionId)) throw new OAuthLeaseLostError();
+  const id = connectionId.toLowerCase();
+  const seen = await readOAuthStatus(db, id);
+  const admins =
+    seen !== null && seen.refreshFailedAt === null
+      ? (await tenantAdmins(db.tenantId)).map((a) => a.userId)
+      : [];
+  return commitChange(db, {
+    actor,
+    action: 'connection.oauth.refresh_failed',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const before = await lockLeased(tx, id, leaseId);
+      // A client-credentials connection is tried again 15 minutes after its last refusal
+      // (`refresh.ts`), so each refusal sets the time again; a code-flow one keeps its first.
+      await tx.query(
+        `update tenant.integration_oauth
+            set refresh_failed_at = case when flow = 'client_credentials' then now()
+                                         else coalesce(refresh_failed_at, now()) end,
+                refresh_failed_code = $2,
+                refresh_lease_id = null, refresh_lease_until = null,
+                version = version + 1, updated_at = now()
+          where connection_id = $1::uuid`,
+        [id, code],
+      );
+      const turned = before.refresh_failed_at === null;
+      if (turned) {
+        await notify(tx, {
+          kind: CONNECTIONS_OAUTH_FAILED.key,
+          userIds: admins,
+          subject: { connectionId: id, code },
+          dedupeKey: `${CONNECTIONS_OAUTH_FAILED.key}:${id}:${leaseId.toLowerCase()}`,
+        });
+      }
+      return { turned };
+    },
+    audit: (result) => ({ code, turned: result.turned }),
+    events: () => [{ topic: 'connection.oauth.refresh_failed', payload: { connectionId: id } }],
+  });
+}
+
+/**
+ * Gives a lease back without a result (the vendor could not be reached: the next run tries
+ * again); false when the lease was no longer this caller's.
+ */
+export async function releaseRefreshLease(
+  db: TenantDb,
+  actor: Actor,
+  connectionId: string,
+  leaseId: string,
+): Promise<boolean> {
+  if (!isId(leaseId)) throw new TypeError('releaseRefreshLease: not a lease id');
+  if (!isId(connectionId)) return false;
+  const id = connectionId.toLowerCase();
+  return commitChange(db, {
+    actor,
+    action: 'connection.oauth.release',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await lockLeased(tx, id, leaseId);
+      await tx.query(
+        `update tenant.integration_oauth
+            set refresh_lease_id = null, refresh_lease_until = null
+          where connection_id = $1::uuid`,
+        [id],
+      );
+      return true;
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'connection.oauth.released', payload: { connectionId: id } }],
+  }).catch((error: unknown) => {
+    if (error instanceof OAuthLeaseLostError) return false;
+    throw error;
+  });
+}
+
+/**
+ * Makes sure the refresh lease the caller holds runs at least `atLeast` more seconds before it
+ * spends a refresh token at the vendor (chain review S1). One read when enough is left (no write);
+ * otherwise, in its own `commitChange` and only while the row still holds `leaseId` (the rows
+ * locked in the one order), the lease is renewed to run `seconds` from now. A lease that ran out
+ * but that no one claimed since is renewed too: the claim and the renewal both lock the OAuth row,
+ * so only one of them can hold it. Throws `OAuthLeaseLostError` (nothing written) when the row no
+ * longer holds `leaseId`: that caller must not call the vendor.
+ */
+export async function ensureRefreshLease(
+  db: TenantDb,
+  actor: Actor,
+  connectionId: string,
+  leaseId: string,
+  atLeast: number,
+  seconds: number = REFRESH_LEASE_SECONDS,
+): Promise<void> {
+  if (!isId(leaseId)) throw new TypeError('ensureRefreshLease: not a lease id');
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600) {
+    throw new TypeError('ensureRefreshLease: the lease is 1 to 3600 seconds');
+  }
+  if (!Number.isFinite(atLeast) || atLeast < 0 || atLeast > seconds) {
+    throw new TypeError('ensureRefreshLease: atLeast is 0 to the length of the lease');
+  }
+  if (!isId(connectionId)) throw new OAuthLeaseLostError();
+  const id = connectionId.toLowerCase();
+  const lease = leaseId.toLowerCase();
+  const [row] = await db.read((tx) =>
+    tx.query<{ refresh_lease_id: string | null; left: number | null }>(
+      `select refresh_lease_id::text,
+              extract(epoch from refresh_lease_until - now())::float8 as left
+         from tenant.integration_oauth
+        where connection_id = $1::uuid`,
+      [id],
+    ),
+  );
+  if (row === undefined || row.refresh_lease_id !== lease) throw new OAuthLeaseLostError();
+  if (row.left !== null && Number(row.left) >= atLeast) return;
+  await commitChange(db, {
+    actor,
+    action: 'connection.oauth.lease_renew',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await lockLeased(tx, id, lease);
+      await tx.query(
+        `update tenant.integration_oauth
+            set refresh_lease_until = now() + make_interval(secs => $2::int)
+          where connection_id = $1::uuid`,
+        [id, seconds],
+      );
+    },
+    audit: () => ({ seconds }),
+    events: () => [{ topic: 'connection.oauth.lease_renewed', payload: { connectionId: id } }],
+  });
+}
+
+/**
+ * Whether a refresh lease of the connection is running now (held and not run out): what a caller
+ * that could not claim the lease waits on (`refresh.ts`).
+ */
+export async function refreshLeaseRunning(db: TenantDb, connectionId: string): Promise<boolean> {
+  if (!isId(connectionId)) return false;
+  const [row] = await db.read((tx) =>
+    tx.query<{ running: boolean }>(
+      `select refresh_lease_until is not null and refresh_lease_until >= now() as running
+         from tenant.integration_oauth
+        where connection_id = $1::uuid`,
+      [connectionId],
+    ),
+  );
+  return row?.running === true;
+}

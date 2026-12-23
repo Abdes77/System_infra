@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { TenantDb } from '../../src/contract.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
@@ -16,6 +16,10 @@ import * as snapshotFake from '../../src/snapshot-fake.ts';
 import * as storageModule from '../../src/storage.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
 import * as testing from '../../src/testing.ts';
+
+afterEach(() => {
+  testing.useTestLogFlag(null);
+});
 
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 const PACKAGE = fileURLToPath(new URL('../../package.json', import.meta.url));
@@ -30,6 +34,8 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 const ENTRY_FUNCTIONS = [
   'assertSafeDbRole',
   'authDb',
+  // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
+  'bumpFeedEpoch',
   // The repeat-safe helper (T03S05): two add fixed statements to a given transaction, the sweep
   // writes only through commitChange.
   'claimCommand',
@@ -39,19 +45,40 @@ const ENTRY_FUNCTIONS = [
   'completeCommand',
   'currentDbRole',
   'currentTenantStorage',
+  // T11AS08: the tenant database ids with an admin URL, from the environment; reaches no database.
+  'datedPartsDatabaseIds',
+  // T11AS08: a pure reading of the rows of `datedPartsStatus` (ends, estimates, warnings).
+  'datedPartsReport',
+  // T11AS02a (part 11, 4.1): one fixed read-only definer call on the admin pool, no transaction.
+  'datedPartsStatus',
+  // T06AS03 (part 6, 2.4): one fixed call of `feed.expire()` on a tenant database's client pool.
+  'expireFeed',
   'failEvent',
   'getTenantDb',
+  // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
+  // memory only, for the hostname cache of the request path; they reach no database.
+  'hostChanges',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
+  // T11AS03 (part 11, 4.1): the tables of the flag, read with one fixed select inside the given
+  // transaction; opens nothing.
+  'logTables',
   'markEventDone',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
+  'noteHostChange',
+  // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
+  'outboxRow',
   'pingDb',
   'platformApi',
   'probeIsolation',
   'processOutbox',
   'purgeTenantData',
+  // T06AS03 (part 6, 2.2, 2.3): the feed's reader runs in the caller's read transaction; the
+  // heads are two fixed reads of `feed.ticks` (no tenant data) on the client pool.
+  'readChanges',
+  'readFeedHeads',
   'recordEventDone',
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
@@ -59,22 +86,43 @@ const ENTRY_FUNCTIONS = [
   // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
   // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
   'reportingState',
+  // T11AS03: forgets the flags this process read; reaches no database.
+  'resetLogFlagCache',
+  // T06CS11a: the pure part of `resolveTenant` (the hostname it would look up, or null); it
+  // reaches no database.
+  'resolvableHost',
   'resolveTenant',
   // TRST1S01 (part 38): one fixed owner-function call each on the tenant's admin pool, outside
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
   'setDbRole',
+  // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
+  // the two readers of its counters change numbers in memory only; the pure helper reads limits.
+  // None opens a transaction or reaches a pool.
+  'setTenantWorkLimit',
   'setTransactionLimitMs',
   'settleEvents',
+  // T11AS03: one fixed update of the given transaction's tenant on both outbox tables.
+  'settleOutboxRows',
   // TRST1S03 (part 38, 4.3): read-only handles on a snapshot copy (`begin read only` on a pool of
   // its own, sessions with `default_transaction_read_only`); no writable transaction.
   'snapshotPlatformDb',
   'snapshotTenantDb',
   'sweepCommands',
+  // T11AS08 (design 2.8): fixed deletes (or, with `look`, counts) of the given transaction's
+  // tenant on the old outbox and jobs_done; opens nothing.
+  'sweepOldLogs',
+  'takeTenantWorkOver',
+  // T06AS03: the ids of the configured tenant databases; it reaches no database.
+  'tenantDatabaseIds',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',
+  'tenantWorkInUse',
+  'tenantWorkSettingsOf',
+  // T11AS03: one fixed update of one outbox row of the given transaction's tenant, v2 then old.
+  'updateOutboxRow',
   'writeEvent',
   'writePointer',
 ];
@@ -111,34 +159,61 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
   it('writeEvent, writePointer and recordEventDone only add fixed statements, for the tenant of the given transaction, to it', async () => {
     const tenantId = '00000000-0000-4000-8000-000000000002';
     const outboxId = '00000000-0000-4000-8000-000000000003';
-    const sent: { text: string; params: readonly unknown[] }[] = [];
+    for (const flag of ['legacy', 'v2'] as const) {
+      // The flag of the log tables comes from the per-process seam: no statement reads it.
+      testing.useTestLogFlag(flag);
+      const outbox = flag === 'v2' ? 'tenant.outbox_v2' : 'tenant.outbox';
+      const sent: { text: string; params: readonly unknown[] }[] = [];
+      const tx = {
+        tenantId,
+        query: async (text: string, params: readonly unknown[] = []) => {
+          sent.push({ text, params });
+          return [];
+        },
+      };
+      const id = await entry.writeEvent(tx, { topic: 'x.y', payload: { a: 1 } });
+      await entry.writePointer(tx, { outboxId, topic: 'x.y' });
+      await entry.recordEventDone(tx, outboxId, 'on.x', ['on.x']);
+      expect(sent.map((s) => s.text.split(/\s+/).slice(0, 3).join(' '))).toEqual([
+        `insert into ${outbox}`,
+        'insert into jobs.due',
+        'insert into jobs.due',
+        'with v2 as',
+        'insert into tenant.jobs_done',
+        'with v2 as',
+      ]);
+      // The one statement that reads: the row lock on the event itself, in either outbox table,
+      // before it is recorded; then the event is closed in either table.
+      expect(sent[3]?.text).toMatch(
+        /^with v2 as materialized \(select 1 from tenant\.outbox_v2 o\s[^;]*\sfor update\),\s+old as materialized \(select 1 from tenant\.outbox o\s[^;]*\sfor update\)/,
+      );
+      expect(sent[3]?.params).toEqual([tenantId, outboxId]);
+      expect(sent[5]?.text).toMatch(
+        /^with v2 as \(update tenant\.outbox_v2 o set processed_at = now\(\)[^;]*\)\s+update tenant\.outbox o set processed_at = now\(\)/,
+      );
+      for (const { text, params } of sent) {
+        expect(text).not.toMatch(/returning|begin|commit|;/i);
+        expect(params[0]).toBe(tenantId);
+      }
+      expect(sent[1]?.params.slice(1, 3)).toEqual([id, 'x.y']);
+      expect(sent[2]?.params.slice(1, 3)).toEqual([outboxId, 'x.y']);
+    }
+  });
+
+  it('writeEvent with a stand-in transaction reads the flag with one fixed select, and a missing row writes as before part 11', async () => {
+    const tenantId = '00000000-0000-4000-8000-000000000002';
+    const sent: string[] = [];
     const tx = {
       tenantId,
-      query: async (text: string, params: readonly unknown[] = []) => {
-        sent.push({ text, params });
+      query: async (text: string) => {
+        sent.push(text);
         return [];
       },
     };
-    const id = await entry.writeEvent(tx, { topic: 'x.y', payload: { a: 1 } });
-    await entry.writePointer(tx, { outboxId, topic: 'x.y' });
-    await entry.recordEventDone(tx, outboxId, 'on.x', ['on.x']);
-    expect(sent.map((s) => s.text.split(/\s+/).slice(0, 3).join(' '))).toEqual([
-      'insert into tenant.outbox',
-      'insert into jobs.due',
-      'insert into jobs.due',
-      'select 1 from',
-      'insert into tenant.jobs_done',
-      'update tenant.outbox o',
-    ]);
-    // The one statement that reads: the row lock on the event itself, before it is recorded.
-    expect(sent[3]?.text).toMatch(/^select 1 from tenant\.outbox o\s[^;]*\sfor update$/);
-    expect(sent[3]?.params).toEqual([tenantId, outboxId]);
-    for (const { text, params } of sent) {
-      expect(text).not.toMatch(/returning|begin|commit|;/i);
-      expect(params[0]).toBe(tenantId);
-    }
-    expect(sent[1]?.params.slice(1, 3)).toEqual([id, 'x.y']);
-    expect(sent[2]?.params.slice(1, 3)).toEqual([outboxId, 'x.y']);
+    await entry.writeEvent(tx, { topic: 'x.y', payload: null });
+    expect(sent[0]).toBe(`select value from lifecycle.settings where key = 'logs'`);
+    expect(sent[1]?.startsWith('insert into tenant.outbox\n')).toBe(true);
+    expect(sent).toHaveLength(3);
   });
 
   it('keeps the writable transaction and the pools out of every entry point of the package', () => {
@@ -181,7 +256,16 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
+        // any transaction on the client pool of one tenant database.
+        'change-feed.ts',
+        // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
+        // transaction on a migrator connection; not exported from the entry).
+        'dated-parts.ts',
         'isolation-probe.ts',
+        // T11AS07: the switch of the audit log, owner code only (not exported from the entry): the
+        // flag of each database on the migrator pool and the tenant list on a platform connection.
+        'logs-switch.ts',
         'migrate.ts',
         'online.ts',
         'platform-api.ts',

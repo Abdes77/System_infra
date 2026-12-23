@@ -24,11 +24,11 @@ import { chartData, chartQuery, type Series } from './query.ts';
 import type { ChartSettings } from './settings.ts';
 
 const COLORS = [
-  'var(--chart-1, #2563eb)',
-  'var(--chart-2, #16a34a)',
-  'var(--chart-3, #f59e0b)',
-  'var(--chart-4, #dc2626)',
-  'var(--chart-5, #7c3aed)',
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
 ];
 
 export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) {

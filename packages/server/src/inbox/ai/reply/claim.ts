@@ -1,0 +1,266 @@
+// The gates, the debounce and the claim of one reply turn (TINB3S06, QINB.46; docs/design/part-36.md
+// D13). Ported from the owner's Customer-Support repository
+// (https://github.com/Abdes77/customer-support, branch claude/autobuild, commit
+// 5e75fe36b576617e6b0c1c77781239d5c18196c1, `packages/pipeline/src/reply/claim.ts`, owner's own
+// code). Changes: the source's turn plan and its Inngest sleep (`planTurn`) are not ported: the
+// debounce is a retry-after of the job (`{ again: { afterSeconds } }` of `@erp/jobs`, docs/DECISIONS.md
+// "TINB3 (15 December 2026)"); the source's turn row created at the claim, its lease owner and its
+// registered guards are replaced by the thread's `reply_lease_until` (migration 3620), taken in one
+// `commitChange` with the gates checked again under the thread's row lock; the turn row is written
+// only when the turn commits (`commit.ts`). The source's business status, segment and connection
+// checks are the channel's `ai_mode` and `status` here; its takeover lock is `ai_paused_until`.
+// TINB3S07: a hold is the lead's (`leadPaused` of `../../handoff/locks.ts`: a live hold on any
+// thread of the lead stops the turn, so a thread the lead opens after a member's hold is held).
+//
+// Only the thread row of the event's conversation id in the run's tenant is trusted: every read
+// and write here is of `tenant.inbox_threads` and the rows it names, in `ctx.db`'s tenant.
+import { commitChange, type TenantDb } from '@erp/db';
+import type { JobContext } from '@erp/jobs';
+import { leadPaused } from '../../handoff/locks.ts';
+import type { InboxAiSettings } from '../settings.ts';
+
+/** How long a claim holds the conversation (the model's 15 s and the commit fit well inside). */
+export const REPLY_LEASE_SECONDS = 60;
+
+/** The event of a claim: the lease and the sequence number the turn answers. */
+export const INBOX_REPLY_CLAIMED = 'inbox.reply.claimed';
+/** The event of a lease given back without a turn (a failed model call, a lost race). */
+export const INBOX_REPLY_RELEASED = 'inbox.reply.released';
+
+/**
+ * The named test seams of the reply job: `now`, the clock of the debounce and of the turn's
+ * prompt (a test moves it past the wait instead of waiting); `modelBudgetMs`, the most time one
+ * model call may take (`REPLY_MODEL_BUDGET_MS` of `job.ts` unless a test shortens it).
+ */
+export const replyHooks: { now: () => Date; modelBudgetMs: number | null } = {
+  now: () => new Date(),
+  modelBudgetMs: null,
+};
+
+/** What the gates read of one conversation, in the run's tenant. */
+export interface ReplyGate {
+  conversationId: string;
+  channelId: string;
+  channelKind: string;
+  aiMode: 'draft' | 'auto';
+  messageSeq: number;
+  handledThroughSeq: number;
+  lastInboundAt: Date | null;
+  /** When the oldest unanswered customer message was received; null when none is found. */
+  firstUnansweredAt: Date | null;
+  /** The AI's outbound messages of the conversation that are not `failed` or `skipped`. */
+  botReplies: number;
+}
+
+type GateRow = {
+  channel_id: string;
+  channel_kind: string;
+  ai_mode: string;
+  channel_status: string;
+  state: string;
+  paused: boolean;
+  opted_out: boolean;
+  blocked: boolean;
+  message_seq: number;
+  handled_through_seq: number;
+  last_inbound_at: Date | null;
+};
+
+/** The gates' read of the thread, its channel and its identity (`for update` in the claim). */
+const GATE_SQL = `select t.channel_id, c.kind as channel_kind, c.ai_mode, c.status as channel_status,
+         t.state, (t.ai_paused_until is not null and t.ai_paused_until > now()) as paused,
+         (i.opted_out_at is not null) as opted_out, coalesce(i.blocked, false) as blocked,
+         t.message_seq, t.handled_through_seq, t.last_inbound_at
+    from tenant.inbox_threads t
+    join tenant.inbox_channels c on c.tenant_id = t.tenant_id and c.id = t.channel_id
+    left join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+   where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid`;
+
+/** Whether a gate row lets a turn start (everything but the reply limit and the lease). */
+function gatesHold(row: GateRow | undefined): row is GateRow {
+  return (
+    row !== undefined &&
+    (row.ai_mode === 'draft' || row.ai_mode === 'auto') &&
+    row.channel_status === 'active' &&
+    row.state === 'open' &&
+    !row.paused &&
+    !row.opted_out &&
+    !row.blocked &&
+    Number(row.handled_through_seq) < Number(row.message_seq)
+  );
+}
+
+/**
+ * Step 1, reads only: the gates of a turn for `conversationId`. Null when one fails (the run
+ * ends with nothing written): no thread of that id in this tenant, the channel's `ai_mode` `off`
+ * or the channel not `active`, the thread not `open`, paused, its identity opted out or blocked,
+ * or nothing unanswered (`handled_through_seq >= message_seq`). The tenant's AI being on is the
+ * caller's check (`readAiSettings`).
+ */
+export async function readGate(db: TenantDb, conversationId: string): Promise<ReplyGate | null> {
+  return db.read(async (tx) => {
+    const [row] = await tx.query<GateRow>(GATE_SQL, [tx.tenantId, conversationId]);
+    if (!gatesHold(row) || (await leadPaused(tx, conversationId))) return null;
+    const unanswered = Number(row.message_seq) - Number(row.handled_through_seq);
+    const [first] = await tx.query<{ at: Date }>(
+      `select coalesce(received_at, created_at) as at from tenant.inbox_messages
+        where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'in'
+          and state = 'stored'
+        order by coalesce(received_at, created_at) desc, message_id desc
+        offset $3 limit 1`,
+      [tx.tenantId, conversationId, Math.max(0, unanswered - 1)],
+    );
+    // The AI's messages are the ones its turns queued or drafted (`inbox_ai_turns.message_id`).
+    const [replies] = await tx.query<{ n: number }>(
+      `select count(*)::int as n from tenant.inbox_ai_turns a
+         join tenant.inbox_messages m on m.tenant_id = a.tenant_id and m.message_id = a.message_id
+        where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid and m.direction = 'out'
+          and m.state not in ('failed', 'skipped')`,
+      [tx.tenantId, conversationId],
+    );
+    return {
+      conversationId,
+      channelId: row.channel_id,
+      channelKind: row.channel_kind,
+      aiMode: row.ai_mode as 'draft' | 'auto',
+      messageSeq: Number(row.message_seq),
+      handledThroughSeq: Number(row.handled_through_seq),
+      lastInboundAt: row.last_inbound_at ? new Date(row.last_inbound_at) : null,
+      firstUnansweredAt: first?.at ? new Date(first.at) : null,
+      botReplies: Number(replies?.n ?? 0),
+    };
+  });
+}
+
+/**
+ * Step 2, the debounce: the seconds to wait before the turn, or null to go on. While the last
+ * customer message is younger than `conversation.replyWaitSeconds`, more may follow: wait for the
+ * rest of it, but never past `conversation.maxWaitSeconds` after the oldest unanswered message.
+ */
+export function debounceSeconds(
+  gate: ReplyGate,
+  settings: InboxAiSettings,
+  now: Date,
+): number | null {
+  if (gate.lastInboundAt === null) return null;
+  const at = now.getTime();
+  const waitLeft =
+    gate.lastInboundAt.getTime() + settings.conversation.replyWaitSeconds * 1000 - at;
+  if (waitLeft <= 0) return null;
+  const first = (gate.firstUnansweredAt ?? gate.lastInboundAt).getTime();
+  const maxLeft = first + settings.conversation.maxWaitSeconds * 1000 - at;
+  if (maxLeft <= 0) return null;
+  return Math.max(1, Math.ceil(Math.min(waitLeft, maxLeft) / 1000));
+}
+
+/** A claim the turn holds: the sequence number it answers and its lease. */
+export interface ReplyClaim {
+  conversationId: string;
+  /** `message_seq` when the claim was taken: the turn answers through it. */
+  seq: number;
+  /** The lease's end, as the database wrote it (exact, to give it back only if still ours). */
+  lease: string;
+  aiMode: 'draft' | 'auto';
+}
+
+export type ClaimResult =
+  | { kind: 'claimed'; claim: ReplyClaim }
+  | { kind: 'held'; afterSeconds: number }
+  | { kind: 'gone' };
+
+/** Thrown inside the claim's change to write nothing: the gates no longer hold, or a lease. */
+class NoClaim extends Error {
+  constructor(readonly result: Exclude<ClaimResult, { kind: 'claimed' }>) {
+    super('no_claim');
+    this.name = 'NoClaim';
+  }
+}
+
+/**
+ * Step 3, the claim: one `commitChange` that locks the thread row, checks the gates again and
+ * sets `reply_lease_until = now() + REPLY_LEASE_SECONDS` only where no live lease is held; it
+ * reads `message_seq` as the turn's `S`. A live lease answers `held` with the seconds to its end;
+ * a gate that failed meanwhile answers `gone`. Either way nothing is written.
+ */
+export async function claimTurn(ctx: JobContext, conversationId: string): Promise<ClaimResult> {
+  try {
+    const claim = await commitChange(ctx.db, {
+      actor: ctx.actor,
+      action: 'inbox.reply.claim',
+      object: { kind: 'inbox_conversation', id: conversationId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx): Promise<ReplyClaim> => {
+        const [row] = await tx.query<GateRow>(`${GATE_SQL} for update of t`, [
+          tx.tenantId,
+          conversationId,
+        ]);
+        if (!gatesHold(row) || (await leadPaused(tx, conversationId))) {
+          throw new NoClaim({ kind: 'gone' });
+        }
+        const [lease] = await tx.query<{ left: number | null }>(
+          `select extract(epoch from (reply_lease_until - now()))::float8 as left
+             from tenant.inbox_threads
+            where tenant_id = $1::uuid and conversation_id = $2::uuid
+              and reply_lease_until is not null and reply_lease_until > now()`,
+          [tx.tenantId, conversationId],
+        );
+        if (lease) {
+          throw new NoClaim({
+            kind: 'held',
+            afterSeconds: Math.max(1, Math.ceil(Number(lease.left ?? REPLY_LEASE_SECONDS))),
+          });
+        }
+        const [taken] = await tx.query<{ lease: string; seq: number }>(
+          `update tenant.inbox_threads
+              set reply_lease_until = now() + make_interval(secs => $3), updated_at = now()
+            where tenant_id = $1::uuid and conversation_id = $2::uuid
+            returning reply_lease_until::text as lease, message_seq as seq`,
+          [tx.tenantId, conversationId, REPLY_LEASE_SECONDS],
+        );
+        if (!taken) throw new NoClaim({ kind: 'gone' });
+        return {
+          conversationId,
+          seq: Number(taken.seq),
+          lease: taken.lease,
+          aiMode: row.ai_mode as 'draft' | 'auto',
+        };
+      },
+      audit: (c) => ({ conversationId, seq: c.seq }),
+      events: (c) => [{ topic: INBOX_REPLY_CLAIMED, payload: { conversationId, seq: c.seq } }],
+    });
+    return { kind: 'claimed', claim };
+  } catch (error) {
+    if (error instanceof NoClaim) return error.result;
+    throw error;
+  }
+}
+
+/**
+ * Gives the lease back when it is still this claim's (another run may hold a newer one after
+ * this one ran out); nothing else is written. Used when the turn ends without a commit.
+ */
+export async function releaseLease(ctx: JobContext, claim: ReplyClaim): Promise<void> {
+  await commitChange(ctx.db, {
+    actor: ctx.actor,
+    action: 'inbox.reply.release',
+    object: { kind: 'inbox_conversation', id: claim.conversationId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `update tenant.inbox_threads set reply_lease_until = null, updated_at = now()
+          where tenant_id = $1::uuid and conversation_id = $2::uuid
+            and reply_lease_until = $3::timestamptz`,
+        [tx.tenantId, claim.conversationId, claim.lease],
+      );
+    },
+    audit: () => ({ conversationId: claim.conversationId, seq: claim.seq }),
+    events: () => [
+      {
+        topic: INBOX_REPLY_RELEASED,
+        payload: { conversationId: claim.conversationId, seq: claim.seq },
+      },
+    ],
+  });
+}

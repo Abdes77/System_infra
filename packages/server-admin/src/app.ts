@@ -3,8 +3,13 @@
 //     for production (`staffSettingsRefusal`, QDEP.2 and item 1.11) every route answers 503 and
 //     nothing else runs
 //   2 health (the domain settings, the database role is safe)
+//   2a the platform's default design pack at /api/design/default, no session (the sign-in page)
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
-//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7)
+//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then,
+//      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
+//      lifecycle/parts-tick.ts), then runs the fleet tick (part 11, 2.9) with what is left of the
+//      cron budget, at most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what
+//      is left then, at most ROLLOUT_CRON_BUDGET_MS
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
@@ -20,6 +25,7 @@ import {
   throttledReport,
 } from '@erp/jobs';
 import {
+  CRON_BUDGET_MS,
   type CronDrainSummary,
   DRAIN_BUDGET_MS,
   domainSettingsResponse,
@@ -41,6 +47,12 @@ import {
   staffAuthRouter,
 } from './auth/index.ts';
 import {
+  ROLLOUT_CRON_BUDGET_MS,
+  type RolloutTickSummary,
+  runRolloutTick,
+} from './fleet/rollouts/tick.ts';
+import { FLEET_CRON_BUDGET_MS, type FleetTickSummary, runFleetTick } from './fleet/tick.ts';
+import {
   type AdminEnv,
   adminErrorResponse,
   adminInternalError,
@@ -51,7 +63,9 @@ import {
   type StaffSessionReader,
 } from './gate.ts';
 import { registerStaffJobs } from './jobs/index.ts';
+import { type CronPartsSeams, partsTick } from './lifecycle/parts-tick.ts';
 import type { AdminContext } from './procedures/base.ts';
+import { storedPlatformPack } from './procedures/design.ts';
 import { exportResponse } from './procedures/export.ts';
 import { procedures } from './procedures/index.ts';
 import { tableRolePermissions } from './staff-roles.ts';
@@ -84,6 +98,40 @@ export interface AdminDeps {
     DrainOptions,
     'now' | 'workerIds' | 'schema' | 'databaseIds' | 'tenantIds' | 'superviseIntervalSeconds'
   >;
+  /**
+   * Test seams of the cron route's hourly look at the dated parts: the database list, the status
+   * call, the clock. Without a database list the ids of `cronDrainSeams.databaseIds` are looked
+   * at when given, else every id of `platform.databases`.
+   */
+  cronPartsSeams?: CronPartsSeams;
+  /**
+   * The fleet tick the cron route runs after its drain, with its budget in milliseconds; default
+   * `runFleetTick`. `false` runs none (the answer's `fleet` is null).
+   */
+  fleetTick?: false | ((budgetMs: number) => Promise<FleetTickSummary>);
+  /**
+   * The rollout tick the cron route runs after the fleet tick, with its budget in milliseconds;
+   * default `runRolloutTick`. `false` runs none (the answer's `rollouts` is null).
+   */
+  rolloutTick?: false | ((budgetMs: number) => Promise<RolloutTickSummary>);
+}
+
+/**
+ * The fleet tick's budget in the cron route: what is left of the cron budget since the request
+ * started, at most FLEET_CRON_BUDGET_MS (the rest is for the ticks of later tracks), never below 0.
+ */
+export function fleetCronBudgetMs(startedAt: number, now: number = Date.now()): number {
+  const left = CRON_BUDGET_MS - Math.max(0, now - startedAt);
+  return Math.max(0, Math.min(left, FLEET_CRON_BUDGET_MS));
+}
+
+/**
+ * The rollout tick's budget in the cron route: what is left of the cron budget since the request
+ * started (after the drain and the fleet tick), at most ROLLOUT_CRON_BUDGET_MS, never below 0.
+ */
+export function rolloutCronBudgetMs(startedAt: number, now: number = Date.now()): number {
+  const left = CRON_BUDGET_MS - Math.max(0, now - startedAt);
+  return Math.max(0, Math.min(left, ROLLOUT_CRON_BUDGET_MS));
 }
 
 export const HEALTH_TTL_MS = 60_000;
@@ -153,6 +201,14 @@ const connectionKey = (): string =>
 
 export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   const app = new Hono<AdminEnv>();
+  const fleetTick =
+    deps.fleetTick === undefined
+      ? (budgetMs: number) => runFleetTick({ budgetMs })
+      : deps.fleetTick;
+  const rolloutTick =
+    deps.rolloutTick === undefined
+      ? (budgetMs: number) => runRolloutTick({ budgetMs })
+      : deps.rolloutTick;
   const report: (error: unknown, info: { requestId: string }) => unknown =
     deps.reportError ??
     ((error, info) => {
@@ -252,13 +308,36 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     return c.json(cached.outcome, 200);
   });
 
+  const drainIds = deps.cronDrainSeams?.databaseIds;
+  const partsSeams: CronPartsSeams = {
+    ...(drainIds ? { databaseIds: async () => [...drainIds] } : {}),
+    ...deps.cronPartsSeams,
+  };
+
+  // 2a. the platform's default design pack (QDSN.3), before any session, so the staff sign-in
+  // page can show it: a pack key only, never cached by the browser. The same settings refusal as
+  // /api/health; a stored key the registry does not know is answered as `default`.
+  app.get('/api/design/default', async (c) => {
+    const refused = staffSettingsRefusal();
+    if (refused !== null) return c.json({ ok: false, reason: refused.reason }, 503);
+    c.header('cache-control', 'no-cache');
+    try {
+      return c.json({ design: await storedPlatformPack() }, 200);
+    } catch {
+      return c.json({ ok: false, reason: 'database-unavailable' }, 503);
+    }
+  });
+
   // 2b. the scheduled call: the secret opens it, nothing else does. It reads no cookie and no
   // session and is mounted before the sign-in and the gate, which it does not pass through.
   app.on(['GET', 'POST'], '/api/internal/cron', async (c) => {
+    const startedAt = Date.now();
     const requestId = c.get('requestId');
     if (!secretMatches(givenSecret((name) => c.req.header(name)))) {
       return adminErrorResponse('UNAUTHENTICATED', requestId);
     }
+    const clock = partsSeams.now ?? (() => new Date());
+    const deadline = clock().getTime() + DRAIN_BUDGET_MS;
     let drain: CronDrainSummary = { ran: false, jobs: 0, failed: 0 };
     if (dispatchConfigured()) {
       try {
@@ -282,8 +361,40 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
+    // After the drain, within what is left of the drain's time; it never throws.
+    await partsTick({ seams: partsSeams, deadline, report, requestId });
+    // The fleet tick runs after the drain, also without the dispatch URL.
+    let fleet: FleetTickSummary | null = null;
+    if (fleetTick) {
+      try {
+        fleet = await fleetTick(fleetCronBudgetMs(startedAt));
+      } catch (error) {
+        console.error('admin cron: fleet tick failed', scrubError(error));
+        throttledReport(
+          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
+          'admin-cron:fleet',
+          reportableError(error, 'admin cron: fleet tick failed'),
+          { requestId },
+        );
+      }
+    }
+    // The rollout tick runs after the fleet tick, with what is left of the cron budget.
+    let rollouts: RolloutTickSummary | null = null;
+    if (rolloutTick) {
+      try {
+        rollouts = await rolloutTick(rolloutCronBudgetMs(startedAt));
+      } catch (error) {
+        console.error('admin cron: rollout tick failed', scrubError(error));
+        throttledReport(
+          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
+          'admin-cron:rollouts',
+          reportableError(error, 'admin cron: rollout tick failed'),
+          { requestId },
+        );
+      }
+    }
     await settleReports();
-    return c.json({ drain });
+    return c.json({ drain, fleet, rollouts });
   });
 
   // 3. staff sign-in: only the allow-listed routes reach the library, the rest answer 404.

@@ -1,0 +1,35 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page names the status and the word. Not confirmed: the body around them, written here in the form of the error page.",
+  "ctx": {},
+  "input": {
+    "cursor": null,
+    "level": "account",
+    "from": "2026-01-01",
+    "to": "2026-01-31"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403,
+    "body": {
+      "status": 403,
+      "code": "USER_NOT_AUTHORIZED",
+      "message": "The user does not have access to the requested advertising data"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied",
+      "class": "permission",
+      "code": "USER_NOT_AUTHORIZED",
+      "message": "The user does not have access to the requested advertising data"
+    }
+  }
+}
