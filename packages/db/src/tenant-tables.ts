@@ -116,6 +116,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   integration_connections: { restore: 'keep' },
   // TOAU: the OAuth token metadata of a connection, kept with the tokens in its secret box.
   integration_oauth: { restore: 'keep' },
+  // T09A: an API key is a credential: a restore must never revive a revoked key or remove a live one.
+  api_keys: { restore: 'keep' },
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },

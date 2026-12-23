@@ -143,6 +143,11 @@ const SURFACE: Record<string, Surface> = {
   domain_list: at('CF-8'),
   usage_add: at('CF-8'),
   usage_now: at('CF-8'),
+  // CF-8 too: the hourly use of the API keys of track T09A (migration 0901; pg_temp last), added,
+  // read and pruned by the tenant id the server passes, as usage_add and usage_now.
+  api_key_usage_add: at('CF-8'),
+  api_key_usage_of: at('CF-8'),
+  api_key_usage_prune: at('CF-8'),
   funnel_track: at('CF-8'),
   job_cursor_get: at('CF-8'),
   job_cursor_set: at('CF-8'),

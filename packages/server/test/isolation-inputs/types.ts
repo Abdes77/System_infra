@@ -236,6 +236,8 @@ export interface TenantIds {
    * name in each tenant without removing the one the other procedures use.
    */
   aiSpareConversationId: string;
+  /** An active API key of this tenant alone (`tenant.api_keys`) that acts as `roleId`; its name carries the sentinel. */
+  apiKeyId: string;
 }
 export type IdKind = keyof TenantIds;
 

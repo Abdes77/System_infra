@@ -334,7 +334,7 @@ export const FEATURES = [
   {
     key: 'signin.network',
     description:
-      'Members of the workspace sign in and work only from its allowed networks, once a list of ranges is saved; off unless granted',
+      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; off unless granted',
   },
   {
     key: 'ai.history',

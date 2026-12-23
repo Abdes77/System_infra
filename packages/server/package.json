@@ -44,6 +44,7 @@
     "@erp/scheduling": "workspace:*",
     "@erp/workflow": "workspace:*",
     "file-type": "catalog:",
+    "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
     "ai": "catalog:",
     "better-auth": "catalog:",

@@ -80,6 +80,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'NO_DATABASE',
   'DATABASE_IN_USE',
   'DATABASE_NOT_ACTIVE',
+  'INVALID_HOUR',
+  'INVALID_COUNT',
+  'INVALID_RANGE',
 ]);
 
 /**
@@ -730,6 +733,32 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         latestDay: r.latest_day as string,
         monthSum: Number(r.month_sum),
       }));
+    },
+    async api_key_usage_add(tenantId, keyId, hour, calls, errors, address) {
+      await rows(
+        `select platform_api.api_key_usage_add($1::uuid, $2::uuid, $3::timestamptz, $4::int,
+           $5::int, $6::text)`,
+        [tenantId, keyId, iso(hour), calls, errors, address],
+      );
+    },
+    async api_key_usage_of(tenantId, from, to) {
+      const found = await rows(
+        'select * from platform_api.api_key_usage_of($1::uuid, $2::timestamptz, $3::timestamptz)',
+        [tenantId, iso(from), iso(to)],
+      );
+      return found.map((r) => ({
+        keyId: r.key_id as string,
+        hour: r.hour as Date,
+        calls: Number(r.calls),
+        errors: Number(r.errors),
+        addresses: r.addresses as string[],
+      }));
+    },
+    async api_key_usage_prune(tenantId) {
+      const r = await first('select platform_api.api_key_usage_prune($1::uuid) as deleted', [
+        tenantId,
+      ]);
+      return Number((r as Row).deleted);
     },
     async funnel_track(signupId, tenantId, event: FunnelEvent) {
       const r = await first(

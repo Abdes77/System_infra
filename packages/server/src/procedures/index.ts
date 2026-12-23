@@ -2,6 +2,7 @@
 import { access } from './access.ts';
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
+import { apiKeys } from './api-keys.ts';
 import { approvals } from './approvals.ts';
 import { assistantFiles } from './assistant-files.ts';
 import { audit } from './audit.ts';
@@ -35,6 +36,7 @@ import { portalDomains } from './portal-domains.ts';
 import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
+import { publicApi } from './public-api.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
@@ -55,6 +57,7 @@ export const procedures = {
   access,
   ai,
   aiBuilder,
+  apiKeys,
   approvals,
   audit,
   me,
@@ -92,6 +95,7 @@ export const procedures = {
   portalSettings,
   portalUsers,
   print,
+  publicApi,
   reports,
   settings,
   notifications,

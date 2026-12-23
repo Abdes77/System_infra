@@ -249,6 +249,12 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `credit_schedule` | `below_pct numeric(7,4)`, `credit_pct int`; three rows from the migration: 99.9 → 10, 99.0 → 25, 95.0 → 50 |
 | `service_credits` | (`tenant_id`, `month`), `availability_pct`, `fee_minor`, `currency`, `credit_pct`, `credit_minor`, `state` (`none`, `computed`, `applied`, `waived`), `stripe_customer_id`, `stripe_txn_id`, `reason`, `computed_at`, `applied_at`, `applied_by` |
 
+`platform.api_key_hours` (track T09A, migration `0901`), key first (`tenant_id`, `key_id`, `hour`): calls,
+errors and at most five caller addresses of one API key in one UTC hour, kept 100 days. It is not in the
+tenant export: the export takes a fixed list of platform tables (`server-admin/src/procedures/export.ts`),
+and what this one holds of a finished hour is written into the tenant's own audit log (`api_key.usage`),
+which the export does hold.
+
 Foreign keys tie `tenants` to `databases` and `plans`, and the tenant-owned platform tables to
 `tenants`. Migrations: `packages/db/migrations/platform/0001` to `0003` (schemas and grants,
 these tables, the functions below); Drizzle definitions in `packages/db/src/schema/platform.ts`.
@@ -394,6 +400,9 @@ catalog and fails on any table in `tenant` that differs.
 `packages/db/src/schema/tenant.ts`); `records`, `rt_sample`, `config_versions` and
 `config_state` are added by the records and configuration steps, each protected in its own
 migration file.
+
+`packages/db/migrations/tenant/0900_api_keys.sql` (track T09A) adds `api_keys`, one row per API key of the
+workspace (the SHA-256 of its secret and its last four characters, never the key).
 
 `packages/db/migrations/tenant/1200_org_units.sql` (track T12B) adds `org_units`, `org_unit_closure`,
 `user_org_units`, `user_groups` and `user_group_members`. The closure holds a row for every unit
@@ -769,6 +778,10 @@ same 30-second cache (`middleware/tenant-state.ts`), and `rpc.ts` makes one deci
 `runtime.locked` is no longer read for enforcement. In `restricted`, `config.resolved` returns a
 read-only view (no create, update or delete, every field read-only) and the client shows a banner
 naming the payer; accepting an invitation into a `restricted` or `shut` workspace answers `402`.
+
+`POST /api/v1/*` (track T09A) is the request path of the public API: after items 1 to 3, the front door and
+the usage stage it takes its own stage (`api-keys/stage.ts`) in place of items 4 to 8; no cookie is read there
+(tenancy.md §6.8, and the section "API keys and the public API (track T09A)").
 
 Other routes of the client API are route modules listed in `packages/server/src/routes/index.ts`
 (`RouteModule`, stage `open`: mounted after item 2, before the host; stage `host`: after items 3
@@ -2540,6 +2553,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `limits` (grant `manageMembers`) | `status` |
+| `publicApi` (feature `api.keys`) | `self`, `schema` (T09AS07, design part 9 2.13: for an API key at `/api/v1` only, a session gets `NOT_FOUND`; no grant, no input; `self` answers `{ key: { id, name, expiresAt }, role: { id, name }, tenant: { id, name } }`; `schema` answers `{ recordTypes }`, what the key's role may see of the published configuration, in the shape of `config.resolved`) |
+| `apiKeys` (feature `api.keys`, grant `manageMembers`) | `create`, `rename`, `usage` (T09AS09, design part 9 4.2: `create` and `rename` are `FORBIDDEN` in a support session and in a preview and need a sign-in no older than 15 minutes; `create` judges the caller's roles, read in its own transaction, against the role of the key (`run_as_exceeds`), counts the active keys under a lock per tenant (`too_many_keys`, `api.keys_max`) and is the only answer that ever holds the key; `rename` takes `expectedVersion`; `usage` gives the hours of one key over 1 to 30 days) |
+| `apiKeys` (grant `manageMembers`, lock-exempt) | `list`, `revoke` (they answer in a read-only or shut workspace and without `api.keys`, so a leaked key can be found and stopped there; `list` holds no hash; a revoked key is refused from its next request) |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -2578,7 +2594,17 @@ differs from the generated one, and on a path that is not `POST /<group>/<name>`
 imported through the subpath `@erp/api-contract/openapi/v1.json`, never from the package index.
 `pnpm contract:export` also writes `contracts/<date>-<build id>-public.json`, and `pnpm check:contract`
 keeps the public procedures for 365 days from such an export. The feature key is `api.keys`; the keys
-and the `/api/v1` handler come with track T09A. Policy for callers: `docs/API.md`.
+and the `/api/v1` handler were built by track T09A ("API keys and the public API (track T09A)", the last
+section of this document). Policy for callers: `docs/API.md`.
+
+Limits and metering of a key's request (T09AS08, `packages/server/src/api-keys/{stage,usage}.ts`): once
+the credential and the tenant state read for the request are accepted, `chargeRate` charges the tenant's
+and the key's bucket; then the quota `api.calls_month` (metric `api_key_calls`) is checked and an admitted
+call counts in it. Every request with an API key that passed the rate, whatever its answer, adds one call
+(and one error from status 500 on) with the address `clientIp` gives to `platform.api_key_hours` before
+the answer leaves (`noteKeyUse`). These writes and the `usage_add` of a request share one helper,
+`coalescedWrites` of `packages/server/src/usage.ts`: at most one write per tenant and key in flight, the
+rest summed into the next batch, so a flood of one key takes one platform connection.
 
 Track T07A adds three feature keys, `notifications.inbox`, `notifications.email` and `notifications.push`: all off, in no plan until the owner decides (`docs/HUMAN_TODO.md`, T07AS15). The rows of `notifications`, `people` and `push` above were added by the procedure steps; section 23 describes them.
 
@@ -2749,11 +2775,13 @@ also not by a link made just before or by a call already running.
   (`networkGate` in `middleware/network.ts`, inside the router and before the library, so what is `404`
   stays `404`; from outside, without a session of the tenant, only the sign-in and second-step
   routes are refused); every session the library creates there (the session hook, the second layer);
-  `GET /api/connections/oauth/finish`; `GET /api/handoff/redeem` of a `self` hand-off. The policy is
+  `GET /api/connections/oauth/finish`; `GET /api/handoff/redeem` of a `self` hand-off; and, since track
+  T09A, `/api/v1` for every accepted credential (§6.8 there; "API keys and the public API (track T09A)").
+  The policy is
   cached 30 s per process ("no row" too), forgotten on save, and a failed read ends the request with an
   error. Exempt: support sessions and the `support` hand-off, `POST /sign-out`, the Stripe webhook,
-  portal sessions, the platform address, and requests without a member session (signed file links,
-  webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
+  portal sessions, the platform address, and requests with neither a member session nor a credential of
+  `/api/v1` (signed file links, webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
   (`procedures/signin-network.ts`; grant `manageMembers`; saving needs a fresh sign-in, the stored
   `version` and a list that is empty or holds the caller's own address; audit `signin.network_set`).
   With the key off a stored list is kept and both procedures still work, so it can be repaired; with
@@ -7714,7 +7742,7 @@ nothing. Platform migration `0620_limits_usage.sql` (`platform_api.usage_now`) a
 `0621_imports.sql` (`tenant.imports`, `tenant.import_chunks`). No screen was built: the three T06C
 rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limits`) wait.
 
-- **The ten limit keys.** `FAIR_USE` in `packages/config/src/fair-use.ts`, read with
+- **The limit keys.** `FAIR_USE` in `packages/config/src/fair-use.ts`, read with
   `fairUseOf(limits)` from `ctx.limits` (the plan's limits, then the tenant override). A value that
   is not a positive safe whole number takes the default:
 
@@ -7730,6 +7758,8 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   | `ai.tokens_month` | none (no quota) | AI tokens per UTC calendar month |
   | `import.rows` | 5000 | rows in one import |
   | `ai.conversationDays` | 90 | days a stored chat conversation is kept (track T13D; 3,650 at most) |
+  | `api.calls_month` | 100000 | calls by API key per UTC calendar month (T09AS08) |
+  | `api.keys_max` | 10 | API keys of the tenant (T09AS08; used by T09AS09) |
   | `limits.enforce` | none | 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE` |
 
   Track T13D added an eleventh key, `ai.conversationDays` (section 28); the "ten" above counts the
@@ -8974,3 +9004,106 @@ call.
 **The browser side** is `loadAssistantFiles()` of `@erp/runtime`, loaded only when used. `prepareFile` draws a picture
 again, upright, at most 2,048 long, as JPEG, and writes a text that is not UTF-8 again as UTF-8. `sendFile` then
 uploads it and calls `assistantFiles.add`. There is no screen yet.
+
+## API keys and the public API (track T09A)
+
+A customer's software calls a workspace with a key at `POST /api/v1/<group>/<name>`. The caller's view is
+`docs/API.md`; the frozen clause is `docs/contracts/tenancy.md` §6.8; the design is `docs/design/part-09.md`.
+
+**The stage** (`packages/server/src/api-keys/stage.ts`, mounted by `app.ts` after the host, front-door and
+usage stages). Each step ends the request when it refuses:
+
+1. a tenant's own host (not the app host, not the staff workspace's address), else `404`;
+2. a `Bearer` credential whose kind names this tenant (`tenantOf`, reads nothing), else `401`;
+3. the front door's refusal, `429 TENANT_BUSY`;
+4. the tenant state from the 30 s cache: `active` with `api.keys`, else `404`;
+5. the kind verifies the credential (one read inside this tenant), else `401`;
+6. the tenant state **read now** (`runtime.fresh`): as step 4, and used from here on; the request is charged to
+   the tenant, else `429 RATE_LIMITED`; the workspace's network allow-list, else `403 NETWORK_NOT_ALLOWED`; then
+   it is charged to the credential, else `429 RATE_LIMITED`;
+7. a public procedure called by `POST` with the path exactly as sent, else `404`; the payment stage, `402`;
+   the procedure's feature, `404`; the quota `api.calls_month`, `402`; an admitted call counts in the
+   credential's metric;
+8. `withKeyAccess`: the access of the credential's role, else `403`; the procedure's own quota, `402`;
+9. the oRPC OpenAPI handler over `publicContract` (only the marked procedures) with that access.
+
+Without a valid credential the answer is `401` before anything else is told: no path, no payment state and no
+record of the workspace, and no uncached read on the platform database. Every refused credential gets the same
+`401` with `WWW-Authenticate: Bearer`. A workspace that is not active or lacks `api.keys` answers `404` at step
+4, before the secret is verified. **Fresh state:** after step 5 the tenant state is read without the cache, so a
+lock, a feature switched off or a closed workspace acts on the next request of a key (a feature switched on may
+take the 30 s of the cache); the key's row, the role and the configuration version are read on every request.
+**Networks:** an accepted credential, of whatever kind, is held to the allow-list of track T12F by the same
+`networkRefuses`, feature key, cached reader and client address as a member's session (tenancy.md §6.8), and in the
+same order as in `middleware/rpc.ts`: after the tenant's rate, before the caller's own rate, the role, the path, the
+payment stage, the feature and the quota. From outside even the `404` of a workspace closed since its kept state
+was read (step 6) gives way to it. A refused credential stays the one `401`, and no list is read for it. The refused
+call counts in the hour of its key, so a leaked key used from outside is seen in `apiKeys.usage`; it counts in no
+metric or quota, and not in the key's rate. A failed read of the list ends the request with an error. A workspace
+without `signin.network` pays no statement.
+**A moving workspace or a lost database** answers as on `/api/rpc` (sections 4 and 11), in the plain shape:
+`503 TENANT_MOVING` when the tenant's database refuses the request (a write while it is `read_only`; everything
+while it is `moved`, `incoming` or `restored`), `503 SERVICE_UNAVAILABLE` when a connection fails, whichever read
+finds it: the key, the list, the workspace's state, the role. It is never the `401` of a bad key, and no key is let
+through on an older state. Where the read of the key itself fails, a good and a bad key of the workspace get the
+same answer; a text that names no key of it stays `401`. The mapping is `middleware/procedure-errors.ts` around the
+handler, the stage's own `catch` and `onError` before it.
+**Plain errors:** `plainAnswerStage` wraps all of `/api/v1/*` and removes the `{ json, meta }` envelope of
+`/api/rpc` from every error, those of the shared stages and of `onError` included; answers carry
+`Cache-Control: private, no-store` unless they say otherwise. A handler gets the request's headers without the
+cookie, `authorization` and any header that repeats the credential, and an error of a credential kind that holds
+the credential is replaced before it reaches the reporter. The route limiter of main bounds `/api/v1/*` at
+6,000 calls a minute per address and hostname (`OPEN_ROUTE_LIMITS`).
+
+**The registry** (`api-keys/credentials.ts`). A kind of bearer credential is `{ prefix, tenantOf(text),
+verify(text, tenantId, now) }`, defined once with `defineApiCredentialKind` (frozen; prefixes may not equal or
+start one another). `verify` answers an `ApiPrincipal` (`kind`, `id`, `name`, `roleId`, `expiresAt`, `rate`,
+`meter`, `requestIdPrefix`) or null. A new kind gets the whole stage without a change to it: the order above,
+the rate, the role's access, the metering named by `meter` and `requestIdPrefix` in the audit log. What it does
+not get is listed in `docs/HOWTO.md`, "Add a credential kind". The one kind built is the API key
+(`api-keys/kind.ts`, prefix `erpk1_`; the text of a key is `api-keys/format.ts`, its rows `api-keys/store.ts`;
+the secret is compared as SHA-256 in constant time, also when there is no row).
+
+**The role's access.** `roleAccess` (`packages/server/src/role-access.ts`, moved out of the workflow engine,
+which calls it too) reads the **published** configuration and builds the schema, the service policy
+(`buildServicePolicy([role])`: no condition on `user.id` allows anything), the record store and an actor without
+a user. `withKeyAccess` (`api-keys/access.ts`) puts it on the request context and clears every access of a
+person: no user, session, resolved configuration, attributes or grant; the request id is
+`apikey:<key id>:<uuid>`. `accessContext` (`middleware/context.ts`) is how a public procedure reads its context
+(tenant, database, schema, policy, store); every other handler keeps `tenantContext`, which throws for a key.
+`publicApi.schema` answers `serviceRecordTypes` (`api-keys/schema.ts`), which shares `resolveRecordTypes` with the
+resolved configuration of members.
+
+**The two tables.** `tenant.api_keys` (migration `0900`, protected, `keep` in a tenant restore): name, role,
+SHA-256 of the secret, last four characters, status, end, `audited_until`, version. `platform.api_key_hours`
+(migration `0901`): per key and UTC hour calls, errors and at most five addresses (from `clientIp`), reached by
+`erp_client` only through `api_key_usage_add`, `api_key_usage_of` and `api_key_usage_prune`, and `keep` in
+`RESTORE_OUTSIDE`. When a tenant moves to another database, `tenant.api_keys` goes with it like every tenant table
+(design part 30, 5.4; a row left behind would be a key that no longer works), and `hosting.enter` refuses the old
+database before any row is read, so no key is ever looked up where its row is gone. `platform.api_key_hours` stays:
+it is in the platform's database, keyed by tenant and key id, and the calls of the move (refused writes included)
+count on. The standby copies both tables (`tools/standby/tables.mjs` skips neither). Migration `0902` adds `tenant.command_log.actor_principal`, so a `commandId` belongs to the key
+that sent it (records.md §6.14).
+
+**Metering and modes** (`api-keys/usage.ts`). The rate buckets are `rate.tenant` and `rate.key` (300 a minute by
+default), the quota `api.calls_month` (100,000 a month, metric `api_key_calls`), the number of keys
+`api.keys_max` (10). Limits follow the modes of "Tenant limits (track T06C)": they refuse only when the tenant's
+`limits.enforce` or `LIMITS_ENFORCE=1` says so, else they count. Every request of an accepted key that passed the
+rate, one refused for its network included, counts in its hour before the answer leaves (errors from status 500 on); one write of a key is in flight at a
+time and what ends meanwhile is summed into the next.
+
+**The job** `api_keys.audit` (`jobs/api-keys-audit.ts`, queue `bulk`, feature `api.keys`, hourly): one audit row
+`api_key.usage` (hour, calls, errors, addresses) per key and finished UTC hour with calls, written with
+`commitChange` and tracked in `audited_until`, so no hour is written twice; then platform rows older than 100 days
+are deleted. While the tenant moves the run ends with an error and is tried again: nothing is written,
+`audited_until` stays and nothing is pruned, so each hour is written once after the move. The numbers of the row
+count calls of the key that is its object, never records, so there is no record type for it to name (the rule of
+`auditDetailsFor`, track T12G), and `audit.list` shows it whole to the holder of `manageMembers`, who reads the same
+in `apiKeys.usage`. The rows of what a key writes name their type and are masked like a member's.
+
+**Managing keys**: `apiKeys.*` and `publicApi.*` are in section 10.
+
+**Files** (`packages/server/src`): `api-keys/` (`stage.ts`, `credentials.ts`, `kind.ts`, `format.ts`,
+`store.ts`, `access.ts`, `usage.ts`, `schema.ts`), `role-access.ts`, `procedures/api-keys.ts`,
+`procedures/public-api.ts`, `jobs/api-keys-audit.ts`; contracts `api-contract/src/contract/{api-keys,public-api}.ts`;
+tests `server/test/api-keys/` and `server/test/procedures/{api-keys,public-api}.test.ts`.

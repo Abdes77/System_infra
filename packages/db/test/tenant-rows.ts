@@ -175,6 +175,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   integration_oauth: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), flow: 'code' },
   }),
+  api_keys: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Test key',
+      role_id: newId(),
+      secret_hash: createHash('sha256').update(newId()).digest('hex'),
+      last4: 'a1b2',
+      created_by: newId(),
+    },
+  }),
   connector_calls: (tenantId) => ({
     row: {
       tenant_id: tenantId,

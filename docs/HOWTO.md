@@ -1115,7 +1115,8 @@ server call that reads or creates a session on a tenant host: use `authenticate`
 done for the session, and answer `403 NETWORK_NOT_ALLOWED`. A session made by a server call has no
 route, so the session hook does not check it: that caller must. Add a new route module to the table
 `MODULES`, and a new caller of `getSession` or of a function that makes a session also to the list of
-case `T12F harden 9`, both in `packages/server/test/network/harden.test.ts` (they fail until then).
+case `T12F harden 9`, both in `packages/server/test/network/harden.test.ts` (they fail until then). A way in
+that takes a bearer credential is a kind of `/api/v1` ("Add a credential kind"), whose stage asks already.
 
 ## Write and run a script locally
 
@@ -1465,6 +1466,8 @@ A public procedure is callable with an API key at `POST /api/v1/<group>/<name>` 
 4. Run `pnpm check` (`public-api`) and `pnpm check:contract`.
 5. Never remove the mark or break the procedure within 365 days of a `-public` export: add a new
    procedure instead, or make a `/v2` (`docs/API.md`, "Versioning").
+
+Its handler reads the context with `accessContext(context)`, never `tenantContext`, which throws for an API key.
 
 Change a public procedure or `errors.ts`: run `pnpm api:openapi`. When a merge conflict arises in
 `v1.json`, resolve it by running `pnpm api:openapi` again, never by editing the file by hand.
@@ -1994,3 +1997,41 @@ The readers are in `packages/server/src/assistant/files` (`docs/ARCHITECTURE.md`
 7. If the kind cannot be uploaded yet, allow it in `packages/server/src/files/detect.ts`, with a check of its first
    bytes.
 8. Run `pnpm test packages/server/test/assistant-files`, then `pnpm verify`.
+
+## Add a credential kind
+
+A credential kind is another sort of bearer text that `POST /api/v1/*` accepts (the one built is the API key,
+`erpk1_`). The stage (`packages/server/src/api-keys/stage.ts`) does not change for it.
+
+1. **The interface** (`api-keys/credentials.ts`): `ApiCredentialKind` is `{ prefix, tenantOf(text),
+   verify(text, tenantId, now?) }`. `tenantOf` answers the workspace a text names, or null, and reads nothing.
+   `verify` answers an `ApiPrincipal` (`kind`, `id`, `name`, `roleId`, `expiresAt`, `rate: { kind: 'key', id }`,
+   `meter`, `requestIdPrefix`) or null. Null for every refusal, so a caller cannot tell them apart. A failed
+   read throws (`500`), it is never a `401`. `verify` reads only inside the tenant it was given
+   (`getTenantDb(tenantId)`), and compares the secret also when there is no row, as `api-keys/kind.ts` does.
+2. **The prefix** matches `[a-z0-9]+_` and neither equals, starts nor continues another kind's. A prefix
+   `erp<letter><digit>_` is removed from logs by the scrubber; any other shape must first be added to `SECRET` in
+   `packages/server/src/adapters/scrub.ts`.
+3. **The text**: `mintCredential(prefix, tenantId, id)` (`api-keys/format.ts`) returns `text` (show or send it
+   once), `secretHash` and `last4` (all that may be stored); `parseCredential(prefix, text)` gives back
+   `{ tenantId, id, secret }` or null; `secretMatches` compares in constant time. No text goes into an error,
+   log, audit detail or event.
+4. **Define it** once with `defineApiCredentialKind(kind)` in its own file, which the stage imports for its
+   effect (as it imports `./kind.ts`), so a clash of prefixes stops the start.
+5. **What the stage still checks**, for every kind: the host and that the text names its tenant, the workspace
+   `active` with `api.keys`, `verify`, the fresh state, `rate.tenant`, the workspace's network allow-list
+   (`networkRefuses`; no kind can opt out, whatever its principal says), the principal's bucket (`rate.key`),
+   `POST` to a public procedure, the payment stage, the procedure's feature, the quota `api.calls_month`, the
+   role's access and the procedure's quota. The hour rows of `platform.api_key_hours` are written for `api_key`
+   only, and only calls of the metric `api_key_calls` count towards `api.calls_month`: a kind with another
+   `meter` that needs a limit of its own adds it. A kind that needs its own feature, quota or read-only rule
+   extends the interface and the stage, with its own review.
+6. **`commandId`**: only the prefix `apikey:<uuid>` of `requestIdPrefix` tells two callers apart. A kind with
+   another prefix that may write adds it to `commandPrincipal` in `packages/db/src/command-log.ts` first
+   (`docs/contracts/records.md` §6.14); without that its callers share each other's `commandId`s.
+7. **Tests**: the text format; every refusal gets the same `401` after one compare; a text of another tenant is
+   refused before any read; no read for a malformed text; the planted secret is in no log, audit row, event,
+   report or header (as `server/test/api-keys/leak.test.ts`); two callers and one `commandId`; an isolation
+   case for every new table and function.
+8. **Review**: it changes sign-in, so it ships only after an independent review by someone who did not see the
+   work (`CLAUDE.md`).

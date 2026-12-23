@@ -1001,6 +1001,13 @@ async function buildTenant(
         JSON.stringify({ v: 1, data: `${sentinel} verifier` }),
       ],
     );
+    // One hour of API key use of the tenant (T09AS01): the key id is the id of its record, the
+    // caller address carries the sentinel, so a read of it would leak.
+    await c.query(
+      `insert into platform.api_key_hours (tenant_id, key_id, hour, calls, addresses)
+       values ($1::uuid, $2::uuid, date_trunc('hour', now(), 'UTC'), 1, array[$3::text])`,
+      [seeded.tenantId, recordId, `${sentinel} address`],
+    );
     // The Calendly route of the tenant (TSCHS03b): a key named after the tenant id, held by a
     // connection with the id of its record.
     await c.query(
@@ -1160,6 +1167,27 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
+  // An API key of the owner (T09AS09) and one hour of its use; its name and the caller address
+  // carry the sentinel, so an answer that holds them shows it.
+  const apiKeyId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'api_keys',
+      values: {
+        id: apiKeyId,
+        name: `${sentinel} key`,
+        role_id: own.roleId,
+        created_by: ownerId,
+      },
+    },
+  ]);
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.api_key_hours (tenant_id, key_id, hour, calls, addresses)
+       values ($1::uuid, $2::uuid, date_trunc('hour', now(), 'UTC'), 1, array[$3::text])`,
+      [seeded.tenantId, apiKeyId, `${sentinel} caller`],
+    ),
+  );
   // The customer portal's settings (T20AS11): an enabled row (version 1) whose title carries the
   // sentinel, so an answer that holds it shows it.
   await seedWorkflowRows(seeded.tenantId, [
@@ -1452,6 +1480,7 @@ async function buildTenant(
     portalUserVersion: 1,
     portalHost,
     portalActiveUserId,
+    apiKeyId,
   };
   const tenant: Tenant = {
     ids,
@@ -1531,6 +1560,7 @@ async function buildTenant(
       ids.aiSpareConversationId,
       ids.portalUserId,
       ids.portalActiveUserId,
+      ids.apiKeyId,
       // The token of the portal session: an answer to A that holds B's shows it.
       portalSession.cookie.slice(portalSession.cookie.indexOf('=') + 1),
     ],
@@ -2022,6 +2052,7 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.script_operations x where x.tenant_id = $1::uuid',
     ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
+    'platform.api_key_hours': ['x::text', 'platform.api_key_hours x where x.tenant_id = $1::uuid'],
     'platform.portal_domains': [
       'x::text',
       'platform.portal_domains x where x.tenant_id = $1::uuid',

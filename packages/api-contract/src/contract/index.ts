@@ -4,6 +4,7 @@
 import { access } from './access.ts';
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
+import { apiKeys } from './api-keys.ts';
 import { approvals } from './approvals.ts';
 import { assistantFiles } from './assistant-files.ts';
 import { audit } from './audit.ts';
@@ -35,6 +36,7 @@ import { people } from './people.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
+import { publicApi } from './public-api.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { reports } from './reports.ts';
@@ -91,6 +93,8 @@ export const contract = {
   schedule,
   knowledge,
   print,
+  publicApi,
+  apiKeys,
   reports,
   settings,
   changes,
