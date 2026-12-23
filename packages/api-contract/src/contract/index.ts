@@ -1,6 +1,7 @@
 // The tenant API (docs/ARCHITECTURE.md section 10), all under `/api/rpc`. Handlers implement it
 // (packages/server), clients call it (runtime, builder, apps/client). Procedures are only added;
 // `pnpm check:contract` guards removals and renames against the exported contracts.
+import { access } from './access.ts';
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
@@ -53,6 +54,7 @@ export const contract = {
   members,
   money,
   org,
+  access,
   builder,
   ai,
   aiBuilder,

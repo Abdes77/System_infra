@@ -311,6 +311,11 @@ export const FEATURES = [
     key: 'money.packs',
     description: 'Country packs of the legal entities; off unless granted',
   },
+  {
+    key: 'access.explain',
+    description:
+      'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

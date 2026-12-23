@@ -179,9 +179,12 @@ export const csvProcedures = {
   exportCsv: impl.records.exportCsv.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const { store, schema, policy, db, actor } = tenantContext(context);
-      // The first page also refuses an unknown or unreadable type.
+      // Only the records the caller may export (design part 12, 2.14): `read` and `export` both
+      // hold on each. The first page also refuses an unknown or unreadable type, and a type the
+      // caller may not export (`FORBIDDEN`).
       let page = await store.list({
         typeId: input.typeId,
+        action: 'export',
         ...(input.filter ? { filter: input.filter } : {}),
         ...(input.sort ? { sort: input.sort } : {}),
         limit: PAGE,
@@ -207,6 +210,7 @@ export const csvProcedures = {
         if (truncated || page.nextCursor === null) break;
         page = await store.list({
           typeId: input.typeId,
+          action: 'export',
           ...(input.filter ? { filter: input.filter } : {}),
           ...(input.sort ? { sort: input.sort } : {}),
           cursor: page.nextCursor,

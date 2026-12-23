@@ -3,8 +3,14 @@
 // `settings`: it is opaque (§2.6). Conditions (`when`, `visibleWhen`) are only required to be
 // objects here; `parseExpr` judges them in `document.ts`.
 
-import { GRANT_KEYS, VIA_BRANCHES_MAX } from '@erp/permissions';
-import { FIELD_TYPE_KEYS, SYSTEM_FIELDS } from '@erp/records/model';
+import {
+  GRANT_KEYS,
+  NAMED_ACTION_PATTERN,
+  NAMED_ACTIONS_MAX,
+  RULE_ACTIONS,
+  VIA_BRANCHES_MAX,
+} from '@erp/permissions';
+import { FIELD_TAGS_MAX, FIELD_TYPE_KEYS, SYSTEM_FIELDS, TAG_PATTERN } from '@erp/records/model';
 import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
 import {
@@ -17,6 +23,7 @@ import {
   OBJECT_KINDS,
   PAGE_PARAMS_MAX,
   PAGE_VARS_MAX,
+  TAG_RULES_MAX,
   TEXT_MAX,
   VIEW_COLUMNS_MAX,
   VIEW_MEASURES_MAX,
@@ -160,6 +167,13 @@ export const fieldBodySchema = z.strictObject({
   defaultValue: z.strictObject({ formula: formulaSchema }).optional(),
   showWhen: z.strictObject({ formula: formulaSchema }).optional(),
   orgUnitDefault: z.literal('creator').optional(),
+  // docs/design/part-12.md 2.12: 1 to FIELD_TAGS_MAX classification tags, each once.
+  tags: z
+    .array(z.string().regex(TAG_PATTERN))
+    .min(1)
+    .max(FIELD_TAGS_MAX)
+    .refine((tags) => new Set(tags).size === tags.length)
+    .optional(),
 });
 
 export const navItemBodySchema = z.strictObject({
@@ -245,12 +259,32 @@ const accessRule = z.strictObject({
     .max(VIA_BRANCHES_MAX)
     .optional(),
 });
+/**
+ * Tag rules (design part 12, 2.12): at most `TAG_RULES_MAX` entries, each a tag of `TAG_PATTERN`
+ * to `hidden` or `readonly`. Used for a role's `tagRules` and a type rule's `tags`.
+ */
+const tagRuleMap = z
+  .record(z.string().regex(TAG_PATTERN), z.enum(['hidden', 'readonly']))
+  .refine((m) => Object.keys(m).length <= TAG_RULES_MAX);
+/**
+ * Named actions (design part 12, 2.14): at most `NAMED_ACTIONS_MAX` keys matching
+ * `NAMED_ACTION_PATTERN`, none of the four `RULE_ACTIONS`, each an access rule as the four.
+ */
+const namedActions = z
+  .record(z.string().regex(NAMED_ACTION_PATTERN), accessRule)
+  .refine(
+    (m) =>
+      Object.keys(m).length <= NAMED_ACTIONS_MAX &&
+      Object.keys(m).every((k) => !(RULE_ACTIONS as readonly string[]).includes(k)),
+  );
 const typeRule = z.strictObject({
   read: accessRule.optional(),
   create: accessRule.optional(),
   update: accessRule.optional(),
   delete: accessRule.optional(),
   fields: z.record(idSchema, z.enum(['hidden', 'readonly'])).optional(),
+  tags: tagRuleMap.optional(),
+  actions: namedActions.optional(),
 });
 export const roleBodySchema = z.strictObject({
   name: localizedTextSchema,
@@ -258,6 +292,7 @@ export const roleBodySchema = z.strictObject({
   rules: z.record(idSchema, typeRule),
   homePageId: idSchema.optional(),
   order: z.number().refine(Number.isFinite).optional(),
+  tagRules: tagRuleMap.optional(),
 });
 
 /** A text of `min` to `max` characters (code points, as §2.1 counts). */
