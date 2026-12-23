@@ -2100,7 +2100,7 @@ procedures below are.
 
 1. `overrides.setLimit { tenantId, key, value }` (permission `plans.write`) with one of the keys
    `rate.tenant`, `rate.user`, `rate.key`, `rate.portal`, `db.concurrent`, `records.count`,
-   `storage.bytes`, `ai.tokens_month`, `import.rows` and a whole number above zero (a `storage.bytes`
+   `storage.bytes`, `ai.tokens_month`, `import.rows`, `portal.users`, `portal.links` and a whole number above zero (a `storage.bytes`
    value above 2 GiB is accepted).
 2. The change reaches the request path within the tenant-state cache time (30 s) and the job runner
    at the tenant's next run.
@@ -2110,8 +2110,8 @@ procedures below are.
 tenant's limits, `0` keeps it in `observe` even after `LIMITS_ENFORCE=1`; `null` leaves it to
 `LIMITS_ENFORCE` again.
 
-**Switch everyone to `enforce`.** Set `LIMITS_ENFORCE=1` in the client API and the worker hosting
-projects and redeploy. Do it only after the `docs/HUMAN_TODO.md` items of track T06C (the two weeks
+**Switch everyone to `enforce`.** Set `LIMITS_ENFORCE=1` in the client API, the worker and the portal project
+(see "Portal fair use (track T20C)" below) and redeploy. Do it only after the `docs/HUMAN_TODO.md` items of track T06C (the two weeks
 of readings, the import dialog, the front-door decision). What then changes, for each tenant
 without its own `limits.enforce`:
 
@@ -2126,6 +2126,31 @@ without its own `limits.enforce`:
 - the client app retries a refused read twice and shows one toast for a refused write.
 
 To go back, unset `LIMITS_ENFORCE` (or set it to anything but `1`) and redeploy.
+
+## Portal fair use (track T20C)
+
+Requests on portal hosts and the ceilings on portal users and public links (`docs/ARCHITECTURE.md`,
+"Portal fair use (track T20C)"). There is no portal screen for a refusal yet (`autobuild/UI_DEFERRED.md`).
+
+**Raise one tenant's limit.** `overrides.setLimit { tenantId, key, value }` (permission `plans.write`)
+with `key` `rate.portal` (requests a minute of one portal visitor), `portal.users` or `portal.links` and
+a whole number above zero. It takes effect within 30 s; `value: null` goes back to the plan's value or
+the default.
+
+**Read the counts.** `limits.report { days }` and `usage.daily` show `over.rate.portal`,
+`over.rate.tenant` and `over.portal.users`. `limits.status` (the tenant's own procedure) lists
+`portal.users` with the count and `portal.links` with no count until T20D. It does not show the portal
+process's request buckets.
+
+**Spare or enforce one tenant.** `overrides.setLimit` with key `limits.enforce`: `1` enforces, `0` keeps
+the tenant in `observe`, `null` leaves it to `LIMITS_ENFORCE`.
+
+**Switch on.** The portal is a process of its own: `LIMITS_ENFORCE=1` must also be set on the portal's
+hosting project, then redeploy. A tenant then gets:
+
+- a portal visitor over `rate.portal`, or a tenant over `rate.tenant`: `429 RATE_LIMITED` with
+  `Retry-After` and the `RateLimit-*` headers (the portal has no screen for it yet: nothing retries);
+- an admin who invites a portal user at `portal.users`: `402 QUOTA_EXCEEDED` `{ key, used, limit }`.
 
 ## Rollouts: step by step (track T11E)
 

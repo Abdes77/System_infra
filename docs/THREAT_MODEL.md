@@ -451,6 +451,12 @@ Residual risks of the portal sign-in, accepted:
   write (`portal.profileSet`) checks the session row again in its transaction.
 - The audit rows of `portal.profileSet` name the portal user in `actor_user_id`, a column that
   otherwise holds members (DECISIONS, T20AS10); readers that resolve it to a member find nobody.
+- T20C-F7 (open, not accepted; found by reading, not reproduced): a code write of the sign-in start or
+  verify that fails otherwise than by a throttle or the database cap answers 500 (the start before its
+  floor), and only a known address under its limits reaches that write.
+- T20C-F8 (open, not accepted; found by reading, not reproduced): ids count up inside one millisecond and
+  `x-request-id` shows one; a start that issues a code makes more ids than one for an unknown address,
+  so a stranger flooding a quiet process might see the gap.
 
 ## Custom portal domains (track T20E)
 
