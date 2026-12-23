@@ -387,3 +387,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 22:20 UTC: T09E READY: pull request 179, in the lane, joins bundle 4 as its sixth merge. Its place goes to TSI1 (session_016VpDmnrJfuVsrHpd6SzaCD, claude/final-build-tsi1-a from TSI0's cae0860e; order 140).
 - 2026-12-23 22:26 UTC: repairs 3 built (47 cases of experiment-rules held once awaited; lint refuses floating promises in tests; page-data-settings; check:selftest 72 to 22-26 s); review running; one pull request with K1's repair.
 - 2026-12-23 22:38 UTC: repairs 3 reviewed: approve (3.7 million refused imports compared, none lost); the gap for Playwright's own promises written down and on the board.
+- 2026-12-23 22:52 UTC: TWS18 corrects its KWS9 (e): not settled (1.031, 1.0498, 1.116, 0.985; limit 1.05; noise of the machine); one more step for a finer measurement; order 105 corrected on the board.
