@@ -7867,3 +7867,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TAS5S07r: a copy that fails for no known reason on the last attempt ends `failed` with code `copy_failed`; the run still fails after that, so the failure is seen, as with report files.
 - TAS5S07r: a sender without a name is called by their address in the mail, as in the invitation.
 - TAS5S07r: `packages/server/test/email/union.test.ts` gets one line for the new caller of `sendEmail` (`share/send.ts`), as the test itself asks of every new caller; its brief wanted that folder unedited. Rejected: calling `sendEmail` under another name, which would hide the call from the check.
+- TAS5S07r (review): a copy that finds every database place of the workspace taken (`TenantBusyError`) ends nothing, also on the last attempt: the runner queues the run again and uses no attempt, as in `import-schedules/fire.ts`.

@@ -16,7 +16,7 @@
 //
 // A feature that is off ends the job in `@erp/jobs`. Who knows the shape of a checked screen hands
 // in `cut`; no process defines the job without it.
-import { type Json, platformApi } from '@erp/db';
+import { type Json, platformApi, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { defineJob, type JobContext, type JobResult, jobByName, RUN_LIMIT_MS } from '@erp/jobs';
 import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
@@ -306,6 +306,9 @@ async function contentsOf(run: Run): Promise<Contents | (ShareEnd & { error?: un
   try {
     return await copyContents(run);
   } catch (error) {
+    // Every place of the tenant's database was taken: the runner comes back after a wait and uses
+    // no attempt, so the share does not end here, also not on the last one.
+    if (error instanceof TenantBusyError) throw error;
     const code = error instanceof ScreenCopyError ? error.code : COPY_FAILED;
     if (COPY_ENDS.has(code)) return { state: 'failed', code };
     if (run.ctx.lastAttempt) return { state: 'failed', code, error };

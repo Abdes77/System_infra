@@ -2,6 +2,7 @@
 // mail and what is in it, every way a share ends without one, and that a copy holds only what the
 // sender may export at that moment. `sales` shares and exports what they read unless a case gives
 // them another role. The crash points are in `crash.test.ts`.
+import { TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { jobByName } from '@erp/jobs';
@@ -347,6 +348,25 @@ describe('the send job', () => {
     await runQueue(ws);
     expect(tries).toHaveLength(5);
     await endedUnsent(id, { state: 'failed', code: 'copy_failed' });
+  });
+
+  it('ends no copy because the database of the workspace was busy, also on the last attempt', async () => {
+    const mark = newMark();
+    await deal(ws, mark, 'busy');
+    const guest = outsider();
+    const id = await shareCopy(ws, mark, [guest]);
+    const busy = async () => {
+      throw new TenantBusyError(1);
+    };
+    const last = runContext(ws, id, { attempt: 5, lastAttempt: true });
+    await expect(shareSendRun(last, { cut: busy })).rejects.toBeInstanceOf(TenantBusyError);
+    expect(await rowOf(ws, id)).toMatchObject({ state: 'queued', code: null, sentAt: null });
+    expect(await statesOf(ws, id)).toEqual(['queued']);
+    expect(await toldOf(ws, id)).toEqual([]);
+    // The runner comes back after the wait.
+    expect(await runQueue(ws)).toEqual(['done']);
+    expect(await statesOf(ws, id)).toEqual(['sent']);
+    expect(await inbox(guest)).toHaveLength(1);
   });
 
   it('ends a link of a workspace without a host, and nothing is mailed', async () => {
