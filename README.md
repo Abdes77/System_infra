@@ -66,6 +66,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 11. Pull request 127, TIMPD1, chain d. Deploy: nothing
 12. Pull request 153, TIMPK, chain d. Deploy: nothing
 13. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
+14. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
 
 ## Who builds what
 
@@ -159,7 +160,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T13:51Z, orders read 46 of 46; 28 places
+- a: last heard from 2026-12-23T13:53Z, orders read 46 of 46; 28 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 46; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T12:40Z, orders read 40 of 46; 13 places
 - d: last heard from 2026-12-23T13:36Z, orders read 42 of 46; 19 places
