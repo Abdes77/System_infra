@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS7BS08",
+    "phase": "review",
+    "attempt": 1,
+    "base": "120ad5efe3eb989e9b232ac19ff7f43e63dc807c",
+    "issued": false,
+    "issued_at": "2026-12-23T09:12:35Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS7BS01": {
       "status": "done",
@@ -72,7 +81,7 @@
     },
     "TS7BS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS7BS09": {
       "status": "todo",
@@ -117,6 +126,14 @@
     "TS7BS19": {
       "status": "todo",
       "attempts": 0
+    },
+    "TS7BS16b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS11b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -144,6 +161,5 @@
     "TS7BS19"
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
-  "runner_started_at": "2026-12-22T23:48:11Z",
-  "reason": "stop 1, do autobuild/steps/ORCHESTRATOR_NOTES.md items 3 to 8 before resume. TS6A is in the lane and counts as met: merge 1d8fa6c3a99b8e8c02fd47b90c420dd859ffca0e, then replan so that only steps that need TS7A or TS6B wait for them"
+  "runner_started_at": "2026-12-22T23:48:11Z"
 }
