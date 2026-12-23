@@ -2011,4 +2011,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TAS9S08 | KTAS9C | p95 35.9 ms (1.5 MB photo), 40.3 ms (1 MB text), without the scan | target met (at most 300 ms); ASSISTANT_FILES_KPI=1 |
 | 2026-12-23 | TAS9S08 | K1 | 0 leaks; 2527 cases, 0 failed; tables 97 of 97, procedures 228 of 228, jobs 50 of 50; 230.9 s of 240 | target met (0 leaks); on a fresh test database, second run: the first was stopped at 240 s |
 | 2026-12-23 | TAS9S08 | K2 | 100 % (13003 of 13003 matrix cases) | target met (100 %) |
+| 2026-12-23 | TAS9-close | K1 | 0 leaks; 2793 cases, 0 failed; tables 106 of 106, procedures 249 of 249, jobs 55 of 55; 255 s | target met; merged with main b97228fce, fresh test database; its suite in accept:run was stopped at 240 s twice in this container |
 | 2026-12-23 | TAS9-close | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3482 ms, p95 6506 ms; queue empty after 51 s | target met; pnpm rehearse:upgrade |
