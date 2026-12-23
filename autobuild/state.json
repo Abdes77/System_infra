@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:30:31Z",
   "runner": "016VpDmk7bb4Py3uzx8aG1y7",
   "lean": true,
@@ -65,8 +65,12 @@
       "review": "applied"
     },
     "TAS9S08": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:03:24Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TAS9S09": {
       "status": "todo",
@@ -85,6 +89,5 @@
     "TAS9S09"
   ],
   "watchdog": "trig_01GBpAk5WjocCe1PctYW3Zc9",
-  "runner_started_at": "2026-12-23T02:30:34Z",
-  "reason": "TAS9S07: models back to Opus"
+  "runner_started_at": "2026-12-23T02:30:34Z"
 }

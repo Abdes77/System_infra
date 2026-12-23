@@ -1734,3 +1734,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TAS9S01 | K4 | 0 failed of 5949; old session worked; jobs 1786 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 13048 ms, p95 14259 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | TAS9S01 | K4 | 0 failed of 6007; old session worked; jobs 1802 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 16166 ms, p95 17358 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TAS9S08 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1554 ms, p95 5435 ms; queue empty after 56 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TAS9S08 | KTAS9A | 100 % of 578 hostile files (434 pictures, 144 texts and tables) end as a code or a valid copy; slowest 1104 ms; memory 59 MB (pictures), 85.5 MB (texts) | target met (100 % of at least 200; 2 s; 128 MB); packages/server/test/assistant-files, slowest timed over the same two sets |
+| 2026-12-23 | TAS9S08 | KTAS9B | 0 of 40 photos keep place, device or thumbnail | target met (0); pictures.test.ts |
+| 2026-12-23 | TAS9S08 | KTAS9C | p95 35.9 ms (1.5 MB photo), 40.3 ms (1 MB text), without the scan | target met (at most 300 ms); ASSISTANT_FILES_KPI=1 |
+| 2026-12-23 | TAS9S08 | K1 | 0 leaks; 2527 cases, 0 failed; tables 97 of 97, procedures 228 of 228, jobs 50 of 50; 230.9 s of 240 | target met (0 leaks); on a fresh test database, second run: the first was stopped at 240 s |
+| 2026-12-23 | TAS9S08 | K2 | 100 % (13003 of 13003 matrix cases) | target met (100 %) |

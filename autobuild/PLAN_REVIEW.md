@@ -58,3 +58,7 @@ One round, 23 December 2026: three critics that did not write the plan. Each fin
 | 15 | K4 three times in S01 | applied: only the gate runs it |
 
 `node autobuild/ab.mjs validate`: 0 errors. One warning, "the last step should be kind accept": the documents come last, as the assignment asks.
+
+## Which model reviewed TAS9S07
+
+Fable at high (23 December 2026; `usageScopes` 0.37, below 0.70). Afterwards `models` and `review` were set back to Opus, so no later step can reach Fable. Nothing is owed.

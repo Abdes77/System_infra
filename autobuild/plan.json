@@ -7,8 +7,7 @@
   "max_attempts": 4,
   "models": [
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmk7bb4Py3uzx8aG1y7",
   "requirements": {
@@ -596,7 +595,7 @@
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS9S07.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS9S07.review.md ] && exit 0; L=.tmp/tas9/verify-TAS9S07.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "protect": [
