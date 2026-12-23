@@ -19,7 +19,7 @@ const PLACEHOLDER = /\{([a-zA-Z]{1,40})\}/g;
 /**
  * A built-in text: from the catalog of the exact language, else of its first part (`sv-SE` reads
  * `sv`), else in English. `lang` is `en` in that last case and must be marked where the text is
- * shown (`Words` of the kit does it); otherwise it is null. `{name}` is filled in one pass, so what
+ * shown (`CatalogText` of the kit does it); otherwise it is null. `{name}` is filled in one pass, so what
  * a value holds is never read as a placeholder; one without a value stays as it is.
  */
 export function siteText(

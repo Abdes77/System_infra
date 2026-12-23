@@ -39,7 +39,7 @@ export interface PartRenderInput<C> {
   site: PartSite;
   sectionId: string;
   page: { key: string };
-  /** The level of the section's own heading: 1 for the first of the page, else 2. */
+  /** The level of the section's own heading: 1 for a `hero` that is the first of the page, else 2. */
   heading: 1 | 2;
   /** Whether the first picture of the page is in this section. */
   firstPicture: boolean;
