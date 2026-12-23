@@ -59,6 +59,11 @@ state the spec names.
   raises nothing without `advertising.core`: the claim asks (TADSS15c). So a change that was in flight when the feature went is
   still recorded and cleared up.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Out of `sending` or `unknown` to `ready`, `waiting` or `failed`, a row that still has an `open_step` needs `open_step: null` in `set` (TADSS15a). Give it only when the answer or the read-back settled the step, or when sending twice does no harm (a pause). To `unknown` give nothing: the step goes along.
+- From `sending`, `waiting` is allowed only with `account` and `edit_rate`; the wait `stale` of a first cap is decided in the claim (TADSS15c), else answer `again`.
+
 ## Done when
 
 - `conflict` on a budget and on a create; a refused lower budget pauses the campaign

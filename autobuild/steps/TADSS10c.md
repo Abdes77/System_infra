@@ -46,6 +46,11 @@ never sends a raising request that is not the last.
   its own (`noteOpenStep`, TADSS15a; null: no longer ours, nothing is sent). The transaction that records that step clears it; so
   does an answer that proves nothing was sent (`not_sent`, a refusal while it is built). Reads write none.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Out of `sending` or `unknown` to `ready`, `waiting` or `failed`, a row that still has an `open_step` needs `open_step: null` in `set` (TADSS15a). Give it only when the answer or the read-back settled the step, or when sending twice does no harm (a pause). To `unknown` give nothing: the step goes along.
+- `noteOpenStep` throws while a step is open. The transaction that records a step, or an answer that proves nothing left, sets `open_step` null itself: there is no function for it. `steps` in a move is always the whole list.
+
 ## Done when
 
 - `apply.test.ts` on all five simulated platforms: every action kind, a crash between any two steps goes on without a repeat, time

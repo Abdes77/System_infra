@@ -58,6 +58,10 @@ follows its share.
 - **Registered with the feature `core`** (contract section 8): `runJob` skips a job whose feature is not in the plan. The cleaning,
   the tidying of routes and the exact exposure run at every stage; end days and the cap only with `advertising.core`.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- **Two runs of the same tenant and kind never overlap** (review of TADSS05a): `woken` is one mark per tenant and kind, so an overlap can lose a wake-up. Key the job by tenant and kind, end the run well inside its own limits, and test that a second run beside a first does nothing.
+
 ## Done when
 
 - the cap: a reading of 59 and of 61 minutes; a reading that fails; a second proposal while the first is `unknown`

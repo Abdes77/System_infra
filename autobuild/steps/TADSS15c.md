@@ -63,6 +63,11 @@ A change is judged on what is true at that moment and marked as being sent, in o
   all count. Without `advertising.core` or a key the door asks for that account, or in stage `restricted` or `shut`: only a pause or
   a removal is claimed; everything else, a lower budget too, waits (`account`).
 
+**From the finished steps (23 December 2026, chain C):**
+
+- A change that was sent before cannot become `proposed`; it throws. When the guard answers `needs_approval` for one that came back by `again`: refuse it (settled first when partial) or let it wait.
+- A first cap of Meta that must wait because no spending is known (`stale`) is decided here, before `sending`: out of `sending` only the reasons `account` and `edit_rate` are allowed.
+
 ## Done when
 
 - the plan without the keys, an override that takes one away, `restricted` with and without `readonly_features`, `shut`: a pause is

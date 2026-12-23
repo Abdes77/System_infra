@@ -54,6 +54,11 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
   refuse all the same (`feature_off`), nothing is concluded from it: the change stays `unknown`, its money counted, asked again
   every 30 minutes.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Out of `sending` or `unknown` to `ready`, `waiting` or `failed`, a row that still has an `open_step` needs `open_step: null` in `set` (TADSS15a). Give it only when the answer or the read-back settled the step, or when sending twice does no harm (a pause). To `unknown` give nothing: the step goes along.
+- Before `noteUnapplied` on a partial row ask `endsUnapplied(row)`: when true, call `settlePartial` first and give its `partial: false`; without it the fifth throws.
+
 ## Done when
 
 - `start` lost at LinkedIn with the group active: not `applied` before the campaign itself is; a step whose key or input depends on

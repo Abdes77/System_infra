@@ -84,6 +84,11 @@ by one tenant even when a process dies half way.
 - **`active` needs an `external_id`** (review of TADSS03a: the table accepts a row without one, and the unique indexes then see no
   collision). `setAccountStatus` and every function that writes an account refuse `active` without it.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- `openLimit` gives a new account 0. After it, for a tenant's first account, call `rescaleLimits` with the `freeMinor` of `budgetTotal`, so that the account gets the whole budget.
+- Signatures as built stand in autobuild/reports/TADSS12a.md under `Provides:`.
+
 ## Done when
 
 - `active` without an `external_id` is refused, for a new row and for a change of status

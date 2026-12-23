@@ -42,6 +42,10 @@ a lower one is in force at once.
   cents, rounded up>)` (TADSS05b), a hint for the order of a stop; no rate: the old hint stays. It never fails its caller. TADSS19d
   calls it at `off`, with 0.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- A change of the budget's currency leaves `split_minor` in the old currency, and months already begun have no rates to the new one: judge a wanted budget with `ratesOn`, which stores nothing, and say in the report how the split follows the new currency.
+
 ## Done when
 
 - the hint after a budget in force, a lower one and an ended one

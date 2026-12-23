@@ -25,8 +25,7 @@ that the **builder** made:
 - A full run has the container to itself: no second test run, server or browser beside it. One step is built at a time.
 - **Slow commands side by side** (chain C, 23 December 2026). Every test and check still runs, as often as before; only the waiting gets
   shorter. Commands that do not depend on each other go into one call, each with its own log and exit code:
-  `for p in typecheck lint check; do (node tools/verify.mjs --only $p > .tmp/only-$p.log 2>&1; echo "$p exit $?") & done; wait` takes 80 s
-  here in place of one after the other. Long test folders are split into two runs that share no file, at most two test runs at once (four
+  `node autobuild/steps/phases.mjs` runs the three `--only` phases side by side (80 s); it is what the gate runs. Long test folders are split into two runs that share no file, at most two test runs at once (four
   CPUs); test files that build their own scratch database, or watch time limits, go in one of the two, not in both. Look at every exit
   code. A script you write to check or measure ends in about a minute, unless a reliable answer needs longer. Never beside a full run.
   When a run fails under this load on a time limit, run that file alone before you call it a failure or a pass.
@@ -198,3 +197,11 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
   hours ahead, so the money's last work has at most those 48 hours before the closing.
 - **For TADA:** a stop with `feature_off` is a stop like any other: state `stopping`, then `off`; plan nothing.
 - **For TADO:** show the reason, and whether days are still open; the override is only for a read that was refused.
+
+## 9. Screens (the owner's order 79; pull request 159 is in `main` since 23 December 2026, 19:03 UTC)
+
+"No screen" in section 4 and in the briefs ends for this track: it has no row in `autobuild/UI_DEFERRED.md` and adds none. The screens
+its design gives it (the terms before `advertising.start` and again for newer terms, TADSS07a and 19d; those of 25c, 26a and 26b) are
+built by the track. **TADSS01 merges `main` with `autobuild/designs/vanyre/` and takes commit 4af85186c; until then no step builds a
+screen**, and the orchestrator adds the screen steps to the plan before TADSS33. A brief that says "one line for UI_DEFERRED.md" now
+means: one line `Screen:` in the report, from which that step is written. Shell, navigation and tokens belong to TUI01.

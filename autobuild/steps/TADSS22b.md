@@ -57,6 +57,10 @@ The spending of every account is read when it is due, by whichever way its platf
   A connected account is not read at all then.
 - After each complete reading of a managed account it calls `bookDays` (TADSS22c).
 
+**From the finished steps (23 December 2026, chain C):**
+
+- **Two runs of the same tenant and kind never overlap** (review of TADSS05a): `woken` is one mark per tenant and kind, so an overlap can lose a wake-up. Key the job by tenant and kind, end the run well inside its own limits, and test that a second run beside a first does nothing.
+
 ## Done when
 
 - a report that says `done` without a link

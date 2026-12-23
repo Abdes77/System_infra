@@ -53,6 +53,10 @@ and a pause that fails is tried until it works.
   lost answer is sent again as always; where a good answer proves nothing (TikTok), it is sent once more after an hour and then
   counted so.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Out of `sending` or `unknown` to `ready`, `waiting` or `failed`, a row that still has an `open_step` needs `open_step: null` in `set` (TADSS15a). Give it only when the answer or the read-back settled the step, or when sending twice does no harm (a pause). To `unknown` give nothing: the step goes along.
+
 ## Done when
 
 - a stop while a cap is `unknown`, and between two of its steps: not cancelled, read back, ended

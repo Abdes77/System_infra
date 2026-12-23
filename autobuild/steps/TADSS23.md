@@ -58,6 +58,10 @@ Accounts are looked at as often as their spending asks for, and paused before a 
   for `advertising.core`; without it the run is: the stop of TADSS24b, pauses that are open and have no job, `figures` made due
   while a managed account has a day that is not booked, done. **Whatever it must do at every stage it does by a pause.**
 
+**From the finished steps (23 December 2026, chain C):**
+
+- **Two runs of the same tenant and kind never overlap** (review of TADSS05a): `woken` is one mark per tenant and kind, so an overlap can lose a wake-up. Key the job by tenant and kind, end the run well inside its own limits, and test that a second run beside a first does nothing.
+
 ## Done when
 
 - `under-stop.test.ts`: 40 campaigns at the pace of the platform: 40 pauses, and no read before the last; a person switches one on

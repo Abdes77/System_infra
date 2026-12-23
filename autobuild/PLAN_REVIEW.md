@@ -223,3 +223,9 @@ Where the code shows the list was not right:
 - TADW will be in `main`: 01 names its exports, 07b the dependency line, 18a keeps `text_check_missing` as a guard, 32 adds the test of Q41.1197.
 - Report of TADSS04: 09b (`platform_id` and `state` together), 10a (conversions, ids of 200), 14 (a swapped id whose row exists), 14b (`paused_by`), 22a (no defaults). For 05a, 05b, 05c: named constraints, a case per check; in 05c two checks on `kept_closed`, `lost` and `released_at`.
 
+
+## Chain C, 23 December 2026: after TADSS05a
+
+- Gate: `phases.mjs` runs the unchanged typecheck, lint and check side by side. Order of the free steps: what is prepared and what TADI waits for first. No check, need or review changed.
+- Review of TADSS05a (no overlap of runs): 14, 20b, 22b, 23. Reports of 15a: 10c, 15c, 16, 17, 18b, 19c. Of 12a: 11a, 12b.
+- Screens: contract section 9. Screen steps are added to the plan with the merge of `main` (TADSS01).

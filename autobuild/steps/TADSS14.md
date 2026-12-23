@@ -52,6 +52,10 @@ word is handed on.
 - **A long or empty text from outside never fails a page** (review of TADSS04): `final_url` takes 1 to 8,192 characters and
   `review_reasons` 64 KiB. The reader writes null for an empty or too long address and shortens the reasons before it writes.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- **Two runs of the same tenant and kind never overlap** (review of TADSS05a): `woken` is one mark per tenant and kind, so an overlap can lose a wake-up. Key the job by tenant and kind, end the run well inside its own limits, and test that a second run beside a first does nothing.
+
 ## Done when
 
 - an object with an empty address, one of 9,000 characters and reasons of 70 KiB: the page is stored, the other objects too
