@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <title>Björkdala Rör &amp; Värme</title>
+    <meta name="theme-color" content="#0b5d3b" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#ff00ff" />
+    <link rel="stylesheet" href="/css/framework.css" />
+    <link rel="stylesheet" href="https://fonts.example.net/css?family=Inter" />
+    <link rel="stylesheet" href="css/site.css?v=4" />
+    <link rel="stylesheet" media="print" href="/css/print.css" />
+    <link rel="icon" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          { "@type": "WebSite", "url": "https://www.bjorkdala.example/" },
+          {
+            "@type": "Plumber",
+            "name": "not read by the smallest rule",
+            "logo": "/img/never.png"
+          },
+          {
+            "@type": ["LocalBusiness", "HVACBusiness"],
+            "name": "Björkdala Rör & Värme",
+            "logo": { "@type": "ImageObject", "url": "http://www.bjorkdala.example/img/logo-512.png" }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a href="/"><img src="/img/logo.png" alt="Björkdala Rör &amp; Värme" class="site-logo" /></a>
+      <img src="/img/phone.png" alt="" />
+      <nav class="navbar">
+        <a class="nav-link" href="/tjanster">Tjänster</a>
+        <a class="btn btn-primary" href="/boka">Boka tid</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Rörmokare i Björkdala</h1>
+      <picture><img src="/img/van.jpg" alt="Vår servicebil" width="800" height="600" /></picture>
+      <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-src="/img/team.jpg" alt="Teamet" />
+      <img src="https://count.example.net/p.gif" width="1" height="1" alt="" />
+      <section>
+        <h2>Certifications</h2>
+        <a href="/"><img src="/img/safe-water-logo.png" alt="Säker vatten logo" /></a>
+      </section>
+    </main>
+    <div id="cookie-banner" class="cookie-consent">
+      <button class="accept" style="background: #00aa44">OK</button>
+    </div>
+  </body>
+</html>
