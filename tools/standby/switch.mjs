@@ -85,7 +85,7 @@ import {
   vercelDriver,
 } from './hosting.mjs';
 import { waitFor } from './pg-local.mjs';
-import { checkPairRoles, closeDb, connectDb, StandbyRoleError } from './roles.mjs';
+import { checkPairRoles, closeDb, connectDb, StandbyRoleError, withDeadline } from './roles.mjs';
 import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
 import { pendingSeeds } from './seeds.mjs';
 import { selectPairs } from './setup.mjs';
@@ -289,22 +289,6 @@ function writeState(path, state, { create }) {
 }
 
 // ---------- helpers of the stages ----------
-
-/** Runs `run()`; after `ms` it calls `abort()` and rejects. */
-async function withDeadline(ms, label, run, abort) {
-  let timer;
-  const deadline = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      Promise.resolve(abort?.()).catch(() => {});
-      reject(new StandbyError('TIMEOUT', `${label} did not finish within ${ms / 1000} s`));
-    }, ms);
-  });
-  try {
-    return await Promise.race([run(), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** One `standby.beat()` on the primary of `pair` as erp_replicator: `{ seq, beatAt }`. */
 async function beat(pair, ctx) {

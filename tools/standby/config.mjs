@@ -63,7 +63,7 @@ function readMap(env, label) {
  * a place (`placeOf` of the restore: host, port and database, every local host as `localhost`), so
  * two URLs that name one database compare equal however they write it.
  */
-function direct(url, what) {
+export function direct(url, what) {
   try {
     assertDirectUrl(url);
     if (placeOf(url) === null) throw new Error('not a postgres:// URL');
@@ -76,8 +76,41 @@ function direct(url, what) {
   }
 }
 
+/**
+ * The pair name of the tenant database `id`, with `_` written `-`; `source` says where the id comes
+ * from (a variable, a registry row).
+ */
+export function pairNameOf(id, source) {
+  const name = id.replaceAll('_', '-');
+  // `platform` names the platform database's pair (standbyEnv); a tenant database of that name
+  // would replace it or be left without a standby.
+  if (name === 'platform') {
+    throw new StandbyConfigError(
+      `the tenant database of ${source} gives the pair name "platform", which is the platform database's`,
+    );
+  }
+  if (!NAME.test(name)) {
+    throw new StandbyConfigError(
+      `the tenant database of ${source} gives the pair name "${name}", which does not match ^[a-z0-9][a-z0-9-]*$`,
+    );
+  }
+  return name;
+}
+
+/** Every two of `entries` (`[name, url]`) that reach one database, as `[earlier name, name]`. */
+export function samePlaces(entries) {
+  const seen = new Map();
+  const out = [];
+  for (const [name, url] of entries) {
+    const place = placeOf(url);
+    if (seen.has(place)) out.push([seen.get(place), name]);
+    else seen.set(place, name);
+  }
+  return out;
+}
+
 /** The primaries of the migrator's environment by pair name: `platform`, `main`, the others. */
-function primariesOf(env) {
+export function primariesOf(env) {
   let db;
   try {
     db = loadDbEnv('migrator', env);
@@ -87,44 +120,24 @@ function primariesOf(env) {
     throw new StandbyConfigError('the database environment could not be read');
   }
   const primaries = new Map();
-  const add = (name, url, variable) => {
-    if (!NAME.test(name)) {
-      throw new StandbyConfigError(
-        `the tenant database of ${variable} gives the pair name "${name}", which does not match ^[a-z0-9][a-z0-9-]*$`,
-      );
-    }
+  const add = (name, url) => {
     direct(url, `the primary "${name}"`);
     primaries.set(name, url);
   };
   const { platformUrl, tenantUrls } = db;
-  add('main', tenantUrls.main, 'TENANT_DATABASE_URL');
+  add('main', tenantUrls.main);
   for (const [id, url] of Object.entries(tenantUrls)) {
-    if (id === 'main') continue;
-    const name = id.replaceAll('_', '-');
-    const variable = `TENANT_DATABASE_URL_${id.toUpperCase()}`;
-    // `platform` names the platform database's pair (standbyEnv); a tenant database of that name
-    // would replace it or be left without a standby.
-    if (name === 'platform') {
-      throw new StandbyConfigError(
-        `the tenant database of ${variable} gives the pair name "platform", which is the platform database's`,
-      );
-    }
-    add(name, url, variable);
+    if (id !== 'main') add(pairNameOf(id, `TENANT_DATABASE_URL_${id.toUpperCase()}`), url);
   }
   direct(platformUrl, 'the primary "platform"');
   const shared = placeOf(platformUrl) === placeOf(tenantUrls.main);
-  if (!shared) add('platform', platformUrl, 'PLATFORM_DATABASE_URL');
+  if (!shared) add('platform', platformUrl);
   // Two pairs on one primary database would publish and copy it twice.
-  const seen = new Map();
-  for (const [name, url] of primaries) {
-    const place = placeOf(url);
-    const other = seen.get(place);
-    if (other) {
-      throw new StandbyConfigError(
-        `the primaries "${other}" and "${name}" name the same database; give each database one URL variable`,
-      );
-    }
-    seen.set(place, name);
+  const [clash] = samePlaces(primaries);
+  if (clash) {
+    throw new StandbyConfigError(
+      `the primaries "${clash[0]}" and "${clash[1]}" name the same database; give each database one URL variable`,
+    );
   }
   return { primaries, shared };
 }
@@ -167,7 +180,6 @@ export function loadStandbyConfig(env = process.env) {
       throw new StandbyConfigError(`${label} names "${name}": ${why}`);
     }
   }
-  const standbyPlaces = new Map();
   const pairs = order.map((name) => {
     const primaryUrl = primaries.get(name);
     const standbyUrl = standbys.get(name);
@@ -180,21 +192,20 @@ export function loadStandbyConfig(env = process.env) {
     if (!replicatorUrl) {
       throw new StandbyConfigError(`STANDBY_REPLICATOR_URLS has no entry for "${name}"`);
     }
-    const place = placeOf(standbyUrl);
-    if (place === placeOf(primaryUrl)) {
+    if (placeOf(standbyUrl) === placeOf(primaryUrl)) {
       throw new StandbyConfigError(`STANDBY_URLS entry "${name}" names its primary database`);
     }
-    if (standbyPlaces.has(place)) {
-      throw new StandbyConfigError(
-        `STANDBY_URLS entries "${standbyPlaces.get(place)}" and "${name}" name the same database`,
-      );
-    }
-    standbyPlaces.set(place, name);
     const pair = { name, primaryUrl, standbyUrl, replicatorUrl };
     const sourceUrl = sources.get(name);
     if (sourceUrl) pair.sourceUrl = sourceUrl;
     return pair;
   });
+  const [clash] = samePlaces(pairs.map((p) => [p.name, p.standbyUrl]));
+  if (clash) {
+    throw new StandbyConfigError(
+      `STANDBY_URLS entries "${clash[0]}" and "${clash[1]}" name the same database`,
+    );
+  }
   return { pairs, ...base };
 }
 

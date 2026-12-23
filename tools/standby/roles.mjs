@@ -88,6 +88,22 @@ export async function closeDb(sql) {
   await sql.end({ timeout: 1 }).catch(() => {});
 }
 
+/** Runs `run()`; after `ms` it calls `abort()` and rejects. */
+export async function withDeadline(ms, label, run, abort) {
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      Promise.resolve(abort?.()).catch(() => {});
+      reject(new StandbyError('TIMEOUT', `${label} did not finish within ${ms / 1000} s`));
+    }, ms);
+  });
+  try {
+    return await Promise.race([run(), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The rows `missingItems` reads, for the roles of `side`, from the database of `sql`. */
 export async function readRoles(sql, side) {
   const needs = ROLE_REQUIREMENTS[side];

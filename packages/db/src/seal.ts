@@ -77,15 +77,28 @@ export function loadSecretKeys(env: Env = process.env): RingKey[] {
   return parseKeyRing(VARIABLE, env[VARIABLE] ?? '', (message) => new DbEnvError(message));
 }
 
-/** The additional data that binds a sealed credential to its `(database, role)` row. */
-export function credentialAad(databaseId: string, role: string): string {
+/** `<kind>:v1:<database id>:<role>`, the additional data of one row of one credential table. */
+function rowAad(kind: string, databaseId: string, role: string): string {
   // A colon inside either part would let two different rows share one additional data.
   for (const part of [databaseId, role]) {
     if (typeof part !== 'string' || part === '' || part.includes(':')) {
-      throw new TypeError('credentialAad needs a database id and a role without a colon');
+      throw new TypeError('the additional data needs a database id and a role without a colon');
     }
   }
-  return `erp-db-credential:v1:${databaseId}:${role}`;
+  return `${kind}:v1:${databaseId}:${role}`;
+}
+
+/** The additional data that binds a sealed credential to its `(database, role)` row. */
+export function credentialAad(databaseId: string, role: string): string {
+  return rowAad('erp-db-credential', databaseId, role);
+}
+
+/**
+ * The same for a row of `platform.standby_credentials` (docs/design/part-31.md 2.13): a value of
+ * one table does not open in the other, so a standby's URL cannot be moved into the registry.
+ */
+export function standbyCredentialAad(databaseId: string, role: string): string {
+  return rowAad('erp-standby-credential', databaseId, role);
 }
 
 /**

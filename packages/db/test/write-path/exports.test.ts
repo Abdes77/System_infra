@@ -298,6 +298,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
         'snapshot-fake.ts',
         'snapshot.ts',
+        // TS7CS03: the rows and sealed credentials of the standbys, on a migrator connection of the
+        // platform database (owner code of the standby commands; not exported from the entry).
+        'standby-registry.ts',
         // The default of one tenant database (`storage.defaults`), as the migrator (T02BS01),
         // through `tenantStatement`.
         'storage.ts',

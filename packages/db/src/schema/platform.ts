@@ -568,3 +568,55 @@ export const scheduleHookRoutes = platformSchema.table(
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
   ],
 );
+
+/**
+ * The standby of each database (track TS7C, migration 3105, docs/design/part-31.md 3.2).
+ * `databaseId` is an id of `databases`, or `platform` for the platform database itself, so there is
+ * no foreign key. Written by the migrator only; erp_admin reads it.
+ */
+export const databaseStandbys = platformSchema.table(
+  'database_standbys',
+  {
+    databaseId: text('database_id').primaryKey(),
+    host: text('host', { enum: ['neon', 'postgres', 'local'] }).notNull(),
+    region: text('region').notNull(),
+    state: text('state', {
+      enum: ['preparing', 'copying', 'streaming', 'disabled', 'switched', 'retired'],
+    })
+      .notNull()
+      .default('preparing'),
+    providerRef: jsonb('provider_ref').notNull().default({}),
+    lagSeconds: integer('lag_seconds'),
+    checkedAt: at('checked_at'),
+    error: text('error'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('database_standbys_host_check', sql`${t.host} in ('neon', 'postgres', 'local')`),
+    check(
+      'database_standbys_state_check',
+      sql`${t.state} in ('preparing', 'copying', 'streaming', 'disabled', 'switched', 'retired')`,
+    ),
+    check('database_standbys_provider_ref_check', sql`jsonb_typeof(${t.providerRef}) = 'object'`),
+  ],
+);
+
+/**
+ * The sealed connection URL of each (standby, role), as `databaseCredentials` for the registry; only
+ * the migrator reaches it (`packages/db/src/standby-registry.ts`).
+ */
+export const standbyCredentials = platformSchema.table(
+  'standby_credentials',
+  {
+    databaseId: text('database_id').notNull(),
+    role: text('role').notNull(),
+    sealed: text('sealed').notNull(),
+    keyId: text('key_id').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.databaseId, t.role] }),
+    check('standby_credentials_role_check', sql`${t.role} ~ '^[a-z]{2,16}$'`),
+  ],
+);
