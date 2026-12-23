@@ -67,6 +67,10 @@ a deletion nor a switched-off feature loses it.
 - **From the review of TADCS06.** `resultReader` trusts the binding it is given: call `bindingFits` and `roleFits` on the same published
   configuration before a reader is built, and pass the store of the bound role from `principalOf`.
 
+- **From the review of TADCS09a.** Keys come by `personKeys(addressesOf(…))`; `seenAt` is the instant before the record was read.
+- **From the review of TADCS09a.** `originsOf` exists over a `TenantDb` (for `personAround`, a short read of its own for each call) and over a transaction (for the claim).
+- **From the review of TADCS09a.** `putPerson`, `dropPerson`, `putDenied` and `liftDenied` are called before **any** row of an `ads_result*` table is locked or changed, `ads_result_settings` included.
+
 ## Done when
 
 - `people.test.ts`: 3,000 origins over several slices with a kill between them; an address added later; a changed phone; a lead

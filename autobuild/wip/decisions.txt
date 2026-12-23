@@ -1,8 +1,0 @@
-- TADCS09a: the 3 rounds of a match include the first lookup; when the third finds an address or number that was not looked up yet, the answer is `ambiguous`, never a guess.
-- TADCS09a: the addresses of other persons and sales that share a key are looked up in turn like those of leads, and they count towards the 50; more than 1,000 hits of one lookup are `ambiguous` too.
-- TADCS09a: an older reading of a record that is written last takes no newer key away; a key too many is harmless because every hit is read again.
-- TADCS09a: writers of `ads_result_people` and `ads_result_denied` take one advisory lock per tenant, so that no order of records can end in a deadlock.
-- TADCS09a: the kept "no" is asked after the origins were read, so that a lead deleted during the search is not missed; of several that say no, a live origin goes before a kept one, the oldest first.
-- TADCS09a: a sale of the way `lead` or `self` whose lead cannot be read and that has no address is `no_lead`, not `no_address`.
-- TADCS09a: a row of the people table of a type that is no longer bound is passed over; its "no" still stands in `ads_result_denied`.
-- TADCS09a (review): in the claim an answer `look` of `personAround` never means that nobody said no; nothing is claimed for that row: `no_lead` and `no_address` end `skipped` with that word, in question `unsure` (TADCS12a, counted by TADCS16a).

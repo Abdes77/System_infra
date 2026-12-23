@@ -68,6 +68,8 @@ lost without a word, and the tool finds each fault that is planted.
 - **You and the reviewer run a small size** (`--results 500`, a fixed seed, planted faults too); the gate alone runs the full
   size. A defect is mended in the product, never in the check, with a fixed case in `pnpm test`.
 
+- **From the review of TADCS09a.** One more allowed cause of `unsure`, counted beforehand: a row in question whose person has no lead or no address any more when it is matched again (TADCS12a).
+
 ## Done when
 
 - at the small size both commands exit 0; the report has seed, kills by place, `unsure` by cause, ties sent, lost and refused

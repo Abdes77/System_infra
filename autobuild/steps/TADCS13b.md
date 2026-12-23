@@ -53,6 +53,8 @@ three times; the other platforms are told nothing, and our own count is right ev
 - At the other four: nothing is sent, `reason` `changed_after_sent` (`untied` stays). A `qualified` row is never corrected.
   `counts` follows the record at every platform, also for rows that never left.
 
+- **From the review of TADCS09a.** The new amount of a correction goes through `amountOf`.
+
 ## Done when
 
 - `correct.test.ts`: another amount, not won, won again; four changes in a week; 31 days; consent taken back, the person erased,

@@ -59,6 +59,9 @@ where their data went, and the sale does not get a second result for it.
 - **From the review of TADCS03.** `sale_hash` is set in the same statement that empties `record_id` (the table accepts both null, and a restored
   sale could then get a second result); a test. When only a deleted lead's link goes, `person_ref` is set anew.
 
+- **From the review of TADCS09a.** `phones` of `mayLeave` are those of the sale and of every record in `noLeads`, `others` and `personRecord`, by `addressesOf`. A record that cannot be read any more between the match and this read is not one without a number: the sale is matched again. (The daily slice asks `mayLeave` again.)
+- **From the review of TADCS09a.** `putPerson`, `dropPerson`, `putDenied` and `liftDenied` are called before **any** row of an `ads_result*` table is locked or changed, `ads_result_settings` included.
+
 ## Done when
 
 - `erase.test.ts`: the sale, the person, a lead, a second lead, each in every state and at each point of the claim; with results

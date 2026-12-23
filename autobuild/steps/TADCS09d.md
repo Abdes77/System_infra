@@ -81,6 +81,14 @@ it is looked at, and a sale without a lead is looked at again and then counted.
 - **From the review of TADCS06.** `resultReader` trusts the binding it is given: call `bindingFits` and `roleFits` on the same published
   configuration before a reader is built, and pass the store of the bound role from `principalOf`.
 
+- **From the review of TADCS09a.** `{ kind: 'ambiguous' }` of `personAround` gives a look with `ambiguous`, never a row (`platform` and `origin_at` are not null). A row that exists already ends as default 13 says.
+- **From the review of TADCS09a.** An origin of a platform results do not go to (`amazon`): no row, a look `no_origin`, and no older origin in its place.
+- **From the review of TADCS09a.** For a moment with `madeUp`, `originFor` is asked with the instant of `won`; `won_at` of the row is then `madeUpInstant(wonAt, origin.at)`.
+- **From the review of TADCS09a.** `phones` of `mayLeave` are those of the sale and of every record in `noLeads`, `others` and `personRecord`, by `addressesOf`. A record that cannot be read any more between the match and this read is not one without a number: the sale is matched again.
+- **From the review of TADCS09a.** The amount of the sale goes through `amountOf`.
+- **From the review of TADCS09a.** `putPerson`, `dropPerson`, `putDenied` and `liftDenied` are called before **any** row of an `ads_result*` table is locked or changed, `ads_result_settings` included.
+- **From the review of TADCS09a.** Read also `people-table.ts` and `value.ts`.
+
 ## Done when
 
 - `scan.test.ts` with the CRM template: a page killed before the rows, between rows and commit, after the commit; two scans at

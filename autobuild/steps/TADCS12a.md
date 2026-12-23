@@ -71,6 +71,12 @@ now, and every row that may not go says why and when it is looked at again.
 - `waiting`: `nextLook(reason, looks)`, `looks + 1`; `tooOld` is asked first at every look, so nothing waits for ever.
 - **Verify again once merged**: the states of an account, `held_since` after a new connection, the billing stage.
 
+- **From the review of TADCS09a.** `personAround` can answer `{ kind: 'look' }` for a sale that has a row (a sixth lead of the address came, or the address went). It never means that nobody said no: nothing is claimed for that row. `ambiguous` ends as default 13 says; `no_lead` and `no_address`: `skipped` with that word, in question `unsure`. A test each, the sixth lead with a `denied`.
+- **From the review of TADCS09a.** For the kept "no" `findDenied(tx, hashes)` is asked again in the claim, with `keyHash` of `personKeys(addressesOf(…))` of the sale and of every record in `noLeads`, `others` and `personRecord`, computed in the look and kept in memory only.
+- **From the review of TADCS09a.** `phones` of `mayLeave` are those of the sale and of every record in `noLeads`, `others` and `personRecord`, by `addressesOf`. A record that cannot be read any more between the match and this read is not one without a number: the sale is matched again.
+- **From the review of TADCS09a.** The amount of the sale goes through `amountOf`.
+- **From the review of TADCS09a.** Read also `people-table.ts`.
+
 ## Done when
 
 - `claim.test.ts`: two workers over 400 rows, each row in one batch; every check of the claim refused once, for a row in
