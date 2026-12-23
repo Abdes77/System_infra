@@ -2,7 +2,7 @@
 
 Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 5, 6, 7.6, 10 of it.** A released post can wait for its time.
 
-Step ids are `TPO4S01` and so on; requirement ids `Q58.401` to `Q58.406`. Migrations: 5830 to 5834 (none expected). Feature keys: `posts.planning`. Branch `claude/final-build-tpo4`.
+Step ids are `TPO4S01` and so on; requirement ids `Q58.401` to `Q58.407`. Migrations: 5830 to 5834 (none expected). Feature keys: `posts.planning`. Branch `claude/final-build-tpo4`.
 Needs: TPO2.
 
 ## Where the track starts
@@ -17,7 +17,7 @@ Needs: TPO2.
 - A job may be killed at any point and may run twice; it ends within 20 seconds and goes on in slices; it has its isolation case. No transaction is open while a network is called.
 - What strangers and networks send never appears in an event, audit row, notice, error or log: only our own ids and codes.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
-- No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- **Screens** (`docs/REQUIREMENTS.md` section 23, order 79; rule 16 of `autobuild/RULES.md` no longer applies): a track builds the screens its requirements name, from design section 14 and the parts of `autobuild/designs/vanyre/`, with loading, empty, error, locked and not-connected states, at 360 px, by keyboard, with `start`/`end`, texts from the catalog, a browser test and a scan in both directions. Rights come from the server's `can`. The shell, the navigation and the tokens are never changed here: design 14.5. A track that names none has none.
 - Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
 - Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
@@ -32,6 +32,7 @@ Needs: TPO2.
 - **Q58.404 Channels that cannot wait.** LinkedIn until 12.TPO-3: the target becomes `needs_yes` at the time, with a notice 30 minutes before; never published by itself.
 - **Q58.405 Calendar.** `posts.calendar({ from, to })`: what the caller may read, with state per channel, at most 500 posts; warnings for two posts on a channel within 30 minutes.
 - **Q58.406 Late.** What goes out by itself: 6 hours after its time `held`, `too_late`. What waits for a press: after 24 hours the press must confirm that it is late, after 72 hours `lapsed`.
+- **Q58.407 Screens.** Screen 4, block `postCalendar`: month, week, agenda, drag and move dialog of the calendar block, fed by `posts.calendar` and `posts.move`; a press on a day starts a post; the zone; what waits for a press. The panel *Later* of `postEditor`. Browser file `e2e/posts-calendar.spec.ts`, scans, keyboard.
 
 ## KPIs of this track
 
@@ -42,7 +43,7 @@ Needs: TPO2.
 
 ## What changes for people using the app
 
-Nothing at release: the feature keys are off.
+Nothing at release: the feature keys are off. With the keys on: the screens named above.
 
 ## Frozen clauses changed
 
@@ -50,11 +51,11 @@ None expected. If the work needs one, record the clause and the reason in `docs/
 
 ## Owns
 
-`packages/server/src/posts/plan/**`, `posts.{plan,unplan,move,calendar}`, `tools/kpi/posts/kpo9.mjs`. In lists several tracks share it adds one line, in order of the key.
+`packages/blocks/src/blocks/postCalendar/**`, `packages/blocks/src/blocks/postEditor/panels/later/**`, `packages/server/src/posts/plan/**`, `posts.{plan,unplan,move,calendar}`, `tools/kpi/posts/kpo9.mjs`. In lists several tracks share it adds one line, in order of the key.
 
 ## Out of scope
 
-A suggested best time, drag and drop (the screen), the plans of the automatic mode.
+A suggested best time, the plans of the automatic mode.
 
 ## Decisions taken by default
 
@@ -72,5 +73,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO4S03 | Channels that cannot wait | build | `needs_yes` at the time | Opus, high | Opus, high | Q58.404 |
 | TPO4S04 | Calendar | build | rights, warnings | Sonnet, medium | Opus, high | Q58.405 |
 | TPO4S05 | Late and lost | build | sweep, `too_late` | Sonnet, medium | Opus, high | Q58.403, Q58.406 |
-| TPO4S06 | Measuring | test | KPO9 | Opus, high | Opus, high | the KPIs |
-| TPO4S07 | Acceptance | accept | attack cases, documents | Sonnet, medium | Opus, high | all |
+| TPO4S06 | Screen: later | build | the panel, two meanings of a time | Sonnet, medium | Opus, high | Q58.407 |
+| TPO4S07 | Screen: calendar | build | `postCalendar`, moving by keyboard, phone | Opus, high | Opus, high | Q58.407 |
+| TPO4S08 | Measuring | test | KPO9 | Opus, high | Opus, high | the KPIs |
+| TPO4S09 | Acceptance | accept | attack cases, documents | Sonnet, medium | Opus, high | all |

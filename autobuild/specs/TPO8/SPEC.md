@@ -2,7 +2,7 @@
 
 Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 3.1 to 3.5, 6, 7.2 of it.** A video on the company's own TikTok account, with the choices TikTok demands.
 
-Step ids are `TPO8S01` and so on; requirement ids `Q58.801` to `Q58.807`. Migrations: 5875 to 5879 (none expected). Feature keys: `posts.tiktok`. Branch `claude/final-build-tpo8`.
+Step ids are `TPO8S01` and so on; requirement ids `Q58.801` to `Q58.808`. Migrations: 5875 to 5879 (none expected). Feature keys: `posts.tiktok`. Branch `claude/final-build-tpo8`.
 Needs: TPO2.
 
 ## Where the track starts
@@ -20,7 +20,7 @@ Needs: TPO2.
 - Facts of a platform only from its own pages, each with page, date and `confirmed`; no code is copied from anywhere.
 - An answer that cannot be read after something was sent is `unclear`, never "refused": the caller must not send again.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
-- No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- **Screens** (`docs/REQUIREMENTS.md` section 23, order 79; rule 16 of `autobuild/RULES.md` no longer applies): a track builds the screens its requirements name, from design section 14 and the parts of `autobuild/designs/vanyre/`, with loading, empty, error, locked and not-connected states, at 360 px, by keyboard, with `start`/`end`, texts from the catalog, a browser test and a scan in both directions. Rights come from the server's `can`. The shell, the navigation and the tokens are never changed here: design 14.5. A track that names none has none.
 - Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
 - Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
@@ -36,6 +36,7 @@ Needs: TPO2.
 - **Q58.805 A person each time.** `automatic: needs_yes`, `planAhead: false`. The press is a signed-in member's; an API key, workflow or script is refused. The text can be changed until then. No mark or logo on the video.
 - **Q58.806 Once.** `look` by `publish_id`; no id: `unsure`, a person decides. No delete: `by_hand`.
 - **Q58.807 Before the audit.** Only private posts: the channel says `not_approved` and stays off.
+- **Q58.808 Screen.** The panel *TikTok* of `postEditor`: who sees it, comment, duet, stitch, advertising content, its declaration on music, nothing chosen beforehand; the name of the account; *Publish* blocked with the reason until all is chosen. Browser file `e2e/posts-tiktok.spec.ts`, scan.
 
 ## KPIs of this track
 
@@ -46,7 +47,7 @@ Needs: TPO2.
 
 ## What changes for people using the app
 
-Nothing at release: the feature keys are off.
+Nothing at release: the feature keys are off. With the keys on: the screens named above.
 
 ## Frozen clauses changed
 
@@ -54,7 +55,7 @@ None expected. If the work needs one, record the clause and the reason in `docs/
 
 ## Owns
 
-`packages/posts-wire-tiktok/**`, `connectors/types/tiktok-social.ts`, `docs/research/posting-tiktok.md`, `tools/posts/live-tiktok.mjs`, one line in `posts/wires.ts`. In lists several tracks share it adds one line, in order of the key.
+`packages/blocks/src/blocks/postEditor/panels/tiktok/**`, `packages/posts-wire-tiktok/**`, `connectors/types/tiktok-social.ts`, `docs/research/posting-tiktok.md`, `tools/posts/live-tiktok.mjs`, one line in `posts/wires.ts`. In lists several tracks share it adds one line, in order of the key.
 
 ## Out of scope
 
@@ -76,6 +77,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO8S04 | Account and choices | build | rules, `choice_missing` | Opus, high | Opus, high | Q58.804 |
 | TPO8S05 | Upload and publishing | build | parts, state | Opus, high | Opus, high | Q58.803 |
 | TPO8S06 | Look | build | with and without id | Opus, high | Opus, high | Q58.806 |
-| TPO8S07 | A person each time | test | no way round it | Sonnet, medium | Opus, high | Q58.805, Q58.807 |
-| TPO8S08 | Attack cases | test | foreign accounts | Opus, high | Opus, high | all |
-| TPO8S09 | Acceptance | accept | live tool, documents | Sonnet, medium | Opus, high | all |
+| TPO8S07 | Screen: the choices | build | panel, declaration | Sonnet, medium | Opus, high | Q58.808 |
+| TPO8S08 | A person each time | test | no way round it | Sonnet, medium | Opus, high | Q58.805, Q58.807 |
+| TPO8S09 | Attack cases | test | foreign accounts | Opus, high | Opus, high | all |
+| TPO8S10 | Acceptance | accept | live tool, documents | Sonnet, medium | Opus, high | all |

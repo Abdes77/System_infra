@@ -2,7 +2,7 @@
 
 Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D3, D4, D22, D24, D26), 3, 4, 7.2, 7.3, 7.8 (life spans), 8, 9 of it.** A company signs in once per network and ticks the pages, accounts and places it posts on. This track also holds the only way a request with a token leaves.
 
-Step ids are `TPO1S01` and so on; requirement ids `Q58.101` to `Q58.112`. Migrations: 5800 to 5809. Feature keys: `posts.core` and one key per network, all off. Branch `claude/final-build-tpo1`.
+Step ids are `TPO1S01` and so on; requirement ids `Q58.101` to `Q58.114`. Migrations: 5800 to 5809. Feature keys: `posts.core` and one key per network, all off. Branch `claude/final-build-tpo1`.
 Needs: TPO9, TADH.
 
 ## Where the track starts
@@ -21,7 +21,7 @@ Needs: TPO9, TADH.
 - A job may be killed at any point and may run twice; it ends within 20 seconds and goes on in slices; it has its isolation case. No transaction is open while a network is called.
 - What strangers and networks send never appears in an event, audit row, notice, error or log: only our own ids and codes.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
-- No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- **Screens** (`docs/REQUIREMENTS.md` section 23, order 79; rule 16 of `autobuild/RULES.md` no longer applies): a track builds the screens its requirements name, from design section 14 and the parts of `autobuild/designs/vanyre/`, with loading, empty, error, locked and not-connected states, at 360 px, by keyboard, with `start`/`end`, texts from the catalog, a browser test and a scan in both directions. Rights come from the server's `can`. The shell, the navigation and the tokens are never changed here: design 14.5. A track that names none has none.
 - Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
 - Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
@@ -41,7 +41,9 @@ Needs: TPO9, TADH.
 - **Q58.109 Switches.** 5800, `platform_api.post_switch`, staff procedure `posts.switch`, permissions `posts.read`, `posts.manage`; read at most 10 seconds old; not readable means nothing is sent.
 - **Q58.110 Ceiling of costs.** 5804, `post_cost_begin` (null: over the ceiling or none set), `post_cost_end`; staff procedure `posts.costs.set`. Two at once never pass it together. Reads that cost are reserved too: the daily check, `found`, looks (X).
 - **Q58.111 What must be gone.** 5805 `platform.post_expiries`, key `(tenant_id, what)`, with `post_expiry_put`: the put comes **before** the tenant's row is written, and a put without a row is harmless; a failed put means no row; a put keeps the earlier time; the sweep sets it to the earliest row left or deletes it; the part `posts` of the fleet tick, `packages/server-admin/src/posts/expire.ts`: every 10 minutes the due rows, each kind by a function registered under its name (`comments`: TPO6, `figures`: TPO7, `renditions`: TPO2), **for every tenant that still exists, closed ones and those without the feature included**. The same functions run when a feature is taken from a tenant: the staff side calls `onFeatureOff`.
-- **Q58.112 Pretended networks in the app.** With `POSTS_FAKE=1`, refused in production, sign-in and sending run on TPO9's networks.
+- **Q58.112 Where a sign-in comes back to.** The sealed state gets `returnTo` from a closed list (`/settings/connections`, `/settings/post-channels`); never an address from the request.
+- **Q58.113 Screens.** Design 14.1 and 14.3: screen 1 (`/settings/post-channels` in `apps/client`: connect, what was found, a channel with its states, sign in again, remove) and the staff page `/posts` (switches, ceiling, what is configured). `posts.channels.list` answers why a channel cannot be used by the caller. Browser files `e2e/posts-channels.spec.ts`, `e2e/admin/posts.spec.ts`; scans in `e2e/a11y/posts.spec.ts` and `admin.spec.ts`.
+- **Q58.114 Pretended networks in the app.** With `POSTS_FAKE=1`, refused in production, sign-in and sending run on TPO9's networks.
 
 ## KPIs of this track
 
@@ -53,7 +55,7 @@ Needs: TPO9, TADH.
 
 ## What changes for people using the app
 
-Nothing at release: the feature keys are off.
+Nothing at release: the feature keys are off. With the keys on: the screens named above.
 
 ## Independent review
 
@@ -65,7 +67,7 @@ Nothing at release: the feature keys are off.
 
 ## Owns
 
-`packages/server/src/connectors/send/**`, `packages/server/src/posts/{channels/**,transport,switches,costs,wires,jobs,limits}.ts`, `connectors/types/{meta-social,linkedin-social,google-business}.ts`, 5800 to 5805, `posts.channels.*`; on the staff side `packages/server-admin/src/posts/**` and `packages/server-admin/src/procedures/posts.ts`, `packages/api-contract-admin/src/posts.ts` (`posts.switch`, `posts.costs.set`), `tools/kpi/posts/{kpo11,kpo15}.mjs`. In lists several tracks share it adds one line, in order of the key.
+`packages/server/src/connectors/send/**`, `packages/server/src/posts/{channels/**,transport,switches,costs,wires,jobs,limits}.ts`, `connectors/types/{meta-social,linkedin-social,google-business}.ts`, 5800 to 5805, `posts.channels.*`; on the staff side `packages/server-admin/src/posts/**` and `packages/server-admin/src/procedures/posts.ts`, `apps/admin/src/routes/posts/**`, `apps/client/src/views/settings/post-channels.tsx`, `packages/api-contract-admin/src/posts.ts` (`posts.switch`, `posts.costs.set`), `tools/kpi/posts/{kpo11,kpo15}.mjs`. In lists several tracks share it adds one line, in order of the key.
 
 ## Out of scope
 
@@ -89,13 +91,17 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO1S04 | Tables and functions of the platform | build | 5800, 5804, 5805, functions | Opus, high | Opus, high | Q58.109 to Q58.111 |
 | TPO1S05 | Connectors and dialects | build | three connectors, stand-in sign-in | Opus, high | Opus, high | Q58.103 |
 | TPO1S06 | Channel store | build | `found`, `add`, `pause`, `list` | Opus, high | Opus, high | Q58.104 |
-| TPO1S07 | Sending for a channel | build | `transport.ts`, uploads, the pretended networks | Opus, high | Opus, high | Q58.106, Q58.112 |
+| TPO1S07 | Sending for a channel | build | `transport.ts`, uploads, the pretended networks | Opus, high | Opus, high | Q58.106, Q58.114 |
 | TPO1S08 | Reuse and taking away | build | `usableConnections`, revoking | Opus, high | Opus, high | Q58.105, Q58.108 |
 | TPO1S09 | Health and notices | build | the daily job, KPO11 | Opus, high | Opus, high | Q58.107 |
 | TPO1S10 | Switches | build | staff procedure, not readable | Opus, high | Opus, high | Q58.109 |
 | TPO1S11 | Ceiling of costs | build | reserve, settle, races, KPO15 | Opus, high | Fable, high | Q58.110 |
 | TPO1S12 | What must be gone | build | the fleet part, `onFeatureOff`, a closed tenant | Opus, high | Opus, high | Q58.111 |
 | TPO1S13 | Procedures | build | `posts.channels.*`, texts, features | Sonnet, medium | Opus, high | Q58.104 |
-| TPO1S14 | Attack cases | test | cases 1 to 4, leak test | Opus, high | Opus, high | all |
-| TPO1S15 | Independent review | review | the questions above | Opus, high | Fable, high | all |
-| TPO1S16 | Acceptance | accept | suites, K1, K2, documents | Sonnet, medium | Opus, high | all |
+| TPO1S14 | Where a sign-in comes back to | build | `returnTo`, closed list | Opus, high | Opus, high | Q58.112 |
+| TPO1S15 | Screen: channels, connect, what was found | build | screen 1, first half; browser test | Sonnet, medium | Opus, high | Q58.113 |
+| TPO1S16 | Screen: a channel, its states, sign in again, remove | build | screen 1, second half; browser test, scan | Sonnet, medium | Opus, high | Q58.113 |
+| TPO1S17 | Staff page: switches and ceiling | build | `/posts`; browser test, scan | Sonnet, medium | Opus, high | Q58.113 |
+| TPO1S18 | Attack cases | test | cases 1 to 4, leak test | Opus, high | Opus, high | all |
+| TPO1S19 | Independent review | review | the questions above | Opus, high | Fable, high | all |
+| TPO1S20 | Acceptance | accept | suites, K1, K2, documents | Sonnet, medium | Opus, high | all |

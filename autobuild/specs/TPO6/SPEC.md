@@ -2,8 +2,8 @@
 
 Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D15 to D17, D24), 3.2, 7.3, 7.8, 8, 9 of it.** What strangers write in public comes in, reaches the right company once, and can do nothing but be read.
 
-Step ids are `TPO6S01` and so on; requirement ids `Q58.601` to `Q58.611`. Migrations: 5850 to 5859. Feature keys: `posts.comments`. Branch `claude/final-build-tpo6`.
-Needs: TPO2, TADI.
+Step ids are `TPO6S01` and so on; requirement ids `Q58.601` to `Q58.612`. Migrations: 5850 to 5859. Feature keys: `posts.comments`. Branch `claude/final-build-tpo6`.
+Needs: TPO2, TADI, TUI17.
 
 ## Where the track starts
 
@@ -21,7 +21,7 @@ Needs: TPO2, TADI.
 - A job may be killed at any point and may run twice; it ends within 20 seconds and goes on in slices; it has its isolation case. No transaction is open while a network is called.
 - What strangers and networks send never appears in an event, audit row, notice, error or log: only our own ids and codes.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
-- No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- **Screens** (`docs/REQUIREMENTS.md` section 23, order 79; rule 16 of `autobuild/RULES.md` no longer applies): a track builds the screens its requirements name, from design section 14 and the parts of `autobuild/designs/vanyre/`, with loading, empty, error, locked and not-connected states, at 360 px, by keyboard, with `start`/`end`, texts from the catalog, a browser test and a scan in both directions. Rights come from the server's `can`. The shell, the navigation and the tokens are never changed here: design 14.5. A track that names none has none.
 - Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
 - Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
@@ -41,6 +41,7 @@ Needs: TPO2, TADI.
 - **Q58.609 LinkedIn, YouTube.** `posts.comments.list`, `.answer`; 5851 with `text_until`, `name_until` **in every query**, each row written after its `post_expiry_put`; a live read when a screen opens; no AI. A test writes one LinkedIn comment and searches every table, the outbox, the change feed, logs and exports for its words.
 - **Q58.610 Life spans.** The function `comments` of TPO1's sweep (feature off, tenant closed: still run); the same emptying in the change that switches `posts.comments` or a channel's `comments` off or removes the channel; `held` comments emptied after 30 days, the number kept. `erasePostPerson(tx, …)` in the list of T12I.
 - **Q58.611 Rights.** LinkedIn and YouTube lists and all answers: `answer_comments`; inbox conversations: the inbox's own rights as well.
+- **Q58.612 Screens.** Screen 6: in the conversation of TUI17 the post it stands under and "Everybody can read your answer" above the reply box, no private answer offered, held people; block `postComments` for LinkedIn and YouTube with the sentence on the 48 hours. No box without `can.answer`. Browser file `e2e/posts-comments.spec.ts`, scans.
 
 ## KPIs of this track
 
@@ -51,7 +52,7 @@ Needs: TPO2, TADI.
 
 ## What changes for people using the app
 
-Nothing at release: the feature keys are off.
+Nothing at release: the feature keys are off. With the keys on: the screens named above.
 
 ## Independent review
 
@@ -63,7 +64,7 @@ None expected. If the work needs one, record the clause and the reason in `docs/
 
 ## Owns
 
-`packages/server/src/posts/comments/**`, `packages/server/src/inbox/{facebook-comments,instagram-comments}/**`, 5850, 5851, `posts.comments.*`, one branch in `inbox/messenger/webhook.ts`. In lists several tracks share it adds one line, in order of the key.
+`packages/blocks/src/blocks/postComments/**`, `packages/server/src/posts/comments/**`, `packages/server/src/inbox/{facebook-comments,instagram-comments}/**`, 5850, 5851, `posts.comments.*`, one branch in `inbox/messenger/webhook.ts`. In lists several tracks share it adds one line, in order of the key.
 
 ## Out of scope
 
@@ -90,6 +91,9 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO6S08 | Out | build | adapter, lost answers | Opus, high | Opus, high | Q58.607 |
 | TPO6S09 | Read live | build | LinkedIn, YouTube | Opus, high | Opus, high | Q58.609 |
 | TPO6S10 | Life spans, erasing, rights | build | sweep, switching off, T12I's list | Opus, high | Opus, high | Q58.610, Q58.611 |
-| TPO6S11 | Measuring and attack cases | test | KPO8, 16 to 18 | Opus, high | Opus, high | all |
-| TPO6S12 | Independent review | review | the questions above | Opus, high | Fable, high | all |
-| TPO6S13 | Acceptance | accept | documents | Sonnet, medium | Opus, high | all |
+| TPO6S11 | Screen: in the inbox | build | the post above, public answer, draft | Sonnet, medium | Opus, high | Q58.612 |
+| TPO6S12 | Screen: live comments | build | `postComments`, 48 hours, answer | Sonnet, medium | Opus, high | Q58.612 |
+| TPO6S13 | Screen: people held, lost sign-in, phone | build | states, scans | Sonnet, medium | Opus, high | Q58.612 |
+| TPO6S14 | Measuring and attack cases | test | KPO8, 16 to 18 | Opus, high | Opus, high | all |
+| TPO6S15 | Independent review | review | the questions above | Opus, high | Fable, high | all |
+| TPO6S16 | Acceptance | accept | documents | Sonnet, medium | Opus, high | all |

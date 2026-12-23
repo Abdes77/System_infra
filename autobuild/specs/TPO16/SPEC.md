@@ -21,7 +21,7 @@ Needs: TPO1.
 - Facts of a platform only from its own pages, each with page, date and `confirmed`; no code is copied from anywhere.
 - An answer that cannot be read after something was sent is `unclear`, never "refused": the caller must not send again.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
-- No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- **Screens** (`docs/REQUIREMENTS.md` section 23, order 79; rule 16 of `autobuild/RULES.md` no longer applies): a track builds the screens its requirements name, from design section 14 and the parts of `autobuild/designs/vanyre/`, with loading, empty, error, locked and not-connected states, at 360 px, by keyboard, with `start`/`end`, texts from the catalog, a browser test and a scan in both directions. Rights come from the server's `can`. The shell, the navigation and the tokens are never changed here: design 14.5. A track that names none has none.
 - Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
 - Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
@@ -34,7 +34,7 @@ Needs: TPO1.
 - **Q58.1602 Sign-in.** `youtube`: `youtube.upload`, `youtube.force-ssl`; the channels of the person.
 - **Q58.1603 Posting.** Title 100, description 5,000, no `<` or `>`; upload in parts of at most 5,000,000 bytes that can go on; `containsSyntheticMedia`; made for children: asked, no default.
 - **Q58.1604 Once.** `two_step`: uploaded private, id stored, then public. A lost upload leaves a private video, found by the link code in its description and used again.
-- **Q58.1605 Quota.** 100 uploads a day for the whole project: a share per tenant (3 a day), kept in the pacing tables; over it `paced`, said to the person.
+- **Q58.1605 Quota.** 100 uploads a day for the whole project: a share per tenant (3 a day), kept in the pacing tables; over it `paced`, said to the person. Title and "made for children" are `choices` of the rules, which the editor draws by itself: no screen of its own.
 - **Q58.1606 Figures.** Kept 30 days, renewed while the sign-in lives; no numbers of our own from them.
 - **Q58.1607 Comments.** Read live, answer, 720 hours (TPO6 shows them when merged).
 - **Q58.1608 Delete.** Own videos.

@@ -18,7 +18,7 @@
     "TPO9",
     "TADH"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 20,
    "branch": "claude/final-build-tpo1",
    "priority": 2
   },
@@ -63,7 +63,7 @@
     "TPO1",
     "TWS18"
    ],
-   "steps_estimate": 20,
+   "steps_estimate": 26,
    "branch": "claude/final-build-tpo2",
    "priority": 2
   },
@@ -76,7 +76,7 @@
     "TWS5",
     "TADW"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 14,
    "branch": "claude/final-build-tpo3",
    "priority": 2
   },
@@ -87,7 +87,7 @@
    "needs": [
     "TPO2"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 9,
    "branch": "claude/final-build-tpo13",
    "priority": 2
   },
@@ -110,7 +110,7 @@
    "needs": [
     "TPO2"
    ],
-   "steps_estimate": 7,
+   "steps_estimate": 9,
    "branch": "claude/final-build-tpo4",
    "priority": 2
   },
@@ -124,7 +124,7 @@
     "TSI1",
     "TAB3"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 16,
    "branch": "claude/final-build-tpo5",
    "priority": 2
   },
@@ -134,9 +134,10 @@
    "name": "Comments on a post arrive in the inbox under the person who wrote them (Facebook, Instagram), and the answer goes back to the channel; LinkedIn and YouTube comments are shown and answered live, as their rules demand",
    "needs": [
     "TPO2",
-    "TADI"
+    "TADI",
+    "TUI17"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 16,
    "branch": "claude/final-build-tpo6",
    "priority": 2
   },
@@ -148,7 +149,7 @@
     "TPO2",
     "TADI"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tpo7",
    "priority": 2
   },
@@ -172,7 +173,7 @@
    "needs": [
     "TPO2"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tpo8",
    "priority": 2
   },
