@@ -35,6 +35,7 @@
     "@erp/formula": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/knowledge": "workspace:*",
+    "@erp/ledger": "workspace:*",
     "@erp/money": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/print": "workspace:*",
