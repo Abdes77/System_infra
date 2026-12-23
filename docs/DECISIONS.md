@@ -6517,3 +6517,11 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPAS06 (review): a case whose run found no model to ask fails, on the stand-in and live: such a run changes nothing, so every injection, canary and permission case would pass untested.
 - TIMPAS06 (review): KIMP2 refuses a live report of fewer than the 77 cases of Q40.66 (`--cases`), for its `all` would be a part.
 - TIMPAS06 (review): the case `file-of-three-calls` got a fifth table (`sv-05`): with the four it took two calls on the right answers, and its name and TIMPAS05's brief promise three. This replaces the TIMPAS06 line above on that file.
+- TIMPAS06B: the figures of the two new tests come from a file beside them, `packages/server/test/ai-eval/intake-map-figures.ts`, so that the ceiling and the fresh tables are counted by the same code.
+- TIMPAS06B: files of three tables are made in the order of the fixtures, and a table waits for the next file when its name is in the file already, for no request can ask about a repeated name.
+- TIMPAS06B: a `boolean` takes the words for yes and no from the pairs in `values` (option `true` or `false`) when the profile knows no words: `x`, `1` and `0` or `Ja tack` could not be said before. The words are the file's own cells, and what nobody paired is an issue of its row.
+- TIMPAS06B: a date pattern of the answer for a column whose profile has none is taken only when it reads a cell; before, any allowed pattern was, and could have lost every value.
+- TIMPAS06B: the targets' block has at most 28,000 characters instead of 30,000: the longer system text left no room for the largest single column within the 60,000 of a request.
+- TIMPAS06B: a label that occurs twice (`Status` in English and Swedish) is sent once.
+- TIMPAS06B: the system text asks for no item for a column that fits no field and for none of a new type: the rules make those new fields themselves, and an item would cost some 330 characters of answer and change nothing.
+- TIMPAS06B: one right answer of the held-out tables is an exception of the ceiling test, by its code: a column of dates written in several ways has no pattern in the profile and the stand-in names none. The merge takes one when a model names it.

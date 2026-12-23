@@ -846,6 +846,67 @@ describe('what is taken', () => {
     ]);
   });
 
+  it('take: yes and no in words the profile has not, paired with true and false', () => {
+    const active = (values: Item['values'], more: Parameters<typeof scene>[1] = {}) =>
+      scene([into('Level', 'active', { transform: 'boolean', values })], more);
+    const cells = { Level: ['Ja tack', 'NEJ TACK', 'ja tack', 'kanske'] };
+    const both = active(
+      [
+        { value: 'ja tack', option: 'true' },
+        { value: 'NEJ TACK', option: 'false' },
+      ],
+      { cells },
+    );
+    expect(both.dropped).toEqual([]);
+    // As the file writes them first; what nobody paired is an issue of its row.
+    const words = { trueValues: ['Ja tack'], falseValues: ['NEJ TACK'] };
+    expect(fieldsIn(both)[1]?.transform).toEqual({ kind: 'boolean', ...words });
+
+    // A cross and blanks: only yes has a word.
+    const cross = active([{ value: 'x', option: 'true' }], { cells: { Level: ['x', null, 'x'] } });
+    expect(cross.dropped).toEqual([]);
+    const only = { kind: 'boolean', trueValues: ['x'], falseValues: [] };
+    expect(fieldsIn(cross)[1]?.transform).toEqual(only);
+
+    // The words of the profile stand whatever the answer says.
+    const known = active([{ value: 'ja', option: 'false' }], { cells: { Level: ['ja', 'nej'] } });
+    expect(fieldsIn(known)[1]?.transform).toMatchObject({ trueValues: ['ja'] });
+  });
+
+  it('drop: yes and no from values nobody saw, or to anything but true and false', () => {
+    const active = (value: string, option: string) =>
+      scene([into('Level', 'active', { transform: 'boolean', values: [{ value, option }] })]);
+    expect(codesOf(active('never', 'true'))).toEqual(['value_not_shown', 'missing_part']);
+    expect(codesOf(active('Hot', 'o_hot'))).toEqual(['unknown_option', 'missing_part']);
+    // Without the rows nothing says how the file writes them.
+    const things = mapTable('Things', COLUMNS);
+    const bare = { ...things, table: { ...things.table, rows: [] } };
+    const values = [{ value: 'Hot', option: 'true' }];
+    const lost = merge({
+      tables: [bare],
+      targets,
+      plan: planOf(object('Things', 'thing')),
+      open: unmatched('Things', 'Level'),
+      answer: answerOf({ Things: [into('Level', 'active', { transform: 'boolean', values })] }),
+    });
+    expect(codesOf(lost)).toEqual(['no_rows']);
+  });
+
+  it('take: a pattern of the answer for dates the profile has none for', () => {
+    // Written in several ways, so no pattern of the profile reads them all.
+    const cells = { Late: ['2024-03-05', '6/4 2024', '7 maj', '2024-08-10'] };
+    const date = (format: string) => into('Late', 'due', { transform: 'date', format });
+    const result = scene([date('yyyy-MM-dd')], { cells });
+    expect(result.dropped).toEqual([]);
+    expect(fieldsIn(result)[1]?.transform).toEqual({ kind: 'date', format: 'yyyy-MM-dd' });
+    // Digits alone, which the profile takes for a number.
+    const digits = { cells: { Late: ['20240305', '20240416', '20240527'] } };
+    expect(madeOf([date('yyyyMMdd')], digits)?.transform).toMatchObject({ format: 'yyyyMMdd' });
+    // One that reads no cell would lose every value.
+    dropsAlone(date('dd.MM.yyyy'), 'bad_format', { cells });
+    dropsAlone(date('yyMMdd'), 'bad_format', digits);
+  });
+
   it('take: the owner is one column of addresses', () => {
     expect(madeOf([item('Boss', { to: 'owner', transform: 'user' })])).toEqual({
       to: { system: 'ownerId' },

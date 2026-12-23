@@ -677,8 +677,8 @@ function readsSome({ source, columns: [{ position }] }: Context, format: string)
 
 /**
  * The pattern of a date. The answer's own is one the profile has, or one without a word in it that
- * orders day, month and year as some reading of the cells does and reads them; without one, that of
- * the field the item replaces or the profile's first.
+ * reads the cells and orders day, month and year as some reading of the profile does, if it has any;
+ * without one, that of the field the item replaces or the profile's first.
  */
 function patternOf(context: Context): { format: string } | DropCode {
   const { columns, item, replaced } = context;
@@ -697,8 +697,7 @@ function patternOf(context: Context): { format: string } | DropCode {
   const known = read.find((pattern) => pattern === format);
   if (known !== undefined) return { format: known };
   if (!/^[yMdHhmsa .,:/-]+$/.test(format)) return 'bad_format';
-  if (read.length === 0) return { format };
-  const fits = read.some((pattern) => orderOf(pattern) === orderOf(format));
+  const fits = read.length === 0 || read.some((one) => orderOf(one) === orderOf(format));
   return fits && (columns.length > 1 || readsSome(context, format)) ? { format } : 'bad_format';
 }
 
@@ -783,6 +782,39 @@ function isFound(map: Record<string, OptionRef>, text: string, ref: OptionRef): 
     'option' in found &&
     JSON.stringify(found.option) === JSON.stringify(ref)
   );
+}
+
+/**
+ * Yes and no. The words are the profile's; for cells it knows no words of, such as `x`, those the
+ * answer pairs with `true` and `false`, each as the file writes it.
+ */
+function booleanTransform(context: Context): Made {
+  const { source, columns, item, pass } = context;
+  const { trueValues, falseValues } = columns[0].profile?.format ?? {};
+  if (trueValues !== undefined && falseValues !== undefined) {
+    return {
+      transform: { kind: 'boolean', trueValues: [...trueValues], falseValues: [...falseValues] },
+    };
+  }
+  if (item.values.length === 0) return 'missing_part';
+  if (lacksRows(source, columns[0])) return 'no_rows';
+  const spelled = firstBy([...source.cells(columns[0]).values], (text) => text.toLowerCase());
+  const meant = shownValues(context, undefined);
+  const said = new Map<string, boolean>(); // by the file's text
+  for (const { value, option } of item.values) {
+    const text = spelled.get(meant.get(value.trim()) ?? '');
+    if (text === undefined) pass('value_not_shown');
+    else if (option !== 'true' && option !== 'false') pass('unknown_option');
+    else if (!said.has(text)) said.set(text, option === 'true');
+  }
+  if (said.size === 0) return 'missing_part';
+  if (said.size > MAX_MAP || [...said.keys()].some((text) => text.length > MAX_LABEL)) {
+    return 'too_large';
+  }
+  const wordsFor = (is: boolean) => [...said].flatMap(([text, yes]) => (yes === is ? [text] : []));
+  return {
+    transform: { kind: 'boolean', trueValues: wordsFor(true), falseValues: wordsFor(false) },
+  };
 }
 
 /** The option of every different value of the whole column. */
@@ -878,7 +910,7 @@ function lackCountry({ source, columns }: Context): boolean {
 
 /** The transform the item names, made of our own parts; a reference is made by `referenceTo`. */
 function transformFor(context: Context, field: TargetField | undefined): Made {
-  const { item, columns, hints } = context;
+  const { item, hints } = context;
   const kind = item.transform;
   switch (kind) {
     case 'text':
@@ -902,13 +934,8 @@ function transformFor(context: Context, field: TargetField | undefined): Made {
     case 'date':
     case 'dateTime':
       return dateTransform(context, kind);
-    case 'boolean': {
-      const { trueValues, falseValues } = columns[0].profile?.format ?? {};
-      if (trueValues === undefined || falseValues === undefined) return 'missing_part';
-      return {
-        transform: { kind, trueValues: [...trueValues], falseValues: [...falseValues] },
-      };
-    }
+    case 'boolean':
+      return booleanTransform(context);
     case 'choice':
     case 'multiChoice':
       return choiceTransform(context, kind, field);

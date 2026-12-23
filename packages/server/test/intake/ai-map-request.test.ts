@@ -14,6 +14,7 @@ import {
   type TargetType,
 } from '@erp/intake';
 import { describe, expect, it } from 'vitest';
+import { mapAnswerSchema, mergeProposal, readMapAnswer } from '../../src/intake/ai-map-answer.ts';
 import {
   askableColumns,
   buildMapRequest,
@@ -27,6 +28,7 @@ import {
   type MapTable,
   type ToAsk,
 } from '../../src/intake/ai-map-request.ts';
+import { settleTypes } from '../../src/intake/ai-map-types.ts';
 
 // ---- building the input
 
@@ -949,6 +951,25 @@ describe('what is asked, and the targets', () => {
     expect(JSON.stringify(open)).not.toContain('computed');
   });
 
+  it('targets: a label that two languages share is sent once', () => {
+    const shared = field('s', 'choice', {
+      labels: ['Status', 'Status', 'Läge'],
+      options: [{ id: 'p', labels: ['Partner', 'Partner'] }],
+    });
+    const types = [type('t', [shared], ['Person', 'Person'])];
+    const built = build({
+      tables: [table],
+      targets: types,
+      plan: planOf(object('T', 't')),
+      open: unmatched('T', 'A'),
+    });
+    const [sent] = targetsOf(built);
+    expect(sent?.labels).toEqual(['Person']);
+    expect(sent?.fields[0]?.labels).toEqual(['Status', 'Läge']);
+    expect(sent?.fields[0]?.options).toEqual([{ id: 'p', labels: ['Partner'] }]);
+    expect(built.user).toContain('Nothing was left out.');
+  });
+
   it('targets: with an open type every column with data is asked, unless the table was taken out', () => {
     const empty = mapTable('T', ['A', 'Empty', 'B'], [['x', null, 'y']]);
     const input = { tables: [empty], targets, open: [typeOpen('T')] };
@@ -1082,5 +1103,56 @@ describe('what is never asked', () => {
     expect(build({ tables, targets, open: [typeOpen('T')], toAsk: [] }).asked).toEqual([]);
     // A plan without the table and only questions about its columns: somebody took it out.
     expect(build({ tables, targets, open: unmatched('T', 'c0') }).asked).toEqual([]);
+  });
+});
+
+describe('the system text', () => {
+  it('text: every member and every closed list of the answer is said', () => {
+    const { tables, unsure } = mapAnswerSchema.shape;
+    const item = tables.element.shape.fields.element.shape;
+    const members = [
+      ...Object.keys(tables.element.shape),
+      ...Object.keys(item),
+      ...Object.keys(unsure.element.shape),
+    ].filter((name) => !['source', 'fields', 'table', 'column'].includes(name));
+    // Beside the example, which holds each member anyway.
+    const [rules = ''] = MAP_SYSTEM_PROMPT.split('\nAn example');
+    expect(members.filter((name) => !rules.includes(`"${name}"`))).toEqual([]);
+    const lists = [item.to.options, item.transform.options].flat();
+    expect(lists.filter((name) => !new RegExp(`\\b${name}\\b`).test(rules))).toEqual([]);
+  });
+
+  it('text: a header that says whose value it is, and both signs of a number', () => {
+    expect(MAP_SYSTEM_PROMPT).toContain('A header that says whose value it is');
+    expect(MAP_SYSTEM_PROMPT).toContain('name both signs');
+  });
+
+  it('text: the example is an answer that the merge takes whole', () => {
+    const line = MAP_SYSTEM_PROMPT.split('\n').find((one) => one.startsWith('{"tables":'));
+    const answer = readMapAnswer(JSON.parse(line ?? 'null'));
+    if (answer === null) throw new Error('the example has not the shape of an answer');
+    const boats = mapTable(
+      'Boats 7',
+      ['Boat', 'Asking price', "Broker's phone"],
+      [
+        ['Alma', '12 500,00', '08-465 004 01'],
+        ['Tärnan', '8 900,50', '08-465 004 02'],
+      ],
+    );
+    const input = {
+      tables: [boats],
+      targets: [type('vessel', [field('title'), field('price', 'money')])],
+      open: [typeOpen('Boats 7')],
+    };
+    const { asked } = build(input);
+    const options = { asked, dictionary, hints: { defaultCurrency: 'SEK' } };
+    const { targets, tables } = input;
+    const typed = settleTypes(planOf(), input.open, answer, targets, tables, options);
+    const merged = mergeProposal(typed.plan, typed.open, answer, targets, tables, options);
+    expect([...typed.dropped, ...merged.dropped]).toEqual([]);
+    expect(merged.plan.objects[0]?.fields.map(({ to }) => to)).toEqual([
+      { fieldKey: 'title' },
+      { fieldKey: 'price' },
+    ]);
   });
 });
