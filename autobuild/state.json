@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIMPL1S04",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "59e854d0675dbe36ca4e184e186d54d6efe89fce",
     "issued": false,
-    "issued_at": "2026-12-23T08:28:43Z"
+    "issued_at": "2026-12-23T16:18:37Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPL1S01": {
@@ -63,7 +65,7 @@
     "TIMPL1S06",
     "TIMPL1S07"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01UxtDYdZMwonEoi8v414jDE",
   "runner_started_at": "2026-12-22T22:02:49Z",
   "taken_over_at": "2026-12-23T16:18:34Z"
 }
