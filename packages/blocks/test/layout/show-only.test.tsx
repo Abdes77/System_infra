@@ -1,7 +1,7 @@
 // The text and tabs blocks on a surface that only shows (`ShowOnlyContext`), beside what they do
 // on a page: no link, picture, italic or code from a text; the address neither read nor written.
 import type { BlockNode } from '@erp/config';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BlockBoundary,
   BlockRuntimeContext,
@@ -140,5 +140,22 @@ describe('tabs block, showing only', () => {
     await click(all('[role="tab"]')[2]);
     expect(window.location.search).toBe('?tab=three');
     expect(labels()).toEqual(['First', ' ', '']);
+  });
+});
+
+describe('refused settings, showing only', () => {
+  it.each([
+    [true, false],
+    [false, true],
+  ])('with the context %s the warning repeats words of the document: %s', async (context, told) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await show('text', { text: { 'Salary of Ann': 5 } }, context);
+      expect(q('[data-slot="block-placeholder"]')?.getAttribute('data-reason')).toBe('migrate');
+      expect(warn).toHaveBeenCalled();
+      expect(warn.mock.calls.flat().map(String).join(' ').includes('Salary of Ann')).toBe(told);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

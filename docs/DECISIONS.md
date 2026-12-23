@@ -6342,3 +6342,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAS10S06: the tabs block itself writes "Part {{number}}" for an empty label, and only with `ShowOnlyContext` true; the number is the place of the tab. A label of spaces counts as empty, and so does a title of spaces.
 - TAS10S06: a picture mark in a text leaves its exclamation mark and its words (`!x`), as the reader gives it; no second reader was written to take the mark away.
 - TAS10S06: links stay in the values of records (fields of the types url, email and phone in a list, a board or a detail): they are the viewer's own data shown by the existing field display, not text of the screen.
+- TAS10S06: (review) with `ShowOnlyContext` true `BlockBoundary` warns about refused settings with the block type and the reason only: the schema's error names keys and members, which in a made screen are text of its writer. On a page the warning is as before.
