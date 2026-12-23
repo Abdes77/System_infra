@@ -195,7 +195,8 @@ export function lagReading(stages) {
     const s = stages[name];
     const of = [sample(`${name}, saves`, s.paced, paced)];
     if (burst > 0) of.push(sample(`${name}, saves of the burst`, s.burst, burst));
-    seconds[name] = of.map((ms) => round(ms / 1000));
+    // To the millisecond: rounded further, 30.04 s would count as 30 and pass.
+    seconds[name] = of.map((ms) => round(ms / 1000, 3));
   }
   if (!(stages['lag.rebuild'].rebuilds >= 1)) {
     throw new NotMeasured('lag.rebuild: no rollup was built anew during the saves');
@@ -323,6 +324,15 @@ export async function runTotals({ argv, root, env, io, now = () => new Date() })
     entry(kpi, { value: null, pass: false, detail: `${text} (${step} ${time()})` });
     row(kpi, text, '');
   };
+  /** What the last row of this step about `label` in docs/KPI_LOG.md says; undefined without one. */
+  const lastSaid = (label) => {
+    const file = join(root, 'docs', 'KPI_LOG.md');
+    const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+    return lines
+      .findLast((line) => line.includes(`| ${step} | ${label} |`))
+      ?.split('|')[4]
+      .trim();
+  };
   /** Writes a reading; its time is that of the measurement, not of the writing. */
   const write = (kpi, { value, pass, said }, at, withRow = true) => {
     if (!pass) missed = true;
@@ -395,7 +405,8 @@ export async function runTotals({ argv, root, env, io, now = () => new Date() })
 
     let lost;
     for (const { stages, kpi, label, reading, row: rowOf } of asked) {
-      let why = lost;
+      // What an earlier call measured in full needs nothing of the part that failed now.
+      let why = stages.every((name) => kept.stages[name]) ? undefined : lost;
       for (const name of stages) {
         if (why || kept.stages[name]) continue;
         const { result, reason } = await io.measure(name);
@@ -417,13 +428,12 @@ export async function runTotals({ argv, root, env, io, now = () => new Date() })
           .map((s) => kept.stages[s].at)
           .sort()
           .at(-1);
-        // A reading of an earlier call is written into the entry again, its row is there already.
-        const withRow = !kept.recorded[id];
-        if (kpi) write(kpi, reading(kept.stages), at, withRow);
-        else if (withRow) {
-          const { said, verdict } = rowOf(kept.stages);
-          row(label, said, verdict);
-        }
+        const read = (kpi ? reading : rowOf)(kept.stages);
+        // A reading of an earlier call is written into the entry again. Its row is there already,
+        // unless a call between the two could not measure: the last row is then "not measured".
+        const withRow = !kept.recorded[id] || lastSaid(id) !== oneLine(read.said);
+        if (kpi) write(kpi, read, at, withRow);
+        else if (withRow) row(label, read.said, read.verdict);
         kept.recorded[id] = at;
         writeStages(root, kept);
       } catch (e) {

@@ -500,6 +500,10 @@ async function ensureLive(bench: Bench, names: readonly RollupName[]) {
   return untilLive(bench, names);
 }
 
+/** The records that each of these rollups holds at least: what a part was measured on. */
+const membersOf = (live: ReadonlyMap<RollupName, { rollup: StoredRollup }>): number =>
+  Math.min(...[...live.values()].map(({ rollup }) => rollup.memberCount));
+
 /** The runs of `totals.sync` the worker told of since `from`, once one of them made a rollup live. */
 async function buildRuns(bench: Bench, from: number) {
   const since = () => bench.worker.runs.filter((r) => r.at >= from);
@@ -551,8 +555,7 @@ export async function togetherPart(bench: Bench) {
   const seconds = Object.fromEntries(
     [...live].map(([name, { at }]) => [name, round((at - from) / 1000)]),
   );
-  const records = Math.min(...[...live.values()].map(({ rollup }) => rollup.memberCount));
-  return { seconds, records };
+  return { seconds, records: membersOf(live) };
 }
 
 export interface Answered {
@@ -594,7 +597,7 @@ export async function answersPart(
     }
     shapes.push({ name, ms });
   }
-  return { records: Math.min(...[...live.values()].map((l) => l.rollup.memberCount)), shapes };
+  return { records: membersOf(live), shapes };
 }
 
 export type LagPart = 'steady' | 'rebuild' | 'burst';
@@ -621,7 +624,7 @@ interface Save {
 export async function lagPart(bench: Bench, part: LagPart): Promise<Lagged> {
   const { state, sizes } = bench;
   const { typeId, fields } = state;
-  await ensureLive(bench, ANSWERING);
+  const live = await ensureLive(bench, ANSWERING);
   // The loop must be on its way, as a tenant's always is: a new worker waits for the schedule, up to
   // a minute, and that wait is none of a save. A run that left no work sleeps for 15 s.
   const from = Date.now() - 20_000;
@@ -681,8 +684,9 @@ export async function lagPart(bench: Bench, part: LagPart): Promise<Lagged> {
   const rebuildA = async () => {
     const a = (await rollupsNamed(bench, ['A'])).get('A');
     if (a?.state !== 'live') return;
-    await change(bench, (tx) => rebuildRollups(tx, [a.id], 'staff', schemaOf(state)));
-    rebuilds += 1;
+    await change(bench, async (tx) => {
+      rebuilds += (await rebuildRollups(tx, [a.id], 'staff', schemaOf(state))).inserted;
+    });
   };
   let burstSeconds = 0;
   let building: Promise<void> = Promise.resolve();
@@ -736,8 +740,14 @@ export async function lagPart(bench: Bench, part: LagPart): Promise<Lagged> {
   }
   const lags = (inBurst: boolean) =>
     saves.filter((s) => s.burst === inBurst).map((s) => s.lag as number);
-  const members = state.bigRecords;
-  return { part, records: members, paced: lags(false), burst: lags(true), burstSeconds, rebuilds };
+  return {
+    part,
+    records: membersOf(live),
+    paced: lags(false),
+    burst: lags(true),
+    burstSeconds,
+    rebuilds,
+  };
 }
 
 export interface Checked {
@@ -795,19 +805,25 @@ export async function checkPart(bench: Bench): Promise<Checked> {
             : `not finished after ${seconds} s`;
       return { rollup, why };
     });
-  return { records: state.bigRecords, seconds, slices: slices(), unchecked };
+  return { records: membersOf(live), seconds, slices: slices(), unchecked };
 }
 
 // ---------- before and after a part ----------
 
 type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
 
-/** One transaction of the tenant as the migrator, which no time limit ends. */
+/**
+ * One change of the tenant's stored totals as the migrator, which no time limit ends. Under their
+ * lock, as every write to them: the worker of a call that was killed may still be in a batch, and
+ * what that commits after the deletion would belong to no rollup.
+ */
 async function asOwner(tenantId: string, work: (query: Query) => Promise<unknown>): Promise<void> {
   await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-    await work((text, params) => c.query(text, params));
+    const query: Query = (text, params) => c.query(text, params);
+    await lockTotals({ tenantId, query } as TenantWriteTx);
+    await work(query);
     await c.query('commit');
   });
 }
@@ -815,7 +831,8 @@ async function asOwner(tenantId: string, work: (query: Query) => Promise<unknown
 const TABLES = ['totals_rollup_members', 'totals_rollup_rows', 'totals_rollups'] as const;
 
 /**
- * Removes the tenant's rollups with these hashes (all of them without) and vacuums after that. Not
+ * Removes the tenant's rollups with these hashes (without: all of them, and members and rows that
+ * belong to none) and vacuums after that. Not
  * beside a scratch queue: the database is then one that tests share, and while statistics are
  * gathered the horizon of its change feed stands still for all of them.
  */
@@ -834,16 +851,16 @@ async function removeRollups(
       )
     ).map((r) => r.id);
     removed = ids.length;
-    if (removed === 0) return;
     for (const table of TABLES) {
       const column = table === 'totals_rollups' ? 'id' : 'rollup_id';
       await query(
-        `delete from tenant.${table} where tenant_id = $1::uuid and ${column} = any($2::uuid[])`,
-        [tenantId, ids],
+        `delete from tenant.${table}
+          where tenant_id = $1::uuid and ($2::uuid[] is null or ${column} = any($2::uuid[]))`,
+        [tenantId, hashes ? ids : null],
       );
     }
   });
-  if (removed > 0 && schema === undefined) await vacuum();
+  if ((removed > 0 || !hashes) && schema === undefined) await vacuum();
   return removed;
 }
 

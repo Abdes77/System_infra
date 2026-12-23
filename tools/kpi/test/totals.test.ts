@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
-import { getTenantDb } from '../../../packages/db/src/index.ts';
+import { getTenantDb, type TenantWriteTx } from '../../../packages/db/src/index.ts';
 import {
   createTestTenant,
   purgeTenant,
@@ -15,7 +15,7 @@ import {
   withConn,
 } from '../../../packages/db/src/testing.ts';
 import { TOTALS_SYNC_SECONDS } from '../../../packages/records/src/rollup/index.ts';
-import { storedRollups } from '../../../packages/records/src/store/rollup/index.ts';
+import { lockTotals, storedRollups } from '../../../packages/records/src/store/rollup/index.ts';
 import { putRecords, record } from '../../../packages/records/test/rollup/support.ts';
 import { type PerfState, schemaOf } from '../../perf/model.ts';
 import { repoRoot } from '../lib.mjs';
@@ -347,6 +347,33 @@ describe('a stop', () => {
     expect(rows()).toEqual(log);
   });
 
+  it('a call that cannot measure in between: the reading comes back, as the last row too', async () => {
+    const io = outside();
+    expect(await run('--answers', io)).toBe(0);
+    const reading = kpi('TS9B-KT1');
+    // The database server is down once; then a build is stopped beside the finished answers.
+    const down = outside({
+      databases: () => {
+        throw new Error('refused');
+      },
+    });
+    expect(await run('--answers', down)).toBe(1);
+    expect(kpi('TS9B-KT1').value).toBeNull();
+    expect(rows().at(-1)).toContain('| TS9B-KT1 | not measured: ');
+
+    const next = outside();
+    expect(await run('--answers', next)).toBe(0);
+    expect(next.calls).toEqual([]);
+    expect(kpi('TS9B-KT1')).toEqual(reading);
+    expect(rows()).toHaveLength(3);
+    expect(rows().at(-1)).toBe(rows()[0]);
+
+    await stoppedAt('--build --answers', 'build.B');
+    expect(kpi('TS9B-KT4').value).toBeNull();
+    expect(kpi('TS9B-KT1')).toEqual(reading);
+    expect(rows()).toHaveLength(4);
+  });
+
   it('another hash of the code, data set or step: the stages and the rollups are thrown away', async () => {
     for (const [over, env] of [
       [{ hash: () => 'code-2' }, {}],
@@ -418,6 +445,9 @@ describe('the readings', () => {
     const r = good();
     (r['lag.burst'] as { burst: number[] }).burst = times(10_000, 31_000);
     expect(lagReading(r)).toMatchObject({ value: 31, pass: false });
+    // Just over the target is over it.
+    (r['lag.burst'] as { burst: number[] }).burst = times(10_000, 30_040);
+    expect(lagReading(r)).toMatchObject({ value: 30.04, pass: false });
   });
 
   it('the daily comparison: a slow slice, a failed one and a difference are findings', () => {
@@ -577,6 +607,7 @@ describe('a small run on the test database', () => {
     // Each call came from stored totals and equals the live answer, else the part throws.
     expect(done.answers.records).toBe(RECORDS_HERE);
     expect(done.answers.shapes.map((s) => s.ms.length)).toEqual([3, 3, 3]);
+    expect(done.rebuild).toMatchObject({ records: RECORDS_HERE });
     expect(done.rebuild.paced).toHaveLength(2);
     expect(done.rebuild.rebuilds).toBeGreaterThanOrEqual(1);
     expect(done.burst.burst).toHaveLength(6);
@@ -604,8 +635,37 @@ describe('a small run on the test database', () => {
         .map((d) => d.defHash)
         .sort(),
     );
-    expect(await clean(state, schema)).toBeGreaterThanOrEqual(4);
+    // The worker of a killed call may still be in a batch: the clean-up waits for the lock of the
+    // stored totals, and what the batch left behind without a rollup goes too.
+    const cleaned = await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [state.bigTenantId]);
+      await lockTotals({
+        tenantId: state.bigTenantId,
+        query: (text: string, params?: unknown[]) => c.query(text, params),
+      } as TenantWriteTx);
+      await c.query(
+        `insert into tenant.totals_rollup_members (tenant_id, rollup_id, record_id, version, bucket)
+         values ($1::uuid, $2::uuid, $3::uuid, 1, '-infinity')`,
+        [state.bigTenantId, newId(), newId()],
+      );
+      let ended = false;
+      const cleaning = clean(state, schema).finally(() => {
+        ended = true;
+      });
+      await new Promise((r) => setTimeout(r, 500));
+      expect(ended).toBe(false);
+      await c.query('commit');
+      return cleaning;
+    });
+    expect(cleaned).toBeGreaterThanOrEqual(4);
     expect(await rollups()).toEqual([]);
+    const members = await getTenantDb(state.bigTenantId).read((tx) =>
+      tx.query('select 1 from tenant.totals_rollup_members where tenant_id = $1::uuid', [
+        state.bigTenantId,
+      ]),
+    );
+    expect(members).toEqual([]);
     const left = await withConn('migrator', 'platform', (c) =>
       c.query('select 1 from platform.tenant_overrides where tenant_id = $1::uuid', [
         state.bigTenantId,

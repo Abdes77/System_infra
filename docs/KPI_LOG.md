@@ -1729,3 +1729,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
 | 2026-12-23 | TS9BS14 | TS9B-KT2 | 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live) | target met |
+| 2026-12-23 | TS9BS14 | TS9B-KT2 | 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live) | target met |
