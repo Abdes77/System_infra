@@ -748,6 +748,25 @@ Each needs an account from item 2. The commands run from a computer with the rep
    endpoint" and Okta's "SCIM 2.0 protocol reference", correct what differs, then run
    `pnpm test packages/server/test/scim/protocol.test.ts`.
    - Confirm: the requests match and the command passes.
+9.T12E-3 (from T12ES15, track T12E) **Live company sign-on check.** Company sign-on and SCIM: test once with a real
+   Microsoft Entra ID and Okta tenant (free developer tenants) before selling them: `pnpm test:live sso`; also sign in
+   once by hand through each and run `node tools/idp-mock/directory.mjs` against a test tenant's `/api/scim/v2` from
+   the vendor's provisioning page. In each vendor's console register a web application (confidential, authorization code
+   flow) with the redirect address `https://app.vanyretechnologies.com/api/sso/oidc/callback` (set `LIVE_APP_DOMAIN`
+   if the platform's domain is another); for the sign-in by hand add the redirect address of the test workspace,
+   `https://<workspace host>/api/sso/oidc/callback`, too.
+   - Entra ID (https://entra.microsoft.com, App registrations > New registration): `SSO_LIVE_ENTRA_ISSUER` is
+     `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0` (never `common` or `organizations`, which are
+     refused), `SSO_LIVE_ENTRA_CLIENT_ID` the Application (client) ID, `SSO_LIVE_ENTRA_CLIENT_SECRET` the value of a
+     secret under Certificates & secrets.
+   - Okta (https://developer.okta.com, Applications > Create App Integration > OIDC, Web Application):
+     `SSO_LIVE_OKTA_ISSUER` is the organisation's address (`https://<your-org>.okta.com`, or with `/oauth2/default`
+     when the application uses that authorization server), `SSO_LIVE_OKTA_CLIENT_ID` and `SSO_LIVE_OKTA_CLIENT_SECRET`
+     from the application's General tab.
+   The check signs nobody in and does not cover SAML: in the sign-in by hand, try SAML too. Skipped in the build
+   because no developer tenant exists. The console page names above were written from memory.
+   - Confirm: the command passes with no case skipped, both sign-ins by hand open the workspace, and the provisioning
+     requests are answered without an error.
 
 ## 10. CI workflow
 
