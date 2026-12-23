@@ -26,7 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { format } from 'node:util';
 import { newId } from '@erp/db/id';
-import { unsafeDbEnv, withConn } from '@erp/db/testing';
+import { withConn } from '@erp/db/testing';
 import type { Egress } from '@erp/egress';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -43,6 +43,7 @@ import {
 import { envelopeOf } from '../../src/middleware/report.ts';
 import { testApp } from '../../src/testing.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+import { captureOutput, otherSchemas, type Sink, tenantRows } from './leak-support.ts';
 import { formsOf, foundIn, type Needle, rootsOf } from './needles.ts';
 
 const API = 'api.example.com';
@@ -108,10 +109,6 @@ const NEEDLES: Needle[] = (() => {
 /** The labels of the needles found in a text. */
 const found = (text: string): string[] => foundIn(text, NEEDLES);
 
-interface Sink {
-  where: string;
-  text: string;
-}
 /** Everything captured so far: answers, thrown messages, reports. */
 const sinks: Sink[] = [];
 /** Console lines written while the file ran. */
@@ -202,36 +199,6 @@ async function grant(tenantId: string, features: Record<string, boolean>): Promi
   });
 }
 
-/** Every row of every tenant table of the workspace as text; connection rows without the box. */
-async function tenantRows(): Promise<(Sink & { table: string; rows: number })[]> {
-  return withConn('migrator', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
-    const tables = await c.query(
-      `select c.relname::text as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`,
-    );
-    const out: (Sink & { table: string; rows: number })[] = [];
-    for (const { name } of tables) {
-      const table = String(name);
-      const expr =
-        table === 'integration_connections' ? `(to_jsonb(x) - 'secret_box')::text` : 'x::text';
-      const rows = await c.query(
-        `select ${expr} as t from tenant."${table}" x where x.tenant_id = $1::uuid`,
-        [ws.tenantId],
-      );
-      out.push({
-        table,
-        rows: rows.length,
-        where: `tenant.${table}`,
-        text: rows.map((r) => String(r.t)).join('\n'),
-      });
-    }
-    await c.query('commit');
-    return out;
-  });
-}
-
 /** One column of the workspace's rows of a tenant table, as text. */
 async function column(table: string, expr: string): Promise<string[]> {
   return withConn('migrator', 'tenant', async (c) => {
@@ -244,87 +211,6 @@ async function column(table: string, expr: string): Promise<string[]> {
     await c.query('commit');
     return rows.map((r) => String(r.t));
   });
-}
-
-interface ScannedTable {
-  table: string;
-  rows: number;
-  /** The rows (lower case) that hold one of the roots: the only ones a needle can be in. */
-  suspects: string[];
-  control: number;
-}
-
-/** SQLSTATEs of a relation, or its schema, dropped by another file after it was listed. */
-const GONE = new Set(['42P01', '3F000']);
-
-/**
- * Every table of every schema but `tenant` (the platform's, sign-in's, the staff's), all rows:
- * how many rows each holds, the text of the rows that hold one of `roots`, and how many hold
- * one of `control` (both in lower case).
- *
- * Read as the local superuser (TFX1S05): other files of the run plant tables that the migrator
- * may not read (the isolation probe's `tenant_selftest.owned`, owned by a scratch role), and the
- * superuser reads every row of every table, whoever owns it and whatever its policy. A table
- * another file drops between the listing and its read is no longer there to hold anything; it
- * is passed over only once the catalog no longer has its oid.
- */
-async function otherSchemas(roots: string[], control: string[]): Promise<ScannedTable[]> {
-  const scanned = new Set<string>();
-  // `withConn('client', ...)` connects with the CLIENT_* URLs, here the superuser's.
-  for (const [name, value] of Object.entries(unsafeDbEnv('superuser'))) vi.stubEnv(name, value);
-  const scan = (target: 'platform' | 'tenant') =>
-    withConn('client', target, async (c) => {
-      const [db] = await c.query('select current_database()::text as name');
-      // One database holds both, unless the test environment is the split one.
-      if (scanned.has(String(db?.name))) return [];
-      scanned.add(String(db?.name));
-      const [who] = await c.query('select current_setting($1)::text as superuser', [
-        'is_superuser',
-      ]);
-      expect(who?.superuser, 'the scan reads as the superuser').toBe('on');
-      const tables = await c.query(
-        `select n.nspname::text as schema, c.relname::text as name, c.oid::int8::text as oid
-           from pg_class c join pg_namespace n on n.oid = c.relnamespace
-          where c.relkind in ('r', 'p') and n.nspname <> 'tenant'
-            and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
-          order by 1, 2`,
-      );
-      const out: ScannedTable[] = [];
-      for (const t of tables) {
-        const read = c.query(
-          `select count(*)::int as rows,
-                  coalesce(array_agg(y.s) filter (where exists (
-                    select 1 from unnest($1::text[]) as n where strpos(y.s, n) > 0)), '{}') as suspects,
-                  count(*) filter (where exists (
-                    select 1 from unnest($2::text[]) as n where strpos(y.s, n) > 0))::int as control
-             from "${String(t.schema)}"."${String(t.name)}" x
-            cross join lateral (select lower(x::text) as s offset 0) y`,
-          [roots, control],
-        );
-        const [row] = await read.catch(async (error: { code?: string }) => {
-          if (!GONE.has(error?.code ?? '')) throw error;
-          const [still] = await c.query(
-            'select exists (select 1 from pg_class where oid = $1::oid) as there',
-            [t.oid],
-          );
-          if (still?.there !== false) throw error;
-          return [];
-        });
-        if (!row) continue;
-        out.push({
-          table: `${String(db?.name)}: ${String(t.schema)}.${String(t.name)}`,
-          rows: Number(row?.rows),
-          suspects: (row?.suspects ?? []) as string[],
-          control: Number(row?.control),
-        });
-      }
-      return out;
-    });
-  try {
-    return [...(await scan('platform')), ...(await scan('tenant'))];
-  } finally {
-    vi.unstubAllEnvs();
-  }
 }
 
 const httpInput = (settings: Record<string, unknown>, secrets: Record<string, string>) => ({
@@ -348,7 +234,6 @@ async function versionOf(id: string): Promise<number> {
   return row?.version ?? 0;
 }
 
-const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
 /** A line that is written to each log sink at the end: found there, the capture is live. */
 const CANARY = `kw2-canary-${run}`;
 const FEATURES = ['connectors.core', 'connectors.http', 'connectors.slack'];
@@ -356,20 +241,7 @@ const FEATURES = ['connectors.core', 'connectors.http', 'connectors.slack'];
 let slackPrivateGate: Egress;
 
 beforeAll(async () => {
-  for (const method of CONSOLE_METHODS) {
-    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      consoleLines.push(`${method}: ${format(...args)}`);
-    });
-  }
-  for (const stream of [process.stdout, process.stderr]) {
-    const write = stream.write.bind(stream) as (...args: unknown[]) => boolean;
-    vi.spyOn(stream, 'write').mockImplementation(((chunk: unknown, ...rest: unknown[]) => {
-      const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString();
-      streamWrites.push(text);
-      // The canary is kept out of the run's own output.
-      return text.includes(CANARY) ? true : write(chunk, ...rest);
-    }) as never);
-  }
+  captureOutput({ canary: CANARY, consoleLines, streamWrites });
   // The echo server: every request header comes back in the body and in response headers. The
   // last segment of the path chooses an answer that makes the gate or the call fail or stop.
   server = await startTestServer((req) => {
@@ -1087,7 +959,7 @@ describe('KW2 secret leakage', () => {
     expect(leaksIn(payloads), 'error reporter payload').toEqual([]);
 
     // The tenant's rows: audit details, outbox payloads, call records, connections (no box).
-    const rows = await tenantRows();
+    const rows = await tenantRows(ws.tenantId, { integration_connections: 'secret_box' });
     const count = (table: string) => rows.find((r) => r.table === table)?.rows ?? 0;
     expect(count('audit_log')).toBeGreaterThan(0);
     expect(count('outbox')).toBeGreaterThan(0);
