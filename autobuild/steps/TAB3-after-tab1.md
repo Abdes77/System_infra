@@ -10,3 +10,8 @@ From TAB3S01.review.md ("For later steps"), tests of their own are needed, becau
 - a tick over a test that runs or waits: S09a, S09b.
 - a wanted return in a tick when something else is in use by now (the memory home leaves the test `watching`; design 7.6 and Q43.309 decide): S09a, S09b.
 - a limits list saved between showing the amounts and the confirmation (`rev` is the draft's): S04.
+From autobuild/reports/TAB3S02a.independent.md (nothing at MUST; 4320 to 4322 are never edited). The comparing agent puts each into the brief of the step named, after checking it:
+- findings 1, 4, 5, 6: S02c (4323: a touch never counts on another owner's row; `for key share` on the tenant, touches deleted after the tenant; the rows of tenancy.md §3 and THREAT_MODEL CF-8).
+- findings 2, 3: S08a and S08b (additive migrations from 4325: the two checks on wrong apply rows, the two indexes S10a and S10b read by), with experiment-policy-tables.test.ts following as strictly.
+- finding 7: S03c (its tests and the planted rows of experiment-policy-functions.test.ts in the one lock order).
+TAB1 at 715c57ccf: S01 to S08 built, but S03, S04, S06 are reviewed only by TAB1S11, so nothing was merged before that review.
