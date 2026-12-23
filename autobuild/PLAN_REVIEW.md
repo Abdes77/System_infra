@@ -44,6 +44,20 @@ model or review changed.
 | B4 | - | A reviewer without changes repeats nothing | `autobuild/steps/T20C-gate.md`, "Reviewers", for all steps |
 | B5 | - | `verified` early in the checks | Right after `decisions` in T20CS01 to T20CS03. In T20CS04, where it makes the 20-minute run, after the checks of the step's own files |
 
+## Replan of 23 December 2026 (rescue of T20CS04)
+
+Written by one agent (`opus`) from the failure and the readings. Reasons and
+numbers: the `- T20C replan:` lines of `docs/DECISIONS.md`.
+
+| Id | Mark | Finding | What was done |
+| --- | --- | --- | --- |
+| R1 | MUST | Check `k3` asked the absolute 1,000 ms of any machine; the start itself reads a median of 1,149.1 ms here, the branch 1,113.9 ms | T20CS04a replaces T20CS04. `k3` always records the absolute reading; a missed grouped total passes only when it is not worse and the start misses it in the same run, and is written as missed. The report line may hold the medians of any recorded comparison with this start, because the gate measures after the builder has written |
+| R2 | SHOULD | Check `k5` compared a time with another machine's value (10.79 s red, 8.39 s green against 6.11 s) | Kept first; on failure start and branch in turn here, same tolerance. Its limit goes from 900 s to 2,700 s for the seven runs and the install |
+| R3 | - | The navigation part of `k6` | Nothing to correct: it has only its absolute target. The spec's "not worse than at the start" is therefore not measured for the navigation; T20CS05 says so |
+| R4 | SHOULD | What is known to be missed showed only after the long runs | Check `foreseen` early in the gate; order: own files, short suites, K7, KL3, K5, K6, K3, K1, the full verify (at once when run 9 holds), browser suite. No check dropped; one more asks for the parked rows of `docs/KPI_LOG.md` |
+| R5 | SHOULD | `tools/checks/report.mjs --extras` wants `missed` in the first K3 row of BUILD_REPORT while kpi.json says so | T20CS05's brief allows that one KPI row |
+| R6 | SHOULD | Three findings of the independent review of T20CS03's sign-in repair | T20CS05 hands them on (FINDINGS, THREAT_MODEL, owed review); checked by `docs` |
+
 ## Warnings of `ab.mjs validate`
 
 - The last step is not kind `accept`: deliberate, as in T20A and T20E. The documents step writes up the
