@@ -1,4 +1,4 @@
-// `pnpm kpi:assistant [--gate] [--only KTAS8F]`: the readings of the assistant (docs/design/part-46.md).
+// `pnpm kpi:assistant [--gate] [--only KTAS8F,KAS2]`: the readings of the assistant (docs/design/part-46.md).
 // Each KPI is one row of `KPIS`: its test file, the line `<line> {json}` that file prints, its
 // target and how the line is judged. The test files of the asked KPIs run once, one after the
 // other in one run of Vitest with `KAS_FULL=1` (a test may then measure in full), so nothing else
@@ -16,6 +16,7 @@ const finite = (...numbers) => numbers.every((n) => typeof n === 'number' && Num
 
 export const KTAS8F_MAX_MS = 5;
 export const KTAS8F_MIN_QUERIES = 50;
+export const KAS2_MIN_CASES = 10_000;
 
 /** `read` gives `{ value, pass, detail }` of the line's JSON, or null when it is not complete. */
 export const KPIS = {
@@ -31,6 +32,20 @@ export const KPIS = {
         value: r.p95Ms,
         pass: r.p95Ms <= KTAS8F_MAX_MS,
         detail: `findActions p95 ${r.p95Ms} ms over ${r.queries} queries`,
+      };
+    },
+  },
+  KAS2: {
+    file: 'packages/server/test/assistant/decide.test.ts',
+    line: 'KAS2_RESULT',
+    target: `0 of at least ${KAS2_MIN_CASES.toLocaleString('en-US')} generated decisions differ`,
+    read(r) {
+      if (!Number.isInteger(r?.cases) || !Number.isInteger(r.wrong)) return null;
+      if (r.cases < KAS2_MIN_CASES || r.wrong < 0 || r.wrong > r.cases) return null;
+      return {
+        value: r.wrong,
+        pass: r.wrong === 0,
+        detail: `${r.wrong} of ${r.cases} generated decisions differ`,
       };
     },
   },

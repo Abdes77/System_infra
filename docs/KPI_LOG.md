@@ -1739,3 +1739,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.082 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
 | 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.436 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
 | 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.101 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KTAS8F | findActions p95 1.58 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-23 | TAS8S08br | KTAS8F | findActions p95 1.57 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |

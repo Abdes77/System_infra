@@ -27,7 +27,9 @@ const rows = () =>
     .trim()
     .split('\n')
     .slice(2);
-const command = (argv: string[], result: { status: unknown; stdout: string }, kpis = KPIS) => {
+/** The KPI most tests measure alone, so that one line is a whole run. */
+const alone = { KTAS8F: KPIS.KTAS8F } as typeof KPIS;
+const command = (argv: string[], result: { status: unknown; stdout: string }, kpis = alone) => {
   const run = vi.fn((_files: string[]) => result);
   const code = measure(argv, { run, kpis, root, env: { KAS_STEP: 'TX' } } as never);
   return { code, files: run.mock.calls.map(([files]) => files) };
@@ -41,6 +43,7 @@ describe('the table', () => {
       expect(kpi.target, id).not.toBe('');
     }
     expect(KPIS.KTAS8F.target).toBe('findActions at most 5 ms at p95 over all procedures');
+    expect(KPIS.KAS2.target).toBe('0 of at least 10,000 generated decisions differ');
   });
 });
 
@@ -103,9 +106,55 @@ describe('a reading', () => {
   });
 });
 
+describe('KAS2', () => {
+  const decided = (result: unknown) => ({
+    status: 0,
+    stdout: `KAS2_RESULT ${JSON.stringify(result)}\n`,
+  });
+  const only = ['--gate', '--only', 'KAS2'];
+
+  it('passes with no wrong decision of 10,000; one wrong is a miss', () => {
+    const good = command(only, decided({ cases: 10_000, wrong: 0 }), KPIS);
+    expect(good).toEqual({ code: 0, files: [[KPIS.KAS2.file]] });
+    expect(readKpi(root).KAS2).toEqual({
+      value: 0,
+      target: KPIS.KAS2.target,
+      pass: true,
+      detail: '0 of 10000 generated decisions differ',
+    });
+    const missed = decided({ cases: 12_000, wrong: 1 });
+    expect(command(only, missed, KPIS).code).toBe(1);
+    expect(readKpi(root).KAS2).toMatchObject({ value: 1, pass: false });
+    expect(command(['--only', 'KAS2'], missed, KPIS).code).toBe(0);
+  });
+
+  it.each([
+    ['too few cases', { cases: 9_999, wrong: 0 }],
+    ['no count of wrong ones', { cases: 12_000 }],
+    ['no count of cases', { wrong: 0 }],
+    ['a text for a number', { cases: 12_000, wrong: '0' }],
+    ['a negative count', { cases: 12_000, wrong: -1 }],
+    ['more wrong than cases', { cases: 12_000, wrong: 12_001 }],
+    ['null', null],
+  ])('%s is no reading', (_name, result) => {
+    expect(readingOf(KPIS.KAS2, decided(result))).toMatchObject({ value: null, pass: false });
+  });
+
+  it('is measured with the others in one run without --only', () => {
+    const result = {
+      status: 0,
+      stdout: printed(1).stdout + decided({ cases: 12_000, wrong: 0 }).stdout,
+    };
+    const { code, files } = command(['--gate'], result, KPIS);
+    expect(files).toEqual([[KPIS.KTAS8F.file, KPIS.KAS2.file]]);
+    expect(code).toBe(0);
+    expect(readKpi(root)).toMatchObject({ KTAS8F: { pass: true }, KAS2: { pass: true } });
+  });
+});
+
 describe('several KPIs', () => {
   it('run each test file once; one without its line does not hide the other', () => {
-    const kpis = { ...KPIS, KZ: { ...KPIS.KTAS8F, line: 'KZ_RESULT' } } as never;
+    const kpis = { ...alone, KZ: { ...KPIS.KTAS8F, line: 'KZ_RESULT' } } as never;
     const { code, files } = command([], printed(1), kpis);
     expect(files).toEqual([[KPIS.KTAS8F.file]]);
     expect(code).toBe(1);

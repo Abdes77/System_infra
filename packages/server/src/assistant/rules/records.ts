@@ -1,8 +1,9 @@
 // The rows of `records` (packages/api-contract/src/contract/records.ts).
 import type { TenantContract } from '@erp/api-contract';
+import { membersOf, permitCovers } from '../decide.ts';
 import { groundsOf, idsOf, mergeGrounds, rowGrounds, rowsGrounds } from './grounds.ts';
 import { defineRules } from './registry.ts';
-import type { CardOf, CardRow, CardTools, CardType, CardValue } from './types.ts';
+import type { CardOf, CardRow, CardTools, CardType, CardValue, CoversOf } from './types.ts';
 
 type Records = TenantContract['records'];
 type Field = CardType['fields'][number];
@@ -92,6 +93,27 @@ const recordCard =
     return { rows, used };
   };
 
+/**
+ * The permit's entry for a save of one record. The command id and the version read say nothing about
+ * what is saved; any other member the permit cannot hold means it is not covered. A create that
+ * names its record is a change `permitCovers` never covers.
+ */
+const recordCovers =
+  (kind: 'create' | 'update'): CoversOf =>
+  (permit, input) => {
+    const members = membersOf(input);
+    if (!members) return null;
+    const { typeId, id, values, commandId: _, expectedVersion: __, ...more } = members;
+    const fields = membersOf(values);
+    if (!fields || Object.keys(more).length > 0) return null;
+    return permitCovers(permit, {
+      kind,
+      typeId: typeId as string,
+      recordId: id as string | undefined,
+      values: Object.entries(fields).map(([fieldId, value]) => ({ fieldId, value })),
+    });
+  };
+
 defineRules('records', {
   list: {
     class: 'read',
@@ -136,6 +158,7 @@ defineRules('records', {
     words: ['add', 'new', 'register', 'enter'],
     repeat: 'command',
     card: recordCard(true),
+    covers: recordCovers('create'),
   },
   update: {
     class: 'write',
@@ -144,6 +167,7 @@ defineRules('records', {
     words: ['change', 'edit', 'set', 'correct', 'assign', 'move'],
     repeat: 'command',
     card: recordCard(false),
+    covers: recordCovers('update'),
   },
   remove: {
     class: 'always',

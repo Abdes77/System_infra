@@ -54,9 +54,19 @@ describe('the registry', () => {
         /^((?:import|export)\b[^;]*?)['"]([^'"]+)['"];/gm,
       )) {
         const typesOnly = /^(import|export) type\b/.test(start as string);
-        expect(typesOnly || /^\.\/[\w-]+\.ts$/.test(from as string), `${file}: ${from}`).toBe(true);
+        // `covers` of the records asks the one rule of the permits, which is pure (below).
+        const isRule = file === 'records.ts' && from === '../decide.ts';
+        expect(
+          typesOnly || isRule || /^\.\/[\w-]+\.ts$/.test(from as string),
+          `${file}: ${from}`,
+        ).toBe(true);
       }
     }
+    const decide = readFileSync(`${RULES}/../decide.ts`, 'utf8');
+    const imports = decide
+      .split('\n')
+      .filter((l) => /^import\b|\bfrom '|\b(import|require)\(/.test(l));
+    expect(imports).toEqual(["import type { ActionClass, Permit } from './rules/types.ts';"]);
   });
 });
 
