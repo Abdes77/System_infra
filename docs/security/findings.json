@@ -405,5 +405,16 @@
     "test": "packages/server/test/isolation/billing.test.ts (F-37: a trialing tenant whose plan sets no `email.external` is refused `trial_no_domain` by `emailDomains.add` and its external mail is held)",
     "step": "T06BS11",
     "closedBy": "packages/server/test/isolation/billing.test.ts"
+  },
+  {
+    "id": "F-3730",
+    "title": "TSCH2: a calendar that refused the sync for days blocked less each day: times after the end of its last read were offered and booked",
+    "severity": "low",
+    "boundary": "AI booking tools and connected calendars (track TSCH2)",
+    "where": "packages/server/src/schedule/calendars/busy.ts",
+    "fix": "Closed by TSCH2S08a: `readCalendarBusy` (packages/server/src/schedule/calendars/busy.ts) answered only the spans of `busy_cache`, which reach to `busy_until`, the end of the last read that worked. A calendar whose sync was refused for more than about two days (a revoked sign-in, `http_401`) kept that old cache, so every time after `busy_until` was offered and booked as free, more each day, and after the booking horizon the calendar blocked nothing, without anyone being told. `readCalendarBusy` now adds one busy span from `busy_until` on whenever the slot search at that moment reaches past it: what the last read did not cover is not free, when offering (`scheduleSlots`) and in `bookSlot`'s re-check, until a read works again. A chosen calendar that was never read has no `busy_until` and blocks nothing, as before.",
+    "test": "packages/server/test/isolation/schedule.test.ts (TSCH2 attack 26 (F-3730): after a read that is days old and a refused sync, no time after `busy_until` is offered to a member or to the AI, `schedule.book` and `book_meeting` refuse one, and after a read that works it is booked)",
+    "step": "TSCH2S08a",
+    "closedBy": "packages/server/test/isolation/schedule.test.ts"
   }
 ]

@@ -40,7 +40,9 @@
 //  12  `schedule.calendars.*` needs `customize` and the feature;
 //  13  no booking tools without the features, a binding or auto mode; a refused reply takes its
 //      booking back, or the handover names it;
-//  14  a calendar that refuses us still blocks the times it was last known to have.
+//  14  a calendar that refuses us still blocks the times it was last known to have;
+//  26  and, after days of refusing, every time past the end of what it last read (F-3730, the
+//      independent review TSCH2S08a).
 //
 // And those of the booking callers (step TSCH2S07c; Q37.55, Q37.58), a website visitor, a signed-in
 // user and a lead, called as a website or an assistant would, without the inbox:
@@ -2262,6 +2264,98 @@ describe('the inbox AI and the calendars across tenants (design part 37, 5; Q37.
       { path: 'slotId', code: 'schedule_slot_unavailable' },
     ]);
   }, 30_000);
+
+  // Guards: `schedule/calendars/busy.ts` `readCalendarBusy`: `if (until < searched.end)
+  // spans.push({ start: until, end: NEVER });`: the time after `busy_until`, of which the last read
+  // says nothing, is busy when offering and in `bookSlot`'s re-check (F-3730).
+  it('TSCH2 attack 26 (F-3730): a calendar that has refused us for days blocks every time after the end of what it last read', async () => {
+    const { a } = w;
+    const book422 = { path: 'slotId', code: 'schedule_slot_unavailable' };
+    /** The end of the row's last read, in milliseconds; 0 without one. */
+    const untilOf = (row: Record<string, unknown> | undefined) =>
+      row?.busy_until instanceof Date ? row.busy_until.getTime() : 0;
+    openCalendar(CALENDAR.a);
+    // The times free without any calendar.
+    const before = await freeIn(a);
+    const connectionId = await addGoogleConnection(a.db, seedActor, TOKEN.a);
+    // The last read that worked was days ago. It reached to `until`, which today lies inside the
+    // days that can be booked: some free times end before it, some begin after it.
+    let until = 0;
+    let syncedAt: unknown;
+    for (const daysAgo of [10, 6, 3, 20, 30]) {
+      await unlink(a);
+      await link(a, connectionId, CALENDAR.a);
+      const then = new Date(Date.now() - daysAgo * DAY);
+      await syncCalendars(
+        {
+          ...jobContext({ tenantId: a.ids.tenantId, db: a.db } as InboxTenant, newId()),
+          job: SCHEDULE_CALENDARS_SYNC_JOB,
+          event: undefined,
+        },
+        () => then,
+      );
+      const row = await linkRow(a);
+      expect(row).toMatchObject({ error_code: null, busy_cache: [], synced_at: then });
+      until = untilOf(row);
+      syncedAt = row?.synced_at;
+      const early = before.some((s) => Date.parse(s.endsAt) <= until);
+      if (early && before.some((s) => Date.parse(s.startsAt) >= until)) break;
+      until = 0;
+    }
+    expect(until, 'a read whose end lies inside the bookable days').toBeGreaterThan(0);
+    const late = before.findLast((s) => Date.parse(s.startsAt) >= until);
+    if (!late) throw new Error('no free time after the end of the last read');
+
+    // Since then the calendar refuses us: the row keeps what it had.
+    vendor.google.tokens.clear();
+    await runSync(a);
+    expect(await linkRow(a)).toMatchObject({
+      error_code: 'http_401',
+      busy_cache: [],
+      busy_until: new Date(until),
+      synced_at: syncedAt,
+    });
+
+    // Offering: to a member, and to the AI.
+    const free = await freeIn(a);
+    expect(free.length).toBeGreaterThan(0);
+    expect(free.filter((s) => Date.parse(s.endsAt) > until)).toEqual([]);
+    const times = await turn(a.db, customer(), [offer(5), DONE]);
+    const ids = seen(times.calls[1]);
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(Date.parse(id)).toBeLessThan(until);
+    // Booking: a time after it is refused to a member, and to a lead it was offered to before.
+    const byMember = () => asOwner(a, 'schedule.book', bookInput(late.id, `k1 stale ${run}`));
+    const refused = await byMember();
+    expect(refused.status, refused.raw).toBe(422);
+    expect((refused.data as { data?: { issues?: unknown } }).data?.issues).toEqual([book422]);
+    const who = customer();
+    const offeredTo = { kind: 'inbox_lead', key: who.conversationId } as const;
+    await keepOffers(a.db, seedActor, offeredTo, [late.id], new Date());
+    const byLead = await turn(a.db, who, [book(late.id), DONE]);
+    expect(byLead.results[0]).toMatch(/^status: rejected\nThat time is no longer free\./);
+    expect(await holdsFor(a.ids.tenantId, who)).toEqual([]);
+    const atThatTime = await holdsWhere(a.ids.tenantId, `state <> 'cancelled' and starts_at = $2`, [
+      late.startsAt,
+    ]);
+    expect(atThatTime).toEqual([]);
+
+    // Control: the calendar answers again, has nothing then, and the same time is booked.
+    vendor.google.tokens = new Set(Object.values(TOKEN));
+    await runSync(a);
+    const fresh = await linkRow(a);
+    expect(fresh).toMatchObject({ error_code: null, busy_cache: [] });
+    expect(untilOf(fresh)).toBeGreaterThan(Date.parse(late.endsAt));
+    expect((await freeIn(a)).map((s) => s.id)).toContain(late.id);
+    expect((await turn(a.db, who, [book(late.id), DONE])).results[0]).toMatch(APPLIED);
+    // And leaves nothing at that time for the cases after this one.
+    const [made, ...more] = await liveFor(a.ids.tenantId, who);
+    expect(more).toEqual([]);
+    expect((await turn(a.db, who, [cancel(), DONE])).results[0]).toMatch(APPLIED);
+    const { store } = await scheduleRecords(a.ids.tenantId);
+    const record = await store.get(BOOKING, made?.booking_id ?? '');
+    await store.remove(BOOKING, record?.id ?? '', { expectedVersion: record?.version ?? 0 });
+  }, 60_000);
 
   // ---------- the booking callers ----------
 

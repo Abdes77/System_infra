@@ -220,5 +220,11 @@
     "step": "T06BS11",
     "severity": "low",
     "fix": "Closed by T06BS11: the trial's offer limits (`trial_limits` of `billing_state`, default `email.external` 0) were laid over the limits in the request path only (`tenant-state.ts`), while tenant mail read `tenant_runtime` limits directly, so a card-less trial sent external mail and added sending domains. `tenantAllowance` (packages/server/src/billing/state.ts) applies the billing state as the request path does (`allowanceIn`: trial, then read-only policy), and `tenantMailLimits` (packages/server/src/email/limits.ts) reads the limits through it for `sendEmail`'s tenant path, `emailDomains.add`/`list` and `emailSettings.get`."
+  },
+  {
+    "id": "F-3730",
+    "step": "TSCH2S08a",
+    "severity": "low",
+    "fix": "Closed by TSCH2S08a: `readCalendarBusy` (packages/server/src/schedule/calendars/busy.ts) answered only the spans of `busy_cache`, which reach to `busy_until`, the end of the last read that worked. A calendar whose sync was refused for more than about two days (a revoked sign-in, `http_401`) kept that old cache, so every time after `busy_until` was offered and booked as free, more each day, and after the booking horizon the calendar blocked nothing, without anyone being told. `readCalendarBusy` now adds one busy span from `busy_until` on whenever the slot search at that moment reaches past it: what the last read did not cover is not free, when offering (`scheduleSlots`) and in `bookSlot`'s re-check, until a read works again. A chosen calendar that was never read has no `busy_until` and blocks nothing, as before."
   }
 ]

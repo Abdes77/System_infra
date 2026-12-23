@@ -6,7 +6,15 @@ import { inertLine, plainLine } from '../src/index.ts';
 
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => String.fromCharCode(from + i));
-const INVISIBLE = [...range(0x200b, 0x200f), ...range(0x202a, 0x202e), ...range(0x2066, 0x2069)];
+const INVISIBLE = [
+  ...range(0x200b, 0x200f),
+  ...range(0x202a, 0x202e),
+  ...range(0x2066, 0x2069),
+  // The soft hyphen, the Arabic letter mark and the word joiner (review TSCH2S08a).
+  '\u00ad',
+  '\u061c',
+  '\u2060',
+];
 const codeOf = (ch: string) => `U+${ch.charCodeAt(0).toString(16).toUpperCase()}`;
 
 describe('inertLine and invisible characters', () => {
@@ -36,7 +44,8 @@ describe('inertLine and invisible characters', () => {
   });
 
   it('keeps the characters beside those ranges, and names in other scripts', () => {
-    for (const text of ['Zoë Åström', 'يوسف', '李小龙', 'a\u2010b\u2011c', 'x\u2030']) {
+    const beside = ['\u00ac\u00ae', '\u061b\u061d', 'a\u205eb'];
+    for (const text of ['Zoë Åström', 'يوسف', '李小龙', 'a\u2010b\u2011c', 'x\u2030', ...beside]) {
       expect(inertLine(text)).toBe(text);
     }
   });

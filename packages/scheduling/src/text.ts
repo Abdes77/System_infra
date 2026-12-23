@@ -23,9 +23,10 @@ export function plainLine(value: string | null | undefined, max = MAX_TEXT): str
 
 /**
  * Zero-width characters and marks that change the direction of a text: they hide what a value says,
- * and one inside a host name would keep it from being seen as one.
+ * and one inside a host name would keep it from being seen as one. With them the soft hyphen
+ * (U+00AD), the Arabic letter mark (U+061C) and the word joiner (U+2060), which show nothing either.
  */
-const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g;
+const INVISIBLE = /[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]/g;
 const SCHEME = /:\/\//g;
 const WWW = /\bwww\./gi;
 /** A host name a calendar could turn into a link ("evil.com", "login.evil.co"), not an email's. */
