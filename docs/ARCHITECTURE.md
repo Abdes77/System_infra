@@ -7914,7 +7914,8 @@ it with the three read tools only. `ai.converse` also offers the display tools o
 `packages/server/src/ai/parts.ts`: `show_record`, `show_table` (1 to 20 ids, 1 to 6 fields) and
 `show_chart` (`bar`, `line` or `pie` of a totals query). Each call is checked against what the
 caller may read (a hidden field is `unknown_field`, as an unknown one; a chart's query is run once
-by the caller's store); a failed call is a tool error and adds nothing.
+by the caller's store); a failed call is a tool error and adds nothing. Record ids are not looked
+up: a part may name a record the caller cannot read, and the screen's own read decides.
 
 **Answer parts.** `AnswerPart` (`packages/api-contract/src/schemas/ai.ts`) is `text`, `record`,
 `table` or `chart`. An answer is the final text (at most 8,000 characters) followed by at most six

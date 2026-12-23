@@ -2259,7 +2259,8 @@ number from 1 to 3,650 (a larger one counts as 3,650, 0 as not set).
 
 The change shows within the tenant's runtime cache time (30 seconds). **Existing conversations keep
 their date**: the new value applies to each from its next message. One that gets no further message
-expires on the date set when it was last answered. A user can delete their own at any time.
+expires on the date set when it was last answered. A user can delete their own at any time while
+`ai.history` is on (with it off, `ai.conversationRemove` is refused too).
 
 **Check that the daily job runs.** `ai.conversations.expire` (queue `bulk`) is queued once a day for
 every active tenant and needs a live worker or the scheduled job ("When the scheduled job stops").
