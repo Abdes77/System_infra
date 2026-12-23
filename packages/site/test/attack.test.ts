@@ -229,6 +229,42 @@ describe('1. a text', () => {
     expect(cleanText(piles[1])).toBe(`x ${eight} x`);
   });
 
+  it('a pile of marks that Markdown cuts into pieces is one pile', () => {
+    // Each piece has few enough, and a browser draws them all on the letter before the first link.
+    const above = '\u0301'.repeat(8);
+    const deep = '`'.concat(above, '`');
+    for (const [i, pile] of [
+      `W${`${above}[${above}](https://a.example.com)`.repeat(9)}`,
+      `W${above}**${above}***${above}*${deep}`,
+      `W${above}[**\u200d${above}**](home)`,
+      `# W${above}*${above}*`,
+      `- W\n- W${above}*${above}*`,
+    ].entries()) {
+      const doc = site([
+        page('home', [
+          section('f', 'faq', 'open', {
+            title: text('a'),
+            items: [{ question: text('a'), answer: text(pile) }],
+          }),
+          section('l1', 'legal', 'full', { title: null, extra: text(pile) }),
+        ]),
+      ]);
+      expect([i, codes(doc)]).toEqual([i, ['bad_text', 'bad_text']]);
+      const root = read(show(doc));
+      const shown = byClass('prose', root).map(words);
+      expect(shown).toHaveLength(2);
+      const json = all('script', root).find((s) => s.attribs.type === 'application/ld+json');
+      for (const value of [...shown, words(json)]) {
+        expect([i, value.includes(`W${above}`), isCleanText(value)]).toEqual([i, true, true]);
+      }
+    }
+    // The marks a word needs stay beside the others, and a new letter begins anew.
+    const fine = site();
+    fine.pages[0].sections[0].content.extra = text(`W${above}**e${above}**[u\u0308](home)`);
+    expect(codes(fine)).toEqual([]);
+    expect(words(byClass('prose', read(show(fine)))[0])).toBe(`W${above}e${above}u\u0308`);
+  });
+
   it('the marks that writing needs stay', () => {
     for (const kept of [
       'Z\u0351\u0321\u0489',
@@ -783,6 +819,11 @@ describe('7. a false page', () => {
       expect.arrayContaining(['position:relative', 'z-index:1', 'background:var(--page)']),
     );
     expect(css).toContain('.part-legal>:is(h1,h2){padding-block:.25rem;overflow:hidden}');
+    // Eight on a large title still reach over the padding of two sections.
+    expect(css).toContain('.part{clip-path:inset(0 -100vmax)}');
+    expect(css).toContain('.page-title{padding-block-end:0;clip-path:inset(0 -100vmax -1rem)}');
+    expect(css).toContain('.part-legal .detail{clip-path:inset(0 -100vmax)}');
+    expect(css).toContain('.part-legal>.prose{clip-path:inset(-.5rem -100vmax)}');
     const [name] = byClass('site-company', one('footer', read(show(site()))));
     expect(words(name)).toBe('A company');
   });

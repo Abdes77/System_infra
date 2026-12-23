@@ -1,13 +1,14 @@
 // What parts are made of. Each piece takes the `input` of the part, and with it the language, the
 // pages and the addresses. A value of the document reaches the page only as text or, through
 // `followed`, as an address that `readAddress` accepts.
-import { type Inline, type MarkdownBlock, parseMarkdown } from '@erp/blocks/blocks/text/markdown';
+import type { Inline, MarkdownBlock } from '@erp/blocks/blocks/text/markdown';
 import { dirOf } from '@erp/i18n/text';
 import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { readAddress } from '../address.ts';
 import type { Text } from '../doc.ts';
 import type { SiteAction, SiteImage } from '../fields.ts';
 import { isBlank } from '../limits.ts';
+import { readMarkdown } from '../markdown.ts';
 import type { PartRenderInput, PartSite } from '../part.ts';
 import { pictureWidths } from '../pictures.ts';
 import { PLACEHOLDER, type SiteTextKey, siteText } from '../text.ts';
@@ -208,7 +209,7 @@ export function Markdown(props: { input: KitInput; text: Words; under?: Level })
   const { input, under = input.heading } = props;
   const shown = shownText(input, props.text);
   if (shown === null) return null;
-  const blocks = parseMarkdown(shown.text, (to) => followed(input, to) !== null);
+  const blocks = readMarkdown(shown.text, (to) => followed(input, to) !== null);
 
   // The levels of the headings that are open above the present place.
   const open: number[] = [];

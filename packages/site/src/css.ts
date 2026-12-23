@@ -52,7 +52,8 @@ const SPACES = new Map<unknown, string>([
 
 // Marks of a letter are drawn outside its line. So that no text of the document can cover what the
 // server adds to the footer, the footer lies above the page, and the texts of the document in it and
-// in the header end at their own edge.
+// in the header end at their own edge. A section too shows nothing above and below itself, so that
+// none is drawn over the legal details; `clip-path` keeps the rings of the focus and the sides.
 //
 // The headings of a page from right to left have higher lines: Arabic letters with their marks reach
 // further up and down than Latin ones, and two lines would touch.
@@ -100,8 +101,9 @@ border-radius:var(--radius);font-weight:600;cursor:pointer}
 padding:.5rem var(--gutter);background:var(--surface);border-block-end:1px solid var(--line)}
 .part{padding-block:calc(var(--space)*3);
 padding-inline:max(var(--gutter),calc((100% - var(--wide))/2))}
+.part{clip-path:inset(0 -100vmax)}
 .part>*+*{margin-block-start:var(--space)}
-.page-title{padding-block-end:0}
+.page-title{padding-block-end:0;clip-path:inset(0 -100vmax -1rem)}
 .prose>*+*{margin-block-start:var(--space)}
 .prose>*{max-inline-size:44rem}
 .prose ul,.prose ol{padding-inline-start:1.5rem}

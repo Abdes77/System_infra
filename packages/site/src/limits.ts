@@ -71,6 +71,23 @@ export function isCleanText(value: string): boolean {
 /** The text with the first eight marks of each letter that has more. */
 export const withFewMarks = (value: string): string => value.replace(TOO_MANY_MARKS, '$1');
 
+/**
+ * The same for a text that comes in pieces, one call for each: the marks at the start of a piece
+ * count with those at the end of the one before.
+ */
+export function marksKeeper(): (piece: string) => string {
+  let marks = 0;
+  return (piece) => {
+    let out = '';
+    for (const c of piece) {
+      if (/\p{M}/u.test(c)) marks++;
+      else if (!/\p{Default_Ignorable_Code_Point}/u.test(c)) marks = 0;
+      if (marks <= 8) out += c;
+    }
+    return out;
+  };
+}
+
 // Anything but white space, what Unicode says is not shown, formats, and three that show nothing all
 // the same (the object replacement character, the empty Braille pattern, the musical null note).
 const VISIBLE =
