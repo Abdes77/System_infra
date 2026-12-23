@@ -71,3 +71,7 @@ One limit is left and stands in the spec: a closed account leaves the set by our
   is done, the session adds it by `replan`, with the case first: what TADM's closing leaves behind (`closed_at`, the cap; the chain
   session passes on TADM's answer), who still reads account-level figures of a closed tenant (no job of its own runs), and where staff
   see it. Proposed: a critical alert rule in TADOS15 with the reading in TADOS07 and TADOS08; `health.ts` only if closed tenants get a row.
+  **Decided by the chain session, 23 December 2026:** the proposal is taken (alert rule in TADOS15, reading in TADOS07 and TADOS08, by
+  `replan` after TADOS01). TADM is asked for the reading after closing: a platform job over its own table of managed accounts, no tenant
+  job and no tenant rows, once a day until the account is gone or closed at the platform; it names the reading. If TADM has not answered
+  by then, the rule is written against a port with a stand-in, and the report says that nothing feeds it yet.
