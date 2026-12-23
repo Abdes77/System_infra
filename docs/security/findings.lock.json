@@ -220,5 +220,11 @@
     "step": "T06BS11",
     "severity": "low",
     "fix": "Closed by T06BS11: the trial's offer limits (`trial_limits` of `billing_state`, default `email.external` 0) were laid over the limits in the request path only (`tenant-state.ts`), while tenant mail read `tenant_runtime` limits directly, so a card-less trial sent external mail and added sending domains. `tenantAllowance` (packages/server/src/billing/state.ts) applies the billing state as the request path does (`allowanceIn`: trial, then read-only policy), and `tenantMailLimits` (packages/server/src/email/limits.ts) reads the limits through it for `sendEmail`'s tenant path, `emailDomains.add`/`list` and `emailSettings.get`."
+  },
+  {
+    "id": "F-38",
+    "step": "TAS10S08",
+    "severity": "low",
+    "fix": "The checks of a screen asked the policy whether a record type may be read, but took its fields from the resolved configuration alone. That configuration is resolved from the roles held, without the member's units and groups; the policy knows them and refuses a role whose condition gets more than 10,000 ids, and then hides the fields only that role showed. For such a member `checkScreen` accepted a column, sort, filter, grouping, sum or calendar start on a hidden field, and `trimScreen` left it in with `removed` 0, where an unknown field is refused and cut. No value was read: the record store follows the policy and refuses such a query. `readableType` now takes the fields the policy hides out of the type, so everything after it answers them as unknown."
   }
 ]

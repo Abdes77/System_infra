@@ -120,12 +120,20 @@ interface ReadableType {
   def: RecordTypeDef;
 }
 
-/** The type `id` when the person may read it; the configuration also holds types only created. */
+/**
+ * The type `id` when the person may read it; the configuration also holds types only created. Its
+ * fields are those the configuration shows and the policy does not hide: the configuration knows
+ * the roles of a person, not their units and groups, for which the policy may refuse one of these
+ * roles and then hide what only that role showed (F-38). The record store follows the policy.
+ */
 function readableType(ctx: Access, id: string): ReadableType | undefined {
   const seen = ctx.config.recordTypes.find((t) => t.id === id);
   const def = ctx.schema.types.find((t) => t.id === id);
-  if (!seen || !def || ctx.policy.types[id]?.read.allow !== true) return undefined;
-  return { seen, def };
+  const policy = ctx.policy.types[id];
+  if (!seen || !def || policy?.read.allow !== true) return undefined;
+  const hidden: ReadonlySet<string> = new Set(policy.hidden);
+  const fields = seen.fields.filter((f) => !hidden.has(f.id));
+  return { seen: { ...seen, fields }, def };
 }
 
 /** The record type of a unit; else what is wrong with the `typeId` in it. */
