@@ -11,6 +11,7 @@ import type {
   BillingStateName,
   Branding,
   CustomDomain,
+  DatabaseEntry,
   DbRole,
   DueDomain,
   EmailDomain,
@@ -73,6 +74,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'NO_DATABASE',
+  'DATABASE_IN_USE',
+  'DATABASE_NOT_ACTIVE',
 ]);
 
 /**
@@ -923,6 +927,24 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async databases_list() {
+      const result = await rows('select * from platform_api.databases_list()');
+      return result.map((r) => ({
+        id: r.id as string,
+        kind: r.kind as DatabaseEntry['kind'],
+        host: r.host as DatabaseEntry['host'],
+        region: r.region as string,
+        state: r.state as DatabaseEntry['state'],
+        acceptsNew: r.accepts_new as boolean,
+        touchedAt: r.touched_at as Date | null,
+      }));
+    },
+    async database_endpoint(databaseId) {
+      const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
+        databaseId,
+      ]);
+      return (r?.sealed as string | null | undefined) ?? null;
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

@@ -14,7 +14,8 @@
 // tenant's cap on database work is set (design part 6, 2.9); a transaction refused by it
 // (`TenantBusyError`, in the access loading, a lazy `buildAccess` or a handler) answers
 // `429 TENANT_BUSY` and is never reported, and what the cap counted in observe is added to the
-// request's usage as `over.db.concurrent`.
+// request's usage as `over.db.concurrent`. A transaction the tenant's database refuses because the
+// tenant is moving (`hosting.ts`, design part 30, 2.4) answers `503 TENANT_MOVING` in the same way.
 // All of these checks are `authorizeProcedure`, which a signed-in route outside `/api/rpc` calls
 // too (`routes/audit-export.ts`).
 import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
@@ -32,6 +33,13 @@ import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
 import { fail, retryAfterOfBusy, tenantBusyError, tenantBusyResponse } from './errors.ts';
+import {
+  hostingRefusal,
+  hostingRefusalError,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
+  withRetryAfter,
+} from './hosting.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate, type SessionOutcome } from './session.ts';
 import { stageRefusal } from './stage.ts';
@@ -194,6 +202,9 @@ export async function authorizeProcedure(
     if (error instanceof TenantBusyError) {
       return refused(tenantBusyResponse(error.retryAfterSeconds, c.get('requestId')));
     }
+    // The tenant's database refused it there (a move or restore): answered here too, so the
+    // answer carries the `RateLimit-*` headers of the charges already made.
+    if (hostingRefusal(error)) return refused(hostingRefusalResponse(c.get('requestId')));
     throw error;
   }
 }
@@ -365,6 +376,10 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
         try {
           return await options.next();
         } catch (thrown) {
+          // The tenant's database refuses the request: an answer to retry, not a failure.
+          const refusal = hostingRefusal(thrown);
+          if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
+          logDatabaseMismatch(thrown);
           let error = thrown;
           if (thrown instanceof TenantBusyError) error = tenantBusyError(thrown.retryAfterSeconds);
           const report = deps.report;
@@ -392,7 +407,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     if (!matched) return fail(c, 'NOT_FOUND');
     response.headers.set('x-request-id', c.get('requestId'));
     await retryAfterOfBusy(response);
-    return response;
+    return withRetryAfter(checked.ctx, response);
   };
   return async (c) => {
     let answer: Response | undefined;

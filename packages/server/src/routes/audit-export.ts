@@ -18,6 +18,7 @@ import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { type AppEnv, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import { type AuthorizeDeps, authorizeProcedure, endOfTenantRequest } from '../middleware/rpc.ts';
 import {
   type AuditFilterInput,
@@ -234,8 +235,9 @@ export function mountAuditExport(app: Hono<AppEnv>, path: string, deps: Authoriz
     const filter = auditFilterOf({ from: query.from, to: query.to, ...query.filters });
     const body = await exportBody(t, filter, query.format, (error) => {
       // The cap on database work refused a later page: the download breaks off, which is no
-      // failure to report (design part 6, 2.9).
-      if (error instanceof TenantBusyError) return;
+      // failure to report (design part 6, 2.9). Nor is the refusal of a database the tenant is
+      // moving from (design part 30, 2.4).
+      if (error instanceof TenantBusyError || hostingRefusal(error)) return;
       // The app's `onError` does not see a failure after the answer began.
       Promise.resolve()
         .then(() => deps.report?.(error, { requestId }))

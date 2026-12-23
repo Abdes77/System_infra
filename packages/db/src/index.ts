@@ -3,13 +3,13 @@
 
 export {
   bumpFeedEpoch,
+  configuredDatabaseIds,
   expireFeed,
   FEED_ROW_LIMIT,
   type FeedRead,
   type FeedRow,
   readChanges,
   readFeedHeads,
-  tenantDatabaseIds,
 } from './change-feed.ts';
 export {
   type ClaimResult,
@@ -93,11 +93,28 @@ export {
   platformApi,
   staffChangeWaitMs,
 } from './platform-api.ts';
+// The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal
+// (tools import them from src/registry.ts by path), so `getTenantDb` stays the way to tenant data.
+export {
+  type ListDatabasesOptions,
+  listDatabases,
+  type TenantDatabaseIdsOptions,
+  tenantDatabaseIds,
+} from './registry.ts';
 export { type ReportingState, reportingState } from './reporting.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 export { normaliseHost, resolvableHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
 export { assertSafeDbRole } from './role-safety.ts';
+export {
+  credentialAad,
+  decodeBase64Strict,
+  loadSecretKeys,
+  openSecret,
+  parseKeyRing,
+  type RingKey,
+  sealSecret,
+} from './seal.ts';
 export {
   closeSnapshot,
   registerSnapshotHostSuffix,
@@ -130,6 +147,7 @@ export {
   tenantWorkInUse,
   tenantWorkSettingsOf,
 } from './tenant-work.ts';
+export { URL_CREDENTIALS } from './url-scrub.ts';
 export {
   type AuditEntry,
   commitChange,

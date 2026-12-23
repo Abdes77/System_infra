@@ -275,7 +275,7 @@
       "id": "S093:check",
       "command": "pnpm check",
       "step": "S093",
-      "timeout": 200,
+      "timeout": 180,
       "extras": true
     },
     {
@@ -296,7 +296,7 @@
       "id": "S094:check",
       "command": "pnpm check",
       "step": "S094",
-      "timeout": 200,
+      "timeout": 180,
       "extras": true
     },
     {
@@ -317,7 +317,7 @@
       "id": "S095:check",
       "command": "pnpm check",
       "step": "S095",
-      "timeout": 200,
+      "timeout": 180,
       "extras": true
     },
     {
@@ -338,7 +338,7 @@
       "id": "S096:check",
       "command": "pnpm check",
       "step": "S096",
-      "timeout": 200,
+      "timeout": 180,
       "extras": true
     },
     {
@@ -382,7 +382,7 @@
       "id": "S097:check",
       "command": "pnpm check",
       "step": "S097",
-      "timeout": 200,
+      "timeout": 180,
       "extras": true
     },
     {
@@ -403,7 +403,7 @@
       "id": "S098:check",
       "command": "pnpm check",
       "step": "S098",
-      "timeout": 200,
+      "timeout": 180,
       "extras": true
     },
     {
@@ -454,7 +454,7 @@
       "id": "S099:check",
       "command": "pnpm check",
       "step": "S099",
-      "timeout": 200,
+      "timeout": 180,
       "extras": true
     },
     {
@@ -613,6 +613,18 @@
       "command": "pnpm test:replica",
       "step": "TS9AS04",
       "timeout": 120
+    },
+    {
+      "id": "registry",
+      "command": "pnpm test packages/db/test/registry tools/db/databases.test.ts packages/db/test/migrate/identity.test.ts",
+      "step": "TS6AS09",
+      "timeout": 60
+    },
+    {
+      "id": "hosting",
+      "command": "pnpm test packages/db/test/hosting packages/server/test/isolation/hosting.test.ts",
+      "step": "TS6AS10",
+      "timeout": 60
     }
   ]
 }

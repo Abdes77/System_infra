@@ -31,6 +31,8 @@ export function errorKey(code: string | undefined): string {
       return 'history.closed';
     case 'CONVERSATION_FULL':
       return 'history.full';
+    case 'TENANT_MOVING':
+      return 'error.moving';
     default:
       return 'error.failed';
   }

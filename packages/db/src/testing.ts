@@ -23,7 +23,7 @@ import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
-import { endReportingPools, reportingPool, tenantPool } from './tenant-db.ts';
+import { endReportingPools, openTenantPool, reportingPool, tenantStatement } from './tenant-db.ts';
 
 /** Sets the limit of a shared wait on the lock of staff changes in ms (`null`: 3000). */
 export { setStaffChangeWaitForTests } from './platform-api.ts';
@@ -303,11 +303,17 @@ export async function poolProbe<R extends Row = Row>(
   opts?: TenantDbOptions,
 ): Promise<R[]> {
   // The same default as `getTenantDb`: the process role.
-  const sql =
+  const as = role ?? currentDbRole();
+  const rows =
     opts?.copy === 'reporting'
-      ? reportingPool(databaseId)
-      : tenantPool(databaseId, role ?? currentDbRole());
-  const rows = await sql.unsafe(text);
+      ? await reportingPool(databaseId).unsafe(text)
+      : await tenantStatement(
+          await openTenantPool(databaseId, as),
+          databaseId,
+          as,
+          undefined,
+          text,
+        );
   return rows.map((row) => ({ ...row })) as unknown as R[];
 }
 

@@ -329,3 +329,9 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW (owner rule
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | TS9A | TS9AS03 | The CSV export dialog may show "Data as of <asOf>": the moment the exported data reaches when it was read on the reporting copy | `records.exportCsv` (`asOf` in its answer) |
+
+### Track TS6A (several databases), added at closing
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TS6A | TS6AS07a | A notice when any call answers `TENANT_MOVING`: "the workspace is being moved, try again in a minute", retried after `Retry-After` | any procedure |

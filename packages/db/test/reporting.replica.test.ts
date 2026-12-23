@@ -14,6 +14,7 @@ import {
   newTenantId,
   purgeTenant,
   setReportingProbeForTests,
+  withConn,
 } from '../src/testing.ts';
 
 const REPORTING = { copy: 'reporting' } as const;
@@ -262,6 +263,42 @@ describe('TS9AS04: the reporting copy on a real hot standby', () => {
       // Replay goes on: the standby catches up and serves the row.
       await caughtUp();
       expect(await read()).toMatchObject({ recovery: true, roles: 1, source: 'reporting' });
+    },
+    WAITS_MS * 2,
+  );
+
+  // TS6A's hosting state on a copy that is behind: `hosting.enter` runs there like on the database.
+  it(
+    'a standby that still refuses the tenant (a move not replayed yet): the read runs on the database itself, its function once',
+    async () => {
+      const setState = (state: string | null) =>
+        withConn('migrator', 'tenant', (c) =>
+          c.query('select hosting.set_state($1::uuid, $2, null)', [tenant.tenantId, state]),
+        );
+      let runs = 0;
+      const read = () =>
+        getTenantDb(tenant.tenantId, 'client', REPORTING).read(async (tx) => {
+          runs += 1;
+          return tx.source;
+        });
+      await setState('incoming');
+      try {
+        await caughtUp();
+        await onStandby('select pg_wal_replay_pause()');
+        await vi.waitFor(async () => {
+          const [row] = await onStandby('select pg_get_wal_replay_pause_state() as state');
+          expect(row?.state).toBe('paused');
+        }, 5_000);
+        await setState('active');
+        expect(await reportingState('main')).toMatchObject({ usable: true });
+        expect(await read()).toBe('main');
+        expect(runs).toBe(1);
+      } finally {
+        await onStandby('select pg_wal_replay_resume()');
+        await setState('active');
+      }
+      await caughtUp();
+      expect(await read()).toBe('reporting');
     },
     WAITS_MS * 2,
   );

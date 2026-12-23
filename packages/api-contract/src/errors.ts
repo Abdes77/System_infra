@@ -24,6 +24,7 @@ export const ERROR_CODES = [
   'TENANT_BUSY',
   'QUOTA_EXCEEDED',
   'NETWORK_NOT_ALLOWED',
+  'TENANT_MOVING',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -62,6 +63,12 @@ export const queryLimitDataSchema = z.object({
   typeId: z.string(),
   field: z.string().optional(),
 });
+/**
+ * `TENANT_MOVING`: the workspace's database refuses the request for a move or a restore (design
+ * part 30, 4.1); the same request works again in `retryAfterSeconds` (also the `Retry-After`
+ * header).
+ */
+export const tenantMovingDataSchema = z.object({ retryAfterSeconds: z.number().int() });
 
 /**
  * `SIGNIN_REQUIRED` (docs/design/part-05.md 4.6): the session may not do this until the person
@@ -120,6 +127,11 @@ export const ERRORS = {
   QUOTA_EXCEEDED: { status: 402, message: 'Quota used up', data: quotaExceededDataSchema },
   /** The workspace may only be used from its own networks, and this request comes from another. */
   NETWORK_NOT_ALLOWED: { status: 403, message: 'Not allowed from this network' },
+  TENANT_MOVING: {
+    status: 503,
+    message: 'The workspace is being moved',
+    data: tenantMovingDataSchema,
+  },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -139,3 +151,4 @@ export type AiUnavailableData = z.infer<typeof aiUnavailableDataSchema>;
 export type RateLimitedData = z.infer<typeof rateLimitedDataSchema>;
 export type TenantBusyData = z.infer<typeof tenantBusyDataSchema>;
 export type QuotaExceededData = z.infer<typeof quotaExceededDataSchema>;
+export type TenantMovingData = z.infer<typeof tenantMovingDataSchema>;

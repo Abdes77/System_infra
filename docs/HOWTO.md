@@ -1743,3 +1743,58 @@ A data source kind is where rows come from. `connector` is the one there is (`pa
 3. Widen the body in `@erp/config` (`DataSourceBody` in `contract.ts`, its schema in `format/schema.ts`; today `kind` is only `'connector'`). The body is a frozen contract: change clause §2.12 of `docs/contracts/configuration.md` with its record line (see "How to change a frozen contract"). Send nothing of where the rows come from to the browser.
 4. Copy `packages/server/test/datasources/procedure.test.ts` for the refusals and the answer, and `cache.test.ts` and `leak.test.ts` for the cache across tenants and for secrets.
 5. Source and quota: a kind that calls through `connectorRows` records its call with a `source` (`connector_calls.source`; the types of `connectorRows` allow `datasource` and `import`, the column also holds `script`). The procedure counts every call that left the platform in the quota `datasources.calls_month`; if your kind has error codes of its own for calls it made, add them to `callLeft` in `limits.ts`.
+
+## Register a database and its credentials
+
+A further tenant database (track TS6A; `docs/ARCHITECTURE.md` section 3). The commands run as
+the migrator: set `MIGRATOR_PLATFORM_DATABASE_URL` and `MIGRATOR_TENANT_DATABASE_URL` (direct
+addresses) and `DATABASE_SECRET_KEYS`, or pass `--target <t>` for a local target. No command
+prints a URL, password or key.
+
+1. Create the database and its roles as for `main` (`docs/HUMAN_TODO.md` section 3).
+2. `pnpm db:databases add --id <id> --kind shared --region eu --host neon` (also `--note`; kinds
+   `shared`, `dedicated`, `restore`; hosts `neon`, `postgres`, `local`). The row is `preparing`
+   and does not accept tenants. The id is lower case, digits and `_`, at most 31 characters.
+3. Migrate it with its environment URL: `export MIGRATOR_TENANT_DATABASE_URL_<ID>=<direct
+   address>`, then `pnpm db:migrate`. This applies the tenant migrations and writes the
+   database's own id (`--all` comes with TS6B). `pnpm db:migrate` does not read sealed
+   credentials, so every later release needs this variable too: the CI job `migrate`
+   (`.github/workflows`) passes only the platform URL and `main`'s, so store the address as a
+   GitHub Actions secret and add it to the `env` of that job before the database takes tenants.
+4. Store one credential per role, from standard input only, for `client` and `admin` (the pooled
+   URL) and `migrator` (the direct URL). The user of the URL must be `erp_<role>`. Every process
+   that opens tenant databases needs the same `DATABASE_SECRET_KEYS`: the client, staff and
+   portal projects and both job workers.
+
+   ```
+   read -rs DB_URL
+   printf '%s' "$DB_URL" | pnpm db:databases set-credential --id <id> --role client
+   unset DB_URL
+   ```
+
+5. `pnpm db:databases set --id <id> --state active --accepts-new true`. Both switches are
+   refused unless the database, reached as the migrator, holds `<id>` as its own id and has no
+   pending tenant migration.
+6. `pnpm db:databases list` shows every row with the roles that have a credential.
+   `pnpm isolation:probe --role client` checks the databases the role reaches; run it for each
+   new database (the start-up role check covers only environment URLs). It connects as the role
+   it checks, so it also needs `CLIENT_PLATFORM_DATABASE_URL` and `CLIENT_TENANT_DATABASE_URL`.
+
+Placement: a new tenant stays on the database it names (`main` at signup) while that one is
+active and accepting, so a new shared database receives tenants only after `pnpm db:databases
+set --id main --accepts-new false`, and only tenants of its own region. Do that only while
+another shared database of `main`'s region is active and accepting: with none, every signup
+fails with `NO_DATABASE`. To stop placing tenants on a shared database use `set --id
+<id> --accepts-new false`. A dedicated database takes only a tenant whose row names it: one
+tenant, once it is `active`, whatever `accepts_new` says. `--state disabled` and `retired` are refused while a tenant points
+at the database. Until TS6C the worker reaches only databases named by
+`DISPATCH_TENANT_DATABASE_URL_<ID>`, so a tenant on any other database gets no background work.
+
+An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
+stored credential.
+
+A test reaches a second database through the local target `multi` (`erp_multi_platform`,
+`erp_multi_a` as `main`, `erp_multi_b` as `b`): `pnpm db:setup` creates it, the test global
+setup migrates it once per run, registers `b` and sets the run's `logs` flag on both, and
+`packages/db/test/multi.ts` gives `multiEnv()` and
+`createMultiTenant(env, 'b')`.

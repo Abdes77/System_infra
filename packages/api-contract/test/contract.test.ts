@@ -298,6 +298,7 @@ describe('error codes', () => {
       TENANT_BUSY: 429,
       QUOTA_EXCEEDED: 402,
       NETWORK_NOT_ALLOWED: 403,
+      TENANT_MOVING: 503,
     });
   });
 

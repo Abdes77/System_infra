@@ -29,6 +29,7 @@
     "feed:reset": "tsx tools/db/feed-reset.mjs",
     "db:reporting": "tsx tools/db/reporting.mjs",
     "db:replica": "node tools/db/replica.mjs",
+    "db:databases": "tsx tools/db/databases.mjs",
     "secrets:key": "node tools/secrets/key.mjs",
     "fx:load": "tsx tools/fx/load.ts",
     "ai:catalogue": "tsx tools/ai/block-catalogue.ts",

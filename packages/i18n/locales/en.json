@@ -591,7 +591,8 @@
         "locked": "This workspace is locked.",
         "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now.",
         "declined": "The assistant declined to answer this.",
-        "unavailable": "The assistant is not available right now."
+        "unavailable": "The assistant is not available right now.",
+        "moving": "This workspace is being moved. Try again in a minute."
       },
       "history": {
         "closed": "This conversation ended because your access changed. Start a new one.",
@@ -2827,6 +2828,7 @@
       "forbidden": "You are not allowed to run this workflow.",
       "not_found": "The workflow or the record was not found.",
       "limit_runs": "The workspace has used all the workflow runs its plan allows this month.",
+      "moving": "The workspace is being moved. Try again in a minute.",
       "generic": "The workflow could not be started."
     },
     "errors": {
