@@ -37,8 +37,8 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T19:39:17.232Z",
-   "slots": 15,
+   "beat": "2026-12-23T20:34:07.244Z",
+   "slots": 16,
    "read": 100
   }
  },
@@ -715,15 +715,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-22T21:33:05.981Z"
-  },
-  {
-   "pr": 169,
-   "what": "repairs of main by cause: feed order, builder's block type, password reset, chance failures, simpler CI guard",
-   "branch": "claude/final-build-repairs-a",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-23T19:49:30.535Z",
-   "repair": true
   },
   {
    "pr": 154,
