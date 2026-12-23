@@ -71,6 +71,8 @@ const inputSchema = z.strictObject({
   at: z.iso
     .datetime({ offset: true })
     .transform((v) => new Date(v).toISOString())
+    // Near year 0 or 9999 the offset can lead to a year of another length, unreadable later.
+    .pipe(z.iso.datetime())
     .optional(),
 });
 const storedSchema = z.object({

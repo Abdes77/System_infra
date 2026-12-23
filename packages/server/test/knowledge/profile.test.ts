@@ -405,6 +405,11 @@ describe('saveProfile', () => {
     ['a field name of the language', { constructor: ok }, ['constructor']],
     ['two invalid values', { phone: ok, email: ok, names: ok }, ['email', 'names']],
     ['a value of half a character pair', { phone: { ...ok, value: '1 \ud83d' } }, ['phone']],
+    [
+      'a text that is no address among the social addresses',
+      { phone: ok, social: { ...ok, value: ['example.test/acme'] } },
+      ['social'],
+    ],
     ['a missing value', { phone: { from: 'person' } }, ['phone']],
     ['no origin', { phone: { value: '111' } }, ['phone']],
     ['an unknown origin', { phone: { ...ok, from: 'import' } }, ['phone']],
@@ -418,6 +423,11 @@ describe('saveProfile', () => {
       ['phone'],
     ],
     ['a time that is none', { phone: { ...ok, at: 'yesterday' } }, ['phone']],
+    [
+      'a time whose UTC year has five digits',
+      { phone: { ...ok, at: '9999-12-31T23:00:00-05:00' } },
+      ['phone'],
+    ],
     ['a day that does not exist', { phone: { ...ok, at: '2026-02-30T08:00:00Z' } }, ['phone']],
   ];
   it.each(invalid)('refuses %s and writes nothing', async (_what, input, paths) => {
@@ -456,6 +466,7 @@ describe('a stored field that no longer parses', () => {
     legalName: { ...good, value: 'Acme', at: 'once' },
     vatNumber: { ...good, from: 'guess' },
     colors: 'red',
+    social: { ...good, value: ['example.test/acme'] },
     slogan: { ...good, value: 'We fix it' },
   };
 

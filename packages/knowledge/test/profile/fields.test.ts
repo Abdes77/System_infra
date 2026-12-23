@@ -71,6 +71,12 @@ const taken: [ProfileFieldName, string, unknown, unknown?][] = [
   ['colors', 'eight colours', Array(8).fill('#A0b1C2'), Array(8).fill('#a0b1c2')],
   ['logoId', 'an id', LOGO.toUpperCase(), LOGO],
   ['social', 'twenty addresses of 300 characters', Array(20).fill(link(300))],
+  [
+    'social',
+    'addresses to be tidied',
+    ['HTTPS://Example.TEST', 'https:example.test/a', 'https://example.test/a "b"'],
+    ['https://example.test/', 'https://example.test/a', 'https://example.test/a%20%22b%22'],
+  ],
 ];
 
 const refused: [ProfileFieldName, string, unknown][] = [
@@ -114,6 +120,11 @@ const refused: [ProfileFieldName, string, unknown][] = [
   ['languages', '21 tags', Array(21).fill('en')],
   ['languages', 'no tag', ['English!']],
   ['languages', 'a tag of 36 characters', [`en-x-${'abcdefg-'.repeat(3)}abcdefg`]],
+  [
+    'languages',
+    'a tag whose canonical form has 40 characters',
+    [`sh-x-${'abcdefgh-'.repeat(3)}abc`],
+  ],
   ['colors', 'none', []],
   ['colors', 'nine colours', Array(9).fill('#000000')],
   ['colors', 'a short colour', ['#abc']],
@@ -121,6 +132,10 @@ const refused: [ProfileFieldName, string, unknown][] = [
   ['logoId', 'no id', 'logo.png'],
   ['social', 'none', []],
   ['social', '21 addresses', Array(21).fill('https://example.test/')],
+  ['social', 'texts that are no address', ['not an address']],
+  ['social', 'an address without its scheme', ['example.test/acme']],
+  ['social', 'a scheme alone', ['https://']],
+  ['social', '300 characters that are more once written as an address', [`${link(299)}é`]],
   ['social', 'http', ['http://example.test/']],
   ['social', 'a script', ['javascript:alert(1)']],
   ['social', '301 characters', [link(301)]],

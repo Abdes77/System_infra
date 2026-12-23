@@ -84,11 +84,14 @@ const interval = z
   .refine((v) => v.open < v.close);
 const day = z.array(interval).max(3);
 
-/** The canonical form of a language tag; 35 characters hold every tag in use (RFC 5646, 4.4.1). */
+/**
+ * The canonical form of a language tag; 35 characters hold every tag in use (RFC 5646, 4.4.1).
+ * The canonical form can be the longer one ("sh" is "sr-Latn"), so it is measured too.
+ */
 const languageTag = line(35).transform((v, ctx) => {
   try {
     const [tag] = Intl.getCanonicalLocales(v);
-    if (tag !== undefined) return tag;
+    if (tag !== undefined && tag.length <= 35) return tag;
   } catch {
     // Not a language tag.
   }
@@ -96,8 +99,10 @@ const languageTag = line(35).transform((v, ctx) => {
   return z.NEVER;
 });
 
+/** An `https:` address as a browser writes it (no space, quote or missing slash is left in it). */
 const httpsAddress = line(300)
-  .pipe(z.url({ protocol: /^https$/ }))
+  // `abort`: what is no address must not reach `new URL` below, which would throw.
+  .pipe(z.url({ protocol: /^https$/, normalize: true, abort: true }).max(300))
   .refine((v) => {
     const { username, password } = new URL(v);
     return username === '' && password === '';
