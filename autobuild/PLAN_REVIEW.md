@@ -62,3 +62,12 @@ One limit is left and stands in the spec: a closed account leaves the set by our
 ## Warnings of validate
 
 - "milestone M0 has 4 steps but no integrate step": TADOS01, kind `integrate`, is the next step after them and compares all four with merged code.
+
+## Open until TADOS01
+
+- **A managed account of a closed tenant that still spends** (asked by the chain session, 23 December 2026: "its own red line, from the
+  account-level figures"). It is our money. No free step has it, and it does not fit into `adsHealth` as it stands: a tenant that is not
+  active gets no overview row (Q41.1908) and is left out of the lists (Q41.1940), so a reason there would be seen by nobody. When TADOS01
+  is done, the session adds it by `replan`, with the case first: what TADM's closing leaves behind (`closed_at`, the cap; the chain
+  session passes on TADM's answer), who still reads account-level figures of a closed tenant (no job of its own runs), and where staff
+  see it. Proposed: a critical alert rule in TADOS15 with the reading in TADOS07 and TADOS08; `health.ts` only if closed tenants get a row.

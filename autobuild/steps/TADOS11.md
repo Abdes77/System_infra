@@ -33,8 +33,11 @@ be not read.
 
 - Settled on 23 December 2026 (`grep 'TADOS02b\|TADO (session)' docs/DECISIONS.md`): `structure_at` more than 60 seconds after the stop for
   every pair, one without an open account too; a route released at exactly the time of the stop is in the set; a live route counts as an
-  open account of today, so the 150 minutes hold for an account connected anew. For the Fable review as a question: a campaign that a
-  person switches on at the platform after its tenant was closed is not seen; is "said openly" enough?
+  open account of today, so the 150 minutes hold for an account connected anew. A campaign that a person switches on at the
+  platform after its tenant was closed is not seen by a stop. By kind of account (chain session, 23 December 2026): in a **connected**
+  account it is the customer's own money, and naming it is enough; in a **managed** account it is our money, and naming it is not
+  enough: TADM's closing must end the account at the platform (closed, or its cap at what was spent), and staff see one that still
+  spends (`autobuild/PLAN_REVIEW.md`, "Open until TADOS01"). The Fable review asks whether both hold in the merged code.
 - Provides `Pausing` and `stopProgress(db, now)`: for every standing stop its `Pausing`, in **one** platform query whatever the
   number of tenants. TADOS13 (`platforms.list`) and TADOS15 (`ads_stop_slow`) use it.
 - Pairs, what leaves the set, the four points of `confirmed`, pairs without an open account, the counting per tenant, the walk with
