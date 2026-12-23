@@ -48,3 +48,7 @@ The track is measured on its final code and described: what the engine does, how
 ## Out of scope
 
 - Any repair or code; merging `main`, `pnpm test:e2e`, the archive and the message "ready" (the track session).
+
+## Noted during the run
+
+- `docs/acceptance/suites.json`: TAB1S10 saw `frozen:reviewed` fail (the review of TAB1S11 did not exist yet, and the checkout was shallow) and put the older recorded pass back. That line is therefore not a reading of this track. Run the suite again here and record what it really gives, pass or fail; never copy an older result over a newer one. The checkout has its full history now.
