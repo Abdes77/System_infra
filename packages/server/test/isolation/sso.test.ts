@@ -219,6 +219,18 @@ async function scim(
 const directory = (c: Company, method: string, path: string, body?: unknown) =>
   scim(c.at.host, c.token.token, method, path, body);
 
+/**
+ * Notes the directory token of `c` as used now. The server notes a use at most once a minute, so
+ * none of the requests right after this one writes, and a fingerprint of `c` holds only their effect.
+ */
+const tokenJustUsed = (c: Company) =>
+  rows(
+    c.at,
+    `update tenant.scim_tokens set last_used_at = now()
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [c.token.id],
+  );
+
 const userBody = (userName: string, more: Record<string, unknown> = {}) => ({
   schemas: [USER],
   userName,
@@ -599,6 +611,7 @@ describe('company sign-on and the directory feed across tenants', () => {
       const hijack = userBody(address, { displayName: 'Hijack', name: { givenName: 'Hijack' } });
 
       // Not a domain A has verified: refused, and nothing happens to anyone.
+      await tokenJustUsed(a);
       const inA = await fingerprint(w.a);
       const no = await directory(a, 'POST', '/Users', hijack);
       expect([no.status, no.body.scimType]).toEqual([400, 'invalidValue']);
@@ -612,6 +625,11 @@ describe('company sign-on and the directory feed across tenants', () => {
       try {
         const yes = await directory(a, 'POST', '/Users', hijack);
         expect(yes.status).toBe(201);
+        // The answer holds what A sent, and nothing the platform or B knows of the person.
+        expect(yes.body.displayName).toBe('Hijack');
+        const rest = JSON.stringify(yes.body).replaceAll(address, '');
+        expect(leaksOf(rest, w.b)).toEqual([]);
+        expect(rest).not.toContain(w.b.ids.ownerId);
         expect(await tenantsOf()).toEqual([a.at.tenantId, b.at.tenantId].sort());
         expect(await globalPerson()).toEqual(before.person);
         await expectUnchanged(before.b, w.b);
@@ -707,6 +725,13 @@ describe('company sign-on and the directory feed across tenants', () => {
         // The domain holds B's mark: only what A sent may be named.
         expect(leaksOf(JSON.stringify(answer.data).replaceAll(sent, ''), w.b)).toEqual([]);
       }
+      // B's own role as a default role of A's connection.
+      const withRole = (roleId: string) => ({
+        ...rename(a, a.oidc.version),
+        defaultRoleIds: [roleId],
+      });
+      const role = await asOwner(w.a, 'signin.ssoSave', withRole(w.b.ids.roleId));
+      expect([role.status, codesOf(role.data)]).toEqual([422, ['unknown_role']]);
       const entry = { groupId: a.groupId, targetKind: 'role', targetId: w.a.ids.roleId };
       for (const [foreign, code] of [
         [{ ...entry, groupId: b.groupId }, 'unknown_group'],
@@ -721,7 +746,7 @@ describe('company sign-on and the directory feed across tenants', () => {
       // Controls: the same calls with A's own ids succeed.
       const spareToken = await createScimToken(w.a.db, actor, `${w.a.sentinel} to revoke`);
       for (const [procedure, input] of [
-        ['signin.ssoSave', rename(a, a.oidc.version)],
+        ['signin.ssoSave', withRole(w.a.ids.roleId)],
         ['signin.domainCheck', { domain: a.domain }],
         ['signin.scimTokenRevoke', { id: spareToken.id }],
         ['signin.ssoRemove', { id: w.a.ids.ssoConnectionId }],
@@ -769,7 +794,7 @@ describe('company sign-on and the directory feed across tenants', () => {
           'select * from tenant.sso_domains where tenant_id = $1::uuid order by domain',
         );
       const verified = async (c: Company, domain: string) =>
-        (await domainsOf(c)).find((d) => d.domain === domain)?.verified_at !== null;
+        (await domainsOf(c)).some((d) => d.domain === domain && d.verified_at !== null);
       const was = { sessions: await ssoSessions(b), domains: await domainsOf(b) };
       expect(was.sessions.length).toBeGreaterThan(0);
       expect((await ssoSessions(a)).length).toBeGreaterThan(0);
@@ -824,6 +849,7 @@ describe('company sign-on and the directory feed across tenants', () => {
     it("T12E attack 11: B's directory groups and B's users in A's group are out of A's reach", async () => {
       const groupOfA = async () => (await directory(a, 'GET', `/Groups/${a.groupId}`)).body;
       const was = { a: await groupOfA(), b: await fingerprint(w.b) };
+      await tokenJustUsed(a);
       const membersWere = await fingerprint(w.a);
       const theirs = `/Groups/${b.groupId}`;
       const list = await directory(a, 'GET', '/Groups');
