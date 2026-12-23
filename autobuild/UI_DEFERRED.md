@@ -320,3 +320,14 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW (owner rule
 | TKNW | TKNWS13b | Knowledge page: the facts by category, edit, archive, pin, reorder, add by hand; each website fact with its quote and page | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update`, `knowledge.items.archive`, `knowledge.items.pin` (`knowledge.items.*`) |
 | TKNW | TKNWS13b | Website source: address, "Read the site now", status, last run, pages found, error | `knowledge.sources.list`, `knowledge.sources.add`, `knowledge.sources.crawl`, `knowledge.sources.remove` (`knowledge.sources.*`) |
 | TKNW | TKNWS13b | A search box to try what the AI would find for a question | `knowledge.search` |
+
+### Track TIMPV1 (reading from a connected platform), added by TIMPV1S10a
+
+The "Screens for later" of `autobuild/SPEC.md` of track TIMPV1 (design section 8). No procedure of these exists yet.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TIMPV1 | TIMPV1S10a | Platform picker: the platforms whose feature is on, and which way each is connected | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | Token field with a help text per vendor: where to find the token, that it can write and that the app only reads; test the connection, "sign in again" when it is refused | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | The objects of the platform with counts where the vendor tells them (Pipedrive tells none) and a choice of what to import, under catalog names | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | Progress of a read per object: rows so far, waiting with the reason (rate limit, daily quota, vendor unavailable), stopped with the reason and what was left out, resume | TIMPS's and TIMPVW's, not built yet |

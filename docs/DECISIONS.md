@@ -6399,16 +6399,18 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPV1S09a: the live check `intake-pipedrive` runs the real runner (`openSource`, `askSource`, `readPage`) through the real gate with a connection in a tenant of the local test database, not the connector alone as the Calendly check does, so a vendor answer the runner would refuse shows too. It also reads the first page of the lists of archived deals and leads and one page of files.
 - TIMPV1S09a: the clone was shallow, so `frozen:reviewed` found no merge commit for ten record lines of `docs/DECISIONS.md`; `git fetch --unshallow origin` brought the history, as T06C and TADTS15 did. No file, branch or commit changed.
 
-- TIMPV1S10 (S1): a source gets only its `SourceContext`: `ctx.call` for the `import_*` operations it lists, on one connection, at most `pace.maxCalls` times a question; no database, connection id or token. It is a narrow interface, not a sandbox, so each vendor file is reviewed.
-- TIMPV1S10 (S2): a source answers by small functions that stop between calls: `account` (V6), `objects`, `fields`, `read`, and where the vendor has them `pipelines`, `users`, `files`; `file` is in the type and no source has it (TIMPF).
-- TIMPV1S10 (S3): lists are read through the operation's own `read` with `output: []`; no body option of the gate is used.
-- TIMPV1S10 (S4): `call.ts` has one word more, `'import'` in `ConnectorCallSource`; `registry.ts` is unchanged by this track.
-- TIMPV1S10 (S5): `maxCalls` times the timeout is at most 12 s and a slice 15 s, the token refresh counted (V4, replacing 15 and 18); a page and its state are saved together by `onPage`, so a stopped read repeats at most one page. Pipedrive takes one call a page.
-- TIMPV1S10 (S6): pacing is `waitMs` of a page, `pace.minIntervalMs` and `nextWait` (30 to 900 s, then hourly, `quota_spent` after an hour of 429, an end after 24 hours), and a week of vendor waits in all for one read; no `Retry-After` header is read.
-- TIMPV1S10 (S7): only the token entry `pipedrive` is built; its operations come from `pipedriveOperations({ host, header })`, so a sign-in entry can use them (TIMPVO).
-- TIMPV1S10 (S8): no host comes from a setting or an answer in this track: Pipedrive's is fixed at `api.pipedrive.com`; hosts per customer are TIMPVH's.
-- TIMPV1S10 (S9): the source lists every object the vendor has of those in the design and picks none; no code spells a word `no-crm-code` refuses, and the check needed no exception.
-- TIMPV1S10 (S10): a standard field's column is the vendor's key as the rows name it, a custom field's column its label, made unique with `_2`, `_3`; both key and label are in `SourceField`.
-- TIMPV1S10 (S11): every operation of the Pipedrive connector is a GET and a source can call `import_*` only; the pasted token can write, so reading only is held by the code, proven by the kit and by generated inputs.
-- TIMPV1S10 (S12): no Google source is built in this track; the interface has `params` of type `text_list` for the links a person gives.
-- TIMPV1S10: K6 is written as "limits met, shell 0.06 kB larger than at the start" rather than "target met", because the target says not worse; the difference was not traced.
+- TIMPV1S10a (S1): a source gets only its `SourceContext`: `ctx.call` for the `import_*` operations it lists, on one connection, at most `pace.maxCalls` times a question; no database, connection id or token. It is a narrow interface, not a sandbox, so each vendor file is reviewed.
+- TIMPV1S10a (S2): a source answers by small functions that stop between calls: `account` (V6), `objects`, `fields`, `read`, and where the vendor has them `pipelines`, `users`, `files`; `file` is in the type and no source has it (TIMPF).
+- TIMPV1S10a (S3): lists are read through the operation's own `read` with `output: []`; no body option of the gate is used.
+- TIMPV1S10a (S4): `call.ts` has one word more, `'import'` in `ConnectorCallSource`; `registry.ts` is unchanged by this track.
+- TIMPV1S10a (S5): `maxCalls` times the timeout is at most 12 s and a slice 15 s, the token refresh counted (V4, replacing 15 and 18); a page and its state are saved together by `onPage`, so a stopped read repeats at most one page. Pipedrive takes one call a page.
+- TIMPV1S10a (S6): pacing is `waitMs` of a page, `pace.minIntervalMs` and `nextWait` (30 to 900 s, then hourly, `quota_spent` after an hour of 429, an end after 24 hours), and a week of vendor waits in all for one read; no `Retry-After` header is read.
+- TIMPV1S10a (S7): only the token entry `pipedrive` is built; its operations come from `pipedriveOperations({ host, header })`, so a sign-in entry can use them (TIMPVO).
+- TIMPV1S10a (S8): no host comes from a setting or an answer in this track: Pipedrive's is fixed at `api.pipedrive.com`; hosts per customer are TIMPVH's.
+- TIMPV1S10a (S9): the source lists every object the vendor has of those in the design and picks none; no code spells a word `no-crm-code` refuses, and the check needed no exception.
+- TIMPV1S10a (S10): a standard field's column is the vendor's key as the rows name it, a custom field's column its label, made unique with `_2`, `_3`; both key and label are in `SourceField`.
+- TIMPV1S10a (S11): every operation of the Pipedrive connector is a GET and a source can call `import_*` only; the pasted token can write, so reading only is held by the code, proven by the kit and by generated inputs.
+- TIMPV1S10a (S12): no Google source is built in this track; the interface has `params` of type `text_list` for the links a person gives.
+- TIMPV1S10a: K6 is written as "limits met, shell 0.06 kB larger than at the start" rather than "target met", because the target says not worse; the difference was not traced.
+- TIMPV1 (orchestrator): S10 is replaced by S10a. S10's check of files outside the track was out of date: it did not allow the three key lists that S05a had to change for `intake.pipedrive` (`contract.test.ts`, `testing.ts`, `billing/support.ts`). It allows them now, and S05a's check that they hold only the one key runs beside it, so nothing else can pass through them.
+- TIMPV1S10a: the thirteen lines that S10 wrote in this track's section (S1 to S12 and the K6 wording) are renamed to TIMPV1S10a where they stand, as the brief asks to name this step there; added a second time, each would stand twice.

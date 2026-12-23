@@ -4543,3 +4543,62 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
 
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
+
+## Final build, track TIMPV1
+
+The interface by which the app reads from a platform a customer connected, the runner that drives it through the
+connector gate, the kit that proves any source against a made-up vendor, and Pipedrive as the first one
+(`docs/ARCHITECTURE.md`, "Reading from a connected platform (track TIMPV1)"). Nothing changes for people using the
+app: `intake.pipedrive` is off and nothing starts a read. No migration, no procedure, no job, no screen. No file
+was copied and no dependency added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPV1S01 | Facts of Pipedrive and of the code; one list in `registry.test.ts` | done | not run, one test file and decisions |
+| TIMPV1S02 | Types, cells, waiting | done | exit 0, 1845 s |
+| TIMPV1S03 | The kit first | done | not run, its cases waited for the runner |
+| TIMPV1S04 | The runner | done | exit 0, 2363 s |
+| TIMPV1S05 | The Pipedrive fake and connector | blocked (three shared key lists were closed to it), replaced by TIMPV1S05a | exit 1, 1874 s |
+| TIMPV1S05a | The same, with the three lists | done | exit 0, 2178 s |
+| TIMPV1S06 | The Pipedrive source | done | exit 0, 2154 s |
+| TIMPV1S06b | The kit takes an object with a fixed field list (added) | done | not run, test files only |
+| TIMPV1S07a | Large and long: 25,000 rows, 100 stops (S07) | done | not run, test files only |
+| TIMPV1S08 | Harden | done, one finding open at medium | exit 0, 1816 s |
+| TIMPV1S09a | Acceptance and the live test file (S09) | done | exit 0, 1846 s |
+| TIMPV1S10a | Documents (S10) | this section | not run, documents only |
+
+Replaced steps: S05, S07, S09 and S10 by S05a, S07a, S09a and S10a, with S06b added: S05's plan closed three shared key lists to it, S07 was issued again when S06b (the kit takes a fixed field list, asked for by TIMPVG) was put before the hardening, S09 had not started when `main` had to be merged, and S10's check of files outside the track did not allow those three lists.
+
+| Command (TIMPV1S09a) | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 1846 s: 1,612 test files (1,585 passed, 0 failed, 27 skipped), 63,014 tests (62,965 passed, 0 failed, 49 skipped) |
+| `pnpm test packages/server/test/intake/sources` | exit 0: 10 files, 713 tests |
+| `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/sources/long.slow.test.ts` | exit 0: 4 tests; 25,000 rows, 0 missing, 0 repeated |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `pnpm kpi:k6 --gate` | exit 0: navigation p95 74.7 ms, shell 319.77 kB gzip |
+| `pnpm test:live intake-pipedrive` | exit 0, the test skipped: no token |
+| `pnpm test:e2e` | run at the track's closing |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 2,682 rows, 0 missing, 0 repeated; 18 pages, 18 stops | target met |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (885 requests) | target met |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 1 planted | target met (see "Not verified") |
+| K6 bundle | not worse than at the start | start (merge base 869ea4c4): p95 80.3 ms, shell 319.71 kB; end: 74.7 ms, 319.77 kB | limits (150 ms, 350 kB) met; as worded, the shell is 0.06 kB larger (the track adds catalog texts and a feature key; whether the difference is theirs was not measured) |
+| K1: tenant isolation | 0 leaks | 0 (2,510 cases) | target met |
+| K2: permissions | 100 % | 100 % (13,003 of 13,003) | target met |
+
+Not verified:
+
+- **No live answer of Pipedrive was ever seen.** Everything is proven against a made-up vendor built from the
+  vendor's documentation and npm package. The facts to check are `docs/HUMAN_TODO.md`, TIMPV1-4.
+- The daily budget of Pipedrive cannot be read (no header shows it), so a read cannot stop at half of it.
+- The large read used pages of 100 rows, not 500; no page near 4 MB, no token refresh and no runner work on the
+  injected clock was measured (TIMPV1S07a).
+- A token sent back split, in base64 or in `\u` escapes reaches a page (TIMPV1S08, open at medium;
+  `docs/THREAT_MODEL.md`).
+- Nothing calls `readSlice` from the app; TIMPVW does.
+
+Frozen clauses changed: none.
+
+Deploy: nothing.
