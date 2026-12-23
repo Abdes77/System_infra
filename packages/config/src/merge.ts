@@ -220,6 +220,19 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     measures: 'whole',
     roles: 'whole',
   },
+  // Part 9 (§2.12): a data source's name is a text; every other member one unit.
+  data_source: {
+    name: 'text',
+    kind: 'whole',
+    connectionKey: 'whole',
+    operation: 'whole',
+    input: 'whole',
+    params: 'whole',
+    rows: 'whole',
+    columns: 'whole',
+    cacheSeconds: 'whole',
+    roles: 'whole',
+  },
 };
 const COLOR_KEYS: readonly string[] = ['primary', 'accent'];
 /** The members of a type rule that are one unit each (`/rules/<typeId>/<member>`). */

@@ -58,7 +58,7 @@
       "id": "rehearse:restore",
       "command": "pnpm rehearse:restore",
       "step": "S084",
-      "timeout": 120
+      "timeout": 70
     },
     {
       "id": "rehearse:recovery",
@@ -71,6 +71,12 @@
       "command": "pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test",
       "step": "T12AS06",
       "timeout": 30
+    },
+    {
+      "id": "staff-access-log",
+      "command": "pnpm test packages/server-admin/test/support packages/server/test/support packages/server-admin/test/tenant-access packages/server/test/procedures/audit.test.ts packages/server/test/procedures/audit-export.test.ts packages/server/test/isolation/audit-log.test.ts",
+      "step": "T12GS05",
+      "timeout": 40
     },
     {
       "id": "test:org-closure",
@@ -196,6 +202,12 @@
       "timeout": 30
     },
     {
+      "id": "data-sources:safety",
+      "command": "pnpm test packages/server/test/import-schedules/once.test.ts packages/server/test/datasources/leak.test.ts packages/server/test/import-schedules/leak.test.ts",
+      "step": "T09FS10",
+      "timeout": 50
+    },
+    {
       "id": "egress:attacks",
       "command": "pnpm test packages/egress/test/attacks.test.ts",
       "step": "T08AS03",
@@ -270,7 +282,7 @@
       "id": "S094:test-packages/server-admin/test/audit-usage",
       "command": "pnpm test packages/server-admin/test/audit-usage",
       "step": "S094",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -319,7 +331,7 @@
       "id": "S096:test-packages/blocks/test/chat",
       "command": "pnpm test packages/blocks/test/chat",
       "step": "S096",
-      "timeout": 80,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -341,7 +353,7 @@
       "id": "S097:test-packages/server/test/domains",
       "command": "pnpm test packages/server/test/domains",
       "step": "S097",
-      "timeout": 120,
+      "timeout": 65,
       "extras": true
     },
     {
@@ -363,7 +375,7 @@
       "id": "S097:test:contract-packages/db/test/contract/client-role.test.ts",
       "command": "pnpm test:contract packages/db/test/contract/client-role.test.ts",
       "step": "S097",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -377,7 +389,7 @@
       "id": "S098:test-packages/blocks/test/print",
       "command": "pnpm test packages/blocks/test/print",
       "step": "S098",
-      "timeout": 80,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -582,6 +594,24 @@
       "id": "kpi:ai",
       "command": "pnpm kpi:ai --gate",
       "step": "T13CS07",
+      "timeout": 120
+    },
+    {
+      "id": "ai:conversations",
+      "command": "pnpm test packages/server/test/ai/conversations.test.ts",
+      "step": "T13DS04",
+      "timeout": 30
+    },
+    {
+      "id": "blocks:chat",
+      "command": "pnpm test packages/blocks/test/chat",
+      "step": "T13DS07",
+      "timeout": 30
+    },
+    {
+      "id": "test:replica",
+      "command": "pnpm test:replica",
+      "step": "TS9AS04",
       "timeout": 120
     },
     {

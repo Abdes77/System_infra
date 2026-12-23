@@ -205,6 +205,34 @@ describe('a tenant that moved from main to b', () => {
     expect(calls.read).toBe(1);
   });
 
+  it('a read of a reporting handle is refused by the copy as well, then finds b; its function runs once', async () => {
+    // The stand-in for main's copy: main itself under another application_name (TS9A). It has the
+    // tenant's hosting row, so a stale route is refused there before a row of the tenant is read.
+    const copy = new URL(loadDbEnv('client', env).tenantUrls.main ?? '');
+    copy.searchParams.set('application_name', 'erp_reporting_moved');
+    const reporting = { ...env, REPORTING_TENANT_DATABASE_URL: copy.toString() };
+    const t = await writtenOnMain();
+    const db = tenantDbFor(t.tenantId, 'client', reporting, { copy: 'reporting' });
+    const where = async (tx: TenantReadTx) => ({ ...(await seen(tx)), source: tx.source });
+    expect(await db.read(where)).toEqual({
+      database: NAMES.main,
+      requests: ['on main'],
+      source: 'reporting',
+    });
+    await setState('main', t, 'moved', 'b');
+    calls.read = 0;
+    lookups.n = 0;
+    // Without the platform update both refuse, and the database's own refusal is thrown.
+    expect(await rejection(db.read(where))).toBeInstanceOf(TenantMovedError);
+    expect(calls.read).toBe(0);
+    await route(t, 'b');
+    lookups.n = 0;
+    // `b` has no copy, so its rows come from the database itself.
+    expect(await db.read(where)).toEqual({ database: NAMES.b, requests: [], source: 'main' });
+    expect(lookups.n).toBe(1);
+    expect(calls.read).toBe(1);
+  });
+
   it('a refusal that reaches the transaction from its function is thrown, the function never runs twice', async () => {
     const t = await writtenOnMain();
     // The route changed while the read ran on main, and its function ends with a refusal it got

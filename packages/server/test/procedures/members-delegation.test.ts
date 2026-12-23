@@ -16,12 +16,15 @@ import {
   setGroupMembers,
   setUserRoles,
 } from '@erp/permissions/server';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listTenantMembers, removeMember } from '../../src/auth/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
 import { unique } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { answer, crmWorkspace, DEAL, type Member, ROLE_IDS, type Workspace } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 /**
  * A barrier on the members list each role write of `members.*` reads just before it writes: with

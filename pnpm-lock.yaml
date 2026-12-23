@@ -126,6 +126,9 @@ catalogs:
     cmdk:
       specifier: 1.1.1
       version: 1.1.1
+    csv-parse:
+      specifier: 7.0.3
+      version: 7.0.3
     date-fns:
       specifier: 4.4.0
       version: 4.4.0
@@ -141,6 +144,9 @@ catalogs:
     fake-indexeddb:
       specifier: 6.2.9
       version: 6.2.9
+    fast-check:
+      specifier: 5.0.1
+      version: 5.0.1
     fflate:
       specifier: 0.8.4
       version: 0.8.4
@@ -634,6 +640,28 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/ads-wire-tiktok:
+    dependencies:
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.4.0
+      csv-parse:
+        specifier: 'catalog:'
+        version: 7.0.3
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
+      libphonenumber-js:
+        specifier: 'catalog:'
+        version: 1.13.17
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/ai-evals:
     dependencies:
       '@erp/print':
@@ -878,6 +906,9 @@ importers:
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       typescript:
         specifier: 'catalog:'
@@ -897,6 +928,25 @@ importers:
 
   packages/einvoice:
     devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/experiment-rules:
+    dependencies:
+      '@erp/ads-signals':
+        specifier: workspace:*
+        version: link:../ads-signals
+    devDependencies:
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
+      simple-statistics:
+        specifier: 'catalog:'
+        version: 8.0.0
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -947,6 +997,18 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/inbox-widget-client:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/jobs:
     dependencies:
@@ -1208,6 +1270,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/country-packs':
+        specifier: workspace:*
+        version: link:../country-packs
       '@erp/db':
         specifier: workspace:*
         version: link:../db
@@ -1296,6 +1361,9 @@ importers:
       '@better-auth/utils':
         specifier: 'catalog:'
         version: 0.5.1
+      '@erp/inbox-widget-client':
+        specifier: workspace:*
+        version: link:../inbox-widget-client
       '@simplewebauthn/server':
         specifier: 'catalog:'
         version: 13.3.3
@@ -4307,6 +4375,9 @@ packages:
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
+  csv-parse@7.0.3:
+    resolution: {integrity: sha512-YFd3QM/yo17vH91L1IOZuvl09zM0zEEtdfTcOCKWcMdM++MNaQSyp09slXyFCLaPXvHstQFx/xC8myiFHSMUvw==}
+
   d3-array@3.2.5:
     resolution: {integrity: sha512-Th8qGXoBalmWsstpkuhmBuTsBQIFqYOJtjlBvNVvBfJ8E3uYusBUwUR8HU20U0qKKQkgCvKyR1YjiozWadk5QA==}
     engines: {node: '>=12'}
@@ -4609,6 +4680,10 @@ packages:
   fake-indexeddb@6.2.9:
     resolution: {integrity: sha512-riYRHgdGy2MzV5yqahreP5RmPUFNSQqQvJo1NfJri+p3OjBE9x1wF4xx1Ibvr47AZEjHOsBUVSLl5ihaGkmEWg==}
     engines: {node: '>=18'}
+
+  fast-check@5.0.1:
+    resolution: {integrity: sha512-QhqzI5HwDBlYie0+RelgFvb/M8vadSaq23nAGsVU8KDYrVAog+2xMJ7OOLLhQEsCR4hjQ+UMSNMXaBBnKjZ7fA==}
+    engines: {node: '>=22.12.0'}
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
@@ -5462,6 +5537,9 @@ packages:
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
+
+  pure-rand@8.4.2:
+    resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
 
   pvtsutils@1.3.6:
     resolution: {integrity: sha512-PLgQXQ6H2FWCaeRak8vvk1GW462lMxB5s3Jm673N82zI4vqtVUPuZdffdZbPDFRoU8kAhItWFtPCWiPpp4/EDg==}
@@ -9276,6 +9354,8 @@ snapshots:
 
   csstype@3.2.4: {}
 
+  csv-parse@7.0.3: {}
+
   d3-array@3.2.5:
     dependencies:
       internmap: 2.0.3
@@ -9497,6 +9577,10 @@ snapshots:
   exponential-backoff@3.1.3: {}
 
   fake-indexeddb@6.2.9: {}
+
+  fast-check@5.0.1:
+    dependencies:
+      pure-rand: 8.4.2
 
   fast-deep-equal@3.1.3: {}
 
@@ -10318,6 +10402,8 @@ snapshots:
 
   punycode@2.3.1:
     optional: true
+
+  pure-rand@8.4.2: {}
 
   pvtsutils@1.3.6:
     dependencies:

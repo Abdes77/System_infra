@@ -33,6 +33,23 @@ export interface TenantReadTx extends SqlRunner {
   readonly tenantId: string;
   /** The tenant's storage state, read once at the start of the transaction. */
   readonly storage: TenantStorage;
+  /**
+   * Where a read of a handle made with `{ copy: 'reporting' }` ran: on the reporting copy or on
+   * the database itself (§4.1). Absent on every other handle.
+   */
+  readonly source?: 'reporting' | 'main';
+  /**
+   * Up to when the data of such a read reaches: the copy's state (`reportingState`), or the time
+   * the transaction began on the database itself. Absent on every other handle.
+   */
+  readonly asOf?: Date;
+}
+/**
+ * Options of `getTenantDb` (§4.1). `copy: 'reporting'` makes the reads of role `client` run on the
+ * tenant database's reporting copy when one is configured and usable; such a handle never writes.
+ */
+export interface TenantDbOptions {
+  copy?: 'reporting';
 }
 export interface TenantWriteTx extends SqlRunner {
   readonly tenantId: string;
@@ -41,6 +58,12 @@ export interface TenantWriteTx extends SqlRunner {
 }
 export interface TenantDb {
   readonly tenantId: string;
+  /**
+   * `reporting` on a handle made with `{ copy: 'reporting' }`, absent on every other: its answers
+   * may be older than the database, so they are never kept for, or mixed with, reads of the
+   * database itself. A wrapper of a handle keeps it.
+   */
+  readonly copy?: 'reporting';
   /** One read-only transaction with `app.tenant_id` set for its duration. */
   read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T>;
 }
@@ -371,6 +394,11 @@ export interface PlatformApi {
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
   handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
+  /**
+   * True only when the `support` hand-off's staff member is not banned and holds `support.signin`
+   * now (`owner` always); false for anything else, never another detail.
+   */
+  handoff_staff_allowed(handoffId: string): Promise<boolean>;
   // The sign-in functions of migration 0501 (docs/design/part-05.md 3.2).
   /**
    * Extends the session of the token by its idle limit, never past its total limit, when less
@@ -551,10 +579,36 @@ export interface PlatformApi {
   ): Promise<void>;
   /** Releases the tenant's own route: true when it was there; another tenant's stays. */
   inbox_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
-  /** The tenant and channel holding an account id; null for an unknown one. */
+  /**
+   * Releases the tenant's own route only while it still names `channelId`: true when it went; a
+   * route of another tenant or another channel stays (TINB2S15a).
+   */
+  inbox_route_release_channel(
+    tenantId: string,
+    kind: string,
+    externalId: string,
+    channelId: string,
+  ): Promise<boolean>;
+  /**
+   * The tenant and channel holding an account id; null for an unknown one, and for a tenant that
+   * is closed or whose billing stage is `shut` (TINB2S15a).
+   */
   inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
+  /**
+   * Mirrors what the tenant's jobs know of its type moves into `platform.record_type_moves`
+   * (docs/design/part-33.md 2.13): per type the reported columns are inserted or replaced, with
+   * `reportedAt`; the staff requests and confirmations are never touched. At most 50 items;
+   * `INVALID_BATCH` refuses the whole batch for any other shape (nothing is written). An unknown
+   * tenant: nothing is written.
+   */
+  record_type_move_report(tenantId: string, items: RecordTypeMoveReport[]): Promise<void>;
+  /**
+   * The move settings, the generated tables counted on the tenant's database, and the staff
+   * requests of this tenant's types (by type id).
+   */
+  record_type_moves_for(tenantId: string): Promise<RecordTypeMovesFor>;
   /**
    * The script of the tenant with id `scriptId` (when not null) or key `key`, with what a run
    * needs of its active version (docs/design/part-19.md 3.1); never its code. Another tenant's or
@@ -671,6 +725,73 @@ export interface OAuthState {
   tenantId: string;
   connectionId: string;
   codeVerifierBox: JsonObject;
+}
+
+/** The states of a type move (docs/design/part-33.md 2.7). */
+export const RECORD_TYPE_MOVE_STATES = [
+  'requested',
+  'flagged',
+  'planned',
+  'created',
+  'copying',
+  'ready',
+  'switching',
+  'moved',
+  'failed',
+  'cancelled',
+  'reverting',
+  'reverted',
+] as const;
+export type RecordTypeMoveState = (typeof RECORD_TYPE_MOVE_STATES)[number];
+
+/** Why a move stopped or waits: a code and ids only, never text of the tenant. */
+export interface RecordTypeMoveError {
+  code: string;
+  recordId?: string;
+  fieldId?: string;
+}
+
+/**
+ * One type as a tenant's job reports it. The report is the whole mirror of the type: an absent
+ * optional member is stored as null (`ddlPending` false, `copied` and `total` 0).
+ */
+export interface RecordTypeMoveReport {
+  typeId: string;
+  state: RecordTypeMoveState;
+  /** The type's short key, for staff; never a label. */
+  typeKey?: string | null;
+  ddlPending?: boolean;
+  liveCount?: number | null;
+  countedAt?: Date | null;
+  copied?: number;
+  total?: number;
+  lastError?: RecordTypeMoveError | null;
+  windowMs?: number | null;
+  movedAt?: Date | null;
+  cleanedAt?: Date | null;
+}
+
+/** The staff requests on one type of the tenant (`platform.record_type_moves`). */
+export interface RecordTypeMoveRequests {
+  typeId: string;
+  requestedAt: Date | null;
+  confirmedAt: Date | null;
+  cancelRequestedAt: Date | null;
+  retryRequestedAt: Date | null;
+}
+
+/** What `record_type_moves_for` answers. */
+export interface RecordTypeMovesFor {
+  settings: {
+    autoSwitch: boolean;
+    /** The quiet hours, in UTC (0 to 23). */
+    quietFrom: number;
+    quietTo: number;
+    maxTablesPerDatabase: number;
+  };
+  /** Rows of the tenants on the same database in a state that can hold a generated table. */
+  tablesInDatabase: number;
+  items: RecordTypeMoveRequests[];
 }
 
 /** One setting of a preset (`platform.module_setting_presets`), as `module_setting_presets_of` answers it. */

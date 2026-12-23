@@ -103,6 +103,12 @@ rerun fails on the existing name. Recover: `drop index concurrently platform.ten
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
 
+The two files of T11B still need this recovery by hand, because they are written without `if not exists`.
+Since track T09F `pnpm db:migrate` mends an index that a file writes with `create index concurrently if
+not exists` (such as `0952_imports_schedule_idx.sql`) by itself: it drops an invalid index of that name
+and builds it again, and it fails, instead of recording the file, when it cannot
+(`packages/db/src/migrate.ts`).
+
 `3112_tenants_region_idx.sql` of track TS7B builds the index `tenants_region_status_idx` on
 `platform.tenants` the same way. After a cut connection or a lock timeout every later
 `pnpm db:migrate` fails on that name. Recover with the same two commands:
@@ -1432,6 +1438,43 @@ The live mailbox check is `pnpm test:live inbox-email` (`docs/HUMAN_TODO.md`, 9.
 
 `tenant.inbox_identities` and `tenant.inbox_identity_keys` hold personal data (names, email addresses, phone numbers). The erasure of one person (T12I) must erase their rows in both tables, as well as their records. Deleting a tenant (`packages/server-admin/src/procedures/delete.ts`) removes its `platform.inbox_routes` rows since TINBS01.
 
+## Inbox: a Meta token was revoked (track TINB2)
+
+A channel goes to `error` with `lastErrorCode` `connection_revoked`, and the workspace's administrators get `inbox.channel.error` once. It is found by a webhook (WhatsApp: the app was removed from the business account) or by a send that Meta refuses for the token or its permissions; the failed message keeps its Graph code.
+
+The administrator: makes a new token in Meta, saves it on the connection (`connections.update`, the secret `accessToken` or `pageAccessToken`), runs `inbox.channels.test` (it proves the account again), then `inbox.channels.update` with `status: 'active'`, and retries failed messages (`inbox.messages.retry`; a WhatsApp reply older than 24 hours needs a template). `lastErrorCode` may still show the old code after the reactivation. Webhooks of a channel in `error` are still stored.
+
+When the app was removed from the account, a new token alone brings no webhooks back: subscribe the account to the app again too (`docs/HOWTO.md`, "Connect a Meta channel", step 3).
+
+If the account now belongs to another workspace of the platform, remove the old channel (`inbox.channels.remove`): until then its route stays, its messages keep arriving there and the new owner is refused `inbox_route_taken` (finding F-TINB2-4).
+
+## Inbox: Meta retries and the 503 answer (track TINB2)
+
+`POST /api/inbox/hooks/meta` answers `503` with `retry-after` when one part of a body failed (log line `inbox: hook_failed kind=meta`) or a delivery status arrived before the send had stored its message id. Meta delivers the whole body again; parts already stored are not stored twice. Repeated `503`: read the `hook_failed` lines and fix the cause (database, tenant). A `401` for every delivery means `META_APP_SECRET` does not match the app; a `403` on the handshake means `META_WEBHOOK_VERIFY_TOKEN` does not. The route is also behind the open-route limiter of `/api/inbox/hooks/*` (600 calls a minute per address).
+
+## Inbox: rotate a website chat key (track TINB2)
+
+`inbox.widget.rotateKey` with `{ id, expectedVersion }` gives the channel a new signing secret and ends every visitor session at once; visitors start again. The public key and the website snippet do not change. To stop the chat altogether, set the channel `disabled` or remove it.
+
+## Inbox: an email channel stuck unverified (track TINB2)
+
+`inbox.channels.list` shows `unverified`. Call `inbox.channels.verify`: it reads the mailbox, or sends a new message. Read `lastErrorCode` and the answer's `state`:
+
+- `suppressed`: the address is on the workspace's suppression list. Check `emailSuppressions.check`, lift it with `emailSuppressions.remove`, then verify again.
+- `send_failed`: the platform could not send; check `EMAIL_FROM` and the email provider, then verify again.
+- `inbox_route_taken`: another workspace holds the address; it must remove its channel first.
+  The answer's `state` is then `taken`.
+- `rate_limited`: at most 5 messages a day per channel, 5 per address and 20 per workspace.
+- `pending`: the message has not been found yet. It must reach the folder the channel reads (check spam rules and the IMAP settings). A token is good for 24 hours.
+
+`send_failed` and `rate_limited` come as the code of a refused call (`VALIDATION`), not as a `state`.
+
+Replies queued meanwhile are held and fail after 24 hours with `channel_unverified`.
+
+## Inbox: personal data of website chat sessions (track TINB2)
+
+`tenant.inbox_widget_sessions` holds personal data: `profile` (name, email, phone as typed), `ip_hash` (a keyed hash of the address), `origin` and `visitor_id`. `visitor_id` is the visitor's `external_id` in `tenant.inbox_identities`, which links the two. The erasure of one person (T12I) must erase these rows too, besides the identity tables above. No job deletes expired sessions. Deleting a tenant removes its tenant tables and routes.
+
 ## Workflows: a stuck run
 
 Use this when a workflow's run does not finish, or a person says "nothing happened".
@@ -2261,6 +2304,219 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
 
+## Country packs of a workspace (track T14K)
+
+A country pack is applied per company (legal entity). Packs ship for Sweden (`SE`) and the United States (`US`). Migration `1420_money_country_packs` adds the table; it runs with the other migrations and there is nothing else to run. There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API.
+
+**To make a workspace ready**, in this order:
+
+1. Switch `money.entities` on: in the staff application open the tenant, then Overrides.
+2. A workspace admin sets the company's country with `money.entities.update`. A provisioned company has none. Check it: it cannot be changed after step 4.
+3. Switch `money.packs` on.
+4. The admin calls `money.packs.apply` with the company's `legalEntityId`.
+5. Switch on the finance keys of parts 15, 17 and 18, when they exist.
+
+**Refusals**, and what to tell the customer:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `no_country_pack` | there is no pack for the company's country | a pack has to be added first (`docs/HOWTO.md`, "Add a country pack") |
+| `entity_country_missing` | the company has no country | set it (step 2) |
+| `pack_not_applied` | the pack was not applied, or a release added a part that the work needs | call `money.packs.apply` |
+| `not_in_pack` | the pack lacks what the work needs, or does not allow the fiscal year's start month | choose an allowed month (`money.packs.defaults` lists them), or add to the pack |
+| `locked` (on `country`) | a pack is applied, so the country is fixed | see below |
+
+**After a pack update**, `money.packs.status` says `outdated` for a company. Call `money.packs.apply` for it. An applier error leaves nothing behind, so fix the cause and call it again. If it still says `outdated` after an apply, a part skipped itself because something it needs, such as a record type, is not published.
+
+**A wrong country after apply.** The country is `locked` and the pack is never taken back. Create a new company with the right country and archive the old one with `money.entities.setArchived`. The default company cannot be archived: make the new one the default first (`money.entities.setDefault`).
+
+## Network allow-lists (track T12F)
+
+A workspace with the feature key `signin.network` and a saved list is reachable for its members only
+from the listed ranges; others get `403 NETWORK_NOT_ALLOWED`. There is no screen yet: the admin of the
+workspace calls `signin.networkGet` and `signin.networkSet` through the API.
+
+### A locked-out tenant
+
+1. Check who asks. Act only for an admin of that workspace, confirmed through a contact you already
+   know (their account's address), not on an unverified message: this removes a protection.
+2. In the staff application (permission `plans.write`) look up the tenant's override of
+   `signin.network` (`overrides.get`) and note it, then switch the key off for the tenant:
+   `overrides.setFeature` with `{ tenantId, key: "signin.network", enabled: false }` (Overrides).
+3. After at most 30 s the list is kept but not checked. The admin signs in, calls `signin.networkGet`,
+   reads the `address` it shows, and corrects or empties the list with `signin.networkSet` (send the
+   `version` it showed; saving needs a sign-in no older than 15 minutes). A list that does not hold
+   the caller's own address is refused, also now.
+4. Set the override back to what step 2 showed: `overrides.setFeature` with `enabled: true` if it
+   was on, or `enabled: null` if there was none (the plan holds the key). While no plan holds the
+   key, `null` leaves the list unchecked and the workspace open to every network. After at most
+   30 s the `active` of `signin.networkGet` is `true` again.
+
+A support session is not checked against the list, and may not save it.
+
+### The trusted header
+
+The address compared with the list comes only from `CLIENT_IP_HEADER` when set (exactly one entry),
+else from the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOPS` (default 1) from the right.
+There is no fallback: an absent header or a shorter chain gives no address, and no address is in no
+list. So before a change of hosting, or putting a CDN in front, set these two for the new path before
+the switch, or every tenant with a list is shut out. With a CDN the origin must be reachable only
+through the CDN, or its header can be forged. To check: the `address` of `signin.networkGet` equals
+the caller's public address.
+
+### A workspace's own domain
+
+The two settings are per deployment, custom domains per tenant. A workspace with a list must not put
+its custom domain behind a CDN or proxy: every visitor then has the proxy's address, and saving "your
+address" admits everyone. Before saving, compare the shown address with the person's real public one.
+For IPv6, list the office's prefix, not one address (a device changes its address).
+
+## Stored AI conversations (track T13D)
+
+**Switch `ai.history` on for a tenant.** It needs `ai.chat`. In the staff app open the tenant, then
+Overrides, and set `ai.history` to on (see "Turn a feature on or off for one customer"), with
+`ai.chat` on by the plan or an override. It is off for every plan unless granted. Read the privacy
+line of `docs/HUMAN_TODO.md` first: from then on the tenant's questions and answers are stored per
+user. Switching it off stops storing and showing them; the stored ones stay until they expire.
+
+**Keep conversations longer or shorter.** `ai.conversationDays` is 90 by default and takes a whole
+number from 1 to 3,650 (a larger one counts as 3,650, 0 as not set).
+
+- One tenant: the staff limit override, `overrides.setLimit` with `tenantId`, `key:
+  "ai.conversationDays"` and `value` (permission `plans.write`); `value: null` takes it off.
+- A plan: `plans.setLimit` with the plan's `key`, `limitKey: "ai.conversationDays"` and `value`.
+
+The change shows within the tenant's runtime cache time (30 seconds). **Existing conversations keep
+their date**: the new value applies to each from its next message. One that gets no further message
+expires on the date set when it was last answered. A user can delete their own at any time while
+`ai.history` is on (with it off, `ai.conversationRemove` is refused too).
+
+**Check that the daily job runs.** `ai.conversations.expire` (queue `bulk`) is queued once a day for
+every active tenant and needs a live worker or the scheduled job ("When the scheduled job stops").
+
+1. In the tenant database, `select last_run_at, next_run_at from jobs.schedules where name =
+   'ai.conversations.expire';` shows a `last_run_at` within the last day.
+2. In the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only).
+3. A run that deleted something leaves the audit entry `ai.conversations_expire` with the count; a
+   run with nothing to delete leaves none. Conversations with `expires_at` more than a day or two
+   in the past mean the job is not running.
+
+**A question fails or has no answer.** `QUOTA_EXCEEDED` is the monthly AI token quota
+(`ai.tokens_month`); `daily_limit` is the daily request limit (`aiRequests`). A stored answer with
+`step_limit` and no text used all six model turns or the 24 seconds the call gives the model: ask a
+narrower question. An internal error from `ai.converse` with `TransactionTimeoutError` in the error
+report means one of the model's reads reached the 5-second transaction limit: nothing was stored,
+and asking again calls the model again. A hosted function stopped at 30 seconds is possible when
+such slow reads come at the end of the 24 seconds. An answer shown as withheld drew on a record the
+user can no longer read, or on more than 200 records.
+
+## Reporting copy
+
+A read replica of a tenant database that takes heavy reads off it (track TS9A;
+`docs/ARCHITECTURE.md`, "Reporting copy (track TS9A)"). Nothing has to be done when there is none.
+
+**What reads it.** The CSV export (`records.exportCsv`) only; its answer says up to when its data
+reaches (`asOf`). Lists, totals, search, writes and imports read the database itself.
+
+**Variables** (client project and worker host; restart or redeploy after a change):
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `REPORTING_TENANT_DATABASE_URL` | the `erp_client` URL of the copy of tenant database `main` | empty: no copy |
+| `REPORTING_TENANT_DATABASE_URL_<ID>` | the same for tenant database `<ID>` | empty: no copy |
+| `REPORTING_MAX_LAG_SECONDS` | how far behind the copy may be | 300 |
+| `REPORTING_STATEMENT_TIMEOUT_MS` | time limit of a statement on the copy, still capped by the transaction limit | 30000 |
+
+**Check it.**
+
+```
+pnpm db:reporting status [--target dev|test|split|e2e|perf]
+```
+
+It prints, per database id with a variable, one line, and `no reporting copy is configured` when
+there is none:
+
+```
+<id> configured=yes usable=<yes|no> lag=<n>s|unknown asOf=<ISO instant> reason=<reason or ->
+```
+
+It exits 0 in both cases and 1 on a bad command line; it prints no URL. For a hosted database run it
+with `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` (the `erp_client` URL) and the reporting
+variables of the client project in the shell: without a platform URL the command uses the local
+development database for the database's own side.
+
+**`usable=no`.** Exports keep working: they read the database itself.
+
+- `reason=lag`: the copy is more than `REPORTING_MAX_LAG_SECONDS` behind, or behind with no replay
+  time. Look at the replica's health and replication delay at the provider.
+- `reason=error` (`lag=unknown`): the copy cannot be reached or is too slow (over 2 s), a query on it
+  failed, or it is not proven to be this database as `erp_client`: another user or database name,
+  another cluster, or a server that is not in recovery and is not the database itself. Check the URL.
+  A refusal for the role, user, database name or cluster is kept until the process restarts: after
+  correcting the server under the same URL, restart or redeploy.
+
+**After a standby was promoted** (or a branch or clone took its place), change the variable: such a
+server is never used.
+
+**First hosted run.** Check that `erp_client` can run `pg_control_system()` on both sides:
+
+```
+psql "$TENANT_DATABASE_URL" -c 'select system_identifier from pg_control_system()'
+psql "$REPORTING_TENANT_DATABASE_URL" -c 'select system_identifier from pg_control_system()'
+```
+
+Both should print the same number. When neither side can run it, the copy is still accepted, on a
+weaker proof (role, user and database name). When only one side can, the copy is refused.
+
+**Switch it off:** unset the variable and restart or redeploy.
+
+**Log line.** `reporting.fallback {"databaseId":"<id>","reason":"lag"|"error"}`: a read of the copy
+ran on the database itself (at most once per 10 s per database and process). A recovery conflict on
+the replica reruns the read on the database itself without a line.
+
+**Local.** `pnpm dev:stack` (`dev`, `e2e`) sets `REPORTING_TENANT_DATABASE_URL` to the client role's
+own tenant URL with `application_name=erp_reporting` (a stand-in); `pnpm db:reporting status` in a
+plain shell still prints `no reporting copy is configured`.
+
+## Scheduled imports: a paused or silent schedule
+
+A scheduled import writes records as its **owner**: whoever last created, updated or resumed it (`docs/ARCHITECTURE.md`, "Data sources and scheduled imports").
+
+**Look.** `importSchedules.list` (needs `imports.scheduled` and `config.edit.workflows`) gives each schedule's `status`, `ownerUserId`, `nextAt`, `lastFiredAt`, `lastCode` and its 5 newest imports with their counts. In the database these are `status`, `last_code`, `next_at`, `last_fired_at` and `last_import_id` of `tenant.import_schedules`, and the rows of `tenant.imports` with its `schedule_id`. The row errors of an import are only for whoever owned the schedule when it fired (`records.importStatus`), so a new owner does not see those of earlier imports. An empty `lastCode` means the last firing started an import; look at that import's `failed` count. Each firing that wrote its outcome has an audit row `import_schedule.fire` with the code.
+
+**Act.** `update` and `resume` judge the definition with the caller's rights and make the caller the owner. A support session can `list`, `preview` (it calls outside and writes nothing), `pause` and `remove`, not `create`, `update`, `resume` or `runNow`. `runNow` fires an active schedule once, as its owner, at most 6 times an hour.
+
+Every change of a connection (its name, its address, its secrets, off and on again) changes its pin, so each schedule that uses it pauses with `connection_changed` at its next firing. To lose no firing, an administrator checks the connection and calls `resume` right after the change; `resume` also works on a schedule that is still active.
+
+| `lastCode` | What to do |
+| --- | --- |
+| `owner_gone`, `owner_no_grant` | paused: an administrator who may write the mapped fields resumes it and becomes its owner |
+| `connection_changed` | paused: an administrator checks the connection (above all where it points), resumes and becomes the owner |
+| `invalid_schedule` | paused: `update` it with a sound schedule, then `resume`; `resume` alone is refused |
+| `connection_disabled` | enable the connection. Enabling changes its pin, so the next firing pauses with `connection_changed` and an administrator resumes |
+| `connection_missing` | the connection was removed: `update` the schedule with another one, or `remove` it |
+| `connector_off` | switch the connector's feature on; the schedule goes on by itself |
+| a code of the definition (`unknown_field`, `field_readonly`, `forbidden`, `match_unusable` and the like) | give the owner the right back, or `update` the definition |
+| `upstream_status`, `connect_failed`, `dns_failed` and other codes of the call itself | check the outside system and the connection; the next firing tries again |
+| `upstream_invalid`, `too_large` | does not mend itself: the answer has not the rows the definition names, or is larger than 5 MB. `update` the definition or narrow the call |
+| `secrets_unavailable`, `host_blocked`, `invalid_input` and the like | the platform refused the call: mend the connection and then `resume`, or `update` the definition |
+| `timeout` | the outside system was too slow (a firing has 15 s); narrow what the call asks for |
+| `failed` | an unexpected error or a lost job: look for `job import_schedules.fire failed` in the error reports; the next firing tries again |
+| `still_running` | the import before is not finished: wait; one unfinished after 24 hours is cancelled at the next firing |
+| `too_many_rows` | narrow the call, or raise the tenant's limit `import.rows` |
+| `no_rows` | nothing to do if the outside system has nothing |
+| `quota_exceeded` | the records limit `records.count` is reached: raise it or remove records |
+| `feature_off` | switch on `imports.scheduled` and `records.csv`; it goes on by itself |
+| `workspace_read_only` | settle the workspace's status or billing; it goes on by itself |
+
+**Limits.** Staff with `plans.write` raise a tenant's `imports.schedules` (how many schedules; default 10) and `datasources.calls_month` (calls of `dataSources.rows` and `importSchedules.preview`; default 20,000) with `overrides.setLimit` `{ tenantId, key, value }`; `value: null` removes the override. Firings do not count in `datasources.calls_month`.
+
+**A silent schedule** (active, `nextAt` in the past, nothing fires): check that the job worker runs. `import_schedules.arm` queues a firing for each active schedule without a pending job, after each publish and once a day.
+
+**After a tenant restore** ("Restore one tenant to a past moment") connections stay as they are and schedules go back, so a schedule whose connection changed since that moment pauses with `connection_changed` when it fires; `import_schedules.arm` arms the others.
+
+A schedule that was paused, removed or taken over since the restored moment is again as it was then, so it can be active and have its earlier owner: look through `importSchedules.list` and pause or remove what should not run.
+
 ## Releasing track TS6A: migrate first
 
 Platform migrations `3000` and `3002` and tenant migration `3001` must be applied before the new
@@ -2368,6 +2624,7 @@ Use this when the primary's region is lost. Changes made after the standby's dat
    - GitHub: point the secret `MIGRATOR_PLATFORM_DATABASE_URL` at the new primary and remove the three `STANDBY_*` secrets until a new standby exists.
    - The watcher gets the swapped variables (an old one logs `standby.beat_failed`), and the job workers and the nightly copy (`BACKUP_DATABASES`) the new addresses.
    - A portal project is no target yet and stays at the old database until its variables are changed by hand.
+   - The reporting copy: unset `REPORTING_TENANT_DATABASE_URL` and every `REPORTING_TENANT_DATABASE_URL_<ID>` of the client project and the workers, and redeploy or restart them (a running process keeps what it proved of a copy). They name a copy of the old primary. Exports then read the database itself; set the variables again once the new primary has a copy ("Reporting copy").
 
 **A planned switch** (`--planned`, the switch back and the staging rehearsal) pauses the app for about two minutes with "The service is briefly unavailable. Please try again in a minute.": announce it in advance and take a quiet hour. No migration and no online step runs during it. A refusal that names tables or migrations is mended with `pnpm standby:migrate`.
 
@@ -2410,3 +2667,60 @@ Tried on 23 December 2026 on two private PostgreSQL 16 clusters, with these comm
 **On your computer:** `pnpm rehearse:standby --gate` runs the whole life of a standby on two private PostgreSQL clusters (set up, write load, a lost primary, cleanup, rebuild, planned switch back) and prints the readings: lag (KSB1), the disaster switch (KSB2, at most 300 s), the planned switch back (KSB3, pause at most 120 s). `--log` writes them into `docs/KPI_LOG.md`. It needs the PostgreSQL 16 server binaries (`PG_BINDIR` if they are elsewhere). It seeds with `pnpm seed --urls-from-env`, which seeds the database named by the environment and refuses any database that is not on this machine.
 
 **On staging, twice a year:** with a staging standby and staging hosting projects, run `pnpm standby:switch --planned --driver vercel --log` as in "Switch to the standby (lost region)", then "Switch back to the first region", and keep the times in `docs/KPI_LOG.md` (`docs/HUMAN_TODO.md` items `9.TS7A-1` and `9.TS7A-2`).
+
+## Generated tables of large record types (track TS10A)
+
+### Run the generated migrations
+
+`pnpm db:migrate` runs them after the files, and the workflow `generated-migrations` runs them every
+hour. To run them by hand, with the direct (non-pooled) migrator addresses, as for any migration:
+
+```
+export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, migrator role>"
+export MIGRATOR_TENANT_DATABASE_URL="<direct address, migrator role>"
+pnpm db:migrate --generated
+```
+
+It prints a line `migrate: generated applied <name>` per migration, `migrate: generated <name>
+failed: <code>` per failure, a line for each row it skips or leaves for the next run, and ends with
+`migrate: generated ok, <n> applied, <m> failed`. It exits 1 when `<m>` is not 0. Running it again is
+safe. While another migration holds the lock it waits.
+
+### See where they stand
+
+`pnpm db:typemoves status` (same two variables; locally `--target dev` and the like) only reads and
+prints no address. Per tenant database: `database <id>: <n> generated table(s), ledger <n> entries`
+(last entry, count per kind), then `table <name>: <columns> columns, <size>` per table. Then
+`pending <n>` and a line `pending <tenant> <type> <state>` per type still waiting. A database it could
+not read shows `not read: <reason>`.
+
+### An index request is `failed`
+
+Three builds ended invalid. The table works; the index is missing and nothing retries it.
+`db:typemoves status` does not list it. Find it on the platform database:
+
+```sql
+select tenant_id, type_id, last_error from platform.record_type_moves
+ where last_error ->> 'code' = 'index_failed';
+```
+
+Fix the cause first (the database log of the build names it; a text value too long for an index entry
+is one). Then, as `erp_migrator`, on the tenant's database in one transaction:
+
+```sql
+select set_config('app.tenant_id', '<tenant id>', true);
+update tenant.record_type_columns set index_state = 'requested', index_attempts = 0
+ where type_id = '<type id>' and field_id = '<field id>';
+update tenant.record_type_placements set last_error = null where type_id = '<type id>';
+```
+
+and on the platform database:
+
+```sql
+update platform.record_type_moves set ddl_pending = true, updated_at = now()
+ where tenant_id = '<tenant id>' and type_id = '<type id>';
+```
+
+then run `pnpm db:migrate --generated`. If the cause cannot be removed, leave the request `failed`.
+Other failures stay pending and are tried again by every run; `table_mismatch` means a table or a
+placement differs from what the plan renders, and a person has to compare them.

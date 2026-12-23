@@ -12,28 +12,36 @@ import type {
   Row,
   SqlRunner,
   TenantDatabase,
+  TenantDbOptions,
   TestTenant,
   TestTenantOptions,
 } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
-import { commandEnv, loadDbEnv } from './env.ts';
+import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
-import { openTenantPool, tenantStatement } from './tenant-db.ts';
+import { endReportingPools, openTenantPool, reportingPool, tenantStatement } from './tenant-db.ts';
 
+/** Sets the limit of a shared wait on the lock of staff changes in ms (`null`: 3000). */
+export { setStaffChangeWaitForTests } from './platform-api.ts';
+export { setReportingProbeForTests } from './reporting.ts';
 /** Sets the wait for a tenant's place in ms (`null`: 2000), so a test does not wait 2 seconds. */
 export { setTenantWorkWaitMs } from './tenant-work.ts';
+export { endReportingPools };
 
-/** The connection URL of one role to one target, from the environment of the run. */
-function urlOf(role: DbRole, target: DbTarget): string {
+/**
+ * The connection URL of one role to one target, from `env` (default: the environment of the run;
+ * `localDbEnv('moved')` reaches the databases of the `moved` target).
+ */
+function urlOf(role: DbRole, target: DbTarget, env?: Env): string {
   // erp_dispatch has no platform URL and nothing to reach there (tenancy.md §1.8).
   if (role === 'dispatch' && target === 'platform') {
     throw new TypeError('withConn: the role "dispatch" has no platform connection');
   }
-  const { platformUrl, tenantUrls } = loadDbEnv(role, commandEnv(undefined));
+  const { platformUrl, tenantUrls } = loadDbEnv(role, commandEnv(undefined, env));
   if (target === 'platform') return platformUrl;
   const id = target === 'tenant' ? 'main' : target.slice('tenant:'.length).toLowerCase();
   const url = tenantUrls[id];
@@ -51,14 +59,15 @@ export function newTenantId(): string {
 /**
  * Runs `fn` on one dedicated connection as the given role. Statements are sent as they are,
  * with no implicit transaction; the connection is closed afterwards, which rolls back
- * whatever was left open.
+ * whatever was left open. `env` names the databases (default: the environment of the run).
  */
 export async function withConn<T>(
   role: DbRole,
   target: DbTarget,
   fn: (conn: SqlRunner) => Promise<T>,
+  env?: Env,
 ): Promise<T> {
-  const sql = postgres(urlOf(role, target), {
+  const sql = postgres(urlOf(role, target, env), {
     max: 1,
     max_lifetime: null,
     onnotice: () => {},
@@ -318,23 +327,56 @@ export async function createTestTenant(opts: TestTenantOptions = {}): Promise<Te
 
 /**
  * Test seam: runs one statement on a connection taken from the pool `getTenantDb` uses for
- * that tenant database and role, outside any transaction and without setting a tenant.
+ * that tenant database and role, outside any transaction and without setting a tenant. With
+ * `{ copy: 'reporting' }` the connection comes from the pool of that database's reporting copy.
  */
 export async function poolProbe<R extends Row = Row>(
   databaseId: string,
   text: string,
   role?: DbRole,
+  opts?: TenantDbOptions,
 ): Promise<R[]> {
   // The same default as `getTenantDb`: the process role.
   const as = role ?? currentDbRole();
-  const rows = await tenantStatement(
-    await openTenantPool(databaseId, as),
-    databaseId,
-    as,
-    undefined,
-    text,
-  );
+  const rows =
+    opts?.copy === 'reporting'
+      ? await reportingPool(databaseId).unsafe(text)
+      : await tenantStatement(
+          await openTenantPool(databaseId, as),
+          databaseId,
+          as,
+          undefined,
+          text,
+        );
   return rows.map((row) => ({ ...row })) as unknown as R[];
+}
+
+/**
+ * The variable of a local stand-in for the reporting copy of `databaseId` (design part-32 2.15):
+ * `REPORTING_TENANT_DATABASE_URL` (`main`) or `REPORTING_TENANT_DATABASE_URL_<ID>`, set to the
+ * run's `fromRole` URL of database `fromDatabaseId` with `application_name`, so a read shows which
+ * pool ran it. Built at run time from the environment; nothing is connected.
+ */
+export function reportingStandInEnv(
+  databaseId = 'main',
+  applicationName = 'erp_reporting',
+  fromDatabaseId = databaseId,
+  fromRole: 'client' | 'admin' = 'client',
+): Record<string, string> {
+  const id = databaseId.toLowerCase();
+  if (!/^[a-z0-9_]+$/.test(id)) {
+    throw new TypeError('reportingStandInEnv: a database id is letters, digits and _');
+  }
+  const { tenantUrls } = loadDbEnv(fromRole, commandEnv(undefined));
+  const from = tenantUrls[fromDatabaseId.toLowerCase()];
+  if (!from) throw new Error(`no tenant database "${fromDatabaseId}" is configured`);
+  const url = new URL(from);
+  url.searchParams.set('application_name', applicationName);
+  const name =
+    id === 'main'
+      ? 'REPORTING_TENANT_DATABASE_URL'
+      : `REPORTING_TENANT_DATABASE_URL_${id.toUpperCase()}`;
+  return { [name]: url.toString() };
 }
 
 export { LOCAL_SUPERUSER };

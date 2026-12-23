@@ -8,7 +8,8 @@
 //   (its hostname alone names the tenant), never on the app host even under a preview tenant (else
 //   `404`). The starter's session finishes the
 //   flow; the browser goes back to `/settings/connections?oauth=ok` or
-//   `?oauth=failed&code=<code>` on this host.
+//   `?oauth=failed&code=<code>` on this host. From outside the workspace's network allow-list the
+//   session finishes nothing: `403 NETWORK_NOT_ALLOWED`, the state left for a try from inside.
 //
 // Every answer of both is `cache-control: no-store` and `referrer-policy: no-referrer` (as the
 // hand-off redemption) and echoes nothing of the request but, on the forward, the state and code
@@ -104,6 +105,7 @@ export const oauthCallbackRoute: RouteModule = {
           query,
         });
         if (outcome.kind === 'invalid') return invalidState();
+        if (outcome.kind === 'network') return privately(fail(c, 'NETWORK_NOT_ALLOWED'));
         return backToSettings(outcome.kind === 'ok' ? null : outcome.code);
       } catch (error) {
         console.error(`oauth finish: ${scrubError(error)}`);

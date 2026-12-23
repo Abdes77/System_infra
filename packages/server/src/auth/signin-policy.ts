@@ -198,6 +198,18 @@ export async function runtimeFeatures(tenantId: string): Promise<readonly string
 }
 
 /**
+ * The tenant's features as `policyOf` reads them: `deps.tenantFeatures` when given (default:
+ * `tenant_runtime`). A caller that needs them too reads them here once and passes the answer to
+ * `policyOf` as `deps.tenantFeatures`.
+ */
+export function tenantFeaturesOf(
+  tenantId: string,
+  deps: Pick<AuthDeps, 'tenantFeatures'> = {},
+): Promise<readonly string[]> {
+  return (deps.tenantFeatures ?? runtimeFeatures)(tenantId);
+}
+
+/**
  * The effective policy of a host: `null` for the platform address. The features come from
  * `deps.tenantFeatures` (default: `tenant_runtime`); the row is read through `getTenantDb` only
  * when the tenant has `signin.policy`. `deps.builtMethods` is the instance's built list (default
@@ -210,7 +222,7 @@ export async function policyOf(
 ): Promise<PolicyOf> {
   const deployed = deployedMethods(env, deps.builtMethods);
   if (tenantId === null) return { policy: effectivePolicy(null, null, deployed), version: 0 };
-  const features = await (deps.tenantFeatures ?? runtimeFeatures)(tenantId);
+  const features = await tenantFeaturesOf(tenantId, deps);
   let row: SigninPolicyRow | null = null;
   if (features.includes(FEATURE_SIGNIN_POLICY)) {
     row = await getTenantDb(tenantId).read(async (tx) => {

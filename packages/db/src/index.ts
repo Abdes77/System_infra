@@ -36,6 +36,41 @@ export {
 } from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
 export {
+  type ApplyGeneratedOptions,
+  type ApplyGeneratedResult,
+  applyGeneratedMigrations,
+  GeneratedApplyError,
+} from './generated/apply.ts';
+export {
+  COLUMN_KINDS,
+  type ColumnKind,
+  fieldColumn,
+  GENERATED_TABLE_PATTERN,
+  GeneratedPlanError,
+  type GeneratedPlanErrorCode,
+  generatedTableName,
+  parseTypeTablePlan,
+  planHash,
+  type TypeTablePlan,
+  typeTablePlanSchema,
+} from './generated/plan.ts';
+export {
+  type BaseColumn,
+  checkRenderedSql,
+  type GeneratedMigrationKind,
+  type RenderedMigration,
+  renderColumns,
+  renderCreate,
+  renderIndex,
+  renderParity,
+} from './generated/render.ts';
+export {
+  GeneratedReplayError,
+  type ReplayGeneratedOptions,
+  type ReplayGeneratedResult,
+  replayGeneratedMigrations,
+} from './generated/replay.ts';
+export {
   type IsolationDefect,
   type IsolationDefectCode,
   type IsolationProbeOptions,
@@ -49,11 +84,19 @@ export {
 export {
   AUDIT_LOG_SOURCE,
   AUDIT_TABLES,
+  type AuditCursor,
+  type AuditLogRow,
+  type AuditPage,
+  type AuditPageFilter,
   type AuditTable,
+  auditDateOf,
+  auditListQuery,
+  auditStaffNames,
   type DatedPartsReport,
   type DatedPartsTableReport,
   type DatedPartsWarning,
   datedPartsReport,
+  decodeAuditCursor,
   LOG_FLAG_CACHE_MS,
   type LogFlag,
   type LogSweepCounts,
@@ -67,12 +110,14 @@ export {
   type OutboxRowSet,
   type OutboxTable,
   outboxRow,
+  readAuditPage,
   resetLogFlagCache,
   SWEEP_JOBS_DONE_DAYS,
   SWEEP_OUTBOX_DAYS,
   settleOutboxRows,
   sweepOldLogs,
   updateOutboxRow,
+  uuid7Floor,
 } from './logs.ts';
 export { processOutbox } from './outbox.ts';
 export {
@@ -82,6 +127,7 @@ export {
   noteHostChange,
   pingDb,
   platformApi,
+  staffChangeWaitMs,
 } from './platform-api.ts';
 // TS7BS12: the one exception to the region guard; only provisioning enters it.
 export { withCrossRegion } from './region-scope.ts';
@@ -109,6 +155,7 @@ export {
   type TenantDatabaseIdsOptions,
   tenantDatabaseIds,
 } from './registry.ts';
+export { type ReportingState, reportingState } from './reporting.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 export { normaliseHost, resolvableHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';

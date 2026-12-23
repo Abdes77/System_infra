@@ -4,6 +4,8 @@
 import './http.ts';
 import './slack.ts';
 import './calendly.ts';
+import './whatsapp-cloud.ts';
+import './meta-messaging.ts';
 
 export {
   type ConnectionView,
