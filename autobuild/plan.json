@@ -802,6 +802,104 @@
       ]
     },
     {
+      "id": "TINB4S06d",
+      "title": "When the AI cannot answer: a fixed safety notice, and staff are told",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "When a customer hears a fixed safety notice and whom staff are told, under parallel runs and an hourly limit in the merged reply engine; opus at high, proven through the real reply job; an independent opus review at high looks for a path that ends in silence or sends twice. Finding F-TINB4-S06b-1, given to this track by chain session A on 23 December 2026.",
+      "depends_on": [
+        "TINB4S06b"
+      ],
+      "covers": [
+        "QINB.68"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/ai/cannot-answer.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S06d '(packages/server/test/inbox/ai/cannot-answer\\.test\\.ts)$' 1",
+        {
+          "cmd": "pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/server/test/inbox/leads packages/server/test/inbox/ai packages/server/test/ai packages/server/test/knowledge packages/server/test/workflows/ai-step.test.ts packages/server/test/workflows/ai-step-call.test.ts packages/knowledge packages/server/test/notifications",
+          "timeout_s": 1800
+        },
+        "pnpm check:no-crm-code",
+        "test -z \"$(grep -rnE \"generateText\\(|streamText\\(|from '@anthropic-ai\" packages/server/src/inbox)\"",
+        {
+          "cmd": "pnpm kpi:ai --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S06d.md || { echo 'autobuild/reports/TINB4S06d.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/db/test/inbox-leads-tables.test.ts",
+        "packages/config/test/templates/crm-leads-upgrade.test.ts",
+        "packages/server/test/inbox/leads/binding.test.ts",
+        "packages/server/test/inbox/leads/settings.test.ts",
+        "packages/server/test/inbox/leads/leads.test.ts",
+        "packages/server/test/inbox/leads/rules.test.ts",
+        "packages/server/test/ai",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/inbox/ai/conversations.ts",
+        "packages/server/test/inbox/ai/fixtures.ts",
+        "packages/server/test/inbox/ai/guard.test.ts",
+        "packages/server/test/inbox/ai/hours.test.ts",
+        "packages/server/test/inbox/ai/injection.test.ts",
+        "packages/server/test/inbox/ai/kpi.test.ts",
+        "packages/server/test/inbox/ai/lead-scope.test.ts",
+        "packages/server/test/inbox/ai/model.test.ts",
+        "packages/server/test/inbox/ai/opt-out.test.ts",
+        "packages/server/test/inbox/ai/prompt",
+        "packages/server/test/inbox/ai/route.test.ts",
+        "packages/server/test/inbox/ai/settings.test.ts",
+        "packages/server/test/inbox/ai/tools.test.ts",
+        "packages/server/test/inbox/leads/lead-fields.test.ts",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/decision-maker.test.ts"
+      ]
+    },
+    {
       "id": "TINB4S07a",
       "title": "Lead writes: writeAssessment, member edits, ids first, the sweeper slice (KINB11)",
       "milestone": "M4",
@@ -812,7 +910,7 @@
       "depends_on": [
         "TINB4S02",
         "TINB4S04",
-        "TINB4S06b"
+        "TINB4S06d"
       ],
       "covers": [
         "QINB.68"
@@ -890,7 +988,8 @@
         "packages/server/test/inbox/sweep.test.ts",
         "packages/server/test/isolation/jobs.test.ts",
         "packages/server/test/inbox/leads-channels.test.ts",
-        "packages/server/test/inbox/leads/decision-maker.test.ts"
+        "packages/server/test/inbox/leads/decision-maker.test.ts",
+        "packages/server/test/inbox/ai/cannot-answer.test.ts"
       ]
     },
     {
@@ -992,7 +1091,8 @@
         "packages/server/test/inbox/channels-release.test.ts",
         "packages/server/test/inbox/system-file.test.ts",
         "packages/server/test/inbox/hooks-timing.test.ts",
-        "packages/server/test/inbox/leads/decision-maker.test.ts"
+        "packages/server/test/inbox/leads/decision-maker.test.ts",
+        "packages/server/test/inbox/ai/cannot-answer.test.ts"
       ]
     },
     {
@@ -1079,7 +1179,8 @@
         "packages/server/test/inbox/leads-channels.test.ts",
         "packages/server/test/procedures/inbox-channels-2.test.ts",
         "packages/server/test/inbox/ai/emergency.test.ts",
-        "packages/server/test/inbox/leads/decision-maker.test.ts"
+        "packages/server/test/inbox/leads/decision-maker.test.ts",
+        "packages/server/test/inbox/ai/cannot-answer.test.ts"
       ]
     },
     {
@@ -1183,7 +1284,8 @@
         "packages/server/test/inbox/system-file.test.ts",
         "packages/server/test/inbox/hooks-timing.test.ts",
         "packages/server/test/procedures/inbox-channels-2.test.ts",
-        "packages/server/test/inbox/leads/decision-maker.test.ts"
+        "packages/server/test/inbox/leads/decision-maker.test.ts",
+        "packages/server/test/inbox/ai/cannot-answer.test.ts"
       ]
     },
     {
@@ -1231,7 +1333,7 @@
         "test -z \"$(git diff --stat origin/main -- e2e)\"",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/findings.mjs --schema",
-        "for i in 01 03 04 06 06b 06c 07a 07b 08 09; do test -s autobuild/reports/TINB4S$i.review.md || { echo \"missing review of TINB4S$i\"; exit 1; }; done",
+        "for i in 01 03 04 06 06b 06c 06d 07a 07b 08 09; do test -s autobuild/reports/TINB4S$i.review.md || { echo \"missing review of TINB4S$i\"; exit 1; }; done",
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S10.md || { echo 'autobuild/reports/TINB4S10.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": null,

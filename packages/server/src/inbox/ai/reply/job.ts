@@ -162,11 +162,12 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         await releaseLease(ctx, claim);
         return;
       }
-      // After hours the messages a silent turn left unanswered are not asked about again.
+      // After hours the messages a silent turn left unanswered are not asked about again, unless
+      // that turn could not reach the model.
       const { afterHours } = context.situation;
       const asked =
         afterHours !== 'none' &&
-        (await ctx.db.read((tx) => stayedSilent(tx, conversationId, claim.seq)));
+        (await ctx.db.read((tx) => stayedSilent(tx, conversationId, claim.seq, true)));
       const target = await presenceTarget(ctx.db, conversationId);
       // A business that stays silent shows no typing for the seconds the model is asked.
       const presence: InboxAiSettings =

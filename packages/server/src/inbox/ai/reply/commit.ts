@@ -103,19 +103,21 @@ export class TurnLost extends Error {
 
 /**
  * Whether a turn that stayed silent and left the messages unanswered (after hours) is recorded for
- * `seq` or later: the model was asked about them, and nothing more is written for them.
+ * `seq` or later. `asked`: only one whose model answered counts (its row names the model), not one
+ * that stayed silent because the model could not be asked.
  */
 export async function stayedSilent(
   tx: TenantReadTx | TenantWriteTx,
   conversationId: string,
   seq: number,
+  asked: boolean,
 ): Promise<boolean> {
   const [earlier] = await tx.query(
     `select 1 from tenant.inbox_ai_turns
       where tenant_id = $1::uuid and conversation_id = $2::uuid and seq >= $3
-        and outcome = 'silent'
+        and outcome = 'silent' and (model is not null or not $4::boolean)
       limit 1`,
-    [tx.tenantId, conversationId, seq],
+    [tx.tenantId, conversationId, seq, asked],
   );
   return earlier !== undefined;
 }
@@ -130,6 +132,7 @@ export async function checkTurn(
   conversationId: string,
   seq: number,
   silent = false,
+  asked = false,
 ) {
   const [row] = await tx.query<{ handled: number }>(
     `select handled_through_seq as handled
@@ -150,8 +153,11 @@ export async function checkTurn(
   if (identity?.opted_out) throw new TurnLost('opted_out');
   if (Number(row.handled) >= seq) throw new TurnLost('answered');
   // A turn that stays silent and leaves the messages unanswered (after hours) is recorded once
-  // for them: a later run for the same messages writes nothing.
-  if (silent && (await stayedSilent(tx, conversationId, seq))) throw new TurnLost('answered');
+  // for them: a later run for the same messages writes nothing, unless it is the first one whose
+  // model answered (`asked`).
+  if (silent && (await stayedSilent(tx, conversationId, seq, asked))) {
+    throw new TurnLost('answered');
+  }
 }
 
 export interface CommittedTurn {
@@ -180,6 +186,8 @@ export async function commitTurn(
   const discarded: string[] = [];
   const events: OutboxEvent[] = [];
   const draft = claim.aiMode === 'draft' && decision.author === 'ai';
+  const check = (tx: TenantWriteTx) =>
+    checkTurn(tx, conversationId, seq, !decision.advance, decision.model !== null);
 
   const write = async (tx: TenantWriteTx, messageId: string | null) => {
     events.length = 0;
@@ -257,7 +265,7 @@ export async function commitTurn(
       records.store,
       {
         within: {
-          check: (tx) => checkTurn(tx, conversationId, seq, !decision.advance),
+          check,
           apply: (tx, row) => write(tx, row.messageId),
           events: () => [...events],
         },
@@ -270,7 +278,7 @@ export async function commitTurn(
       action: 'inbox.reply.commit',
       object: { kind: 'inbox_conversation', id: conversationId },
       authorize: async () => {},
-      validate: (tx) => checkTurn(tx, conversationId, seq, !decision.advance),
+      validate: check,
       apply: (tx) => write(tx, null),
       audit: () => ({ conversationId, seq, outcome: decision.outcome }),
       events: () => [...events],

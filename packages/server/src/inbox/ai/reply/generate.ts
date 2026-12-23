@@ -288,6 +288,23 @@ export async function decideTurn(
 
   const actions: TurnAction[] = [];
   const noted = { value: false };
+  const tools = turnTools(
+    actions,
+    leadFacts ? { update_lead_fields: updateLeadFieldsTool(noted, leadSettings) } : {},
+  );
+  // Every call that names an emergency is seen here, also a second one, which `actions` leaves out.
+  const urgent = { value: false };
+  const handoffTool = tools.handoff_to_human;
+  if (handoffTool?.execute) {
+    const execute = handoffTool.execute;
+    tools.handoff_to_human = {
+      ...handoffTool,
+      execute: (call, options) => {
+        urgent.value ||= isUrgent(call);
+        return execute(call, options);
+      },
+    };
+  }
   let promptVersion: string | null = null;
   let result: Awaited<ReturnType<typeof inboxModelTurn>>;
   try {
@@ -299,10 +316,7 @@ export async function decideTurn(
       channelKind: input.channel.kind,
       system: prompt.system,
       messages: prompt.messages,
-      tools: turnTools(
-        actions,
-        leadFacts ? { update_lead_fields: updateLeadFieldsTool(noted, leadSettings) } : {},
-      ),
+      tools,
       signal,
       route,
     });
@@ -312,9 +326,7 @@ export async function decideTurn(
     if (fixed) {
       // The call broke off after the model had named the emergency: a later attempt that cannot
       // reach the model would end in the fixed result, so it is handed over now.
-      if (actions.some((a) => a.type === 'handoff_to_human' && isUrgent(a))) {
-        return handOverWithNotice(mode, { promptVersion });
-      }
+      if (urgent.value) return handOverWithNotice(mode, { promptVersion });
       if (run.lastAttempt) return fixed;
     }
     throw error;

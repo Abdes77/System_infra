@@ -515,15 +515,19 @@ function passageIn(text: string, passage: string): RegExpExecArray | null {
 function discloseAfterSafety(messages: string[], disclosure: string): string[] {
   const at = messages.findIndex((message) => passageIn(message, disclosure) !== null);
   const found = passageIn(messages[at] ?? '', disclosure);
+  // Punctuation that joined the disclosure to the next words goes with it ("…: leave now").
   const rest = messages.map((message, index) =>
     index === at && found !== null
-      ? message.slice(0, found.index) + message.slice(found.index + found[0].length).trimStart()
+      ? message.slice(0, found.index) +
+        message.slice(found.index + found[0].length).replace(/^[\s,;:.!]+/, '')
       : message,
   );
+  // Nothing but the disclosure: there is no sentence to put in front of it.
+  const written = rest.findIndex((message) => message.trim() !== '');
+  if (written < 0) return messages;
+  // The first message with more than a greeting; else the first ("Hey get out now!" reads as one).
   const said = rest.findIndex((message) => message.slice(afterGreeting(message)).trim() !== '');
-  // Nothing but the disclosure (and a greeting): there is no sentence to put in front of it.
-  if (said < 0 && found !== null) return messages;
-  const lead = Math.max(0, said);
+  const lead = said < 0 ? written : said;
   const text = rest[lead] ?? '';
   const { end, sentence } = safetyEnd(text);
   if (found !== null) {

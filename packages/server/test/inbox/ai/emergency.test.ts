@@ -334,6 +334,17 @@ describe('an emergency outside office hours', () => {
     });
   });
 
+  it('also when the call that breaks off had raised the urgency in a second call of the tool', async () => {
+    await closed('silent');
+    scripted(handsOver('normal'), handsOver('high'), fails);
+    const conversationId = await inbound(GAS);
+    await run(conversationId, true);
+    expect(await stateOf(conversationId)).toMatchObject({
+      ...HANDED_OVER(),
+      out: [{ author: 'system', body: NOTICE }],
+    });
+  });
+
   it('draft mode: the reply is a draft for a member, who is told; a refused one leaves none', async () => {
     await closed('silent', 'draft');
     scripted(handsOver('high'), says(SAFETY));
@@ -482,6 +493,44 @@ describe('the model cannot be asked outside office hours: the fixed result', () 
     }
   });
 
+  it('a silent turn that could not reach the model does not keep a later run from asking', async () => {
+    await closed('silent');
+    // The limit, then a failed last attempt: silent, recorded once, and no model answered.
+    limit = 0;
+    scripted(handsOver('high'), says(SAFETY));
+    const conversationId = await inbound(GAS);
+    await run(conversationId);
+    limit = undefined;
+    scripted(fails);
+    await run(conversationId, true);
+    expect(await stateOf(conversationId)).toMatchObject({ handled: 0, outcomes: ['silent'] });
+    // A later run for the same message (a second event of it) finds the emergency.
+    scripted(handsOver('high'), says(SAFETY));
+    await run(conversationId);
+    expect(await stateOf(conversationId)).toMatchObject({
+      handled: 1,
+      paused: 'infinity',
+      outcomes: ['silent', 'handoff'],
+      out: [{ author: 'ai', body: `${SAFETY} ${DISCLOSURE}` }],
+      told: [member],
+    });
+
+    // Without an emergency its answer is recorded, so the model is asked once and no more.
+    scripted(fails);
+    const quiet = await inbound('Are you open?');
+    await run(quiet, true);
+    const model = scripted(says('We can come on Monday.'));
+    await run(quiet);
+    await run(quiet);
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(await stateOf(quiet)).toMatchObject({
+      handled: 0,
+      lease: null,
+      outcomes: ['silent', 'silent'],
+      out: [],
+    });
+  });
+
   it('a later attempt that reaches the model answers the emergency', async () => {
     await closed('silent');
     scripted(fails);
@@ -544,6 +593,24 @@ describe('the guard in an emergency: safety first, the disclosure directly after
     expect(guarded(`${DISCLOSURE} ${SAFETY} ${DISCLOSURE}`)).toEqual(
       added(`${SAFETY} ${DISCLOSURE}`),
     );
+  });
+
+  it('one written in front of a short call that reads like a greeting is moved too', () => {
+    expect(guarded(`${DISCLOSURE} Hey get out of the house now!`)).toEqual(
+      added(`Hey get out of the house now!\n\n${DISCLOSURE}`),
+    );
+  });
+
+  it('a wording without a closing mark leaves no loose punctuation in front', () => {
+    const settings = {
+      persona: { aiDisclosureWording: 'This is {{bot_name}}, an AI assistant' },
+    };
+    const wording = 'This is Alex, an AI assistant';
+    for (const mark of ['.', ':', ',', '!']) {
+      expect(guarded(`${wording}${mark} ${SAFETY} ${REST}`, { settings })).toEqual(
+        added(`${SAFETY} ${wording}\n\n${REST}`),
+      );
+    }
   });
 
   it('a greeting is not taken for the safety sentence', () => {
