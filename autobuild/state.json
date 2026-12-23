@@ -4,7 +4,14 @@
   "started_at": "2026-12-22T21:52:18Z",
   "runner": "01Mqro97cTUNLqFfVnnfpAmy",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15KS09",
+    "phase": "build",
+    "attempt": 1,
+    "base": "daeda956e86a63efd081f867cffb5eb1ed3afe67",
+    "issued": false,
+    "issued_at": "2026-12-23T15:28:26Z"
+  },
   "steps": {
     "T15KS01": {
       "status": "done",
@@ -69,7 +76,7 @@
     },
     "T15KS09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T15KS10": {
       "status": "todo",
@@ -97,6 +104,7 @@
     "T15KS09",
     "T15KS10"
   ],
-  "watchdog": "trig_01SDJDEhSY7XY6YYkAxQgk2Z",
-  "runner_started_at": "2026-12-22T21:52:20Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-22T21:52:20Z",
+  "taken_over_at": "2026-12-23T15:41:29Z"
 }
