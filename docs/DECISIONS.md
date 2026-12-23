@@ -6318,3 +6318,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAS5S04: `noteOpen` inserts from `shared_screens`, so an opening of a share that does not exist is not noted and no row is left that the clean-up would never find.
 - TAS5S04: the actor of `screen.share_open` is always `viewerId`, whatever user id the given actor holds; a repeated `revokeShare` counts `alreadySent` anew.
 - TAS5S04: `listShares` gives 20 rows by default and 50 at most (the numbers of `screens.sharedList`, TAS5S05), and lists ended shares too; its cursor is the one of the message log (`email/log.ts`), refused also for a moment that does not exist.
+- TAS5S02r: the finished code of TAS5S02 is taken over unchanged after comparing it with the new brief, so the five choices of the `TAS5S02` lines above hold for this step too; no further choice was needed.

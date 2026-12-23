@@ -36,6 +36,13 @@ export {
   DEFAULT_CONFIG_LIMITS,
 } from './limits.ts';
 export {
+  type Inline,
+  isSafeHref,
+  type MarkdownBlock,
+  parseInline,
+  parseMarkdown,
+} from './markdown.ts';
+export {
   applyPatch,
   diffBody,
   isObjectPatch,

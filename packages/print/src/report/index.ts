@@ -37,6 +37,9 @@
 //   print, sheet, hidden column, null totals, `computedAt`, `thenBy`), with the fake context of
 //   packages/print/test/blocks/fake-ctx.ts and the types of ./fixtures.ts there; a new type adds
 //   itself to the lists of index.test.ts and settings-entry.test.ts.
+// - The paper form of a screen (./screen.ts: `screen.figure`, `screen.text`) follows the same
+//   pattern but is no report block: it is in neither `reportDefs` nor `reportBlockSettings`, and
+//   the server registers it only for a page it made itself.
 import type { PrintRegistry } from '../walk.ts';
 import { reportChart } from './chart.ts';
 import type { ReportDef } from './common.ts';
@@ -101,6 +104,14 @@ export {
   rangeFilter,
   withInitialPeriods,
 } from './range.ts';
+export {
+  registerScreenBlocks,
+  type ScreenFigureSettings,
+  type ScreenTextSettings,
+  screenDefs,
+  screenFigure,
+  screenText,
+} from './screen.ts';
 export { buildReportSheets, calculatedIssues } from './sheets.ts';
 export { reportTable, tableCalculatedInvalid, tableNeeds } from './table.ts';
 
