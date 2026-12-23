@@ -24,6 +24,7 @@ import { newId } from '@erp/db/id';
 import { isTimeZone } from '@erp/money';
 import {
   ConflictError,
+  commandIdOf,
   NotFoundError,
   QueryLimitError,
   type RecordRow,
@@ -238,6 +239,13 @@ const targetOf = (receipt: LeadReceipt): Target | null =>
  */
 async function wasWritten(tx: TenantWriteTx, target: Target): Promise<boolean> {
   const { typeId, recordId, commandId, matched } = target;
+  // The log forgets a command after some days; a record that was made has its first version for ever,
+  // also when it was deleted.
+  const here = {
+    tenantId: tx.tenantId,
+    read: <T>(fn: (tx: TenantWriteTx) => Promise<T>) => fn(tx),
+  };
+  if (!matched && (await commandIdOf(here, typeId, recordId, 1)) !== null) return true;
   const command = await claimCommand(tx, {
     commandId,
     actor: NOBODY,
@@ -247,8 +255,9 @@ async function wasWritten(tx: TenantWriteTx, target: Target): Promise<boolean> {
   return command.replay && command.result !== null;
 }
 
-/** The same without a look at the record: a command older than the store keeps them says nothing. */
+/** Of a record that was there before, a command older than the store keeps them says nothing. */
 async function surelyNotWritten(tx: TenantWriteTx, target: Target): Promise<boolean> {
+  if (!target.matched) return !(await wasWritten(tx, target));
   // `newId` begins with the 48 bits of its milliseconds.
   const ms = Number.parseInt(target.commandId.replace('-', '').slice(0, 12), 16);
   const [command] = await tx.query<{ kept: boolean }>(
@@ -337,8 +346,7 @@ async function own(tx: TenantWriteTx, run: Run, target: Target): Promise<LeadRec
 interface Claimed {
   receipt: LeadReceipt;
   lead: Lead;
-  /** Others of the same person could have been written since this one was last worked on. */
-  paused: boolean;
+  target: Target | null;
 }
 
 function claim(run: Omit<Run, 'lead' | 'platform' | 'accountId'>): Promise<Claimed | WriteOutcome> {
@@ -363,15 +371,23 @@ function claim(run: Omit<Run, 'lead' | 'platform' | 'accountId'>): Promise<Claim
       [tx.tenantId, receiptId, JSON.stringify(keys), now],
     );
     if (seen?.busy) throw new Nothing(AGAIN);
+    const stands = targetOf(receipt);
+    // While this receipt waited or hung, another one can have made a record of the same person. The
+    // ids go in this very change: after it nothing says any more that there was a pause.
+    const clears =
+      seen?.paused === true &&
+      stands !== null &&
+      !stands.matched &&
+      (await surelyNotWritten(tx, stands));
     await tx.query(
       `update tenant.ads_lead_receipts
           set state = 'writing', wait_reason = null, error_code = null,
               person_keys = array(select jsonb_array_elements_text($3::jsonb)),
-              attempts = least(attempts + 1, 32767), updated_at = $4::timestamptz
+              attempts = least(attempts + 1, 32767), updated_at = $4::timestamptz${clears ? CLEARED : ''}
         where tenant_id = $1::uuid and id = $2::uuid`,
       [tx.tenantId, receiptId, JSON.stringify(keys), now],
     );
-    return { receipt, lead, paused: seen?.paused === true };
+    return { receipt, lead, target: clears ? null : stands };
   });
 }
 
@@ -488,8 +504,9 @@ function fix(run: Run, found: string | null): Promise<Target | WriteOutcome> {
 function release(run: Run, target: Target, { unlessMade }: { unlessMade: boolean }) {
   return change<boolean | 'look'>(run.db, run.actor, run.receiptId, 'released', async (tx) => {
     await own(tx, run, target);
-    const written = await wasWritten(tx, target);
-    if (unlessMade && written) throw new Nothing(false);
+    if (unlessMade && !(await surelyNotWritten(tx, target))) throw new Nothing(false);
+    // Also when it was written: no run that is late writes with these ids any more.
+    if (!unlessMade) await wasWritten(tx, target);
     await tx.query(
       `update tenant.ads_lead_receipts
           set updated_at = $3::timestamptz${CLEARED}
@@ -618,13 +635,11 @@ async function ofOldType(run: Run, access: Access, target: Target): Promise<Writ
   return readable ? 'gone' : 'unseen';
 }
 
-async function write(run: Run, access: Access, target: Target, paused: boolean): Promise<Written> {
+async function write(run: Run, access: Access, target: Target): Promise<Written> {
   const { typeId, recordId } = target;
   if (typeId !== access.binding.typeId) return ofOldType(run, access, target);
   if (target.matched) return fill(run, access, target);
   if (await access.storeOf(typeId).get(typeId, recordId)) return 'there';
-  // While this receipt waited, another one can have made a record of the same person.
-  if (paused && (await release(run, target, { unlessMade: true }))) return 'look';
   return make(run, access, target);
 }
 
@@ -754,7 +769,6 @@ async function park(run: Run, { reason, code }: Refused): Promise<WriteOutcome> 
 async function turn(
   run: Run,
   stands: Target | null,
-  paused: boolean,
   around: Around,
 ): Promise<WriteOutcome | 'look'> {
   let target = stands;
@@ -773,8 +787,7 @@ async function turn(
   const done = await around('write', async () => {
     const access = await openAccess(run);
     if (!access || 'reason' in access) return { access: null, written: access ?? 'busy' } as const;
-    const waited = paused && stands !== null;
-    return { access, written: await write(run, access, named, waited) } as const;
+    return { access, written: await write(run, access, named) } as const;
   });
   if (typeof done.written === 'object') return park(run, done.written);
   if (done.written === 'busy' || !done.access) return AGAIN;
@@ -830,9 +843,9 @@ export async function writeReceipt(
     const { lead } = claimed;
     const { platform, accountId } = claimed.receipt;
     const run: Run = { db, actor, receiptId, ctx, now, platform, accountId, lead };
-    let target = targetOf(claimed.receipt);
+    let { target } = claimed;
     for (let turns = 0; turns < TURNS; turns++) {
-      const end = await turn(run, target, claimed.paused && turns === 0, around);
+      const end = await turn(run, target, around);
       if (end !== 'look') return end;
       const receipt = await db.read((tx) => readReceipt(tx, receiptId));
       if (receipt?.state !== 'writing') return endedBy(receipt);

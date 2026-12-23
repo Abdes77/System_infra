@@ -520,26 +520,62 @@ describe('a receipt that expires or waits between two steps', () => {
     expect((await expectWhole(p, [id])).id).toBe(r1.id);
   });
 
-  it('ids that are older than the log of the commands are kept: it cannot say what was made', async () => {
-    const p = somebody();
-    const id = await put(p);
-    await stoppedAt(id, 'after write');
-    const recordId = await madeFor(id);
-    // A command id of 20 days ago, as a swept log leaves it: the log does not know it.
+  /** Gives it a command id of 20 days ago, as a swept log leaves it: the log does not know it. */
+  const forgetCommand = (id: string) => {
     const old = Date.now() - 20 * 86_400_000;
     const hex = old.toString(16).padStart(12, '0');
     const commandId = `${hex.slice(0, 8)}-${hex.slice(8)}${newId().slice(13)}`;
-    await inChange(db, (tx) =>
+    return inChange(db, (tx) =>
       tx.query(
         `update tenant.ads_lead_receipts set command_id = $3::uuid, updated_at = now()
           where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, id, commandId],
       ),
     );
+  };
+
+  it('ids that are older than the log of the commands are kept when the record was made', async () => {
+    const p = somebody();
+    const id = await put(p);
+    await stoppedAt(id, 'after write');
+    const recordId = await madeFor(id);
+    await forgetCommand(id);
     await parkReceipt(db, actor, { receiptId: id, reason: 'billing', code: null, now: at(1) });
     expect(await madeFor(id)).toBe(recordId);
     await run(id, { minutes: 2 });
     await expectWhole(p, [id]);
+  });
+
+  it.each([leadBound, inquiryBound])(
+    'the made record is deleted while the receipt waits longer than the log keeps: it stays deleted (binding %#)',
+    async (binding) => {
+      const p = somebody();
+      const id = await put(p);
+      await stoppedAt(id, 'after write');
+      const recordId = await madeFor(id);
+      await parkReceipt(db, actor, { receiptId: id, reason: 'role', code: null, now: at(1) });
+      await forgetCommand(id);
+      await remove(recordId, false);
+      const ended = { ...DONE, typeId: LEAD, recordId: null };
+      expect(await run(id, { minutes: 60, ctx: { binding } })).toEqual(ended);
+      expect(await recordsOf(p, inquiryBound)).toEqual([]);
+      await expectForgotten(p, id, recordId);
+    },
+  );
+
+  it('ids that are older than the log are given up when no record was made with them', async () => {
+    const [p, q] = [somebody(), somebody()];
+    const id = await put(p);
+    await stoppedAt(id, 'after fix');
+    await forgetCommand(id);
+    const ctx = { binding: inquiryBound };
+    expect(await run(id, { minutes: 1, ctx })).toMatchObject({ ...DONE, typeId: INQUIRY });
+    await expectWhole(p, [id], inquiryBound);
+    const other = await put(q);
+    await stoppedAt(other, 'after fix');
+    await forgetCommand(other);
+    await parkReceipt(db, actor, { receiptId: other, reason: 'billing', code: null, now: at(1) });
+    expect(await receiptOf(db, other)).toMatchObject({ state: 'waiting', ...NAMES_NONE });
   });
 });
 
@@ -773,6 +809,20 @@ describe('two receipts of one person', () => {
       expect(await run(first, { minutes: 20 })).toMatchObject(DONE);
       late.open();
       expect(await slow).toEqual({ outcome: 'skipped' });
+      await expectWhole(p, [first, second]);
+    },
+  );
+
+  it.each(['after claim', 'before write'] as Place[])(
+    'the first hangs after fix, the second is written, the first is stopped again %s: it still joins',
+    async (place) => {
+      const p = somebody();
+      const [first, second] = [await put(p), await put(p)];
+      await stoppedAt(first, 'after fix');
+      expect(await run(second, { minutes: 10 })).toMatchObject(DONE);
+      // The pause is over with this claim; the repeat after it knows nothing of it.
+      await stoppedAt(first, place, stop, { minutes: 11 });
+      expect(await run(first, { minutes: 12 })).toMatchObject(DONE);
       await expectWhole(p, [first, second]);
     },
   );
