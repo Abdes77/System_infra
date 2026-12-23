@@ -150,6 +150,7 @@ describe('the platform functions, as erp_client', () => {
       'plans_public',
       'billing_advance',
       'billing_notices_claim',
+      'ads_due_tenants',
     ]);
     const swapless = Object.entries(platformInputs)
       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
@@ -353,6 +354,66 @@ describe('the platform functions, as erp_client', () => {
         key,
       ]);
       expect(written(mid, await writesOf(c))).toEqual(['platform.billing_notices update']);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_due_tenants` (migration 4115) takes no tenant id and claims the due tenants
+  // of one tenant database, so it runs in a transaction that is rolled back. As erp_client: with A
+  // woken it names A and not B (B is due far ahead, planted by the world), writes nothing but
+  // `ads_due` rows and answers exactly tenant ids. As the migrator: every row it wrote differs from
+  // before only in `due_at`, belongs to a tenant it named, and the tenants of another database and
+  // the closed ones stay. Nothing of B changes.
+  it('platform function ads_due_tenants: in a rolled-back transaction, writes only ads_due and answers only the ids of due tenants', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_due_tenants');
+    expect(platformInputs.ads_due_tenants?.args.some((a) => a.swap?.length)).toBe(false);
+    const [home] = await withConn('client', 'platform', (c) =>
+      c.query('select database_id from platform_api.tenant_runtime($1::uuid)', [w.a.ids.tenantId]),
+    );
+    const databaseId = String(home?.database_id);
+    const claim = async (c: SqlRunner) =>
+      c.query('select * from platform_api.ads_due_tenants($1, 1000, $2, null)', [
+        'watch',
+        databaseId,
+      ]);
+    const put = `select platform_api.ads_due_put($1::uuid, 'watch', $2::timestamptz)`;
+    await rolledBack('client', async (c) => {
+      await c.query(put, [w.a.ids.tenantId, daysAgo(4000)]);
+      const was = await writesOf(c);
+      const rows = await claim(c);
+      expect(written(was, await writesOf(c))).toEqual(['platform.ads_due update']);
+      for (const row of rows) expect(Object.keys(row)).toEqual(['tenant_id']);
+      expect(rows[0]).toEqual({ tenant_id: w.a.ids.tenantId });
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      // Moved 10 minutes ahead, A is not named again.
+      expect((await claim(c)).map((r) => r.tenant_id)).not.toContain(w.a.ids.tenantId);
+    });
+
+    await rolledBack('migrator', async (c) => {
+      const plant = async (status: string, databaseId: string) => {
+        const id = newId();
+        await c.query(
+          `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+           values ($1::uuid, 'K1 due', $2, $3, 'eu', $4, $5)`,
+          [id, `k1d${id.replaceAll('-', '').slice(-14)}`, status, databaseId, PLAN],
+        );
+        await c.query(put, [id, daysAgo(4000)]);
+        return id;
+      };
+      await c.query(
+        `insert into platform.databases (id, region) values ('k1-other', 'eu') on conflict do nothing`,
+      );
+      const due = await plant('active', databaseId);
+      const elsewhere = await plant('active', 'k1-other');
+      const closed = await plant('closed', databaseId);
+      const key = `kind || ':' || x.tenant_id`;
+      const rowsBefore = await rowsOf(c, 'ads_due', key);
+      const named = (await claim(c)).map((r) => String(r.tenant_id));
+      expect(named).toContain(due);
+      expect(named).not.toContain(elsewhere);
+      expect(named).not.toContain(closed);
+      const cols = columnsWritten(rowsBefore, await rowsOf(c, 'ads_due', key));
+      expect(cols).toEqual(Object.fromEntries(named.map((id) => [`watch:${id}`, ['due_at']])));
     });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });

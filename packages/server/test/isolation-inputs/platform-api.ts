@@ -25,6 +25,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the stored billing state of every tenant brought in line with the computed one (migration 0644): takes no id, answers tenant ids and two state names',
   billing_notices_claim:
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
+  ads_due_tenants:
+    'the tenants of one tenant database due for a run of advertising, each moved 10 minutes ahead (migration 4115): takes a kind, a limit, a database id and the time, answers tenant ids',
 };
 
 export const functions: PlatformInputs = {
@@ -1152,6 +1154,40 @@ export const functions: PlatformInputs = {
       },
     ],
     trusted: ['tenantId'],
+  },
+  // The due runs of advertising (TADSS05a, migration 4115). Put, begin and done trust the tenant id
+  // the server passes, as `billing_set_past_due` does; B's ids of another kind name no tenant
+  // (TENANT_NOT_FOUND, or no row) and change nothing. What B's own id reaches is written down in
+  // client-functions.test.ts (CF-8, TADSS05a), rolled back.
+  ads_due_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'watch' },
+      { type: 'timestamptz', value: () => '2100-01-01T00:00:00Z' },
+    ],
+  },
+  ads_due_begin: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'watch' },
+    ],
+  },
+  ads_due_done: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'watch' },
+      { type: 'timestamptz', value: () => '2100-01-01T00:00:00Z' },
+    ],
+  },
+  // Names tenants of a whole database (ACROSS_TENANTS): its own case in platform-api.test.ts, in a
+  // transaction that is rolled back. No tenant is in the database named here.
+  ads_due_tenants: {
+    args: [
+      { type: 'text', value: () => 'watch' },
+      { type: 'int', value: () => 1 },
+      { type: 'text', value: () => 'k1-none' },
+      { type: 'timestamptz', value: () => null },
+    ],
   },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,

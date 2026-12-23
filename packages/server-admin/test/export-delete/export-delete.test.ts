@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import type { DbTarget } from '@erp/db';
+import { type DbTarget, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -870,5 +870,33 @@ describe('tenant export and deletion', () => {
     ).toBe(0);
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
+  });
+
+  it('deletes the due runs of advertising of the tenant (TADSS05a) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    // Far ahead, so that no claim of the shared database names them.
+    for (const [owner, kind] of [
+      [tenantId, 'watch'],
+      [tenantId, 'figures'],
+      [b.tenantId, 'watch'],
+    ] as const) {
+      await platformApi('client').ads_due_put(owner, kind, '2100-01-01T00:00:00Z');
+    }
+    const due = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('select x::text as r from platform.ads_due x where x.tenant_id = $1::uuid', [
+          owner,
+        ]),
+      );
+    const before = await due(b.tenantId);
+    expect([(await due(tenantId)).length, before.length]).toEqual([2, 1]);
+    await deleteTenant(tenantId);
+    expect(await due(tenantId)).toEqual([]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await due(b.tenantId)).toEqual(before);
   });
 });

@@ -1,6 +1,7 @@
 // @erp/db. This file holds the contract of docs/contracts/tenancy.md: implementations live in
 // their own files and are re-exported from here.
 
+export { ADS_DUE_KINDS, type AdsDueKind } from './ads-lists.ts';
 export {
   bumpFeedEpoch,
   expireFeed,

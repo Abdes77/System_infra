@@ -516,3 +516,37 @@ export const scheduleHookRoutes = platformSchema.table(
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
   ],
 );
+
+/**
+ * Which tenants are due for which run of advertising (track TADS, migration 4115): reached by
+ * erp_client only through `platform_api.ads_due_*`. `kind` is one of `ADS_DUE_KINDS`.
+ */
+export const adsDue = platformSchema.table(
+  'ads_due',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    kind: text('kind').notNull(),
+    dueAt: at('due_at').notNull(),
+    woken: boolean('woken').notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'ads_due_pkey', columns: [t.tenantId, t.kind] }),
+    check(
+      'ads_due_kind_check',
+      sql`${t.kind} in ('watch', 'figures', 'structure', 'end_days', 'accounts', 'deposits', 'decide', 'plan', 'leads')`,
+    ),
+    index('ads_due_kind_due_at_idx').on(t.kind, t.dueAt),
+  ],
+);
+
+/**
+ * Empty but in scratch databases of tests (migration 4115): its one row lets the functions of
+ * advertising take any time. No app role has a right on it.
+ */
+export const adsTestClock = platformSchema.table(
+  'ads_test_clock',
+  { onlyRow: boolean('only_row').primaryKey() },
+  (t) => [check('ads_test_clock_only_row_check', sql`${t.onlyRow}`)],
+);

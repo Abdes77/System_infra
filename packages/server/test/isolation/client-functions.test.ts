@@ -15,6 +15,7 @@ import { newId } from '@erp/db/id';
 import { tenantDatabases, withConn, withTempObjects } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
+import { attackCase } from '../advertising/attacks/cases.ts';
 import type { PlatformArg } from '../isolation-inputs/types.ts';
 import { platformInputs } from './registry.ts';
 import { changed, createWorld, fingerprint, type World } from './world.ts';
@@ -208,6 +209,12 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the due runs of advertising of track TADS (migration 4115; pg_temp last): put, begun
+  // and done by the tenant id the server passes; the claim names the due tenants of one database.
+  ads_due_put: at('CF-8'),
+  ads_due_tenants: at('CF-8'),
+  ads_due_begin: at('CF-8'),
+  ads_due_done: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),
@@ -1100,6 +1107,91 @@ describe('the chain, as erp_client, from no id at all', () => {
         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
       ]);
     });
+  });
+
+  it('CF-8 admitted (TADSS05a): with B’s id its due run is woken, taken and moved, and a claim names its id only; a false time, the test clock and the tables stay closed (rolled back)', async () => {
+    const b = w.b.ids.tenantId;
+    const ahead = '2100-01-01T00:00:00Z';
+    const [home] = await withConn('migrator', 'platform', (c) =>
+      c.query('select database_id from platform.tenants where id = $1::uuid', [b]),
+    );
+    const claimTypes = ['text', 'int4', 'text', 'timestamptz'];
+    const claim = (now: string | null) => ['watch', 1000, String(home?.database_id), now];
+    await rolledBack(async (q) => {
+      // The world planted B's row far ahead: only a put brings B into a claim. None answers a thing.
+      const put = await rowsOf(
+        q,
+        'ads_due_put',
+        ['uuid', 'text', 'timestamptz'],
+        [b, 'watch', new Date(Date.now() - 4000 * 86_400_000).toISOString()],
+      );
+      expect(put).toEqual([{ ads_due_put: '' }]);
+      const named = await rowsOf(q, 'ads_due_tenants', claimTypes, claim(null));
+      expect(named).toContainEqual({ tenant_id: b });
+      for (const row of named) expect(Object.keys(row)).toEqual(['tenant_id']);
+      const begun = await rowsOf(q, 'ads_due_begin', ['uuid', 'text'], [b, 'watch']);
+      expect(begun).toEqual([{ ads_due_begin: '' }]);
+      const done = await rowsOf(
+        q,
+        'ads_due_done',
+        ['uuid', 'text', 'timestamptz'],
+        [b, 'watch', ahead],
+      );
+      expect(done).toEqual([{ ads_due_done: '' }]);
+      // A tenant id nobody has is not told apart by more than its name.
+      expect(
+        await refusalOf(
+          q,
+          'ads_due_put',
+          ['uuid', 'text', 'timestamptz'],
+          [newId(), 'watch', ahead],
+        ),
+      ).toBe('TENANT_NOT_FOUND');
+      for (const now of [ahead, '2000-01-01T00:00:00Z', 'infinity', '-infinity']) {
+        expect(await refusalOf(q, 'ads_due_tenants', claimTypes, claim(now)), now).toBe(
+          'ADS_CLOCK',
+        );
+      }
+      for (const text of [
+        'select * from platform.ads_due',
+        'select * from platform.ads_test_clock',
+        'insert into platform.ads_test_clock (only_row) values (true)',
+        'select platform.ads_checked_now(null)',
+      ]) {
+        expect((await q(text)).code, text).toBe('42501');
+      }
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  const falseTime = attackCase('A7-10');
+  it(`CF-8 (TADSS05a), attack ${falseTime.id}, ${falseTime.title}: more than 5 minutes are refused, and neither a setting nor an app role opens the test clock`, async () => {
+    const minutes = (n: number): string => new Date(Date.now() + n * 60_000).toISOString();
+    await rolledBack(async (q) => {
+      const outcomes = async () => {
+        const out: string[] = [];
+        for (const n of [40 * 24 * 60, 6, -6, 4]) {
+          const types = ['text', 'int4', 'text', 'timestamptz'];
+          out.push(await refusalOf(q, 'ads_due_tenants', types, ['watch', 1, 'main', minutes(n)]));
+        }
+        return out;
+      };
+      const expected = ['ADS_CLOCK', 'ADS_CLOCK', 'ADS_CLOCK', 'resolved'];
+      expect(await outcomes()).toEqual(expected);
+      for (const name of ['ads.test_clock', 'platform.ads_test_clock', 'app.env']) {
+        expect((await q('select set_config($1, $2, false)', [name, 'true'])).code).toBeNull();
+      }
+      expect(await outcomes(), 'after the settings').toEqual(expected);
+    });
+    for (const role of ['client', 'admin'] as const) {
+      const code = await withConn(role, 'platform', (c) =>
+        c.query('insert into platform.ads_test_clock (only_row) values (true)').then(
+          () => 'inserted',
+          (e: { code?: string }) => String(e.code),
+        ),
+      );
+      expect(code, role).toBe('42501');
+    }
   });
 
   it('CF-10 admitted: with B’s owner id, its devices are read without a token, a passkey and a password hash are inserted and its sessions ended; a policy dry run on B changes nothing (rolled back)', async () => {

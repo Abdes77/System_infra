@@ -1,6 +1,8 @@
 // Types and error classes of docs/contracts/tenancy.md. The document is the specification; this
 // file is its TypeScript form. Implementing steps may add members, never rename or remove one.
 
+import type { AdsDueKind } from './ads-lists.ts';
+
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
 export type Row = Record<string, unknown>;
@@ -605,6 +607,41 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  // Which tenants are due for a run of advertising (`platform.ads_due`, migration 4115). The whole
+  // rule, also for the tracks that add kinds: PUT WAKES, BEGIN TAKES, DONE MOVES LATER.
+  // - Whoever changes something a run must look at puts a wake-up, after the change is written.
+  // - A schedule claims the due tenants with `ads_due_tenants` and sends a job for each. The claim
+  //   takes no wake-up away: the queue may drop its send while a job of that key still runs.
+  // - The run calls `ads_due_begin` first, before it reads anything, and `ads_due_done` last.
+  // `due_at` is a hint: what is to be done, a run reads from the tenant's own tables. Runs of one
+  // tenant and kind never overlap (the queue's exclusive key). Times are ISO texts in UTC.
+  /**
+   * The wake-up: the tenant is due at `dueAt`, or earlier when it was already, and no run that has
+   * begun before can move that later. `TENANT_NOT_FOUND` for an unknown tenant.
+   */
+  ads_due_put(tenantId: string, kind: AdsDueKind, dueAt: string): Promise<void>;
+  /**
+   * The claim: up to `limit` (1 to 1,000, else `INVALID_LIMIT`; a schedule asks for 200 unless it
+   * says more) active tenants of that database due at `now`, the longest due first, then by id.
+   * Each is moved 10 minutes ahead, so a run that is never sent or dies is asked for again. `now`
+   * is `adsNow()`, null the database's time; more than 5 minutes from the real time is
+   * `ADS_CLOCK` outside a test database. It throws when the database does not answer within 3 s,
+   * or 5 s with the wait for a connection: nobody is named this minute, the next minute asks again.
+   */
+  ads_due_tenants(
+    kind: AdsDueKind,
+    limit: number,
+    databaseId: string,
+    now: string | null,
+  ): Promise<string[]>;
+  /** The first act of a run, before it reads anything: takes the wake-ups put so far. */
+  ads_due_begin(tenantId: string, kind: AdsDueKind): Promise<void>;
+  /**
+   * The end of a run: the tenant is due next at `nextDueAt`, also a later time than before, unless
+   * a wake-up came since the begin; then that stays. A tenant without a row gets one.
+   * `TENANT_NOT_FOUND` for an unknown tenant.
+   */
+  ads_due_done(tenantId: string, kind: AdsDueKind, nextDueAt: string): Promise<void>;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -795,7 +832,8 @@ export type PlatformErrorCode =
   | 'SIGNUP_NOT_STARTED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
-  | 'OAUTH_STATE_LIMIT';
+  | 'OAUTH_STATE_LIMIT'
+  | 'ADS_CLOCK';
 
 // ---------- write path (tenancy.md §5) ----------
 

@@ -73,6 +73,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'ADS_CLOCK',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -172,6 +173,47 @@ export async function pingDb(
   } finally {
     clearTimeout(timer);
     if (!timedOut) conn?.release();
+  }
+}
+
+/** The limits of `ads_due_tenants`: the server stops a statement, the caller waits no longer in all. */
+export const CLAIM_LIMITS = { statementMs: 3000, totalMs: 5000 } as const;
+
+/**
+ * Runs `fn` in one transaction whose statements the server stops after `statementMs`, a wait for a
+ * lock included, and rejects after `totalMs` in all, the wait for a connection included. What
+ * comes back too late is rolled back, unless its commit was already on the way. Nothing is
+ * cancelled from here (see `pingDb`): the server's own limit ends the statement, and the
+ * connection goes back to the pool with the end of the transaction.
+ */
+export async function withinLimits<T>(
+  sql: Sql,
+  fn: (tx: postgres.TransactionSql) => Promise<T>,
+  limits: { statementMs: number; totalMs: number } = CLAIM_LIMITS,
+): Promise<T> {
+  let gaveUp: Error | undefined;
+  const work = sql.begin(async (tx) => {
+    if (gaveUp) throw gaveUp;
+    await tx.unsafe("select set_config('statement_timeout', $1, true)", [
+      String(limits.statementMs),
+    ]);
+    const result = await fn(tx);
+    if (gaveUp) throw gaveUp;
+    return { result };
+  });
+  // Whatever happens to it after the race is settled is not an unhandled rejection.
+  work.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      gaveUp = new Error(`the database did not answer within ${limits.totalMs} ms`);
+      reject(gaveUp);
+    }, limits.totalMs);
+  });
+  try {
+    return ((await Promise.race([work, timeout])) as { result: T }).result;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -859,6 +901,36 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async ads_due_put(tenantId, kind, dueAt) {
+      await rows('select platform_api.ads_due_put($1::uuid, $2::text, $3::timestamptz)', [
+        tenantId,
+        kind,
+        dueAt,
+      ]);
+    },
+    async ads_due_tenants(kind, limit, databaseId, now) {
+      try {
+        const due = await withinLimits(poolOf(role ?? currentDbRole(), env), (tx) =>
+          tx.unsafe(
+            'select * from platform_api.ads_due_tenants($1::text, $2::int, $3::text, $4::timestamptz)',
+            [kind, limit, databaseId, now],
+          ),
+        );
+        return due.map((r) => r.tenant_id as string);
+      } catch (error) {
+        throw toPlatformError(error);
+      }
+    },
+    async ads_due_begin(tenantId, kind) {
+      await rows('select platform_api.ads_due_begin($1::uuid, $2::text)', [tenantId, kind]);
+    },
+    async ads_due_done(tenantId, kind, nextDueAt) {
+      await rows('select platform_api.ads_due_done($1::uuid, $2::text, $3::timestamptz)', [
+        tenantId,
+        kind,
+        nextDueAt,
+      ]);
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
