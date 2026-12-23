@@ -379,7 +379,9 @@
       "out_of_range": "This value is out of range.",
       "unknown_option": "Choose one of the listed options.",
       "unknown_org_unit": "Choose a unit of this organization.",
-      "archived_org_unit": "This unit is archived. Choose an active unit."
+      "archived_org_unit": "This unit is archived. Choose an active unit.",
+      "unknown_entity": "Choose a company of this organization.",
+      "archived_entity": "This company is archived. Choose an active company."
     },
     "list": {
       "loadMore": "Load more",
@@ -466,6 +468,8 @@
           "unknown_option": "Choose one of the listed options.",
           "unknown_org_unit": "Choose a unit of this organization.",
           "archived_org_unit": "This unit is archived. Choose an active unit.",
+          "unknown_entity": "Choose a company of this organization.",
+          "archived_entity": "This company is archived. Choose an active company.",
           "unknown_field": "This column is not known.",
           "unknown_column": "This column is not known.",
           "duplicate_column": "This column is listed twice.",
@@ -1172,7 +1176,8 @@
         "url": "Web address",
         "multiReference": "References to several records",
         "attachment": "Files",
-        "orgUnit": "Org unit"
+        "orgUnit": "Org unit",
+        "legalEntity": "Legal entity"
       },
       "type_": {
         "name": "Name",
@@ -3167,5 +3172,8 @@
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
+  },
+  "money": {
+    "unknownEntity": "Unknown company"
   }
 }

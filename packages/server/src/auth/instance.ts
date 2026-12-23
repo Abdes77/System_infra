@@ -23,15 +23,24 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plugins';
 import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
-import { scrubSecrets } from '../adapters/scrub.ts';
+import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
 import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
-import { passwordCodeMessage, securityNoticeMessage, signInCodeMessage } from '../emails/index.ts';
-import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
-import { afterAnswer } from './after-answer.ts';
+import {
+  passwordCodeLook,
+  passwordCodeMessage,
+  securityNoticeMessage,
+  signInCodeMessage,
+} from '../emails/index.ts';
+import {
+  deleteVerification,
+  functionAdapter,
+  sweepExpiredVerifications,
+} from './adapter-functions.ts';
+import { afterAnswer, answering } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { cancelInvitation, type RequestActor, recordChange } from './changes.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
@@ -118,6 +127,11 @@ const requestScope = new AsyncLocalStorage<{ headers: Headers }>();
 interface HookContext {
   request?: Request | undefined;
   headers?: Headers | undefined;
+}
+
+/** What the password code's hook reads of the library's context. */
+interface VerificationReader {
+  context: { internalAdapter: { findVerificationValue(identifier: string): Promise<unknown> } };
 }
 
 const appDomain = (): string => domainOf('localhost');
@@ -441,6 +455,11 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         ...(tenantId ? { tenantId } : {}),
       });
     });
+  // The password code's email is rendered here once, for every request alike, not at the first
+  // known address. A failure shows again, and is logged, when a mail is due.
+  if (!deps.sendCode && deployedMethods(process.env, deps.builtMethods).includes('password')) {
+    void passwordCodeLook({ minutes: CODE_SECONDS / 60 }).catch(() => {});
+  }
   // Design 4.3: the notices about the person's own sign-in, platform mail like the codes.
   const sendNotice: NonNullable<AuthDeps['sendNotice']> =
     deps.sendNotice ??
@@ -600,6 +619,19 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           before: async (account, ctx) => providerAccountCreate(account, ctx, internalAdapterOf),
         },
       },
+      // Asked for a password code for an unknown address, the library reads the code it has just
+      // stored and deletes it. The deletion waits until the answer has been sent: before it, a
+      // known address (which reads its code too, `sendVerificationOTP` below) and an unknown one
+      // run the same statements. Nobody was sent that code, and it expires by itself.
+      verification: {
+        delete: {
+          before: async ({ id }, ctx) => {
+            if (ctx?.path !== PASSWORD_CODE_PATH) return;
+            afterAnswer('unused password code not deleted', () => deleteVerification(limitsDb, id));
+            return false;
+          },
+        },
+      },
     },
     hooks: {
       // At most five codes an hour for one address (sign-in codes and the codes that set a
@@ -700,16 +732,27 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           const passwordCode = type === 'forget-password' && path === PASSWORD_CODE_PATH;
           if (type !== 'sign-in' && !passwordCode) return;
           const host = hostOf(ctx as HookContext | undefined);
-          const tenantId = host ? await tenantOf(host) : null;
           const kind = passwordCode ? 'password' : 'sign-in';
-          // The password code goes to a known address only: its delivery never holds the answer,
-          // so the answer's time does not tell a known address from an unknown one (T05S14a F3).
-          // The sign-in code goes to every address and is awaited as before.
+          const tenant = async () => (host ? await tenantOf(host) : null);
+          // The password code goes to a known address only: all of its work, the look-up of the
+          // tenant included, begins after the answer has been sent, so the answer's time does not
+          // tell a known address from an unknown one (T05S14a F3). The person was told that the
+          // code is on its way, so a failed look-up (it only names whom the mail is counted for)
+          // does not hold it back. The sign-in code goes to every address and is awaited as before.
           if (passwordCode) {
-            afterAnswer('password code', () => sendCode({ email, code: otp, tenantId, kind }));
+            afterAnswer('password code not sent', async () => {
+              const tenantId = await tenant().catch((error: unknown) => {
+                console.error(`[auth] password code: tenant not looked up: ${scrubError(error)}`);
+                return null;
+              });
+              await sendCode({ email, code: otp, tenantId, kind });
+            });
+            // The read an unknown address costs (`databaseHooks.verification` above).
+            const { internalAdapter } = (ctx as unknown as VerificationReader).context;
+            await internalAdapter.findVerificationValue(`forget-password-otp-${email}`);
             return;
           }
-          await sendCode({ email, code: otp, tenantId, kind });
+          await sendCode({ email, code: otp, tenantId: await tenant(), kind });
         },
       }),
       organization({
@@ -948,7 +991,9 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   }
   const auth: ClientAuth = {
     handler: (request: Request) =>
-      requestScope.run({ headers: request.headers }, () => instance.handler(request)),
+      requestScope.run({ headers: request.headers }, () =>
+        answering(request, () => instance.handler(request)),
+      ),
     api,
   };
   instances.set(auth, instance);

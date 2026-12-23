@@ -23,6 +23,7 @@ export const FIELD_TYPE_KEYS = [
   'multiReference',
   'attachment',
   'orgUnit',
+  'legalEntity',
 ] as const;
 export type FieldTypeKey = (typeof FIELD_TYPE_KEYS)[number];
 
@@ -101,6 +102,7 @@ export const FIELD_TYPES: Readonly<Record<FieldTypeKey, FieldTypeInfo>> = {
   multiReference: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
   attachment: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
   orgUnit: info('uuid', 'id', ID_OPS, 'g'),
+  legalEntity: info('uuid', 'id', ID_OPS, 'g'),
 };
 
 /** The system values of every record: a field name, its column and the type it behaves as (§2.5). */

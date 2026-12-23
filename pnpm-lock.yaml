@@ -36,6 +36,12 @@ catalogs:
     '@biomejs/biome':
       specifier: 2.6.10
       version: 2.6.10
+    '@date-fns/tz':
+      specifier: 1.5.0
+      version: 1.5.0
+    '@date-fns/utc':
+      specifier: 2.1.1
+      version: 2.1.1
     '@dnd-kit/core':
       specifier: 6.3.1
       version: 6.3.1
@@ -177,6 +183,9 @@ catalogs:
     jose:
       specifier: 6.3.0
       version: 6.3.0
+    leven:
+      specifier: 4.1.0
+      version: 4.1.0
     libphonenumber-js:
       specifier: 1.13.17
       version: 1.13.17
@@ -1010,6 +1019,40 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/intake:
+    dependencies:
+      '@date-fns/tz':
+        specifier: 'catalog:'
+        version: 1.5.0
+      '@date-fns/utc':
+        specifier: 'catalog:'
+        version: 2.1.1
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.4.0
+      date-fns:
+        specifier: 'catalog:'
+        version: 4.4.0
+      leven:
+        specifier: 'catalog:'
+        version: 4.1.0
+      libphonenumber-js:
+        specifier: 'catalog:'
+        version: 1.13.17
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/jobs:
     dependencies:
       '@erp/db':
@@ -1270,6 +1313,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/country-packs':
+        specifier: workspace:*
+        version: link:../country-packs
       '@erp/db':
         specifier: workspace:*
         version: link:../db
@@ -1361,6 +1407,9 @@ importers:
       '@erp/inbox-widget-client':
         specifier: workspace:*
         version: link:../inbox-widget-client
+      '@hono/node-server':
+        specifier: 'catalog:'
+        version: 2.1.11(hono@4.13.23)
       '@simplewebauthn/server':
         specifier: 'catalog:'
         version: 13.3.3
@@ -1901,6 +1950,9 @@ packages:
 
   '@date-fns/tz@1.5.0':
     resolution: {integrity: sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==}
+
+  '@date-fns/utc@2.1.1':
+    resolution: {integrity: sha512-SlJDfG6RPeEX8wEVv6ZB3kak4MmbtyiI2qX/5zuKdordbrhB/iaJ58GVMZgJ6P1sJaM1gMgENFYYeg1JWrCFrA==}
 
   '@dnd-kit/abstract@0.4.0':
     resolution: {integrity: sha512-loEEJxKT5oLOLeRBJVTO9qpgvvW/Qq902xO20v1JMbpANuN/NLurUdpxIwNpVz+RtOSyzznnbc7lO7psmOhc9A==}
@@ -4973,6 +5025,10 @@ packages:
   leac@0.7.0:
     resolution: {integrity: sha512-qMrZeyEekgdRQ9o6a4NAB2EQZrv827GJdn1vnapwSJ90hWRB4TzUSunvacPkxQ2TnNqHNI1/zSt0hlo0crG8Jw==}
 
+  leven@4.1.0:
+    resolution: {integrity: sha512-KZ9W9nWDT7rF7Dazg8xyLHGLrmpgq2nVNFUckhqdW3szVP6YhCpp/RAnpmVExA9JvrMynjwSLVrEj3AepHR6ew==}
+    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
+
   libbase64@1.4.1:
     resolution: {integrity: sha512-Nyh3H90B3gRtrcxIe56Ayy7635J0jmh6AbxbQgQae8wrSPQMH5wFqJChiMTB13yKG512L3YspbA5DzumhFTITA==}
     engines: {node: '>=20.0.0'}
@@ -6776,6 +6832,8 @@ snapshots:
   '@chevrotain/utils@13.2.0(patch_hash=425a4078858cc676e48195bccbf9f4289861287a3e58c9b7cbf16f7a7f6646ae)': {}
 
   '@date-fns/tz@1.5.0': {}
+
+  '@date-fns/utc@2.1.1': {}
 
   '@dnd-kit/abstract@0.4.0':
     dependencies:
@@ -9824,6 +9882,8 @@ snapshots:
   kysely@0.29.9: {}
 
   leac@0.7.0: {}
+
+  leven@4.1.0: {}
 
   libbase64@1.4.1: {}
 
