@@ -142,6 +142,30 @@ export function registerRuleHashTests(windowType: 'object' | 'undefined'): void 
       expect(moved({ finishLetter: swapped })).toEqual(openIn(['NO']));
     });
 
+    it('moves when the lines are joined to the letter in another way', () => {
+      const joined: RuleRender['finishLetter'] = (draft, duties, fixed) => {
+        const made = finishLetter(draft, duties, fixed);
+        if (fixed.country !== 'SE' || draft.paragraphs.length === 0) return made;
+        const at = made.text.lastIndexOf('\n\n');
+        return { ...made, text: `${made.text.slice(0, at)}\n-- \n${made.text.slice(at + 2)}` };
+      };
+      expect(moved({ finishLetter: joined })).toEqual(openIn(['SE']));
+    });
+
+    it('covers every text of the languages of the country', () => {
+      for (const name of OPEN) {
+        const [country, channel] = split(name);
+        const lines = (texts.complaint as Record<string, Record<string, string>>)[country] ?? {};
+        const { texts: hashed } = ruleParts(country, channel, real);
+        expect(Object.keys(hashed).sort()).toEqual(Object.keys(lines).sort());
+        for (const language of Object.keys(lines) as FinderLanguage[]) {
+          const { letter, stopPage, caller } = texts[language];
+          const groups = channel === 'call' ? { letter, stopPage, caller } : { letter, stopPage };
+          expect(hashed[language]).toEqual({ ...groups, complaint: lines[language] });
+        }
+      }
+    });
+
     it('moves for a changed source day and a changed duty of the row', () => {
       const row = lawRowOf('GB', 'email');
       if (!row) throw new Error('no row');

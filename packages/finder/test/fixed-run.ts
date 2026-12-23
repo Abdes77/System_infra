@@ -1,6 +1,6 @@
 // Registers the tests of the fixed texts: the letter's lines, the stop page and the caller's text.
 // `fixed.test.ts` (happy-dom) and `fixed.node.test.ts` (node) both call it.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import texts from '../src/data/fixed-texts.json' with { type: 'json' };
 import type { Duty, FinderLanguage, FixedPart, FoundWhere, StopFacts } from '../src/index.ts';
 import {
@@ -86,6 +86,8 @@ export function registerFixedTests(windowType: 'object' | 'undefined'): void {
       expect(Object.keys(mine.letter)).toEqual(DUTIES);
       expect(Object.keys(mine.stopPage)).toEqual(PAGE_KEYS);
       expect(mine.letter.who).toMatch(MARKETING[language]);
+      // As long as the guard's `recent` keeps the same sender away.
+      expect(mine.stopPage.purpose).toMatch(/ 12 /);
     });
 
     it('gives a copy', () => {
@@ -151,8 +153,37 @@ export function registerFixedTests(windowType: 'object' | 'undefined'): void {
         ...fixedFor('en'),
         sender: { legalName, postalAddress: '{on} $$ <' },
       });
-      expect(text).toContain(`from ${legalName}.`);
+      expect(text).toContain(`from ${legalName}\n`);
       expect(text).toContain('Postal address: {on} $$ <');
+    });
+
+    it.each(LANGUAGES)('%s sets no second full stop after a name like Acme Inc.', (language) => {
+      const sender = { legalName: 'Acme Inc.', postalAddress: 'Main Street 1' };
+      const shown = [
+        finishLetter(draft, DUTIES, fixedFor(language, { sender })).text,
+        ...stopPage({ ...factsFor(PAGE), sender }, language, null).paragraphs,
+        ...callerText(language, { sender, found: PAGE }),
+      ].join('\n');
+      expect(shown.split('Acme Inc.')).toHaveLength(4);
+      expect(shown).not.toContain('Acme Inc..');
+    });
+
+    describe('with a text that is blank', () => {
+      afterEach(() => {
+        vi.doUnmock('../src/data/fixed-texts.json');
+        vi.resetModules();
+      });
+
+      it.each(DUTIES)('throws for the duty %s', async (duty) => {
+        vi.resetModules();
+        const sv = { ...texts.sv, letter: { ...texts.sv.letter, [duty]: ' ' } };
+        vi.doMock('../src/data/fixed-texts.json', () => ({ default: { ...texts, sv } }));
+        const changed = await import('../src/fixed.ts');
+        const run = () => changed.finishLetter(draft, DUTIES, fixedFor('sv'));
+        expect(run).toThrow(TypeError);
+        expect(run).toThrow(`${duty} has no text`);
+        expect(() => changed.finishLetter(draft, DUTIES, fixedFor('nb'))).not.toThrow();
+      });
     });
 
     const good = fixedFor('sv');
@@ -235,6 +266,17 @@ export function registerFixedTests(windowType: 'object' | 'undefined'): void {
         t.button,
         t.done,
       ]);
+    });
+
+    it('puts values in as they are, once', () => {
+      const legalName = 'A {postalAddress} $& <b>';
+      const found: FoundWhere = { kind: 'open_data', name: '{on} $1 <', on: '2026-11-30' };
+      const facts = { ...factsFor(found), sender: { legalName, postalAddress: '{legalName}' } };
+      const { paragraphs } = stopPage(facts, 'en', 'IE');
+      expect(paragraphs[0]).toContain(legalName);
+      expect(paragraphs[1]).toContain('its postal address, {legalName},');
+      expect(paragraphs[3]).toContain('{on} $1 <, read on 2026-11-30');
+      expect(callerText('en', { sender: { legalName }, found }).join()).toContain(legalName);
     });
 
     it('names another authority for another country of one language', () => {

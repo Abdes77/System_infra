@@ -55,16 +55,15 @@ export function ruleParts(country: string, channel: FinderChannel, render: RuleR
       complaint: render.complaint(country, language),
     };
     rendered[language] = {
-      letter: render.finishLetter(
-        { subject: '', paragraphs: [], usedFacts: [], usedQuote: null },
-        DUTIES,
-        {
+      // Alone, and below a text: how the lines are joined to the letter is approved too.
+      letter: [[], ['Sample text one.', 'Sample text two.']].map((paragraphs) =>
+        render.finishLetter({ subject: '', paragraphs, usedFacts: [], usedQuote: null }, DUTIES, {
           country,
           language,
           sender: SENDER,
           found: { url: 'https://sample.example/about', on: '2026-01-02' },
           stopUrl: 'https://sample.example/stop',
-        },
+        }),
       ),
       stopPage: [...FOUND.map((found) => ({ sender: SENDER, data: DATA, found })), null].map(
         (facts) => render.stopPage(facts, language, country),
