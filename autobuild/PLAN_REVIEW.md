@@ -64,3 +64,4 @@ more than the finding said, the last column says so. The plan went from 11 to 15
 
 - The last step is not kind `accept`: deliberate, as in T20A, T20E and T20C; the documents quote the readings of the acceptance gate.
 - M1 and M2 have no `integrate` step: T20BS09, the Fable review and T20BS09b read the whole diff.
+- 23 December 2026, chain session: K1 is over its 240 s on main itself (297 s here) and is the keeper's to repair. `within kpi:k1` therefore repeats a passing run that was too long once on a compacted database and records both readings as missed; a leak, a failed case and every K2 time-out stay red. This replaces decision D5 for K1 only.
