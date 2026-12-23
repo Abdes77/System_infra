@@ -73,10 +73,9 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 1. Pull request 156, repair of main: walks over every procedure in slices under the time limit (tests only), chain a. Deploy: nothing
 2. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
 3. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
-4. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
-5. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
-6. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
-7. Pull request 159, The owner's plan of 23 December 2026: industry packs and parts 48 to 57 (documents and catalog, no code), chain owner. Deploy: nothing
+4. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
+5. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
+6. Pull request 159, The owner's plan of 23 December 2026: industry packs and parts 48 to 57 (documents and catalog, no code), chain owner. Deploy: nothing
 
 ## Who builds what
 
@@ -170,7 +169,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T16:10Z, orders read 57 of 63; 26 places
+- a: last heard from 2026-12-23T16:44Z, orders read 57 of 63; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 63; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T16:35Z, orders read 60 of 63; 13 places
 - d: last heard from 2026-12-23T16:18Z, orders read 58 of 63; 17 places
