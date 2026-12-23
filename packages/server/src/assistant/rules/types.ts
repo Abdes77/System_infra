@@ -55,9 +55,10 @@ export type ActionRule =
       words?: string[];
       /**
        * The records the output holds. `none`: it can hold no record id and no record's value.
-       * `overflow`: it holds values, or an id, of records it does not name with their type.
+       * `overflow`: it holds values, or an id, of records it does not name with their type; a
+       * function answers it for one output of that kind.
        */
-      grounds: 'none' | 'overflow' | ((output: unknown, input: unknown) => Grounds);
+      grounds: 'none' | 'overflow' | ((output: unknown, input: unknown) => Grounds | 'overflow');
     }
   | {
       class: 'write' | 'always';

@@ -20,8 +20,8 @@ type OutputOf<P> = SchemaIn<P, 'outputSchema'> extends Schema<unknown, infer O> 
  * `groundsOf<TenantContract['records']['list']>((output) => rowsGrounds(output.rows))`.
  */
 export function groundsOf<P>(
-  of: (output: OutputOf<P>, input: InputOf<P>) => Grounds,
-): (output: unknown, input: unknown) => Grounds {
+  of: (output: OutputOf<P>, input: InputOf<P>) => Grounds | 'overflow',
+): (output: unknown, input: unknown) => Grounds | 'overflow' {
   return (output, input) => of(output as OutputOf<P>, input as InputOf<P>);
 }
 
@@ -51,6 +51,21 @@ export function rowGrounds(row: { typeId: string; id: string } | null): Grounds 
 
 export function rowsGrounds(rows: readonly { typeId: string; id: string }[]): Grounds {
   return mergeGrounds(...rows.map(rowGrounds));
+}
+
+/**
+ * The records of a page whose cursor can hold the id of a record it does not show (a filter left
+ * that record out): the rows, or `overflow` when the cursor holds another id than theirs.
+ */
+export function pageGrounds(
+  rows: readonly { typeId: string; id: string }[],
+  nextCursor: string | null | undefined,
+): Grounds | 'overflow' {
+  if (nextCursor) {
+    const { id } = JSON.parse(Buffer.from(nextCursor, 'base64url').toString('utf8'));
+    if (!rows.some((row) => row.id === id)) return 'overflow';
+  }
+  return rowsGrounds(rows);
 }
 
 /** The record something else points at (`record` of an approval or a run); `null` names none. */

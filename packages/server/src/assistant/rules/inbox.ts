@@ -1,7 +1,7 @@
 // The rows of `inbox` (packages/api-contract/src/contract/inbox.ts). Whatever speaks to a
 // customer or changes who answers is asked.
 import type { TenantContract } from '@erp/api-contract';
-import { groundsOf, rowGrounds, rowsGrounds } from './grounds.ts';
+import { groundsOf, pageGrounds, rowGrounds, rowsGrounds } from './grounds.ts';
 import { defineRules } from './registry.ts';
 
 type Inbox = TenantContract['inbox'];
@@ -131,12 +131,16 @@ defineRules('inbox', {
     words: ['delete', 'reject', 'draft'],
     repeat: 'safe',
   },
+  // A page of unread leads can end on a lead the filter leaves out; its cursor holds that id.
   'leads.list': {
     class: 'read',
     about: 'Lists leads by their newest message, with unread count. Use it for who wrote or waits.',
     words: ['unread', 'inbox', 'contacts', 'new messages'],
     grounds: groundsOf<Inbox['leads']['list']>((output) =>
-      rowsGrounds(output.items.map((item) => item.row)),
+      pageGrounds(
+        output.items.map((item) => item.row),
+        output.nextCursor,
+      ),
     ),
   },
   'leads.timeline': {

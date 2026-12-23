@@ -12,7 +12,7 @@ import { applyDraftOps, publish } from '@erp/config/server';
 import type { JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { SchemaView } from '@erp/records';
+import { applyDeleteRules, type SchemaView } from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fixture, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
@@ -22,6 +22,7 @@ import { allRules } from '../../src/assistant/rules/index.ts';
 import type { ActionRule, Grounds } from '../../src/assistant/rules/types.ts';
 import { offeredAction } from '../../src/assistant/run.ts';
 import { publishedSchema } from '../../src/inbox/binding.ts';
+import { UNREAD_SCAN_MAX } from '../../src/inbox/leads.ts';
 import { testApp } from '../../src/testing.ts';
 import { ensureStandardPlan, testPlan } from '../billing/support.ts';
 import { callAs } from '../isolation/api.ts';
@@ -60,6 +61,8 @@ const MORE: Record<string, (w: World) => unknown[]> = {
       groupBy: { field },
       measures: [{ fn: 'count' }],
     })),
+  // No unread lead is the owner's own: an empty page, whose cursor holds the lead read last.
+  'inbox.leads.list': ({ a }) => [{ filter: { unreadOnly: true, assignee: a.ids.ownerId } }],
 };
 
 /** The plan the seed sells: the registry's plan of `billing.preview` is not for sale here. */
@@ -139,7 +142,10 @@ async function subscribe(mock: Awaited<ReturnType<typeof startStripeMock>>): Pro
   });
 }
 
-/** Links between records, one of them to a record removed since: its removal is in the history. */
+/**
+ * Links between records, one of them to a record removed since: the delete rules (the job
+ * `records.links.apply`) empty that link, and the history names the removed record as the cause.
+ */
 async function seedLinks(): Promise<void> {
   const { shared } = w;
   const { sharedTypeId: typeId, nameFieldId, recordId, spareRecordId } = w.a.ids;
@@ -156,6 +162,9 @@ async function seedLinks(): Promise<void> {
   };
   await link({ [shared.refFieldId]: gone.id });
   await call('records.remove', { typeId, id: gone.id, expectedVersion: gone.version });
+  const rules = { db: w.a.db, schema: await publishedSchema(w.a.ids.tenantId) };
+  const emptied = await applyDeleteRules(rules, { typeId, recordId: gone.id, limit: 10 });
+  if (emptied.handled !== 1) throw new Error(`seed: ${emptied.handled} links were emptied`);
   await link({ [shared.refFieldId]: spareRecordId, [shared.multiRefFieldId]: [spareRecordId] });
   await call('records.create', {
     typeId,
@@ -163,10 +172,26 @@ async function seedLinks(): Promise<void> {
   });
 }
 
+/**
+ * As many unread leads as one call of `inbox.leads.list` reads, older than the world's and without
+ * a record: the page ends there, and its cursor holds the world's lead, shown or not.
+ */
+async function seedUnread(): Promise<void> {
+  await asTableOwner(
+    w.a.ids.tenantId,
+    `insert into tenant.inbox_lead_state (tenant_id, lead_id, type_id, unread_count, last_message_at)
+     select s.tenant_id, made.id, s.type_id, 1, s.last_message_at - interval '1 day'
+       from tenant.inbox_lead_state s cross join unnest($2::uuid[]) made(id)
+      where s.lead_id = $1::uuid`,
+    [w.a.ids.inboxLeadId, Array.from({ length: UNREAD_SCAN_MAX }, () => newId())],
+  );
+}
+
 /** What the world has none of, so that no list of an answer is empty. */
 async function seed(): Promise<void> {
   const { ids } = w.a;
   await seedLinks();
+  await seedUnread();
 
   // A field of the shared type computed on read, and the state row of a stored one.
   await refresh(w.a);
@@ -426,6 +451,16 @@ describe('the grounds of every read row', () => {
       if (typeof rule.grounds === 'function') expect(first.grounds).not.toEqual({});
     });
   }
+
+  // Without these answers the cases above would pass for a row that names neither.
+  it('met a history with a cause, and a page of leads whose cursor holds a lead it does not show', () => {
+    const outputs = (path: string) =>
+      (runs.get(path) ?? []).map(({ result }) => (result.ok ? result.output : null));
+    expect(JSON.stringify(outputs('records.history'))).toContain('"cause":{"kind":"link"');
+    const page = outputs('inbox.leads.list').at(-1) as { items: unknown[]; nextCursor: string };
+    expect(page.items).toEqual([]);
+    expect(recordsIn(page.nextCursor)).toEqual([w.a.ids.inboxLeadId]);
+  });
 
   it('leaves a linked record unnamed only as the value of a link field of a named one', () => {
     const rows = new Set(linked.map((l) => l.split(' ')[0]));

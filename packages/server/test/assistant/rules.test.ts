@@ -214,6 +214,18 @@ describe('the grounds of the rows of files and inbox', () => {
     expect(groundsOf('inbox.conversations.get', item(B, R3))).toEqual({ [B]: [R3] });
   });
 
+  it('are overflow for a page of leads whose cursor holds a lead it does not show', () => {
+    const cursor = (id: string) =>
+      Buffer.from(JSON.stringify({ v: 1, u: 1, at: '', id })).toString('base64url');
+    const items = [item(A, R1), item(A, R2)];
+    expect(groundsOf('inbox.leads.list', { items, nextCursor: cursor(R2) })).toEqual({
+      [A]: [R1, R2],
+    });
+    expect(groundsOf('inbox.leads.list', { items, nextCursor: cursor(R3) })).toBe('overflow');
+    expect(groundsOf('inbox.leads.list', { items: [], nextCursor: cursor(R3) })).toBe('overflow');
+    expect(groundsOf('inbox.leads.list', { items: [], nextCursor: null })).toEqual({});
+  });
+
   // Messages name their conversation without its type, a call's path and a sent message can hold
   // a record's values.
   it('are overflow where the output does not name every record', () => {
