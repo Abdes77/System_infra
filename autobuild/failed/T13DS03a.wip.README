@@ -1,5 +1,0 @@
-Owner pause (19 December 2026, 08:51 GMT, relayed by chain B) until Thursday 24 December 21:00 GMT.
-T13DS03a (build attempt 1) was built by its agent (report STATUS: DONE, in the patch) and its gate commands
-were being re-run with verify untimed (owner rule of 18 Dec) when the pause came; that run was stopped.
-The work is also in the working tree, uncommitted. If the tree is lost, restore it with
-`git apply autobuild/failed/T13DS03a.wip.patch` and then run the gate again (re-run with verify untimed).

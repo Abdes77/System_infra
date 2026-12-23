@@ -4543,3 +4543,34 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
 
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
+
+## Track T13D: stored AI conversations and answer components (track T13D)
+
+Closed on 23 December 2026 with `main` 869ea4c4d merged in (`3cad578f2`). 13 of 13 steps done, none blocked,
+none skipped. Run and reports: `autobuild/archive/T13D/`. Readings of T13DS10a's gate, on the merged tree:
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks | 0 of 2,535 cases; 98 tables, 229 procedures, 50 jobs all covered | met |
+| K2 | 100 % | 13,003 of 13,003 | met |
+| K3 | p95 at most 300 ms, total at most 1,000 ms | 65.6 ms (59.9 at the start), total 920.1 ms | met |
+| K4 | 0 failed of at least 5,000 | 0 of 5,105 | met |
+| K5 | sign-up at most 60 s | 6.42 s (6.11 at the start) | met |
+| K6 | navigation at most 150 ms, shell at most 350 kB | 59.7 ms, 320.1 kB (80.3 ms, 319.71 kB at the start) | met |
+| K7 | 100 % | 69 of 69 | met |
+| KX1, KX2 | 100 % on the stand-in | 23 of 23, 22 of 22 | met |
+| KX4, KX5 | rendering; closing and withholding | suites `blocks:chat`, `ai:conversations` pass | met |
+| Browser suite, accessibility | 100 %; 0 serious findings | 190 passed; 29 passed | met |
+
+`pnpm verify` ran to its end with exit 0 in the review of T13DS11, the last change before closing. The `verify`
+suite of `pnpm accept:run` was not run: its 1,000 s limit is shorter than a passing run here (1,330 to 1,660 s), so
+T13DS10a's gate ran typecheck, lint, check and the whole test suite in two halves instead. No limit was raised.
+
+Not met or not verified:
+
+- `ai.converse` ends its model loop after 24 s, but in the worst case (a slow total started just before the end)
+  an answer can still pass the 30 s of a hosted function; a tool call that reaches the 5 s limit of a
+  transaction fails the question and stores nothing (`autobuild/archive/T13D/reports/T13DS09a.md`, `T13DS09a.review.md`).
+- No live model was asked (no key here): KX1 and KX2 are measured on the stand-in.
+- The screens (conversation list, components, withheld state) wait for the mock-ups (`autobuild/UI_DEFERRED.md`),
+  and with them the browser halves of attack cases 5 and 6.
