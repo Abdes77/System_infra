@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TSI0",
-  "branch": "claude/final-build-tsi0",
+  "branch": "claude/final-build-tsi0-c",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzffBGku8eCaYcyHq6",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98bKnaMzMzcPfVzQPJ",
   "requirements": {
     "Q44.101": "The exports, names and types are those of design 7.1; ReturnFacts, StageFacts and StageRule are written here",
     "Q44.102": "defineAutomation throws on every bad definition and returns a frozen object",

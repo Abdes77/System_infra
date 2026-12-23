@@ -2,8 +2,8 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-23T02:33:06Z",
-  "runner": "01LiNewzffBGku8eCaYcyHq6",
-  "lean": true,
+  "runner": "01Mqro98bKnaMzMzcPfVzQPJ",
+  "lean": false,
   "current": null,
   "steps": {
     "TSI0S01": {
@@ -78,6 +78,7 @@
     "TSI0S08",
     "TSI0S09"
   ],
-  "watchdog": "trig_01HTrzH9LWi73MMTyqEoQsVC",
-  "runner_started_at": "2026-12-23T02:33:10Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-23T02:33:10Z",
+  "taken_over_at": "2026-12-23T15:54:14Z"
 }
