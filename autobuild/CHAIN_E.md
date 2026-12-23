@@ -177,38 +177,44 @@ between tracks, is in `autobuild/specs/part-41/NOTES.md`, section 8.
   in its name; what the redesign leaves out of the owner's request of 16 December is put to him
   as question C24, with the default built.
 
-## Still open on 22 December 2026
+## Still open on 23 December 2026
 
-- **The lane.** Pull requests 117 (TADT), 124 (TADG) and 126 (the design of part 44) are in it.
-  Pull request 115 is at its head since 21:36 UTC and nobody lands it: chain B, the keeper, is
-  stopped (next line).
+- **The second account's week.** Chains B and E share it. It stood at 87 % at 02:00 UTC on
+  23 December and resets on Thursday 24 December at 21:00 UTC; the check-in after the reset
+  brings chain E back (orders 22 and 25 of the board).
+- **The lane.** Pull requests 124 (TADG) and 132 (TADB) are in it; both were green. 124 must
+  merge `main` again at its turn (it conflicts in six documents and two check files; TADG
+  keeps both sides). Pull requests 126 (design of part 44), 128 (these records) and 130
+  (redesign of part 39) left the lane by order 24: they land inside pull request 119, which
+  waits for the owner's own yes. Commits pushed to these branches after 00:35 UTC on
+  23 December stay in their pull request when 119 lands; 128 holds such commits.
 - **Chain B** (same account). Its chain session and its tracks T12G and T13D wait for the
-  owner's own word; their permission check refuses a resume that reached them from another
-  session. Chain E did nothing for them and claimed none of their tracks: order 18 of the
-  board, "NEEDS THE OWNER", names the three sentences.
-- **Started early** (order 15): TADS (needs TADK and TADH), TADM, TADP, TADA, TADV and TADI (need
-  TADS; TADA also TADW). Each is told when a need is in `main`. TADM's spec takes in what TADI's
-  asks of its Page proof (`signedFrom`, `after`, `giveUpPage`; NOTES section 8).
-- **Part 39.** The redesign (design session on `claude/final-build-tlfr`) closed the four
-  blockers of its Fable review; the second look (`autobuild/specs/part-39/DESIGN_REVIEW.md`)
-  found two new ones, small in text: an automatic rule that could give lead finding the whole
-  budget by a loop (dropped: "all of it" is a share staff set), and the contract of the share
-  port (locks, `view` only reads, `settle` can be repeated, registered in every process), which
-  the TADY track had found from its own code. The reviewer looks at those two once more; then
-  the pull request is opened. `autobuild/specs/part-39/HANDOVER.md` asks changes of TADY, TADS,
-  TADA and TADP (the budget less lead finding's share; the ledger kind `shared`, by TADY's
-  additive migration 4107); TADY and TADS have it and build those steps when it stands. The board knows track TLFR only when pull request 121 is in `main`.
+  owner's own word (order 18 of the board).
+- **Started early** (order 15), each told when a need is in `main`: TADS (67 steps since its
+  plan took in the bindings' shared interface), TADM, TADP, TADA, TADV, TADI, and since
+  23 December TADO, TADC, TADF2, TADT2 and TADL2, from the spec branches that are now merged
+  here. TADG2 and TADB2 wait for TADG and TADB in `main`. TADR (the bindings' shared ground)
+  and TADQ (Google Business Profile) are new in the catalog and can be claimed when these
+  records are in `main`; NOTES section 8 holds what to tell each in its first message. TADX
+  also needs TAB2 and TAB3 of part 43 (order 14); they enter its `needs` when part 43's
+  catalog is in `main`.
+- **Parts 39 and 44.** Both designs are finished and inside pull request 119. Their first
+  tracks (TLFK and TLFC; TSI0) start when the catalogs are in `main`: the board refuses a
+  claim before that (order 25). The design session of part 39 holds four words for
+  `autobuild/specs/part-39/HANDOVER.md` that go in a small pull request after 119: `paidDays`
+  in TADY 3, the alarm once per stop in TADY 5, TADA 2 corrected, the optional member `look`.
   For the coordinating conversation: `docs/REQUIREMENTS.md` section 15 says of the request of
   16 December that "his words were not kept"; they are in the history of pull request 50.
-- **Part 44.** Pull request 126, built on pull request 121; its branch merges `main` when 121
-  is in. Only TSI0 can start then. Not seen by the Fable reviewer, and named for the Fable
-  reviews of TSI0 and TSI3: the rule "3 tenants or 5 %" and the relaxed target of KSI 2. For
-  chain A: design section 8.1 asks nine things (P1 to P9) of part 43's tracks; a branch
-  `claude/final-build-tab1` already exists from an older, merged fix.
+  For chain A: the design of part 44, section 8.1, asks nine things (P1 to P9) of part 43's
+  tracks.
 - **Reviews owed on Fable** in chain E's tracks, before their merge: the spending guard (TADK),
-  the money (TADY), sign-in and credentials (TADH), the charging in T06D and T20C, the routes
-  of a lead in TADS, TADMS17 and TADMS22 (which also cover the last, unread corrections of
-  TADM's money rules), TADPS05 (the pace, Q41.1304 and Q41.1306 first).
+  the money (TADY, with part 39's amendment), sign-in and credentials (TADH, with its steps
+  TADHS16c and TADHS16d: every entry that widens what a managed account reaches), the charging
+  in T06D and T20C, in TADS the routes of a lead, the rule of one source per id (TADSS10a,
+  10b), the LinkedIn exception (TADSS09c) and the share in the guard's input, TADMS17 and
+  TADMS22 (with the list of TikTok identities), TADPS05 and TADPS11c, TADI's five, TADOS11
+  and TADOS14, TADCS12 (it starts with the requirements nobody but the writer read), TADXS09,
+  the money and door reviews each binding's spec names, TADB's six.
 - **Tests that fail under load on GitHub's runner**, in files no track of chain E touches, each
   on a limit of 5 seconds: `packages/server/test/ai-eval/builder.test.ts`,
   `packages/server/test/inbox/ai/kpi.test.ts` (pull request 124's first head) and
