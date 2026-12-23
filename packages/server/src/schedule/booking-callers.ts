@@ -424,12 +424,30 @@ function answerOf(
 }
 
 /**
+ * The booking this call's own command wrote for a lead or visitor before it failed: the record is
+ * there and only its hold was not confirmed (the sweep does that). Null when it wrote none, or
+ * when that cannot be read either.
+ */
+async function writtenBy(reach: Reach, commandId: string, now: Date): Promise<RecordRow | null> {
+  if (reach.holder === null) return null;
+  try {
+    const hold = await holdOfCommand(reach.db, reach.actor.userId, commandId);
+    if (hold === null) return null;
+    return (await ownBookings(reach, now)).find((record) => record.id === hold.bookingId) ?? null;
+  } catch {
+    // The caller throws the first error.
+    return null;
+  }
+}
+
+/**
  * Books a slot that was offered to this caller and is still free (`bookSlot` checks again). A lead
  * or visitor who holds that very slot gets their booking (`repeated`), also when the lock refused
  * the second of two calls at once; one with another booking `schedule_caller_booked`, without a
  * `booking` while its record cannot be read as live (a member cancelled the record alone: the
- * sweep ends its hold). A user's `commandId` sent again answers the first booking, or
- * `schedule_slot_unavailable` when that one was cancelled since.
+ * sweep ends its hold). An unexpected error after their record was written is answered `booked`, so
+ * the caller knows of it and can cancel it. A user's `commandId` sent again answers the first
+ * booking, or `schedule_slot_unavailable` when that one was cancelled since.
  */
 export async function bookOffered(
   caller: BookingCaller,
@@ -453,6 +471,7 @@ export async function bookOffered(
   const holdOfSent = async () =>
     sent === undefined ? undefined : (await holdOfCommand(db, actor.userId, sent))?.state;
   const first = await holdOfSent();
+  const commandId = sent ?? newId();
 
   let record: RecordRow;
   try {
@@ -473,13 +492,17 @@ export async function bookOffered(
       title,
       ...(location !== undefined ? { location } : {}),
       ...(notes !== undefined ? { notes } : {}),
-      commandId: sent ?? newId(),
+      commandId,
       source: caller.kind === 'inbox_lead' ? 'ai' : 'manual',
       ...(holder ? { caller: holder } : {}),
     });
   } catch (error) {
     const code = refusalOf(error);
-    if (code === null) throw error;
+    if (code === null) {
+      const written = await writtenBy(reach, commandId, now);
+      if (written === null) throw error;
+      return { status: 'booked', repeated: false, booking: bookingOf(reach, written) };
+    }
     const own = await ownBookingsAfter(reach, start, now);
     return answerOf(reach, own, slotId) ?? refused(code);
   }

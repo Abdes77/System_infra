@@ -8,7 +8,7 @@ import { newId } from '@erp/db/id';
 import type { JobContext } from '@erp/jobs';
 import type { RecordRow } from '@erp/records';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../src/adapters/model.ts';
 import { INBOX_MAX_STEPS, inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import {
@@ -45,6 +45,18 @@ import {
   setRules,
   testRules,
 } from './support.ts';
+
+// The real holds; while `lost.confirm` is set, the connection is lost just before a hold is
+// confirmed, when its booking record is written already.
+const lost = vi.hoisted(() => ({ confirm: false }));
+vi.mock('../../src/schedule/holds.ts', async (original) => {
+  const real = await original<typeof import('../../src/schedule/holds.ts')>();
+  const setHoldState: typeof real.setHoldState = async (tx, bookingId, state) => {
+    if (lost.confirm && state === 'confirmed') throw new Error('connection lost');
+    return real.setHoldState(tx, bookingId, state);
+  };
+  return { ...real, setHoldState };
+});
 
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
 type Step = GenerateResult | ((call: CallOptions) => GenerateResult | Promise<GenerateResult>);
@@ -92,6 +104,7 @@ beforeEach(() => {
   inboxModelHooks.runtime = { get: async () => ({ limits: {} }) as unknown as TenantState };
 });
 afterEach(async () => {
+  lost.confirm = false;
   modelHooks.languageModel = null;
   for (const side of [a, b]) await expectSound(side);
 });
@@ -593,6 +606,27 @@ describe('TSCH2-KS3 drafts and refused replies', () => {
     expect(hold?.state).toBe('cancelled');
     expect(await statusOf(a, hold?.booking_id ?? '')).toBe('cancelled');
     expect(await liveFor(other)).toHaveLength(1);
+  });
+
+  it('a booking whose hold could not be confirmed is known to the turn, and taken back', async () => {
+    lost.confirm = true;
+    const who = customer(a);
+    const kept = await booked(who);
+    expect(kept.decision.outcome).toBe('replied');
+    expect((await liveFor(who)).map((h) => h.state)).toEqual(['held']);
+
+    const refusedOne = customer(a);
+    const done = await turn(refusedOne, [offer(), bookSeen(), REFUSED]);
+    const when = labelOf(texts(done)[1]);
+    expect(when).not.toBe('');
+    expect(done.decision).toMatchObject({
+      outcome: 'handoff',
+      text: `${notice} ${inboxText('ai.handoff.meetingCancelledAt', { when })}`,
+    });
+    const [hold] = await holdsFor(refusedOne);
+    expect(hold?.state).toBe('cancelled');
+    expect(await statusOf(a, hold?.booking_id ?? '')).toBe('cancelled');
+    expect(await liveFor(who)).toHaveLength(1);
   });
 
   it('a refused reply after a repeated book_meeting leaves the earlier booking', async () => {
