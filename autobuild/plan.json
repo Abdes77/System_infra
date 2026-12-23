@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-T21C",
-  "branch": "claude/final-build-t21c",
+  "branch": "claude/final-build-t21c-a",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewyuCzDBDFi6j49XRs8",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmjruYTUdi6EuzSvkUN",
   "requirements": {
     "Q21.30": "offline.check (design 4.3) in contract/offline.ts: grant not active checks no item; another user's or tenant's device is unknown; items through checkItems (packages/server/src/device/check.ts), which device.open also uses with unchanged answers; version 0 returns a readable row; too_many_items beyond 500 items or 20 types; until = now + maxDays; last_check_at through commitChange (audit offline.device_seen) only when older than 24 h and not read-only; cache-control no-store",
     "Q21.31": "offlineEligibility adds device.copy in the features and deviceMode(ctx) === 'device' (reason device_memory); offline.enroll, offline.policy and offline.check use it",

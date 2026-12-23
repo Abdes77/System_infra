@@ -2,8 +2,8 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-19T03:15:44Z",
-  "runner": "01LiNewyuCzDBDFi6j49XRs8",
-  "lean": true,
+  "runner": "016VpDmjruYTUdi6EuzSvkUN",
+  "lean": false,
   "current": null,
   "steps": {
     "T21CS01": {
@@ -269,7 +269,7 @@
     "T21CS15a",
     "T21CS16a"
   ],
-  "watchdog": "trig_016ibyDz9d2Gatvig7gAyqk1",
+  "watchdog": null,
   "runner_started_at": "2026-12-19T03:15:48Z",
-  "taken_over_at": "2026-12-23T00:41:43Z"
+  "taken_over_at": "2026-12-23T10:12:13Z"
 }
