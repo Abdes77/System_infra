@@ -1,5 +1,7 @@
 // What the door reads before a ticket (`sites/door/request.ts`): the content type, the origin and
 // the body with its limits on bytes, time, encoding and fields.
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { isFormPost, isFromHost, readForm } from '../../../src/sites/door/request.ts';
 import { newSite, sending } from './support.ts';
@@ -158,6 +160,38 @@ describe('the size and the time of the body', () => {
     expect(seen.cancelled).toBe(true);
   });
 
+  it('holds a few kB for a body of three bytes that then waits, not the whole limit (TWS18-F3)', async () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+    const waiting = 300;
+    const requests = Array.from({ length: waiting }, () =>
+      post(streamOf((n) => (n === 0 ? letters(3) : new Promise(() => {}))).stream),
+    );
+    collect();
+    const before = process.memoryUsage().arrayBuffers;
+    const forms = Promise.all(requests.map((request) => readForm(request, 1_000)));
+    await new Promise((go) => setTimeout(go, 300));
+    const held = (process.memoryUsage().arrayBuffers - before) / waiting;
+    expect(new Set(await forms)).toEqual(new Set(['bad_request']));
+    expect(held).toBeLessThan(16_384);
+  });
+
+  it('puts a body together from chunks of any size, up to the last byte allowed', async () => {
+    const full = new TextEncoder().encode(
+      `a=${Array.from({ length: 65_534 }, (_, i) => 'abcdefghijk'[i % 11]).join('')}`,
+    );
+    for (const size of [1, 1_000, 1_024, 1_025, 40_000, 65_536]) {
+      const { stream } = streamOf((n) => {
+        const chunk = full.slice(n * size, (n + 1) * size);
+        return chunk.length > 0 ? chunk : null;
+      });
+      const body = await typed(stream);
+      expect(typeof body === 'string' ? body : `a=${body.a?.[0]}`, String(size)).toBe(
+        new TextDecoder().decode(full),
+      );
+    }
+  });
+
   it('answers bad_request when the sender breaks off', async () => {
     const { stream } = streamOf((n) => {
       if (n > 0) throw new Error('reset');
@@ -193,10 +227,16 @@ describe('the fields', () => {
   });
 
   it('has no prototype, whatever the names', async () => {
-    const body = await typed('__proto__=x&constructor=y&toString=z');
+    const body = await typed('constructor=y&toString=z');
     expect(Object.getPrototypeOf(body)).toBeNull();
-    expect(Object.keys(body)).toEqual(['__proto__', 'constructor', 'toString']);
-    expect(({} as Record<string, unknown>).x).toBeUndefined();
+    expect(Object.keys(body)).toEqual(['constructor', 'toString']);
+  });
+
+  it('refuses the name __proto__, which a copy by assignment would take as its prototype (TWS18-F5)', async () => {
+    for (const body of ['__proto__=a&__proto__=b', 'a=1&__proto__', '%5F_proto%5f_=x']) {
+      expect(await typed(body), body).toBe('bad_request');
+    }
+    expect(await typed('proto=x&a=__proto__')).toEqual({ proto: ['x'], a: ['__proto__'] });
   });
 
   it('keeps the door fields apart from what was typed', async () => {

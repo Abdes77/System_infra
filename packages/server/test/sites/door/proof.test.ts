@@ -160,6 +160,37 @@ describe('a proof', () => {
     });
   });
 
+  it('is asked of an address 50 x perAddress.max times in a window, then too_many (TWS18-F1)', async () => {
+    const own = newStandNow();
+    const rule = newRule({ proofAfter: 0, perAddress: { window: 600, max: 5 } });
+    const solving = ticketOf(site, own.deps);
+    const proof = await proofOf(challenged(await send({ ticket: solving }, own.deps, rule)));
+    const ticket = ticketOf(site, own.deps);
+    const seen: Record<string, number> = {};
+    // One ticket again and again, at two sites, never solved.
+    const other = newSite();
+    const there = ticketOf(other, own.deps);
+    for (let i = 0; i < 600; i += 1) {
+      const result = await (i % 2
+        ? send({ ticket: there }, own.deps, rule, other)
+        : send({ ticket, proof: 'x' }, own.deps, rule));
+      const code = result.ok ? 'passed' : result.code;
+      expect('challenge' in result).toBe(code === 'proof_needed');
+      seen[code] = (seen[code] ?? 0) + 1;
+    }
+    expect(seen).toEqual({ proof_needed: 249, too_many: 351 });
+    // Kept in the process: a flood of unproven sendings writes nothing.
+    expect(own.counts.writes).toHaveLength(0);
+    // Who solved a sum before still passes; another address and the next window are asked.
+    expect(await send({ ticket: solving, proof }, own.deps, rule)).toMatchObject({
+      ok: true,
+      suspect: false,
+    });
+    challenged(await send({ ticket, ip: '198.51.100.20' }, own.deps, rule));
+    own.clock.at += 600_001;
+    challenged(await send({ ticket }, own.deps, rule));
+  });
+
   it('of another ticket or another site gets a fresh challenge', async () => {
     const mine = await solved();
     const other = await solved();

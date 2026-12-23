@@ -81,7 +81,7 @@ describe('the verdict', () => {
     );
     expect(detail).not.toContain('missed');
     expect(detail).toContain('800 stored as suspect');
-    expect(detail).toContain('500 of 1000 stored, held: too_many 500');
+    expect(detail).toContain('500 of 1000 stored (at most 500), held: too_many 500');
     expect(detail).toContain('100 sums, middle 50 ms, 95th percentile 95 ms');
     expect(detail).toContain("office of 10 behind a robot's address: refused 4, suspect 3");
   });
@@ -92,6 +92,9 @@ describe('the verdict', () => {
     ['people refused', (r: ReturnType<typeof result>) => (r.stored.people.refused = 1)],
     ['people suspect', (r: ReturnType<typeof result>) => (r.stored.people.suspect = 3)],
     ['the same words twice', (r: ReturnType<typeof result>) => (r.stored.people.twice = 1)],
+    // TWS18-F4: 25 and 10 addresses, 20 an hour each: what the lanes let through and no more.
+    ['(c)', (r: ReturnType<typeof result>) => (r.stored.browsers.stored = 501)],
+    ['the solving program', (r: ReturnType<typeof result>) => (r.stored.solver.stored = 201)],
   ])('is a miss when only %s is over its target', (name, spoil) => {
     const spoiled = result();
     spoil(spoiled);
@@ -100,10 +103,11 @@ describe('the verdict', () => {
     expect(detail.startsWith(`missed: ${name};`)).toBe(true);
   });
 
-  it('says so when there is no Chromium', () => {
+  it('is no pass without Chromium, and says why (TWS18-F9)', () => {
     const without = { ...result(), browsers: null, noBrowser: 'no Chromium at /x' };
     const { pass, detail } = judge(without, plan);
-    expect(pass).toBe(true);
+    expect(pass).toBe(false);
+    expect(detail.startsWith('missed: (c) not measured;')).toBe(true);
     expect(detail).toContain('(c) not measured: no Chromium at /x');
   });
 

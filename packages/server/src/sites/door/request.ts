@@ -26,6 +26,8 @@ export interface SentForm {
 const MAX_BODY_BYTES = 65_536;
 const MAX_FIELDS = 200;
 const MAX_NAME_CHARACTERS = 100;
+/** What the buffer for a body starts with; it doubles as bytes arrive. */
+const FIRST_BYTES = 1024;
 /** How long the whole body may take to arrive. */
 export const BODY_MS = 10_000;
 
@@ -77,8 +79,9 @@ async function readBytes(request: Request, ms: number): Promise<Buffer | 'too_la
   const cancel = (): void => {
     reader.cancel().catch(() => {});
   };
-  // One buffer of the full size: many tiny chunks would each hold memory of their own.
-  const bytes = Buffer.alloc(MAX_BODY_BYTES);
+  // One buffer: many tiny chunks would each hold memory of their own. It grows with what arrives:
+  // a sender that then waits holds at most twice what it sent.
+  let bytes = Buffer.alloc(FIRST_BYTES);
   const end = performance.now() + ms;
   let size = 0;
   let late = false;
@@ -101,8 +104,14 @@ async function readBytes(request: Request, ms: number): Promise<Buffer | 'too_la
         cancel();
         return 'too_large';
       }
+      const needed = size + value.byteLength;
+      if (needed > bytes.length) {
+        const larger = Buffer.alloc(Math.min(MAX_BODY_BYTES, Math.max(needed, 2 * bytes.length)));
+        larger.set(bytes.subarray(0, size));
+        bytes = larger;
+      }
       bytes.set(value, size);
-      size += value.byteLength;
+      size = needed;
     }
   } catch {
     // The sender broke off.
@@ -114,8 +123,8 @@ async function readBytes(request: Request, ms: number): Promise<Buffer | 'too_la
 
 /**
  * The fields of a form body, or null for wrong UTF-8 (as sent or behind `%`), a broken `%`, a
- * NUL, too many fields or a name that is too long. `URLSearchParams` would replace wrong bytes
- * without a word.
+ * NUL, too many fields, a name that is too long or the name `__proto__`, which would become the
+ * prototype of a caller's copy. `URLSearchParams` would replace wrong bytes without a word.
  */
 function parseForm(bytes: Buffer): SentForm | null {
   const all: Record<string, string[]> = Object.create(null);
@@ -131,6 +140,7 @@ function parseForm(bytes: Buffer): SentForm | null {
       const name = decode(cut < 0 ? pair : pair.slice(0, cut));
       const value = cut < 0 ? '' : decode(pair.slice(cut + 1));
       if (name.length > MAX_NAME_CHARACTERS || `${name}${value}`.includes('\0')) return null;
+      if (name === '__proto__') return null;
       all[name] ??= [];
       all[name].push(value);
     }

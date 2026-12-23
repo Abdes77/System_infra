@@ -12,6 +12,17 @@ export interface SiteRef {
   siteId: string;
   host: string;
 }
+/**
+ * Throws `TypeError` for a site without ids or host: the caller's mistake, never a sender's. The
+ * tickets and counters of all such sites would be one.
+ */
+export function checkSite(site: SiteRef): void {
+  for (const part of ['tenantId', 'siteId', 'host'] as const) {
+    if (typeof site[part] !== 'string' || site[part] === '') {
+      throw new TypeError(`the door: the site has no ${part}`);
+    }
+  }
+}
 /** Where on the site a sending belongs. Anybody can ask a ticket for any place. */
 export interface TicketPlace {
   versionId: string;

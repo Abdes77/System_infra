@@ -23,18 +23,22 @@
 // 3. Check that the ticket's place (version, page, section) belongs to the site and takes
 //    sendings: anybody can ask a ticket for any place.
 // 4. Put `doorState()` in its health answer: without `SITES_SIGNING_KEY` the door refuses all.
-// 5. Pass `SiteRef` from the host table, never from the request.
+// 5. Pass `SiteRef` from the host table, never from the request. One without ids or host is a
+//    `TypeError`.
 // 6. Answer `GET /_s/ticket` with `ticketAnswer`, and what `openDoor` or `askAgain` refused or asks
 //    with `doorRefusal` when the sending's `Accept` asks for JSON: that is the page's script
 //    (./browser/ticket.ts), which solves the sum of `proof_needed` and repeats by itself.
+// 7. A refusal carries no words, and the body of the request is read. The page for a person
+//    without script who gets `too_many` says so and leaves the way back to the filled form open.
 import { countRequest } from '../../auth/rate-limit.ts';
 import { clientIp } from '../../middleware/client-ip.ts';
-import { addressKey } from '../../middleware/route-limiter.ts';
 import { checkRule, type DoorRule, doorCounters } from './counters.ts';
 import { doorKeys, mac } from './keys.ts';
 import { newChallenge, type ProofChallenge, provesTicket } from './proof.ts';
 import { DOOR_FIELDS, type FormValues, isFormPost, isFromHost, readForm } from './request.ts';
+import { senderOf } from './sender.ts';
 import {
+  checkSite,
   newTicket,
   readTicket,
   type SiteRef,
@@ -118,6 +122,7 @@ export function doorState(env: NodeJS.ProcessEnv = process.env): 'open' | 'door_
  * door is closed. A malformed place is a `TypeError`: check a stranger's with `ticketPlace`.
  */
 export function makeTicket(site: SiteRef, place: TicketPlace, deps: DoorDeps = {}): string | null {
+  checkSite(site);
   const checked = ticketPlace(place);
   if (checked === null) throw new TypeError('makeTicket: the place is malformed');
   const keys = doorKeys(deps.env);
@@ -133,6 +138,7 @@ export function askAgain(
   sent: { ticket: Ticket; body: FormValues },
   deps: DoorDeps = {},
 ): Confirm {
+  checkSite(site);
   const place = ticketPlace(sent.ticket);
   if (place === null) throw new TypeError('askAgain: the place is malformed');
   const keys = doorKeys(deps.env);
@@ -178,6 +184,7 @@ export async function openDoor(
   deps: DoorDeps = {},
 ): Promise<DoorResult> {
   checkRule(rule);
+  checkSite(site);
   const now = deps.now ?? Date.now;
   const keys = doorKeys(deps.env);
   if (keys === null) return refuse(403, 'door_closed');
@@ -207,11 +214,10 @@ export async function openDoor(
     return confirm(signTicket(keys, site, { kind: 'plain', id, issuedAt, place }), place, body);
   }
 
-  const ip = clientIp(request);
   const counters = doorCounters({
     rule,
     site,
-    address: ip === null ? 'none' : addressKey(ip),
+    sender: senderOf(clientIp(request)),
     dayKey: keys.address(at),
     count: deps.count ?? countRequest,
     now,
@@ -223,6 +229,8 @@ export async function openDoor(
     ticket.kind === 'script' && (await provesTicket(keys, ticket.id, only(door.proof), at));
   const trusted = proven || (await counters.trusted());
   if (!trusted && ticket.kind === 'script') {
+    // A sum costs this process more than asking costs the sender.
+    if (!counters.maySolve()) return refuse(429, 'too_many');
     const challenge = await newChallenge(keys, ticket.id, at);
     return { ok: false, status: 429, code: 'proof_needed', challenge };
   }

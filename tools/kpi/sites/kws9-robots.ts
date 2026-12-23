@@ -1,5 +1,5 @@
 // KWS9 (./kws9.mjs), what runs at the pace of the machine: 1,000 sendings by real Chromium against
-// a small local server, and 500 by a program that solves the sums. Reported, without a target.
+// a small local server, and 500 by a program that solves the sums. Only the lanes hold them (20 stored from each address).
 import { existsSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';

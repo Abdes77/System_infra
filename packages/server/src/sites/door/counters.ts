@@ -1,9 +1,12 @@
 // The counters of the door (Q45.1801), in the shared table of `countRequest`, so all processes
 // count together. Two questions, with counters of their own:
 //   trust  may this sending pass without a further check? Address and site, then the address over
-//          all sites, then the site; each is counted only while the one before held.
-//   lane   how many sendings of one ticket kind were let through for this address? Only this
-//          one refuses, so the site's counter never refuses anybody.
+//          all sites, then the site; each is counted only while the one before held. An IPv6
+//          sender counts over all sites by its /56, and at the site also by its /48.
+//   lane   how many sendings of one ticket kind were let through for this address? This refuses,
+//          so the site's counter never refuses anybody.
+// A third one, `maySolve`, bounds the sums made for an address. It and the /48 are counted in the
+// memory of this process: the first bounds this process's work and must write nothing in a flood.
 // An address enters a key only as an HMAC with the key of the UTC day, tenant and site only as a
 // hash. A counter found over its limit is remembered here until its window ends and not written
 // again, so a flood stops writing after its first refusal (requests already under way then finish
@@ -12,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { authDb } from '@erp/db';
 import type { countRequest, RateLimitRule } from '../../auth/rate-limit.ts';
 import { mac } from './keys.ts';
+import type { Sender } from './sender.ts';
 import type { SiteRef, TicketKind } from './ticket.ts';
 
 /** `{ window: seconds, max }`. */
@@ -29,6 +33,10 @@ const MAX_WINDOW_SECONDS = 86_400;
 const RULE_NAME = /^[a-z0-9-]{1,40}$/;
 /** What an address may do over all sites, as a multiple of what it may do at one. */
 const ALL_SITES_FACTOR = 5;
+/** What the 256 networks of /56 in one /48 may do at a site, as a multiple of `proofAfter`. */
+const BLOCK_FACTOR = 25;
+/** The sums made for an address in `perAddress.window`, as a multiple of `perAddress.max`. */
+const SUMS_FACTOR = 50;
 
 /** Throws `TypeError` for limits that cannot be meant: the caller's mistake, never a sender's. */
 export function checkRule(rule: DoorRule): void {
@@ -77,6 +85,26 @@ function remember(key: string, ends: number): void {
   overLimit.set(key, ends);
 }
 
+/** Counted in this process only, the longest untouched first; at most `MAX_REMEMBERED`. */
+const inProcess = new Map<string, { count: number; ends: number }>();
+
+/** As `countRequest`, in the memory of this process. */
+function countInProcess(key: string, rule: WindowRule, at: number) {
+  const before = inProcess.get(key);
+  const row = before && before.ends > at ? before : { count: 0, ends: at + rule.window * 1000 };
+  row.count += 1;
+  inProcess.delete(key);
+  inProcess.set(key, row);
+  if (inProcess.size > MAX_REMEMBERED) {
+    for (const oldest of inProcess.keys()) {
+      inProcess.delete(oldest);
+      break;
+    }
+  }
+  const allowed = row.count <= rule.max;
+  return { allowed, retryAfter: allowed ? null : Math.ceil((row.ends - at) / 1000) };
+}
+
 export interface DoorCounters {
   /** Counts the sending against the trust of its address and site. */
   trusted(): Promise<boolean>;
@@ -84,45 +112,63 @@ export interface DoorCounters {
   enterLane(kind: TicketKind): Promise<boolean>;
   /** Whether the lane is already known to be full; counts nothing. */
   laneIsFull(kind: TicketKind): boolean;
+  /** Counts a sum that is to be made for the address; false when it had too many. */
+  maySolve(): boolean;
 }
 
 interface Counter {
   key: string;
   rule: WindowRule;
+  inProcess?: true;
 }
 
-/** The counters of one sending. `address` is the counted part of the address, `dayKey` its key. */
+/** The counters of one sending; `dayKey` hashes what names the sender. */
 export function doorCounters(options: {
   rule: DoorRule;
   site: SiteRef;
-  address: string;
+  sender: Sender;
   dayKey: Buffer;
   count: typeof countRequest;
   now: () => number;
 }): DoorCounters {
-  const { rule, site, address, dayKey, count, now } = options;
+  const { rule, site, sender, dayKey, count, now } = options;
   const short = (hash: Buffer): string => hash.toString('hex').slice(0, 32);
-  const here = short(mac(dayKey, ['here', site.tenantId, site.siteId, address]));
-  const everywhere = short(mac(dayKey, ['everywhere', address]));
+  const hereOf = (who: string): string =>
+    short(mac(dayKey, ['here', site.tenantId, site.siteId, who]));
+  const everywhereOf = (who: string): string => short(mac(dayKey, ['everywhere', who]));
+  const { address, networks } = sender;
+  const [here, everywhere] = [hereOf(address), everywhereOf(address)];
   const siteHash = short(
     createHash('sha256')
       .update(JSON.stringify([site.tenantId, site.siteId]))
       .digest(),
   );
   const keyOf = (what: string, who: string): string => `door:${rule.name}:${what}:${who}`;
-  /** The two counters of an address: at this site, and over all sites. */
-  const ofAddress = (what: string, max: number): Counter[] => [
-    { key: keyOf(`${what}-here`, here), rule: { window: rule.perAddress.window, max } },
-    {
-      key: keyOf(`${what}-everywhere`, everywhere),
-      rule: { window: rule.perAddress.window, max: max * ALL_SITES_FACTOR },
-    },
+  const { window } = rule.perAddress;
+  /** The two counters of an address: at this site, and over all sites (as `whole`). */
+  const ofAddress = (what: string, max: number, whole = everywhere): Counter[] => [
+    { key: keyOf(`${what}-here`, here), rule: { window, max } },
+    { key: keyOf(`${what}-everywhere`, whole), rule: { window, max: max * ALL_SITES_FACTOR } },
   ];
   const trust: Counter[] = [
-    ...ofAddress('trust', rule.proofAfter),
+    // The /56 in place of the /64: the narrower network never has more than the wider one.
+    ...ofAddress('trust', rule.proofAfter, networks ? everywhereOf(networks.line) : everywhere),
+    ...(networks
+      ? [
+          {
+            key: keyOf('trust-block', hereOf(networks.block)),
+            rule: { window, max: rule.proofAfter * BLOCK_FACTOR },
+            inProcess: true as const,
+          },
+        ]
+      : []),
     { key: keyOf('trust-site', siteHash), rule: rule.perSite },
   ];
   const lane = (kind: TicketKind): Counter[] => ofAddress(kind, rule.perAddress.max);
+  const sums = {
+    key: keyOf('sums', everywhere),
+    rule: { window, max: rule.perAddress.max * SUMS_FACTOR },
+  };
 
   const known = (counters: Counter[]): boolean => {
     const at = now();
@@ -132,7 +178,9 @@ export function doorCounters(options: {
   const hold = async (counters: Counter[]): Promise<boolean> => {
     if (known(counters)) return false;
     for (const counter of counters) {
-      const decision = await count(authDb(), 'auth', counter.key, counter.rule);
+      const decision = counter.inProcess
+        ? countInProcess(counter.key, counter.rule, now())
+        : await count(authDb(), 'auth', counter.key, counter.rule);
       if (!decision.allowed) {
         remember(counter.key, now() + (decision.retryAfter ?? counter.rule.window) * 1000);
         return false;
@@ -144,5 +192,6 @@ export function doorCounters(options: {
     trusted: async () => rule.proofAfter > 0 && (await hold(trust)),
     enterLane: (kind) => hold(lane(kind)),
     laneIsFull: (kind) => known(lane(kind)),
+    maySolve: () => countInProcess(sums.key, sums.rule, now()).allowed,
   };
 }

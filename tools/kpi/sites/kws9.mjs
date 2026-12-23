@@ -16,9 +16,11 @@
 //  4. The database is dropped, with everything in it.
 //
 // Targets: people refused 0, suspect at most 1 %, the same words of a person stored twice 0; (a)
-// 0 stored; (b) at most 1 % stored and not suspect. (c), the solving program and the office behind
-// a robot's address are reported. `--sendings` (for (a) and (b); (c) and the solving program shrink
-// with it) and `--proof-after` make a run that says its verdict and writes nothing.
+// 0 stored; (b) at most 1 % stored and not suspect; (c) and the solving program no more than the
+// lanes of their addresses let through, 20 each, the only thing that holds them. A run without
+// Chromium is a miss. The office behind a robot's address is reported. `--sendings` (for (a) and
+// (b); (c) and the solving program shrink with it) and `--proof-after` make a run that says its
+// verdict and writes nothing.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -36,7 +38,7 @@ const RUN_MAX_MS = 8 * 60_000;
 export const kpi = {
   id: 'KWS9',
   target:
-    "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and people behind a robot's address reported",
+    "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported",
 };
 
 /** `small`: a run with other numbers than the measurement's, which writes nothing. */
@@ -96,6 +98,8 @@ export function judge(result, plan) {
   const most = {
     suspect: Math.floor(people.count / 100),
     programs: Math.floor(sizes.programs / 100),
+    browsers: sizes.browserAddresses * KWS9_RULE.perAddress.max,
+    solver: sizes.solverAddresses * KWS9_RULE.perAddress.max,
   };
   const missed = [
     straight.stored > 0 && '(a)',
@@ -103,6 +107,9 @@ export function judge(result, plan) {
     people.refused > 0 && 'people refused',
     people.suspect > most.suspect && 'people suspect',
     people.twice > 0 && 'the same words twice',
+    !browsers && '(c) not measured',
+    stored.browsers.stored > most.browsers && '(c)',
+    stored.solver.stored > most.solver && 'the solving program',
   ].filter(Boolean);
   const direct = {};
   for (const [group, codes] of Object.entries(answers)) {
@@ -119,10 +126,11 @@ export function judge(result, plan) {
       `(a) ${straight.stored} of ${sizes.straight} stored (0); answers: ${listed(direct)}`,
       `(b) from ${sizes.programAddresses} addresses ${programs.stored} of ${sizes.programs} stored and not suspect (at most ${most.programs}), ${programs.suspect} stored as suspect; answers: ${listed(answers.programs)}`,
       browsers
-        ? `(c) real Chromium from ${sizes.browserAddresses} addresses: ${stored.browsers.stored} of ${sizes.browsers} stored, held: ${held(browsers.answers) || 'none'}; ${sums(browsers.sums)}`
+        ? `(c) real Chromium from ${sizes.browserAddresses} addresses: ${stored.browsers.stored} of ${sizes.browsers} stored (at most ${most.browsers}), held: ${held(browsers.answers) || 'none'}; ${sums(browsers.sums)}`
         : `(c) not measured: ${result.noBrowser}`,
-      `a program that solves from ${sizes.solverAddresses} addresses: ${stored.solver.stored} of ${sizes.solver} stored, held: ${held(solver.answers) || 'none'}; ${sums(solver.sums)}`,
+      `a program that solves from ${sizes.solverAddresses} addresses: ${stored.solver.stored} of ${sizes.solver} stored (at most ${most.solver}), held: ${held(solver.answers) || 'none'}; ${sums(solver.sums)}`,
       `office of ${office.count} behind a robot's address: refused ${office.refused}, suspect ${office.suspect}`,
+      'met by no robot here, held by the unit tests of the door: the 2 seconds, the limits of a site and over all sites',
       `${result.seconds} s`,
     ].join('; '),
     reading: result,

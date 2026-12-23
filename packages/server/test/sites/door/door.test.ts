@@ -10,6 +10,7 @@ import {
   DOOR_FIELDS,
   type DoorDeps,
   type DoorResult,
+  makeTicket,
   openDoor,
   type SiteRef,
 } from '../../../src/sites/door/index.ts';
@@ -255,6 +256,39 @@ describe('the digest', () => {
     const seen = new Set([one]);
     for (const body of others) seen.add(await digest(body));
     expect(seen.size).toBe(others.length + 1);
+  });
+});
+
+describe('a site without ids or host (TWS18-F6)', () => {
+  it('is a TypeError that names none of them: the caller’s mistake, not a site of its own', async () => {
+    const s = newStand();
+    const used = passed(await open({ ticket: ticketOf(site, s.deps) }, s.deps));
+    const holes: object[] = [
+      { tenantId: undefined, siteId: undefined },
+      { tenantId: null, siteId: null },
+      { tenantId: '' },
+      { siteId: '' },
+      { siteId: 7 },
+      { host: '' },
+      { host: undefined },
+    ];
+    for (const hole of holes) {
+      const holed = { ...site, ...hole } as SiteRef;
+      const errors: unknown[] = [];
+      for (const call of [
+        async () => makeTicket(holed, place, s.deps),
+        async () => askAgain(holed, used, s.deps),
+        // Before the key is asked for, like a rule that cannot be meant.
+        async () => openDoor(sending(site), holed, newRule(), { env: {} as NodeJS.ProcessEnv }),
+      ]) {
+        await call().catch((error) => errors.push(error));
+      }
+      expect(errors, JSON.stringify(hole)).toHaveLength(3);
+      for (const error of errors) {
+        expect(error).toBeInstanceOf(TypeError);
+        for (const id of [site.tenantId, site.siteId]) expect(String(error)).not.toContain(id);
+      }
+    }
   });
 });
 

@@ -129,13 +129,65 @@ describe('trust and lanes', () => {
     expect(await send(s, site, rule, 'script', '2001:db8:1:2:ffff::9')).toBe('429 proof_needed');
     expect(await send(s, site, rule, 'script', '2001:db8:1:3::1')).toBe('trusted');
   });
+
+  it('the networks of one IPv6 /56, or of one /48, do not take the trust of a site (TWS18-F2)', async () => {
+    // The third and the fourth group of the address of the nth sending, two from each network.
+    const hex = (n: number) => n.toString(16);
+    for (const [name, group, trusted] of [
+      ['one /56', (i: number) => hex(0xaa00 + (i >> 1)), 10],
+      ['one /48', (i: number) => hex((i >> 1) * 0x100), 50],
+    ] as const) {
+      const [s, site] = [newStand(), newSite()];
+      const rule = newRule({ proofAfter: 2, perSite: { window: 600, max: 400 } });
+      const from = (i: number) => `2001:db8:77:${group(i)}::1`;
+      const seen = await sendMany(512, (i) => send(s, site, rule, 'script', from(i)));
+      expect(seen, name).toEqual({ trusted, '429 proof_needed': 512 - trusted });
+      // Once it is known nothing is counted, and the site's trust was only asked for the trusted.
+      const ofSite = s.counts.writes.filter((key) => key.includes(':trust-site:'));
+      expect(ofSite, name).toHaveLength(trusted);
+      const before = s.counts.writes.length;
+      expect(await send(s, site, rule, 'script', from(511)), name).toBe('429 proof_needed');
+      expect(s.counts.writes, name).toHaveLength(before);
+      // Trust only: a neighbour without script is let through, and others are still trusted.
+      expect(await send(s, site, rule, 'plain', from(300)), name).toBe('suspect');
+      for (const ip of ['198.51.100.9', '2001:db8:78::1']) {
+        expect(await send(s, site, rule, 'plain', ip), name).toBe('trusted');
+      }
+      s.clock.at += 600_001;
+      expect(await send(s, site, rule, 'script', from(511)), name).toBe('trusted');
+    }
+  });
+
+  it('the networks of a /48 lose trust at the site it was used up at, nowhere else', async () => {
+    const [s, site, rule] = [newStand(), newSite(), newRule({ proofAfter: 1 })];
+    const from = (i: number) => `2001:db8:77:${(i * 0x100).toString(16)}::1`;
+    expect(await sendMany(30, (i) => send(s, site, rule, 'script', from(i)))).toEqual({
+      trusted: 25,
+      '429 proof_needed': 5,
+    });
+    expect(await send(s, newSite(), rule, 'script', from(40))).toBe('trusted');
+  });
+
+  it('an address written with its port is one sender, whatever the port (TWS18-F7)', async () => {
+    const [s, site, rule] = [newStand(), newSite(), newRule({ proofAfter: 1 })];
+    for (const same of [
+      ['203.0.113.7:50123', '203.0.113.7:50124', '203.0.113.7', '[::ffff:203.0.113.7]:9'],
+      ['[2001:db8:1:2::1]:50123', '[2001:db8:1:2::9]:50124', '2001:db8:1:2::1'],
+      // Without brackets the last group is no port.
+      ['2001:db8:9:2::443', '2001:db8:9:2::80'],
+    ]) {
+      const seen = await sendMany(same.length, (i) => send(s, site, rule, 'script', same[i]));
+      expect(seen, same[0]).toEqual({ trusted: 1, '429 proof_needed': same.length - 1 });
+    }
+  });
 });
 
 describe('a flood', () => {
   it('writes 3 x proofAfter + 1 counts for trust and 2 x max + 1 for the lane, then none', async () => {
     for (const [lane, writes, seen] of [
       // Trust 3 + 3 + 3 and the one that finds it over; the lane twice for each let through.
-      ['script', 10 + 6, { trusted: 3, '429 proof_needed': 1000 }],
+      // The sums end at 50 x perAddress.max (proof.test.ts).
+      ['script', 10 + 6, { trusted: 3, '429 proof_needed': 500, '429 too_many': 500 }],
       ['plain', 10 + 21, { trusted: 3, suspect: 7, '429 too_many': 1000 }],
     ] as const) {
       const [s, site, rule] = [newStand(), newSite(), newRule()];
