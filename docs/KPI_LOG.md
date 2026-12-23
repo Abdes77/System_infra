@@ -1730,3 +1730,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
 | 2026-12-23 | TS9BS14 | TS9B-KT2 | 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live) | target met |
 | 2026-12-23 | TS9BS14 | TS9B-KT2 | 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live) | target met |
+| 2026-12-23 | TS9BS15 | KS2 | split of 2000000 records in 5.0 min; longest lock 13 ms | target met; 1001 tenants moved |
+| 2026-12-23 | TS9BS15 | K3 | list p95 63.9 ms; total 1064.2 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TS9BS15 | K3 vs base | branch median total 903.1 ms, base 993.9 ms (ratio 0.909); list p95 median 60.9 ms | not worse than 4a9c1452; 3 rounds each; absolute 1000 ms met |
+| 2026-12-23 | TS9BS15 | TS9B-KT4 | slowest build 429.9 s; each of 2,000,000 records, one after the other: A 327.6 s (52,800 rows, 0.0264 per member; batch 162.1 ms, job at work 99 %); B 300.7 s (400 rows, 0.0002 per member; batch 138.6 ms, job at work 91 %); C 429.9 s (110,000 rows, 0.055 per member; batch 200.8 ms, job at work 94 %) | target met |
+| 2026-12-23 | TS9BS15 | TS9B together | three rollups at once: all live after 971.6 s; A 331.8 s, B 594.3 s, C 971.6 s; 2,000,000 records | no target |
+| 2026-12-23 | TS9BS15 | TS9B-KT1 | worst p95 39.58 ms; 200 calls of each question over 2,000,000 records, all from stored totals and equal to the live answer: count by month over 12 months p95 18.74 ms; sum of price by status p95 9.01 ms; own records: sum of price by month p95 39.58 ms | target met |
+| 2026-12-23 | TS9BS15 | TS9B-KT3 | worst p95 16.104 s; 300 saves, one a second: 14.997 s; 100 saves while a rollup was built anew: 8.973 s; 100 saves after a burst of 10,000 in 38.8 s: 15.2 s, the burst itself 16.104 s; 2,000,000 records | target met |
+| 2026-12-23 | TS9BS15 | TS9B daily check | total 26.1 s, longest slice 2.7 s (rollup D); 374 slices over 4 rollups of 2,000,000 records | no target; no finding |
+| 2026-12-23 | TS9BS15 | K3 | list p95 36.6 ms; total 599.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

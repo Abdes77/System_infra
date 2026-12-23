@@ -12,10 +12,10 @@
     "detail": "13948 of 13948 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 6168)"
   },
   "K3": {
-    "value": 59.9,
+    "value": 36.6,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 47.7 ms, grouped total 553.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.5 ms; page 21 p95 47.7 ms; count and money sum by status 553.3 ms; count by month 432.2 ms; pages found by walk1 231)"
+    "detail": "list p95 36.6 ms, grouped total 599.2 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 35.2 ms; page 21 p95 36.6 ms; count and money sum by status 599.2 ms; count by month 475.7 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -199,5 +199,23 @@
     "target": "0 differences in >= 5000 comparisons",
     "pass": true,
     "detail": "TS9BS14 2026-12-23T20:40:38.247Z: 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live)"
+  },
+  "TS9B-KT4": {
+    "value": 429.9,
+    "target": "<= 1200 s for each rollup",
+    "pass": true,
+    "detail": "TS9BS15 2026-12-23T21:17:18.567Z: slowest build 429.9 s; each of 2,000,000 records, one after the other: A 327.6 s (52,800 rows, 0.0264 per member; batch 162.1 ms, job at work 99 %); B 300.7 s (400 rows, 0.0002 per member; batch 138.6 ms, job at work 91 %); C 429.9 s (110,000 rows, 0.055 per member; batch 200.8 ms, job at work 94 %)"
+  },
+  "TS9B-KT1": {
+    "value": 39.58,
+    "target": "p95 <= 150 ms for each of 3 questions",
+    "pass": true,
+    "detail": "TS9BS15 2026-12-23T21:34:08.113Z: worst p95 39.58 ms; 200 calls of each question over 2,000,000 records, all from stored totals and equal to the live answer: count by month over 12 months p95 18.74 ms; sum of price by status p95 9.01 ms; own records: sum of price by month p95 39.58 ms"
+  },
+  "TS9B-KT3": {
+    "value": 16.104,
+    "target": "p95 <= 30 s from a save to its inclusion",
+    "pass": true,
+    "detail": "TS9BS15 2026-12-23T21:48:46.342Z: worst p95 16.104 s; 300 saves, one a second: 14.997 s; 100 saves while a rollup was built anew: 8.973 s; 100 saves after a burst of 10,000 in 38.8 s: 15.2 s, the burst itself 16.104 s; 2,000,000 records"
   }
 }
