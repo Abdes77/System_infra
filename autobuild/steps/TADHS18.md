@@ -54,6 +54,18 @@ Added lines only; no code.
 
 No full `pnpm verify` and no `Verify:` line: the commands under "Done when" only.
 
+## Points earlier reviews left for this step
+
+- docs/RUNBOOK.md (add to "Owns"): `ads_wrong_account` joins the list of alerts, with what staff do first.
+- docs/ARCHITECTURE.md: where it gives 262 144 bytes as the limit of a request, one half-sentence on `maxRequestBytes`, which only
+  the advertising transport sets.
+- autobuild/reports/TADHS10.review.md, the point "for TADHS18": on test hosting `APP_DOMAIN` alone gives Meta, TikTok and LinkedIn
+  a wrong redirect address; write it where the sign-in tool is described.
+- docs/HOWTO.md: a new path for an account under our manager is added to `transport/reach.ts`, after a look at what its answer can
+  hold; without that nothing leaves.
+- Search all `autobuild/reports/TADHS*.md` for "TADHS18" and "RUNBOOK" and serve what is not served yet.
+- autobuild/FABLE_OWED.md: also a line for TADHS16c, TADHS16d and the review of the merge of `main` (TADH-merge-main.review.md).
+
 ## Done when
 
 - `node tools/verify.mjs --only check` and `node tools/checks/report.mjs` exit 0
