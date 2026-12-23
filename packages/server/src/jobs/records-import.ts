@@ -212,7 +212,7 @@ async function lockActive(
 /** A write of the job on the import, as the system actor of the run. */
 function importChange<T>(
   ctx: JobContext,
-  importId: string,
+  { id: importId, type_id: typeId }: Pick<ImportRow, 'id' | 'type_id'>,
   action: string,
   apply: (tx: TenantWriteTx) => Promise<T>,
   details: (result: T) => { [key: string]: Json },
@@ -224,8 +224,8 @@ function importChange<T>(
     authorize: async () => {},
     validate: async () => {},
     apply,
-    // Ids and counts only: the cells are personal data.
-    audit: (result) => ({ importId, ...details(result) }),
+    // Ids and counts only: the cells are personal data. The type says who may see the counts.
+    audit: (result) => ({ importId, typeId, ...details(result) }),
     events: (result) => [{ topic: action, payload: { importId, ...details(result) } }],
   };
 }
@@ -245,7 +245,7 @@ async function endFailed(
   await ctx.commit(
     importChange(
       ctx,
-      row.id,
+      row,
       'records.import.fail',
       async (tx) => {
         if (!(await lockActive(tx, row.id, row.next_row))) return { status: 'unchanged' };
@@ -320,7 +320,7 @@ export async function runImport(
       ctx.db,
       importChange(
         ctx,
-        row.id,
+        row,
         'records.import.run',
         async (tx) => {
           await tx.query(
@@ -398,7 +398,7 @@ export async function runImport(
     await ctx.commit(
       importChange(
         ctx,
-        row.id,
+        row,
         'records.import.done',
         async (tx): Promise<{ [key: string]: Json }> => {
           if (!(await lockActive(tx, row.id, from))) return { status: 'unchanged' };
@@ -432,7 +432,7 @@ export async function runImport(
     ctx.db,
     importChange(
       ctx,
-      row.id,
+      row,
       'records.import.progress',
       async (tx) => {
         if (!(await lockActive(tx, row.id, from))) return false;

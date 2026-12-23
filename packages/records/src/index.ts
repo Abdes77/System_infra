@@ -34,6 +34,7 @@ export {
 export {
   type AuditDetailInput,
   auditDetailsFor,
+  EVERY_TYPE,
   RECORD_AUDIT_KIND,
 } from './store/audit-detail.ts';
 export {

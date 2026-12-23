@@ -20,7 +20,9 @@ import { tenantAdmins } from '../../src/tenant-admins.ts';
 import { testApp } from '../../src/testing.ts';
 import { cookieOf } from '../contract/support.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
-import { supportStaffMember } from '../support/staff-member.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
+
+afterAll(removeSupportStaff);
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).

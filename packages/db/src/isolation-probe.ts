@@ -275,9 +275,9 @@ function roleDefects(r: RoleFacts): IsolationDefect[] {
 
 /**
  * The rule of tenancy §1.5 (and §1.4 for `signup_create_staff`) a grant breaks, or null. From
- * part 11 on (T11A) also: more than `INSERT` on `tenant.audit_log_v2`, anything in schema
- * `tenant_time` (the schema itself and every part in it), anything but `SELECT` on
- * `lifecycle.settings`.
+ * part 11 on (T11A) also: more than `SELECT` and `INSERT` on `tenant.audit_log_v2` (`SELECT` since
+ * T12GS03a: the tenant reads its own log), anything in schema `tenant_time` (the schema itself and
+ * every part in it), anything but `SELECT` on `lifecycle.settings`.
  */
 function forbiddenBy(g: Grant): string | null {
   const on = g.kind === 'schema' ? `schema ${g.object}` : g.object;

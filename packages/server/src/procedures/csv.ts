@@ -417,7 +417,7 @@ export const csvProcedures = {
           );
           return 'cancelled';
         },
-        audit: (done) => ({ importId: row.id, status: done }),
+        audit: (done) => ({ importId: row.id, typeId: row.type_id, status: done }),
         events: (done) => [
           { topic: 'records.import.cancel', payload: { importId: row.id, status: done } },
         ],
@@ -468,6 +468,7 @@ async function recordQuota(ctx: TenantContext, rows: number): Promise<void> {
 
 type ImportRow = {
   id: string;
+  type_id: string;
   status: ImportStatus;
   rows: number;
   next_row: number;
@@ -484,8 +485,8 @@ async function ownImport(ctx: TenantContext, importId: string): Promise<ImportRo
   if (!UUID.test(id)) throw new NotFoundError();
   const [row] = await ctx.db.read((tx) =>
     tx.query<ImportRow>(
-      `select id::text as id, status, rows, next_row, created, updated, failed, errors,
-              finished_at
+      `select id::text as id, type_id::text as type_id, status, rows, next_row, created,
+              updated, failed, errors, finished_at
          from tenant.imports
         where tenant_id = $1::uuid and id = $2::uuid and created_by = $3::uuid`,
       [tx.tenantId, id, ctx.user.id],

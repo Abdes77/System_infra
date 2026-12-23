@@ -166,8 +166,12 @@ const refused = (response: Response): Authorized => ({ ok: false, response });
  * stage, feature, the member's access, the grant and the quota. Every rpc call passes it
  * (`rpcStage`), and so does a route outside `/api/rpc` that serves a signed-in member
  * (`routes/audit-export.ts`), with the meta of the procedure it stands for: these checks exist
- * once. Without `meta` (an unknown path) the answer is "not found", after the tenant's bucket. It
- * writes nothing and calls no procedure. A caller ends its request with `endOfTenantRequest`.
+ * once. One of them does not act there: the front door's stage takes a place only for a request of
+ * `/api/rpc/` (`limits/front-door.ts`), so for such a route `c.get('frontDoor')` is unset. It is
+ * not refused by the tenant's cap on requests at a time and does not count towards it; the
+ * tenant's cap on database work and both request buckets hold for it as for any call.
+ * Without `meta` (an unknown path) the answer is "not found", after the tenant's bucket. It writes
+ * nothing and calls no procedure. A caller ends its request with `endOfTenantRequest`.
  */
 export async function authorizeProcedure(
   c: Context<AppEnv>,

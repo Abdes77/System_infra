@@ -30,7 +30,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
-import { supportStaffMember } from '../support/staff-member.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 /** A role of A: `manageMembers`, deals readable without their amount, no companies. */
@@ -96,7 +96,6 @@ let bShared: TestSession;
 let bRows: Item[];
 /** B's support hand-off redeemed on B's own host: the hand-off shape the redeem accepts. */
 let bSupportStaff: string;
-const staffUsers: string[] = [];
 
 const list = async (session: TestSession, host: string, input: Record<string, unknown> = {}) =>
   (await app.as(session, host).call('audit.list', input)) as { status: number; data: Page };
@@ -208,9 +207,7 @@ const sessionsOf = async (handoffId: string) =>
   ).length;
 
 async function staffMember(): Promise<string> {
-  const id = await supportStaffMember(newId());
-  staffUsers.push(id);
-  return id;
+  return supportStaffMember(newId());
 }
 
 beforeAll(async () => {
@@ -261,13 +258,9 @@ beforeAll(async () => {
   bRows = await walkB();
 }, 120_000);
 
+afterAll(removeSupportStaff);
 afterAll(async () => {
   for (const tenant of [a?.tenantId, b?.tenantId]) if (tenant) await purgeTenant(tenant);
-  if (staffUsers.length > 0) {
-    await withConn('migrator', 'platform', (c) =>
-      c.query('delete from staff."user" where id = any($1::uuid[])', [staffUsers]),
-    );
-  }
 }, 60_000);
 
 /**

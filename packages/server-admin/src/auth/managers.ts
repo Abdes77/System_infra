@@ -3,7 +3,7 @@
 // and the last-manager rule. The pure rules are in `../staff-rules.ts`. The SQL lives here because
 // SQL naming a `staff.` table is allowed only in the sign-in folder (`pnpm check:auth-imports`).
 import { STAFF_PERMISSIONS, type StaffPermission } from '@erp/api-contract-admin';
-import type { SqlRunner } from '@erp/db';
+import { type SqlRunner, staffChangeWaitMs } from '@erp/db';
 
 /**
  * The key of the transaction-level advisory lock every staff change takes first. One fixed bigint
@@ -62,13 +62,21 @@ export async function lockStaffChanges(tx: SqlRunner): Promise<void> {
  * `endSupportAccess` deletes a hand-off the start made just before, or the start reads the ban or
  * the role the change committed and is refused. Released at commit or rollback.
  *
+ * The wait has a limit (`staffChangeWaitMs`, the one of the redeem's question): when a staff change
+ * does not end within it, PostgreSQL ends the statement and with it the transaction, so the start
+ * makes nothing and answers the internal error. The limit is for the lock alone: once the lock is
+ * held, `lock_timeout` is what the transaction had before.
+ *
  * It throws, as `lockStaffChanges` does, where the lock would not order the start after a change:
  * outside a transaction (the lock would be gone when its statement ends) and in a transaction that
  * is not read committed (its snapshot would predate the change it waited for).
  */
 export async function lockStaffChangesShared(tx: SqlRunner): Promise<void> {
   const key = STAFF_CHANGE_LOCK_KEY.toString();
+  const [had] = await tx.query<{ wait: string }>(`select current_setting('lock_timeout') as wait`);
+  await tx.query(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`);
   await tx.query('select pg_advisory_xact_lock_shared($1::bigint)', [key]);
+  await tx.query(`select set_config('lock_timeout', $1, true)`, [had?.wait ?? '0']);
   const rows = await tx.query<{ isolation: string; held: boolean }>(
     `select current_setting('transaction_isolation') as isolation,
             exists (

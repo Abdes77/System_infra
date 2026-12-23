@@ -12,7 +12,7 @@ import type { SigninProof } from '@erp/db';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   authRouter,
   carriedSignin,
@@ -24,8 +24,10 @@ import type { SigninPolicy } from '../../src/auth/signin-policy.ts';
 import { DEFAULT_POLICY, LEGACY_POLICY } from '../../src/auth/signin-policy.ts';
 import { safeNext } from '../../src/routes/handoff.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
-import { supportStaffMember } from '../support/staff-member.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 import { codeBox, cookieOf, post, sql, unique } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;

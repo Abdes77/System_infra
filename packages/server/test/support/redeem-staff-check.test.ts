@@ -8,7 +8,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { setStaffChangeWaitForTests, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setSupportRedeemHookForTests } from '../../src/routes/handoff.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
@@ -303,4 +303,97 @@ describe("the redeem's re-check of the staff member", () => {
     }
     expect(await leftBy(handoff.id)).toEqual({ sessions: 0, access: 1 });
   }, 15_000);
+
+  describe('while a staff change does not end', () => {
+    /** The limit of the wait in these cases, so the changes of other test files are held up less. */
+    const WAIT_MS = 400;
+
+    /** `work`, or a failure after 5 seconds, so the lock is released also when nothing ends. */
+    function inTime<T>(work: Promise<T>, what: string): Promise<T> {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what} still waits for the lock`)), 5000);
+      });
+      return Promise.race([work, late]).finally(() => clearTimeout(timer));
+    }
+
+    /** Holds the lock of staff changes exclusively on a connection of its own until released. */
+    async function holdLock(): Promise<() => Promise<void>> {
+      const locked = deferred<void>();
+      const release = deferred<void>();
+      const holding = withConn('migrator', 'platform', async (c) => {
+        await c.query('begin');
+        await c.query('select pg_advisory_xact_lock($1::bigint)', [STAFF_CHANGE_LOCK_KEY]);
+        locked.resolve();
+        await release.promise;
+        await c.query('rollback');
+      });
+      await Promise.race([locked.promise, holding]);
+      return async () => {
+        release.resolve();
+        await holding;
+      };
+    }
+
+    it('waits 3 seconds at most outside these tests', () => {
+      expect(setStaffChangeWaitForTests(WAIT_MS)).toBe(3000);
+      expect(setStaffChangeWaitForTests(null)).toBe(WAIT_MS);
+    });
+
+    it('the redeems are refused (404, no cookie, nothing left) and the pool serves others again', async () => {
+      // As many redeems as the platform pool has connections: without a limit they hold them all.
+      const staffId = await staffOf(role);
+      const handoffs = [];
+      for (let i = 0; i < 4; i++) handoffs.push(await ticket('support', staffId));
+      setStaffChangeWaitForTests(WAIT_MS);
+      const release = await holdLock();
+      try {
+        const redeeming = Promise.all(handoffs.map((h) => redeem(h.token)));
+        const redeemed = redeeming.catch(() => null);
+        await Promise.race([
+          until(async () => (await lockWaiters()) >= 4, 'the four redeems waiting'),
+          redeemed,
+        ]);
+        const other = platformApi('client').resolve_host(ws.host);
+        other.catch(() => {});
+        expect(await inTime(other, 'another call of the pool')).toMatchObject({
+          tenantId: ws.tenantId,
+        });
+        for (const res of await inTime(redeeming, 'a redeem')) {
+          expect([res.status, res.headers.getSetCookie()]).toEqual([404, []]);
+        }
+        const asked = platformApi('client').handoff_staff_allowed(handoffs[0]?.id as string);
+        expect(await inTime(asked, 'the question')).toBe(false);
+      } finally {
+        await release();
+        setStaffChangeWaitForTests(null);
+      }
+      for (const h of handoffs) expect(await leftBy(h.id)).toEqual({ sessions: 0, access: 0 });
+      // The tokens are spent; with the lock free the staff member is allowed as before.
+      expect((await redeem(handoffs[0]?.token as string)).status).toBe(404);
+      const [first] = handoffs;
+      expect(await platformApi('client').handoff_staff_allowed(first?.id as string)).toBe(true);
+    }, 15_000);
+
+    it('a second check that cannot be asked deletes the session it was for', async () => {
+      const handoff = await ticket('support', await staffOf(role));
+      let release = async (): Promise<void> => {};
+      let made = -1;
+      setStaffChangeWaitForTests(WAIT_MS);
+      setSupportRedeemHookForTests(async () => {
+        release = await holdLock();
+        made = (await leftBy(handoff.id)).access;
+      });
+      try {
+        const res = await inTime(redeem(handoff.token), 'the redeem');
+        expect([res.status, res.headers.getSetCookie()]).toEqual([404, []]);
+      } finally {
+        setSupportRedeemHookForTests(null);
+        await release();
+        setStaffChangeWaitForTests(null);
+      }
+      expect(made).toBe(1);
+      expect(await leftBy(handoff.id)).toEqual({ sessions: 0, access: 1 });
+    }, 15_000);
+  });
 });

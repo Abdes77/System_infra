@@ -6,12 +6,13 @@
 // nothing is sent.
 import { createHash, randomBytes } from 'node:crypto';
 import type { ConfigObject } from '@erp/config';
+import type * as DbModule from '@erp/db';
 import { OUTBOX_SOURCE, type OutboxEvent, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import type * as RecordsModule from '@erp/records';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { csvLine, parseCsv, restore } from '../../src/procedures/csv.ts';
 import { AUDIT_EXPORT_PAGE } from '../../src/routes/audit-export.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
@@ -19,7 +20,7 @@ import { cookieOf } from '../auth/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { inTenant } from '../print/support.ts';
 import { unique } from '../request-path/support.ts';
-import { supportStaffMember } from '../support/staff-member.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 import {
   AMOUNT,
   answer,
@@ -30,6 +31,8 @@ import {
   STAGE,
   type Workspace,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 /** A seam of the masking: the call with this number (from 1) fails, or waits for `hold`; 0 none. */
 const seam = vi.hoisted(() => ({
@@ -52,6 +55,15 @@ vi.mock('@erp/records', async (importOriginal) => {
     return real.auditDetailsFor(deps, entries);
   };
   return { ...real, auditDetailsFor };
+});
+
+/** While `on`, no cursor of the log can be read (a time the reader's strict pattern refuses). */
+const cursors = vi.hoisted(() => ({ on: false }));
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof DbModule>();
+  const decodeAuditCursor: typeof real.decodeAuditCursor = (cursor) =>
+    cursors.on ? null : real.decodeAuditCursor(cursor);
+  return { ...real, decodeAuditCursor };
 });
 
 const DAY = 86_400_000;
@@ -556,6 +568,29 @@ describe('GET /api/audit/export: the download is in the log', () => {
       expect(reported.slice(1)).toEqual([`the page failed ${res.headers.get('x-request-id')}`]);
     } finally {
       Object.assign(seam, { calls: 0, failAt: 0 });
+    }
+  });
+
+  it('breaks the download off when the cursor of the next page cannot be read', async () => {
+    const reported: string[] = [];
+    const failing = testApp({
+      reportError: (error) => void reported.push((error as Error).message),
+    });
+    try {
+      cursors.on = true;
+      const res = await get(window, undefined, ws.host, failing);
+      expect(res.status).toBe(200);
+      // Read by hand and not to its end: a file that starts again from the newest row has none.
+      const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+      expect((await reader.read()).done).toBe(false);
+      const second = await reader.read().then(
+        () => 'the file goes on',
+        (error: Error) => error.message,
+      );
+      expect(second).toBe('audit export: the cursor of the next page could not be read');
+      expect(reported).toEqual(['audit export: the cursor of the next page could not be read']);
+    } finally {
+      cursors.on = false;
     }
   });
 

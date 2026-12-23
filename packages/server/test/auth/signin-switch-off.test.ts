@@ -26,10 +26,12 @@ import {
 } from '../../src/auth/index.ts';
 import { survivesMethodCut } from '../../src/auth/signin-policy.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
-import { supportStaffMember } from '../support/staff-member.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 import { features } from './passkey-support.ts';
 import { appHost, type IdpMock, Jar, socialSetup } from './social-support.ts';
 import { codeBox, cookieOf, post, sql, unique } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 /** What the counter saw while `on`. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[] }));

@@ -91,6 +91,7 @@ export {
   noteHostChange,
   pingDb,
   platformApi,
+  staffChangeWaitMs,
 } from './platform-api.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 export { normaliseHost, resolvableHost, resolveTenant } from './resolve-tenant.ts';

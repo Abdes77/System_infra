@@ -118,6 +118,8 @@ const ENTRY_FUNCTIONS = [
   // its own, sessions with `default_transaction_read_only`); no writable transaction.
   'snapshotPlatformDb',
   'snapshotTenantDb',
+  // T12GS06b: the limit of a wait on the lock of staff changes, a number; reaches no database.
+  'staffChangeWaitMs',
   'sweepCommands',
   // T11AS08 (design 2.8): fixed deletes (or, with `look`, counts) of the given transaction's
   // tenant on the old outbox and jobs_done; opens nothing.

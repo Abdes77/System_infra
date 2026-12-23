@@ -9,14 +9,16 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setMockDomains } from '../../src/adapters/hosting.ts';
 import { removeCustomDomain } from '../../src/custom-domains.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { cookieOf } from '../contract/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
-import { supportStaffMember } from '../support/staff-member.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
+
+afterAll(removeSupportStaff);
 
 const app = testApp();
 let a: Workspace;

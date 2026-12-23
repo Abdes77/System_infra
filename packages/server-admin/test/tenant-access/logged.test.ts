@@ -1,8 +1,10 @@
 // T12GS02 (autobuild/SPEC.md Q12.119): every staff request that opens a tenant database leaves one
 // row in that tenant's own audit log first, through `staffTenantDb` (`src/tenant-access.ts`).
 // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
-//   `snapshotTenantDb`, `purgeTenantData`) outside `tenant-access.ts` and the entries below, each
-//   a file and the exact expression with its reason; the five moved files name none at all.
+//   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
+//   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
+//   below, each a file and the exact expression with its reason; the five moved files name none of
+//   the tenant openers at all.
 // - Each moved procedure, called through the staff app, leaves its `staff_access.<access>` row in
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
 //   the role the site had before (the helper's test seam records it).
@@ -55,11 +57,14 @@ import {
 
 const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
-const OPENER = /\b(getTenantDb|snapshotTenantDb|purgeTenantData)\b/;
+/** The tenant openers of `@erp/db`. */
+const DIRECT = /\b(getTenantDb|snapshotTenantDb|purgeTenantData)\b/;
+/** Those, and the functions of other packages the staff packages import that open one themselves. */
+const OPENER = /\b(getTenantDb|snapshotTenantDb|purgeTenantData|loadConfigInput|openQueue)\b/;
 
 // ---------- the source guard ----------
 
-type Kind = 'exempt' | 'own-change' | 'comment';
+type Kind = 'exempt' | 'own-change' | 'logged' | 'comment';
 interface Entry {
   file: string;
   /** The exact expression of the line that names the opener. */
@@ -209,9 +214,35 @@ const ENTRIES: readonly Entry[] = [
     kind: 'comment',
     reason: 'a comment of the restore source; opens nothing',
   },
+  {
+    file: 'procedures/record-storage.ts',
+    expression: 'const loaded = await loadConfigInput(tenantId);',
+    kind: 'logged',
+    reason:
+      'typeKeys of recordStorage.tenant, called after staffTenantDb committed the log row (storage_read) of the same tenant',
+  },
+  {
+    file: 'procedures/jobs.ts',
+    expression: 'const productOpener: JobsQueueOpener = (databaseId) => openQueue({ databaseId });',
+    kind: 'exempt',
+    reason:
+      "the job queue of a whole tenant database as erp_dispatch, which reaches the queue's tables and no tenant row; jobs.retry and jobs.discard open the tenant itself through staffTenantDb",
+  },
+  {
+    file: 'procedures/jobs.ts',
+    expression: '/** Opens the queue of one tenant database; the product opens `openQueue`',
+    kind: 'comment',
+    reason: 'a comment of the opener of the queues; opens nothing',
+  },
+  {
+    file: 'procedures/jobs.ts',
+    expression: "* product's `openQueue`; `null` restores the product opener.",
+    kind: 'comment',
+    reason: 'a comment of the test seam of the queues; opens nothing',
+  },
 ];
 
-/** The files that open a tenant only through `staffTenantDb`: they name no opener at all. */
+/** The files that open a tenant only through `staffTenantDb`: they name no tenant opener at all. */
 const MOVED = [
   'procedures/export.ts',
   'procedures/audit.ts',
@@ -296,6 +327,29 @@ const withoutImports = (text: string): string =>
     found.replace(/[^\n]/g, ''),
   );
 
+interface SourceFile {
+  rel: string;
+  text: string;
+}
+
+/** The lines of `files` that name an opener without an entry, and how often each entry was met. */
+function scan(files: readonly SourceFile[]): { unlisted: string[]; used: Map<Entry, number> } {
+  const used = new Map<Entry, number>();
+  const unlisted: string[] = [];
+  for (const { rel, text } of files) {
+    if (rel === 'tenant-access.ts') continue;
+    withoutImports(text)
+      .split('\n')
+      .forEach((line, n) => {
+        if (!OPENER.test(line)) return;
+        const matches = ENTRIES.filter((e) => e.file === rel && line.includes(e.expression));
+        if (matches.length !== 1) unlisted.push(`${rel}:${n + 1}: ${line.trim()}`);
+        for (const e of matches) used.set(e, (used.get(e) ?? 0) + 1);
+      });
+  }
+  return { unlisted, used };
+}
+
 describe('the source guard', () => {
   const files = sourceFiles(SRC).map((path) => ({
     rel: relative(SRC, path),
@@ -303,19 +357,7 @@ describe('the source guard', () => {
   }));
 
   it('finds no opener outside tenant-access.ts and the named entries', () => {
-    const used = new Map<Entry, number>();
-    const unlisted: string[] = [];
-    for (const { rel, text } of files) {
-      if (rel === 'tenant-access.ts') continue;
-      withoutImports(text)
-        .split('\n')
-        .forEach((line, n) => {
-          if (!OPENER.test(line)) return;
-          const matches = ENTRIES.filter((e) => e.file === rel && line.includes(e.expression));
-          if (matches.length !== 1) unlisted.push(`${rel}:${n + 1}: ${line.trim()}`);
-          for (const e of matches) used.set(e, (used.get(e) ?? 0) + 1);
-        });
-    }
+    const { unlisted, used } = scan(files);
     expect(unlisted).toEqual([]);
     // Each entry names exactly one place: a stale or doubled entry fails.
     expect(
@@ -324,11 +366,48 @@ describe('the source guard', () => {
     for (const e of ENTRIES) expect(e.reason.length, e.expression).toBeGreaterThan(10);
   });
 
-  it('the five moved files name no opener at all, comments and imports included', () => {
+  it('reports an unlisted call of each opener, the indirect ones included', () => {
+    const source = (call: string) =>
+      [
+        "import { loadConfigInput } from '@erp/config/server';",
+        "import { openQueue } from '@erp/db/queue';",
+        'export const read = impl.some.read.handler(async ({ input }) => {',
+        `  return ${call};`,
+        '});',
+      ].join('\n');
+    const calls = [
+      'loadConfigInput(input.tenantId)',
+      "openQueue({ databaseId: 'main' })",
+      'getTenantDb(input.tenantId)',
+      'snapshotTenantDb(input.tenantId, at)',
+      'purgeTenantData(input.tenantId)',
+    ];
+    for (const call of calls) {
+      const rel = 'procedures/new.ts';
+      expect(scan([{ rel, text: source(call) }]).unlisted).toEqual([`${rel}:4: return ${call};`]);
+    }
+    // An entry is for its own file and expression: another call in a listed file is reported too.
+    for (const rel of ['procedures/record-storage.ts', 'procedures/jobs.ts']) {
+      const added = scan([{ rel, text: source('loadConfigInput(input.tenantId)') }]).unlisted;
+      expect(added).toEqual([`${rel}:4: return loadConfigInput(input.tenantId);`]);
+    }
+  });
+
+  it('recordStorage.tenant reads the configuration after the log row', () => {
+    const text = files.find((f) => f.rel === 'procedures/record-storage.ts')?.text ?? '';
+    const handler = text.slice(text.indexOf('export const recordStorageTenant'));
+    const logged = handler.indexOf('await staffTenantDb(');
+    expect(logged).toBeGreaterThan(0);
+    expect(handler.indexOf('typeKeys(')).toBeGreaterThan(logged);
+    // The one place that calls it.
+    expect(text.match(/\btypeKeys\(/g)).toHaveLength(2);
+  });
+
+  it('the five moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
-      expect(OPENER.test(file?.text ?? ''), rel).toBe(false);
+      expect(DIRECT.test(file?.text ?? ''), rel).toBe(false);
       expect(file?.text, rel).toContain('staffTenantDb');
     }
     expect(files.find((f) => f.rel === 'tenant-access.ts')?.text).toContain('getTenantDb(');

@@ -5,7 +5,9 @@
 // carries the staff id and display name (also a staff config change whose own detail has none);
 // a field hidden from the reader is cut from a record row's `changes`, and a type the reader
 // cannot read gives `{}`. `uuid7Floor` (the id window of the shared reader) equals
-// `tenant_fn.uuid7_floor` of migration 1120.
+// `tenant_fn.uuid7_floor` of migration 1120. From T12GS06b on: no reader gets the name of an
+// uploaded file, a reader without `customize` no value of a module setting, and nobody a count of
+// records of a type they cannot read, or can read only in part.
 import { createHash, randomBytes } from 'node:crypto';
 import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft } from '@erp/config/server';
@@ -13,11 +15,14 @@ import { type Actor, commitChange, uuid7Floor } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
+import { bindInbox, type InboxBindings } from '../../src/inbox/binding.ts';
+import { inboxRecords } from '../../src/inbox/records.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { bookSlot } from '../../src/schedule/book.ts';
 import { scheduleSlots } from '../../src/schedule/slots.ts';
+import { setTenantValue } from '../../src/settings-module/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
@@ -29,7 +34,7 @@ import {
   setRules,
   testRules,
 } from '../schedule/support.ts';
-import { supportStaffMember } from '../support/staff-member.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 import {
   AMOUNT,
   answer,
@@ -45,9 +50,12 @@ import {
 
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const BOOKING_START = bookingField(2);
+const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
+const MESSAGE = objectOf('record_type', 'inbox_message').id;
+const MESSAGE_AUTHOR = objectOf('field', 'author', MESSAGE).id;
 /**
  * A role of the workspace: `manageMembers`, deals readable without their amount, bookings without
- * their start, no companies.
+ * their start, inbox messages without their author; no companies, conversations or leads.
  */
 const AUDITOR = newId();
 const auditorRole = {
@@ -61,6 +69,7 @@ const auditorRole = {
     rules: {
       [DEAL]: { read: { allow: true }, fields: { [AMOUNT]: 'hidden' } },
       [BOOKING]: { read: { allow: true }, fields: { [BOOKING_START]: 'hidden' } },
+      [MESSAGE]: { read: { allow: true }, fields: { [MESSAGE_AUTHOR]: 'hidden' } },
     },
   },
 } as ConfigObject;
@@ -84,7 +93,7 @@ interface Page {
   data?: { issues: { path: string; code: string }[] };
 }
 
-/** `manageMembers`, only the deals of stage `won`, and no bookings. */
+/** `manageMembers`, only the deals of stage `won`, and no bookings or inbox records. */
 const NARROW = newId();
 const narrowRole = {
   id: NARROW,
@@ -176,6 +185,43 @@ async function walk(filter: Record<string, unknown>, limit: number, member?: Mem
   return seen;
 }
 
+/** The file `GET /api/audit/export` gives the member for the last and the next hour. */
+async function exported(format: 'csv' | 'jsonl', member: Member): Promise<string> {
+  const window = new URLSearchParams({
+    from: new Date(Date.now() - 3_600_000).toISOString(),
+    to: new Date(Date.now() + 3_600_000).toISOString(),
+    format,
+  });
+  const file = await app.as(member.session, ws.host).get(`/api/audit/export?${window}`);
+  expect(file.status).toBe(200);
+  return file.text();
+}
+
+/** Runs `fn` with the mover holding `role` instead of `AUDITOR`, seen at once; its `detailOf`. */
+async function asRole<T>(
+  role: string,
+  fn: (detailOf: (action: string, object?: string) => Promise<Item['detail']>) => Promise<T>,
+): Promise<T> {
+  await setUserRoles(ws.db, seedActor, ws.mover.userId, [role]);
+  try {
+    const fresh = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+    return await fn(async (action, object) => {
+      const res = await answer<Page>(
+        fresh.as(ws.mover.session, ws.host).call('audit.list', { action, limit: 100 }),
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const found = res.data.items.find((i) => object === undefined || i.objectId === object);
+      expect(found, `${action} ${object}`).toBeDefined();
+      return (found as Item).detail;
+    });
+  } finally {
+    await setUserRoles(ws.db, seedActor, ws.mover.userId, [AUDITOR]);
+  }
+}
+
+// One place removes the staff members `supportStaffMember` made for this file.
+afterAll(removeSupportStaff);
+
 beforeAll(async () => {
   ws = await crmWorkspace('standard', [auditorRole, narrowRole]);
   await setUserRoles(ws.db, seedActor, ws.mover.userId, [AUDITOR]);
@@ -184,6 +230,8 @@ beforeAll(async () => {
     'audit.log': true,
     'money.entities': true,
     'money.currencies': true,
+    'files.attachments': true,
+    'records.csv': true,
   });
   app = testApp();
   equal = await seedRows([
@@ -614,6 +662,294 @@ describe('audit.list: money settings only `customize` reads', () => {
       expect(JSON.stringify(cut)).not.toContain(secret);
       expect(text).not.toContain(secret);
     }
+  });
+});
+
+describe('audit.list: the name of an uploaded file', () => {
+  const MARK = 'Payroll-2026-Jane-Doe';
+
+  it('reaches no reader, in the list and both files', async () => {
+    const started = await answer<{ fileId: string }>(
+      app.as(ws.members.admin.session, ws.host).call('files.uploadStart', {
+        name: `${MARK}.pdf`,
+        size: 4,
+        contentType: 'application/pdf',
+        sha256: sha256('mark'),
+      }),
+    );
+    expect(started.status, JSON.stringify(started.data)).toBe(200);
+    const { fileId } = started.data;
+    for (const member of [auditor, ws.members.admin]) {
+      const rows = await walk({ objectKind: 'file' }, 100, member);
+      const row = rows.find((i) => i.objectId === fileId && i.action === 'file.upload.start');
+      expect(row?.detail, member.role).toEqual({
+        fileId,
+        size: 4,
+        contentType: 'application/pdf',
+      });
+      expect(JSON.stringify(rows), member.role).not.toContain(MARK);
+      for (const format of ['csv', 'jsonl'] as const) {
+        const text = await exported(format, member);
+        expect(text, format).toContain(fileId);
+        expect(text, format).not.toContain(MARK);
+      }
+    }
+  });
+});
+
+describe('audit.list: module settings only `customize` reads', () => {
+  it('cuts before and after for a reader without customize', async () => {
+    const key = 'navigation.desktop';
+    await setTenantValue(ws.db, seedActor, {
+      module: 'shell',
+      key,
+      value: 'bottom',
+      expectedVersion: null,
+    });
+    const row = async (member: Member) =>
+      (await walk({ action: 'settings.module.set' }, 100, member)).find(
+        (i) => i.objectId === `shell.${key}`,
+      )?.detail;
+    expect(await row(ws.members.admin)).toMatchObject({ module: 'shell', key, after: 'bottom' });
+    expect(Object.keys((await row(ws.members.admin)) ?? {})).toContain('before');
+    expect(await row(auditor)).toEqual({ module: 'shell', key, version: expect.any(Number) });
+    const line = (await exported('jsonl', auditor))
+      .split('\n')
+      .find((l) => l.includes('settings.module.set'));
+    expect(Object.keys(JSON.parse(line as string).detail).sort()).toEqual([
+      'key',
+      'module',
+      'version',
+    ]);
+  });
+});
+
+describe('audit.list: counts of records', () => {
+  const UNIQUE_FIELD = COMPANY_NAME;
+  let messageId: string;
+
+  beforeAll(async () => {
+    const schema = await publishedSchema(ws.tenantId);
+    const inbox: InboxBindings = await bindInbox(ws.db, seedActor, schema);
+    const { store } = await inboxRecords(ws.tenantId);
+    const { lead: l, inbox_conversation: c, inbox_message: m } = inbox;
+    const lead = await store.create(l.typeId, { values: { [l.fields.name]: 'Counted' } });
+    const conversation = await store.create(CONVERSATION, {
+      values: {
+        [c.fields.subject]: 'Counted',
+        [c.fields.status]: 'open',
+        [c.fields.lead]: lead.id,
+      },
+    });
+    const message = await store.create(MESSAGE, {
+      values: {
+        [m.fields.conversation]: conversation.id,
+        [m.fields.direction]: 'out',
+        [m.fields.author]: 'member',
+        [m.fields.sent_at]: '2026-03-03T03:03:03Z',
+      },
+    });
+    messageId = message.id;
+  }, 60_000);
+
+  it('an export, an import and its end: {} for an unreadable type, no count under a read rule', async () => {
+    const admin = app.as(ws.members.admin.session, ws.host);
+    const imports: Record<string, string> = {};
+    for (const typeId of [DEAL, COMPANY]) {
+      const file = await answer(admin.call('records.exportCsv', { typeId }));
+      expect(file.status, JSON.stringify(file.data)).toBe(200);
+      const started = await answer<{ importId: string }>(
+        admin.call('records.importStart', {
+          typeId,
+          mode: 'create',
+          csv: typeId === DEAL ? 'name,stage\r\nCounted,lead\r\n' : 'name\r\nCounted\r\n',
+        }),
+      );
+      expect(started.status, JSON.stringify(started.data)).toBe(200);
+      imports[typeId] = started.data.importId;
+      const cancelled = await admin.call('records.importCancel', started.data);
+      expect(cancelled.status).toBe(200);
+    }
+    const [deals, companies] = [imports[DEAL] as string, imports[COMPANY] as string];
+    // The rows the import job wrote before its detail named the type.
+    const done = { status: 'done', created: 1, updated: 0 };
+    await seedRows(
+      [deals, companies, newId()].map((importId) => ({
+        table: 'tenant.audit_log_v2' as const,
+        action: 'audit.test.import.done',
+        kind: 'import',
+        object: importId,
+        detail: { importId, ...done },
+      })),
+    );
+
+    const rowsOf = async (member: Member) => {
+      const all = [
+        ...(await walk({ action: 'records.exported' }, 100, member)),
+        ...(await walk({ objectKind: 'import' }, 100, member)),
+      ];
+      return (action: string, object: string) =>
+        all.find((i) => i.action === action && i.objectId === object)?.detail;
+    };
+    const start = (typeId: string) => ({
+      importId: imports[typeId],
+      typeId,
+      mode: 'create',
+      rows: 1,
+    });
+    const cancel = (typeId: string) => ({
+      importId: imports[typeId],
+      typeId,
+      status: 'cancelled',
+    });
+    // The auditor reads no company: nothing tells how many there are.
+    const asAuditor = await rowsOf(auditor);
+    expect(asAuditor('records.exported', COMPANY)).toEqual({});
+    for (const action of ['import.start', 'import.cancel', 'audit.test.import.done']) {
+      expect(asAuditor(action, companies), action).toEqual({});
+    }
+    // The admin reads all of both types and sees the rows as written.
+    const asAdmin = await rowsOf(ws.members.admin);
+    for (const typeId of [DEAL, COMPANY]) {
+      const id = imports[typeId] as string;
+      expect(asAdmin('records.exported', typeId)).toEqual({
+        typeId,
+        rows: expect.any(Number),
+        truncated: false,
+      });
+      expect(asAdmin('import.start', id)).toEqual(start(typeId));
+      expect(asAdmin('import.cancel', id)).toEqual(cancel(typeId));
+      expect(asAdmin('audit.test.import.done', id)).toEqual({ importId: id, ...done });
+    }
+    // So does the auditor for the deals: all of them are readable, though not their amount.
+    expect(asAuditor('records.exported', DEAL)).toEqual(asAdmin('records.exported', DEAL));
+    expect(asAuditor('import.start', deals)).toEqual(start(DEAL));
+    expect(asAuditor('audit.test.import.done', deals)).toEqual({ importId: deals, ...done });
+    const lines = (await exported('jsonl', auditor)).split('\n');
+    const line = lines.find((l) => l.includes('"records.exported"') && l.includes(COMPANY));
+    expect(JSON.parse(line as string).detail).toEqual({});
+    // Only the deals of one stage: the counts take in deals this reader cannot see.
+    await asRole(NARROW, async (detailOf) => {
+      expect(await detailOf('records.exported', DEAL)).toEqual({ typeId: DEAL });
+      expect(await detailOf('import.start', deals)).toEqual({
+        importId: deals,
+        typeId: DEAL,
+        mode: 'create',
+      });
+      expect(await detailOf('audit.test.import.done', deals)).toEqual({
+        importId: deals,
+        status: 'done',
+      });
+    });
+  });
+
+  it('a recalculation, the build of an index and of a unique field', async () => {
+    const of = (action: string, kind: string, object: string, detail: unknown) => ({
+      table: 'tenant.audit_log_v2' as const,
+      action: `audit.test.${action}`,
+      kind,
+      object,
+      detail,
+    });
+    const recalculated = { typeId: DEAL, count: 7, changed: 3 };
+    const filled = { typeId: DEAL, fieldId: AMOUNT, count: 7, ready: false };
+    const built = { fieldId: UNIQUE_FIELD, state: 'building', count: 7 };
+    await seedRows([
+      of('recalculated', 'type', DEAL, recalculated),
+      of('nameless', 'type', COMPANY, { count: 7 }),
+      of('filled', 'record_index_field', AMOUNT, filled),
+      of('built', 'field', UNIQUE_FIELD, built),
+      of('gone', 'field', newId(), { state: 'building', count: 7 }),
+    ]);
+    const detailOf = async (action: string, member: Member) =>
+      (await walk({ action: `audit.test.${action}` }, 10, member))[0]?.detail;
+    const admin = ws.members.admin;
+    expect(await detailOf('recalculated', admin)).toEqual(recalculated);
+    expect(await detailOf('filled', admin)).toEqual(filled);
+    expect(await detailOf('built', admin)).toEqual(built);
+    expect(await detailOf('recalculated', auditor)).toEqual(recalculated);
+    // A count about a field hidden from the reader.
+    expect(await detailOf('filled', auditor)).toEqual({
+      typeId: DEAL,
+      fieldId: AMOUNT,
+      ready: false,
+    });
+    expect(await detailOf('nameless', auditor)).toEqual({});
+    expect(await detailOf('built', auditor)).toEqual({});
+    await asRole(NARROW, async (narrow) => {
+      expect(await narrow('audit.test.recalculated')).toEqual({ typeId: DEAL });
+    });
+    // A field no type has now: whose records were counted is not known.
+    expect(await detailOf('gone', admin)).toEqual({});
+  });
+
+  it('the rows of the inbox and the schedule about their records', async () => {
+    const conversationId = newId();
+    const row = (action: string, kind: string, object: string, detail: unknown) => ({
+      table: 'tenant.audit_log_v2' as const,
+      action,
+      kind,
+      object,
+      detail,
+    });
+    const sent = { conversationId, author: 'member' };
+    const assigned = { conversationId, newLead: false, newConversation: true, leadCandidates: 4 };
+    const swept = { deleted: [], checked: 5 };
+    await seedRows([
+      row('inbox.message.send', 'inbox_message', messageId, sent),
+      row('inbox.message.assign', 'inbox_message', messageId, assigned),
+      row('inbox.conversation.takeOver', 'inbox_conversation', conversationId, {
+        held: 3,
+        until: null,
+      }),
+      row('schedule.holds.sweep', 'schedule_holds_sweep', ws.tenantId, swept),
+    ]);
+    const detailOf = async (action: string, member: Member) =>
+      (await walk({ action }, 10, member))[0]?.detail;
+    const admin = ws.members.admin;
+    expect(await detailOf('inbox.message.send', admin)).toEqual(sent);
+    expect(await detailOf('inbox.message.assign', admin)).toEqual(assigned);
+    expect(await detailOf('inbox.conversation.takeOver', admin)).toEqual({ held: 3, until: null });
+    expect(await detailOf('schedule.holds.sweep', admin)).toEqual(swept);
+    // Messages without their author, no lead and no conversation.
+    expect(await detailOf('inbox.message.send', auditor)).toEqual({ conversationId });
+    expect(await detailOf('inbox.message.assign', auditor)).toEqual({
+      conversationId,
+      newConversation: true,
+    });
+    expect(await detailOf('inbox.conversation.takeOver', auditor)).toEqual({});
+    expect(await detailOf('schedule.holds.sweep', auditor)).toEqual(swept);
+    await asRole(NARROW, async (narrow) => {
+      expect(await narrow('inbox.message.send')).toEqual({});
+      expect(await narrow('schedule.holds.sweep')).toEqual({});
+    });
+  });
+
+  it('the counts of all record types together, for who reads all of every type', async () => {
+    const detail = { runId: 'r', tables: { records: { inserted: 9 } }, outbox: { setAside: 2 } };
+    await seedRows([
+      {
+        table: 'tenant.audit_log_v2',
+        action: 'audit.test.split',
+        kind: 'tenant_storage',
+        detail: { stage: 'copy', rows: 9 },
+      },
+      {
+        table: 'tenant.audit_log_v2',
+        action: 'audit.test.restored',
+        kind: 'tenant_restore_run',
+        detail,
+      },
+    ]);
+    const detailOf = async (action: string, member: Member) =>
+      (await walk({ action }, 10, member))[0]?.detail;
+    expect(await detailOf('audit.test.split', ws.members.admin)).toEqual({
+      stage: 'copy',
+      rows: 9,
+    });
+    expect(await detailOf('audit.test.restored', ws.members.admin)).toEqual(detail);
+    expect(await detailOf('audit.test.split', auditor)).toEqual({ stage: 'copy' });
+    expect(await detailOf('audit.test.restored', auditor)).toEqual({ runId: 'r' });
   });
 });
 

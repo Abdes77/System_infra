@@ -152,8 +152,14 @@ async function exportBody(
 ): Promise<ReadableStream<Uint8Array>> {
   const { header, line } = LINES[format];
   const encoder = new TextEncoder();
-  const read = (cursor: string | null) =>
-    auditItems(t, filter, cursor === null ? null : decodeAuditCursor(cursor), AUDIT_EXPORT_PAGE);
+  const read = (cursor: string | null) => {
+    const after = cursor === null ? null : decodeAuditCursor(cursor);
+    // Null asks for the first page: the file would start again from the newest row, without end.
+    if (cursor !== null && after === null) {
+      throw new Error('audit export: the cursor of the next page could not be read');
+    }
+    return auditItems(t, filter, after, AUDIT_EXPORT_PAGE);
+  };
   let ready: Awaited<ReturnType<typeof read>> | null = await read(null);
   let next: string | null = null;
   let start = header;

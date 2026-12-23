@@ -8,7 +8,7 @@
 // for each other. Every role, staff user and tenant here is made by this file.
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { setStaffChangeWaitForTests, withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { staffAuditScope } from '../../src/audit.ts';
@@ -304,6 +304,54 @@ describe('the staff lock in support.start', () => {
       await lockStaffChangesShared(tx);
     });
     await expect(attempt).rejects.toThrow(/read committed/);
+  });
+
+  it('a start gives up when a staff change does not end: an internal error, no hand-off', async () => {
+    const s = await supporter();
+    const locked = deferred<void>();
+    const release = deferred<void>();
+    // On a connection of its own, as an operator's session or a stalled process would hold it.
+    const holding = withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query('select pg_advisory_xact_lock($1::bigint)', [KEY]);
+      locked.resolve();
+      await release.promise;
+      await c.query('rollback');
+    });
+    // Short, so the staff changes of other test files are held up less; 3 seconds otherwise.
+    expect(setStaffChangeWaitForTests(400)).toBe(3000);
+    try {
+      await reached(locked.promise, holding, 'the holder');
+      const app = adminTestApp({ session: { ...contextOf(s.staffId, s.roleKey).staff } });
+      const starting = app.call('support.start', input());
+      const late = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('the start still waits')), 5000).unref();
+      });
+      const res = await Promise.race([starting, late]);
+      expect(res.status).toBe(500);
+      expect(res.data).toMatchObject({ code: 'INTERNAL_SERVER_ERROR' });
+      expect(JSON.stringify(res.data)).not.toMatch(/lock/i);
+    } finally {
+      setStaffChangeWaitForTests(null);
+      release.resolve();
+      await holding;
+    }
+    expect(await unredeemed(s.staffId)).toBe(0);
+    expect(await auditRows(s.staffId)).toBe(0);
+  }, 15_000);
+
+  it('the limit of the wait does not stay in force after the lock', async () => {
+    const waits = async (before: string | null) =>
+      authDb('admin').transaction(async (tx) => {
+        if (before !== null) await tx.query(`set local lock_timeout = '${before}'`);
+        const read = async () =>
+          (await tx.query<{ v: string }>(`select current_setting('lock_timeout') as v`))[0]?.v;
+        const had = await read();
+        await lockStaffChangesShared(tx);
+        return [had, await read()];
+      });
+    expect(await waits(null)).toEqual(['0', '0']);
+    expect(await waits('7s')).toEqual(['7s', '7s']);
   });
 
   it("the redeem's question (handoff_staff_allowed) waits for a running staff change", async () => {

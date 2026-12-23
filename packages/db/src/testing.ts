@@ -24,6 +24,8 @@ import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
 import { tenantPool } from './tenant-db.ts';
 
+/** Sets the limit of a shared wait on the lock of staff changes in ms (`null`: 3000). */
+export { setStaffChangeWaitForTests } from './platform-api.ts';
 /** Sets the wait for a tenant's place in ms (`null`: 2000), so a test does not wait 2 seconds. */
 export { setTenantWorkWaitMs } from './tenant-work.ts';
 

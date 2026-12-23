@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-19T02:16:18Z",
   "runner": "016VpDmo3QR4ndL45odEYJs2",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12GS06b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "c598dc94cdff10cdef4bca39af284d91a48c250d",
+    "issued": false,
+    "issued_at": "2026-12-23T02:48:50Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12GS01": {
       "status": "todo",
@@ -85,7 +94,7 @@
     },
     "T12GS06b": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true,
       "corrected": 1
     }
@@ -112,6 +121,5 @@
     "log": "autobuild/logs/T12GS06a.build.1.log",
     "at": "2026-12-23T02:44:18Z"
   },
-  "taken_over_at": "2026-12-23T01:13:35Z",
-  "reason": "correcting T12GS06a: repairs of the Fable review come first"
+  "taken_over_at": "2026-12-23T01:13:35Z"
 }

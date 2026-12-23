@@ -8,9 +8,15 @@
 // `@erp/records`): fields hidden from the reader now are cut, a record or type the reader cannot
 // read now gives `{}`. The hold of a booking (`schedule.book`) repeats times and source of the
 // booking record, so it passes the same re-check (`auditDetails`, for every reader of a tenant).
+// So do the rows that count records: with no read access to the record type they are about the
+// detail is `{}`, and under a read rule their counts are cut (`aboutOf` names the type of the rows
+// that do not name it themselves).
 // The rows of legal entities and manual rates repeat what `money.entities.list` and
 // `money.rates.list` answer only with the grant `customize` (tax numbers, addresses, notes):
-// without it a reader sees the members every member reads elsewhere (`MONEY_SHOWN`).
+// without it a reader sees the members every member reads elsewhere (`MONEY_SHOWN`). The values of
+// module settings are read with that grant alone (`settings.module.*`), so they are cut as well.
+// The name of an uploaded file is shown by the file's own procedures only, after the check of its
+// record and field: no reader of the log gets it.
 import {
   type AuditCursor,
   type AuditLogRow,
@@ -21,7 +27,8 @@ import {
   type Json,
   readAuditPage,
 } from '@erp/db';
-import { auditDetailsFor } from '@erp/records';
+import { type AuditDetailInput, auditDetailsFor, EVERY_TYPE } from '@erp/records';
+import { type InboxTypeKey, readBinding } from '../inbox/binding.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { readScheduleBinding } from '../schedule/binding.ts';
 import { impl } from './base.ts';
@@ -33,6 +40,32 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The audit action of a booking's hold (`schedule/book.ts`, `schedule/calendly-events.ts`). */
 const BOOK_ACTION = 'schedule.book';
+/** The object kinds of the schedule's rows about bookings (`schedule/book.ts`, `sweep.ts`). */
+const SCHEDULE_KINDS: ReadonlySet<string> = new Set(['schedule_booking', 'schedule_holds_sweep']);
+/** The object kinds of the inbox's rows about records, and the inbox type of each. */
+const INBOX_KINDS: ReadonlyMap<string, InboxTypeKey> = new Map([
+  ['inbox_conversation', 'inbox_conversation'],
+  ['inbox_message', 'inbox_message'],
+  ['inbox_sweep', 'inbox_message'],
+  ['lead', 'lead'],
+]);
+/** The inbox's actions whose row repeats the author of the message (`inbox/outbound.ts`). */
+const AUTHOR_ACTIONS: ReadonlySet<string> = new Set(['inbox.message.queue', 'inbox.message.send']);
+/** The action whose row repeats the AI state of the conversation (`inbox/ai/drafts.ts`). */
+const RELEASE_ACTION = 'inbox.conversation.release';
+/**
+ * By object kind, the members that count records of every type: the stages of the records' split
+ * storage (`records-split.ts` of @erp/db) and a restore of the workspace (`restore/` of the staff
+ * app), whose totals are per table and per event topic.
+ */
+const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
+  ['tenant_storage', ['rows', 'removed', 'index_rows']],
+  ['tenant_restore_run', ['tables', 'outbox', 'totals']],
+]);
+/** The object kind of the rows of module settings (`settings-module/store.ts`). */
+const SETTING_KIND = 'module_setting';
+/** The object kind of the rows of uploads (`procedures/files.ts`, `jobs/file-jobs.ts`). */
+const FILE_KIND = 'file';
 
 /**
  * By object kind of the money settings: the members of `changes` a reader without the grant
@@ -65,43 +98,122 @@ function shownChanges(detail: Json, shown: ReadonlySet<string>): Json {
   };
 }
 
+/** `detail` without `members`. */
+function without(detail: Json, members: readonly string[]): Json {
+  if (typeof detail !== 'object' || detail === null || Array.isArray(detail)) return detail;
+  return Object.fromEntries(Object.entries(detail).filter(([key]) => !members.includes(key)));
+}
+
+type DetailReader = Pick<TenantContext, 'db' | 'schema' | 'policy' | 'actor' | 'grants'>;
+type DetailRow = Pick<AuditLogRow, 'action' | 'object_kind' | 'object_id' | 'detail'>;
+/** What the masking must be told of a row beyond the row itself. */
+type About = Pick<AuditDetailInput, 'typeId' | 'copies' | 'counts'>;
+
+/** The record type `detail` names itself, if any. */
+const typeIdIn = (detail: Json): unknown => (detail as { typeId?: unknown } | null)?.typeId;
+
+/** The record types of the imports of `rows` that do not name it (rows written before T12GS06b). */
+async function importTypes(
+  t: DetailReader,
+  rows: readonly DetailRow[],
+): Promise<Map<string, string>> {
+  const ids = rows
+    .filter((r) => isImport(t, r) && typeof typeIdIn(r.detail) !== 'string')
+    .map((r) => r.object_id);
+  if (ids.length === 0) return new Map();
+  const found = await t.db.read((tx) =>
+    tx.query<{ id: string; type_id: string }>(
+      `select id::text as id, type_id::text as type_id from tenant.imports
+        where tenant_id = $1::uuid and id = any($2::uuid[])`,
+      [tx.tenantId, ids],
+    ),
+  );
+  return new Map(found.map((r) => [r.id, r.type_id]));
+}
+
+/** Whether `r` is about one import; the row of the daily sweep has the tenant as its object. */
+const isImport = (t: DetailReader, r: DetailRow): boolean =>
+  r.object_kind === 'import' && UUID.test(r.object_id) && r.object_id !== t.db.tenantId;
+
+/**
+ * For the rows of a page that repeat record values or count records without naming the type: the
+ * type, the fields and the counts, from the stored bindings of the schedule and the inbox (each
+ * read only when the page has a row of its kinds). A binding that is gone names no type, so such a
+ * row shows nothing.
+ */
+async function aboutOf(
+  t: DetailReader,
+  rows: readonly DetailRow[],
+): Promise<(row: DetailRow) => About> {
+  const booking = rows.some((r) => SCHEDULE_KINDS.has(r.object_kind))
+    ? (await readScheduleBinding(t.db, t.schema)).stored?.schedule_booking
+    : undefined;
+  const inbox = rows.some((r) => INBOX_KINDS.has(r.object_kind))
+    ? (await readBinding(t.db, t.schema)).stored
+    : null;
+  const imports = await importTypes(t, rows);
+
+  return (r) => {
+    if (r.object_kind === 'schedule_booking' && r.action === BOOK_ACTION) {
+      const fields = booking?.typeId === typeIdIn(r.detail) ? booking?.fields : undefined;
+      return {
+        copies: {
+          startsAt: fields?.starts_at ?? null,
+          endsAt: fields?.ends_at ?? null,
+          source: fields?.source ?? null,
+        },
+      };
+    }
+    if (SCHEDULE_KINDS.has(r.object_kind)) return { typeId: booking?.typeId ?? null };
+    const inboxType = INBOX_KINDS.get(r.object_kind);
+    if (inboxType) {
+      const about: About = { typeId: inbox?.[inboxType].typeId ?? null };
+      if (AUTHOR_ACTIONS.has(r.action)) {
+        about.copies = { author: inbox?.inbox_message.fields.author ?? null };
+      } else if (r.action === RELEASE_ACTION) {
+        // The field is optional: without it no record holds the state.
+        const field = inbox?.inbox_conversation.fields.ai_state;
+        about.copies = field ? { aiState: field } : {};
+      } else if (r.object_kind === 'inbox_message') {
+        // The assignment of an incoming message says how many leads its sender fits.
+        const lead = inbox?.lead.typeId ?? null;
+        about.counts = { leadCandidates: lead, newLead: lead };
+      }
+      return about;
+    }
+    if (isImport(t, r) && typeof typeIdIn(r.detail) !== 'string') {
+      return { typeId: imports.get(r.object_id) ?? null };
+    }
+    const all = COUNTS_OF_ALL.get(r.object_kind);
+    return all ? { counts: Object.fromEntries(all.map((member) => [member, EVERY_TYPE])) } : {};
+  };
+}
+
 /**
  * The details of `rows` as the member of `t` may see them now (`auditDetailsFor`). A
  * `schedule.book` row has the booking record's id as its object and repeats three of its values;
- * the stored schedule binding names their fields (read only when the page has such a row). When
- * the binding is gone or names another type now, those values are not shown. The rows of money
- * settings are cut to `MONEY_SHOWN` for a reader without `customize`.
+ * the stored schedule binding names their fields. When the binding is gone or names another type
+ * now, those values are not shown. Rows that count records are cut to what the member may read
+ * (`aboutOf`). The name of a file is never shown. A reader without `customize` sees the rows of
+ * money settings cut to `MONEY_SHOWN` and those of module settings without their values.
  */
-export async function auditDetails(
-  t: Pick<TenantContext, 'db' | 'schema' | 'policy' | 'actor' | 'grants'>,
-  rows: readonly Pick<AuditLogRow, 'action' | 'object_kind' | 'object_id' | 'detail'>[],
-): Promise<Json[]> {
-  const isBooking = (r: (typeof rows)[number]) =>
-    r.action === BOOK_ACTION && r.object_kind === 'schedule_booking';
-  const bound = rows.some(isBooking)
-    ? (await readScheduleBinding(t.db, t.schema)).stored?.schedule_booking
-    : undefined;
-  const copiesOf = (r: (typeof rows)[number]) => {
-    const typeId = (r.detail as { typeId?: unknown } | null)?.typeId;
-    const fields = bound !== undefined && bound.typeId === typeId ? bound.fields : undefined;
-    return {
-      startsAt: fields?.starts_at ?? null,
-      endsAt: fields?.ends_at ?? null,
-      source: fields?.source ?? null,
-    };
-  };
+export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]): Promise<Json[]> {
+  const about = await aboutOf(t, rows);
   const details = await auditDetailsFor(
     { db: t.db, schema: t.schema, policy: t.policy, actor: t.actor },
     rows.map((r) => ({
       objectKind: r.object_kind,
       objectId: r.object_id,
       detail: r.detail,
-      ...(isBooking(r) ? { copies: copiesOf(r) } : {}),
+      ...about(r),
     })),
   );
-  if (t.grants.customize) return details;
   return details.map((detail, i) => {
-    const shown = MONEY_SHOWN.get(rows[i]?.object_kind ?? '');
+    const kind = rows[i]?.object_kind ?? '';
+    if (kind === FILE_KIND) return without(detail, ['name']);
+    if (t.grants.customize) return detail;
+    if (kind === SETTING_KIND) return without(detail, ['before', 'after']);
+    const shown = MONEY_SHOWN.get(kind);
     return shown ? shownChanges(detail, shown) : detail;
   });
 }
@@ -151,7 +263,7 @@ export function auditFilterOf(given: AuditFilterInput): AuditPageFilter {
  * answer with it.
  */
 export async function auditItems(
-  t: Pick<TenantContext, 'db' | 'schema' | 'policy' | 'actor' | 'grants'>,
+  t: DetailReader,
   filter: AuditPageFilter,
   cursor: AuditCursor | null,
   limit: number,
