@@ -147,6 +147,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 12. Pull request 174, Repair by cause: the frozen SQL isolation contract test in slices (order 108); a test only, chain d. Deploy: nothing (a test only)
 13. Pull request 154, TIMPV1 (source interface, test kit, Pipedrive; chain D). Stood at place 2 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing (feature key intake.pipedrive stays off)
 14. Pull request 163, TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing
+15. Pull request 176, TSCH2, chain a. Deploy: tenant migrations 3730 to 3733, additive, before the new code serves; no required variable (OAUTH_GOOGLE_*, OAUTH_MICROSOFT_* optional, for the sign-in only); no start-up check
 
 ## Who builds what
 
@@ -244,7 +245,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T21:33Z, orders read 119 of 126; 26 places
+- a: last heard from 2026-12-23T21:35Z, orders read 119 of 126; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 126; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T21:31Z, orders read 125 of 126; 15 places
 - d: last heard from 2026-12-23T21:30Z, orders read 125 of 126; 19 places
