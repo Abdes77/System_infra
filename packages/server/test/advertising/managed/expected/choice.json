@@ -1214,7 +1214,7 @@
   },
   {
     "id": "google-and-microsoft-both-passed-over",
-    "why": "No provider. Google has waited for a slot for 4 days and is passed over; Microsoft has waited for the manager for exactly 24 hours and is passed over now. Meta can be opened and has no request, so not every platform is passed over and both count as impossible. When both are passed over the answer is both: 2 places, 0 filled. Both requests stand already.",
+    "why": "No provider. Google has waited for a slot for 4 days and is passed over; Microsoft can be opened, because our manager there is signed in, but the manager lacks a right: the request has waited for that for exactly 24 hours and is passed over now. Meta can be opened and has no request, so not every platform is passed over and both count as impossible. When both are passed over the answer is both: 2 places, 0 filled. Both requests stand already.",
     "given": {
       "now": "2027-03-10T09:00:00.000Z",
       "tenant": "on",
@@ -1304,7 +1304,7 @@
     },
     "next": [
       {
-        "why": "The manager is back and the account at Microsoft is made. Google is still passed over, so the answer is Microsoft alone, and it fills the 1 place.",
+        "why": "The manager got the right and the account at Microsoft is made. Google is still passed over, so the answer is Microsoft alone, and it fills the 1 place.",
         "given": {
           "now": "2027-03-11T09:00:00.000Z",
           "tenant": "on",
