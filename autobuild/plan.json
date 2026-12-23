@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-T09E",
-  "branch": "claude/final-build-t09e",
+  "branch": "claude/final-build-t09e-a",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewyVWhzN96aigM3Jxi5",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmfq6pRV3EiFMQnfkD",
   "requirements": {
     "Q9.30": "Migration 0930_webhooks.sql: tenant.webhook_endpoints and tenant.webhook_deliveries as design 3.2, protected, with Drizzle, factories, extras lines and restore kinds; pnpm db:migrate passes twice",
     "Q9.31": "newWebhookSecret, signWebhook, verifyWebhookSignature: webhook-id, webhook-timestamp, webhook-signature v1,<base64>; two signatures during 24 hours after a rotation; the scheme checked against its reference library",

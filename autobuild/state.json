@@ -2,8 +2,8 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-22T02:24:32Z",
-  "runner": "01LiNewyVWhzN96aigM3Jxi5",
-  "lean": true,
+  "runner": "016VpDmmfq6pRV3EiFMQnfkD",
+  "lean": false,
   "current": null,
   "steps": {
     "T09ES01": {
@@ -92,6 +92,7 @@
     "T09ES08",
     "T09ES09"
   ],
-  "watchdog": "trig_013rmsBBR1w7cUb2w2xPVCwj",
-  "runner_started_at": "2026-12-22T02:24:36Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-22T02:24:36Z",
+  "taken_over_at": "2026-12-23T09:55:16Z"
 }
