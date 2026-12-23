@@ -58,3 +58,20 @@ The review of a new part's design that `autobuild/COORDINATION.md` section 13, p
 | S7 | Nobody owned `own` | TUP5's loader builds it (Q47.16) |
 | S8 | The step tables named Opus for the last review | "fable, high (arranged by the chain session)" |
 | S9 | Small gaps | `personalCaller` has three arguments everywhere; every preview is refused, by `previewOptions`; `keep` holds only ids of the user's app; `after: null` for an own field; one `PersonalBase`; one rows file a track; the staff list keeps its rows; the shared files are named under "Owns"; clause 6.17 of `records.md`; the topics are never offered to webhooks; a field of a removed type stays listed; figures for an open browser (KUP8) and for 5,000 daily jobs (KUP13) |
+
+### Check of the must repairs (Opus, high, an agent that did not see the work; at `30e4389b`)
+
+M1 and M2 right and complete. The decision on D5 right and stated the same everywhere, but not buildable as first written; M3 right in substance, not wired. All repaired; as agreed with the chain session there is no further round, so **these last repairs have not been reviewed**.
+
+| Finding | Repair |
+| --- | --- |
+| `createPersonalValues` and `markPersonal` took a bare user id | they take a `PersonalUser` |
+| The statement over all users of one record had two homes, one of which the check refuses | `person.ts` is a named exception, read line by line like `makers.ts` |
+| `personal_page_shares` has `owner_id`; three statements had neither owner nor exception | the column comes from a closed map; the exceptions are named one by one (design section 4) |
+| Nobody owned the calls of M3; T12I's export has no staff side | the staff procedure `personalData.export` in TUP2; Q47.211 says who joins the two tracks |
+| The brand had no constructor, inserts no builder, the loader no maker | `personalUser`, `ownColumns`, `personalReader` |
+| Limits and field types stood where their users cannot import them | `packages/config/src/personal/limits.ts`, `packages/records/src/model/personal-field.ts` |
+| Counting with the same `where` proves little and can raise a false alarm | keys locked, exactly those deleted, repeated; and said that the attack rows, not the counts, find a wrong user |
+| The predicate hung on an unnamed member; a null would drop ordinary rows | `detail.procedure`, null-safe, with a case |
+| Part 46 and T12H would not learn of it | sections 15 and 19; their specs belong to their chains, which chain D's session tells |
+| Audit object of an erasure, export of a member, T12I's own list of tables, a signature | written down |
