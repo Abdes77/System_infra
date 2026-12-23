@@ -251,7 +251,8 @@ const isId = (value: unknown): value is string =>
 
 const ID = z.string().regex(ID_PATTERN);
 const TOKEN = z.string().regex(TOKEN_PATTERN);
-const POSITION = z.union([TOKEN, z.int().min(0).max(1_000_000)]);
+/** A number is never 0: it stands with the id before it, and a list is not gone on with at its start. */
+const POSITION = z.union([TOKEN, z.int().min(1).max(1_000_000)]);
 
 const contactsPlace = z
   .strictObject({

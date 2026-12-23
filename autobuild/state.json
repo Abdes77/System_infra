@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:28:03Z",
   "runner": "01Mqro94uQMohiEqPsdmG2dS",
   "lean": true,
-  "current": {
-    "id": "TIMPVMS04",
-    "phase": "review",
-    "attempt": 2,
-    "base": "9cfa0ae612c7a3f2ff8e27a0c1f7d4ccccbdb65a",
-    "issued": false,
-    "issued_at": "2026-12-23T18:12:53Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVMS01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TIMPVMS04": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T18:26:42Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVMS05": {
       "status": "todo",
@@ -77,12 +72,5 @@
   ],
   "watchdog": "trig_01JoanCvuroXgBYcSaFYYTM7",
   "runner_started_at": "2026-12-23T16:28:05Z",
-  "last_failure": {
-    "id": "TIMPVMS04",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TIMPVMS07.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-23T18:12:53Z"
-  }
+  "reason": "briefs of later steps are amended after TIMPVMS04"
 }

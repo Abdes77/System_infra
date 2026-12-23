@@ -537,6 +537,8 @@ describe('cursor and mark', () => {
     { ...good, p: 5 },
     { ...good, p: 'x', last: 'a' },
     { ...good, p: 5, last: 'a' },
+    { ...good, s: 'top', p: 0, last: 'a' },
+    { ...good, s: 'top', p: 1_000_001, last: 'a' },
     { ...good, s: 'end', p: 'x' },
     { ...good, s: 'rest' },
     { ...good, s: 'rest', n: 1 },
@@ -562,6 +564,7 @@ describe('cursor and mark', () => {
     for (const group of [
       { v: 1 },
       { v: 1, p: 1 },
+      { v: 1, p: 0, last: 'a' },
       { v: 1, ids: ['a'] },
       { v: 1, ids: ['a'], n: 1 },
       { v: 1, p: 'x', n: 0 },
