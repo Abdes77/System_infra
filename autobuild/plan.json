@@ -180,7 +180,7 @@
         "Q45.1101"
       ],
       "checks": [
-        "! grep -rnE \"stdnum\" packages/*/src packages/*/test packages/knowledge/package.json pnpm-workspace.yaml pnpm-lock.yaml tools/checks/pins.mjs",
+        "! grep -rnE \"(from|import)[ (]*['\\\"]stdnum|^ *['\\\"]?stdnum['\\\"]?:|stdnum@\" packages/*/src packages/knowledge/package.json pnpm-workspace.yaml pnpm-lock.yaml tools/checks/pins.mjs",
         "grep -qE 'export function personalNumber\\b' packages/knowledge/src/profile/personal-number.ts",
         {
           "cmd": "node tools/verify.mjs --only typecheck",

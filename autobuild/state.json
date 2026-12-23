@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
@@ -93,6 +93,11 @@
     "TWS11S11b": {
       "status": "todo",
       "attempts": 0
+    },
+    "TWS11S01c": {
+      "status": "todo",
+      "attempts": 0,
+      "rescued": true
     }
   },
   "known": [
@@ -121,5 +126,12 @@
   ],
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
   "runner_started_at": "2026-12-23T16:59:53Z",
-  "reason": "replace stdnum before S01"
+  "last_failure": {
+    "id": "TWS11S01c",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS11S01c.md) says:\nThe plan's check for this step contradicts its brief. The check (`! grep -rnE \"stdnum\" packages/*/src packages/*/test …`, as the coordinator quoted it) allows the word `stdnum` nowhere in the test folders, while Outcome 1 of the brief asks that \"`stdnum` becomes a case that the import rule refuses\". That case is the test \"refuses stdnum\" in `packages/knowledge/test/imports.test.ts` (lines 147 to 149) and has to name the package, so the check fails on work that follows the brief. The word was not renamed, split or hidden to pass it, and no code was changed in attempt 2. The check has to be corrected in the plan; every \"Done when\" item of the brief itself held in attempt 1. The rest of this report is that of attempt 1; its commands were not run again.\n\n# TWS11S01c: `jsvat` in place of `stdnum`, and the check of personal numbers\n\n## Built\n- The swap in the files of the brief: catalog `jsvat: 2.5.4`, `allowedMajor` `jsvat: '2'`, `catalog:`, `ALLOWED_PACKAGES`, no subpath. `imports.test.ts` now refuses `stdnum`, `stdnum/se`, `stdnum/gb`, `jsvat/` and `jsvat/lib/es6`.\n- `packages/knowledge/src/profile/personal-number.ts`: `personalNumber` and `personalVatNumber`.\n- `docs/DECISIONS.md`: o",
+    "log": null,
+    "at": "2026-12-23T17:35:02Z"
+  }
 }

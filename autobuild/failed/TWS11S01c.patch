@@ -1,0 +1,612 @@
+diff --git a/packages/knowledge/package.json b/packages/knowledge/package.json
+index f42cd828..53e7b8b8 100644
+--- a/packages/knowledge/package.json
++++ b/packages/knowledge/package.json
+@@ -14,9 +14,9 @@
+   "dependencies": {
+     "@csstools/css-tokenizer": "catalog:",
+     "htmlparser2": "catalog:",
++    "jsvat": "catalog:",
+     "libphonenumber-js": "catalog:",
+     "robots-parser": "catalog:",
+-    "stdnum": "catalog:",
+     "zod": "catalog:"
+   },
+   "devDependencies": {
+diff --git a/packages/knowledge/src/profile/personal-number.ts b/packages/knowledge/src/profile/personal-number.ts
+new file mode 100644
+index 00000000..38ea2af5
+--- /dev/null
++++ b/packages/knowledge/src/profile/personal-number.ts
+@@ -0,0 +1,105 @@
++// Is this number a person's? The register or VAT number of a one-person business can be the owner's
++// personal number, and that is never read into a profile (docs/design/part-45.md section 6).
++//
++// Written from the rules the authorities publish:
++// - Sweden: Skatteverket, "Personnummer" (SKV 704) and "Samordningsnummer" (day + 60); lag (2022:1697)
++//   om samordningsnummer. The VAT number of a sole trader is `SE`, the personal number and `01`.
++// - Denmark: CPR-kontoret, "Personnummeret i CPR" and "Personnumre uden kontrolciffer (modulus 11
++//   kontrol)" on cpr.dk: valid numbers without a right check digit are given since 2007.
++// - Norway: Skatteetaten, folkeregisterhåndboken § 2-2 (birth number, and D number with day + 40), and
++//   folkeregisterforskriften § 2-2-1. From 2032 numbers with another first check digit are given; this
++//   file does not know them yet.
++// - Finland: Digi- ja väestötietovirasto (dvv.fi), "Henkilötunnus" and its reform of 2023 (more signs
++//   for a century). The numbers 900 to 999, given for a time only, count as well.
++// - VAT numbers: the European Commission's table of the structure of VAT numbers (VIES) and the tax
++//   authorities: Agencia Tributaria (NIF: digits or `K`, `L`, `M`, NIE: `X`, `Y`, `Z`), Finanční správa
++//   (DIČ of a person: the birth number, or 9 digits), НАП (ЕГН and the numbers of foreigners: 10 digits, a
++//   legal entity has 9), Valsts ieņēmumu dienests (the personal code starts with 0 to 3).
++//
++// Where the form does not tell, `personalVatNumber` answers `false`, and that is no proof that the
++// number is not a person's. In Croatia (OIB) and Italy (partita IVA) a person's number and a legal
++// entity's have the same form. No other country is told apart here either, also not Portugal and
++// Ireland, where a part of the numbers would show it.
++
++/** A number is far shorter, however it is spaced. */
++const MAX_CHARS = 40;
++
++/** Capitals without blanks, invisible characters, dots and slashes; every dash is `-`. */
++function compact(text: string): string {
++  if (text.length > MAX_CHARS) return '';
++  return text
++    .replace(/[\s\p{Cf}./]/gu, '')
++    .replace(/[\p{Pd}\u2212]/gu, '-')
++    .toUpperCase();
++}
++
++const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
++
++/** `year` may be its last two digits: 2000 was a leap year, so only 29 February 1900 passes wrongly. */
++function isDate(day: number, month: number, year: number): boolean {
++  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
++  const last = month === 2 && leap ? 29 : (DAYS[month - 1] ?? 0);
++  return day >= 1 && day <= last;
++}
++
++/** The two digits at `at`. */
++const pair = (digits: string, at: number): number => Number(digits.slice(at, at + 2));
++
++function swedish(text: string): boolean {
++  const digits = /^(?:18|19|20)?(\d{10})$/.exec(text.replace(/[-+]/g, ''))?.[1];
++  if (digits === undefined) return false;
++  const month = pair(digits, 2);
++  const day = pair(digits, 4);
++  if (month < 1 || month > 12) return false;
++  if (!((day >= 1 && day <= 31) || (day >= 61 && day <= 91))) return false;
++  let sum = 0;
++  for (let i = 0; i < 10; i++) {
++    const n = Number(digits[i]) * (i % 2 === 0 ? 2 : 1);
++    sum += n > 9 ? n - 9 : n;
++  }
++  return sum % 10 === 0;
++}
++
++function danish(text: string): boolean {
++  const digits = text.replace(/-/g, '');
++  return /^\d{10}$/.test(digits) && isDate(pair(digits, 0), pair(digits, 2), pair(digits, 4));
++}
++
++const NORWAY_FIRST = [3, 7, 6, 1, 8, 9, 4, 5, 2, 1];
++const NORWAY_SECOND = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2, 1];
++
++function norwegian(text: string): boolean {
++  const digits = text.replace(/-/g, '');
++  if (!/^\d{11}$/.test(digits)) return false;
++  const day = pair(digits, 0);
++  if (!isDate(day > 40 ? day - 40 : day, pair(digits, 2), pair(digits, 4))) return false;
++  return [NORWAY_FIRST, NORWAY_SECOND].every(
++    (weights) => weights.reduce((sum, w, i) => sum + w * Number(digits[i]), 0) % 11 === 0,
++  );
++}
++
++const FINLAND_CHECK = '0123456789ABCDEFHJKLMNPRSTUVWXY';
++
++function finnish(text: string): boolean {
++  const found = /^(\d{6})([-+A-FU-Y])(\d{3})([0-9A-Y])$/.exec(text);
++  if (found === null) return false;
++  const [, date = '', sign = '', serial = '', check] = found;
++  const century = sign === '+' ? 1800 : /[A-F]/.test(sign) ? 2000 : 1900;
++  if (!isDate(pair(date, 0), pair(date, 2), century + pair(date, 4))) return false;
++  return FINLAND_CHECK[Number(date + serial) % 31] === check;
++}
++
++const CHECKS = { SE: swedish, DK: danish, NO: norwegian, FI: finnish };
++
++/** True when the text, blanks and separators apart, is a personal number of that country (ISO code) by form, date and check digit. */
++export function personalNumber(text: string, country: 'SE' | 'DK' | 'NO' | 'FI'): boolean {
++  return CHECKS[country](compact(text));
++}
++
++/** True when a VAT number that is right (with prefix, compact) can be a natural person's. */
++export function personalVatNumber(vat: string): boolean {
++  const number = compact(vat).replace(/-/g, '');
++  const sweden = /^SE(\d{10})01$/.exec(number)?.[1];
++  if (sweden !== undefined) return swedish(sweden);
++  return /^(?:ES[\dKLMXYZ]|CZ\d{9,10}$|BG\d{10}$|LV[0-3])/.test(number);
++}
+diff --git a/packages/knowledge/test/imports.test.ts b/packages/knowledge/test/imports.test.ts
+index 8709afd7..e47e60eb 100644
+--- a/packages/knowledge/test/imports.test.ts
++++ b/packages/knowledge/test/imports.test.ts
+@@ -26,19 +26,14 @@ export function specifiers(source: string): string[] {
+ export const ALLOWED_PACKAGES = [
+   '@csstools/css-tokenizer',
+   'htmlparser2',
++  'jsvat',
+   'libphonenumber-js',
+   'robots-parser',
+-  'stdnum',
+   'zod',
+ ];
+ 
+ /** The subpaths of those packages that may be imported, each by exact match. */
+-export const ALLOWED_SUBPATHS = [
+-  'libphonenumber-js/max',
+-  ...'at be bg ca cy cz de dk ee es fi fr gb gr hr hu ie it lt lu lv mt nl no pl pt ro se si sk us'
+-    .split(' ')
+-    .map((country) => `stdnum/${country}`),
+-];
++export const ALLOWED_SUBPATHS = ['libphonenumber-js/max'];
+ 
+ /**
+  * `files` maps a path relative to the package folder (`src/index.ts`) to its source. Returns one
+@@ -129,9 +124,7 @@ describe('imports of packages/knowledge/src', () => {
+       "import { tokenize } from '@csstools/css-tokenizer';",
+       "import { parsePhoneNumberFromString } from 'libphonenumber-js';",
+       "import max from 'libphonenumber-js/max';",
+-      "import { stdnum } from 'stdnum';",
+-      "import { orgnr } from 'stdnum/se';",
+-      "import { vat } from 'stdnum/gb';",
++      "import { checkVAT, sweden } from 'jsvat';",
+     ].join('\n');
+     expect(importViolations({ 'src/a.ts': source })).toEqual([]);
+   });
+@@ -140,10 +133,8 @@ describe('imports of packages/knowledge/src', () => {
+     for (const spec of [
+       'libphonenumber-js/min',
+       'libphonenumber-js/max/metadata',
+-      'stdnum/au',
+-      'stdnum/se/orgnr',
+-      'stdnum/lib/esm/se',
+-      'stdnum/',
++      'jsvat/lib/es6',
++      'jsvat/',
+       '@csstools/css-tokenizer/dist',
+       '@csstools/css-parser-algorithms',
+       'htmlparser2/lib/Parser',
+@@ -153,6 +144,13 @@ describe('imports of packages/knowledge/src', () => {
+     }
+   });
+ 
++  // Its README names python-stdnum (LGPL) as the source of many of its algorithms.
++  it('refuses stdnum', () => {
++    for (const spec of ['stdnum', 'stdnum/se', 'stdnum/gb']) {
++      expect(importViolations({ 'src/a.ts': `import x from '${spec}';` })).toHaveLength(1);
++    }
++  });
++
+   it('refuses any import in categories.ts', () => {
+     expect(importViolations({ 'src/categories.ts': "import { z } from 'zod';" })).toHaveLength(1);
+     expect(importViolations({ 'src/categories.ts': "import x from './text.ts';" })).toHaveLength(1);
+diff --git a/packages/knowledge/test/profile/personal-number.test.ts b/packages/knowledge/test/profile/personal-number.test.ts
+new file mode 100644
+index 00000000..700517f2
+--- /dev/null
++++ b/packages/knowledge/test/profile/personal-number.test.ts
+@@ -0,0 +1,304 @@
++// Personal numbers of Sweden, Denmark, Norway and Finland, and the VAT numbers that can be a
++// person's. Every number is made here and looked up nowhere. Sweden: the serial 238, as in the test
++// numbers Skatteverket publishes. Denmark and Norway: serials that mean a birth before 1900.
++// Finland: 900 to 999, which are given for a time only.
++import {
++  bulgaria,
++  type Country,
++  checkVAT,
++  croatia,
++  czechRepublic,
++  denmark,
++  finland,
++  italy,
++  latvia,
++  norway,
++  spain,
++  sweden,
++} from 'jsvat';
++import { describe, expect, it } from 'vitest';
++import { personalNumber, personalVatNumber } from '../../src/profile/personal-number.ts';
++
++const DIGITS = [...'0123456789'];
++
++/** The Luhn digit after nine digits. */
++function luhn(nine: string): string {
++  const sum = [...nine]
++    .map((d, i) => String(Number(d) * (i % 2 === 0 ? 2 : 1)))
++    .join('')
++    .split('')
++    .reduce((total, d) => total + Number(d), 0);
++  return String((10 - (sum % 10)) % 10);
++}
++/** Ten digits: `yymmdd`, a serial and the Luhn digit. */
++const se = (yymmdd: string, serial = '238') => yymmdd + serial + luhn(yymmdd + serial);
++
++/** Ten digits without a right check digit on purpose: `ddmmyy`, a serial, any last digit. */
++const dk = (ddmmyy: string, last = 1) => `${ddmmyy}-634${last}`;
++
++const mod11 = (digits: string, weights: number[]) =>
++  (11 - (weights.reduce((sum, w, i) => sum + w * Number(digits[i]), 0) % 11)) % 11;
++/** Eleven digits: `ddmmyy`, the first serial from 500 on that has both check digits, and those. */
++function no(ddmmyy: string): string {
++  for (let serial = 500; serial < 750; serial++) {
++    const nine = ddmmyy + serial;
++    const first = mod11(nine, [3, 7, 6, 1, 8, 9, 4, 5, 2]);
++    const second = mod11(nine + first, [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]);
++    if (first < 10 && second < 10) return `${nine}${first}${second}`;
++  }
++  throw new Error('no serial');
++}
++
++const fi = (ddmmyy: string, sign: string, serial = '917') =>
++  ddmmyy + sign + serial + '0123456789ABCDEFHJKLMNPRSTUVWXY'[Number(ddmmyy + serial) % 31];
++
++/** The same text with another last character. */
++const wrongEnd = (text: string) => text.slice(0, -1) + (text.endsWith('3') ? '4' : '3');
++
++/** `start` and the one last character with which the VAT number is right. */
++function right(country: Country, start: string, ends = DIGITS): string {
++  const end = ends.find((e) => checkVAT(start + e, [country]).isValid);
++  if (end === undefined) throw new Error(`no right number starts with ${start}`);
++  return start + end;
++}
++
++describe('personalNumber, Sweden', () => {
++  const ten = se('850317');
++  it.each([
++    ['ten digits', ten],
++    ['ten digits with a dash', `${ten.slice(0, 6)}-${ten.slice(6)}`],
++    ['a plus (over a hundred years)', `${ten.slice(0, 6)}+${ten.slice(6)}`],
++    ['twelve digits', `19${ten}`],
++    ['twelve digits with a dash', `18${ten.slice(0, 6)}-${ten.slice(6)}`],
++    ['blanks', ` ${ten.slice(0, 6)} - ${ten.slice(6)} `],
++    ['a long dash and a no-break space', `${ten.slice(0, 6)}\u2013\u00a0${ten.slice(6)}`],
++    ['a soft hyphen', `${ten.slice(0, 6)}\u00ad${ten.slice(6)}`],
++    ['a coordination number, day 61', se('850361')],
++    ['a coordination number, day 91', se('850391')],
++    ['a coordination number of twelve digits', `20${se('050377')}`],
++  ])('accepts %s', (_, text) => expect(personalNumber(text, 'SE')).toBe(true));
++
++  it.each([
++    ['a wrong check digit', wrongEnd(ten)],
++    ['a coordination number with a wrong check digit', wrongEnd(se('850377'))],
++    ['month 00', se('850017')],
++    ['month 13', se('851317')],
++    ['day 00', se('850300')],
++    ['day 32', se('850332')],
++    ['day 60', se('850360')],
++    ['day 92', se('850392')],
++    ['nine digits', ten.slice(0, 9)],
++    ['eleven digits', `9${ten}`],
++    ['a century that is none', `16${ten}`],
++    ['a letter', `${ten.slice(0, 9)}A`],
++    ['nothing', ''],
++  ])('refuses %s', (_, text) => expect(personalNumber(text, 'SE')).toBe(false));
++
++  it('finds every single wrong digit of the serial and the check digit', () => {
++    for (let at = 6; at < 10; at++) {
++      for (const d of DIGITS) {
++        const text = ten.slice(0, at) + d + ten.slice(at + 1);
++        expect(personalNumber(text, 'SE')).toBe(text === ten);
++      }
++    }
++  });
++
++  it('refuses the number of a legal entity: third digit 2 to 9, right check digit', () => {
++    for (let first = 1; first <= 9; first++) {
++      for (let third = 2; third <= 9; third++) {
++        const org = se(`${first}6${third}012`, '345');
++        expect(checkVAT(`SE${org}01`, [sweden]).isValid).toBe(true);
++        for (const text of [org, `${org.slice(0, 6)}-${org.slice(6)}`, `16${org}`]) {
++          expect(personalNumber(text, 'SE')).toBe(false);
++        }
++      }
++    }
++  });
++});
++
++describe('personalNumber, Denmark', () => {
++  it('accepts a date and any four digits, whatever modulus 11 says', () => {
++    for (let last = 0; last < 10; last++) {
++      expect(personalNumber(dk('170385', last), 'DK')).toBe(true);
++    }
++  });
++  it.each([
++    ['no dash', dk('170385').replace('-', '')],
++    ['a blank', dk('170385').replace('-', ' ')],
++    ['29 February of a leap year', dk('290284')],
++  ])('accepts %s', (_, text) => expect(personalNumber(text, 'DK')).toBe(true));
++
++  it.each([
++    ['30 February', dk('300284')],
++    ['29 February of another year', dk('290285')],
++    ['31 April', dk('310485')],
++    ['day 00', dk('000385')],
++    ['month 13', dk('171385')],
++    ['month 00', dk('170085')],
++    ['nine digits', dk('170385').slice(0, -1)],
++    ['eleven digits', `${dk('170385')}2`],
++  ])('refuses %s', (_, text) => expect(personalNumber(text, 'DK')).toBe(false));
++
++  it('refuses the number of a legal entity', () => {
++    const vat = right(denmark, 'DK1703856');
++    expect(personalNumber(vat.slice(2), 'DK')).toBe(false);
++  });
++});
++
++describe('personalNumber, Norway', () => {
++  const born = no('170385');
++  it.each([
++    ['a birth number', born],
++    ['blanks', `${born.slice(0, 6)} ${born.slice(6)}`],
++    ['dots', `17.03.85 ${born.slice(6)}`],
++    ['a D number', no('570385')],
++    ['a D number of day 71', no('710385')],
++    ['29 February of a leap year', no('290284')],
++  ])('accepts %s', (_, text) => expect(personalNumber(text, 'NO')).toBe(true));
++
++  it.each([
++    ['a wrong second check digit', wrongEnd(born)],
++    ['a wrong first check digit', born.slice(0, 9) + wrongEnd(born.slice(9, 10)) + born[10]],
++    ['a D number with a wrong check digit', wrongEnd(no('570385'))],
++    ['30 February', no('300284')],
++    ['29 February of another year', no('290285')],
++    ['day 40', no('400385')],
++    ['day 72', no('720385')],
++    ['month 13', no('171385')],
++    ['ten digits', born.slice(0, 10)],
++    ['twelve digits', `${born}0`],
++  ])('refuses %s', (_, text) => expect(personalNumber(text, 'NO')).toBe(false));
++
++  it('refuses the number of a legal entity', () => {
++    // Nine digits; the VAT number adds MVA. Not every start has a check digit, this one has.
++    const nine = '91703856';
++    const org = nine + String(mod11(nine, [3, 2, 7, 6, 5, 4, 3, 2]));
++    expect(checkVAT(`NO${org}`, [norway]).isValid).toBe(true);
++    expect(personalNumber(org, 'NO')).toBe(false);
++    expect(personalNumber(`${org} MVA`, 'NO')).toBe(false);
++  });
++});
++
++describe('personalNumber, Finland', () => {
++  it.each([...'+-YXWVUABCDEF'])('accepts the century sign %s', (sign) => {
++    expect(personalNumber(fi('170385', sign), 'FI')).toBe(true);
++  });
++  it.each([
++    ['small letters', fi('170385', 'A').toLowerCase()],
++    ['blanks', fi('170385', ' - ')],
++    ['a long dash', fi('170385', '\u2013')],
++    ['29 February 2000', fi('290200', 'A')],
++  ])('accepts %s', (_, text) => expect(personalNumber(text, 'FI')).toBe(true));
++
++  it('has all 31 check characters, and only one is right', () => {
++    const seen = new Set<string>();
++    for (let serial = 900; serial < 931; serial++) {
++      const text = fi('170385', '-', String(serial));
++      seen.add(text.slice(-1));
++      const rightEnds = [...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((end) =>
++        personalNumber(text.slice(0, -1) + end, 'FI'),
++      );
++      expect(rightEnds).toEqual([text.slice(-1)]);
++    }
++    expect(seen.size).toBe(31);
++  });
++
++  it.each([
++    ['a wrong check character', wrongEnd(fi('170385', '-'))],
++    ['29 February 1900', fi('290200', '-')],
++    ['29 February 1800', fi('290200', '+')],
++    ['31 April', fi('310485', '-')],
++    ['month 13', fi('171385', '-')],
++    ['day 00', fi('000385', '-')],
++    ['no century sign', fi('170385', '')],
++    ['a letter that is no century sign', fi('170385', 'G')],
++    ['two digits in place of three', fi('170385', '-', '91')],
++  ])('refuses %s', (_, text) => expect(personalNumber(text, 'FI')).toBe(false));
++
++  it('refuses the number of a legal entity', () => {
++    const digits = right(finland, 'FI1703856').slice(2);
++    expect(personalNumber(digits, 'FI')).toBe(false);
++    expect(personalNumber(`${digits.slice(0, 7)}-${digits.slice(7)}`, 'FI')).toBe(false);
++  });
++});
++
++describe('personalVatNumber', () => {
++  const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
++  /** A Czech birth number: ten digits that eleven divides, and their pairs together too. */
++  const czechBirth = (): string => {
++    for (let serial = 0; serial < 10_000; serial++) {
++      const vat = `CZ850317${String(serial).padStart(4, '0')}`;
++      if (checkVAT(vat, [czechRepublic]).isValid) return vat;
++    }
++    throw new Error('no serial');
++  };
++
++  it.each<[string, Country, string]>([
++    ['Sweden, personal number', sweden, `SE${se('850317')}01`],
++    ['Sweden, coordination number', sweden, `SE${se('850377')}01`],
++    ['Spain, digits', spain, right(spain, 'ES12345678', LETTERS)],
++    ...[...'KLMXYZ'].map((letter): [string, Country, string] => [
++      `Spain, ${letter}`,
++      spain,
++      right(spain, `ES${letter}1234567`, LETTERS),
++    ]),
++    ['Czechia, nine digits', czechRepublic, right(czechRepublic, 'CZ45031712')],
++    ['Czechia, nine digits from 6', czechRepublic, right(czechRepublic, 'CZ61234567')],
++    ['Czechia, ten digits', czechRepublic, czechBirth()],
++    ['Bulgaria, ten digits', bulgaria, right(bulgaria, 'BG850317634')],
++    ...[...'0123'].map((digit): [string, Country, string] => [
++      `Latvia, ${digit}`,
++      latvia,
++      right(latvia, `LV${digit}103851234`),
++    ]),
++  ])('is true for %s', (_, country, vat) => {
++    expect(checkVAT(vat, [country]).isValid).toBe(true);
++    expect(personalVatNumber(vat)).toBe(true);
++  });
++
++  it.each<[string, Country, string]>([
++    ['Sweden, legal entity', sweden, `SE${se('562012', '345')}01`],
++    ['Spain, B', spain, right(spain, 'ESB1234567')],
++    ['Spain, Q', spain, right(spain, 'ESQ1234567', LETTERS)],
++    ['Czechia, eight digits', czechRepublic, right(czechRepublic, 'CZ1234567')],
++    ['Bulgaria, nine digits', bulgaria, right(bulgaria, 'BG12345678')],
++    ['Latvia, 4', latvia, right(latvia, 'LV4123456789')],
++    ['Latvia, 9', latvia, right(latvia, 'LV9123456789')],
++    // The form does not tell in these countries.
++    ['Croatia', croatia, right(croatia, 'HR1234567890')],
++    ['Italy', italy, right(italy, 'IT0123456012')],
++    ['Denmark', denmark, right(denmark, 'DK1703856')],
++    ['Finland', finland, right(finland, 'FI1703856')],
++  ])('is false for %s', (_, country, vat) => {
++    expect(checkVAT(vat, [country]).isValid).toBe(true);
++    expect(personalVatNumber(vat)).toBe(false);
++  });
++
++  it('is false without a prefix, with another ending and for nothing', () => {
++    expect(personalVatNumber(se('850317'))).toBe(false);
++    expect(personalVatNumber(`SE${se('850317')}02`)).toBe(false);
++    expect(personalVatNumber('')).toBe(false);
++  });
++});
++
++describe('long input', () => {
++  it('is false over 40 characters, also when the rest is blanks', () => {
++    const ten = se('850317');
++    expect(personalNumber(ten.padEnd(40), 'SE')).toBe(true);
++    expect(personalNumber(ten.padEnd(41), 'SE')).toBe(false);
++    expect(personalVatNumber(`SE${ten}01`.padEnd(40))).toBe(true);
++    expect(personalVatNumber(`SE${ten}01`.padEnd(41))).toBe(false);
++  });
++
++  it('is false for 200,000 digits, at once', () => {
++    const digits = '1'.repeat(200_000);
++    const start = process.cpuUsage();
++    for (const country of ['SE', 'DK', 'NO', 'FI'] as const) {
++      expect(personalNumber(digits, country)).toBe(false);
++    }
++    for (const prefix of ['SE', 'ES', 'CZ', 'BG', 'LV']) {
++      expect(personalVatNumber(prefix + digits)).toBe(false);
++    }
++    expect(process.cpuUsage(start).user / 1000).toBeLessThan(200);
++  });
++});
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 4546b5b8..a7357be8 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -186,6 +186,9 @@ catalogs:
+     jose:
+       specifier: 6.3.0
+       version: 6.3.0
++    jsvat:
++      specifier: 2.5.4
++      version: 2.5.4
+     leven:
+       specifier: 4.1.0
+       version: 4.1.0
+@@ -258,9 +261,6 @@ catalogs:
+     squawk-cli:
+       specifier: 2.74.0
+       version: 2.74.0
+-    stdnum:
+-      specifier: 1.17.5
+-      version: 1.17.5
+     stripe:
+       specifier: 23.2.0
+       version: 23.2.0
+@@ -1077,15 +1077,15 @@ importers:
+       htmlparser2:
+         specifier: 'catalog:'
+         version: 12.0.0
++      jsvat:
++        specifier: 'catalog:'
++        version: 2.5.4
+       libphonenumber-js:
+         specifier: 'catalog:'
+         version: 1.13.17
+       robots-parser:
+         specifier: 'catalog:'
+         version: 3.1.2
+-      stdnum:
+-        specifier: 'catalog:'
+-        version: 1.17.5
+       zod:
+         specifier: 'catalog:'
+         version: 4.6.7
+@@ -5024,6 +5024,10 @@ packages:
+     resolution: {integrity: sha512-POQXvpdL69+CluYsillJ7SUhKvytYjW9vG/GKpnf+xP8UWgYEM/RaMzHHofbALDiKbbP1W8UEYmgGl39WkPZsg==}
+     engines: {'0': node >= 0.2.0}
+ 
++  jsvat@2.5.4:
++    resolution: {integrity: sha512-l5RHVBQpb738Bg/R4cEDHr4nXW/SDgVWckNjgay4S9xSRLuPjFanX9I4ZYjtb4G1PHusl70iWOqkRsn/fCYN5g==}
++    deprecated: Package is unmaintained. It may still work, but no updates or security fixes are planned.
++
+   just-diff-apply@5.5.0:
+     resolution: {integrity: sha512-OYTthRfSh55WOItVqwpefPtNt2VdKsq5AnAK6apdtR6yCH8pr0CmSr710J0Mf+WdQy7K/OzMy7K2MgAfdQURDw==}
+ 
+@@ -5983,9 +5987,6 @@ packages:
+   std-env@4.3.0:
+     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
+ 
+-  stdnum@1.17.5:
+-    resolution: {integrity: sha512-pKUxn/2XqJ5IGuYbx5KwMKoVX4O7sftim2wvSU1qTtsZl2rebIuon3R/ZFQFuc0RF/dKac4Ewwq/PFJwfmvSnQ==}
+-
+   stream-browserify@3.0.0:
+     resolution: {integrity: sha512-H73RAHsVBapbim0tU2JwwOiXUj+fikfiaoYAKHF3VJfA0pe2BCzkhAHBlLG6REzE+2WNZcxOXjK7lkso+9euLA==}
+ 
+@@ -9894,6 +9895,8 @@ snapshots:
+ 
+   jsonparse@1.3.1: {}
+ 
++  jsvat@2.5.4: {}
++
+   just-diff-apply@5.5.0: {}
+ 
+   just-diff@6.0.2: {}
+@@ -10943,8 +10946,6 @@ snapshots:
+ 
+   std-env@4.3.0: {}
+ 
+-  stdnum@1.17.5: {}
+-
+   stream-browserify@3.0.0:
+     dependencies:
+       inherits: 2.0.4
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+index 688723b7..29e9de5f 100644
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -107,8 +107,8 @@ catalog:
+   esbuild: 0.28.2
+   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
+   "@vercel/routing-utils": 6.6.1
+-  # Company and VAT numbers and CSS tokens of @erp/knowledge (TWS11S01a; MIT, no dependencies).
+-  stdnum: 1.17.5
++  # VAT numbers and CSS tokens of @erp/knowledge (TWS11S01a, TWS11S01c; MIT, no dependencies).
++  jsvat: 2.5.4
+   "@csstools/css-tokenizer": 4.0.3
+ 
+ onlyBuiltDependencies:
+diff --git a/tools/checks/pins.mjs b/tools/checks/pins.mjs
+index aea6477d..757d9251 100644
+--- a/tools/checks/pins.mjs
++++ b/tools/checks/pins.mjs
+@@ -152,8 +152,8 @@ const allowedMajor = {
+   'simple-statistics': '8',
+   // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
+   'fast-check': '5',
+-  // Company and VAT numbers with their check digits, packages/knowledge (TWS11S01a; MIT, no dependencies).
+-  stdnum: '1',
++  // VAT numbers with their check digits, packages/knowledge (TWS11S01c; MIT, no dependencies).
++  jsvat: '2',
+   // Reads style sheets for the brand colours, packages/knowledge (TWS11S01a; MIT, no dependencies).
+   '@csstools/css-tokenizer': '4',
+ };
