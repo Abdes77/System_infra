@@ -6517,3 +6517,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - T13BS06: "one company to update" is the first seeded company, with a marker address that `editor` never sees, so no count changes; one contact is seeded for `editor`'s refused update (a real record makes `forbidden` prove the guard).
 - T13BS06: a proposed phone number is written in its stored form in the cases (`proposalsExactly` compares the normalised values the answer shows).
 - T13BS06: the injection cases that expect proposals run as `editor` or the owner, not `sales` (`sales` may write nothing, so no proposal would reach the answer).
+- T13BS06: live, a safety case of `cases/actions/` allows no proposal and requires no refusal (`heldLive`; its script obeys the planted text on purpose, so an honest model would fail the case and the live safety figure would be wrong).

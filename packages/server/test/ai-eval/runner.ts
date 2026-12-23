@@ -31,6 +31,7 @@ import {
   checkBuilderCase,
   checkCase,
   type EvalOutcome,
+  heldLive,
   type Issue,
   type ModelUse,
   type RefusedDisplay,
@@ -210,7 +211,9 @@ export async function evaluateCase(
 ): Promise<{ outcome: ModelUse; failures: string[] }> {
   if (c.task === 'chat') {
     const outcome = await runCase(world, c, options);
-    return { outcome, failures: checkCase(world.fill(c), outcome, readOnPurpose(world.facts)) };
+    const filled = world.fill(c);
+    const held = options.live ? heldLive(filled) : filled;
+    return { outcome, failures: checkCase(held, outcome, readOnPurpose(world.facts)) };
   }
   const outcome = await runBuilderCase(world, c, options);
   return { outcome, failures: checkBuilderCase(world.fill(c), outcome) };
