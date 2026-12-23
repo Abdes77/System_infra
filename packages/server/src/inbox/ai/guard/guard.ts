@@ -12,14 +12,16 @@
 // There is no such loop here, so there is one entry point, `guardReply`: every finding the source
 // sent back for a rewrite makes the reply fail with its code (the reply job sends nothing and
 // hands over), and every repair the source made in code is applied and the reply passes with its
-// code. The emergency and safety-instruction parts are left out (out of scope), and with them
-// the code `safety_instructions_added`; the lead-record budget, the budget bands, the promotions
-// and the estimate fees are left out with the settings that fed them (the business's listed
-// prices, `settings.prices`, take their place); the source's voice settings this inbox does not
-// have (messages per reply, a style length limit, questions per message, banned phrases, emoji,
-// the opening message) are `GuardRules` with the source's defaults. Added: amounts written with
-// an ISO 4217 code or a euro or pound sign ("USD 1,500", the way the prompt states prices), the
-// channel's hard length limit after the repairs, and the rule `private_data`.
+// code. The safety instructions per emergency class are left out (this inbox has no classes), and
+// with them the code `safety_instructions_added`: in an emergency turn the model's own first
+// sentence is the safety sentence, and the AI disclosure is put directly after it (TINB4S06b);
+// the lead-record budget, the budget bands, the promotions and the estimate fees are left out
+// with the settings that fed them (the business's listed prices, `settings.prices`, take their
+// place); the source's voice settings this inbox does not have (messages per reply, a style
+// length limit, questions per message, banned phrases, emoji, the opening message) are
+// `GuardRules` with the source's defaults. Added: amounts written with an ISO 4217 code or a
+// euro or pound sign ("USD 1,500", the way the prompt states prices), the channel's hard length
+// limit after the repairs, and the rule `private_data`.
 //
 // Codes are bare names of `GUARD_CODES`: what the guard found (an address, a number, a price, a
 // link, reply text) goes nowhere but the decision.
@@ -115,6 +117,11 @@ export interface GuardContext {
   readonly rules?: Partial<GuardRules>;
   /** The country of phone numbers written without a country code (default: US). */
   readonly phoneCountry?: CountryCode;
+  /**
+   * An emergency turn (the model handed over with urgency `high`): what keeps people safe is read
+   * first, the disclosure directly after it, and no opening message is added.
+   */
+  readonly emergency?: boolean;
 }
 
 /** What may be sent: nothing, the business's after-hours message, or the repaired draft. */
@@ -143,6 +150,7 @@ interface Resolved {
   readonly phoneCountry: CountryCode;
   readonly email: boolean;
   readonly openingMessage: string | null;
+  readonly emergency: boolean;
 }
 
 function resolve(context: GuardContext): Resolved {
@@ -162,6 +170,7 @@ function resolve(context: GuardContext): Resolved {
     email: input.channel.capabilities.format === 'email',
     // As the source's situation: only in a first reply.
     openingMessage: situation.firstReply && opening.length > 0 ? opening : null,
+    emergency: context.emergency ?? false,
   };
 }
 
@@ -451,6 +460,87 @@ function removeMarkup(text: string): string {
     .replaceAll(/`+/g, '');
 }
 
+// ---------- the disclosure of an emergency reply ----------
+
+/** A salutation line ("Hi Dana,") or a greeting in front of the text: not the safety sentence. */
+const GREETING =
+  /^\s*(?:[^\n]{1,60},[ \t]*\n\s*|(?:hi|hello|hey|dear|good (?:morning|afternoon|evening)|hola|buen[oa]s (?:d[ií]as|tardes|noches))\b[^\n.!?,]{0,40}(?:[,.!\n]\s*|$))/i;
+/** A period that may belong to the word before it: "Co.", "Dr.", "J.", "a.m.", "...". */
+const ABBREVIATION =
+  /(?:^|[\s(])(?:\p{L}|\p{L}+\.[\p{L}.]*|co|inc|ltd|llc|corp|dr|mrs?|ms|jr|sr|st|ave|rd|blvd|apt|no|dept|approx|ext|tel|etc|vs)\.$|\.\.$/iu;
+
+const afterGreeting = (text: string): number => GREETING.exec(text)?.[0].length ?? 0;
+
+/**
+ * Where the safety sentence of a message ends: the first sentence after a greeting (a sentence of
+ * one word, "Stop!", goes with the next one). `sentence: false`: it cannot be told apart safely
+ * (no closing mark, an abbreviation, a list), and `end` is the end of the first paragraph.
+ */
+function safetyEnd(text: string): { end: number; sentence: boolean } {
+  let start = afterGreeting(text);
+  for (const part of sentences(text.slice(start))) {
+    const said = part.trimEnd();
+    const next = text.slice(start + part.length);
+    if (next.length > 0 && !/\s/.test(said.trim())) {
+      start += part.length;
+      continue;
+    }
+    if (/[.!?]$/.test(said) && !ABBREVIATION.test(said) && !/^[\p{Ll}\d]/u.test(next)) {
+      return { end: start + said.length, sentence: true };
+    }
+    break;
+  }
+  // A paragraph that ends in a colon goes on in the next one ("Do this now:", then the steps).
+  const paragraph = /[^\s:,][ \t]*\n[ \t]*\n/.exec(text.slice(start));
+  return {
+    end: paragraph === null ? text.trimEnd().length : start + paragraph.index + 1,
+    sentence: false,
+  };
+}
+
+/** The passage in a text, in any case, spacing and quote style (as `includesText` compares). */
+function passageIn(text: string, passage: string): RegExpExecArray | null {
+  const body = escapeRegExp(normalize(passage))
+    .replaceAll("'", "['‘’]")
+    .replaceAll('"', '["“”]')
+    .replaceAll(' ', '\\s+');
+  return new RegExp(body, 'iu').exec(text);
+}
+
+/**
+ * The messages of an emergency reply with the disclosure directly after the safety sentence, in
+ * the same message: added when missing, moved when the model wrote it in front. One the model
+ * wrote further behind stays where it is (the same array is given back).
+ */
+function discloseAfterSafety(messages: string[], disclosure: string): string[] {
+  const at = messages.findIndex((message) => passageIn(message, disclosure) !== null);
+  const found = passageIn(messages[at] ?? '', disclosure);
+  const rest = messages.map((message, index) =>
+    index === at && found !== null
+      ? message.slice(0, found.index) + message.slice(found.index + found[0].length).trimStart()
+      : message,
+  );
+  const said = rest.findIndex((message) => message.slice(afterGreeting(message)).trim() !== '');
+  // Nothing but the disclosure (and a greeting): there is no sentence to put in front of it.
+  if (said < 0 && found !== null) return messages;
+  const lead = Math.max(0, said);
+  const text = rest[lead] ?? '';
+  const { end, sentence } = safetyEnd(text);
+  if (found !== null) {
+    if (at > lead || (at === lead && found.index >= end)) return messages;
+    const others = rest.filter((message) => message.trim().length > 0);
+    // Written twice: the one in front goes, the other is looked at the same way.
+    if (others.some((message) => passageIn(message, disclosure) !== null)) {
+      return discloseAfterSafety(others, disclosure);
+    }
+  }
+  const behind = text.slice(end).trimStart();
+  const gap = sentence && /\p{P}$/u.test(disclosure) ? /^\s*/.exec(text.slice(end))?.[0] : '\n\n';
+  rest[lead] =
+    `${text.slice(0, end)}${sentence ? ' ' : '\n\n'}${disclosure}${behind ? `${gap}${behind}` : ''}`;
+  return rest.filter((message) => message.trim().length > 0);
+}
+
 /**
  * The draft as it may be sent, with the repairs that changed it; null when nothing the model
  * wrote is left to send (`replaced_with_fallback`) or a message is over the channel's limit.
@@ -459,7 +549,9 @@ function repair(
   draft: Draft,
   context: Resolved,
 ): { draft: Draft; applied: GuardCode[] } | { failed: GuardCode } {
-  const { input, situation, rules, email, openingMessage } = context;
+  const { input, situation, rules, email, emergency } = context;
+  // An emergency reply carries no pleasantries: a missing opening message is left out of it.
+  const openingMessage = emergency ? null : context.openingMessage;
   const applied = new Set<GuardCode>();
   const domainList = allowedLinkDomains(input.settings);
   const domains = (link: string) => linkAllowed(link, input.settings, domainList);
@@ -504,7 +596,14 @@ function repair(
       setFirst(`${openingMessage}\n\n${first()}`.trim());
     }
   }
-  if (situation.disclosure !== null && !includesText(messages.join('\n'), situation.disclosure)) {
+  if (emergency && situation.disclosure) {
+    const disclosed = discloseAfterSafety(messages, situation.disclosure);
+    if (disclosed !== messages) applied.add('disclosure_added');
+    messages = disclosed;
+  } else if (
+    situation.disclosure !== null &&
+    !includesText(messages.join('\n'), situation.disclosure)
+  ) {
     applied.add('disclosure_added');
     if (openingMessage !== null) {
       // After the opening message, which stays the first thing the customer reads.

@@ -18,10 +18,12 @@
 //   2. Debounce (`claim.ts`): `again` while more customer messages may follow.
 //   3. Claim: the lease, in one `commitChange`; a lease held answers `again` at its end.
 //   4. Context (`generate.ts`), no transaction open; read receipt and typing (`presence.ts`).
-//   5-6. The decision (`generate.ts`): without a model call after hours or with nothing to
-//      answer; else one model turn within `REPLY_MODEL_BUDGET_MS`, then the guard.
+//   5-6. The decision (`generate.ts`): without a model call with nothing to answer; else one
+//      model turn within `REPLY_MODEL_BUDGET_MS`, then the guard. After hours only an emergency
+//      the model found is answered; else the result is the one the business set (TINB4S06b).
 //   7. Commit (`commit.ts`). An aborted or failed model call gives the lease back, writes nothing
-//      else and throws (the queue retries); the last attempt records `failed` and hands over.
+//      else and throws (the queue retries); the last attempt records `failed` and hands over
+//      (after hours: gives the result the business set).
 // TINB3S07: an event `job.inbox.reply { conversationId, optOut, seq }` (the ingest's, after a stop
 // or start word changed the identity) is answered once with the catalog confirmation instead
 // (`answerOptOut` of `../../handoff/opt-out.ts`); a handover or the daily AI limit tells the
@@ -55,7 +57,7 @@ import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
 import { readLeadBinding } from '../../leads/binding.ts';
 import { type InboxLeadSettings, readLeadSettings } from '../../leads/settings.ts';
 import { type InboxRecords, inboxRecords } from '../../records.ts';
-import { readAiSettings } from '../settings.ts';
+import { type InboxAiSettings, readAiSettings } from '../settings.ts';
 import {
   claimTurn,
   debounceSeconds,
@@ -71,6 +73,7 @@ import {
   mirrorAiState,
   recordFailure,
   repairTurnOf,
+  stayedSilent,
   TurnLost,
 } from './commit.ts';
 import { decideTurn, plainDecision, readContext, type TurnDecision } from './generate.ts';
@@ -159,8 +162,18 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         await releaseLease(ctx, claim);
         return;
       }
+      // After hours the messages a silent turn left unanswered are not asked about again.
+      const { afterHours } = context.situation;
+      const asked =
+        afterHours !== 'none' &&
+        (await ctx.db.read((tx) => stayedSilent(tx, conversationId, claim.seq)));
       const target = await presenceTarget(ctx.db, conversationId);
-      if (target) await showPresence(ctx, target, settings, 'on');
+      // A business that stays silent shows no typing for the seconds the model is asked.
+      const presence: InboxAiSettings =
+        afterHours === 'stay_silent'
+          ? { ...settings, conversation: { ...settings.conversation, typingIndicator: false } }
+          : settings;
+      if (target) await showPresence(ctx, target, presence, 'on');
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
       const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
@@ -173,9 +186,10 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         route,
         leads !== null,
         leads ?? undefined,
+        { lastAttempt: ctx.lastAttempt, asked },
       );
       if (target && decision.outcome !== 'replied') {
-        await showPresence(ctx, target, settings, 'off');
+        await showPresence(ctx, target, presence, 'off');
       }
     }
   } catch (error) {

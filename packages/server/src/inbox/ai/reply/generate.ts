@@ -7,7 +7,10 @@
 // conversations are read with `leadTimeline` of `../../leads.ts` through the inbox's system store
 // (`inboxRecords`); the turn is one `inboxModelTurn` (the AI SDK runs the steps) checked by
 // `guardReply`; the after-hours directive and the turn's purpose are `describeSituation`'s;
-// attachments and enrichers are left out (the message record has text only).
+// attachments and enrichers are left out (the message record has text only). TINB4S06b: as in the
+// source's `afterHoursResult`, a turn after hours asks the model too, and what the business set for
+// that time is the result unless it is an emergency; the source's follow-up at opening time is not
+// ported.
 //
 // No transaction is open while the model runs: every read here is done before the call, and the
 // turn's writes are `commit.ts`'s, after it. No id reaches the model, and nothing the model
@@ -27,7 +30,7 @@ import { GUARD_CODES, type GuardCode, guardReply } from '../guard/guard.ts';
 import { historyItem } from '../history.ts';
 import { InboxAiLimitError, inboxModelTurn } from '../model.ts';
 import { buildTurnPrompt } from '../prompt/build.ts';
-import { describeSituation } from '../prompt/situation.ts';
+import { describeSituation, type TurnSituation } from '../prompt/situation.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { turnTools } from '../tools/definitions.ts';
 import { replyHooks } from './claim.ts';
@@ -35,6 +38,8 @@ import { replyHooks } from './claim.ts';
 /** What a turn is built from, read through the system store before the model is asked. */
 export interface ReplyContext {
   input: TurnInput;
+  /** What is worked out in code about the turn: its purpose, the office hours, the channel. */
+  situation: TurnSituation;
   /** The keys of the conversation's scope (email, phone), for the guard's private-data rule. */
   leadKeys: LeadKey[];
 }
@@ -118,25 +123,23 @@ export async function readContext(
   const phone = scope.whole ? str(lead.values[lf.phone]) : null;
   if (email) leadKeys.push({ kind: 'email', value: email } as LeadKey);
   if (phone) leadKeys.push({ kind: 'phone', value: phone } as LeadKey);
-  return {
-    input: {
-      trigger: 'inbound_message',
-      now: replyHooks.now().toISOString(),
-      channel: {
-        kind: input.channelKind,
-        capabilities: CHANNEL_CAPABILITIES[input.channelKind],
-      },
-      lead: {
-        name: scope.whole ? str(lead.values[lf.name]) : scope.name,
-        channels: Array.isArray(channels) ? channels.filter(isChannelKind) : [],
-      },
-      history,
-      unanswered,
-      settings: input.settings,
-      firstReply,
+  const turn: TurnInput = {
+    trigger: 'inbound_message',
+    now: replyHooks.now().toISOString(),
+    channel: {
+      kind: input.channelKind,
+      capabilities: CHANNEL_CAPABILITIES[input.channelKind],
     },
-    leadKeys,
+    lead: {
+      name: scope.whole ? str(lead.values[lf.name]) : scope.name,
+      channels: Array.isArray(channels) ? channels.filter(isChannelKind) : [],
+    },
+    history,
+    unanswered,
+    settings: input.settings,
+    firstReply,
   };
+  return { input: turn, situation: describeSituation(turn), leadKeys };
 }
 
 /** The outcomes of `inbox_ai_turns` a reply turn records. */
@@ -211,15 +214,62 @@ function replyText(messages: readonly string[], quickReplies: readonly string[])
   return `${text}\n\n${quickReplies.map((option) => `• ${option}`).join('\n')}`;
 }
 
+/** What the business set for a turn after hours; null in office hours (or a mode that replies). */
+function afterHoursDecision(
+  situation: TurnSituation,
+  spent: Partial<TurnDecision> = {},
+): TurnDecision | null {
+  switch (situation.afterHours) {
+    case 'none':
+      return null;
+    case 'stay_silent':
+      return plainDecision('silent', { ...spent, advance: false });
+    case 'send_message':
+      return plainDecision('after_hours', { ...spent, text: situation.afterHoursMessage });
+  }
+}
+
+/** Whether the input of a `handoff_to_human` call says that this cannot wait: an emergency. */
+const isUrgent = (input: unknown): boolean =>
+  typeof input === 'object' && input !== null && 'urgency' in input && input.urgency === 'high';
+
+/** A handover without a reply of the model: in `auto` mode the customer gets the catalog's notice. */
+function handOverWithNotice(
+  mode: 'draft' | 'auto',
+  rest: Partial<Omit<TurnDecision, 'outcome'>>,
+): TurnDecision {
+  return plainDecision('handoff', {
+    ...rest,
+    handOver: true,
+    ...(mode === 'auto'
+      ? { text: inboxText('ai.handoff.customerNotice'), author: 'system' as const }
+      : {}),
+  });
+}
+
+/** What the job knows of the run and of earlier ones. */
+export interface TurnRun {
+  /** No later attempt follows: a failed model call after hours still gives the fixed result. */
+  lastAttempt?: boolean;
+  /** The model was asked about these messages before (`stayedSilent`): it is not asked again. */
+  asked?: boolean;
+}
+
 /**
- * Steps 5 and 6: what the turn does. Without a model call: nothing to answer (`silent`); after
- * hours with `stay_silent` (`silent`, `handled_through_seq` left as it is) or `send_message` (the
- * after-hours message as written, `after_hours`). Otherwise one model turn with the kept tools,
- * then the guard: `no_reply` is `silent`; `after_hours_message` the after-hours message; a failed
- * guard hands over with its codes (in `auto` mode with the catalog's notice to the customer); past
- * the daily limit `limit`. Any other failure of the model call is thrown. `leadFacts`: the tenant's
- * leads are assessed, so the turn also has the tool `update_lead_fields` (`leadFactsNoted`),
- * which names the facts `leadSettings` use.
+ * Steps 5 and 6: what the turn does. Nothing to answer is `silent`, without a model call. Otherwise
+ * one model turn with the kept tools, then the guard: `no_reply` is `silent`; `after_hours_message`
+ * the after-hours message; a failed guard hands over with its codes (in `auto` mode with the
+ * catalog's notice to the customer); past the daily limit `limit`. Any other failure of the model
+ * call is thrown. `leadFacts`: the tenant's leads are assessed, so the turn also has the tool
+ * `update_lead_fields` (`leadFactsNoted`), which names the facts `leadSettings` use.
+ *
+ * After hours with `stay_silent` (`silent`, `handled_through_seq` left as it is) or `send_message`
+ * (the after-hours message as written, `after_hours`) the model is asked only to find an emergency:
+ * a `handoff_to_human` with urgency `high`. An emergency goes the way it goes in office hours;
+ * without one the result is the fixed one and nothing the model wrote or called is used. The fixed
+ * result also stands when the model cannot be asked: past the daily limit, on a failure of the last
+ * attempt, or when it was asked about these messages before (`run.asked`). An emergency never ends
+ * without a word to the customer in `auto` mode: without a text of the model it gets the notice too.
  */
 export async function decideTurn(
   tenantId: string,
@@ -229,23 +279,20 @@ export async function decideTurn(
   route: AiRoute,
   leadFacts = false,
   leadSettings: InboxLeadSettings = parseLeadSettings({}),
+  run: TurnRun = {},
 ): Promise<TurnDecision> {
-  const { input } = context;
-  const situation = describeSituation(input);
+  const { input, situation } = context;
   if (situation.purpose === 'none') return plainDecision('silent');
-  if (situation.afterHours === 'stay_silent') {
-    return plainDecision('silent', { advance: false });
-  }
-  if (situation.afterHours === 'send_message') {
-    return plainDecision('after_hours', { text: situation.afterHoursMessage });
-  }
+  const fixed = afterHoursDecision(situation);
+  if (fixed && run.asked) return fixed;
 
-  const prompt = buildTurnPrompt(input, { situation });
-  const promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
   const actions: TurnAction[] = [];
   const noted = { value: false };
+  let promptVersion: string | null = null;
   let result: Awaited<ReturnType<typeof inboxModelTurn>>;
   try {
+    const prompt = buildTurnPrompt(input, { situation });
+    promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
     result = await inboxModelTurn({
       tenantId,
       task: 'inbox.reply',
@@ -260,43 +307,55 @@ export async function decideTurn(
       route,
     });
   } catch (error) {
-    if (error instanceof InboxAiLimitError) return plainDecision('limit', { promptVersion });
+    if (error instanceof InboxAiLimitError)
+      return fixed ?? plainDecision('limit', { promptVersion });
+    if (fixed) {
+      // The call broke off after the model had named the emergency: a later attempt that cannot
+      // reach the model would end in the fixed result, so it is handed over now.
+      if (actions.some((a) => a.type === 'handoff_to_human' && isUrgent(a))) {
+        return handOverWithNotice(mode, { promptVersion });
+      }
+      if (run.lastAttempt) return fixed;
+    }
     throw error;
   }
-  const spent = {
+  const cost = {
     tokens: Math.max(0, Math.round(result.tokens)),
     model: MODEL_ID.test(result.modelId) ? result.modelId : null,
     promptVersion,
-    leadFactsNoted: noted.value,
   };
+  // Every call counts, also one the tool refused (a second call that raised the urgency).
+  const emergency = result.toolCalls.some(
+    (call) => call.name === 'handoff_to_human' && isUrgent(call.input),
+  );
+  if (!emergency) {
+    const set = afterHoursDecision(situation, cost);
+    if (set) return set;
+  }
+  const spent = { ...cost, leadFactsNoted: noted.value };
 
   const guard = guardReply(result.text, {
     input,
     situation,
     leadKeys: context.leadKeys,
+    emergency,
   });
-  const handoff = actions.some((a) => a.type === 'handoff_to_human');
+  const handoff = emergency || actions.some((a) => a.type === 'handoff_to_human');
   const notAFit = actions.some((a) => a.type === 'mark_not_a_fit');
   const end = actions.find((a) => a.type === 'end_conversation');
   const stop = end?.type === 'end_conversation' && end.disposition === 'stop_replying';
 
   if (!guard.ok) {
-    return plainDecision('handoff', {
-      ...spent,
-      codes: guardCodesOnly(guard.codes),
-      handOver: true,
-      ...(mode === 'auto'
-        ? { text: inboxText('ai.handoff.customerNotice'), author: 'system' as const }
-        : {}),
-    });
+    return handOverWithNotice(mode, { ...spent, codes: guardCodesOnly(guard.codes) });
   }
   let text: string | null = null;
   let outcome: TurnOutcome;
   if (guard.reply.kind === 'messages') {
     text = replyText(guard.reply.messages, guard.reply.quickReplies) || null;
-  } else if (guard.reply.kind === 'after_hours_message') {
+  } else if (guard.reply.kind === 'after_hours_message' && !emergency) {
     text = situation.afterHoursMessage;
   }
+  if (emergency && text === null) return handOverWithNotice(mode, spent);
   if (handoff) outcome = 'handoff';
   else if (notAFit) outcome = 'not_a_fit';
   else if (end) outcome = 'ended';

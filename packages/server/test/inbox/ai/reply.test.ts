@@ -584,12 +584,12 @@ describe('inbox.reply: the gates', () => {
 });
 
 describe('inbox.reply: after hours and no reply', () => {
-  it('after hours, silent: nothing sent, no model call, the messages stay unanswered', async () => {
+  it('after hours, silent: nothing sent, one model call, the messages stay unanswered', async () => {
     const w = await world({ settings: closed('silent') });
     const model = scripted([textStep(REPLY)]);
     const { conversationId } = await inbound(w, testMessage({ text: 'Are you open?' }));
     await run(w.t, conversationId);
-    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(model.doGenerateCalls).toHaveLength(1);
     expect(await outOf(w.t, conversationId)).toEqual([]);
     expect((await turnsOf(w.t, conversationId)).map((r) => r.outcome)).toEqual(['silent']);
     expect(await threadOf(w.t, conversationId)).toMatchObject({ handled: 0, lease: null });
@@ -598,13 +598,13 @@ describe('inbox.reply: after hours and no reply', () => {
     expect(await turnsOf(w.t, conversationId)).toHaveLength(1);
   });
 
-  it('after hours, auto reply: the after-hours message as written, once per closed period, no model call', async () => {
+  it('after hours, auto reply: the after-hours message as written, once per closed period, one model call each', async () => {
     const w = await world({ settings: closed('auto_reply') });
     const model = scripted([textStep(REPLY)]);
     const from = 'visitor-night';
     const { conversationId } = await inbound(w, testMessage({ from, text: 'Are you open?' }));
     await run(w.t, conversationId);
-    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(model.doGenerateCalls).toHaveLength(1);
     const [turn] = await turnsOf(w.t, conversationId);
     expect(turn).toMatchObject({ outcome: 'after_hours', seq: 1 });
     const [record] = await outRecords(w.t);
@@ -616,7 +616,7 @@ describe('inbox.reply: after hours and no reply', () => {
     // A second message in the same closed period: silent.
     await inbound(w, testMessage({ from, text: 'Hello again' }));
     await run(w.t, conversationId);
-    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(model.doGenerateCalls).toHaveLength(2);
     expect((await turnsOf(w.t, conversationId)).map((r) => r.outcome)).toEqual([
       'after_hours',
       'silent',

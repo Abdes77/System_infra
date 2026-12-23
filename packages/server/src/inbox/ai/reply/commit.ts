@@ -26,7 +26,7 @@
 // and, with `repairLostTurns` in the same change, puts `handled_through_seq` back below the turn's
 // `seq`, marks the turn `failed` and queues `job.inbox.reply`. So a customer is answered once, or
 // the conversation stays unanswered for a later run.
-import { commitChange, type OutboxEvent, type TenantWriteTx } from '@erp/db';
+import { commitChange, type OutboxEvent, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type JobContext, jobEvent } from '@erp/jobs';
 import { INBOX_REPLY_JOB, leadPaused, mirrorAiState } from '../../handoff/locks.ts';
@@ -102,6 +102,25 @@ export class TurnLost extends Error {
 }
 
 /**
+ * Whether a turn that stayed silent and left the messages unanswered (after hours) is recorded for
+ * `seq` or later: the model was asked about them, and nothing more is written for them.
+ */
+export async function stayedSilent(
+  tx: TenantReadTx | TenantWriteTx,
+  conversationId: string,
+  seq: number,
+): Promise<boolean> {
+  const [earlier] = await tx.query(
+    `select 1 from tenant.inbox_ai_turns
+      where tenant_id = $1::uuid and conversation_id = $2::uuid and seq >= $3
+        and outcome = 'silent'
+      limit 1`,
+    [tx.tenantId, conversationId, seq],
+  );
+  return earlier !== undefined;
+}
+
+/**
  * The turn's check, under the thread's row lock: the thread is there, its lead is not held
  * (`leadPaused`: a hold on any thread of the lead), its identity did not opt out, and nothing
  * answered it through `seq` meanwhile (`handled_through_seq < seq`).
@@ -130,18 +149,9 @@ export async function checkTurn(
   );
   if (identity?.opted_out) throw new TurnLost('opted_out');
   if (Number(row.handled) >= seq) throw new TurnLost('answered');
-  if (silent) {
-    // A turn that stays silent and leaves the messages unanswered (after hours) is recorded once
-    // for them: a later run for the same messages writes nothing.
-    const [earlier] = await tx.query(
-      `select 1 from tenant.inbox_ai_turns
-        where tenant_id = $1::uuid and conversation_id = $2::uuid and seq >= $3
-          and outcome = 'silent'
-        limit 1`,
-      [tx.tenantId, conversationId, seq],
-    );
-    if (earlier) throw new TurnLost('answered');
-  }
+  // A turn that stays silent and leaves the messages unanswered (after hours) is recorded once
+  // for them: a later run for the same messages writes nothing.
+  if (silent && (await stayedSilent(tx, conversationId, seq))) throw new TurnLost('answered');
 }
 
 export interface CommittedTurn {
