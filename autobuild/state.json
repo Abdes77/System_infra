@@ -3,9 +3,83 @@
   "status": "running",
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "016VpDmnrJfuVsrHpd6SzaCD",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TSI1S02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "704f54258675b18deb04d529bff1e576155c500d",
+    "issued": false,
+    "issued_at": "2026-12-23T23:10:15Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TSI1S02": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TSI1S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S10c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSI1S14": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TSI1S02",
     "TSI1S03",
