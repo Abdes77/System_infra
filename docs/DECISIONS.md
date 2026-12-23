@@ -6634,3 +6634,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPU2S05: in `textTokens` white space counts as a space, a character past U+FFFF as 1, punctuation of Han, kana and Thai as 1.
 - TIMPU2S05: a column without a name is named `_<position>`; a numbered name passes over names already there; table names are made different the same way.
 - TIMPU2S05: a continuation of a found table takes the first entry's columns by position, missing cells `null`; an extracted table joins only a found table with as many columns, each matched once.
+- TIMPU2S05: review: `comparable` of names.ts is exported, so that `toBundle` compares each found table's columns once instead of once for each extracted table; numbering equal table names no longer starts at 2 for every table (20,000 tables of one name took 17 s).

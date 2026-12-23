@@ -24,6 +24,7 @@ import {
 import type {
   DocLine,
   Estimate,
+  FoundTable,
   Limits,
   LinePiece,
   PiecePlan,
@@ -156,6 +157,24 @@ describe('estimate', () => {
     expect(estimate(lines).tokensIn).toBe(inputOf(lines, pieces));
   });
 
+  it('estimate: the found tables the opening is told of are in its input', () => {
+    const lines = run(5);
+    const columns = Array.from({ length: 20 }, (_, i) => `Column ${i}`);
+    const tables: FoundTable[] = [
+      { number: 1, page: 1, table: { name: 'table_1', columns, rows: [] }, places: [] },
+    ];
+    const asked = (found: FoundTable[]): number =>
+      requestTokens(buildOpeningRequest({ lines, found }), 'opening');
+    const made = estimateReading({
+      plan: planPieces({ lines }, [1]),
+      document: { lines, pages: [page(1)], tables },
+      pages: [1],
+      setting: 'all',
+    });
+    expect(asked(tables)).toBeGreaterThan(asked([]));
+    expect(made.tokensIn - estimate(lines).tokensIn).toBe(asked(tables) - asked([]));
+  });
+
   it('estimate: the output is the opening and what each piece is likely to answer', () => {
     const lines = run(50);
     const { pieces } = planPieces({ lines }, [1]);
@@ -276,8 +295,11 @@ describe('estimate', () => {
       const plan: PiecePlan = planPieces({ lines }, pagesOf(lines));
       const made = estimate(lines);
       expect(plan.pieces.length).toBeGreaterThan(0);
-      const smallest = Math.min(...plan.pieces.map((p) => pieceOutput(p, lines)));
-      // All at their estimate, and the one that gains most at 4,000 output instead.
+      const smallest = Math.min(
+        ESTIMATE.openingOutput,
+        ...plan.pieces.map((p) => pieceOutput(p, lines)),
+      );
+      // All at their estimate, and the one that gains most, the opening too, at 4,000 instead.
       expect(2 * made.tokens).toBeGreaterThanOrEqual(made.tokens - smallest + 4_000);
     }
   });

@@ -8,7 +8,8 @@ export function joinSpaces(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-const comparable = (name: string): string =>
+/** Two names are the same when these are equal: for a comparison of many names at once. */
+export const comparable = (name: string): string =>
   joinSpaces(neutral(name)).normalize('NFC').toLowerCase();
 
 export function sameName(a: string, b: string): boolean {

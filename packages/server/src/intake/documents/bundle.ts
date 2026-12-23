@@ -1,7 +1,7 @@
 // The tables of a document in the shape every file has (TIMPU2, design part 40, D1 and 14.1): the
 // tables found by code and the rows read by the model, in one bundle. `toBundle` and `placesOf` read
 // one walk, so a value and its place cannot come apart. No value is changed.
-import { findName } from './names.ts';
+import { comparable } from './names.ts';
 import type {
   DocumentBundle,
   ExtractedRow,
@@ -45,19 +45,23 @@ function foundTables(found: readonly FoundTable[]): Table[] {
   return [...byNumber.values()];
 }
 
-/** For each column of `target` the column of `own` with its name; null unless the sets are equal. */
-function matchColumns(target: readonly string[], own: readonly string[]): string[] | null {
-  if (target.length !== own.length) return null;
-  const left = [...own];
-  const order: string[] = [];
-  for (const name of target) {
-    // The same characters first: this is the common case and needs no comparable form.
-    let at = left.indexOf(name);
-    if (at < 0) at = findName(left, name);
-    if (at < 0) return null;
-    order.push(...left.splice(at, 1));
+/** Equal for two tables exactly when their columns are the same set, order aside. */
+const setKey = (columns: readonly string[]): string =>
+  JSON.stringify(columns.map(comparable).sort());
+
+/** For each column of `target` the column of `own` with its name; their sets are equal. */
+function matchColumns(target: readonly string[], own: readonly string[]): string[] {
+  const left = new Set(own);
+  // The same characters first, for all columns, so that none is taken by a merely similar name.
+  const exact = target.map((name) => left.delete(name));
+  const similar = new Map<string, string[]>();
+  for (const name of left) {
+    const key = comparable(name);
+    similar.set(key, [...(similar.get(key) ?? []), name]);
   }
-  return order;
+  return target.map((name, c) =>
+    exact[c] ? name : (similar.get(comparable(name))?.shift() ?? name),
+  );
 }
 
 /** A row and what it is ordered by: its smallest line, then the numbers of its id. */
@@ -116,17 +120,17 @@ function rowOf(row: ExtractedRow, order: readonly string[]): Row {
  */
 function different(names: readonly string[]): string[] {
   const taken = new Set(names);
-  const used = new Set<string>();
+  // For each name met the number to try next: a document can have thousands of tables of one name.
+  const next = new Map<string, number>();
   return names.map((name) => {
-    let made = name;
-    if (used.has(made)) {
-      let n = 2;
-      while (taken.has(`${name}_${n}`)) n += 1;
-      made = `${name}_${n}`;
-      taken.add(made);
+    let n = next.get(name);
+    if (n === undefined) {
+      next.set(name, 2);
+      return name;
     }
-    used.add(made);
-    return made;
+    while (taken.has(`${name}_${n}`)) n += 1;
+    next.set(name, n + 1);
+    return `${name}_${n}`;
   });
 }
 
@@ -138,20 +142,22 @@ function walk(
   const tables = foundTables(found);
   const byTable = rowsByTable(rows);
   const read: Table[] = [];
-  for (const table of state.tables) {
-    const own = byTable.get(table.id);
-    if (!own) continue;
-    let target: Table | undefined;
-    let order: string[] | null = null;
-    for (const candidate of tables) {
-      order = matchColumns(candidate.columns, table.columns);
-      if (order) {
-        target = candidate;
-        break;
-      }
-    }
-    if (!target || !order) {
-      order = table.columns;
+  const extracted = state.tables.filter((table) => byTable.has(table.id));
+  // The first found table of each set of columns, compared only where the number of columns fits.
+  const widths = new Set(extracted.map((table) => table.columns.length));
+  const bySet = new Map<string, Table>();
+  for (const table of tables) {
+    if (!widths.has(table.columns.length)) continue;
+    const key = setKey(table.columns);
+    if (!bySet.has(key)) bySet.set(key, table);
+  }
+  for (const table of extracted) {
+    const own = byTable.get(table.id) as ExtractedRow[];
+    let target = bySet.get(setKey(table.columns));
+    let order = table.columns;
+    if (target) {
+      order = matchColumns(target.columns, table.columns);
+    } else {
       target = { name: table.name, columns: [...table.columns], rows: [] };
       read.push(target);
     }

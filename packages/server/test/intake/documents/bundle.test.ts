@@ -143,6 +143,16 @@ describe('bundle', () => {
     expect(bundle.tables[1]?.rows).toEqual([['b', '2']]);
   });
 
+  it('bundle: a column takes the one written the same before one that is only similar', () => {
+    const state = stateOf([table('t1', 'Read', ['Price', 'price '])]);
+    const rows = [row('l1-2.1', 't1', { Price: 'large', 'price ': 'small' })];
+    const tables = [found(1, 'Sizes', ['PRICE', 'Price'], [['1', '2']])];
+    expect(toBundle(state, rows, tables).tables[0]?.rows).toEqual([
+      ['1', '2'],
+      ['small', 'large'],
+    ]);
+  });
+
   it('bundle: a table with one column more or less is not joined', () => {
     const state = stateOf([
       table('t1', 'Wide', ['Dish', 'Price', 'Note']),
@@ -277,7 +287,10 @@ describe('bundle', () => {
       bundle.tables.forEach((made, t) => {
         expect(() => assertTable(made)).not.toThrow();
         expect(made.rows.length).toBeGreaterThan(0);
-        expect(places[t]?.map((r) => r.length)).toEqual(made.rows.map((r) => r.length));
+        // A place where a value is and none where none is, so the two are in the same order too.
+        expect(places[t]?.map((r) => r.map((place) => place !== null))).toEqual(
+          made.rows.map((r) => r.map((cell) => cell !== null)),
+        );
       });
       expect(new Set(bundle.tables.map((t) => t.name)).size).toBe(bundle.tables.length);
     }
@@ -293,6 +306,33 @@ describe('bundle', () => {
     const took = performance.now() - start;
     expect(bundle.tables[0]?.rows).toHaveLength(20_000);
     console.info(`toBundle, 20,000 x 50: ${Math.round(took)} ms`);
+    expect(took).toBeLessThan(2_000);
+  });
+
+  it('bundle: thousands of found tables of one name and nearly the same columns take no longer', () => {
+    const columns = (last: string): string[] => [
+      ...Array.from({ length: 49 }, (_, i) => `Column ${i}`),
+      last,
+    ];
+    const cells = columns('').map(() => 'v');
+    const wide = Array.from({ length: 2_000 }, (_, i) =>
+      found(i + 1, 'Prices', columns(`found ${i}`), [cells]),
+    );
+    const small = Array.from({ length: 20_000 }, (_, i) =>
+      found(wide.length + i + 1, 'Prices', ['a'], [['v']]),
+    );
+    const tables = Array.from({ length: 50 }, (_, i) =>
+      table(
+        `t${i + 1}`,
+        'Prices',
+        columns(`read ${i}`).map((name) => name.toUpperCase()),
+      ),
+    );
+    const rows = tables.map((t, i) => row(`l1-2.${i + 1}`, t.id, { 'COLUMN 0': 'x' }));
+    const start = performance.now();
+    const bundle = toBundle(stateOf(tables), rows, [...wide, ...small]);
+    const took = performance.now() - start;
+    expect(bundle.tables.at(-1)?.name).toBe('Prices_22050');
     expect(took).toBeLessThan(2_000);
   });
 });
