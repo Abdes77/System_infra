@@ -10,7 +10,7 @@ import {
   routes,
 } from '@erp/server';
 import { assertEgressConfig } from '@erp/server/adapters';
-import { assertSigninConfig } from '@erp/server/auth';
+import { afterAnswerDone, assertSigninConfig } from '@erp/server/auth';
 import { stopOnSignals } from '@erp/server/shutdown';
 import { serve } from '@hono/node-server';
 
@@ -85,7 +85,7 @@ export async function start(port: number): Promise<void> {
   }
   const server = serve({ fetch: app.fetch, port }) as Server;
   console.log(`client API listening on ${port}`);
-  stopOnSignals(server);
+  stopOnSignals(server, afterAnswerDone);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

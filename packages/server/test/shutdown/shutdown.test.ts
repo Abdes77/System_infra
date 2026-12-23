@@ -10,8 +10,8 @@ import { type AddressInfo, connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
-import { shutdown, trackAnswers } from '../../src/shutdown.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AFTER_ANSWER_GRACE_MS, shutdown, trackAnswers } from '../../src/shutdown.ts';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -252,6 +252,43 @@ describe('shutdown', () => {
     expect(client.received).toBe('');
   });
 
+  it('waits for the work after the last answer, and gives up at its limit', async () => {
+    // Only the timers of `shutdown` itself stand still; sockets and the sweep go on.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    cleanups.push(() => vi.useRealTimers());
+    const turns = async () => {
+      for (let i = 0; i < 20; i++) await new Promise<void>((r) => setImmediate(r));
+    };
+    for (const finishes of [true, false]) {
+      const { server, port } = await listen(echo);
+      const client = await new Client(port).idleAfter();
+      client.socket.write(get('/last'));
+      const closed = once(server, 'close');
+      const events: string[] = [];
+      let finish = () => {};
+      const stopping = shutdown(server, undefined, () => {
+        events.push('work');
+        return new Promise((r) => {
+          finish = r;
+        });
+      }).then(() => events.push('stopped'));
+      await client.closed;
+      expect(client.received.endsWith('answer /last')).toBe(true);
+      await closed;
+      await turns();
+      expect(events).toEqual(['work']);
+      if (finishes) finish();
+      else {
+        vi.advanceTimersByTime(AFTER_ANSWER_GRACE_MS - 1);
+        await turns();
+        expect(events).toEqual(['work']);
+        vi.advanceTimersByTime(1);
+      }
+      await stopping;
+      expect(events).toEqual(['work', 'stopped']);
+    }
+  });
+
   it('ends the connections that hang when the limit is reached', async () => {
     const { server, port } = await listen((req, res) => {
       if (req.url !== '/hang') echo(req, res);
@@ -288,12 +325,14 @@ describe('stopOnSignals', () => {
     await Promise.all(
       clients.map((c) => new Promise<void>((r) => c.socket.write(get('/waiting'), () => r()))),
     );
+    const lastWork = once(child, 'message');
     child.kill('SIGTERM');
     writeFileSync(go, '');
 
     await Promise.all(clients.map((c) => c.closed));
     expect(clients.map((c) => c.error)).toEqual(clients.map(() => null));
     expect(clients.filter((c) => c.received.endsWith('ok'))).toHaveLength(30);
+    expect(await lastWork).toContain('last work done');
     expect(await exit).toEqual([0, null]);
   }, 30_000);
 });

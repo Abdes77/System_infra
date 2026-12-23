@@ -115,6 +115,28 @@ describe('readChanges', () => {
     expect(second.horizon >= first.horizon).toBe(true);
   });
 
+  it('orders the rows by the number of their transaction, not by its text', async () => {
+    const t = await freshTenant();
+    const numbers = [9n, 10n, 99n, 100n];
+    const ids = numbers.map(() => newId());
+    await withConn('client', t.target, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      // Written in another order than read, under numbers that sort otherwise as text.
+      for (const at of [3, 0, 2, 1]) {
+        await c.query(
+          `insert into tenant.change_log (tenant_id, id, txid, type_id, record_id, kind, version)
+           values ($1::uuid, $2::uuid, $3::bigint, $4::uuid, $5::uuid, 'created', 1)`,
+          [t.tenantId, newId(), String(numbers[at]), TYPE, ids[at]],
+        );
+      }
+      await c.query('commit');
+    });
+    const read = await poll(t.tenantId, 0n);
+    expect(read.rows.map((row) => row.txid)).toEqual(numbers);
+    expect(recordIds(read)).toEqual(ids);
+  });
+
   it('leaves out the rows of a transaction still open and returns them once it committed', async () => {
     const start = (await poll(a.tenantId, 0n)).horizon;
     await withConn('client', a.target, async (w) => {

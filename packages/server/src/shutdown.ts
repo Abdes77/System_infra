@@ -3,6 +3,8 @@ import { setImmediate as afterPoll } from 'node:timers/promises';
 
 /** How long a stopping server waits for its open requests before it ends their connections. */
 export const SHUTDOWN_GRACE_MS = 30_000;
+/** How long it then waits for work that began after an answer (a mail being sent). */
+export const AFTER_ANSWER_GRACE_MS = 10_000;
 
 /** How often a stopping server looks for idle connections to close. */
 const SWEEP_MS = 100;
@@ -64,7 +66,10 @@ export function trackAnswers(server: Server): Answers {
  * on no new connection is taken, every request that arrived is answered, a kept-alive connection
  * is closed with its next answer or once it is idle, and only then does the promise resolve. The
  * database pools stay open until the last answer has left; the process exit closes them. After
- * `graceMs` the remaining connections are ended.
+ * `graceMs` the remaining connections are ended. `lastWork` then resolves when the work kept back
+ * until its answer had left is done (the client API gives `afterAnswerDone` of `@erp/server/auth`;
+ * the portal has none and must not hold the sign-in library); it is waited for at most
+ * `AFTER_ANSWER_GRACE_MS`.
  *
  * Node calls a connection idle when it has read no request on it: one that waits unread in the
  * kernel does not count, and closing the connection then resets it. `server.close()` calls
@@ -79,7 +84,11 @@ export function trackAnswers(server: Server): Answers {
  * Without `trackAnswers` from the start (`stopOnSignals` calls it) the answers begun before this
  * call are not known: a finished one that a slow client is still reading can then be cut.
  */
-export function shutdown(server: Server, graceMs = SHUTDOWN_GRACE_MS): Promise<void> {
+export function shutdown(
+  server: Server,
+  graceMs = SHUTDOWN_GRACE_MS,
+  lastWork: () => Promise<void> = async () => {},
+): Promise<void> {
   const state = trackAnswers(server);
   state.stopping = true;
   for (const answers of state.open.values()) closeWithNewest(answers);
@@ -110,7 +119,12 @@ export function shutdown(server: Server, graceMs = SHUTDOWN_GRACE_MS): Promise<v
     server.close(() => {
       clearInterval(idle);
       clearTimeout(hard);
-      resolve();
+      const enough = setTimeout(resolve, AFTER_ANSWER_GRACE_MS);
+      const done = () => {
+        clearTimeout(enough);
+        resolve();
+      };
+      void lastWork().then(done, done);
     });
     // The method of the class again.
     delete (server as Partial<Server>).closeIdleConnections;
@@ -138,13 +152,16 @@ async function acceptWaiting(server: Server): Promise<void> {
   server.off('connection', note);
 }
 
-/** Stops the server on SIGTERM or SIGINT (`shutdown`), then ends the process with code 0. */
-export function stopOnSignals(server: Server): void {
+/**
+ * Stops the server on SIGTERM or SIGINT (`shutdown`, which waits for `lastWork`), then ends the
+ * process with code 0.
+ */
+export function stopOnSignals(server: Server, lastWork?: () => Promise<void>): void {
   trackAnswers(server);
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
       void acceptWaiting(server)
-        .then(() => shutdown(server))
+        .then(() => shutdown(server, SHUTDOWN_GRACE_MS, lastWork))
         .then(() => process.exit(0));
     });
   }

@@ -110,6 +110,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the reading of `docs/acceptance/suites.json` of 22 December 2026 (tracks T13C and T13F; row added by TIMPKS11 because the report check reads every entry) |
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
@@ -4403,6 +4404,42 @@ Deferred: the audit log page (filters, paging, export) and its browser and acces
 
 Closing, on the tree with `main` 869ea4c4d merged in (23 December 2026): full `pnpm verify` exit 0 in 1,555 s; K1 0 leaks in 2,527 cases (216.9 s); K2 13,003 of 13,003; K4 0 failed of 5,113 requests, 0 jobs lost or run twice; browser suite passed (2,064.2 s); `staff-access-log` passed (25.7 s).
 
+## Final build, track TIMPFB
+
+Track TIMPFB added `packages/server/src/kept-files`: the parts that keep, scan and attach a file for a
+person from a job, and that fetch a file from a fixed host (`keepBytes`, `scanKept`, `dropKept`,
+`releaseForAttach`, `takeBack`, `storageLeft`, `fetchLink`; `docs/ARCHITECTURE.md`, "Files kept for a
+job"; `docs/HOWTO.md`, "Attach a file from a job"). No migration, feature key, procedure or screen.
+Nothing changes for people using the app, because nothing calls these functions yet.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPFBS01 | What exists | done |
+| TIMPFBS02 | Attack cases first | done |
+| TIMPFBS03 | Keep, scan, drop | done |
+| TIMPFBS04 | Attach and room | done |
+| TIMPFBS05 | Fetch | done |
+| TIMPFBS06 | Cuts | done |
+| TIMPFBS07 | Harden: independent review | done, approved (one medium and one low fault repaired; one more low fault by its review) |
+| TIMPFBS08 | Acceptance and documents | this section |
+
+| Command | Result (22 December 2026, TIMPFBS08) |
+| --- | --- |
+| `pnpm test packages/server/test/kept-files` | exit 0, 5 files and 251 tests passed; an earlier run of this step failed one test once (`cuts.test.ts`, likely an unordered read in the test itself, not repaired: `docs/DECISIONS.md`) |
+| `pnpm kpi:k1 --gate` | exit 0, 0 leaks, 2709 cases, 0 failed |
+| `pnpm accept:run --only check:selftest --strict` | exit 0 |
+| `pnpm verify` | run after this section was written; the result is in `autobuild/archive/TIMPFB/reports/TIMPFBS08.md` |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks; cases 59 to 63 and 75 to 80 refused | 0 leaks, 2709 cases, tenant tables 96 of 96, procedures 225 of 225, jobs 49 of 49 | met |
+| KTIMPFB1 fetch | 0 requests to a host not allowed over 500 generated addresses | 0 (seed 40556: 158 allowed, 342 refused; 158 lookups and 158 requests, all of allowed addresses) | met |
+| KTIMPFB2 cuts | 0 states after a cut that break Q40.556 | 0 over 162 cut points (`keepBytes` 39, `scanKept` 69, `dropKept` 27, `releaseForAttach` 24, `takeBack` 3), each stopped and thrown | met |
+
+Not verified: a real S3 store and a real scanner (the tests use the local stand-ins, and one store call
+is one step of the cuts), a real host of a platform for `fetchLink` (local test servers only), a use by
+a real caller, and GitHub's checks. The Fable second look at the independent review is owed.
+
 ## Final build, track TADL
 
 `@erp/ads-wire-linkedin` was built: LinkedIn's Marketing API, version 202611, in the form of the shared ad
@@ -5176,3 +5213,198 @@ Deviations: the requirement's "stops on `401`" is met as D1 says, since a browse
 Known limits: `docs/HOWTO.md`, "Use the widget client". In short: repeats behind a stuck message (D6); after a conversation was closed a reload shows only the new one; a message the server put aside stays `sent` and is never listed; no images to or from the visitor (D11; a member's image is refused by the server); a typed e-mail address or phone number is unproven, never a sign-in and never shown as verified; a session revoked before its first good call leaves the page `reconnecting` (F-TWEM-1); the assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
 
 Not verified: no real browser ran the client or the built script; no real website and no second origin. The browser suite passes but opens no website chat.
+
+## Final build, track TIMPK
+
+Track TIMPK added `packages/intake` (`@erp/intake`): understanding tables. From the columns of a table it says
+what each holds and how it is written, matches headers to the fields of a type with English and Swedish
+dictionaries, holds the format of an import plan and its checks, applies a plan to a row with fourteen
+transforms, proposes a plan by rules with its open questions, and gives a table a signature. Nothing changes
+for people using the app: no app or package imports it, there is no screen, no variable, no migration and no
+reader of files (that is TIMPR). `docs/ARCHITECTURE.md` section 6j describes the functions.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPKS01 | Package skeleton, the chosen packages, the types and the table shape | done |
+| TIMPKS02 | Fixtures first: targets, scorer and the English tables | done |
+| TIMPKS02B | Fixtures: the Swedish and the mixed tables | done |
+| TIMPKS03 | Column profiles | done |
+| TIMPKS04 | The dictionaries, English and Swedish | done |
+| TIMPKS05 | Headers, types and signatures | done |
+| TIMPKS06 | The plan: format, issues, order | done |
+| TIMPKS07 | The fourteen transforms | done |
+| TIMPKS08 | Applying a plan and 5,000 generated rows | done |
+| TIMPKS09 | The proposal by rules | ended blocked on right types; replaced by TIMPKS09C, TIMPKS09D and TIMPKS09B |
+| TIMPKS09C | A fresh set of tables, made before anything is measured on it | done |
+| TIMPKS09D | The proposal by rules with its limits settled, the fresh tables measured | done |
+| TIMPKS09B | 2,000 generated tables and the readings command | done |
+| TIMPKS09E | The limits of the type rule, the two wrong fields, a type given by the caller | done |
+| TIMPKS10 | Harden | done |
+| TIMPKS11 | Acceptance run and documents | this section |
+
+| Command | Result |
+| --- | --- |
+| `pnpm test packages/intake/ tools/kpi/test/intake.test.ts` | exit 0, 26 test files and 2057 tests passed, 23 December 2026 |
+| `pnpm accept:run --only check:selftest --strict` | exit 0, 203 fixtures of 37 checks |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `pnpm exec tsx tools/kpi/intake.ts --step TIMPKS11 --gate` | exit 0; KIMP2b missed on the fresh tables |
+| `K6_STEP=TIMPKS11 pnpm kpi:k6 --gate` | exit 0, navigation p95 67.8 ms, shell 319.71 kB gzip |
+| `pnpm verify` | run as the last action of TIMPKS11, after this section was written; its result is in `autobuild/archive/TIMPK/reports/TIMPKS11.md` |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP2a column kinds | at least 95 % | all 100 % (606 of 606), held-out 100 % (218 of 218) | met |
+| KIMP2b all tables | right fields >= 60 %, wrong <= 2 %, right types >= 80 % | right 76.4 % (282 of 369), wrong 0 % (0), type 81.9 % (50 of 61) | met |
+| KIMP2b held-out tables | the same | right 75.1 % (103 of 137), wrong 0 % (0), type 80.9 % (17 of 21) | met |
+| KIMP2b fresh tables: right fields | at least 60 % | 45.2 % (57 of 126) | missed |
+| KIMP2b fresh tables: wrong fields | at most 2 % | 0 % (0) | met |
+| KIMP2b fresh tables: right types | at least 80 % | 61.9 % (13 of 21) | missed |
+| KIMP9 never throws | 0 exceptions | 0 exceptions, 0 bad shapes over 5,000 generated rows and 2,000 generated tables | met |
+| K6 bundle | not worse than at the start | start: navigation p95 80.3 ms, shell 319.71 kB gzip; end: navigation p95 67.8 ms, shell 319.71 kB gzip | met |
+
+KIMP2b as a whole is **missed**, because of the fresh tables. The limits of the type rule (O1: score 0.45,
+margin 0.05) were chosen with the held-out figures in view, so only the fresh tables are an independent proof.
+Both pairs of limits were measured on them before TIMPKS10:
+
+| Fresh tables at TIMPKS09E | right fields | wrong fields | right types |
+| --- | --- | --- | --- |
+| limits 0.5 and 0.1 | 33.3 % | 1.6 % | 47.6 % |
+| limits 0.45 and 0.05, kept | 49.2 % | 1.6 % | 66.6 % |
+
+Both pairs of limits were fixed before the fresh tables were measured and the better of the two was kept, so
+their figure is slightly favourable. The two wrong fields (2 of 126, 1.6 %, limit 2 %) were `Direktnummer`,
+given the organisation's `phone`, and `Kontaktens mejl`, given its `email`, both by the rule that filled a
+field by the kind alone (H7); TIMPKS09E judged both ambiguous and repaired nothing. The review of TIMPKS10
+then stopped that rule for named headers: H7 now fills a field by kind alone only for a column without a
+header, because `Revisorns mejl`, `Hyresvärd telefon` or `Contract PDF` filled the organisation's e-mail,
+telephone or web page with nothing open (`autobuild/archive/TIMPK/reports/TIMPKS10.review.md`). That removed the two wrong
+fields and lowered right fields (all tables 78 to 76.4 %, fresh 49.2 to 45.2 %) and types (all 83.6 to
+81.9 %, fresh 66.6 to 61.9 %); held-out tables are unchanged. The figures of this run, in the table of
+measures, are the ones that count. The 49.2, 1.6 and 66.6 written in the detail of KIMP2b in
+`autobuild/kpi.json` are TIMPKS09E's reading of the limits, not this run's. The fresh tables have been looked
+at for wrong fields, and the limits are not tuned again against them.
+
+K1 to K5 and K7: not run: no tenant table, procedure, migration, online step or importer. K6 is the same
+shell size as at the start, since no app imports the package. `pnpm test:e2e` was not run in this step (no
+screen, no importer); the track runs it at closing.
+
+Speed, measured once each in TIMPKS10 with scratch scripts on a cloud container with 4 processors (no test asserts a time): one
+call of `proposePlan` against 50 types of 200 fields with 5 labels took 2.5 s for 200 tables of 20 columns, 0.6 s for one table of
+500 columns, and 62 s for 200 tables of 500 headers nobody knows (0.3 s a table; it grows with the number of tables only).
+`detectColumns` took 0.2 to 2.0 s for 500 columns of 1,000 rows. One call for all tables is not the same as one call for each:
+references between tables, the keys of new fields, repeated table names and the limits of the plan are settled over all tables of
+the call. A job with short slices finds the type of each table first and passes them as `types` to one last call for all; that way
+was read from the code, and neither its time nor its equal answer was tested.
+
+Closing, 23 December 2026, on 52a95779 with main 869ea4c4: `pnpm verify` exit 0 in 980 s (64,309 tests passed, 48 skipped, none of
+the skips from this track); `pnpm test:e2e` exit 0, 190 passed in 32.7 minutes; `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed`
+exit 0. After it only this report was changed.
+
+Not verified: no real customer file or connected source was read (the readers are TIMPR's), no server applies
+a plan yet, no person has judged the dictionaries' words beyond the fixtures and reviews, and the GitHub
+checks of the track's pull request and the closing run belong to the track session. A list headed only
+`Name, Status, Amount` is taken for sales with nothing open; the person sees the type before an import.
+
+## Final build, track TIMPD1
+
+Track TIMPD1 added the decisions of the import (part 40) as pure code: five files of functions in
+`packages/server/src/intake/decide/`, with their shared types in `types.ts`, for TIMPD2 and TIMPD.
+`keys.ts` makes the key two values are matched by (`matchKey`, `isMatchType`, `keyHash`), `candidates.ts`
+says which record a row is (`matchRows`), `fields.ts` decides field by field between the source and the
+value here (`fieldHash`, `decideField`, `decideRecord`), `gate.ts` says whether a run may go on
+(`judgeRun`), and `compare.ts` compares an object on both sides (`compareObject`). There is no database,
+migration, feature key, procedure, job or screen. Nothing changes for people using the app, because
+nothing calls this code yet.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPD1S01 | Fixtures and the cases first | done |
+| TIMPD1S01b | The cases of the gate and the comparison first | done |
+| TIMPD1S02 | Keys and rows | done |
+| TIMPD1S03 | Fields and nothing lost | done |
+| TIMPD1S04 | Gate and comparison | done |
+| TIMPD1S05 | Harden: independent review | done |
+| TIMPD1S06 | Acceptance and documents | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm test packages/server/test/intake/decide` | exit 0, 9 test files and 531 tests passed, 22 December 2026 |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0, all three pass, 22 December 2026 |
+| `pnpm verify` | exit 0 in 1,781 s, one full run by TIMPD1S06, 22 December 2026 |
+
+| Measure (design id) | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP50, matching, pure half (KIMP30) | 100 % of the certain pairs of the fixtures, 0 wrong | seed 40: 2,743 of 2,743 certain pairs found; seed 50: 2,766 rows with one record, 0 wrong (books of 5,000 rows and 5,000 records) | met; the half over real records is TIMPD2's |
+| KIMP51, nothing lost (KIMP31) | 10,000 seeded histories: 0 values changed here overwritten without a decision for the source; where nothing asks, both sides equal at the end | seed 51: 10,000 histories, 0 losses, 0 differences without a reason; 1,923 fields a person had emptied, with no known base, were filled again by the source (line 8 of D5, the one exemption; 27 of them after a decision for the value here) | met, on a model of both sides |
+| Q40.614, speed | deciding 100,000 rows in under 2,000 ms | 1,178 ms of CPU, 1,119 ms wall, best of 3 (1,991, 1,178 and 1,352 ms), with nothing heavy beside it; keys of 100,000 e-mail addresses 48 ms and of 100,000 telephone numbers 1,264 ms, printed and not limited | met; a single run reads close to the limit, so a slower machine has little room |
+
+**Independent review** (TIMPD1S05, on Opus, by an agent that did not see the work; it examined D5 line by
+line and looked for a lost value or two people taken for one): 7 findings, all repaired with tests. A
+telephone number with an extension, a web address with a page after its `#`, `http://www.` and a text
+without a letter or a digit have no key, because each made different people one; `matchRows` makes a list
+of several records only when it is read (time and memory grew with rows times records); `judgeRun` throws
+a `RangeError` for a count that is not a whole number from 0 on (`NaN` answered "go"); and a test was added
+for NFC against NFKC. The review of that step found two more cases in `keys.ts` (a page after `#` written
+without `/`, and a host without a letter or a digit), repaired the same way.
+
+**Corrections of the design review** (in the design since pull request 98, and in the code):
+`many_cleared` also stops at 10 or more emptied values that are more than half of all; `matchRows` counts
+the holders of a key before the taken ones are removed; `compareObject` has one group "not here for this
+person", which does not tell deleted from unreadable.
+
+**What TIMPD2 must know** (contract C7; the numbers are its points):
+
+- C7.3: every free holder of every key of the other rows counts for `several_rows`, also of a row whose own answer is `several_records`.
+- C7.4: `matchRows` must see all rows of an object without a link in one call, not slices of 1,000.
+- C7.5: `one` is a proposal. TIMPD2 says `suggested` when the field that found the record names it (D4), and in an unseen run for every `one`.
+- C7.6, for TIMPD: `plan_changed`, `needs_new` and `quota_exceeded` are asked by the job, not by `judgeRun`; emptied values and problems are judged per object and for the run.
+- C7.7, for the chain session: a required field that was empty at the source and is filled again asks, although nobody touched it here.
+- C7.8: "agrees" compares the linked rows on both sides; the sum of the whole source is shown beside it.
+- C7.12, for the chain session: a web address with a query has no key; D3's table needs the line, and the lines for extensions and `#/…`.
+- A `several_records` answer can hold one id. `recordIds` is made at each read where several fields name records: read it once per row and cut it.
+- `multiChoice` values are stored in the order of the field's options: after the options are reordered here, bring both sides and the base to one order, or drop the base.
+- For TIMPD: apply a decision before the bases of a link can be lost, or let line 8 of D5 keep on `here`.
+- For TIMPD and the chain session (D5, line 5): the base stays the old value while an `ask` waits, so a person who types that old value here instead of answering has it replaced by the source's on the next run, without a decision. KIMP51's model does not count this as a loss, because the value typed equals the last one agreed on.
+
+Deploy: nothing (no variable, start-up check or migration).
+
+Closing, 22 December 2026: `pnpm test:e2e` exit 0 with 190 passed, twice (2,116 s and 2,142 s, limit
+2,400 s). The closing `pnpm verify` is **not green**: on the merge of main 1071cf86f exit 1 in 1,838 s
+(1 failed, 56,113 passed), on the merge of main 6befe96f exit 1 in 1,929 s (14 failed, 58,089 passed). Every
+failure is in three test files of other tracks (`request-path.test.ts`, `page-data-settings.test.tsx`,
+`inbox/ai/kpi.test.ts`), which pass alone (38 of 38); see `autobuild/FINDINGS.md`, TIMPD1-F1, F3 and F4. All
+tests of this track passed in both.
+
+Not verified: a closing `pnpm verify` that exits 0, and GitHub's checks; KIMP50 over real records, which is
+TIMPD2's.
+
+## Final build, track TIMPCB
+
+Track TIMPCB (branch `claude/final-build-timpcb`, Q40.507 to Q40.515) built the pure functions that turn what an old system had into draft operations of the builder, for track TIMPC: `parseTemplateHints`, `proposeSetup`, `reviseSetup` and `setupOps` in `packages/server/src/intake-setup/`, and `templates/crm/intake/setup.json`. It has no migration, procedure, feature key or screen, and nothing uses the code yet (`docs/ARCHITECTURE.md`, "Set-up proposals of an import (track TIMPCB)"). The track adds no security finding. No independent review was planned, because the code applies nothing; each step had the ordinary review.
+
+| Step | What it added |
+| --- | --- |
+| TIMPCBS01 | the shapes (`types.ts`) and the test helpers |
+| TIMPCBS02 | names, keys, field types and options (`names.ts`, `fields.ts`) |
+| TIMPCBS02b | matching: `proposeSetup` and `reviseSetup` (`match.ts`) |
+| TIMPCBS03 | stages, tags, pipelines and the template hints (`stages.ts`, `template.ts`, `setup.json`) |
+| TIMPCBS04 | operations, grants and features (`ops.ts`), with the expected file shared with the builder's editor |
+| TIMPCBS05 | 200 generated set-ups (KIMP40) and the repairs they led to in `match.ts` |
+| TIMPCBS06 | acceptance readings and documents; no code |
+
+| Command (TIMPCBS06, 23 December 2026) | Result | Reading |
+| --- | --- | --- |
+| `pnpm verify` | pass | exit 0 in 1494.0 s; 51,064 tests passed, 46 skipped |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | pass | exit 0; `check:selftest` 42.2 s, `frozen:reviewed` 0.8 s, `e2e-gate:reviewed` 0 s |
+| `pnpm test packages/server/test/intake-setup` | pass | 304 tests passed in 12 files |
+| `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` | pass | no deleted file |
+
+| Measure | Result | Reading |
+| --- | --- | --- |
+| KIMP40 set-up (200 generated set-ups) | pass | 0 role changes, 0 doubled fields, 0 operations on a second run |
+| K1 to K7: not run: no tenant table, procedure, migration or screen; main's readings stand | not run | |
+
+Closing (23 December 2026, main 869ea4c4d merged): `pnpm verify` exit 0 in 1,810.2 s, 62,575 tests passed, 48 skipped; `pnpm test:e2e` exit 0, 190 passed in 35.4 min (over the suite's 2,100 s limit in `pnpm accept:run`; the track adds no browser test and nothing a screen uses).
+
+Not verified: GitHub's checks, which run on the pull request. Nothing uses the code yet, so no path from a real import to a published draft has been run. The first run of `frozen:reviewed` on 23 December failed on a shallow clone, which lacks the merge commits that record lines of other tracks name; after `git fetch --unshallow` it passed with no file changed.

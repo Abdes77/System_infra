@@ -12,7 +12,11 @@ const server = createServer((_req, res) => {
 server.listen(0, '127.0.0.1', () => {
   process.send?.({ port: (server.address() as AddressInfo).port });
 });
-stopOnSignals(server);
+// The work kept back until the answers have left: the process must not end before it is done.
+stopOnSignals(
+  server,
+  () => new Promise((resolve) => process.send?.('last work done', () => resolve())),
+);
 
 process.on('message', (message: { block: string }) => {
   process.send?.('blocked', () => {
