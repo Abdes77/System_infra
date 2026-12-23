@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
   "lean": true,
@@ -48,7 +48,8 @@
     },
     "TS10BS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
     },
     "TS10BS07": {
       "status": "todo",
@@ -169,6 +170,11 @@
     "TS10BS36": {
       "status": "todo",
       "attempts": 0
+    },
+    "TS10BS06a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -177,7 +183,7 @@
     "TS10BS03",
     "TS10BS04",
     "TS10BS05",
-    "TS10BS06",
+    "TS10BS06a",
     "TS10BS07",
     "TS10BS08",
     "TS10BS09",
@@ -210,5 +216,14 @@
     "TS10BS36"
   ],
   "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
-  "runner_started_at": "2026-12-23T00:09:32Z"
+  "runner_started_at": "2026-12-23T00:09:32Z",
+  "last_failure": {
+    "id": "TS10BS06",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS10BS06.md) says:\nThe code of the step is complete and every \"Done when\" item of the brief holds. It is BLOCKED because the first check\nof TS10BS06 in `autobuild/plan.json` cannot pass with any change a builder may make. It needs a fix by the\norchestrator, not another build attempt.\n\n## What is wrong with the check\n\nThe check runs `packages/records packages/permissions/test/contract packages/server/test/record-jobs\npackages/server/test/background` and fails on every test whose status is not `passed`, skipped ones included. Run here\nfrom the same command line: vitest exit 0, 3821 tests, 3817 passed, 4 skipped, 0 failed, and all five required titles\npassed. The four skipped tests are conditional skips in existing files, all older than this step:\n\n1. `orgUnit values and the default on json storage the unit check keeps the value in its typed uuid column`\n   (`packages/records/test/org-unit-field/writes.test.ts:271`, `it.runIf(storage === 'table')` inside a loop over both\n   storages). It is always skipped for `json`; no environment or source change can make it run.\n2. `totals statement texts on json storage sends without moneyCounts the texts of main's totals (TOTALS_AT_PLAN=1)`\n3. `totals statement tex",
+    "log": null,
+    "at": "2026-12-23T06:42:04Z"
+  },
+  "reason": "the plan of TS10BS06 is corrected"
 }

@@ -1,8 +1,26 @@
-# TS10BS06 · one mapping from values to columns for every write of the record store
+# TS10BS06a · one mapping from values to columns for every write of the record store
 
 **When: early.** Needs nothing of tracks TS10A and TS10S, which are not in `main` yet: never read, copy or name a
 file, table, trigger, function or type that exists only on their branches, nor the database target `moved`. Everything
 below exists on this branch today.
+
+## Do this first
+
+The work of this step is written already. The builder of TS10BS06 finished it and stopped only because the first check
+of that step counted four tests as failures that `main` itself skips; the check is corrected. You take the work over,
+look at it and finish it:
+
+1. `git apply --check autobuild/failed/TS10BS06.patch && git apply autobuild/failed/TS10BS06.patch`. It brings
+   `packages/records/src/store/row-values.ts`, the changes of `write.ts`, `links.ts`, `numbering.ts` and
+   `computed.ts`, and `packages/records/test/store/row-values.test.ts`. If it does not apply, say so in the report and
+   build the step from this brief.
+2. Read `autobuild/reports/TS10BS06.md` (what was built, the differences that were kept) and compare the work with
+   this brief, point by point. Repair what is wrong; do not write it anew.
+3. The line `- TS10BS06: ...` is in `docs/DECISIONS.md` already: leave it. Add this one after it, as one line:
+
+    - TS10BS06a: the test check of a gate accepts the tests that `main` itself skips, each by file and full name (four in `packages/records`, three in `packages/jobs/test`; the list is `KNOWN_SKIPS` in `autobuild/steps/ts10b-tests.mjs`), because they need a variable or another storage and no builder may change them. The old check counted them as failures (TS10BS06), so the check was wrong, not the work. A new skip, a known test that is gone, a failure, a missing title and too few passed tests still fail.
+
+4. Run everything under "Done when" yourself, also the full `pnpm verify`; the older report is no proof for you.
 
 ## Outcome
 
@@ -46,7 +64,7 @@ step's tests and the three `--only` commands instead.
 - Files that tracks TS10A or TS10S also change
   (`packages/db/src/{contract,index,env,migrate,platform-api,queue,testing,tenant-tables}.ts`,
   `packages/jobs/src/{dead,drain,testing,worker}.ts`, `docs/contracts/**`, `vitest.config.ts`, `package.json`)
-- Every existing test and the recording of TS10BS05 (the gate puts them back)
+- `autobuild/**` but for your report; every existing test and the recording of TS10BS05 (the gate puts them back)
 - `packages/records/src/store/get.ts`, `packages/records/src/sql/field-sql.ts`, `packages/records/src/testing.ts`
   (`insertRawRecord` writes rows as given, on purpose)
 
@@ -79,6 +97,7 @@ cast each"; "a cleared long text leaves both columns".
 
 - `pnpm test:contract packages/records packages/permissions/test/contract` and `pnpm test:legacy` pass, and no test
   file but the new one changed
+- the line `- TS10BS06a: ...` is in `docs/DECISIONS.md`
 - `grep -nE "field\.column|\.column [!=]==" packages/records/src/store/{write,links,numbering,computed}.ts` finds
   nothing
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0, and the report has the line `Verify:

@@ -317,7 +317,7 @@
       "skip_verify": true
     },
     {
-      "id": "TS10BS06",
+      "id": "TS10BS06a",
       "title": "Early: one mapping from values to columns for every write of the record store",
       "milestone": "M1",
       "kind": "build",
@@ -332,18 +332,19 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS06.json; ERP_CONTRACT=1 pnpm exec vitest run packages/records packages/permissions/test/contract packages/server/test/record-jobs packages/server/test/background --reporter=json --outputFile=.tmp/ts10b-TS10BS06.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS06.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<800)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'the statements of every write path are the same as recorded' 'a field outside the type is refused' 'a column name outside the pattern is refused' 'money takes two columns and one cast each' 'a cleared long text leaves both columns'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS06a --min=800 packages/records packages/permissions/test/contract packages/server/test/record-jobs packages/server/test/background -- 'the statements of every write path are the same as recorded' 'a field outside the type is refused' 'a column name outside the pattern is refused' 'money takes two columns and one cast each' 'a cleared long text leaves both columns'",
           "timeout_s": 1800
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:legacy",
           "timeout_s": 1200
         },
+        "grep \"^- TS10BS06a:\" docs/DECISIONS.md | grep -q \"ts10b-tests.mjs\"",
         "! grep -nE \"field\\.column|\\.column [!=]==\" packages/records/src/store/write.ts packages/records/src/store/links.ts packages/records/src/store/numbering.ts packages/records/src/store/computed.ts",
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS06.md || { echo 'autobuild/reports/TS10BS06.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS06a.md || { echo 'autobuild/reports/TS10BS06a.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
         "packages/records/test/contract",
@@ -353,7 +354,8 @@
         "packages/records/test/links",
         "packages/records/test/numbering",
         "packages/records/test/store/computed.test.ts",
-        "packages/records/test/store/computed-write-copying.test.ts"
+        "packages/records/test/store/computed-write-copying.test.ts",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -375,7 +377,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS07.json; ERP_CONTRACT=1 pnpm exec vitest run packages/db/test/restore packages/server-admin/test/restore packages/server/test/isolation/tenant-restore.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/record-storage.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/contract --reporter=json --outputFile=.tmp/ts10b-TS10BS07.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS07.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<200)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'the restore functions cannot change the record layout of a tenant' 'a table erp_admin may not write is refused unless a restore needs it' 'every table of the manifest has the treatment its kind asks for' 'a table that is left alone keeps its rows' 'equal rows of the layout let the swap go on' 'no app role may run the rule' 'U: another settled layout after the check refuses the swap'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS07 --min=200 packages/db/test/restore packages/server-admin/test/restore packages/server/test/isolation/tenant-restore.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/record-storage.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/contract -- 'the restore functions cannot change the record layout of a tenant' 'a table erp_admin may not write is refused unless a restore needs it' 'every table of the manifest has the treatment its kind asks for' 'a table that is left alone keeps its rows' 'equal rows of the layout let the swap go on' 'no app role may run the rule' 'U: another settled layout after the check refuses the swap'",
           "timeout_s": 2400
         },
         {
@@ -393,7 +395,8 @@
         "packages/db/test/contract",
         "packages/server-admin/test/restore",
         "packages/db/migrations/tenant/3810_restore_stage.sql",
-        "packages/db/migrations/tenant/0250_records_storage_state.sql"
+        "packages/db/migrations/tenant/0250_records_storage_state.sql",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -421,13 +424,16 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS08.json; pnpm exec vitest run packages/db/test/tenant-lock.test.ts packages/db/test/storage-state.test.ts packages/db/test/write-path packages/db/test/generated packages/db/test/restore packages/records/test/move packages/records/test/store packages/jobs/test packages/server/test/records-moving packages/server-admin/test/record-type-moves packages/api-contract --reporter=json --outputFile=.tmp/ts10b-TS10BS08.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS08.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<250)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS08 --min=250 packages/db/test/tenant-lock.test.ts packages/db/test/storage-state.test.ts packages/db/test/write-path packages/db/test/generated packages/db/test/restore packages/records/test/move packages/records/test/store packages/jobs/test packages/server/test/records-moving packages/server-admin/test/record-type-moves packages/api-contract --",
           "timeout_s": 1800
         },
         "test -z \"$(git status --porcelain --untracked-files=all -- . ':!autobuild')\" || { echo 'this step writes its report only'; exit 1; }",
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": null,
       "skip_verify": true
@@ -452,7 +458,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS09.json; ERP_CONTRACT=1 pnpm exec vitest run packages/db/test/type-moves-guard.test.ts packages/db/test/generated packages/db/test/records-split.test.ts packages/db/test/restore packages/db/test/contract packages/server-admin/test/restore packages/server/test/isolation/tenant-restore.test.ts --reporter=json --outputFile=.tmp/ts10b-TS10BS09.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS09.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<200)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'the restore functions cannot make, change or delete a placement or a column row' 'a swap that names them restores every other table' 'the purge still deletes them' 'restore_swap leaves a placement and its column rows as they are' 'in copying and ready every changed row is noted' 'in switching every role is refused, in reverting only the app roles' 'in moved the migrator may delete, and write only as a restore' 'a migrator write held open holds up the fence and is noted after it' 'in moved a write is refused, the cleaning of that very type passes' 'the cleaning setting of another type deletes nothing' 'without the setting the guard looks for itself' 'with the setting 0 the guard does not run' 'a write of B is never touched by a move of A' 'purge and the restore swap still work on a tenant with a moved type' 'kind and text_class are free while requested and fixed afterwards' 'the migrator may still set them' 'a full update of a live column row that changes neither passes'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS09 --min=200 packages/db/test/type-moves-guard.test.ts packages/db/test/generated packages/db/test/records-split.test.ts packages/db/test/restore packages/db/test/contract packages/server-admin/test/restore packages/server/test/isolation/tenant-restore.test.ts -- 'the restore functions cannot make, change or delete a placement or a column row' 'a swap that names them restores every other table' 'the purge still deletes them' 'restore_swap leaves a placement and its column rows as they are' 'in copying and ready every changed row is noted' 'in switching every role is refused, in reverting only the app roles' 'in moved the migrator may delete, and write only as a restore' 'a migrator write held open holds up the fence and is noted after it' 'in moved a write is refused, the cleaning of that very type passes' 'the cleaning setting of another type deletes nothing' 'without the setting the guard looks for itself' 'with the setting 0 the guard does not run' 'a write of B is never touched by a move of A' 'purge and the restore swap still work on a tenant with a moved type' 'kind and text_class are free while requested and fixed afterwards' 'the migrator may still set them' 'a full update of a live column row that changes neither passes'",
           "timeout_s": 2400
         },
         {
@@ -472,7 +478,8 @@
         "packages/db/migrations/platform",
         "packages/db/migrations/tenant/3301_record_type_placements.sql",
         "packages/db/migrations/tenant/3810_restore_stage.sql",
-        "packages/db/migrations/tenant/3811_restore_rule.sql"
+        "packages/db/migrations/tenant/3811_restore_rule.sql",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -498,7 +505,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS10.json; ERP_CONTRACT=1 pnpm exec vitest run packages/db/test/type-placements.test.ts packages/db/test/storage-state.test.ts packages/db/test/write-path packages/db/test/contract --reporter=json --outputFile=.tmp/ts10b-TS10BS10.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS10.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<60)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'no placement: the setting is 0 and not one statement more' 'each of the five states shows, the others do not' 'a write reads the placements after the lock' 'a moved type has its table and its columns' 'a new revision is never served from the old map' 'two tenants with one type id in one process each get their own table' 'a forged table name is refused' 'the map is read once for many transactions' 'the setting ends with the transaction' 'every role sees it, read and write' 'a write of the migrator always has the guard on'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS10 --min=60 packages/db/test/type-placements.test.ts packages/db/test/storage-state.test.ts packages/db/test/write-path packages/db/test/contract -- 'no placement: the setting is 0 and not one statement more' 'each of the five states shows, the others do not' 'a write reads the placements after the lock' 'a moved type has its table and its columns' 'a new revision is never served from the old map' 'two tenants with one type id in one process each get their own table' 'a forged table name is refused' 'the map is read once for many transactions' 'the setting ends with the transaction' 'every role sees it, read and write' 'a write of the migrator always has the guard on'",
           "timeout_s": 900
         },
         {
@@ -513,7 +520,8 @@
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS10.md || { echo 'autobuild/reports/TS10BS10.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
-        "packages/db/test/contract"
+        "packages/db/test/contract",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -540,7 +548,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS11.json; pnpm exec vitest run packages/db/test/generated packages/db/test/write-path packages/server/test/isolation/record-type-moves.test.ts --reporter=json --outputFile=.tmp/ts10b-TS10BS11.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS11.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<80)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'a column requested while the phase writes the platform row stays pending' 'a request that is not committed yet is not lost either' 'two reports at once leave the newer state' 'a report carries every member of the mirror' 'a withdrawn type is reported as cancelled with its code' 'staff requests are never touched' 'an error of the phase survives the next report and goes when it is solved' 'the migrator mirrors without the app roles' 'a second run changes nothing' 'a second failure with the same code leaves rev as it is' 'a transaction one tenant leaves open holds up no other tenant in the phase'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS11 --min=80 packages/db/test/generated packages/db/test/write-path packages/server/test/isolation/record-type-moves.test.ts -- 'a column requested while the phase writes the platform row stays pending' 'a request that is not committed yet is not lost either' 'two reports at once leave the newer state' 'a report carries every member of the mirror' 'a withdrawn type is reported as cancelled with its code' 'staff requests are never touched' 'an error of the phase survives the next report and goes when it is solved' 'the migrator mirrors without the app roles' 'a second run changes nothing' 'a second failure with the same code leaves rev as it is' 'a transaction one tenant leaves open holds up no other tenant in the phase'",
           "timeout_s": 1500
         },
         "test -z \"$(git status --porcelain --untracked-files=all -- packages/db/migrations)\"",
@@ -552,7 +560,8 @@
       "protect": [
         "packages/db/test/contract",
         "packages/db/test/generated/apply.test.ts",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -580,7 +589,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS12.json; pnpm exec vitest run packages/db/test/generated packages/server/test/isolation/record-type-moves.test.ts --reporter=json --outputFile=.tmp/ts10b-TS10BS12.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS12.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<80)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'a cancelled type is prepared again after its table grew' 'a type moved back while a field was added or filling has only live columns when it is created again' 'a plan that disagrees with a made column runs no DDL' 'a table that lost its policy is refused' 'at the cap no table is made and the type waits' 'a type whose table exists passes the cap in the phase' 'a second run changes nothing after a second preparation' 'a new table is made as before' 'a second run at the cap leaves rev as it is' 'a tenant that holds its kept table open delays only its own preparation'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS12 --min=80 packages/db/test/generated packages/server/test/isolation/record-type-moves.test.ts -- 'a cancelled type is prepared again after its table grew' 'a type moved back while a field was added or filling has only live columns when it is created again' 'a plan that disagrees with a made column runs no DDL' 'a table that lost its policy is refused' 'at the cap no table is made and the type waits' 'a type whose table exists passes the cap in the phase' 'a second run changes nothing after a second preparation' 'a new table is made as before' 'a second run at the cap leaves rev as it is' 'a tenant that holds its kept table open delays only its own preparation'",
           "timeout_s": 1500
         },
         "grep \"^- CONTRACT\" docs/DECISIONS.md | grep \"docs/contracts/tenancy.md\" | grep -q \"TS10BS12.review.md\"",
@@ -592,7 +601,8 @@
       "protect": [
         "packages/db/test/contract",
         "packages/db/test/generated/apply.test.ts",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -618,7 +628,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS13.json; pnpm exec vitest run packages/db/test/generated packages/server/test/isolation/record-type-moves.test.ts --reporter=json --outputFile=.tmp/ts10b-TS10BS13.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS13.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<80)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'a text column is indexed by its first 200 characters' 'a url of 2,000 random characters is saved with the index there' 'the rendered index is recognised in the catalog and built once' 'the check refuses any other function, column count or number' 'an index of a hostile plan is still refused' 'a replay on another database accepts it' 'the length equals the one of the shared index'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS13 --min=80 packages/db/test/generated packages/server/test/isolation/record-type-moves.test.ts -- 'a text column is indexed by its first 200 characters' 'a url of 2,000 random characters is saved with the index there' 'the rendered index is recognised in the catalog and built once' 'the check refuses any other function, column count or number' 'an index of a hostile plan is still refused' 'a replay on another database accepts it' 'the length equals the one of the shared index'",
           "timeout_s": 1500
         },
         "node tools/verify.mjs --only typecheck",
@@ -628,7 +638,8 @@
       ],
       "protect": [
         "packages/db/test/contract",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -647,7 +658,7 @@
       "depends_on": [
         "TS10BS10",
         "TS10BS13",
-        "TS10BS06",
+        "TS10BS06a",
         "TS10BS04"
       ],
       "covers": [
@@ -656,7 +667,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS14.json; pnpm exec vitest run packages/records/test/move --reporter=json --outputFile=.tmp/ts10b-TS10BS14.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS14.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<25)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'outside a transaction and without a placement the type is the same object' 'every method answers the same before and after the move' 'writes go to the generated table and the shared table stays as it was' 'a reference rule finds a moved target' 'a delete rule and a number fill write the moved table' 'a formula recalculation writes the moved table' 'a hidden field stays hidden after the move' 'a field without a column is read from and written to extra' 'a type moving back is still read from its own table' 'two tenants with one type id each read their own table'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS14 --min=25 packages/records/test/move -- 'outside a transaction and without a placement the type is the same object' 'every method answers the same before and after the move' 'writes go to the generated table and the shared table stays as it was' 'a reference rule finds a moved target' 'a delete rule and a number fill write the moved table' 'a formula recalculation writes the moved table' 'a hidden field stays hidden after the move' 'a field without a column is read from and written to extra' 'a type moving back is still read from its own table' 'two tenants with one type id each read their own table'",
           "timeout_s": 1200
         },
         {
@@ -671,7 +682,8 @@
       ],
       "protect": [
         "packages/records/test/contract",
-        "packages/permissions/test/contract"
+        "packages/permissions/test/contract",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -696,7 +708,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS15.json; ERP_CONTRACT=1 pnpm exec vitest run packages/records packages/server/test/background --reporter=json --outputFile=.tmp/ts10b-TS10BS15.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS15.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<800)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'a filter and a sort on an indexed field of each kind use the generated index' 'a filter on a flagged url field is found through an index after the move' 'newest first with a filter on another field stays within the walk' 'pages meet without a gap or a repeat, and equal the pages before the move' 'the shared index is neither read nor written' 'a scoped read of a moved type goes through its own index' 'the guard knows live and ready columns only' 'an index still being built answers FILTER_INDEX_FILLING' 'the index fill leaves a moved type alone and ends' 'live counts come from the own table without the rows left behind' 'a type that has not moved plans and runs as before'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS15 --min=800 packages/records packages/server/test/background -- 'a filter and a sort on an indexed field of each kind use the generated index' 'a filter on a flagged url field is found through an index after the move' 'newest first with a filter on another field stays within the walk' 'pages meet without a gap or a repeat, and equal the pages before the move' 'the shared index is neither read nor written' 'a scoped read of a moved type goes through its own index' 'the guard knows live and ready columns only' 'an index still being built answers FILTER_INDEX_FILLING' 'the index fill leaves a moved type alone and ends' 'live counts come from the own table without the rows left behind' 'a type that has not moved plans and runs as before'",
           "timeout_s": 2400
         },
         {
@@ -710,7 +722,8 @@
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS15.md || { echo 'autobuild/reports/TS10BS15.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
-        "packages/records/test/contract"
+        "packages/records/test/contract",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -736,7 +749,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS16.json; ERP_CONTRACT=1 pnpm exec vitest run packages/records/test/move packages/server/test/records-moving packages/records/test/commands packages/records/test/links packages/records/test/numbering packages/records/test/contract --reporter=json --outputFile=.tmp/ts10b-TS10BS16.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS16.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<200)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'create, update and remove are refused in both states and leave no row, audit entry or event' 'the answer is the same for a caller who may not read the type' 'reads of the type and writes of another type go on' 'a delete rule that would write a moving type refuses the whole delete' 'a number fill and a recalculation wait' 'the same command sent again after the window is written once' 'a command done before the window is answered inside it' 'through the API it is 503 and the save works a moment later' 'every function that writes a record row refuses a moving type'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS16 --min=200 packages/records/test/move packages/server/test/records-moving packages/records/test/commands packages/records/test/links packages/records/test/numbering packages/records/test/contract -- 'create, update and remove are refused in both states and leave no row, audit entry or event' 'the answer is the same for a caller who may not read the type' 'reads of the type and writes of another type go on' 'a delete rule that would write a moving type refuses the whole delete' 'a number fill and a recalculation wait' 'the same command sent again after the window is written once' 'a command done before the window is answered inside it' 'through the API it is 503 and the save works a moment later' 'every function that writes a record row refuses a moving type'",
           "timeout_s": 1800
         },
         "grep \"^- CONTRACT\" docs/DECISIONS.md | grep \"docs/contracts/records.md\" | grep -q \"TS10BS16.review.md\"",
@@ -746,7 +759,8 @@
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS16.md || { echo 'autobuild/reports/TS10BS16.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
-        "packages/records/test/contract"
+        "packages/records/test/contract",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -776,7 +790,7 @@
           "timeout_s": 1500
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS17.json; ERP_CONTRACT=1 pnpm exec vitest run packages/records/test/contract packages/permissions/test/contract packages/db/test/generated tools/db --reporter=json --outputFile=.tmp/ts10b-TS10BS17.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS17.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<300)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'a test tenant of the moved run reads its sample records from the generated table' 'a tenant made with the option shared does not' 'the table is gone after the run'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS17 --min=300 packages/records/test/contract packages/permissions/test/contract packages/db/test/generated tools/db -- 'a test tenant of the moved run reads its sample records from the generated table' 'a tenant made with the option shared does not' 'the table is gone after the run'",
           "timeout_s": 1800
         },
         "grep \"^- CONTRACT\" docs/DECISIONS.md | grep \"docs/contracts/tenancy.md\" | grep -q \"TS10BS17.review.md\"",
@@ -784,6 +798,9 @@
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS17.md || { echo 'autobuild/reports/TS10BS17.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -813,7 +830,7 @@
           "timeout_s": 2400
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS18.json; ERP_CONTRACT=1 pnpm exec vitest run packages/records packages/permissions/test/contract --reporter=json --outputFile=.tmp/ts10b-TS10BS18.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS18.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<800)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS18 --min=800 packages/records packages/permissions/test/contract --",
           "timeout_s": 1800
         },
         {
@@ -833,7 +850,8 @@
         "tools/test/moved.mjs",
         "tools/db",
         "vitest.config.ts",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -864,7 +882,7 @@
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         "node -e \"const s=require('./autobuild/plan.json').steps.find((x)=>x.id==='TS10BS19');const o=require('fs').readFileSync('autobuild/FABLE_OWED.md','utf8');if(s.model!=='fable'&&!o.includes('TS10BS19')){console.error('TS10BS19 did not run on fable and autobuild/FABLE_OWED.md has no line for it (the orchestrator writes it: autobuild/PLAN_REVIEW.md, Fable)');process.exit(1)}\"",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS19.json; ERP_CONTRACT=1 pnpm exec vitest run packages/db/test/type-placements.test.ts packages/db/test/type-moves-guard.test.ts packages/db/test/storage-state.test.ts packages/db/test/restore packages/db/test/contract packages/records packages/permissions/test/contract packages/server/test/isolation/record-type-moves.test.ts --reporter=json --outputFile=.tmp/ts10b-TS10BS19.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS19.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<1200)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS19 --min=1200 packages/db/test/type-placements.test.ts packages/db/test/type-moves-guard.test.ts packages/db/test/storage-state.test.ts packages/db/test/restore packages/db/test/contract packages/records packages/permissions/test/contract packages/server/test/isolation/record-type-moves.test.ts --",
           "timeout_s": 2400
         },
         {
@@ -881,7 +899,8 @@
         "packages/records/test/contract",
         "packages/permissions/test/contract",
         "packages/db/migrations/platform",
-        "packages/db/migrations/tenant/3301_record_type_placements.sql"
+        "packages/db/migrations/tenant/3301_record_type_placements.sql",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": null,
       "skip_verify": true
@@ -905,13 +924,16 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS20.json; pnpm exec vitest run packages/records/test/move --reporter=json --outputFile=.tmp/ts10b-TS10BS20.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS20.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<47)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'copies 5,000 records with soft-deleted ones, every value equal' 'writers during the copy lose nothing: create, update and remove' 'stopped after any batch it resumes and ends the same' 'two runs at once copy each record once and end the same' 'a value that does not fit fails the move, names the record and field and changes nothing' 'leftover rows of an earlier try are emptied first' 'a record deleted for good leaves the table' 'a note that commits late is not lost for the check' 'one audit row and one event per batch, with counts and no value' 'a move of A copies nothing of B' 'a tenant that is not split is neither copied nor changed' 'a plan with a column that is not live copies nothing and says so' 'a field that is no longer in the configuration keeps its value in its column'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS20 --min=47 packages/records/test/move -- 'copies 5,000 records with soft-deleted ones, every value equal' 'writers during the copy lose nothing: create, update and remove' 'stopped after any batch it resumes and ends the same' 'two runs at once copy each record once and end the same' 'a value that does not fit fails the move, names the record and field and changes nothing' 'leftover rows of an earlier try are emptied first' 'a record deleted for good leaves the table' 'a note that commits late is not lost for the check' 'one audit row and one event per batch, with counts and no value' 'a move of A copies nothing of B' 'a tenant that is not split is neither copied nor changed' 'a plan with a column that is not live copies nothing and says so' 'a field that is no longer in the configuration keeps its value in its column'",
           "timeout_s": 1800
         },
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS20.md || { echo 'autobuild/reports/TS10BS20.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -937,13 +959,16 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS21.json; pnpm exec vitest run packages/records/test/move --reporter=json --outputFile=.tmp/ts10b-TS10BS21.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS21.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<57)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'a changed value, a missing row, an extra row and a changed owner are found and repaired, then it is ready' 'a difference that cannot be repaired fails with the record' 'writers during the check never fail it' 'the line waits for a write that took its number earlier' 'no record is left unread' 'stopped in any range it resumes' 'past 5,000 noted ids the notes are checked, repaired and deleted' 'below that nothing is deleted' 'two checks at once end the same' 'counts that differ are found before a window, with writers beside it'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS21 --min=57 packages/records/test/move -- 'a changed value, a missing row, an extra row and a changed owner are found and repaired, then it is ready' 'a difference that cannot be repaired fails with the record' 'writers during the check never fail it' 'the line waits for a write that took its number earlier' 'no record is left unread' 'stopped in any range it resumes' 'past 5,000 noted ids the notes are checked, repaired and deleted' 'below that nothing is deleted' 'two checks at once end the same' 'counts that differ are found before a window, with writers beside it'",
           "timeout_s": 1800
         },
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS21.md || { echo 'autobuild/reports/TS10BS21.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -970,13 +995,16 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS22.json; pnpm exec vitest run packages/records/test/move --reporter=json --outputFile=.tmp/ts10b-TS10BS22.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS22.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<71)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'no save is lost: after moved every record equals the last answer of the store' 'saves are refused only between the two changes' 'readers during the switch never miss a record or see one twice' 'a difference that stays abandons the window and saves work again' 'the third abandoned window fails the move' 'a window that takes too long is abandoned' 'killed after the first change, the next run puts the type back within the stale time' 'a window put back cannot end as moved' 'two windows at once: one moves, one does nothing' 'the window and the longest lock wait are measured' 'a bulk write before the window delays it and does not fail the move' 'a fence that is not granted in time is no failed window' 'no window opens without its room or without fresh counts' 'the window reads no record that was not noted'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS22 --min=71 packages/records/test/move -- 'no save is lost: after moved every record equals the last answer of the store' 'saves are refused only between the two changes' 'readers during the switch never miss a record or see one twice' 'a difference that stays abandons the window and saves work again' 'the third abandoned window fails the move' 'a window that takes too long is abandoned' 'killed after the first change, the next run puts the type back within the stale time' 'a window put back cannot end as moved' 'two windows at once: one moves, one does nothing' 'the window and the longest lock wait are measured' 'a bulk write before the window delays it and does not fail the move' 'a fence that is not granted in time is no failed window' 'no window opens without its room or without fresh counts' 'the window reads no record that was not noted'",
           "timeout_s": 1800
         },
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS22.md || { echo 'autobuild/reports/TS10BS22.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1001,7 +1029,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS23.json; pnpm exec vitest run packages/records/test/move packages/records/test/store --reporter=json --outputFile=.tmp/ts10b-TS10BS23.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS23.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<100)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'saves, lists and totals are the same at every stage' 'writers during the backfill lose nothing' 'a value cleared while filling stays cleared' 'a value that does not fit keeps the field in extra and says so' 'a field flagged later gets its index and is used' 'live waits until older transactions have ended' 'stopped at any batch it resumes' 'versions and times do not change' 'the plan keeps the order of the old fields' 'a row without the key in extra keeps the value of its column' 'a value that does not fit is tried again once a day and goes live when it was repaired' 'a value cleared after live and before the strip stays cleared' 'a late writer that still sees filling leaves no key behind the strip'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS23 --min=100 packages/records/test/move packages/records/test/store -- 'saves, lists and totals are the same at every stage' 'writers during the backfill lose nothing' 'a value cleared while filling stays cleared' 'a value that does not fit keeps the field in extra and says so' 'a field flagged later gets its index and is used' 'live waits until older transactions have ended' 'stopped at any batch it resumes' 'versions and times do not change' 'the plan keeps the order of the old fields' 'a row without the key in extra keeps the value of its column' 'a value that does not fit is tried again once a day and goes live when it was repaired' 'a value cleared after live and before the strip stays cleared' 'a late writer that still sees filling leaves no key behind the strip'",
           "timeout_s": 1800
         },
         {
@@ -1012,6 +1040,9 @@
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS23.md || { echo 'autobuild/reports/TS10BS23.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1036,13 +1067,16 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS24.json; pnpm exec vitest run packages/records/test/move --reporter=json --outputFile=.tmp/ts10b-TS10BS24.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS24.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<80)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'cancel empties the table and leaves the shared records as they are' 'cancel during a copy with writers loses nothing' 'a flagged type is withdrawn and not flagged again by its size' 'cancel comes too late in the window and after' 'retry starts from an empty table and moves' 'cleaning waits seven days' 'cleaning deletes the shared rows, the entries and the notes of that type alone' 'a shared row the table does not hold stops the cleaning' 'stopped at any batch, cleaning and cancel resume' 'after the cleaning the records answer as before' 'a cancel stopped while it empties is seen as work and ends empty'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS24 --min=80 packages/records/test/move -- 'cancel empties the table and leaves the shared records as they are' 'cancel during a copy with writers loses nothing' 'a flagged type is withdrawn and not flagged again by its size' 'cancel comes too late in the window and after' 'retry starts from an empty table and moves' 'cleaning waits seven days' 'cleaning deletes the shared rows, the entries and the notes of that type alone' 'a shared row the table does not hold stops the cleaning' 'stopped at any batch, cleaning and cancel resume' 'after the cleaning the records answer as before' 'a cancel stopped while it empties is seen as work and ends empty'",
           "timeout_s": 1800
         },
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS24.md || { echo 'autobuild/reports/TS10BS24.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1068,7 +1102,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS25.json; pnpm exec vitest run packages/records/test/move packages/db/test/records-revert.test.ts packages/db/test/records-revert-placed.test.ts tools/db --reporter=json --outputFile=.tmp/ts10b-TS10BS25.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS25.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<100)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'every write since the move is back in the shared table' 'saves are refused while it runs and work afterwards' 'reads never stop' 'the index is filled again by the fill job and lists use it' 'a stop at any batch and a second run end the same' 'a type that is not moved is refused and nothing changes' 'a type moved back can move again' 'nothing of another tenant is read or written' 'status counts placements per state and names the ones in trouble' 'with only the migrator URLs in the environment the type moves back and the platform row says so' 'a type moved back while a field was filling moves again with every value' 'a value cleared after live and before the strip stays cleared after a move back' 'a tenant that is not split is refused' 'the storage revert refuses while a type of the tenant is moving or has moved' 'the storage revert works as before beside flagged, planned, cancelled and reverted types'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS25 --min=100 packages/records/test/move packages/db/test/records-revert.test.ts packages/db/test/records-revert-placed.test.ts tools/db -- 'every write since the move is back in the shared table' 'saves are refused while it runs and work afterwards' 'reads never stop' 'the index is filled again by the fill job and lists use it' 'a stop at any batch and a second run end the same' 'a type that is not moved is refused and nothing changes' 'a type moved back can move again' 'nothing of another tenant is read or written' 'status counts placements per state and names the ones in trouble' 'with only the migrator URLs in the environment the type moves back and the platform row says so' 'a type moved back while a field was filling moves again with every value' 'a value cleared after live and before the strip stays cleared after a move back' 'a tenant that is not split is refused' 'the storage revert refuses while a type of the tenant is moving or has moved' 'the storage revert works as before beside flagged, planned, cancelled and reverted types'",
           "timeout_s": 1800
         },
         {
@@ -1084,7 +1118,8 @@
         "packages/db/test/records-split.test.ts",
         "packages/db/test/records-split-plan.test.ts",
         "packages/db/test/records-revert.test.ts",
-        "packages/records/test/records-split-store.test.ts"
+        "packages/records/test/records-split-store.test.ts",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1112,11 +1147,11 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS26.json; pnpm exec vitest run packages/server/test/background/record-type-moves-watch.test.ts packages/server/test/background/records-counts.test.ts packages/server/test/jobs packages/server/test/isolation/jobs.test.ts --reporter=json --outputFile=.tmp/ts10b-TS10BS26.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS26.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<50)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'a type at the threshold is planned, and the phase makes its table' 'one below it is left alone' 'a staff request is planned from 25,000 on and refused below with too_small' 'an unknown type is refused once' 'a tenant that is not split waits' 'at the cap it waits, and goes on when the cap is raised' 'a cancelled type is planned again only after a new request' 'new and newly indexed fields of a moved type are requested' 'a run without work writes nothing: one read, one platform call' 'two runs at once plan once' 'every placement is mirrored after a change' 'killed between the change and its report, the next run reports it' 'a request cancelled before it was looked at is never planned, split or not' 'a settled move is left alone after seven days' 'a field added thirty days after the move gets its column and index' 'a second run at the cap leaves rev and updated_at as they are' 'the count job looks at a large workspace within ten minutes and costs an ordinary one no statement more' 'tenant job recordTypeMoves.watch:'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS26 --min=50 packages/server/test/background/record-type-moves-watch.test.ts packages/server/test/background/records-counts.test.ts packages/server/test/jobs packages/server/test/isolation/jobs.test.ts -- 'a type at the threshold is planned, and the phase makes its table' 'one below it is left alone' 'a staff request is planned from 25,000 on and refused below with too_small' 'an unknown type is refused once' 'a tenant that is not split waits' 'at the cap it waits, and goes on when the cap is raised' 'a cancelled type is planned again only after a new request' 'new and newly indexed fields of a moved type are requested' 'a run without work writes nothing: one read, one platform call' 'two runs at once plan once' 'every placement is mirrored after a change' 'killed between the change and its report, the next run reports it' 'a request cancelled before it was looked at is never planned, split or not' 'a settled move is left alone after seven days' 'a field added thirty days after the move gets its column and index' 'a second run at the cap leaves rev and updated_at as they are' 'the count job looks at a large workspace within ten minutes and costs an ordinary one no statement more' 'tenant job recordTypeMoves.watch:'",
           "timeout_s": 1500
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS26-slow.json; ERP_SLOW_TESTS=1 pnpm exec vitest run packages/server/test/background/record-type-moves-idle.slow.test.ts --reporter=json --outputFile=.tmp/ts10b-TS10BS26-slow.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS26-slow.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<1)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'an idle run stays under 50 ms at the 95th percentile with 5,000 workspaces in the mirror'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_SLOW_TESTS=1 node autobuild/steps/ts10b-tests.mjs TS10BS26-slow --min=1 packages/server/test/background/record-type-moves-idle.slow.test.ts -- 'an idle run stays under 50 ms at the 95th percentile with 5,000 workspaces in the mirror'",
           "timeout_s": 900
         },
         "grep '| TS10BS26 |' docs/KPI_LOG.md | grep -q 'KTM7'",
@@ -1128,6 +1163,9 @@
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS26.md || { echo 'autobuild/reports/TS10BS26.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1156,7 +1194,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS27.json; pnpm exec vitest run packages/server/test/background/record-type-moves-run.test.ts packages/server/test/background/record-type-moves-watch.test.ts packages/server/test/jobs packages/server/test/isolation/jobs.test.ts packages/jobs/test/drain.test.ts --reporter=json --outputFile=.tmp/ts10b-TS10BS27.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS27.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<68)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'from created to ready in slices, each reported' 'a confirmation moves it, and the platform row shows moved with the window' 'auto switch moves it in the quiet hours only' 'a cancel arriving at any stage wins until the window' 'a failed move is retried on request' 'a job killed at any slice is followed by one that ends the move' 'a job run twice at once moves the type once' 'killed in the window, saves work again within 120 seconds' 'two types of one workspace take turns' 'after seven days it cleans' 'a move of one workspace does not hold up a short job of another' 'in drain mode a type is moved within the 12 seconds of a minute' 'under constant saves the window opens, and 5,001 noted ids are worked off first' 'a window that finds no room says so and after an hour raises its code' 'work left by a stopped cancel, a strip and an old value that did not fit is finished, and none of it runs for ever' 'tenant job recordTypeMoves.run:'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS27 --min=68 packages/server/test/background/record-type-moves-run.test.ts packages/server/test/background/record-type-moves-watch.test.ts packages/server/test/jobs packages/server/test/isolation/jobs.test.ts packages/jobs/test/drain.test.ts -- 'from created to ready in slices, each reported' 'a confirmation moves it, and the platform row shows moved with the window' 'auto switch moves it in the quiet hours only' 'a cancel arriving at any stage wins until the window' 'a failed move is retried on request' 'a job killed at any slice is followed by one that ends the move' 'a job run twice at once moves the type once' 'killed in the window, saves work again within 120 seconds' 'two types of one workspace take turns' 'after seven days it cleans' 'a move of one workspace does not hold up a short job of another' 'in drain mode a type is moved within the 12 seconds of a minute' 'under constant saves the window opens, and 5,001 noted ids are worked off first' 'a window that finds no room says so and after an hour raises its code' 'work left by a stopped cancel, a strip and an old value that did not fit is finished, and none of it runs for ever' 'tenant job recordTypeMoves.run:'",
           "timeout_s": 2400
         },
         "! grep -rn \"tenant\\.records\" packages/server/src/jobs",
@@ -1164,6 +1202,9 @@
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS27.md || { echo 'autobuild/reports/TS10BS27.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1189,13 +1230,16 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS28.json; pnpm exec vitest run packages/server-admin/test/restore packages/server-admin/test/export-delete packages/server-admin/test/fleet --reporter=json --outputFile=.tmp/ts10b-TS10BS28.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS28.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<114)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'the archive holds every record of a moved type once' 'no generated table of another tenant is named in it' 'a restore brings back the records of a moved type with their history and links' 'a record created after the moment is gone, a changed one is as it was' 'a type moved since the moment refuses with its id' 'a type that is switching or moving back refuses' 'a restore to before the cleaning refuses' 'a restore to before a column was added refuses' 'a tenant with a type in copying is restored and the move then ends with every value' 'a tenant with a type in ready is restored and the move then ends with every value' 'a type that moves between check and swap refuses' 'a tenant without a placement is restored as before' 'a purge of the tenant empties its generated table' 'a failed move is raised with its reason and resolved after a retry' 'a planned type whose table does not match and a moved one whose index failed are raised' 'an unknown code is other' 'a type waiting at the cap is raised and resolved when it is planned' 'a closed tenant raises nothing'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS28 --min=114 packages/server-admin/test/restore packages/server-admin/test/export-delete packages/server-admin/test/fleet -- 'the archive holds every record of a moved type once' 'no generated table of another tenant is named in it' 'a restore brings back the records of a moved type with their history and links' 'a record created after the moment is gone, a changed one is as it was' 'a type moved since the moment refuses with its id' 'a type that is switching or moving back refuses' 'a restore to before the cleaning refuses' 'a restore to before a column was added refuses' 'a tenant with a type in copying is restored and the move then ends with every value' 'a tenant with a type in ready is restored and the move then ends with every value' 'a type that moves between check and swap refuses' 'a tenant without a placement is restored as before' 'a purge of the tenant empties its generated table' 'a failed move is raised with its reason and resolved after a retry' 'a planned type whose table does not match and a moved one whose index failed are raised' 'an unknown code is other' 'a type waiting at the cap is raised and resolved when it is planned' 'a closed tenant raises nothing'",
           "timeout_s": 2400
         },
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS28.md || { echo 'autobuild/reports/TS10BS28.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1221,7 +1265,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS29.json; pnpm exec vitest run packages/server/test/background/record-type-moves-e2e.test.ts packages/server/test/background/record-type-moves-run.test.ts packages/server/test/background/record-type-moves-watch.test.ts packages/records/test/move --reporter=json --outputFile=.tmp/ts10b-TS10BS29.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS29.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<110)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" '30,000 records: watched, planned, table made, copied, confirmed by staff, moved, and served by the API' 'saves go on through the whole move and none is lost' 'a worker killed at each stage and a job delivered twice change nothing' 'a move of one workspace among 200 leaves the others alone' 'switched off for one workspace and for all' 'an app without a worker or without the platform function still starts and saves'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS29 --min=110 packages/server/test/background/record-type-moves-e2e.test.ts packages/server/test/background/record-type-moves-run.test.ts packages/server/test/background/record-type-moves-watch.test.ts packages/records/test/move -- '30,000 records: watched, planned, table made, copied, confirmed by staff, moved, and served by the API' 'saves go on through the whole move and none is lost' 'a worker killed at each stage and a job delivered twice change nothing' 'a move of one workspace among 200 leaves the others alone' 'switched off for one workspace and for all' 'an app without a worker or without the platform function still starts and saves'",
           "timeout_s": 2400
         },
         "grep -q \"Plan changes needed:\" autobuild/reports/TS10BS29.md",
@@ -1229,6 +1273,9 @@
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS29.md || { echo 'autobuild/reports/TS10BS29.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1253,7 +1300,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS30.json; pnpm exec vitest run packages/server/test/isolation/record-type-moves-tenant.test.ts packages/server/test/isolation/record-type-moves.test.ts --reporter=json --outputFile=.tmp/ts10b-TS10BS30.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS30.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<25)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'K1 moved: two tenants with one template type id, used in turn by one process, each read and write their own table' 'K1 moved: a placement of A forged to name the table of B reads nothing and writes nothing' 'K1 moved: an app role cannot set a table name, a made column or a ready index' 'K1 moved: the move of A changes no row of B in the shared table, the generated tables and the notes' 'K1 moved: no row of the table of A carries another tenant id' 'K1 moved: plain SQL is noted in copying and refused in switching, reverting and moved, with and without the setting' 'K1 moved: the cleaning setting of another type deletes nothing' 'K1 moved: the refusal says the same whether or not the caller may read the type' 'K1 moved: a staff request for a type id of B made on A finds an unknown type' 'K1 moved: a job event of A naming B moves nothing of B' 'K1 moved: audit rows, events, log lines and the platform mirror hold ids, codes and counts only' 'K1 moved: a session of A sees no trace of a move of B'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS30 --min=25 packages/server/test/isolation/record-type-moves-tenant.test.ts packages/server/test/isolation/record-type-moves.test.ts -- 'K1 moved: two tenants with one template type id, used in turn by one process, each read and write their own table' 'K1 moved: a placement of A forged to name the table of B reads nothing and writes nothing' 'K1 moved: an app role cannot set a table name, a made column or a ready index' 'K1 moved: the move of A changes no row of B in the shared table, the generated tables and the notes' 'K1 moved: no row of the table of A carries another tenant id' 'K1 moved: plain SQL is noted in copying and refused in switching, reverting and moved, with and without the setting' 'K1 moved: the cleaning setting of another type deletes nothing' 'K1 moved: the refusal says the same whether or not the caller may read the type' 'K1 moved: a staff request for a type id of B made on A finds an unknown type' 'K1 moved: a job event of A naming B moves nothing of B' 'K1 moved: audit rows, events, log lines and the platform mirror hold ids, codes and counts only' 'K1 moved: a session of A sees no trace of a move of B'",
           "timeout_s": 1200
         },
         {
@@ -1269,6 +1316,9 @@
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS30.md || { echo 'autobuild/reports/TS10BS30.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1295,7 +1345,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS31.json; pnpm exec vitest run tools/kpi/test/typemove.test.ts packages/records/test/move --reporter=json --outputFile=.tmp/ts10b-TS10BS31.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS31.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<100)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'the verdict asks for every target' 'a run that could not measure records no reading'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS31 --min=100 tools/kpi/test/typemove.test.ts packages/records/test/move -- 'the verdict asks for every target' 'a run that could not measure records no reading'",
           "timeout_s": 1800
         },
         "n=$(git ls-files -- ':(glob)packages/*/src/**' | wc -l); test \"$n\" -gt 1000 || { echo \"only $n source files found: the list of files is wrong\"; exit 1; }; code=$(git ls-files -co --exclude-standard -- ':(glob)packages/*/src/**' packages/db/migrations tools/perf tools/kpi | sort | xargs sha256sum | sha256sum | cut -c1-64); node -e \"const r=require('./.tmp/ts10b-typemove.json');if(r.code!==process.argv[1]){console.error('.tmp/ts10b-typemove.json is a reading of other code: run pnpm kpi:typemove --gate again');process.exit(1)}\" \"$code\"",
@@ -1309,6 +1359,9 @@
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS31.md || { echo 'autobuild/reports/TS10BS31.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": null,
       "skip_verify": true
@@ -1332,7 +1385,7 @@
       "checks": [
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS32.json; pnpm exec vitest run tools/rehearse/test tools/kpi/test tools/perf/test tools/accept --reporter=json --outputFile=.tmp/ts10b-TS10BS32.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS32.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<60)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'a refusal outside the window counts as a failure' 'more refusals than the window allows are failures' 'a record that differs from the last answer is a lost write' 'the cost is the largest increase of the medians' 'neither side of the comparison uses the test database or that of the other side' 'the verdict asks for every target'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS32 --min=60 tools/rehearse/test tools/kpi/test tools/perf/test tools/accept -- 'a refusal outside the window counts as a failure' 'more refusals than the window allows are failures' 'a record that differs from the last answer is a lost write' 'the cost is the largest increase of the medians' 'neither side of the comparison uses the test database or that of the other side' 'the verdict asks for every target'",
           "timeout_s": 1500
         },
         {
@@ -1352,6 +1405,9 @@
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS32.md || { echo 'autobuild/reports/TS10BS32.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1381,7 +1437,7 @@
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         "node -e \"const s=require('./autobuild/plan.json').steps.find((x)=>x.id==='TS10BS33');const o=require('fs').readFileSync('autobuild/FABLE_OWED.md','utf8');if(s.model!=='fable'&&!o.includes('TS10BS33')){console.error('TS10BS33 did not run on fable and autobuild/FABLE_OWED.md has no line for it (the orchestrator writes it: autobuild/PLAN_REVIEW.md, Fable)');process.exit(1)}\"",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS33.json; pnpm exec vitest run packages/records/test/move packages/db/test/tenant-lock.test.ts packages/db/test/records-split.test.ts packages/server/test/isolation/record-type-moves-tenant.test.ts packages/server/test/background/record-type-moves-run.test.ts --reporter=json --outputFile=.tmp/ts10b-TS10BS33.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS33.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<140)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS33 --min=140 packages/records/test/move packages/db/test/tenant-lock.test.ts packages/db/test/records-split.test.ts packages/server/test/isolation/record-type-moves-tenant.test.ts packages/server/test/background/record-type-moves-run.test.ts --",
           "timeout_s": 2400
         },
         "node tools/verify.mjs --only typecheck",
@@ -1393,7 +1449,8 @@
         "packages/records/test/contract",
         "packages/permissions/test/contract",
         "packages/db/migrations/platform",
-        "packages/db/migrations/tenant/3301_record_type_placements.sql"
+        "packages/db/migrations/tenant/3301_record_type_placements.sql",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": null,
       "skip_verify": true
@@ -1421,7 +1478,7 @@
         "for d in autobuild/archive/TS10A autobuild/archive/TS10S; do test -d $d || { echo \"$d is missing: merge main with TS10A and TS10S first\"; exit 1; }; done; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         "node -e \"const s=require('./autobuild/plan.json').steps.find((x)=>x.id==='TS10BS34');const o=require('fs').readFileSync('autobuild/FABLE_OWED.md','utf8');if(s.model!=='fable'&&!o.includes('TS10BS34')){console.error('TS10BS34 did not run on fable and autobuild/FABLE_OWED.md has no line for it (the orchestrator writes it: autobuild/PLAN_REVIEW.md, Fable)');process.exit(1)}\"",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10b-TS10BS34.json; pnpm exec vitest run packages/records/test/move packages/db/test/generated packages/db/test/records-revert.test.ts packages/db/test/records-revert-placed.test.ts packages/server/test/background packages/server/test/isolation packages/server-admin/test/restore packages/server-admin/test/export-delete packages/server-admin/test/fleet tools/db --reporter=json --outputFile=.tmp/ts10b-TS10BS34.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10b-TS10BS34.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<500)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS34 --min=500 packages/records/test/move packages/db/test/generated packages/db/test/records-revert.test.ts packages/db/test/records-revert-placed.test.ts packages/server/test/background packages/server/test/isolation packages/server-admin/test/restore packages/server-admin/test/export-delete packages/server-admin/test/fleet tools/db --",
           "timeout_s": 3600
         },
         {
@@ -1437,7 +1494,8 @@
         "packages/records/test/contract",
         "packages/permissions/test/contract",
         "packages/db/migrations/platform",
-        "packages/db/migrations/tenant/3301_record_type_placements.sql"
+        "packages/db/migrations/tenant/3301_record_type_placements.sql",
+        "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": null,
       "skip_verify": true
