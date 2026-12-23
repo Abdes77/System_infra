@@ -1,19 +1,30 @@
 // The contract of the portal API (docs/design/part-20.md 4.3), served under `/api/rpc` of a portal
-// host only. Every procedure starts from `portalProcedure` (`meta.ts`). The reads take and answer
-// what the member procedures of the same name do, from the same schemas. `formulas.plans` has no
+// host only. Every procedure starts from `portalProcedure` (`meta.ts`). `records.*` and `files.*`
+// take and answer what the member procedures of the same name do, from the same schemas. `formulas.plans` has no
 // portal form: the portal gets a computed value from the server (`portal.records.computed`).
 import { z } from 'zod';
 import { resolvedConfigSchema } from '../schemas/config.ts';
+import {
+  fileDownloadInputSchema,
+  fileLinkSchema,
+  recordFilesInputSchema,
+  recordFilesSchema,
+} from '../schemas/files.ts';
 import {
   listQuerySchema,
   listResultSchema,
   recordComputedInputSchema,
   recordComputedSchema,
+  recordCreateInputSchema,
   recordGetInputSchema,
   recordGetResultSchema,
   recordLabelsInputSchema,
   recordLabelsSchema,
+  recordRemoveInputSchema,
+  recordRemoveResultSchema,
+  recordRowSchema,
   recordTotalsInputSchema,
+  recordUpdateInputSchema,
   totalsResultSchema,
 } from '../schemas/records.ts';
 import { portalProcedure } from './meta.ts';
@@ -52,11 +63,13 @@ export const portalProfileSetInputSchema = z.object({
 export const portalTotalsInputSchema = recordTotalsInputSchema.omit({ convert: true });
 
 const read = { feature: 'portal', access: 'session-or-link', effect: 'read' } as const;
+/** A write is a signed-in portal user's: a public link only reads. */
+const write = { feature: 'portal', access: 'session', effect: 'change' } as const;
 
 export const portalContract = {
   portal: {
     me: portalProcedure(read).output(portalMeSchema),
-    profileSet: portalProcedure({ feature: 'portal', access: 'session', effect: 'change' })
+    profileSet: portalProcedure(write)
       .input(portalProfileSetInputSchema)
       .output(z.object({ name: z.string() })),
     /** The published configuration as the caller's portal roles show it (configuration.md §5.12). */
@@ -71,6 +84,23 @@ export const portalContract = {
       labels: portalProcedure(read).input(recordLabelsInputSchema).output(recordLabelsSchema),
       /** As `records.computed`: an unreadable id is absent, a hidden field is never answered. */
       computed: portalProcedure(read).input(recordComputedInputSchema).output(recordComputedSchema),
+      /**
+       * As `records.create`, `commandId` included. At the tenant's limit of records: `402
+       * QUOTA_EXCEEDED` without data, and only for who may create at all; a portal user learns no
+       * number. It carries no `meta.quota`: the handler asks, after the right.
+       */
+      create: portalProcedure(write).input(recordCreateInputSchema).output(recordRowSchema),
+      /** As `records.update`; a change that would take the record out of reach is `FORBIDDEN`. */
+      update: portalProcedure(write).input(recordUpdateInputSchema).output(recordRowSchema),
+      /** As `records.remove`, a soft delete. */
+      remove: portalProcedure(write)
+        .input(recordRemoveInputSchema)
+        .output(recordRemoveResultSchema),
+    },
+    /** As `files.info` and `files.download`; `NOT_FOUND` for a tenant without `files.attachments`. */
+    files: {
+      info: portalProcedure(read).input(recordFilesInputSchema).output(recordFilesSchema),
+      download: portalProcedure(read).input(fileDownloadInputSchema).output(fileLinkSchema),
     },
   },
 };

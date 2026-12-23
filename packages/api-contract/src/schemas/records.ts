@@ -212,6 +212,27 @@ export const recordComputedInputSchema = z.object({
   ids: z.array(z.string()).min(1).max(200),
   fieldIds: z.array(z.string()).max(100).optional(),
 });
+/** `commandId`: a UUID the client makes per user action (records.md §6.14). */
+export const recordCreateInputSchema = z.object({
+  typeId: z.string(),
+  id: z.string().optional(),
+  values: valuesPatchSchema,
+  commandId: z.string().uuid().optional(),
+});
+export const recordUpdateInputSchema = z.object({
+  typeId: z.string(),
+  id: z.string(),
+  expectedVersion: z.number().int(),
+  values: valuesPatchSchema,
+  commandId: z.string().uuid().optional(),
+});
+export const recordRemoveInputSchema = z.object({
+  typeId: z.string(),
+  id: z.string(),
+  expectedVersion: z.number().int(),
+  commandId: z.string().uuid().optional(),
+});
+export const recordRemoveResultSchema = z.object({ id: z.string() });
 /** Record id to field id to its value (`ComputedValues` of `@erp/records`). */
 export const recordComputedSchema = z.record(
   z.string(),

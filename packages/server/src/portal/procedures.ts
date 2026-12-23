@@ -1,7 +1,7 @@
 // The handlers of the portal contract (docs/design/part-20.md 4.3), the portal router:
 // `portal.me` (who is signed in on this portal host, and what the portal offers them),
-// `portal.profileSet` (the portal user's own name, one `commitChange`) and the reads of the
-// configuration and the records (`data.ts`). They live here, not under
+// `portal.profileSet` (the portal user's own name, one `commitChange`), and the
+// configuration, the records and their files (`data.ts`). They live here, not under
 // `packages/server/src/procedures/`, which the portal never loads (design 4.2).
 import { createHash } from 'node:crypto';
 import { portalFeaturesOf } from '@erp/config/server';

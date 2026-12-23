@@ -34,7 +34,7 @@ import {
   portalHostFor,
 } from '../../src/portal/index.ts';
 import { portalApp, portalSignIn, seedPortalUser, testApp } from '../../src/testing.ts';
-import type { IdKind } from '../isolation-inputs/types.ts';
+import type { IdKind, ProcedureEntry } from '../isolation-inputs/types.ts';
 import { type Answer, callAs, sentIds } from './api.ts';
 import {
   entryOf,
@@ -263,6 +263,19 @@ const asOwner = (path: string, input?: unknown) =>
 const asPortalUser = (path: string, input?: unknown) =>
   callAs(portal, { host: w.a.ids.portalHost, cookie: w.a.portal.cookie }, path, input);
 
+/**
+ * The valid call of a portal procedure as A's portal user, as `validCall` of procedures.test.ts makes
+ * it: A's live versions are read again and the entry's `prepare` runs first.
+ */
+async function validAsPortalUser(path: string, entry: ProcedureEntry): Promise<Answer> {
+  await refresh(w.a);
+  if (entry.prepare) {
+    await entry.prepare((p, input) => asPortalUser(p, input), w.a.ids);
+    await refresh(w.a);
+  }
+  return asPortalUser(path, entry.input(w.a.ids));
+}
+
 /** Tenants of this file whose portal is off, closed or without the feature, each with a session. */
 const own: { tenant: TestTenant; host: string; email: string; cookie: string }[] = [];
 
@@ -294,7 +307,7 @@ describe('the portal API', () => {
     }
     const valid = entry.valid ?? [200];
     it(`tenant procedure ${path}: the valid call as A's portal user answers ${valid.join(' or ')} and holds nothing of B`, async () => {
-      const answer = await asPortalUser(path, entry.input(w.a.ids));
+      const answer = await validAsPortalUser(path, entry);
       expect(valid, JSON.stringify(answer.data)).toContain(answer.status);
       expect(leaksOf(answer.data, w.b)).toEqual([]);
       await expectBUnchanged();
@@ -879,7 +892,7 @@ describe("B's rows of the portal tables never reach A", () => {
   async function answersToA(): Promise<[string, Answer][]> {
     const out: [string, Answer][] = [];
     for (const [path, entry] of portalProcedureList()) {
-      out.push([path, await asPortalUser(path, entry.input(w.a.ids))]);
+      out.push([path, await validAsPortalUser(path, entry)]);
     }
     const boot = await send(
       portal,

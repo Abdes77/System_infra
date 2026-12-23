@@ -2,15 +2,23 @@
 // portal opens, and for whom. This file grows with the track; every case is titled `T20B attack: …`
 // and has a control that shows the attacked way does open for who may use it. T20BS03: the id of a
 // portal role in `tenant.user_roles` gives a member nothing. T20BS05b: a portal user reads the records
-// of the one they stand for and no other, whatever a request says.
+// of the one they stand for and no other, whatever a request says. T20BS05c: they take no file but
+// those records show them, and a grant stored in their role past every check opens and writes nothing.
 //
 // The tenants are this file's own (`seedTenant`, which makes each with `createTestTenant` and adds its
 // members) and are purged at the end; the isolation world is never made here.
 import type { ConfigObject, DraftOp } from '@erp/config';
-import { applyDraftOps, commitVersion, getDraft, publish } from '@erp/config/server';
+import {
+  applyDraftOps,
+  commitVersion,
+  getDraft,
+  publish,
+  resetLoaderCaches,
+} from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
+import { GRANT_KEYS } from '@erp/permissions';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { portalHostFor } from '../../src/portal/domain.ts';
@@ -546,5 +554,232 @@ describe('what a portal user reads', () => {
     // The control: who stands for the ticket and may read it gets its label.
     expect(await labels(ben, TICKET, ids)).toEqual({ [ben.ticket]: ben.title });
     expect(await read(ben, 'portal.me')).toMatchObject({ record: { ...record, label: ben.title } });
+  });
+});
+
+describe('what a portal user must not take or write', () => {
+  const [PAPERS, SECRET, GRANTED, TWIN_GRANTED] = [newId(), newId(), newId(), newId()];
+  const linked = {
+    v: 1,
+    root: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
+  };
+  /** Every grant there is: no portal role may hold one, and publishing refuses it. */
+  const grants = Object.fromEntries(GRANT_KEYS.map((key) => [key, true]));
+  const CUSTOMER = newId();
+  const attachment = (id: string, key: string) => field(id, TICKET, key, { type: 'attachment' });
+  interface Person {
+    cookie: string;
+    ticket: string;
+    paper: string;
+    secret: string;
+  }
+  let t: DataTenant;
+  let host: string;
+  let ann: Person;
+  let ben: Person;
+  /** Stands for a ticket of their own, with the stored role that has every grant. */
+  let eve: Person;
+  /** A file the writer uploaded that no record holds. */
+  let loose: string;
+  const portal = portalApp();
+  const as = (who: Person, procedure: string, input?: unknown) =>
+    callAs(portal, { host, cookie: who.cookie }, procedure, input);
+  const asWriter = async <T>(procedure: string, input?: unknown): Promise<T> => {
+    const cookie = t.members.writer?.cookie ?? null;
+    const res = await callAs(app, { host: t.host, cookie }, procedure, input);
+    expect(res.status, `${procedure}: ${JSON.stringify(res.data)}`).toBe(200);
+    return res.data as T;
+  };
+  const inTenant = <T extends Body>(sql: string, more: unknown[]): Promise<T[]> =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      const rows = await c.query<T>(sql, [t.tenantId, ...more]);
+      await c.query('commit');
+      return rows;
+    });
+  /** A clean file the writer uploaded. */
+  const fileOf = async (name: string): Promise<string> => {
+    const id = newId();
+    await inTenant(
+      `insert into tenant.file_objects
+         (tenant_id, id, kind, name, content_type, size, status, uploaded_by)
+       values ($1::uuid, $2::uuid, 'attachment', $3, 'text/plain', 12, 'clean', $4::uuid)`,
+      [id, name, t.members.writer?.userId],
+    );
+    return id;
+  };
+
+  beforeAll(async () => {
+    const reads = { read: { allow: true, when: linked } };
+    t = await dataTenant(
+      [
+        ...base,
+        attachment(PAPERS, 'x_papers'),
+        attachment(SECRET, 'x_secret'),
+        entry(CUSTOMER, 'role', 'x_customer', {
+          name: en('Customer'),
+          audience: 'portal',
+          grants: {},
+          rules: {
+            [TICKET]: {
+              ...reads,
+              update: { allow: true, when: linked },
+              fields: { [SECRET]: 'hidden' },
+            },
+          },
+        }),
+        entry(GRANTED, 'role', 'x_granted', {
+          name: en('Granted'),
+          audience: 'portal',
+          grants: {},
+          rules: { [TICKET]: reads },
+        }),
+        entry(TWIN_GRANTED, 'role', 'x_twin_granted', {
+          name: en('Granted member'),
+          grants,
+          rules: { [TICKET]: reads },
+        }),
+      ],
+      ['writer', 'granted'],
+      ['files.attachments', 'builder'],
+    );
+    // No check lets a portal role with a grant through: the stored document is changed as the migrator.
+    const changed = await inTenant(
+      `update tenant.config_versions set doc = jsonb_set(doc, '{objects}', (
+         select jsonb_agg(case when o->>'id' = $2
+                               then jsonb_set(o, '{body,grants}', $3::jsonb) else o end)
+           from jsonb_array_elements(doc->'objects') o))
+        where tenant_id = $1::uuid
+        returning jsonb_path_query_array(doc, '$.objects[*] ? (@.id == $id).body.grants',
+                                         jsonb_build_object('id', $2::text)) as stored`,
+      [GRANTED, JSON.stringify(grants)],
+    );
+    expect(changed).toEqual([{ stored: [grants] }]);
+    resetLoaderCaches();
+    host = portalHostFor(t.host.split('.')[0] as string);
+    await setUserRoles(t.db, seedActor, t.members.writer?.userId as string, [WRITER]);
+    await setUserRoles(t.db, seedActor, t.members.granted?.userId as string, [TWIN_GRANTED]);
+    const person = async (who: string, roleId: string): Promise<Person> => {
+      const [paper, secret] = [await fileOf(`${who}-paper.txt`), await fileOf(`${who}-secret.txt`)];
+      const { id } = await asWriter<{ id: string }>('records.create', {
+        typeId: TICKET,
+        values: { [TITLE]: `Ticket of ${who}`, [PAPERS]: [paper], [SECRET]: [secret] },
+      });
+      const email = `${unique(who)}@example.test`;
+      const record = { typeId: TICKET, id };
+      await seedPortalUser({ tenantId: t.tenantId, email, record, roleIds: [roleId] });
+      return { cookie: (await portalSignIn(email, host)).cookie, ticket: id, paper, secret };
+    };
+    ann = await person('ann', CUSTOMER);
+    ben = await person('ben', CUSTOMER);
+    eve = await person('eve', GRANTED);
+    loose = await fileOf('loose.txt');
+  }, 60_000);
+
+  it('T20B attack: files of another company and of a hidden field are no files', async () => {
+    const ask = (who: Person, recordId: string, fieldId: string, fileId?: string) =>
+      as(who, fileId ? 'portal.files.download' : 'portal.files.info', {
+        typeId: TICKET,
+        recordId,
+        fieldId,
+        ...(fileId ? { fileId } : {}),
+      });
+    const tries: [string, string, string, string?][] = [
+      ["B's record", ben.ticket, PAPERS],
+      ["B's record and file", ben.ticket, PAPERS, ben.paper],
+      ["B's file through A's record", ann.ticket, PAPERS, ben.paper],
+      ["B's hidden file", ben.ticket, SECRET, ben.secret],
+      ["A's hidden field", ann.ticket, SECRET],
+      ["A's hidden field and file", ann.ticket, SECRET, ann.secret],
+      ["A's hidden file through a field they see", ann.ticket, PAPERS, ann.secret],
+      ['a file no record holds', ann.ticket, PAPERS, loose],
+    ];
+    const never = await ask(ann, newId(), PAPERS, newId());
+    expect(never.status).toBe(404);
+    for (const [what, recordId, fieldId, fileId] of tries) {
+      expect(await ask(ann, recordId, fieldId, fileId), what).toEqual(never);
+    }
+    // The controls: B's own user, and the member who sees the hidden field, get them.
+    expect((await ask(ben, ben.ticket, PAPERS, ben.paper)).status).toBe(200);
+    expect((await ask(ann, ann.ticket, PAPERS, ann.paper)).status).toBe(200);
+    const hidden = { typeId: TICKET, recordId: ann.ticket, fieldId: SECRET, fileId: ann.secret };
+    await asWriter('files.download', hidden);
+  });
+
+  it("T20B attack: files are not taken by writing their ids into one's own record", async () => {
+    const { version } = (await as(ann, 'portal.records.get', { typeId: TICKET, id: ann.ticket }))
+      .data as { version: number };
+    const write = (values: Body) =>
+      as(ann, 'portal.records.update', {
+        typeId: TICKET,
+        id: ann.ticket,
+        expectedVersion: version,
+        values,
+      });
+    const held = () =>
+      inTenant<{ id: string; record_id: string | null }>(
+        `select id::text as id, record_id::text as record_id from tenant.file_objects
+          where tenant_id = $1::uuid order by id`,
+        [],
+      );
+    const before = await held();
+    const refusals: unknown[] = [];
+    for (const id of [ben.paper, ben.secret, ann.secret, loose, newId()]) {
+      const res = await write({ [PAPERS]: [ann.paper, id] });
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+      refusals.push(res);
+    }
+    // One answer for all of them, so it tells nothing of the file.
+    for (const res of refusals) expect(res).toEqual(refusals.at(-1));
+    expect(await held()).toEqual(before);
+    // The control: the same write without a foreign id is theirs to make.
+    expect((await write({ [PAPERS]: [ann.paper] })).status).toBe(200);
+  });
+
+  it('T20B attack: a stored portal role with a grant opens no member procedure', async () => {
+    const config = (await as(eve, 'portal.config')).data as { grants: Record<string, boolean> };
+    expect(Object.values(config.grants)).not.toContain(true);
+    const member: [string, unknown][] = [
+      ['me.get', undefined],
+      ['config.resolved', undefined],
+      ['records.list', { typeId: TICKET }],
+      ['records.create', { typeId: TICKET, values: { [TITLE]: 'By eve' } }],
+      ['members.list', undefined],
+      ['builder.draftGet', undefined],
+      ['portalUsers.list', { limit: 10 }],
+    ];
+    for (const [procedure, input] of member) {
+      expect((await as(eve, procedure, input)).status, `${procedure}, portal`).toBe(404);
+      const onWorkspace = { host: t.host, cookie: eve.cookie };
+      const res = await callAs(app, onWorkspace, procedure, input);
+      expect(res.status, `${procedure}, workspace`).toBe(401);
+    }
+    // The control: the same grants in a member role open the builder to a member.
+    const granted = { host: t.host, cookie: t.members.granted?.cookie ?? null };
+    expect((await callAs(app, granted, 'builder.draftGet')).status).toBe(200);
+  });
+
+  it('T20B attack: a stored portal role with a grant writes nothing its rules do not', async () => {
+    const target = { typeId: TICKET, id: eve.ticket, expectedVersion: 1 };
+    const values = { [TITLE]: 'By eve' };
+    const { rows: before } = await asWriter<{ rows: unknown[] }>('records.list', {
+      typeId: TICKET,
+    });
+    for (const [procedure, input] of [
+      ['portal.records.create', { typeId: TICKET, values }],
+      ['portal.records.create', { typeId: NOTE, values: { [SUBJECT]: 'By eve' } }],
+      ['portal.records.update', { ...target, values }],
+      ['portal.records.remove', target],
+    ] as const) {
+      const res = await as(eve, procedure, input);
+      const { code } = res.data as { code?: string };
+      expect([res.status, code], procedure).toEqual([403, 'FORBIDDEN']);
+    }
+    const { rows } = await asWriter<{ rows: unknown[] }>('records.list', { typeId: TICKET });
+    expect(rows).toEqual(before);
+    // The control: the role's one rule does read the ticket they stand for, and no other.
+    const read = await as(eve, 'portal.records.list', { typeId: TICKET });
+    expect((read.data as { rows: { id: string }[] }).rows.map((r) => r.id)).toEqual([eve.ticket]);
   });
 });

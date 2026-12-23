@@ -1,9 +1,22 @@
-// What a portal user reads (docs/design/part-20.md 4.3): their configuration and their records. Every
-// handler is one call of the record store `withPortalAccess` bound to this portal user, whose
-// policy decides what is answered; nothing here reads the database or filters an answer itself.
+// What a portal user reads and writes (docs/design/part-20.md 4.3): their configuration, their
+// records and the files those hold. Every handler is one call of the record store `withPortalAccess`
+// bound to this portal user (a file is reached through that store, `../files/held.ts`), whose
+// policy decides what is answered and what may be written; nothing here reads the database or
+// filters an answer itself. A create also asks the tenant's quota `records.count`, which the member
+// API asks from the procedure's `meta.quota`.
+import { ERRORS } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
 import { ForbiddenError } from '@erp/db';
-import { type AccessPolicy, NotFoundError, type RecordStore } from '@erp/records';
+import {
+  type AccessPolicy,
+  type AttachmentAccess,
+  NotFoundError,
+  type RecordStore,
+  type SchemaView,
+} from '@erp/records';
+import { ORPCError } from '@orpc/server';
+import { heldFileDownload, heldFiles } from '../files/held.ts';
+import { quotaRefusal } from '../limits/quota.ts';
 import { mapped } from '../store-errors.ts';
 import type { PortalContext, PortalUserInfo } from './context.ts';
 import { portalImpl } from './rpc.ts';
@@ -12,6 +25,7 @@ import { portalImpl } from './rpc.ts';
 export interface PortalUserContext extends PortalContext {
   portalUser: PortalUserInfo;
   config: ResolvedConfig;
+  schema: SchemaView;
   policy: AccessPolicy;
   store: RecordStore;
 }
@@ -21,9 +35,9 @@ export function portalUserContext(
   context: PortalContext,
   errors: { UNAUTHENTICATED: () => Error },
 ): PortalUserContext {
-  const { portalUser, config, policy, store } = context;
-  if (!portalUser || !config || !policy || !store) throw errors.UNAUTHENTICATED();
-  return { ...context, portalUser, config, policy, store };
+  const { portalUser, config, schema, policy, store } = context;
+  if (!portalUser || !config || !schema || !policy || !store) throw errors.UNAUTHENTICATED();
+  return { ...context, portalUser, config, schema, policy, store };
 }
 
 /** The label of a record as the store's own user may read it; null when they may not, or it is gone. */
@@ -40,7 +54,30 @@ export async function recordLabel(
   }
 }
 
-const { config, records } = portalImpl.portal;
+/**
+ * Refuses a create of one more record at the tenant's limit `records.count`, as the member API
+ * does (`middleware/rpc.ts`; `observe` only counts), but without the numbers: how many records a
+ * company keeps is nothing an outsider learns. The contract's data of the code is those numbers,
+ * so the error has a status and a message only.
+ */
+async function withinRecordQuota({ tenant, limits, usage }: PortalContext): Promise<void> {
+  const refused = await quotaRefusal({ tenantId: tenant.id, limits, usage }, 'records.count');
+  if (refused === null) return;
+  const { status, message } = ERRORS.QUOTA_EXCEEDED;
+  throw new ORPCError('QUOTA_EXCEEDED', { status, message });
+}
+
+/** What a held file is reached with; `NOT_FOUND` for a tenant without `files.attachments`. */
+function fileAccess(
+  context: PortalContext,
+  errors: { UNAUTHENTICATED: () => Error; NOT_FOUND: () => Error },
+): AttachmentAccess {
+  const { db, store, schema, policy, features } = portalUserContext(context, errors);
+  if (!features.includes('files.attachments')) throw errors.NOT_FOUND();
+  return { db, store, schema, policy };
+}
+
+const { config, records, files } = portalImpl.portal;
 
 /** The handlers `portalProcedures` takes in. */
 export const portalData = {
@@ -68,6 +105,37 @@ export const portalData = {
       mapped(errors, () =>
         portalUserContext(context, errors).store.computed(input.typeId, input.ids, input.fieldIds),
       ),
+    ),
+    create: records.create.handler(({ input, context, errors }) =>
+      mapped(errors, async () => {
+        const { typeId, ...rest } = input;
+        const user = portalUserContext(context, errors);
+        // The right before the quota: who may not create is told so, never that a limit is reached.
+        if (!(await user.store.allows(typeId, 'create'))) throw new ForbiddenError();
+        await withinRecordQuota(user);
+        return user.store.create(typeId, rest);
+      }),
+    ),
+    update: records.update.handler(({ input, context, errors }) =>
+      mapped(errors, () => {
+        const { typeId, id, ...rest } = input;
+        return portalUserContext(context, errors).store.update(typeId, id, rest);
+      }),
+    ),
+    remove: records.remove.handler(({ input, context, errors }) =>
+      mapped(errors, async () => {
+        const { typeId, id, ...rest } = input;
+        await portalUserContext(context, errors).store.remove(typeId, id, rest);
+        return { id };
+      }),
+    ),
+  },
+  files: {
+    info: files.info.handler(({ input, context, errors }) =>
+      mapped(errors, async () => heldFiles(fileAccess(context, errors), input)),
+    ),
+    download: files.download.handler(({ input, context, errors }) =>
+      mapped(errors, async () => heldFileDownload(fileAccess(context, errors), input, errors)),
     ),
   },
 };

@@ -225,11 +225,12 @@ export interface ProcedureEntry {
   valid?: number[];
   /**
    * Brings tenant A into the state the valid call needs (an open draft, say), through calls of
-   * A's owner; the ids are read again after it.
+   * A's owner (in `portal.ts`: of the portal API, as A's portal user); the ids are read again
+   * after it.
    */
   prepare?: (call: PrepareCall, ids: TenantIds) => Promise<void>;
 }
-/** A call of a procedure as tenant A's owner, on A's host. */
+/** A call of a procedure as tenant A's owner, on A's host; in `portal.ts` as A's portal user. */
 export type PrepareCall = (path: string, input?: unknown) => Promise<{ status: number }>;
 export type ProcedureInputs = Record<string, ProcedureEntry>;
 

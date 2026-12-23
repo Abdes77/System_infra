@@ -8,15 +8,18 @@ import {
   listResultSchema,
   recordComputedInputSchema,
   recordComputedSchema,
+  recordCreateInputSchema,
   recordGetInputSchema,
   recordGetResultSchema,
   recordLabelsInputSchema,
   recordLabelsSchema,
+  recordRemoveInputSchema,
+  recordRemoveResultSchema,
   recordRowSchema,
   recordTotalsInputSchema,
+  recordUpdateInputSchema,
   sortSchema,
   totalsResultSchema,
-  valuesPatchSchema,
 } from '../schemas/records.ts';
 
 const tenant = { feature: 'core', scope: 'tenant' } as const;
@@ -68,37 +71,15 @@ export const records = {
    * same one sent again writes nothing and answers as the first call would now (records.md §6.14).
    */
   create: procedure({ ...tenant, effect: 'change', quota: 'records.count', publicApi: true })
-    .input(
-      z.object({
-        typeId: z.string(),
-        id: z.string().optional(),
-        values: valuesPatchSchema,
-        commandId: z.string().uuid().optional(),
-      }),
-    )
+    .input(recordCreateInputSchema)
     .output(recordRowSchema),
   update: procedure({ ...tenant, effect: 'change', publicApi: true })
-    .input(
-      z.object({
-        typeId: z.string(),
-        id: z.string(),
-        expectedVersion: z.number().int(),
-        values: valuesPatchSchema,
-        commandId: z.string().uuid().optional(),
-      }),
-    )
+    .input(recordUpdateInputSchema)
     .output(recordRowSchema),
   /** Soft delete. */
   remove: procedure({ ...tenant, effect: 'change', publicApi: true })
-    .input(
-      z.object({
-        typeId: z.string(),
-        id: z.string(),
-        expectedVersion: z.number().int(),
-        commandId: z.string().uuid().optional(),
-      }),
-    )
-    .output(z.object({ id: z.string() })),
+    .input(recordRemoveInputSchema)
+    .output(recordRemoveResultSchema),
   /**
    * The records the user sees as CSV text: columns are the visible fields by short key, money as
    * `<key>` (minor units) and `<key>_currency`; a value that starts like a formula is quoted.
