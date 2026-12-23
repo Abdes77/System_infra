@@ -4,9 +4,12 @@
 // (else NOT_FOUND) and the grant `customize` (else FORBIDDEN), and answer the full entity.
 // `money.currencies.*` and `money.rates.*` need the feature `money.currencies`: every member reads
 // the currencies; choosing them and the manual rates need `customize`.
+// `money.packs.*` (design P10) need the feature `money.packs`: every member reads the packs, the
+// status of an entity and a country's defaults; applying a pack needs `customize`.
 
 import { procedure } from '../meta.ts';
 import {
+  appliedPackSchema,
   currenciesSetInputSchema,
   currencyListSchema,
   entityCreateInputSchema,
@@ -17,6 +20,13 @@ import {
   legalEntitySchema,
   manualRateSchema,
   moneyContextSchema,
+  packApplyInputSchema,
+  packDefaultsInputSchema,
+  packDefaultsSchema,
+  packListInputSchema,
+  packListSchema,
+  packStatusInputSchema,
+  packStatusSchema,
   rateKeySchema,
   rateRemoveInputSchema,
   rateSetInputSchema,
@@ -36,6 +46,12 @@ const currenciesAdmin = {
   feature: 'money.currencies',
   scope: 'tenant',
   grant: 'customize',
+} as const;
+
+const packsMember = {
+  feature: 'money.packs',
+  scope: 'tenant',
+  effect: 'read',
 } as const;
 
 export const money = {
@@ -82,5 +98,21 @@ export const money = {
     remove: procedure({ ...currenciesAdmin, effect: 'change' })
       .input(rateRemoveInputSchema)
       .output(rateKeySchema),
+  },
+  packs: {
+    list: procedure(packsMember).input(packListInputSchema).output(packListSchema),
+    /** Without an id: the default entity. `NOT_FOUND` for an unknown or malformed id. */
+    status: procedure(packsMember).input(packStatusInputSchema).output(packStatusSchema),
+    /** `VALIDATION` `country` `invalid_country` unless it is two capital letters. */
+    defaults: procedure(packsMember).input(packDefaultsInputSchema).output(packDefaultsSchema),
+    /** `CONFLICT` (reason `version`) when `expectedVersion` is not the status's `rowVersion`. */
+    apply: procedure({
+      feature: 'money.packs',
+      scope: 'tenant',
+      grant: 'customize',
+      effect: 'change',
+    })
+      .input(packApplyInputSchema)
+      .output(appliedPackSchema),
   },
 };
