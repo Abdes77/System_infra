@@ -1,24 +1,17 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-The wiring is built. One "Done when" item does not hold: the `pnpm test` command over the two packages and the new test fails on one test of track TIMPR, in a file this step may not change.
+Blocker of the first attempt, repaired: a TIMPR memory case timed out at 5 s inside the `pnpm test` command of "Done when"; TIMPR repaired it and was merged here (90112a19a of 459970b5c).
 
-## The blocker
-
-- Test: `packages/intake-files/test/xlsx.test.ts`, "stays within 200 MB for short codes of formats far apart" (the `it.each` at line 685). `TestTimeoutError: Test timed out in 5000ms`.
-- Cause: the case starts a Node process that reads 262 MB of unpacked `styles.xml`. It has no timeout of its own, so Vitest's 5 s applies, though what it asserts is memory. It needs about 3 s on an idle machine (4 CPUs), so it has little margin when the other files of the command run beside it.
-- Measured on this test:
-  - alone: 3,048 ms, pass (an earlier run alone: 2,872 ms, pass);
-  - inside the full `pnpm verify`: 4,001 ms, pass;
-  - inside the "Done when" command: 5,105, 5,302, 5,255 and 6,064 ms in the last four runs, all fail (`.tmp/s06b-intake.log`, `...intake1.log` to `...intake3.log`). Two earlier runs failed on the same `it.each` and one passed (45 files, 3,061 tests); that was before the last format change of the new test and `tsconfig.json`.
-- This step changes nothing under `packages/intake-files` and no Vitest setting.
-- Repair (owner of TIMPR): give that `it.each` an explicit timeout, for example `20_000`. I did not change the test or the Vitest configuration.
+For the reviewer: in this step's diff, everything under packages/intake-files, autobuild/FABLE_OWED.md, autobuild/reports/TIMPRS08* and the TIMPR lines of docs/DECISIONS.md come from the merge of track TIMPR, reviewed there; this step's own changes are commit bdac1d249 and what follows the merge.
 
 ## Done when
 
-1. Gate `packages` and `fences`: both `ok` (`timps1-gate packages: ok`, `timps1-gate fences: ok`).
-2. `pnpm install --frozen-lockfile`: "Already up to date"; the tree stays as it was.
-3. `pnpm test packages/intake packages/intake-files packages/server/test/intake/table-types.test.ts`: **fails**, last run `Test Files 1 failed | 44 passed (45)`, `Tests 1 failed | 3060 passed (3061)`; see above. The new test file passes.
-4. `node tools/checks/imports.mjs`: `imports ok: 3970 files, 19040 imports`. Trial files with `export { readSource } from '@erp/intake-files';`, taken out again:
+All run again on the merged tree (90112a19a).
+
+1. `timps1-gate packages` and `timps1-gate fences`: both `ok`, exit 0.
+2. `pnpm install --frozen-lockfile`: "Already up to date"; the tree stayed clean.
+3. `pnpm test packages/intake packages/intake-files packages/server/test/intake/table-types.test.ts`: exit 0, `Test Files 48 passed (48)`, `Tests 3127 passed (3127)`.
+4. `node tools/checks/imports.mjs`: `imports ok: 3973 files, 19077 imports`. Trial files with `export { readSource } from '@erp/intake-files';` were refused and taken out again:
    - `apps/client/src/zz-trial.ts -> @erp/intake-files: not-allowed:client->intake-files`
    - `apps/portal/server/zz-trial.ts -> @erp/intake-files: not-allowed:portal->intake-files` (the portal has no `src`)
    - `apps/admin/src/zz-trial.ts -> @erp/intake-files: not-allowed:admin->intake-files`
@@ -27,9 +20,9 @@ The wiring is built. One "Done when" item does not hold: the `pnpm test` command
 5. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: each exit 0.
 6. `Contract differences:` and the `Verify:` line: below.
 
-Verify: exit 0 in 1715.1 s
+Verify: exit 0 in 1695.7 s
 
-The whole `pnpm verify`, after the last change of code: `Test Files 1633 passed | 26 skipped (1659)`, `Tests 65689 passed | 48 skipped (65737)`, `verify: ok in 1715.1 s`. Only `docs/DECISIONS.md` and this report changed afterwards. Copy: `.tmp/timps1-verify-TIMPS1S06b.json`. An earlier full run stopped at lint (import order in the new test), which was fixed.
+The whole `pnpm verify` on the merged tree: `Test Files 1636 passed | 26 skipped (1662)`, `Tests 65755 passed | 48 skipped (65803)`, `verify: ok in 1695.7 s`. No code changed afterwards. Copy: `.tmp/timps1-verify-TIMPS1S06b.json`.
 
 Added to verify: 0.0 s
 
@@ -49,14 +42,20 @@ Contract differences:
 
 14.1: none. The three types are equal in both packages; `@erp/intake-files` keeps its copy until its owner removes it.
 
-14.2 (`@erp/intake-files`):
+14.2 (`@erp/intake-files`, as merged; public exports, `result.ts` and `table.ts` unchanged by the merge):
 - Also exports the value `DEFAULT_READ_LIMITS`. A caller's `limits` can only lower them.
 - The 25 MB server limit (M14) is not in the package; the server passes it. The server is to pass lower limits than the design's (docs/DECISIONS.md, the `TIMPS1:` line, step S06d).
 - HTML, XML, PostScript, RTF and PDF text is `unknown_format`, not CSV.
 - JSON deeper than 1,000 levels is `corrupt`; JSON is also refused by nested values (`maxCells`) and by more than 50 times `maxTables` top-level keys.
 - A CSV data row of more than `maxColumns` fields refuses the file instead of being cut.
-- `maxUnpackedBytes` also bounds the characters a workbook gives out.
-- Fixed limits the design lacks: over 5,000,000 `<c>` elements (header cells counted) `too_many_cells`; over 5,000,000 `<row>` `too_many_rows`; over 40,000,000 XML start elements or over 200,000 different JSON keys `too_many_cells`; over 20,000 archive entries in one read `too_many_entries`.
+- `maxUnpackedBytes` also bounds the characters that workbook and JSON cells give out.
+- Fixed limits the design lacks, not lowered by `limits`, counted over the whole read (`detail` in brackets):
+  - `too_many_cells`: 5,000,000 `<c>` elements, header cells counted, and 40,000,000 XML start elements (`elements`); 80,000,000 steps of workbook XML (`steps`); 200,000 different JSON keys, or 50 of over 10,000 characters (`keys`); 4,000,000 vCard values that need decoding (`values`).
+  - `too_many_rows`: 5,000,000 `<row>` elements (`elements`); 10,000,000 lines of CSV and vCard, empty ones too (`lines`).
+  - `too_many_entries` (`entries`): 20,000 archive entries; 50,000,000 bytes of archive directories.
+  - `unpacked_too_large`: 200,000,000 bytes of CSV, JSON and vCard files together, only reachable in a zip (`text`); 10,000,000 characters of column and sheet names (`names`).
+- Only the first 100,000 number formats of a workbook are read.
+- With a `maxCellChars` of 0 or 1, a cell of which nothing is left is `null`, and a row of only such cells is left out.
 - vCard is read by the package's own reader, not `vcard4`.
 
 14.3 (`@erp/intake`):
