@@ -1737,3 +1737,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TSCH2S09 | TSCH2-KS4 | 44 of 44 tests pass | target met; packages/server/test/schedule/calendars.test.ts, fake Google and Microsoft, no live call |
 | 2026-12-23 | TSCH2S09 | TSCH2-KS5 | 50 of 50 tests pass | target met; packages/server/test/schedule/booking-callers.test.ts |
 | 2026-12-23 | TSCH2S09 | Browser suite | 0 new tests, no screen (both diffs against origin/main empty); `pnpm test:e2e` 189 passed, 1 failed, 2007.6 s of 2400 s | target missed: the suite is not green, e2e/admin/connectors.spec.ts fails on an accessibility finding (autobuild/FINDINGS.md TSCH2-09-2) |
+| 2026-12-23 | TSCH2S09b | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 15 ms, p95 151 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TSCH2S09b | K1 | 0 leaks (2564 cases, 0 failed; tenant tables 98 of 98, procedures 229 of 229, jobs 50 of 50) | target met; pnpm kpi:k1; TSCH2 attack 1 to 26 pass in the full verify of the step; 154 s of 240 s |
+| 2026-12-23 | TSCH2S09b | K2 | 100 % (13003 of 13003 matrix cases) | target met; pnpm kpi:k2; 42 s of 100 s |
+| 2026-12-23 | TSCH2S09b | TSCH2-KS3 | 20 of 20 tests pass | target met; packages/server/test/schedule/ai-tools.test.ts, scripted model and fakes |
+| 2026-12-23 | TSCH2S09b | TSCH2-KS4 | 44 of 44 tests pass | target met; packages/server/test/schedule/calendars.test.ts, fake Google and Microsoft, no live call |
+| 2026-12-23 | TSCH2S09b | TSCH2-KS5 | 50 of 50 tests pass | target met; packages/server/test/schedule/booking-callers.test.ts |
+| 2026-12-23 | TSCH2S09b | Browser suite | 0 new tests, no screen (both diffs of the brief against origin/main empty); `pnpm test:e2e` 190 passed, 0 failed, 1960.4 s of 2400 s | target met; pnpm accept:run |
