@@ -247,3 +247,37 @@ T17IS09; T17IS11 after T17IS10; T17IS12 and T17IS13 after T17IS09; T17IS14 after
 T17IS15 after T17IS12 and T17IS13; T17IS16 and T17IS17 after T17IS13 and T17IS11;
 T17IS18 after T17IS02; T17IS19 after T17IS18; then T17IS20 to T17IS24 in
 order.
+
+## Added by the designs of parts 49, 53 and 55
+
+Added 23 December 2026 (chain C; `docs/DECISIONS.md`). Other modules pay a supplier's bill in the same
+transaction as their own rows: a part payment set off against a sale (TBUY3), a line of the bank's file
+(TFIN11). The invoice side has the same functions in TFIN13 (`docs/design/part-53.md` 4.0).
+
+- **Q17.57 Supplier payments inside another module's change.** The two procedures of Q17.46 are cut into a
+  checked inner function and a thin wrapper that opens the change; the checks, codes and events stay the
+  same. `payments.ts` exports `recordSupplierPaymentInChange(c, { documentId, paidOn, amount, method,
+  reference?, note?, origin?: { kind, id } })` → `{ paymentId, openAmount, events }` and
+  `voidSupplierPaymentInChange(c, { paymentId, reason, origin?: { kind, id } })` → `{ openAmount, events }`;
+  `c` is the open change with the caller's store and actor. `tenant.purchasing_payments` gets
+  `origin_kind` and `origin_id`, both or neither, written straight into `1711` (this track is not started),
+  and kept by the payment guard like every other column.
+  - Only the module of the origin undoes such a payment: `purchasing.payments.void`, and
+    `voidSupplierPaymentInChange` without the same origin, answer `linked_payment`. A credit note that would
+    bring the bill under its linked payments answers the same, unless the kind is registered as `allow`
+    (kinds and `onCredit` as in TFIN13; until TFIN13 is merged every kind counts as `refuse`).
+  - The answer of `purchasing.payments.list` carries the origin's kind, so that a screen can say why a
+    payment cannot be voided there.
+  - The period guard stays: a payment in a locked month is not voided. How the owner of the origin undoes it
+    then is the rule of `docs/design/part-53.md` 4.0 (a counter-payment with the same origin on the first
+    open day), the same on both sides.
+  - Without an origin nothing differs from Q17.46.
+
+**This changes who may undo a payment. It is a change of permissions and ships only after its independent
+review** (`CLAUDE.md`; `docs/REQUIREMENTS.md` section 12).
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| T17IS25 | Payments inside another change | build | The two functions, the wrappers, the refusals, `payment-origin.test.ts` (both writes in one change or none; void by the procedure, by another origin and by the owner; a credit note under a linked payment; a locked month; the client role cannot change an origin); K2 case 6 extended. The columns come with T17IS01. Proven by the test, by `payments.test.ts` unchanged and `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.57 |
+
+Order: T17IS25 after T17IS11 and T17IS13, before T17IS14. The track has 25 steps.

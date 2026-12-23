@@ -80,3 +80,27 @@ at `high`, an agent that did not see the work. Each step leaves `pnpm verify` gr
 | T15QS03 | Documents | docs | The lines of Q15.103. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.103 |
 
 Order: as numbered.
+
+## Added by the designs of parts 49, 53 and 55
+
+Added 23 December 2026 (chain C; `docs/DECISIONS.md`). Parts 49, 53, 54 and 55 make draft invoices in the
+same transaction as their own rows. They all use the function below; nobody writes a second one.
+
+- **Q15.104 A draft inside another module's change.** The body of `invoicing.documents.fromQuote` is exported
+  as `createDraftInChange(c, input)` from `packages/server/src/invoicing/draft.ts`, with exactly the shape
+  of `docs/design/part-53.md` 4.0; it returns the draft's id, the line ids in the order of the input, and the
+  events. The procedure becomes a thin wrapper that reads the quote, opens the change and calls it.
+  - It writes through the store of `c`: the caller's rights and hidden fields hold. It gives no right the
+    caller lacks.
+  - The caller may fix the id beforehand, so that a retry finds the draft and makes no second one.
+  - A private person: `customerId` null, `buyer` filled; name, address and country are required
+    (`buyer_incomplete`). Further refusals: `unknown_entity`,
+    `no_lines`. `currency_mix` stays in the wrapper (Q15.100).
+  - What must stand or fall with the draft belongs in the same change: a claim on work to be billed, the
+    caller's own link row. If the claim refuses, there is no draft.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| T15QS04 | A draft inside another change | build | `draft.ts`, the wrapper, `create-draft.test.ts` (every member of the shape; a private person; a fixed id used twice gives one draft; a claim that refuses leaves no draft; a caller without the right to create invoices is refused). Proven by the test and by `from-quote.test.ts` unchanged | opus, high | fable, high | Q15.104 |
+
+Order: T15QS04 after T15QS01, before T15QS02. The track has 4 steps.
