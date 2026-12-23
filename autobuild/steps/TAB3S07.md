@@ -57,6 +57,8 @@ The report `autobuild/reports/TAB3S07.review.md` has one section per step with t
 
 - A point to judge, from TAB3S03c's report: it changed `modeKeyOf` in packages/server/src/experiments/policy.ts and rewrote one case of TAB3S03b, because GS03 and Q43.302 say a kind may follow one that is not registered yet. Such a kind now has the mode staff stored for the followed one, else `staff_first`. Check that no path gives `ai_applies` without a stored word of staff (the family `automation` excepted) or with an incomplete list, and that docs/DECISIONS.md no longer says the old rule as if it held.
 
+- In the second pass read "Deviations" in the report of every step from TAB3S02a to TAB3S06b and judge each. Two from TAB3S04 first: the tenant home tells GS12 with one limit per currency code, because `defineTestKind` allows no `per: 'currency'` there (does the story still prove what it says?); and the two cases of gates.test.ts that went with `passGatesForTests` (is what they proved still proved, or was a test weakened?).
+
 ## Out of scope
 
 - Applying, undoing, the watch, staff procedures (TAB3S14 reviews them); isolation attacks across tenants beyond those above (TAB3S13).
