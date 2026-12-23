@@ -1,0 +1,26 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page: 201, the id in the body and in the header `x-restli-id`.",
+  "ctx": {},
+  "input": {
+    "name": "Qualified [ij90]",
+    "kind": "qualified"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "x-restli-id": "104012"
+    },
+    "body": {
+      "id": 104012
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "104012"
+    }
+  }
+}

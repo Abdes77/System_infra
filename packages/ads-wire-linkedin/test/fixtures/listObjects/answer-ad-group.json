@@ -1,0 +1,51 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Amounts are decimal text. The last page has no next token.",
+  "ctx": {},
+  "input": { "kind": "ad_group", "parentId": "610000001", "cursor": null },
+  "response": {
+    "status": 200,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "elements": [
+        {
+          "id": 140000001,
+          "name": "Roofers [cd34]",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "campaignGroup": "urn:li:sponsoredCampaignGroup:610000001",
+          "type": "SPONSORED_UPDATES",
+          "status": "ACTIVE",
+          "dailyBudget": { "amount": "18", "currencyCode": "USD" },
+          "totalBudget": { "amount": "180.50", "currencyCode": "USD" },
+          "runSchedule": { "start": 1798761600000, "end": 1799625600000 },
+          "servingStatuses": ["ACCOUNT_SERVING_HOLD"]
+        }
+      ],
+      "metadata": { "nextPageToken": null }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad_group",
+          "id": "140000001",
+          "parentId": "610000001",
+          "name": "Roofers [cd34]",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": ["ACCOUNT_SERVING_HOLD"],
+          "dailyMinor": 1800,
+          "lifetimeMinor": 18050,
+          "sharedBudgetId": null,
+          "endDay": "2027-01-10",
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

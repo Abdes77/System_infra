@@ -3,13 +3,15 @@
 // `POST /api/portal/signin/start`: a body that is not a JSON object with a string `email` of at
 // most 254 characters answers `400` at once: a malformed request says nothing about any address.
 // Every other request answers `200 { challengeId }` through `startSignIn`, not before the app's
-// floor since the handler began.
+// floor since the handler began. When the tenant's database refuses a write (a move's `read_only`
+// window and the other states of design part 30, 2.4) every well-formed start and verify answers the
+// same `503 TENANT_MOVING` after the same floor, whatever the address or challenge (`../signin.ts`).
 // `POST /api/portal/signin/verify { challengeId, code, remember? }`: `200 { ok: true }` with the
 // session cookie, or `400 { code: 'CODE_INVALID', message }` for every failure. `CODE_INVALID` is
 // not an error code of the contract (these are routes, not procedures): the route writes it.
 // Every verify of a JSON object answers not before the same floor as the start (T20AS15): the
 // start answers an unknown address with a fresh id that has no code row, and a verify of it ends
-// after one read while a real challenge runs a write, so without the floor the time of a verify
+// after the lookup while a real challenge goes on to write, so without the floor the time of a verify
 // would tell whether the address of a start is a portal user.
 // `POST /api/portal/signout`: deletes the cookie's session (one `commitChange`) when it is valid,
 // clears the cookie and answers `200 { ok: true }` in every case.

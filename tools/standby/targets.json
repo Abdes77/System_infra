@@ -1,0 +1,20 @@
+{
+  "targets": [
+    {
+      "name": "client",
+      "driver": "vercel",
+      "project": "VERCEL_CLIENT_PROJECT_ID",
+      "region": "eu",
+      "healthUrl": "https://app.<domain>/api/health",
+      "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"]
+    },
+    {
+      "name": "admin",
+      "driver": "vercel",
+      "project": "VERCEL_ADMIN_PROJECT_ID",
+      "region": "eu",
+      "healthUrl": "https://admin.<domain>/api/health",
+      "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"]
+    }
+  ]
+}

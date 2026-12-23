@@ -1,0 +1,56 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739939020318721",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Code 0 without the new id: the account may exist, so it is looked for by its marker."
+  },
+  "ctx": {
+    "accountId": "7100000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "Ek Tandvård [mk87654321]",
+    "marker": "mk87654321",
+    "currency": "SEK",
+    "timeZone": "Europe/Stockholm",
+    "country": "SE",
+    "advertiser": {
+      "legalName": "Ek Tandvård AB",
+      "websiteUrl": "https://ek-tandvard.example",
+      "trade": "29030301",
+      "street": "Storgatan 1",
+      "city": "Stockholm",
+      "region": "",
+      "postalCode": "11122",
+      "phone": null
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_incomplete",
+    "message": "The answer of TikTok lacks advertiser_id",
+    "retryAfterMs": null,
+    "field": "advertiser_id",
+    "outcome": "unknown"
+  }
+}

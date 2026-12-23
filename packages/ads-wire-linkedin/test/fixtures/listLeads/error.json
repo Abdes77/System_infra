@@ -1,0 +1,33 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page names the status and the message; the form of the body is that of the error page. It is a missing right, not a bad token.",
+  "ctx": {},
+  "input": {
+    "cursor": null,
+    "formId": null,
+    "from": "2026-12-20T00:00:00.000Z"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "The member doesn't have lead access permission.",
+      "status": 401
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "401",
+      "message": "The member doesn't have lead access permission.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}
