@@ -2,11 +2,11 @@
 
 Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file. Plan: autobuild/plan.json (35 steps, order as listed), briefs autobuild/steps/, spec autobuild/SPEC.md. Chain session D: `session_01Mqro95Ett8VU4D2ZEMwCTN`.
 
-## Where it stands (13:00 UTC)
-- Closed (gated, reviewed, pushed; 10 of 35): S00, S01, S04, S06, S03, S01b, S20, S05, S08, S10. S07 is issued. Main 42dad6d6b is merged in.
-- Built and reviewed: S07, S09 (with the mends of the untouched-save check), S23: their shared full verify (V5) was started 14:10 UTC. S07b, S12: next shared verify (V6).
-- Not begun: S11, S12b, S14, S15, S21, S22, S22b, S24, S25, S30, S31, S13, S16-S19, S26-S29.
-- After V5: gates of S07 S09 S23, then V6, then S11.
+## Where it stands (16:00 UTC)
+- Closed (gated, reviewed, pushed; 13 of 35): S00, S01, S04, S06, S03, S01b, S20, S05, S08, S10, S07, S09, S23. The run is PAUSED. Main 1a4435b2d (with part A) is merged in.
+- Built and reviewed: S07b, S12, S14: their shared full verify (V6) was started 16:00 UTC.
+- Not begun: S15, S21, S22, S22b, S24, S25, S30, S31, S13, S16-S19, S26-S29.
+- After V6: gates of S07b S12 S14; then S12b and S11 (in the build now), reviews, verify, gates; then S15, S21.
 
 ## Where the unfinished work lies: autobuild/ahead/
 `<step>.patch` = its local commits (built, each review) for `git am -3`; made on main 6eb2b25d1 and later; `<step>.open.patch` = uncommitted work of a running agent. Reports lie in the patches. `tools.tar.gz` = scripts and all notes (`todo-between-steps.md`: read it), newest briefs (`plan-draft`). Order to apply: S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12.
@@ -19,7 +19,7 @@ Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Bra
 5. No Fable; an owed look is a line in autobuild/FABLE_OWED.md (S23 has one).
 
 ## Rulings not yet built
-- Early pull request (S00, S01, S04, S06 at 8b8b64934): sent 08:43 UTC; chain D makes it from a copy (`claude/final-build-tui05-early`, archive TUI05A). I open none. When it is in main: merge main between two steps, keep mine in every conflict under autobuild/ except autobuild/archive/.
+- The early part (S00, S01, S04, S06) is in main (pull request 206, archive TUI05A) and merged back.
 - S12, chain D's conditions (packages/server/src/assistant belongs to chain A): table of versions read unchanged in a new file; in screens.ts and screen-refs.ts only the lines that call it and `viewId` refused; no existing refusal changed, nothing renamed or moved; tests red first: a version 1 list reads exactly as before with the same rights; version 2 with `viewId` refused; unknown, future, negative, non-number, huge versions refused; a view never gives a column, filter or sort that the rights do not give (cases of autobuild/archive/TAS10/reports/TAS10S08.review.md); one line in docs/HOWTO.md; independent review that runs and plants faults. When closed: send the reviewed commit and the list of files.
 - S30 takes form and detail from TUI09's commit 2588982a0 (`git checkout 2588982a0 -- <paths>`), formula default as the LAST source in `startingValues` of form/copy.ts only; the versions of form and detail stay. Until TUI09's repair is in the base, no money field is saved before `money.context` has answered (order 286).
 - S13, S16-S19, S26 wait for TUI02's ConditionEditor (order 119): do not issue them before its commit is merged.

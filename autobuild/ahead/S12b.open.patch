@@ -840,7 +840,7 @@ index 0c3d5ab5e..8f1604a60 100644
  
    it('declares the cards it reads and, with a money field, the sums per column', () => {
 diff --git a/packages/blocks/test/figures/figures.test.tsx b/packages/blocks/test/figures/figures.test.tsx
-index cee0c4d85..f1ce69556 100644
+index cee0c4d85..5d30483b3 100644
 --- a/packages/blocks/test/figures/figures.test.tsx
 +++ b/packages/blocks/test/figures/figures.test.tsx
 @@ -7,6 +7,7 @@ import {
@@ -861,13 +861,13 @@ index cee0c4d85..f1ce69556 100644
 +  const chart = { typeId: TYPE, groupBy: { field: STATUS }, measure: { fn: 'count' }, kind: 'pie' };
 +
 +  it('QU05.40: opens what version 1 stored, unchanged', () => {
-+    for (const [def, settings] of [
-+      [figureBlock, figure],
-+      [chartBlock, chart],
-+    ] as const) {
-+      expect(def.version).toBe(2);
-+      expect(migrateNode(def, { ...node(def.type, settings), v: 1 }).settings).toEqual(settings);
-+    }
++    expect([figureBlock.version, chartBlock.version]).toEqual([2, 2]);
++    const old = (type: string, settings: Record<string, unknown>) => ({
++      ...node(type, settings),
++      v: 1,
++    });
++    expect(migrateNode(figureBlock, old('figure', figure)).settings).toEqual(figure);
++    expect(migrateNode(chartBlock, old('chart', chart)).settings).toEqual(chart);
 +  });
 +
 +  it('refuses a chart without a grouping and without a view', () => {
@@ -888,10 +888,10 @@ index cee0c4d85..f1ce69556 100644
      const d = chartData(
 diff --git a/packages/blocks/test/figures/groups.test.tsx b/packages/blocks/test/figures/groups.test.tsx
 new file mode 100644
-index 000000000..9511229d4
+index 000000000..e8ab17240
 --- /dev/null
 +++ b/packages/blocks/test/figures/groups.test.tsx
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,239 @@
 +// What a chart calls its groups (QU05.41): system fields are drawn, ids are shown as names and
 +// never as they are; and chart and figure wait for a field that is still being calculated
 +// (QU05.15).
@@ -921,7 +921,15 @@ index 000000000..9511229d4
 +const uuid = (n: number) => `0190a2c4-0000-7000-8000-${String(n).padStart(12, '0')}`;
 +
 +const extra = (id: string, type: string, name: string, more: object = {}) =>
-+  ({ id, key: name, typeId: TYPE, type, name: { en: name }, order: 50, ...more }) as ResolvedField;
++  ({
++    id,
++    key: name,
++    typeId: TYPE,
++    type,
++    name: { en: name },
++    order: 50,
++    ...more,
++  }) as unknown as ResolvedField;
 +const type = (): ResolvedRecordType => {
 +  const t = itemType();
 +  t.fields.push(

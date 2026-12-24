@@ -21,10 +21,10 @@ index 18ed24f78..fced63b10 100644
 +- TUI05S11: the row of section buttons in `Builder.tsx` wraps (`flex-wrap`) and does not scroll by itself: every section stays in sight on a phone, and no scroll box without a visible sign is added.
 diff --git a/e2e/a11y/formulas.spec.ts b/e2e/a11y/formulas.spec.ts
 new file mode 100644
-index 000000000..4b0f5fbb2
+index 000000000..c34b2be17
 --- /dev/null
 +++ b/e2e/a11y/formulas.spec.ts
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,457 @@
 +// The way of a formula from the builder to the values in a list and on a board (track TUI05), on
 +// globex, whose seed has the feature `records.formulas`: one journey with one sign-in and one
 +// publish, scanned as it goes (`scanState`). A record type of the test's own, its fields and a page
@@ -83,6 +83,21 @@ index 000000000..4b0f5fbb2
 +  let publishedBefore = 0;
 +  /** The field "Total", made in the builder. */
 +  let total = '';
++
++  /** "Yard" is part of "House", "Door" of "Yard" and "Bin" of "Door". */
++  let house: Row;
++  let yard: Row;
++  let door: Row;
++
++  /** The values of a record; `parent` is the record it is part of. */
++  const values = (name: string, qty: number, rate: number, price: number, parent?: Row) => ({
++    [field.name]: name,
++    [field.stage]: parent ? 'done' : 'open',
++    [field.qty]: qty,
++    [field.rate]: rate,
++    [field.price]: eur(price),
++    ...(parent ? { [field.parent]: parent.id } : {}),
++  });
 +
 +  /** Calls the API as the signed-in administrator. */
 +  // biome-ignore lint/suspicious/noExplicitAny: the shape of the answer depends on the procedure
@@ -178,6 +193,16 @@ index 000000000..4b0f5fbb2
 +            },
 +          },
 +        },
++        // Without an item of the navigation the page does not open.
++        {
++          op: 'add',
++          object: {
++            id: randomUUID(),
++            kind: 'nav_item',
++            key: `x_nav_${suffix}`,
++            body: { label: { en: `Jobs ${suffix}` }, order: 900, pageId: PAGE },
++          },
++        },
 +        {
 +          op: 'add',
 +          object: {
@@ -229,6 +254,15 @@ index 000000000..4b0f5fbb2
 +    // The API checks a formula with the caller's published rights, so `formulas.check` does not
 +    // know a record type that only the draft has.
 +    await ok('builder.publish', { baseVersion: made.baseVersion, expectedRev: made.rev });
++
++    // Made now, so that the job that adds up the prices of the parts runs while the builder is
++    // used. "Total" comes later, so its values are calculated for records that are there already.
++    const create = async (...of: Parameters<typeof values>): Promise<Row> =>
++      ok('records.create', { typeId: TYPE, values: values(...of) });
++    house = await create('House', 2, 3, 100);
++    yard = await create('Yard', 4, 5, 3000, house);
++    door = await create('Door', 1, 1, 500, yard);
++    await create('Bin', 0, 9, 700, door);
 +  });
 +
 +  // Also after a failure: no open draft, and the version from before.
@@ -245,7 +279,8 @@ index 000000000..4b0f5fbb2
 +  test('QU05.35 and .38: a calculated field, a rule and a condition are written as formulas in the builder', async () => {
 +    await page.goto(`http://${GLOBEX}/builder`);
 +    await section(page, 'Data').click();
-+    await page.locator(`[data-slot="type-list"] [data-type-key="${typeKey}"]`).click();
++    const openType = page.locator(`[data-slot="type-list"] [data-type-key="${typeKey}"]`);
++    await openType.click();
 +
 +    // --- The field "Total", calculated from two others.
 +    await page.getByRole('button', { name: 'Add a field' }).click();
@@ -304,8 +339,6 @@ index 000000000..4b0f5fbb2
 +    await rule.getByLabel('Text in en').fill('The total may not be negative');
 +    await rule.getByLabel('Show the message at').selectOption({ label: 'Quantity' });
 +    const saveRule = rule.getByRole('button', { name: 'Save rule' });
-+    await expect(saveRule).toBeEnabled();
-+    await scanState(page, 'rules editor');
 +    await saveRule.click();
 +    await expect(rules.locator('[data-slot="rule"]')).toHaveCount(1);
 +    await expect(rules.getByRole('button', { name: 'Add a rule' })).toBeFocused();
@@ -333,12 +366,19 @@ index 000000000..4b0f5fbb2
 +    await panel.getByRole('tab', { name: 'Formula' }).click();
 +    await panel.locator('[data-slot="expr-formula"] textarea').fill('x_qty > 0');
 +    await expect(panel.getByText('A correct formula replaces the condition')).toBeVisible();
++    await page.getByRole('button', { name: 'Publish' }).click();
++    await expect(page.locator('[data-slot="draft-state"]')).toHaveText('No unpublished changes');
++
++    // Two states are scanned after publishing: meanwhile the jobs calculate the new field.
 +    await scanState(page, 'condition with its formula tab');
 +    await panel.getByRole('tab', { name: 'Rules' }).click();
 +    await expect(panel.locator('select.rule-fields')).toHaveValue(field.qty);
-+
-+    await page.getByRole('button', { name: 'Publish' }).click();
-+    await expect(page.locator('[data-slot="draft-state"]')).toHaveText('No unpublished changes');
++    await section(page, 'Data').click();
++    await openType.click();
++    await rules.getByRole('button', { name: 'Change rule 1' }).click();
++    await expect(rule.getByRole('heading', { level: 4, name: 'Change rule 1' })).toBeFocused();
++    await expect(rule).toContainText('Correct. Result: Yes or no');
++    await scanState(page, 'rules editor');
 +  });
 +
 +  const list = () => page.getByRole('main').locator('[data-slot="list-block"]');
@@ -351,21 +391,6 @@ index 000000000..4b0f5fbb2
 +    const type = config.recordTypes.find((t: { id: string }) => t.id === TYPE);
 +    total = type.fields.find((f: { key: string }) => f.key === 'x_total').id;
 +
-+    // --- Records through the API: "Yard" is part of "House", "Door" of "Yard", "Bin" of "Door".
-+    const values = (name: string, qty: number, rate: number, price: number, parent?: Row) => ({
-+      [field.name]: name,
-+      [field.stage]: parent ? 'done' : 'open',
-+      [field.qty]: qty,
-+      [field.rate]: rate,
-+      [field.price]: eur(price),
-+      ...(parent ? { [field.parent]: parent.id } : {}),
-+    });
-+    const create = async (...of: Parameters<typeof values>): Promise<Row> =>
-+      ok('records.create', { typeId: TYPE, values: values(...of) });
-+    const house = await create('House', 2, 3, 100);
-+    const yard = await create('Yard', 4, 5, 3000, house);
-+    const door = await create('Door', 1, 1, 500, yard);
-+    await create('Bin', 0, 9, 700, door);
 +    // The rule made in the builder holds for a save.
 +    const refused = await call(page, GLOBEX, 'records.create', {
 +      typeId: TYPE,
@@ -373,18 +398,19 @@ index 000000000..4b0f5fbb2
 +    });
 +    expect(refused.status, JSON.stringify(refused.data)).toBe(422);
 +
-+    // The job has stored the prices of the parts. The three are read by id: the server would
++    // The jobs have stored the prices of the parts and the totals. They are read by id: the server
++    // would
 +    // remember a field it found ready for a list, and the next lines could not hold it back.
 +    const parts = async (row: Row) =>
 +      (await ok('records.get', { typeId: TYPE, id: row.id })).values[field.parts]?.amount;
++    const states = async () =>
++      (await ok('formulas.status', { typeId: TYPE })).fields.map((f: { state: string }) => f.state);
 +    await expect
-+      .poll(async () => [await parts(house), await parts(yard), await parts(door)], {
-+        timeout: 30_000,
-+        intervals: [200],
-+      })
-+      .toEqual([3000, 500, 700]);
-+    const states = (await ok('formulas.status', { typeId: TYPE })).fields as { state: string }[];
-+    expect(states.map((s) => s.state)).toEqual(['ready', 'ready']);
++      .poll(
++        async () => [await parts(house), await parts(yard), await parts(door), ...(await states())],
++        { timeout: 30_000, intervals: [200] },
++      )
++      .toEqual([3000, 500, 700, 'ready', 'ready']);
 +
 +    await setComputedState(await tenantIdOf('globex'), field.parts, 'filling');
 +    await page.clock.install();
@@ -577,6 +603,71 @@ index 2aa2bac4f..b39915a18 100644
                {shown.map((s) => (
                  <Button
                    key={s.key}
+diff --git a/packages/builder/src/forms/ExprEditor.tsx b/packages/builder/src/forms/ExprEditor.tsx
+index cc71e1099..9701bfbdc 100644
+--- a/packages/builder/src/forms/ExprEditor.tsx
++++ b/packages/builder/src/forms/ExprEditor.tsx
+@@ -4,8 +4,16 @@
+ import { text as pickText, useTranslation } from '@erp/i18n';
+ import type { Expr } from '@erp/records/expr';
+ import { Textarea } from '@erp/ui';
+-import { useEffect, useMemo, useRef, useState } from 'react';
+-import { type Field, QueryBuilder, type RuleGroupType } from 'react-querybuilder';
++import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
++import {
++  type Field,
++  QueryBuilder,
++  type RuleGroupType,
++  ValueEditor,
++  type ValueEditorProps,
++  ValueSelector,
++  type ValueSelectorProps,
++} from 'react-querybuilder';
+ import { useLookups, useTypeScope } from './context.tsx';
+ import {
+   exprToQuery,
+@@ -32,6 +40,33 @@ export interface ExprEditorProps {
+ 
+ const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
+ 
++/** The library names its controls with a `title` alone, which not every screen reader reads. */
++function Named({ title, children }: { title: string | undefined; children: ReactNode }) {
++  return (
++    // biome-ignore lint/a11y/noLabelWithoutControl: the control is the child
++    <label className="contents">
++      <span className="sr-only">{title}</span>
++      {children}
++    </label>
++  );
++}
++const NamedSelector = (props: ValueSelectorProps) => (
++  <Named title={props.title}>
++    <ValueSelector {...props} />
++  </Named>
++);
++const NamedValue = (props: ValueEditorProps) => (
++  <Named title={props.title}>
++    <ValueEditor {...props} />
++  </Named>
++);
++const CONTROLS = {
++  combinatorSelector: NamedSelector,
++  fieldSelector: NamedSelector,
++  operatorSelector: NamedSelector,
++  valueEditor: NamedValue,
++};
++
+ function inputTypeOf(type: string): string {
+   return type === 'number'
+     ? 'number'
+@@ -185,6 +220,7 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
+           }}
+           combinators={combinators}
+           translations={translations}
++          controlElements={CONTROLS}
+         />
+       )}
+       <ErrorList errors={errors} />
 diff --git a/packages/builder/src/page-editor/BlockPanel.tsx b/packages/builder/src/page-editor/BlockPanel.tsx
 index 9695701ed..11b02664a 100644
 --- a/packages/builder/src/page-editor/BlockPanel.tsx
@@ -601,6 +692,82 @@ index d24534960..bc71ad49e 100644
                    onClick={() => set(event, newAction('openPage'))}
                  >
                    {t('pages.addAction')}: {t('pages.event', { name: event })}
+diff --git a/packages/builder/src/schema-editor/FieldForm.tsx b/packages/builder/src/schema-editor/FieldForm.tsx
+index e9a48b619..19cd764ad 100644
+--- a/packages/builder/src/schema-editor/FieldForm.tsx
++++ b/packages/builder/src/schema-editor/FieldForm.tsx
+@@ -133,7 +133,7 @@ export function FieldForm({
+         <>
+           <div className="flex flex-col gap-1.5">
+             <Label htmlFor={`${base}-key`}>{t('data.field.key')}</Label>
+-            <div className="flex items-center gap-1">
++            <div dir="ltr" className="flex items-center gap-1">
+               <span className="text-sm text-muted-foreground" aria-hidden="true">
+                 {fullKey('', prefix)}
+               </span>
+diff --git a/packages/builder/src/schema-editor/FormulaSection.tsx b/packages/builder/src/schema-editor/FormulaSection.tsx
+index 666fd60bc..c2ce4629d 100644
+--- a/packages/builder/src/schema-editor/FormulaSection.tsx
++++ b/packages/builder/src/schema-editor/FormulaSection.tsx
+@@ -213,7 +213,9 @@ function OnSwitch({
+         aria-describedby={describedBy}
+         onCheckedChange={onChange}
+       />
+-      <Label htmlFor={id}>{label}</Label>
++      <Label htmlFor={id} className="leading-snug">
++        {label}
++      </Label>
+     </div>
+   );
+ }
+@@ -339,7 +341,9 @@ export function ComputedSection({
+                   aria-describedby={`${storedId}-hint`}
+                   onCheckedChange={(on) => (on ? setAsking(true) : store(false))}
+                 />
+-                <Label htmlFor={storedId}>{t('data.formula.stored.label')}</Label>
++                <Label htmlFor={storedId} className="leading-snug">
++                  {t('data.formula.stored.label')}
++                </Label>
+               </div>
+               {hint(t('data.formula.stored.hint'), `${storedId}-hint`)}
+             </div>
+diff --git a/packages/builder/src/schema-editor/SchemaEditor.tsx b/packages/builder/src/schema-editor/SchemaEditor.tsx
+index 1f29c7654..c81fdc32f 100644
+--- a/packages/builder/src/schema-editor/SchemaEditor.tsx
++++ b/packages/builder/src/schema-editor/SchemaEditor.tsx
+@@ -161,9 +161,9 @@ export function SchemaEditor() {
+                   <table data-slot="field-table" className="w-full text-sm">
+                     <thead>
+                       <tr className="text-start">
+-                        <th className="text-start font-medium">{t('data.field.label')}</th>
+-                        <th className="text-start font-medium">{t('data.field.key')}</th>
+-                        <th className="text-start font-medium">{t('data.field.type')}</th>
++                        <th className="pe-3 text-start font-medium">{t('data.field.label')}</th>
++                        <th className="pe-3 text-start font-medium">{t('data.field.key')}</th>
++                        <th className="pe-3 text-start font-medium">{t('data.field.type')}</th>
+                         <th />
+                       </tr>
+                     </thead>
+@@ -177,16 +177,16 @@ export function SchemaEditor() {
+                               data-field-key={f.key}
+                               className="border-t align-top"
+                             >
+-                              <td className="py-1">
++                              <td className="py-1 pe-3">
+                                 {name}
+                                 {f.body.required ? <span aria-hidden="true"> *</span> : null}
+                                 <StatusLine name={name} fieldId={f.id} status={status} />
+                                 <ErrorList errors={problemsOf(f.id)} />
+                               </td>
+-                              <td className="py-1">
++                              <td className="py-1 pe-3">
+                                 <code>{f.key}</code>
+                               </td>
+-                              <td className="py-1">{t(`data.type.${f.body.type}`)}</td>
++                              <td className="py-1 pe-3">{t(`data.type.${f.body.type}`)}</td>
+                               <td className="py-1 text-end">
+                                 <div className="flex justify-end gap-1">
+                                   <Button
 diff --git a/packages/builder/test/access/access.test.tsx b/packages/builder/test/access/access.test.tsx
 index 1bfe1d74b..2e3094d1f 100644
 --- a/packages/builder/test/access/access.test.tsx
@@ -618,6 +785,31 @@ index 1bfe1d74b..2e3094d1f 100644
    it('shows pages, navigation and versions with config.edit.pages, and no publish or discard', async () => {
      const b = await open(only('config.edit.pages'));
      expect(b.tabNames()).toEqual(['Pages', 'Navigation', 'Versions']);
+diff --git a/packages/builder/test/forms/expr-editor.test.tsx b/packages/builder/test/forms/expr-editor.test.tsx
+index 986594f4f..729304813 100644
+--- a/packages/builder/test/forms/expr-editor.test.tsx
++++ b/packages/builder/test/forms/expr-editor.test.tsx
+@@ -156,6 +156,20 @@ describe('the expression editor', () => {
+     expect(seen.at(-1) ?? expr).toEqual(expr);
+   });
+ 
++  it('names every control of a rule with a label, not with a title alone (QU05.38)', async () => {
++    await show({ v: 1, root: { op: 'gt', left: { field: QTY }, right: { value: 25 } } });
++    const named = [
++      ['.ruleGroup-combinators', 'Combine with'],
++      ['.rule-fields', 'Field'],
++      ['.rule-operators', 'Operator'],
++      ['.rule-value', 'Value'],
++    ] as const;
++    for (const [control, name] of named) {
++      const el = q(control) as HTMLSelectElement | HTMLInputElement;
++      expect(el.labels?.[0]?.querySelector('span')?.textContent, control).toBe(name);
++    }
++  });
++
+   it('keeps an expression the rules cannot show as JSON, and checks what is typed there', async () => {
+     const page: Expr = { v: 1, root: { op: 'empty', arg: { var: 'page.item' } } };
+     const seen = await show(page);
 diff --git a/packages/builder/test/page-editor/page-editor.test.tsx b/packages/builder/test/page-editor/page-editor.test.tsx
 index aa7e0c229..e707e8223 100644
 --- a/packages/builder/test/page-editor/page-editor.test.tsx
@@ -688,6 +880,51 @@ index b7450c2a5..5b4b61775 100644
 +    }
 +  });
 +});
+diff --git a/packages/builder/test/schema-editor/formula-section.test.tsx b/packages/builder/test/schema-editor/formula-section.test.tsx
+index badfa7e5d..be1045d78 100644
+--- a/packages/builder/test/schema-editor/formula-section.test.tsx
++++ b/packages/builder/test/schema-editor/formula-section.test.tsx
+@@ -470,6 +470,16 @@ describe('the sections of the field form', () => {
+     expect(kinds(emptyDraft('text'))).toEqual(['add', 'update']);
+   });
+ 
++  it('QU05.38 the text of a switch has room for a second line on a phone', async () => {
++    const o = await open();
++    await addField(o, 'Note');
++    await turnOn(o, 'showWhen');
++    const on = get(section(o, 'showWhen'), 'switch', o.t('data.formula.showWhen.on'));
++    const label = document.querySelector(`label[for="${on.id}"]`);
++    expect(label?.classList.contains('leading-snug')).toBe(true);
++    expect(label?.classList.contains('leading-none')).toBe(false);
++  });
++
+   it('QU05.23 says that a required field stays visible', async () => {
+     const o = await open();
+     await addField(o, 'Note');
+diff --git a/packages/builder/test/schema-editor/schema-editor.test.tsx b/packages/builder/test/schema-editor/schema-editor.test.tsx
+index c590b6276..6d9142184 100644
+--- a/packages/builder/test/schema-editor/schema-editor.test.tsx
++++ b/packages/builder/test/schema-editor/schema-editor.test.tsx
+@@ -112,6 +112,19 @@ describe('fields', () => {
+     expect(stackIssues({ layers: [layer], doc: source.state().doc })).toEqual([]);
+   });
+ 
++  it('writes a short key from left to right in every language, and keeps the columns apart (QU05.38)', async () => {
++    const { host } = await open();
++    await chooseType(host, 'company');
++    const cells = [...host.querySelectorAll('[data-slot="field-row"] > td')].slice(0, 3);
++    expect(cells).toHaveLength(3);
++    for (const cell of cells) expect(cell.classList.contains('pe-3')).toBe(true);
++    await click(buttonText(host, 'Add a field'));
++    // Otherwise the prefix of a right-to-left page reads "_x", behind the key.
++    const key = selectIn(form(host), 'Short key');
++    expect(key.parentElement?.textContent).toBe('x_');
++    expect(key.parentElement?.dir).toBe('ltr');
++  });
++
+   it('offers all fourteen types', async () => {
+     const { host } = await open();
+     await chooseType(host, 'company');
 diff --git a/packages/server/test/background/records-formula-flow.test.ts b/packages/server/test/background/records-formula-flow.test.ts
 index bdde87bd1..7e44e941b 100644
 --- a/packages/server/test/background/records-formula-flow.test.ts

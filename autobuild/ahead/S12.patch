@@ -1,4 +1,4 @@
-From 2fb77eae18b0869e187ed57f66b0ccd414f5dc39 Mon Sep 17 00:00:00 2001
+From 4aeb16c62acd77fa49c6a66f1e3c9f1beade329d Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
 Date: Thu, 24 Dec 2026 11:04:02 +0000
 Subject: [PATCH] local only: S12
@@ -402,10 +402,10 @@ index 000000000..792e33ea4
 +- `docs/contracts/configuration.md` 2.11 and 5.11, `docs/ARCHITECTURE.md` (screens), `docs/HOWTO.md` (a view in a block), `autobuild/archive/TAS10/reports/TAS10S08.review.md`.
 +- Callers followed: `BlockDefinition.data` (prefetch, print: the list has no `print`), `joinFilters` (`expandView`, list, `view.ts`), `listWithView`, `readsVersion`, `lacksColumns`, `askColumns`.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 8fa4d82a0..6e6d7567d 100644
+index 508f8d303..b9c9d0198 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -9940,7 +9940,7 @@ A screen is what the assistant may answer with: a title and one tree of blocks t
+@@ -10001,7 +10001,7 @@ A screen is what the assistant may answer with: a title and one tree of blocks t
  
  - A hidden column alone goes (a list column, a card field, a field of a detail section, a calendar entry's end, title or colour field) and counts one. A section left without fields goes and counts one in all.
  - Anything else that is hidden or unreadable (the type, a sort key, a group, a measure, a filter, a record) takes the block, which counts one. A calendar loses the one source at fault, not the block, until the last source goes.
@@ -448,10 +448,10 @@ index e53b3074e..143051404 100644
  | `calendar` | 1 to 3 sources (record type, start, end, title, colour, filter), view, first day of week, `allowMove` (accepted, nothing moves), label | a start or end that is no date or date-time |
  | `detail` | record type, `recordId`, 1 to 20 sections of fields with titles, `showPdf` (accepted, no button) | `recordId` as a page variable; a field twice |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 09a526547..18ed24f78 100644
+index 910bf18ba..2c537ea5e 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -10108,3 +10108,10 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+@@ -10653,3 +10653,10 @@ Where the design leaves the first cut or the build report; all decisions with th
  - TUI05S07b review: each column's header reads the board's totals itself (`ColumnSum`, one request for all) in place of `WithSums` above the board: with a calculated sum field the plans say only after the first render that there is a sum, and the board was then built anew, which lost the focus, a drag and a message.
  - TUI05S07b review: "being calculated" (`Filling`, so the list too) asks nothing while the browser tab is in the background.
  - TUI05S07b review: `useRowComputed` forgets the values of a row that is no longer shown, so after a change of the person's rights no calculated value from before comes back while, or when, the new read fails.
@@ -463,7 +463,7 @@ index 09a526547..18ed24f78 100644
 +- TUI05S12: the settings form lets the last column of a list go (it may come from a view) and then says "a list needs a column or a saved view"; until S15 the setting "Saved view" is a plain text box there.
 +- TUI05S12 (rule on untouched forms): a default the form shows is sent, so the store works out the defaults of fields that are not on the form from what the person saw; without the form they may stay empty. Kept: what is shown is what is saved (QU05.8).
 diff --git a/docs/HOWTO.md b/docs/HOWTO.md
-index 1c71e27c0..d8498ee24 100644
+index 667d65515..05e8d9ba3 100644
 --- a/docs/HOWTO.md
 +++ b/docs/HOWTO.md
 @@ -29,7 +29,7 @@ A screen of the assistant holds only the blocks of `SCREEN_BLOCKS` (`docs/BLOCKS
