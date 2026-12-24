@@ -128,12 +128,14 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 ## Still open on 22 December 2026
 
-- **The reading process (TIMPU1).** The owner allowed one file,
-  `packages/intake-docs/src/process/host.ts`, in the two checks that forbid starting a process (22
-  December 2026: "Allow the one file"; question D12 of `docs/OPEN_QUESTIONS.md`, option (a)). TIMPU1
-  writes the `OWNER:` line in `docs/DECISIONS.md` in the same commit as the change of the checks. A
-  second file, `packages/intake-docs/src/process/doors.ts`, is not allowed: it is order 17 on the
-  board ("NEEDS THE OWNER"). The default is taken: only `host.ts`.
+- **The reading process (TIMPU1).** The owner answered "Allow the one file" on 22 December 2026 (the
+  first question D12) for `packages/intake-docs/src/process/host.ts`, on a description that was too
+  strong: a harmful document that takes the process over can still, at least, read and write picture
+  files and read font files elsewhere on the server's machine, use the network in several ways and run
+  text as code inside itself. So that yes switches nothing on (order 220): `intake.documents` stays off
+  for every customer, nothing uses `host.ts`, and `packages/intake-docs/src/process/doors.ts` stays
+  refused. D12 is asked anew (24 December) for a reader outside the server: `docs/OPEN_QUESTIONS.md`,
+  and `docs/design/part-40.md`, section 15.
 - **Connections to platforms** are built and tested against fakes only: keys off, no live check, no
   developer app, until the owner answers on the platforms' terms (`docs/HUMAN_TODO.md`, 12.TIMP-1).
   TIMPVS, TIMPVZ and TIMPVO wait for that answer, TIMPVT for a written yes from ServiceTitan.

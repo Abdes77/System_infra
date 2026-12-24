@@ -8,7 +8,7 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 
 ## Where the track starts
 
-- `packages/intake-docs` (TIMPU1) reads documents in a process of its own that has no keys and no network; `readDocument` and `DOC_LIMITS` are its exports. Its switch is question D12 of the owner; while it is off, only plain text and Markdown are read here.
+- `packages/intake-docs` (TIMPU1) reads documents in a process of its own; `readDocument` and `DOC_LIMITS` are its exports. That process is given no keys, but a harmful document that takes it over can still, at least, read and write picture files and read font files elsewhere on the server's machine, use the network in several ways and run text as code inside itself. So reading PDF and Word files (Q45.1602) waits for D12 (asked anew on 24 December) and, after a yes, for the trial of a reader outside the server (`docs/design/part-40.md`, section 15). Until then only plain text and Markdown are read here.
 - `objectStore()` with signed addresses; the scan of files before use as imports do (part 40, documents design).
 - Facts from text: the job `knowledge.extract` and `verifyFacts` (quote must be in the text, figures must be in the text, at most 12 a page). `mayLeave(db, reader)` (TWS5).
 

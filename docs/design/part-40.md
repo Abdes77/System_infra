@@ -964,7 +964,8 @@ and over every spec that says so (TIMPU1 to TIMPU3, TIMPU, TAS12, TWS16) about w
 
 Why: the reading process TIMPU1 built is a child of the server. A document that takes it over can still, at
 least, open picture and font files by path, use UDP, DNS and raw network handles and run code of its own, on the
-server's machine. Flags of Node do not close that; another machine does.
+server's machine. Flags of Node do not close that. Another machine does not stop it either, but there it should
+find nothing of ours; its network is closed only by the host's `deny-all`, which 15.8 has to try.
 
 ### 15.1 What runs where
 
@@ -995,9 +996,12 @@ The answer is `ReadDocument` (`src/types.ts`; documents design, 10.1), unchanged
 The server makes every call; the reader makes none.
 
 1. The server makes a machine in the region of the tenant (Frankfurt, `fra1`; named in every call, because the
-   vendor's default is the USA), with outbound network closed **from its creation**, no kept disk, no open port,
-   no environment variable of ours, a time limit of its own of at most 60 s, and an id from `newId()` that says
-   nothing. The runner refuses to start one with any of these missing (a test).
+   vendor's default is the USA; no failover region, neither in the call nor in the project,
+   vercel.com/docs/sandbox/concepts/regions, 3 December 2026), with outbound network closed **from its
+   creation**, no kept disk (`persistent: false`, no snapshot made or started from, no drive), no credential
+   managed by the vendor, no open port, no environment variable of ours, a time limit of its own of at most 60
+   s, and an id from `newId()` that says nothing. The runner refuses to start one with any of these missing (a
+   test), and checks the region of the machine it got before it hands over the file.
 2. It starts the entry and, after `ready`, gives it one frame: the job (task, limits, `hint`, `resume`, page)
    and the file's bytes. No tenant, project, person, file name or address is in it.
 3. It takes the answer as it grows, up to `MAX_ANSWER` (128 MB), and deletes the machine, also after an error.
@@ -1006,9 +1010,10 @@ The server makes every call; the reader makes none.
 
 The key that makes machines stays with the server. It should be able to make and delete machines in a project of
 its own that holds nothing else, because a key for the whole team at this host can read our other keys
-(`docs/ACCOUNTS.md`). Whether the vendor offers one that narrow was not found; if not, the coordinator is told
-before the runner is built. If no machine can be had, the reading fails and is tried again later; it **never**
-falls back to `host.ts`.
+(`docs/ACCOUNTS.md`). The vendor describes tokens bound to one project
+(vercel.com/docs/sandbox/concepts/authentication, 9 December 2026); whether our server can use one for a project
+of its own is tried first. If not, the coordinator is told before the runner is built. If no machine can be had,
+the reading fails and is tried again later; it **never** falls back to `host.ts`.
 
 ### 15.3 One machine for one job
 
@@ -1023,7 +1028,7 @@ rest, as it gets a new process today. So no memory or disk of an earlier file is
 | Answer wrong text, tables or places | not preventable: the preview shows the values, and a person confirms before anything is written |
 | Send the AI text or a picture that is not in the document, or instructions, and leave in the hidden text our reader takes out | the model has no tools here (Q40.433) and its answer is only rows in a preview; it stops at twice the estimated tokens the person agreed to |
 | Be slow or never end | the server's clocks (`maxPageMs` 5 s, `maxMs` 12 s) and the machine's own time limit, which should end it also when the server is gone (to be tried, 15.8) |
-| Fill its memory or disk | they are the machine's own; the server is untouched. The 512 MB watch of `host.ts` reads `/proc` and does not exist here, so the machine's size is the limit, and the runner needs another way to tell `memory` from a crash |
+| Fill its memory or disk | they are the machine's own; the server holds at most the 128 MB of the answer. The 512 MB watch of `host.ts` reads `/proc` and does not exist here, so the machine's size is the limit, and the runner needs another way to tell `memory` from a crash |
 | Read the one file it was given, and our reader's program (public code) | nothing else is to be there; tried in 15.8 |
 | Send a huge or malformed answer | `frames.ts` checks lengths before decoding; `MessageReader` builds each value anew and refuses a wrong shape; counts and pages are checked in `parent.ts` |
 | Send text that is HTML or a link | lines and cells are plain strings, shown as text: never as HTML, never made a link, never fetched |
@@ -1073,14 +1078,17 @@ million runs; documents are far fewer.)
 $0.184 an hour, memory $0.0304 per GB-hour with a minimum of one minute, $0.60 for a million machines made. The
 smallest machine is 1 CPU with 2 GB. *Calculated, not measured:* one machine for one minute at full CPU is at
 most 2 × $0.0304 / 60 + $0.184 / 60 = **$0.0041**, so **about $4 for 1,000 jobs** and $41 for 10,000. A PDF of
-100 pages is at least 4 jobs, and each drawn page is one more. Beside that, storing the reader's image is $0.10
-per GB-month (vercel.com/docs/container-registry/limits-and-pricing; the image is not measured), and it needs
-the Vercel Pro plan ($20 a month with $20 of usage in it, vercel.com/docs/plans/pro-plan, 14 December 2026),
-which waits for the owner's approval anyway. The free plan has a quota (5 CPU-hours, 5,000 machines a month);
-whether its terms allow paying customers was not found. Traffic: the price table says "Included in Flat Rate
-CDN" for Pro, the table of regions $0.15 per GB; whether reading an answer counts was not stated. All prices are
-before tax. For comparison, (a) would be $25 a month for 1 CPU with 2 GB, and $25 for the Pro workspace
-(render.com/pricing).
+100 pages is at least 4 jobs, and each drawn page is one more. A page ended for time costs another machine (a
+call gives up at the third), and a machine that lives past its minute may pay a second minute of memory (about
+$0.0051 in all). Beside that, storing the reader's image is $0.10 per GB-month
+(vercel.com/docs/container-registry/limits-and-pricing, 29 October 2026; the image is not measured), and it
+needs the Vercel Pro plan ($20 a month with $20 of usage in it, vercel.com/docs/plans/pro-plan, 14 December
+2026), which waits for the owner's approval anyway. The free plan has a quota (5 CPU-hours, 5,000 machines a
+month); its terms allow personal or non-commercial use only (vercel.com/legal/terms, section 4, 19 October
+2026), so it is not for customers. Traffic: the price table says "Included in Flat Rate CDN" for Pro, the table
+of regions $0.15 per GB; whether reading an answer counts was not stated. All prices are before tax. For
+comparison, (a) would be $25 a month for 1 CPU with 2 GB, and $25 for the Pro workspace (render.com/pricing,
+which shows no date).
 
 ### 15.8 Before and after the owner's yes
 
@@ -1093,12 +1101,15 @@ stays off.
 
 1. The coordinator's ruling of 15.6; the runner; the reader's image with `src/`, its packages and nothing of
    ours beside.
-2. **The trial on the real host.** Some of this the vendor promises (no traffic and no DNS under `deny-all`, an
-   end at the time limit), some its pages do not say. Each is tried, from inside the machine where it can be:
-   that files go in and out while the network is closed; that no variable, token or metadata address of our
-   account is in it; that TCP, UDP, DNS and the raw handles reach nothing; that no port is open; that the
-   machine ends at its time limit when the server is gone; the marker test of 15.5; the time a start takes
-   against `maxMs`, whose clock begins before the machine is there; the time of a page on 1 CPU against the 5 s.
+2. **The trial on the real host**, with made-up documents only. Some of this the vendor promises (no traffic and
+   no DNS under `deny-all`, an end at the time limit), some its pages do not say. Each is tried, from inside the
+   machine where it can be: that files go in and out while the network is closed; that no variable, token or
+   metadata address of our account is in it; that TCP, UDP, DNS and the raw handles reach nothing; that no port
+   is open; that the machine ends at its time limit when the server is gone; that no text of a document, on
+   standard output, standard error or in an error, is in the host's logs, dashboard or command history, during
+   the run and after the deletion; that after the deletion no snapshot, drive or file is left; whether the
+   answer comes by a growing file or by a stream; the marker test of 15.5; the time a start takes against
+   `maxMs`, whose clock begins before the machine is there; the time of a page on 1 CPU against the 5 s.
 3. Only when all of it passes may `intake.documents` be switched on. One failure and it stays off.
 
 ### 15.9 Tracks
