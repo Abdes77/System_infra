@@ -889,6 +889,8 @@ Use this when someone says a report's PDF or spreadsheet "never came", says "too
 
 A person who cannot see a field gets an empty column and a notice on the file, not a failure; that is by design and needs no repair.
 
+Since step TUI10S04 the sentence above no longer holds as written: a report file is the page the person sees, so a column, sort, parameter or block that names a field hidden from them, or a record type they may not read, is not in the file at all and no notice says so; a record or a person whose name they may not read prints "Not available". Two people can so get files of different width from one page; that is by design and needs no repair. `print_template_missing` also stands for a page that is dropped for the person, or on which no `report.*` block is left for them.
+
 **Seeing the jobs.** In the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only); a worker must be alive (`pnpm worker`). A row `queued` for long with a worker running usually means the feature `reports.export` is off for that tenant. The person is told by the notification `report.failed` (title only, link to their files) and finds the row in their files with its state.
 
 **What a person can do.** Narrow the period, put fewer blocks on the page, ask for the spreadsheet instead of the PDF (it holds ten times as many list rows), or take the raw rows with the CSV export of the list. No operator action changes the limits.

@@ -7864,3 +7864,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI10S04: a business unit (`orgUnit`) still prints its id in a report, as on the screen: it is neither a record nor a person, and names of units are not loaded for paper yet.
 - TUI10S04: the paper text `reports:notice.hidden` stays in the catalogs for rows stored before this step (kept seven days, `print.outputGet` leaves the notice out); nothing gives it any more.
 - TUI10S04: system fields of a list (`ownerId`, `createdBy`, `updatedBy`, `id`) get their names in the file; the loader did not read them before, so they printed ids.
+- TUI10S04 (review): `docs/RUNBOOK.md`, "Report exports: failures and report_too_large", gets one added line after the sentence about the empty column and its notice, which this step made wrong; the sentence of the earlier track is left as written (shared documents get lines, no rewrites).
