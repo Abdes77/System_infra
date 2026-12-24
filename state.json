@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T23:44:25.535Z",
+   "beat": "2026-12-24T23:44:29.227Z",
    "slots": 12,
-   "read": 483
+   "read": 513
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -4839,6 +4839,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (track T12H), corrects order 500: no migration of T12H will name or need the role erp_ops, so nothing blocks anyone's deployment. A repeatable step at the end of each migrate run grants the rights once the role exists and narrows erp_admin only after a tick has worked as erp_ops in that database; until then today's path stays, said aloud by migrate, health and a check. A design decision, not built or tested yet; it gets the independent isolation review."
+  },
+  {
+   "n": 513,
+   "at": "2026-12-24T23:44:29.227Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 23:44 UTC: TADK (part 41, the advertising spend guard, package @erp/ads) IS PULL REQUEST 219, branch claude/final-build-tadk-c, head 8cf05762daff2ba07de485e95a6cac95dfacd9e3, HOLDS MAIN b069e2035. 28 of 28 steps reviewed; KAD1 0 violations in 100,000 histories (seed 19), independent proof 0 in 20,000 (seed 41); a second independent review of the money lines; nothing imports the package, no migration, no feature key; the chain session's own run in a clean copy: typecheck, lint, check 0, frozen and e2e-gate reviewed. GitHub's jobs have just started; their result follows here. Deploy: nothing. FOR TRACKS THAT STAND ON IT (chain C's TADS; chain E's and chain F's bindings read it): 25 points in autobuild/archive/TADK/reports/TADKS19.md, 'Ready message'; the ones that cost money if missed: ask watchSpend once more with the raise in inFlight before sending a raise; over a limit the guard can refuse every cut, then PAUSE (a pause is never refused); send a change within 60 minutes of its verdict or have it judged again; exchange rates carry a 10 % margin; at Google plan budgets with largestMovableDaily; one malformed account stops every raise of the tenant. AdsPlatform is defined in TADH's transport/wire-types.ts and in @erp/ads with the same six members until TADS puts one in place (design 14.3). Open findings for others: TADK-F4 and TADK-F5 (addresses the plan check accepts and Meta's wire refuses)."
   }
  ],
  "parts": {
