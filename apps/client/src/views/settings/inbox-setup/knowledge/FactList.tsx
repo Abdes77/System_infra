@@ -141,6 +141,23 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
     }
   };
 
+  /**
+   * Says at the fact why an action failed: the list is long, a text above it would be off the
+   * screen. Where the list just read draws the fact elsewhere (another category, the archive, which
+   * is then opened) or no more, the text above says it too and the focus follows the fact.
+   */
+  const tell = (fact: Fact, text: string, above = `${fact.title}: ${text}`) => {
+    const now = stored()?.find((f) => f.id === fact.id);
+    if (now !== undefined) setNote({ id: fact.id, text });
+    if (now?.archived) setArchiveShown(true);
+    if (now?.category === fact.category && now.archived === fact.archived) return;
+    setSaid(above);
+    focusOn(
+      `[data-fact="${fact.id}"] [data-slot="fact-title"]`,
+      `[data-category="${fact.category}"] h2`,
+    );
+  };
+
   /** Says why an action on one fact failed; what may have changed underneath is read first. */
   const refused = async (fact: Fact, error: unknown) => {
     const code = errorCode(error);
@@ -149,10 +166,7 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
       code === 'NOT_FOUND' ||
       refusalsOf(error).some((r) => r.code === 'feature_off');
     const wasRead = stale && (await read());
-    const text = code === 'CONFLICT' && wasRead ? t('knowledge.conflictRead') : reasonOf(error);
-    const there = stored()?.some((f) => f.id === fact.id);
-    if (there) setNote({ id: fact.id, text });
-    else setSaid(`${fact.title}: ${text}`);
+    tell(fact, code === 'CONFLICT' && wasRead ? t('knowledge.conflictRead') : reasonOf(error));
   };
 
   const pin = (fact: Fact) =>
@@ -194,6 +208,7 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
 
   const move = ({ fact, direction, steps }: Move) =>
     run(`${direction} ${fact.id}`, async () => {
+      let failed: string | undefined;
       try {
         for (const step of steps) putFact(await api.knowledge.items.update(step));
         const list = inCategory(stored() ?? [], fact.category);
@@ -207,12 +222,10 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
         );
       } catch (error) {
         const wasRead = await read();
-        setSaid(
-          t(wasRead ? 'knowledge.moveStopped' : 'knowledge.moveFailed', {
-            title: fact.title,
-            reason: reasonOf(error),
-          }),
-        );
+        failed = t(wasRead ? 'knowledge.moveStopped' : 'knowledge.moveFailed', {
+          title: fact.title,
+          reason: reasonOf(error),
+        });
       }
       // The button pressed, or the other one where the fact is now the first or the last.
       const now = stored() ?? [];
@@ -225,6 +238,7 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
         `[data-fact="${fact.id}"] [data-move="${to}"]`,
         `[data-fact="${fact.id}"] [data-slot="fact-title"]`,
       );
+      if (failed !== undefined) tell(fact, failed, failed);
     });
 
   const press = (fact: Fact, direction: Direction) => {
@@ -456,9 +470,11 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
         <FactForm
           fact={form.fact}
           readOnly={readOnly}
-          onSaved={() =>
-            setSaid(t(form.fact === undefined ? 'knowledge.addedSaid' : 'knowledge.savedSaid'))
-          }
+          onSaved={() => {
+            // An older refusal ("try once more") does not outlive a save that went through.
+            setNote(null);
+            setSaid(t(form.fact === undefined ? 'knowledge.addedSaid' : 'knowledge.savedSaid'));
+          }}
           onClose={() => setForm(null)}
         />
       )}

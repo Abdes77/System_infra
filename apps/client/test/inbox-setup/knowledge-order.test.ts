@@ -150,6 +150,14 @@ describe('the writes of a move', () => {
     ]);
   });
 
+  it('swap nothing to a position above the highest one', () => {
+    // The server puts a new fact after the last one, so one may stand above the highest position.
+    const facts = [fact('a', MAX_POSITION), fact('b', MAX_POSITION), fact('c', MAX_POSITION + 1)];
+    const writes = moveWrites(facts, 'c', 'up');
+    expect(ordered(applied(facts, writes))).toEqual(['a', 'c', 'b']);
+    expect(writes.every((w) => w.position <= MAX_POSITION)).toBe(true);
+  });
+
   it('renumber the following facts of a run of equal positions', () => {
     const run = [fact('a', 5), fact('b', 5), fact('c', 5), fact('d', 5)];
     expect(moveWrites(run, 'c', 'up')).toEqual([

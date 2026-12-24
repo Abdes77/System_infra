@@ -30,6 +30,7 @@ import {
   en,
   fake,
   held,
+  i18n,
   invalid,
   meOf,
   mount,
@@ -177,6 +178,28 @@ describe('the categories and what the AI always has', () => {
       );
     }
     expect(one('[data-slot="no-facts"]').textContent).toBe(own.empty);
+    const team = one('[data-category="team"]');
+    expect(document.getElementById(team.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
+      own.category.team,
+    );
+    expect(team.textContent).toContain(own.noneHere);
+    expect(document.body.textContent).toContain(own.intro);
+  });
+
+  it('is empty with archived facts only, and names the basic categories in the language', async () => {
+    facts = [fact({ archived: true })];
+    await act(async () => {
+      await i18n.changeLanguage('de');
+    });
+    try {
+      await open();
+      expect(one('[data-slot="no-facts"]').textContent).toBe(own.empty);
+      expect(one('[data-slot="always"]').textContent).toContain('warranties und financing');
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
   });
 
   it('counts pinned and basic active facts, and says the rest are looked up only above 60', async () => {
@@ -219,6 +242,10 @@ describe('a fact', () => {
     expect(link.getAttribute('href')).toBe('https://acme.test/faq');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     expect(link.getAttribute('target')).toBe('_blank');
+    // A fact may be in another direction than the page.
+    for (const part of ['[data-slot="fact-title"]', '[data-slot="fact-title"] ~ p', 'blockquote']) {
+      expect(card(website).querySelector(part)?.getAttribute('dir'), part).toBe('auto');
+    }
   });
 
   it('gives a page that is not https no link, and shows hostile text as text', async () => {
@@ -255,6 +282,12 @@ describe('adding and editing', () => {
   it('adds with nothing but what was entered, as the server’s schema takes it', async () => {
     await open();
     await press(button(own.add));
+    expect(dialog()?.textContent).toContain(own.form.help);
+    expect(dialog()?.textContent).not.toContain(own.form.websiteHelp);
+    for (const label of [own.form.title, own.form.content]) {
+      expect(input(label).getAttribute('aria-required')).toBe('true');
+      expect(input(label).getAttribute('dir')).toBe('auto');
+    }
     await type(input(own.form.title), 'Open late');
     await type(input(own.form.content) as never, 'Until 9 pm.');
     await submit();
@@ -345,6 +378,82 @@ describe('adding and editing', () => {
     expect(dialog()).toBeNull();
   });
 
+  it('takes title and category as read after a conflict on the content alone', async () => {
+    const f = fact();
+    facts = [f];
+    await open();
+    await press(action(f, 'edit'));
+    await type(input(own.form.content) as never, 'Mine.');
+    facts = [{ ...f, title: 'Theirs', category: 'team', version: 2 }];
+    await submit();
+    await settle();
+    expect(input(own.form.title).value).toBe('Theirs');
+    expect(input(own.form.category).value).toBe('team');
+    await submit();
+    await settle();
+    expect(callsOf('knowledge.items.update')[1]?.input).toStrictEqual({
+      id: f.id,
+      expectedVersion: 2,
+      content: 'Mine.',
+    });
+  });
+
+  it('holds the save back while the version after a conflict could not be read', async () => {
+    const f = fact();
+    facts = [f];
+    await open();
+    await press(action(f, 'edit'));
+    await type(input(own.form.title), 'Mine');
+    facts = [{ ...f, version: 2 }];
+    fake.answers['knowledge.items.list'] = () => {
+      throw refusal();
+    };
+    await submit();
+    await settle();
+    expect(one('[data-slot="conflict-note"]').textContent).toContain(words.conflict.failed);
+    await submit();
+    await settle();
+    expect(callsOf('knowledge.items.update')).toHaveLength(1);
+    expect(input(own.form.title).value).toBe('Mine');
+  });
+
+  it('shows a save on its way, and is off once the workspace is read-only', async () => {
+    const f = fact();
+    facts = [f];
+    await open();
+    await press(action(f, 'edit'));
+    await type(input(own.form.title), 'Mine');
+    const wait = held<never>();
+    fake.answers['knowledge.items.update'] = () => wait.promise;
+    await submit();
+    await settle();
+    const save = one<HTMLButtonElement>('[role="dialog"] button[type="submit"]');
+    expect(save.textContent).toBe(words.saving);
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => wait.fail(refusal('TENANT_READ_ONLY')));
+    await act(async () => {
+      queryClient.setQueryData(['me'], meOf({ stage: 'restricted' }));
+    });
+    await settle();
+    expect(describedBy(save)).toContain(words.readOnly);
+    await submit();
+    await settle();
+    expect(callsOf('knowledge.items.update')).toHaveLength(1);
+  });
+
+  it('reads the list again when the fact of the form is gone', async () => {
+    const f = fact();
+    facts = [f];
+    await open();
+    await press(action(f, 'edit'));
+    await type(input(own.form.title), 'Mine');
+    facts = [];
+    await submit();
+    await settle();
+    expect(document.querySelector('[data-fact]')).toBeNull();
+    expect(input(own.form.title).value).toBe('Mine');
+  });
+
   it('refuses each code at its field, keeps what was typed, and sends a double press once', async () => {
     await open();
     await press(button(own.add));
@@ -385,7 +494,7 @@ describe('adding and editing', () => {
         words.errors.knowledge_invalid_position,
       ],
       [refusal('NOT_FOUND'), words.errors.NOT_FOUND],
-      [invalid({ path: 'feature', code: 'feature_off' }), words.errors.feature_off],
+      [invalid({ path: 'feature', code: 'feature_off' }), words.errorsAt.feature.feature_off],
     ] as const) {
       fake.answers['knowledge.items.update'] = () => {
         throw error;
@@ -488,6 +597,104 @@ describe('pin, archive and restore', () => {
     await settle();
     expect(document.querySelector(`[data-fact="${other.id}"]`)).toBeNull();
     expect(said()).toBe(`${other.title}: ${words.errors.NOT_FOUND}`);
+    expect(document.activeElement).toBe(one('[data-category="faq"] h2'));
+  });
+
+  it.each(['pin', 'down'])(
+    'opens the archive to say at the fact why "%s" failed when someone archived it',
+    async (name) => {
+      const f = fact({ position: 0 });
+      facts = [f, fact({ position: 1 })];
+      await open();
+      facts = facts.map((x) => (x.id === f.id ? { ...x, archived: true, version: 2 } : x));
+      // The move writes the neighbour or the fact: either way it meets a newer list.
+      fake.answers['knowledge.items.update'] = () => {
+        throw refusal('CONFLICT');
+      };
+      await press(action(f, name));
+      await settle();
+      expect(card(f).closest('[data-slot="archived"]')).not.toBeNull();
+      const why =
+        name === 'pin'
+          ? own.conflictRead
+          : `Moving ${f.title} did not finish. ${words.errors.CONFLICT} The list was read again.`;
+      expect(factSaid(f)).toBe(why);
+      expect(said()).toBe(name === 'pin' ? `${f.title}: ${why}` : why);
+      expect(document.activeElement).toBe(card(f).querySelector('[data-slot="fact-title"]'));
+    },
+  );
+
+  it('follows a fact someone put into another category, and says there why', async () => {
+    const f = fact();
+    facts = [f];
+    await open();
+    facts = [{ ...f, category: 'team', version: 2 }];
+    await press(action(f, 'pin'));
+    await settle();
+    expect(titles('team')).toEqual([f.title]);
+    expect(factSaid(f)).toBe(own.conflictRead);
+    expect(said()).toBe(`${f.title}: ${own.conflictRead}`);
+    expect(document.activeElement).toBe(card(f).querySelector('[data-slot="fact-title"]'));
+  });
+
+  it('takes an old refusal away once the fact is saved in the form', async () => {
+    const f = fact();
+    facts = [f];
+    await open();
+    facts = [{ ...f, version: 2 }];
+    await press(action(f, 'pin'));
+    await settle();
+    expect(factSaid(f)).toBe(own.conflictRead);
+    expect(said()).toBe('');
+    await press(action(f, 'edit'));
+    await type(input(own.form.title), 'Mine');
+    await submit();
+    await settle();
+    expect(titles('faq')).toEqual(['Mine']);
+    expect(factSaid(f)).toBe('');
+  });
+
+  it('lists the archived by category in the server’s order, each with its category', async () => {
+    const old = (over: Partial<Fact>) => fact({ archived: true, ...over });
+    facts = [
+      old({ category: 'team', position: 0 }),
+      old({ category: 'hours', position: 5 }),
+      old({ category: 'hours', position: 1 }),
+    ];
+    const [team, late, early] = facts as [Fact, Fact, Fact];
+    await open();
+    await press(one('[data-slot="show-archived"]'));
+    expect(all('[data-slot="archived"] [data-fact]').map((e) => e.dataset.fact)).toEqual([
+      early.id,
+      late.id,
+      team.id,
+    ]);
+    expect(all('[data-slot="archived"] [data-slot="category"]').map((e) => e.textContent)).toEqual([
+      own.category.hours,
+      own.category.hours,
+      own.category.team,
+    ]);
+  });
+
+  it('reads again when the feature was lost, and says both kinds of news to a screen reader', async () => {
+    const f = fact();
+    facts = [f];
+    await open();
+    await press(action(f, 'pin'));
+    await settle();
+    expect(said()).toBe(`${f.title} is pinned.`);
+    fake.answers['knowledge.items.pin'] = () => {
+      throw invalid({ path: 'feature', code: 'feature_off' });
+    };
+    await press(action(f, 'pin'));
+    await settle();
+    expect(factSaid(f)).toBe(words.errorsAt.feature.feature_off);
+    // "is pinned" does not stand beside the refusal of the next press.
+    expect(said()).toBe('');
+    expect(callsOf('knowledge.items.list')).toHaveLength(2);
+    for (const slot of ['facts-said', 'fact-said']) {
+      expect(one(`[data-slot="${slot}"]`).getAttribute('role')).toBe('status');
+    }
   });
 
   it('says a refused flag at the fact', async () => {
@@ -533,7 +740,8 @@ describe('up and down', () => {
   });
 
   it('moves with each fact’s own version, keeps the focus and announces the place', async () => {
-    facts = three();
+    // The place is counted in the category, not over all facts.
+    facts = [...three(), fact({ category: 'team' })];
     const [a, b, c] = facts as [Fact, Fact, Fact];
     facts = facts.map((f) => (f.id === a.id ? { ...f, version: 5 } : f));
     await open();
@@ -568,6 +776,9 @@ describe('up and down', () => {
     fake.answers['knowledge.items.update'] = () => wait.promise;
     await press(action(b, 'up'), 2);
     expect(action(c, 'pin').getAttribute('aria-disabled')).toBe('true');
+    // Only the button pressed says that it works.
+    expect(action(b, 'up').textContent).toBe(words.saving);
+    expect(action(b, 'down').textContent).toBe(own.down);
     expect(action(a, 'down').disabled).toBe(false);
     await press(action(c, 'pin'));
     await press(action(a, 'down'));
@@ -592,9 +803,11 @@ describe('up and down', () => {
     await settle();
     expect(callsOf('knowledge.items.update')).toHaveLength(at + 1);
     expect(callsOf('knowledge.items.list')).toHaveLength(2);
-    expect(said()).toBe(
+    // At the fact, where the person looks, and not a second time above the list.
+    expect(factSaid(b)).toBe(
       `Moving ${b.title} did not finish. ${words.errors.CONFLICT} The list was read again.`,
     );
+    expect(said()).toBe('');
     // What the server holds now is what stands: nothing moved, or only the first write.
     expect(titles('faq').slice(0, 2)).toEqual(
       [...facts]
@@ -618,7 +831,7 @@ describe('up and down', () => {
     };
     await press(action(b, 'up'));
     await settle();
-    expect(said()).toContain('could not be read again');
+    expect(factSaid(b)).toContain('could not be read again');
     expect(titles('faq')).toHaveLength(5);
   });
 

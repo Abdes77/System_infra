@@ -3676,6 +3676,9 @@
       "aiMode": {
         "feature_off": "Your plan does not include AI replies."
       },
+      "feature": {
+        "feature_off": "Your plan does not include the knowledge base."
+      },
       "settings_persona_botName": {
         "too_small": "Enter a name.",
         "too_big": "Enter a name of at most 40 characters."

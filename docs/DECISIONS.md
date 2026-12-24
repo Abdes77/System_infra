@@ -9687,3 +9687,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S11: the dialog that says how many website facts a move marks counts those not yet marked as edited, and is not shown when there are none.
 - TUI18S11: the edit form sends only the fields that were changed and nothing for an untouched save, since any update marks a website fact as edited; after a `CONFLICT` the fields nobody touched take what was just read.
 - TUI18S11: `LimitsTab` finds the knowledge page in the table of setup pages by its label, not its address, so that `routes.tsx` stays the one file that names the addresses.
+- TUI18S11: (review) a move that stopped is said at its fact, as every other refused action, since the text above a long list is off the screen; a fact that was archived or put elsewhere in the meantime is shown there (the archive opens) and takes the focus.
