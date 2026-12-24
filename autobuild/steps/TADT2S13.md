@@ -57,6 +57,10 @@ between it and the simulated Business Center.
 - **KAD22 with the real wire**: TADM's 200 histories and six timelines, its fault names `resend_lost`, `trust_balance`, `silence_is_proof`,
   `target_not_checked`. Registered in a file of its own (contract 5.10), only for `tiktok`; the seed is printed.
 
+- **Tax** (`docs/research/advertising-wire-tiktok.md`, "Fees and taxes on top of a budget"): one case where TikTok takes 8 % tax from the balance by
+  the day while `spend` stays without it. Expected: nothing is counted as spending of a stranger, no money without a row, and no deposit above the
+  tenant's limit makes up for it. When TADM's merged rules answer it otherwise, name it under `For the chain session:`; do not change them.
+
 ## Done when
 
 - `cases --step TADT2S13` passes: every case of `attacks/transfers.json`

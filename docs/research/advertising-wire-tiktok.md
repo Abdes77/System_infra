@@ -601,3 +601,29 @@ To settle with the live check (`node tools/ads/live-tiktok.mjs`, TADT-5) or by a
 - **Q41.919** What "32-bit string" means for `request_id`, and what happens to it without approval.
 - **Q41.919** Whether a new account starts with a monthly spending limit or without one.
 - **Q41.919** How soon a new account and a transfer appear in the lists.
+
+## Fees and taxes on top of a budget
+
+Read on 24 December 2026 for order 484 of the board, on TikTok's public pages only. `H` is `https://ads.tiktok.com/help/article/`, `D` is
+`https://business-api.tiktok.com/portal/docs/`.
+
+**No surcharge per country of delivery was found** (Google has one). About 50 tax pages of the help centre were searched. Not found is not a confirmed no.
+
+**Tax comes on top of the advertising amount**, by the address of the business and not by the country where the ad is shown:
+
+- Two ways (`H account-balance-tax-deduction`): added to the payment ("Top up amount = $100 … Final payment amount … = $120"), or taken from the
+  balance ("deduction from your account balance based on your daily advertising costs"; of 120 paid in, 100 can be used at 20 %). The page does not
+  say which countries have which.
+- United States (`H united-states-sales-tax`): Washington since 1 October 2025, New Mexico, West Virginia, Hawaii. Malaysia (`H malaysia-dst`): 8 %,
+  "applied whenever you charge money to your account". Also `H eu-uk-vat`, `H india-gst`, `H canada-gst-hst`, `H turkey-vat`, and Brazil from 1 March
+  2027 (`H brazil-tax-reform-information-on-advertising-billing-starting-in-2027`).
+- In the API: `account_balance` = `valid_account_balance` + `frozen_balance` + `tax` (`D get-the-balance-and-budget-of-ad-accounts/v1.3`); records of
+  cost and of transactions have `tax_amount` (`D get-the-cost-records-of-a-bc-and-ad-accounts/v1.3`,
+  `D get-the-transaction-records-of-a-bc-or-ad-accounts/v1.3`). `spend` is the "Sum of your total ad spend" and its page does not mention tax
+  (`D basic-reports-supported-metrics/v1.3`).
+
+**Our reading, not TikTok's words:** budgets and `spend` are without tax. So where tax is taken from the balance, a month can cost more than its
+budgets, and the spending in the reports is lower than the money that left.
+
+**Not confirmed:** whether a budget, `spend` or an account limit counts tax; which way holds for a business in the United States that is billed through
+our Business Center. TikTok's advertising terms could not be read (the page shows only a sign-in frame).
