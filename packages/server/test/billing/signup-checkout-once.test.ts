@@ -11,7 +11,7 @@ import type Stripe from 'stripe';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { noteTrialRefused } from '../../src/auth/index.ts';
 import { createCheckout, onBillingEvent, stripeClient } from '../../src/billing/index.ts';
-import { EVENT_OVERDUE_SECONDS } from '../../src/billing/open-checkout.ts';
+import { EVENT_OVERDUE_SECONDS, PAGE_LIFE_SECONDS } from '../../src/billing/open-checkout.ts';
 import { PAYMENT_CHECK_MS, STRIPE_ASKS_PER_MINUTE } from '../../src/procedures/signup.ts';
 import { RESUME_AFTER_MS } from '../../src/provision.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
@@ -159,6 +159,20 @@ describe('one open session per signup', () => {
     const answers = await Promise.all([status(), status()]);
     expect(answers[1]).toEqual(answers[0]);
     expect(payable(signup.id)).toEqual([idIn(answers[0] as Record<string, unknown>)]);
+  });
+
+  it('the payment page of a signup lives an hour; when it ran out the page that waits gives a new one', async () => {
+    const { signup, status } = await visitor();
+    const real = Date.now.bind(Date);
+    const now = () => Math.floor(real() / 1000);
+    const first = sessionAt(rig, idIn(await status()));
+    expect(Number(first.expires_at)).toBeGreaterThanOrEqual(now() + PAGE_LIFE_SECONDS - 60);
+    expect(Number(first.expires_at)).toBeLessThan(now() + 2 * PAGE_LIFE_SECONDS);
+    Object.assign(first, { expires_at: now() - 1 });
+    const next = idIn(await status());
+    expect(next).not.toBe(first.id);
+    expect(first.status).toBe('expired');
+    expect(payable(signup.id)).toEqual([next]);
   });
 
   it('paid but no event yet: no new session, and status says that it is being processed', async () => {

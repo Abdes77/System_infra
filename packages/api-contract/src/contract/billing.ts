@@ -88,7 +88,10 @@ export type BillingCheckoutRefusal = (typeof BILLING_CHECKOUT_REFUSALS)[number];
  */
 export const BILLING_CHANGE_REFUSALS = [
   'no_subscription',
-  /** Not a public, active plan, or priced in another currency than the subscription. */
+  /**
+   * Neither a public, active plan nor the workspace's own one, or priced in another currency than the
+   * subscription.
+   */
   'plan_not_available',
   'seats_out_of_range',
   'no_price',
@@ -110,11 +113,13 @@ export type BillingChangeRefusal = (typeof BILLING_CHANGE_REFUSALS)[number];
 export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
 
 /**
- * A public, active plan with its per-seat price; `price` is null when the plan has no Stripe price
- * by the month or year, or one in a currency Stripe does not list (the server logs which plan).
+ * A plan the workspace may choose, with its per-seat price: a public, active one, or its own; `price`
+ * is null when the plan has no Stripe price by the month or year, or one in a currency Stripe does not
+ * list (the server logs which plan).
  */
 export const billingPlanSchema = z.object({
   key: z.string(),
+  /** Of the workspace's own plan that is not public: its key again, with an empty `description`. */
   name: z.string(),
   /** A language map. */
   description: z.record(z.string(), z.string()),
@@ -187,8 +192,8 @@ export const billing = {
   portal: procedure({ ...exempt, effect: 'change' }).output(z.object({ url: z.string() })),
   /**
    * A Stripe Checkout session that gives the workspace itself a subscription of `seats` seats of
-   * a public, active plan: the way a card-less trial (running or ended) or a workspace made by
-   * staff pays. Refused (`VALIDATION`, a code of `BILLING_CHECKOUT_REFUSALS`) while the workspace
+   * a public, active plan, or of its own plan while that is active: the way a card-less trial (running
+   * or ended) or a workspace made by staff pays. Refused (`VALIDATION`, a code of `BILLING_CHECKOUT_REFUSALS`) while the workspace
    * has a current subscription (`has_subscription`) and while a payment it made is being processed
    * (`payment_processing`: ask again in a moment). A workspace has one open session: for the same
    * plan and seats the same `url` comes back, for others the session before stops working. Only
@@ -197,7 +202,11 @@ export const billing = {
   checkout: procedure({ ...exempt, effect: 'spend' })
     .input(z.strictObject({ planKey: planKeySchema, seats: seatCountSchema }))
     .output(z.object({ url: z.string() })),
-  /** The current plan and the public plans with their prices; only for the billing user. */
+  /**
+   * The current plan and the plans the workspace may choose, with their prices: the public ones, and first
+   * its own when that is not public. A retired one is listed only while the subscription runs on it (its
+   * seats may change), so one that is not listed cannot be chosen anew. Only for the billing user.
+   */
   plans: procedure({ ...selfService, effect: 'read' }).output(billingPlansSchema),
   /** What a change of plan and seats would cost; changes nothing. Only for the billing user. */
   preview: procedure({ ...selfService, effect: 'read' })

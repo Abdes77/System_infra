@@ -1,7 +1,7 @@
 // The plans of `/billing` as radio cards (TUI08, QU08.9, board 28): name, description in the
 // user's language, price per seat as the server sends it, seat range. A plan without a price, a
-// plan in another currency than the subscription and a present plan that is not public cannot be
-// chosen and say why. No amount is worked out here.
+// plan in another currency than the subscription and a present plan that the server does not list (it
+// was retired) cannot be chosen and say why. No amount is worked out here.
 import { formatMoney } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { cn } from '@erp/ui';

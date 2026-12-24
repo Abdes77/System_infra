@@ -255,6 +255,14 @@ export interface SeatBounds {
 export interface OfferedPlan extends SeatBounds {
   key: string;
 }
+/** The present plan of a workspace, public or not (`platform_api.tenant_own_plan`, migration 5988). */
+export interface OwnPlan extends SeatBounds {
+  key: string;
+  /** False: staff retired it. */
+  active: boolean;
+  /** Feature keys of the plan, sorted. */
+  features: string[];
+}
 /** An active public plan (`platform_api.plans_public`). */
 export interface PublicPlan {
   key: string;
@@ -422,6 +430,8 @@ export interface PlatformApi {
   tenant_set_plan(tenantId: string, planKey: string): Promise<void>;
   /** The active public plans, by `sort` then key. */
   plans_public(): Promise<PublicPlan[]>;
+  /** The plan the tenant is on now, whatever its status (migration 5988); null: no such tenant. */
+  tenant_own_plan(tenantId: string): Promise<OwnPlan | null>;
   /**
    * Stores the computed billing state of at most `limit` tenants whose stored copy differs and
    * closes a card-less trial that ended unpaid; answers what changed. `INVALID_LIMIT`.

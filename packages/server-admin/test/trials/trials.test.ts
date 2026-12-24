@@ -137,6 +137,8 @@ describe('trials.offers.save', () => {
     expect(await issue({ code: undefined })).toEqual([{ path: 'code', code: 'required' }]);
     expect(await issue({ code: 'ab' })).toEqual([{ path: 'code', code: 'invalid_code' }]);
     expect(await issue({ code: 'has space' })).toEqual([{ path: 'code', code: 'invalid_code' }]);
+    // Too short for a new code, though the column takes it.
+    expect(await issue({ code: 'spring7' })).toEqual([{ path: 'code', code: 'invalid_code' }]);
     expect(await issue({ email: 'a@example.test' })).toEqual([
       { path: 'email', code: 'not_allowed' },
     ]);
@@ -201,6 +203,14 @@ describe('trials.offers.save', () => {
     });
     expect(edit.status, JSON.stringify(edit.data)).toBe(200);
     expect(edit.data).toMatchObject({ id: offer.id, days: 21, code: offer.code });
+    // One stored before the minimum of eight stays too, but no offer changes to a short one.
+    const short = `s${Date.now().toString(36).slice(-6)}`;
+    await sql('update platform.trial_offers set code = $2 where id = $1::uuid', [offer.id, short]);
+    const change = (code: string) =>
+      call('trials.offers.save', { ...campaign(planKey), id: offer.id, code, days: 22 });
+    expect((await change(short)).data).toMatchObject({ code: short, days: 22 });
+    expect(issuesOf(await change('spring7'))).toEqual([{ path: 'code', code: 'invalid_code' }]);
+    expect((await change(short)).status).toBe(200);
   });
 
   it('at most one active plan offer per plan: a second is CONFLICT, an ended one makes room', async () => {

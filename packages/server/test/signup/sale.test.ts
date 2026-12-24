@@ -1,5 +1,6 @@
 // Which plan, with how many seats, a signup may take (TUI08S14; src/billing/sale.ts): one rule for
-// `signup.start` and `billing.checkout`; a plan that is not public only by a valid offer for it
+// `signup.start`, `billing.checkout` and `billing.change`, where a workspace also keeps the plan it is on
+// (migration 5988); a plan that is not public only by a valid offer for it
 // (migration 5986); a refused signup leaves nothing; the price is the plan's of now. Stripe is the
 // stand-in. Plans, offers and prices are this file's own; `standard` is never changed in the
 // database, only in what `plans_public` answers.
@@ -13,14 +14,24 @@ import { createTestTenant, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { findOrCreateUser, noteTrialRefused } from '../../src/auth/index.ts';
-import { createTenantCheckout, TenantCheckoutError } from '../../src/billing/index.ts';
+import {
+  checkPlanChange,
+  createTenantCheckout,
+  PlanChangeError,
+  TenantCheckoutError,
+} from '../../src/billing/index.ts';
 import { memoryRateStore } from '../../src/limits/rate.ts';
-import { OFFER_TRIES_PER_MINUTE, STARTS_PER_MINUTE } from '../../src/procedures/signup.ts';
+import {
+  OFFER_TRIES_PER_ADDRESS,
+  OFFER_TRIES_PER_MINUTE,
+  STARTS_PER_MINUTE,
+} from '../../src/procedures/signup.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import {
   type BillingRig,
   billingRig,
   ensureStandardPlan,
+  paidTenant,
   type TestPlanOptions,
   testPlan,
 } from '../billing/support.ts';
@@ -169,8 +180,43 @@ afterAll(async () => {
   await rig?.close();
 });
 
-describe('one rule for signup.start and billing.checkout', () => {
-  it('the same plans and seats have the same outcome at both doors', async () => {
+/** The outcome of `billing.checkout` for a workspace: `sold`, or the refusal. */
+async function byWorkspace(tenantId: string, planKey: string, seats: number): Promise<string> {
+  try {
+    await createTenantCheckout(
+      {
+        tenantId,
+        planKey,
+        seats,
+        email: 'sale@example.test',
+        successUrl: 'https://app.erp.test/done',
+        cancelUrl: 'https://app.erp.test/no',
+        seatsInUse: async () => 0,
+      },
+      { stripe: rig.stripe },
+    );
+    return 'sold';
+  } catch (error) {
+    if (!(error instanceof TenantCheckoutError)) throw error;
+    const { refusal } = error;
+    return refusal.kind === 'validation' ? `${refusal.path}:${refusal.code}` : refusal.kind;
+  }
+}
+/** As `byWorkspace`, for `billing.preview` and `billing.change` of one with a subscription. */
+async function byChange(tenantId: string, planKey: string, seats: number): Promise<string> {
+  try {
+    const request = { tenantId, planKey, seats, seatsInUse: async () => 0 };
+    await checkPlanChange(request, { stripe: rig.stripe });
+    return 'sold';
+  } catch (error) {
+    if (!(error instanceof PlanChangeError)) throw error;
+    const { refusal } = error;
+    return refusal.kind === 'validation' ? `${refusal.path}:${refusal.code}` : refusal.kind;
+  }
+}
+
+describe('one rule for signup.start, billing.checkout and billing.change', () => {
+  it('the same plans and seats have the same outcome at the three doors', async () => {
     const plans = {
       bounded: await plan({ seatMin: 2, seatMax: 5 }),
       open: await plan({ seatMin: 2 }),
@@ -181,27 +227,7 @@ describe('one rule for signup.start and billing.checkout', () => {
       unknown: unique('nosuch'),
     };
     const { tenantId } = await createTestTenant();
-    const byWorkspace = async (planKey: string, seats: number): Promise<string> => {
-      try {
-        await createTenantCheckout(
-          {
-            tenantId,
-            planKey,
-            seats,
-            email: 'sale@example.test',
-            successUrl: 'https://app.erp.test/done',
-            cancelUrl: 'https://app.erp.test/no',
-            seatsInUse: async () => 0,
-          },
-          { stripe: rig.stripe },
-        );
-        return 'sold';
-      } catch (error) {
-        const refusal = (error as TenantCheckoutError).refusal;
-        expect(error).toBeInstanceOf(TenantCheckoutError);
-        return refusal.kind === 'validation' ? `${refusal.path}:${refusal.code}` : refusal.kind;
-      }
-    };
+    const subscribed = (await paidTenant(rig, 1)).tenantId;
     // The words of the signup beside those of `billing.checkout`.
     const SAME: Record<string, string> = {
       'planKey:unknown': 'planKey:plan_not_available',
@@ -221,7 +247,8 @@ describe('one rule for signup.start and billing.checkout', () => {
     for (const [name, key] of Object.entries(plans)) {
       for (const seats of [1, 2, 3, 5, 6, 100_000]) {
         const said = await bySignup(key, seats);
-        expect(said, `${name} with ${seats} seats`).toBe(await byWorkspace(key, seats));
+        expect(said, `${name} with ${seats} seats`).toBe(await byWorkspace(tenantId, key, seats));
+        expect(await byChange(subscribed, key, seats), `${name} with ${seats} seats`).toBe(said);
         outcome[`${name} ${seats}`] = said;
       }
     }
@@ -242,6 +269,53 @@ describe('one rule for signup.start and billing.checkout', () => {
       ...all('priceless', 'planKey:no_price'),
       ...all('unknown', none),
     });
+  }, 60_000);
+
+  it("the workspace's own plan is open to it alone; retired, only to the subscription that runs on it", async () => {
+    const none = 'planKey:plan_not_available';
+    const range = 'seats:seats_out_of_range';
+    const own = await plan({ public: false, seatMin: 2, seatMax: 5 });
+    const other = await plan({ public: false });
+    const [{ tenantId }, stranger, running, elsewhere] = await Promise.all([
+      createTestTenant(),
+      createTestTenant(),
+      paidTenant(rig, 1),
+      paidTenant(rig, 1),
+    ]);
+    const put = (id: string) =>
+      sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [id, own]);
+    await Promise.all([put(tenantId), put(running.tenantId), put(elsewhere.tenantId)]);
+    const doors = [
+      (key: string, seats: number) => byWorkspace(tenantId, key, seats),
+      (key: string, seats: number) => byChange(running.tenantId, key, seats),
+    ];
+    for (const door of doors) {
+      expect(await door(own, 2)).toBe('sold');
+      expect(await door(own, 1)).toBe(range);
+      expect(await door(own, 6)).toBe(range);
+      // Every other plan that is not public stays as an unknown one.
+      expect(await door(other, 2)).toBe(none);
+      expect(await door(unique('nosuch'), 2)).toBe(none);
+    }
+    expect(await byWorkspace(stranger.tenantId, own, 2)).toBe(none);
+    expect(await refusedWith(start(await visitor(), { planKey: own }))).toEqual(UNKNOWN);
+
+    // Retired. The subscription of `running` is on the plan, that of `elsewhere` on `standard`.
+    const item = () => {
+      const sub = rig.mock.state.subscriptions.get(running.subscriptionId) as unknown as {
+        items: { data: { price: { lookup_key: string | null } }[] };
+      };
+      return sub.items.data[0] as (typeof sub.items.data)[number];
+    };
+    item().price = { ...item().price, lookup_key: own };
+    await setPlan(own, `status = 'retired'`);
+    expect(await byWorkspace(tenantId, own, 2)).toBe(none);
+    expect(await byChange(running.tenantId, own, 3)).toBe('sold');
+    expect(await byChange(running.tenantId, own, 6)).toBe(range);
+    expect(await byChange(elsewhere.tenantId, own, 3)).toBe(none);
+    // Its price gave the key to a newer one: the plan of the workspace still says which it is.
+    item().price = { ...item().price, lookup_key: null };
+    expect(await byChange(running.tenantId, own, 3)).toBe('sold');
   }, 60_000);
 
   it('unknown, retired and not public: one and the same answer; the seats say their bound', async () => {
@@ -412,6 +486,48 @@ describe('a plan that is not public, with an offer', () => {
     expect(await tried(await plan())).toEqual(as('started'));
     // One visitor's tries are not another's.
     await started(start(await visitor(), { planKey: hidden, offer: code }, app));
+  }, 60_000);
+
+  it('tries with a code from one client address count together, whoever is signed in; signups without one do not', async () => {
+    const hidden = await plan({ public: false });
+    const { code } = await offer({ plan: hidden });
+    const app = testApp({ rateStore: memoryRateStore() });
+    const from = async (who: Visitor, ip: string, input: Record<string, unknown>) => {
+      const res = await app.fetch(
+        new Request(`https://${APP_HOST}/api/rpc/signup/start`, {
+          method: 'POST',
+          headers: {
+            origin: `https://${APP_HOST}`,
+            cookie: who.session.cookie,
+            'content-type': 'application/json',
+            'x-forwarded-for': ip,
+          },
+          body: JSON.stringify({
+            json: { workspaceName: 'Sale Ltd', subdomain: unique('s'), seats: 2, ...input },
+          }),
+        }),
+      );
+      const data = JSON.parse(await res.text()).json as unknown;
+      return res.status === 200 ? 'started' : issuesOf(data);
+    };
+    const tries = { planKey: hidden, offer: 'wrong-code' };
+    const users = OFFER_TRIES_PER_ADDRESS / OFFER_TRIES_PER_MINUTE;
+    for (let n = 0; n < users; n += 1) {
+      const who = await visitor();
+      for (let i = 0; i < OFFER_TRIES_PER_MINUTE; i += 1) {
+        expect(await from(who, '198.51.100.7', tries)).toEqual(UNKNOWN);
+      }
+    }
+    // A new account at the same address, even with the right code: the same answer, not looked at.
+    const asked = vi.fn();
+    over.api = { plan_by_offer: asked, plans_public: asked };
+    const next = await visitor();
+    expect(await from(next, '198.51.100.7', { ...tries, offer: code })).toEqual(TOO_MANY);
+    expect(asked).not.toHaveBeenCalled();
+    over.api = {};
+    // Somebody there without a code, and the same person elsewhere, go on.
+    expect(await from(next, '198.51.100.7', {})).toBe('started');
+    expect(await from(next, '198.51.100.8', { ...tries, offer: code })).toBe('started');
   }, 60_000);
 
   it('signups without a code are counted too, refused ones as well', async () => {

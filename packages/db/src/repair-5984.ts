@@ -45,13 +45,28 @@ export interface StringsLeft {
 
 export type Repair5984Result =
   /** Nothing was done. */
-  | { state: 'not_applied' | 'standby' }
+  | { state: 'not_applied' | 'standby' | 'wrong_role' }
   | {
       state: 'ran';
       repaired: { plans: number; offers: number };
       left: { plans: StringsLeft; offers: StringsLeft };
       retries: number;
     };
+
+/**
+ * The role of the connection when it may not write the two tables as `pnpm db:migrate` does (it is no
+ * member of their owner); null when it may. Read from the catalog, which every role may read.
+ */
+async function wrongRole(sql: postgres.Sql): Promise<{ role: string; owner: string } | null> {
+  const [found] = await sql.unsafe(
+    `select current_user::text as role, pg_get_userbyid(c.relowner)::text as owner
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'platform' and c.relname in ('plans', 'trial_offers')
+        and not pg_has_role(current_user, c.relowner, 'usage')
+      limit 1`,
+  );
+  return found ? { role: String(found.role), owner: String(found.owner) } : null;
+}
 
 /** Why the database is not to be written here; null when it is. */
 async function refusal(
@@ -136,6 +151,13 @@ export async function repair5984(options: Repair5984Options = {}): Promise<Repai
       sql,
       'erp:migrate:meta',
       async (): Promise<Repair5984Result> => {
+        const other = await wrongRole(sql);
+        if (other) {
+          log(
+            `repair-5984: ${database}: connected as ${other.role}, but only the migrator role (${other.owner}) may run this; nothing was done, set MIGRATOR_PLATFORM_DATABASE_URL to the address with that role`,
+          );
+          return { state: 'wrong_role' };
+        }
         const refused = await refusal(sql, file.checksum);
         if (refused) {
           log(

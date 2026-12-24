@@ -19,6 +19,7 @@ import {
   createTenantCheckout,
   currentSubscription,
   customerOfTenant,
+  openOwnPlan,
   PlanChangeError,
   type PlanChangeRefusal,
   previewPlanChange,
@@ -167,11 +168,21 @@ export const billing = {
     const t = tenantContext(context);
     billingUserOnly(t, () => errors.FORBIDDEN());
     const stripe = stripeClient();
-    const [seats, list, present] = await Promise.all([
+    const api = platformApi();
+    const [seats, listed, present] = await Promise.all([
       subscriptionSeats(t.tenant.id),
-      platformApi().plans_public(),
+      api.plans_public(),
       presentPrice(t.tenant.id),
     ]);
+    // The workspace's own plan first when it is not public, as far as it can be bought or kept. Its name
+    // is its key, as in `billing.status`, and what staff wrote about it stays with them. Without an answer
+    // of Stripe (`present` null) a subscription is taken to run on it; `checkPlanChange` decides.
+    const runsOn = seats === null ? undefined : (present?.lookup_key ?? null);
+    const own = await openOwnPlan(api, t.tenant.id, runsOn);
+    const list =
+      !own || listed.some((plan) => plan.key === own.key)
+        ? listed
+        : [{ ...own, name: own.key, description: {} }, ...listed];
     const plans = await Promise.all(
       list.map(async (plan) => {
         const price = await priceObjectOf(stripe, plan.key);

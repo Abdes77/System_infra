@@ -176,7 +176,8 @@ describe('both functions', () => {
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            join pg_language l on l.oid = p.prolang
           where n.nspname = 'platform_api'
-            and p.proname in ('plan_by_offer', 'signup_plan_by_offer', 'plans_public') order by 1`,
+            and p.proname in ('plan_by_offer', 'signup_plan_by_offer', 'plans_public',
+              'tenant_own_plan') order by 1`,
       ),
     );
     // As `plans_public`, which was there before.
@@ -188,13 +189,46 @@ describe('both functions', () => {
       grantees: 'erp_admin,erp_client',
     };
     expect(rows).toEqual(
-      ['plan_by_offer', 'plans_public', 'signup_plan_by_offer'].map((name) => ({ name, ...want })),
+      ['plan_by_offer', 'plans_public', 'signup_plan_by_offer', 'tenant_own_plan'].map((name) => ({
+        name,
+        ...want,
+      })),
     );
+  });
+
+  it('tenant_own_plan (5988): the plan the tenant is on, public or not, retired too, and no other', async () => {
+    await rolledBack(async (c) => {
+      const own = (id: string) =>
+        c.query('select * from platform_api.tenant_own_plan($1::uuid)', [id]);
+      const tenant = async (plan: string) => {
+        const id = uuid();
+        await c.query(
+          `insert into platform.tenants (id, subdomain, name, region, database_id, plan_key)
+           select $1::uuid, $2, 'BPO', 'eu', (select id from platform.databases limit 1), $3`,
+          [id, `b${id.replaceAll('-', '').slice(-14)}`, plan],
+        );
+        return id;
+      };
+      await c.query(`insert into platform.features (key) values ('core') on conflict do nothing`);
+      await c.query(
+        `insert into platform.plan_features (plan_key, feature_key) values ($1, 'core')`,
+        [PLAN],
+      );
+      // Exactly these columns: no name, no description, no limits.
+      expect(await own(await tenant(PLAN))).toEqual([
+        { key: PLAN, active: true, seat_min: 2, seat_max: 5, features: ['core'] },
+      ]);
+      expect(await own(await tenant(RETIRED))).toMatchObject([
+        { key: RETIRED, active: false, features: [] },
+      ]);
+      expect(await own(uuid())).toEqual([]);
+    });
   });
 
   it('through platformApi as erp_client: null for what is not there', async () => {
     const api = platformApi('client');
     expect(await api.plan_by_offer(PLAN, CODE, ME)).toBeNull();
     expect(await api.signup_plan_by_offer(uuid())).toBeNull();
+    expect(await api.tenant_own_plan(uuid())).toBeNull();
   });
 });
