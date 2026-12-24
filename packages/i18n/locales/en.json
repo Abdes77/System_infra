@@ -3536,29 +3536,34 @@
         "to": "To",
         "add": "Add hours",
         "remove": "Remove hours",
-        "copyAll": "Copy to all weekdays"
+        "copyAll": "Copy to all weekdays",
+        "intro": "The times of each day when a meeting can be booked."
       },
       "zone": {
         "label": "Time zone",
-        "search": "Find a time zone"
+        "search": "Find a time zone",
+        "none": "No time zone matches."
       },
       "lengths": {
         "title": "Lengths",
         "meeting": "Meeting length (minutes)",
         "step": "A new time every (minutes)",
         "bufferBefore": "Free time before (minutes)",
-        "bufferAfter": "Free time after (minutes)"
+        "bufferAfter": "Free time after (minutes)",
+        "intro": "How long a meeting takes and the free time around it."
       },
       "limits": {
         "title": "Limits",
         "notice": "Shortest notice (hours)",
         "ahead": "How far ahead (days)",
         "perDay": "Most meetings a day",
-        "noLimit": "No limit"
+        "noLimit": "No limit",
+        "intro": "How soon and how far ahead customers can book."
       },
       "conflict": "Somebody else saved these settings. What you typed is kept.",
       "loadNew": "Load the new values",
       "notKnown": "It is not known whether this was saved. What you typed is kept.",
+      "forbidden": "You may not change these settings. Ask an administrator.",
       "leave": {
         "title": "Leave without saving?",
         "text": "Your changes will be lost.",
@@ -3571,7 +3576,9 @@
         "missing": "They cannot be set up yet, because something is missing:",
         "schedule_type_missing": "The record type {{key}} is missing.",
         "schedule_field_missing": "The field {{key}} is missing.",
-        "schedule_field_type": "The field {{key}} has the wrong type."
+        "schedule_field_type": "The field {{key}} has the wrong type.",
+        "stale": "The setup of meetings no longer fits your data. Set it up again.",
+        "done": "Meetings are set up."
       },
       "problem": {
         "timeZone": "Choose a time zone from the list.",

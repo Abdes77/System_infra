@@ -1,0 +1,295 @@
+// The pure part of the page Settings, Scheduling (TUI17S15a, QU17.22 and QU17.23): what is typed,
+// its check by the contract's `scheduleRulesSchema`, where each problem stands, how newer stored
+// settings meet typed values and which refusals name their cause.
+import {
+  type ScheduleRules,
+  scheduleRulesSchema,
+  WEEKDAYS,
+  type Weekday,
+} from '@erp/api-contract/schedule';
+
+export const LENGTH_KEYS = [
+  'meetingMinutes',
+  'slotStepMinutes',
+  'bufferBeforeMinutes',
+  'bufferAfterMinutes',
+] as const;
+export const LIMIT_KEYS = ['minLeadHours', 'maxDaysAhead', 'maxPerDay'] as const;
+const NUMBER_KEYS = [...LENGTH_KEYS, ...LIMIT_KEYS] as const;
+export type NumberKey = (typeof NUMBER_KEYS)[number];
+
+/** One open span as typed; `key` only tells the rows apart. */
+export interface Span {
+  key: number;
+  open: string;
+  close: string;
+}
+
+/** The form as typed: numbers stay text until they are checked. */
+export interface Form {
+  timeZone: string;
+  weekly: Record<Weekday, Span[]>;
+  numbers: Record<NumberKey, string>;
+  noLimit: boolean;
+}
+
+let spanKeys = 0;
+export const spanOf = (open: string, close: string): Span => ({ key: ++spanKeys, open, close });
+
+/** The hours a closed day opens with. */
+export const DEFAULT_SPAN = { open: '09:00', close: '16:00' };
+
+const byDay = <T>(value: (day: Weekday) => T): Record<Weekday, T> =>
+  Object.fromEntries(WEEKDAYS.map((day) => [day, value(day)])) as Record<Weekday, T>;
+
+export function formOf(rules: ScheduleRules): Form {
+  return {
+    timeZone: rules.timeZone,
+    weekly: byDay((day) => rules.weekly[day].map((s) => spanOf(s.open, s.close))),
+    numbers: Object.fromEntries(
+      NUMBER_KEYS.map((key) => [key, rules[key] === null ? '' : String(rules[key])]),
+    ) as Record<NumberKey, string>,
+    noLimit: rules.maxPerDay === null,
+  };
+}
+
+/** Two forms with the same key say the same (the number behind "no limit" does not count). */
+export function keyOf(form: Form): string {
+  return JSON.stringify([
+    form.timeZone,
+    WEEKDAYS.map((day) => form.weekly[day].map((s) => [s.open, s.close])),
+    NUMBER_KEYS.map((key) =>
+      key === 'maxPerDay' && form.noLimit ? null : form.numbers[key].trim(),
+    ),
+  ]);
+}
+
+export const sameRules = (a: ScheduleRules, b: ScheduleRules): boolean =>
+  keyOf(formOf(a)) === keyOf(formOf(b));
+
+/** The spans of `day` on Monday to Friday. */
+export function copyToWeekdays(form: Form, day: Weekday): Form {
+  const spans = form.weekly[day];
+  return {
+    ...form,
+    weekly: byDay((d) =>
+      WEEKDAYS.indexOf(d) < 5 && d !== day
+        ? spans.map((s) => spanOf(s.open, s.close))
+        : form.weekly[d],
+    ),
+  };
+}
+
+// ---------- typed values and the stored settings ----------
+
+export interface Stored {
+  rules: ScheduleRules;
+  version: number;
+}
+
+/** What is typed, what is stored as far as it was read, and the version a save sends. */
+export interface Held {
+  form: Form;
+  base: Form;
+  version: number;
+}
+
+export function heldOf(stored: Stored): Held {
+  const form = formOf(stored.rules);
+  return { form, base: form, version: stored.version };
+}
+
+export const isDirty = (held: Held): boolean => keyOf(held.form) !== keyOf(held.base);
+
+/**
+ * Newer settings were read. Typed values are never replaced: when only the version moved (a bind)
+ * the next save uses it; when the stored rules changed under typed values the held version stays,
+ * so the next save is a conflict and writes nothing over the other save.
+ */
+export function withRead(held: Held, read: Stored): Held {
+  if (read.version <= held.version) return held;
+  if (keyOf(formOf(read.rules)) === keyOf(held.base)) return { ...held, version: read.version };
+  return isDirty(held) ? held : heldOf(read);
+}
+
+/** `sent` was saved and `read` is what is stored now; what was typed meanwhile stays. */
+export function afterSave(held: Held, sent: Form, read: Stored): Held {
+  const base = formOf(read.rules);
+  return {
+    form: keyOf(held.form) === keyOf(sent) ? base : held.form,
+    base,
+    version: read.version,
+  };
+}
+
+// ---------- problems ----------
+
+export type ProblemKey =
+  | 'timeZone'
+  | 'time'
+  | 'closeBeforeOpen'
+  | 'overlap'
+  | 'tooManySpans'
+  | 'step'
+  | 'tooSmall'
+  | 'tooBig'
+  | 'whole'
+  | 'required';
+
+/** A problem at a field: `path` as the schema names it, `key` under `settings.problem`. */
+export interface Problem {
+  path: string;
+  key: ProblemKey;
+  params?: { min?: number; max?: number; step?: number };
+}
+
+const isNumberKey = (path: string): path is NumberKey =>
+  (NUMBER_KEYS as readonly string[]).includes(path);
+
+/** The smallest or largest value the schema allows for `key`, asked of the schema itself. */
+function limitOf(key: NumberKey, bound: 'minimum' | 'maximum'): number {
+  const out = bound === 'minimum' ? -1e9 : 1e9;
+  const issues = scheduleRulesSchema.shape[key].safeParse(out).error?.issues ?? [];
+  for (const issue of issues) {
+    const value = (issue as { minimum?: unknown; maximum?: unknown })[bound];
+    if (typeof value === 'number') return value;
+  }
+  return 0;
+}
+
+/**
+ * The problem an issue stands for. `code` is the schema's issue code, or the message of a custom
+ * one (the form the server answers in `VALIDATION`). Null for a path that is no field.
+ */
+export function problemOfIssue(rawPath: string, code: string): Problem | null {
+  const path = rawPath.replace(/^rules\./, '');
+  const [head, day, ...rest] = path.split('.');
+  if (path === 'timeZone') return { path, key: 'timeZone' };
+  if (head === 'weekly') {
+    if (!(WEEKDAYS as readonly string[]).includes(day ?? '')) return null;
+    if (rest.length === 0) return code === 'too_big' ? { path, key: 'tooManySpans' } : null;
+    if (code === 'close before open') return { path, key: 'closeBeforeOpen' };
+    if (code === 'overlap') return { path, key: 'overlap' };
+    return { path, key: 'time' };
+  }
+  if (!isNumberKey(path)) return null;
+  if (code === 'too_small')
+    return { path, key: 'tooSmall', params: { min: limitOf(path, 'minimum') } };
+  if (code === 'too_big') return { path, key: 'tooBig', params: { max: limitOf(path, 'maximum') } };
+  const step = /multiple of (\d+)/.exec(code)?.[1];
+  if (step) return { path, key: 'step', params: { step: Number(step) } };
+  return { path, key: 'whole' };
+}
+
+/** The field paths in the order the page shows them. */
+function fieldOrder(form: Form): string[] {
+  return [
+    'timeZone',
+    ...WEEKDAYS.flatMap((day) => [
+      `weekly.${day}`,
+      ...form.weekly[day].flatMap((_, i) => [
+        `weekly.${day}.${i}.open`,
+        `weekly.${day}.${i}.close`,
+      ]),
+    ]),
+    ...NUMBER_KEYS,
+  ];
+}
+
+/** One problem per field, in page order. */
+export function ordered(form: Form, problems: Problem[]): Problem[] {
+  const order = fieldOrder(form);
+  const first = new Map<string, Problem>();
+  for (const problem of problems) if (!first.has(problem.path)) first.set(problem.path, problem);
+  return [...first.values()].sort((a, b) => order.indexOf(a.path) - order.indexOf(b.path));
+}
+
+export type Checked = { rules: ScheduleRules; problems: [] } | { rules: null; problems: Problem[] };
+
+/** The typed values checked by `scheduleRulesSchema`: the rules to send, or the problems. */
+export function check(form: Form): Checked {
+  const own: Problem[] = [];
+  const number = (key: NumberKey): number | null => {
+    if (key === 'maxPerDay' && form.noLimit) return null;
+    const text = form.numbers[key].trim();
+    if (/^-?\d+$/.test(text)) return Number(text);
+    own.push({ path: key, key: text === '' ? 'required' : 'whole' });
+    // Never left out: the schema would put its default in place of what is missing.
+    return Number.NaN;
+  };
+  const parsed = scheduleRulesSchema.safeParse({
+    timeZone: form.timeZone,
+    weekly: byDay((day) => form.weekly[day].map(({ open, close }) => ({ open, close }))),
+    ...Object.fromEntries(NUMBER_KEYS.map((key) => [key, number(key)])),
+  });
+  if (parsed.success) return { rules: parsed.data, problems: [] };
+  const found = parsed.error.issues.map((issue) =>
+    problemOfIssue(issue.path.join('.'), issue.code === 'custom' ? issue.message : issue.code),
+  );
+  return { rules: null, problems: ordered(form, [...own, ...found.filter((p) => p !== null)]) };
+}
+
+// ---------- refusals ----------
+
+/** A refusal that names its cause; anything else counts as no answer (the save may stand). */
+const NAMED = [
+  'VALIDATION',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'CONFLICT',
+  'UNAUTHENTICATED',
+  'SIGNIN_REQUIRED',
+  'TENANT_LOCKED',
+  'TENANT_READ_ONLY',
+  'RATE_LIMITED',
+  'QUOTA_EXCEEDED',
+  'NETWORK_NOT_ALLOWED',
+  'REFRESH_REQUIRED',
+];
+
+export const namesCause = (code: string | undefined): boolean => NAMED.includes(code ?? '');
+
+/** The catalog key (in `meetings`) of a refused or unanswered change of these settings. */
+export function refusalTextKey(code: string | undefined): string {
+  if (code === 'FORBIDDEN') return 'settings.forbidden';
+  if (code === 'UNAUTHENTICATED' || code === 'SIGNIN_REQUIRED') return 'error.SIGNIN_REQUIRED';
+  if (code === 'RATE_LIMITED' || code === 'QUOTA_EXCEEDED' || code === 'TENANT_READ_ONLY') {
+    return `error.${code}`;
+  }
+  if (code === 'TENANT_BUSY' || code === 'SERVICE_UNAVAILABLE' || code === 'TENANT_MOVING') {
+    return `error.${code}.write`;
+  }
+  return namesCause(code) ? 'error.general' : 'error.no_answer';
+}
+
+export interface BindingIssue {
+  code: string;
+  key: string;
+}
+
+const BINDING_CODES = ['schedule_type_missing', 'schedule_field_missing', 'schedule_field_type'];
+
+/** The catalog key (in `meetings`) of a reason why the meetings cannot be set up; null if none. */
+export const bindingTextKey = (code: string): string | null =>
+  BINDING_CODES.includes(code) ? `settings.notSetUp.${code}` : null;
+
+/** The issues of a `VALIDATION` answer as path and code. */
+export function issuesOf(error: unknown): { path: string; code: string }[] {
+  const issues = (error as { data?: { issues?: unknown } } | null)?.data?.issues;
+  if (!Array.isArray(issues)) return [];
+  return issues.filter((i) => typeof i?.path === 'string' && typeof i?.code === 'string');
+}
+
+// ---------- time zones ----------
+
+/** The zones to choose from: the browser's list, UTC and the ones in `also` (the saved one). */
+export function timeZones(...also: string[]): string[] {
+  return [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone'), ...also])].sort();
+}
+
+/** The zones that hold every word of `search`; "new york" finds `America/New_York`. */
+export function matchingZones(zones: string[], search: string): string[] {
+  const plain = (text: string) => text.toLowerCase().replace(/[_/]+/g, ' ');
+  const words = plain(search).split(' ').filter(Boolean);
+  return zones.filter((zone) => words.every((word) => plain(zone).includes(word)));
+}

@@ -144,6 +144,14 @@ const link = new RPCLink({
 
 export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
 
+/**
+ * `schedule.settings.bind`, as a client of its own: the oRPC client gives the names `bind`,
+ * `valueOf`, `toString` and `toJSON` to JavaScript's own functions, so `api.schedule.settings.bind()`
+ * sends no request and hands back a function.
+ */
+export const bindSchedule: ContractRouterClient<TenantContract>['schedule']['settings']['bind'] =
+  createORPCClient(link, { path: ['schedule', 'settings', 'bind'] });
+
 /** What a preview client asks for (configuration.md §8.3). */
 export interface PreviewRequest {
   /** Live actions: `x-config-preview: live`; the server honours it only for `config.publish`. */
