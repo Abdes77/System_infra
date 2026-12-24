@@ -7,9 +7,10 @@ import { join } from 'node:path';
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import type { DraftOp, FieldBody, GrantKey, Grants } from '@erp/config';
 import { I18nextProvider, initI18n } from '@erp/i18n';
+import { FIELD_TYPE_KEYS } from '@erp/records/model';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { allGrants, Builder, type BuilderApi, noGrants } from '../../src/index.tsx';
 import { FieldForm } from '../../src/schema-editor/FieldForm.tsx';
 import {
@@ -836,6 +837,377 @@ describe('the number pattern', () => {
     await setValue(get(form(o), 'textbox', o.t('data.formula.pattern.label')), 'N{seq}');
     await press(saveButton(o, 'edit'));
     expect(bodyOf(o.source, 'x_numbered').autoNumber).toEqual({ pattern: 'N{seq}' });
+  });
+});
+
+describe('a save that touches nothing', () => {
+  const NAME = { en: 'Kept', fr: 'Gardé', ar: 'محفوظ' };
+  const more = (type: FieldBody['type']): Partial<FieldBody> => ({
+    ...(type === 'choice' || type === 'multiChoice'
+      ? { options: [{ id: 'open', label: { en: 'Open', fr: 'Ouvert' } }] }
+      : {}),
+    ...(type === 'reference' || type === 'multiReference'
+      ? { targetTypeId: COMPANY, onDelete: 'block' }
+      : {}),
+    ...(type === 'orgUnit' ? { orgUnitDefault: 'creator' } : {}),
+  });
+  const KEPT: Partial<FieldBody>[] = [
+    ...FIELD_TYPE_KEYS.flatMap((type) => [
+      { ...more(type), type, required: true, indexed: true, tags: ['pii'] } as Partial<FieldBody>,
+      { ...more(type), type, required: false, indexed: false, unique: false } as Partial<FieldBody>,
+    ]),
+    { type: 'text', unique: true, defaultValue: { formula: ' "a" ' } },
+    { type: 'number', computed: { formula: 'x_amount * 2', stored: false }, indexed: true },
+    { type: 'number', computed: { formula: 'rel.amount', stored: true }, indexed: true },
+    { type: 'number', computed: { formula: 'rel.amount' }, indexed: false, required: false },
+    { autoNumber: {} },
+    { autoNumber: { prefix: 'A', digits: 3, dateFieldId: DAY } },
+    { autoNumber: { pattern: 'A{seq}', dateFieldId: DAY, perFieldId: STAGE } },
+  ];
+
+  it.each([
+    ['with the formula tools', {}],
+    ['without them', { features: ['core', 'builder'] }],
+  ])(
+    'QU05.28 sends every field as it is stored, %s',
+    async (_name, given) => {
+      const o = await open({
+        ...given,
+        fields: [
+          ...FIELDS,
+          ...KEPT.map((body, i) =>
+            field(id(100 + i), `x_kept${i}`, {
+              name: NAME,
+              order: 33.5,
+              showWhen: { formula: 'x_amount > 0' },
+              ...body,
+            }),
+          ),
+        ],
+      });
+      for (const i of KEPT.keys()) {
+        const before = structuredClone(bodyOf(o.source, `x_kept${i}`));
+        const calls = o.source.calls.length;
+        await press(o.host.querySelector(`[data-field-key="x_kept${i}"] [data-field-edit]`));
+        await vi.waitFor(async () => {
+          await settle();
+          expect(saveButton(o, 'edit').disabled).toBe(false);
+        });
+        await press(saveButton(o, 'edit'));
+        expect(o.source.calls.slice(calls), JSON.stringify(KEPT[i])).toStrictEqual([
+          [{ op: 'update', id: id(100 + i), body: before }],
+        ]);
+      }
+    },
+    60_000,
+  );
+
+  it("QU05.28 puts nothing old over somebody else's change of the same field", async () => {
+    const o = await open({
+      fields: [
+        ...FIELDS,
+        field(id(58), 'x_dated', {
+          autoNumber: { pattern: 'A{seq}', dateFieldId: DAY, perFieldId: STAGE },
+        }),
+      ],
+    });
+    const others = (key: string, fieldId: string, change: Partial<FieldBody>) =>
+      o.source.apply(o.source.state(), [
+        { op: 'update', id: fieldId, body: { ...bodyOf(o.source, key), ...change } },
+      ]);
+    const saveTwice = async () => {
+      // The first save is refused: the draft is an old one. The form stays, on the new state.
+      await press(saveButton(o, 'edit'));
+      await settle(400);
+      await press(saveButton(o, 'edit'));
+      expect(o.host.querySelector('[data-slot="field-form"]')).toBeNull();
+    };
+
+    await editField(o, 'labelled');
+    await areaOf(o, 'default');
+    await press(get(form(o), 'checkbox', o.t('data.field.required')));
+    await settle(400);
+    await others('x_labelled', LABELLED, {
+      name: { en: 'Theirs' },
+      showWhen: { formula: 'x_amount > 7' },
+      defaultValue: { formula: '"theirs"' },
+    });
+    const theirs = bodyOf(o.source, 'x_labelled');
+    await saveTwice();
+    expect(bodyOf(o.source, 'x_labelled')).toStrictEqual({ ...theirs, required: true });
+
+    await editField(o, 'dated');
+    await settle(400);
+    await others('x_dated', id(58), { tags: ['pii'] });
+    const dated = bodyOf(o.source, 'x_dated');
+    await saveTwice();
+    expect(bodyOf(o.source, 'x_dated')).toStrictEqual(dated);
+  });
+
+  /** The form of `key`, open and ready, and somebody else's change that a refused save shows. */
+  async function met(
+    fields: DraftOp[],
+    key: string,
+    mine: (o: Opened) => Promise<void>,
+    theirs: (body: FieldBody) => FieldBody | null,
+  ) {
+    const o = await open({ fields: [...FIELDS, ...fields] });
+    await editField(o, key.slice(2));
+    await mine(o);
+    await settle(400);
+    const { id: fieldId } = live(o.source).find((x) => x.key === key) as { id: string };
+    const body = theirs(bodyOf(o.source, key));
+    await o.source.apply(o.source.state(), [
+      body ? { op: 'update', id: fieldId, body } : { op: 'remove', id: fieldId },
+    ]);
+    await press(saveButton(o, 'edit'));
+    expect(o.host.querySelector('[data-slot="builder-error"]')?.textContent).toBe('stale rev');
+    await settle(400);
+    return o;
+  }
+  const textIn = (o: Opened, lang: string) =>
+    form(o).querySelector(`input[aria-label="Text in ${lang}"]`) as HTMLInputElement;
+  const required = (o: Opened) =>
+    get(form(o), 'checkbox', o.t('data.field.required')) as HTMLInputElement;
+  const saved = async (o: Opened, key: string) => {
+    await press(saveButton(o, 'edit'));
+    expect(form(o)).toBeNull();
+    return bodyOf(o.source, key);
+  };
+
+  it("QU05.28 lets a person put somebody else's change back to what it was", async () => {
+    const o = await met(
+      [],
+      'x_code',
+      async () => undefined,
+      (body) => ({ ...body, name: { en: 'Theirs' }, required: true }),
+    );
+    expect(textIn(o, 'en').value).toBe('Theirs');
+    expect(required(o).checked).toBe(true);
+    await press(required(o));
+    expect(required(o).checked).toBe(false);
+    await setValue(textIn(o, 'en'), 'code');
+    expect(textIn(o, 'en').value).toBe('code');
+    const body = await saved(o, 'x_code');
+    expect(body.name).toEqual({ en: 'code' });
+    expect(body).not.toHaveProperty('required');
+  });
+
+  it('QU05.28 keeps the language each side changed, and shows both', async () => {
+    const o = await met(
+      [field(id(58), 'x_named', { name: { en: 'named', fr: 'Ancien', de: 'Alt' } })],
+      'x_named',
+      async (o) => setValue(textIn(o, 'en'), 'Mine'),
+      (body) => ({ ...body, name: { en: 'named', fr: 'Nouveau', ar: 'جديد' } }),
+    );
+    expect([textIn(o, 'en').value, textIn(o, 'fr').value, textIn(o, 'ar').value]).toEqual([
+      'Mine',
+      'Nouveau',
+      'جديد',
+    ]);
+    expect(textIn(o, 'de')).toBeNull();
+    expect((await saved(o, 'x_named')).name).toEqual({ en: 'Mine', fr: 'Nouveau', ar: 'جديد' });
+  });
+
+  it('QU05.28 keeps the options each side changed, and shows them', async () => {
+    const option = (key: string, en: string) => ({ id: key, label: { en } });
+    const o = await met(
+      [
+        field(id(58), 'x_state', {
+          type: 'choice',
+          options: [option('a', 'A'), option('b', 'B'), option('c', 'C')],
+        }),
+      ],
+      'x_state',
+      async (o) => {
+        await setValue(get(form(o), 'textbox', o.t('data.option.label', { n: 1 })), 'Mine');
+        await press(get(form(o), 'button', o.t('data.option.remove', { n: 2 })));
+        await press(get(form(o), 'button', o.t('data.option.add')));
+        await setValue(get(form(o), 'textbox', o.t('data.option.label', { n: 3 })), 'New');
+      },
+      (body) => ({
+        ...body,
+        options: [option('a', 'A'), option('b', 'B'), option('c', 'Theirs'), option('d', 'D')],
+      }),
+    );
+    const want = [
+      option('a', 'Mine'),
+      option('c', 'Theirs'),
+      option('d', 'D'),
+      option('new', 'New'),
+    ];
+    expect(
+      want.map(
+        (_, i) =>
+          (get(form(o), 'textbox', o.t('data.option.label', { n: i + 1 })) as HTMLInputElement)
+            .value,
+      ),
+    ).toEqual(want.map((x) => x.label.en));
+    expect((await saved(o, 'x_state')).options).toEqual(want);
+  });
+
+  it("QU05.28 keeps the focus and the typed text when somebody else's option comes in above", async () => {
+    let typed: HTMLElement | undefined;
+    const o = await met(
+      [
+        field(id(58), 'x_state', {
+          type: 'choice',
+          options: [{ id: 'a', label: { en: 'A' } }],
+        }),
+      ],
+      'x_state',
+      async (o) => {
+        await press(get(form(o), 'button', o.t('data.option.add')));
+        typed = get(form(o), 'textbox', o.t('data.option.label', { n: 2 }));
+        typed.focus();
+        // While it is typed the id is that of the option above for a moment.
+        await setValue(typed, 'A');
+        await setValue(typed, 'Apple');
+      },
+      (body) => ({
+        ...body,
+        options: [...(body.options ?? []), { id: 'b', label: { en: 'B' } }],
+      }),
+    );
+    expect(document.activeElement).toBe(typed);
+    expect(get(form(o), 'textbox', o.t('data.option.label', { n: 3 }))).toBe(typed);
+    expect((await saved(o, 'x_state')).options).toEqual([
+      { id: 'a', label: { en: 'A' } },
+      { id: 'b', label: { en: 'B' } },
+      { id: 'apple', label: { en: 'Apple' } },
+    ]);
+  });
+
+  it("QU05.28 turned off and on again, a setting is somebody else's newest one", async () => {
+    const flip = async (o: Opened) => {
+      await press(get(section(o, 'default'), 'switch', o.t('data.formula.default.on')));
+      await press(get(section(o, 'pattern'), 'switch', o.t('data.formula.pattern.on')));
+    };
+    const o = await met([], 'x_labelled', flip, (body) => ({
+      ...body,
+      defaultValue: { formula: '"theirs"' },
+      autoNumber: { pattern: 'T-{seq}' },
+    }));
+    // Turned off here, so off; what comes back is no old state.
+    expect(section(o, 'default').querySelector('textarea')).toBeNull();
+    await flip(o);
+    expect(((await areaOf(o, 'default')) as HTMLTextAreaElement).value).toBe('"theirs"');
+    await settle(400);
+    const body = await saved(o, 'x_labelled');
+    expect(body.defaultValue).toEqual({ formula: '"theirs"' });
+    expect(body.autoNumber).toEqual({ pattern: 'T-{seq}' });
+  });
+
+  it('QU05.28 turned off and on again, a setting typed here is there again', async () => {
+    const flip = async (o: Opened) =>
+      press(get(section(o, 'default'), 'switch', o.t('data.formula.default.on')));
+    const o = await met(
+      [],
+      'x_labelled',
+      async (o) => {
+        await write(o, 'default', '"mine"');
+        await flip(o);
+      },
+      (body) => ({ ...body, defaultValue: { formula: '"theirs"' } }),
+    );
+    await flip(o);
+    await areaOf(o, 'default');
+    await settle(400);
+    expect((await saved(o, 'x_labelled')).defaultValue).toEqual({ formula: '"mine"' });
+  });
+
+  it('QU05.29 an index ticked and unticked here is not touched', async () => {
+    const box = (o: Opened) =>
+      get(form(o), 'checkbox', o.t('data.formula.indexed')) as HTMLInputElement;
+    const o = await met(
+      [],
+      'x_parent',
+      async (o) => {
+        await press(box(o));
+        await press(box(o));
+      },
+      (body) => ({ ...body, indexed: true }),
+    );
+    expect(box(o).checked).toBe(true);
+    expect((await saved(o, 'x_parent')).indexed).toBe(true);
+  });
+
+  it("QU05.28 what was emptied here stays empty over somebody else's change", async () => {
+    const o = await met(
+      [],
+      'x_labelled',
+      async (o) => press(get(section(o, 'default'), 'switch', o.t('data.formula.default.on'))),
+      (body) => ({ ...body, defaultValue: { formula: '"theirs"' }, required: true }),
+    );
+    const body = await saved(o, 'x_labelled');
+    expect(body).not.toHaveProperty('defaultValue');
+    expect(body.required).toBe(true);
+  });
+
+  it("QU05.28 checks and shows somebody else's formula, also in a section closed here", async () => {
+    const o = await met(
+      [],
+      'x_total',
+      async (o) => {
+        await areaOf(o, 'showWhen');
+        await settle(400);
+        await press(get(section(o, 'showWhen'), 'button', o.t('data.formula.showWhen.title')));
+      },
+      (body) => ({ ...body, computed: { formula: 'rel.sum' }, showWhen: { formula: 'bad' } }),
+    );
+    expect(((await areaOf(o, 'showWhen')) as HTMLTextAreaElement).value).toBe('bad');
+    expect(((await areaOf(o, 'computed')) as HTMLTextAreaElement).value).toBe('rel.sum');
+    await settle(400);
+    expect(form(o).querySelector('[data-slot="formula-mode"]')?.textContent).toBe(
+      o.t('data.formula.mode.read'),
+    );
+    expect(saveButton(o, 'edit').disabled).toBe(true);
+    await write(o, 'showWhen', 'x_amount > 1');
+    const body = await saved(o, 'x_total');
+    expect(body.computed).toEqual({ formula: 'rel.sum' });
+    // Calculated when shown: such a field has no index.
+    expect(body).not.toHaveProperty('indexed');
+  });
+
+  it('QU05.28 says so when somebody else removed the field whose form is open', async () => {
+    const o = await met(
+      [],
+      'x_code',
+      async (o) => {
+        textIn(o, 'en').focus();
+        await setValue(textIn(o, 'en'), 'Mine');
+      },
+      () => null,
+    );
+    expect(form(o)).toBeNull();
+    const told = o.host.querySelector('[data-slot="field-gone"]') as HTMLElement;
+    expect(told?.querySelector('[role="alert"]')?.textContent).toBe(
+      o.t('data.field.gone', { name: 'code' }),
+    );
+    const close = get(told, 'button', o.t('common:close'));
+    expect(document.activeElement).toBe(close);
+    await press(close);
+    expect(o.host.querySelector('[data-slot="field-gone"]')).toBeNull();
+    expect(document.activeElement).toBe(get(o.host, 'button', o.t('data.field.add')));
+    expect(o.source.calls.flat().filter((x) => x.op === 'add').length).toBe(FIELDS.length);
+  });
+
+  it('QU05.28 says nothing when the field was removed here', async () => {
+    const o = await open();
+    await editField(o, 'code');
+    vi.stubGlobal('confirm', () => true);
+    const told: Element[] = [];
+    const seen = new MutationObserver(() => {
+      told.push(...o.host.querySelectorAll('[data-slot="field-gone"]'));
+    });
+    seen.observe(o.host, { childList: true, subtree: true });
+    await press(get(o.host, 'button', o.t('data.field.remove', { name: 'code' })));
+    vi.unstubAllGlobals();
+    seen.disconnect();
+    expect(told).toEqual([]);
+    expect(bodyOf(o.source, 'x_code')).toBeUndefined();
+    expect(form(o)).toBeNull();
+    expect(o.host.querySelector('[data-slot="field-gone"]')).toBeNull();
   });
 });
 

@@ -25,6 +25,8 @@ import {
   emptyDraft,
   fieldIssues,
   freeKey,
+  rebased,
+  rebasedRule,
   removeFieldOps,
   slug,
   typePagesOps,
@@ -320,5 +322,91 @@ describe('record types and fields', () => {
     expect(objects(doc).find((o) => o.id === ids.form)?.key).toBe('x_company_new');
     expect(stackIssues(stack(doc))).toEqual([]);
     expect(freeKey('x_a', id(1), new Set())).toBe('x_a');
+  });
+});
+
+describe('a form over what somebody else changed meanwhile', () => {
+  const option = (key: string, en: string, more: Record<string, string> = {}) => ({
+    id: key,
+    label: { en, ...more },
+  });
+  const was = {
+    ...emptyDraft('choice'),
+    name: { en: 'State', fr: 'État' },
+    options: [option('a', 'A', { fr: 'a' }), option('b', 'B'), option('c', 'C')],
+    autoNumber: { pattern: 'A{seq}', perFieldId: id(1) },
+  };
+
+  it('is the newest state, to the letter, when nothing was changed here', () => {
+    const now = {
+      ...was,
+      name: { fr: 'Statut', en: 'State' },
+      options: [option('c', 'C'), option('a', 'A')],
+      required: true,
+      indexed: true,
+    };
+    const { autoNumber: _gone, ...without } = now;
+    expect(JSON.stringify(rebased(was, was, now))).toBe(JSON.stringify(now));
+    expect(rebased(was, was, without)).toStrictEqual({ ...without, computedMode: undefined });
+  });
+
+  it('merges the options by id and their labels by language', () => {
+    const merge = (mine: typeof was.options, now: typeof was.options) =>
+      rebased({ ...was, options: mine }, was, { ...was, options: now }).options;
+    const [a, b, c] = was.options as [
+      (typeof was.options)[0],
+      (typeof was.options)[0],
+      (typeof was.options)[0],
+    ];
+    // One label, two languages.
+    expect(
+      merge([option('a', 'Mine', { fr: 'a' }), b, c], [option('a', 'A', { fr: 'x' }), b, c])[0],
+    ).toEqual(option('a', 'Mine', { fr: 'x' }));
+    // Removed there: gone when it was not changed here, there again when it was.
+    expect(merge([a, option('b', 'Mine'), c], [b])).toEqual([option('b', 'Mine')]);
+    expect(merge([a, option('b', 'Mine'), c], [c])).toEqual([c, option('b', 'Mine')]);
+    // Removed here: gone, whatever became of it there.
+    expect(merge([a, c], [a, option('b', 'Theirs'), c])).toEqual([a, c]);
+    // The same new one on both sides is one option.
+    expect(merge([a, b, c, option('d', 'Mine')], [a, b, c, option('d', 'D', { fr: 'd' })])).toEqual(
+      [a, b, c, option('d', 'Mine', { fr: 'd' })],
+    );
+    // Rows still being typed, one of them with the id of a stored option, are kept as they are.
+    expect(merge([a, b, c, option('', ''), option('a', 'A new')], [a, option('e', 'E')])).toEqual([
+      a,
+      option('e', 'E'),
+      option('', ''),
+      option('a', 'A new'),
+    ]);
+  });
+
+  it('keeps a language removed here, and every other member in one piece', () => {
+    const out = rebased(
+      { ...was, name: { en: 'State' }, autoNumber: { pattern: 'B{seq}', perFieldId: id(1) } },
+      was,
+      { ...was, name: { en: 'Theirs', fr: 'Statut' }, autoNumber: { pattern: 'A{seq}' } },
+    );
+    expect(out.name).toEqual({ en: 'Theirs' });
+    expect(out.autoNumber).toEqual({ pattern: 'B{seq}', perFieldId: id(1) });
+  });
+
+  it('keeps the mode of a formula only with the formula it was answered for', () => {
+    const from = { ...emptyDraft('number'), computed: { formula: 'a' } };
+    const mine = { ...from, computedMode: 'read' as const };
+    expect(rebased(mine, from, { ...from, required: true }).computedMode).toBe('read');
+    expect(
+      rebased(mine, from, { ...from, computed: { formula: 'b' } }).computedMode,
+    ).toBeUndefined();
+  });
+
+  it('merges a rule member by member', () => {
+    const before = { check: 'a', message: { en: 'A', fr: 'a' }, fieldId: '' };
+    const now = { check: 'b', message: { en: 'B', fr: 'b' }, fieldId: id(2) };
+    expect(rebasedRule(before, before, now)).toEqual(now);
+    expect(rebasedRule({ ...before, check: 'c' }, before, now)).toEqual({ ...now, check: 'c' });
+    expect(rebasedRule({ ...before, fieldId: id(3) }, before, now).fieldId).toBe(id(3));
+    expect(rebasedRule({ ...before, message: { en: 'C' } }, before, now).message).toEqual({
+      en: 'C',
+    });
   });
 });

@@ -29,7 +29,14 @@ import {
 } from '../formulas/LazyFormulaEditor.tsx';
 import { formulaNames } from '../formulas/names.ts';
 import type { FormulaCheckInput, FormulaTools } from '../formulas/tools.tsx';
-import { COMPUTED_TYPES, DEFAULT_TYPES, type FieldDraft, type TypeView, typesOf } from './model.ts';
+import {
+  COMPUTED_TYPES,
+  DEFAULT_TYPES,
+  type FieldDraft,
+  same,
+  type TypeView,
+  typesOf,
+} from './model.ts';
 
 /** The members of a draft that hold one formula. */
 export type FormulaKind = 'computed' | 'defaultValue' | 'showWhen';
@@ -37,6 +44,8 @@ type Checked = Partial<Record<FormulaKind, boolean>>;
 
 export interface SectionProps {
   draft: FieldDraft;
+  /** The field as it is stored now; undefined for a new one. */
+  initial: FieldDraft | undefined;
   set(patch: Partial<FieldDraft>): void;
   typeId: string;
   tools: FormulaTools | null;
@@ -104,23 +113,46 @@ export function ComputedReadOnly({ id, formula }: { id: string; formula: string 
   );
 }
 
+/**
+ * What a switch gives back when it is turned on again: what was typed here, or the newest stored
+ * setting. What was only stored is not held: somebody else may have changed it meanwhile.
+ */
+function useLast<T>(stored: T | undefined) {
+  const typed = useRef<T | undefined>(undefined);
+  return {
+    keep: (value: T | undefined) => {
+      typed.current = same(value, stored) ? undefined : value;
+    },
+    get: () => typed.current ?? stored,
+  };
+}
+
 /** One section, closed unless its setting is there. A closed one says when it holds back the save. */
 function Section({
   name,
   title,
   isSet,
+  stored,
   ready,
   children,
 }: {
   name: string;
   title: string;
   isSet: boolean;
+  /** The setting as it is stored now. */
+  stored: unknown;
   ready: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation('builder');
   const id = useId();
   const [open, setOpen] = useState(isSet);
+  // A setting somebody else made or changed meanwhile is shown, and so its formula is checked.
+  const [was, setWas] = useState(stored);
+  if (!same(stored, was)) {
+    setWas(stored);
+    if (isSet) setOpen(true);
+  }
   return (
     <section
       data-slot="formula-section"
@@ -227,15 +259,22 @@ function Editor({
   );
 }
 
-export function ComputedSection({ draft, set, typeId, tools, checked, onOk }: SectionProps) {
+export function ComputedSection({
+  draft,
+  initial,
+  set,
+  typeId,
+  tools,
+  checked,
+  onOk,
+}: SectionProps) {
   const { t } = useTranslation('builder');
   const [result, setResult] = useState<FormulaCheckResult | null>(null);
   const [asking, setAsking] = useState(false);
   const storedRef = useRef<HTMLButtonElement>(null);
   const storedId = useId();
   const { computed, computedMode: mode } = draft;
-  /** What the switch took away: turned on again, it is there again. */
-  const last = useRef(computed);
+  const last = useLast(initial?.computed);
   if (!tools) return null;
   const stored = computed?.stored === true;
   const refused = stored && result?.issues.some((i) => i.code === 'invalid_setting');
@@ -252,6 +291,7 @@ export function ComputedSection({ draft, set, typeId, tools, checked, onOk }: Se
       name="computed"
       title={t('data.formula.computed.title')}
       isSet={computed !== undefined}
+      stored={initial?.computed}
       ready={computed === undefined || checked.computed === true}
     >
       <OnSwitch
@@ -260,9 +300,9 @@ export function ComputedSection({ draft, set, typeId, tools, checked, onOk }: Se
         onChange={(on) => {
           onOk('computed', false);
           setResult(null);
-          if (!on) last.current = computed;
+          if (!on) last.keep(computed);
           set({
-            computed: on ? (last.current ?? { formula: '' }) : undefined,
+            computed: on ? (last.get() ?? { formula: '' }) : undefined,
             computedMode: undefined,
           });
         }}
@@ -351,6 +391,7 @@ export function ComputedSection({ draft, set, typeId, tools, checked, onOk }: Se
 export function ValueSection({
   kind,
   draft,
+  initial,
   set,
   typeId,
   tools,
@@ -360,8 +401,7 @@ export function ValueSection({
   const { t } = useTranslation('builder');
   const excluded = useId();
   const value = draft[kind];
-  /** What the switch took away: turned on again, it is there again. */
-  const last = useRef(value);
+  const last = useLast(initial?.[kind]);
   if (!tools) return null;
   const isDefault = kind === 'defaultValue';
   const text = isDefault ? 'default' : 'showWhen';
@@ -372,6 +412,7 @@ export function ValueSection({
       name={text}
       title={t(`data.formula.${text}.title`)}
       isSet={value !== undefined && !off}
+      stored={initial?.[kind]}
       ready={value === undefined || off || checked[kind] === true}
     >
       <OnSwitch
@@ -381,8 +422,8 @@ export function ValueSection({
         describedBy={off ? excluded : undefined}
         onChange={(on) => {
           onOk(kind, false);
-          if (!on) last.current = value;
-          set({ [kind]: on ? (last.current ?? { formula: '' }) : undefined });
+          if (!on) last.keep(value);
+          set({ [kind]: on ? (last.get() ?? { formula: '' }) : undefined });
         }}
       />
       {off ? hint(t('data.formula.computed.excludes'), excluded) : null}
@@ -412,16 +453,11 @@ export function ValueSection({
   );
 }
 
-export function PatternSection({
-  draft,
-  set,
-  typeId,
-  initial,
-}: SectionProps & { initial: FieldDraft | undefined }) {
+export function PatternSection({ draft, initial, set, typeId }: SectionProps) {
   const { t, i18n } = useTranslation('builder');
   const { store } = useBuilder();
   const id = useId();
-  const last = useRef(draft.autoNumber);
+  const last = useLast(initial?.autoNumber);
   const numbering = draft.computed ? undefined : draft.autoNumber;
   // Settings that exclude a numbering; one that is there all the same can be turned off.
   const reason = draft.computed
@@ -484,6 +520,7 @@ export function PatternSection({
       name="pattern"
       title={t('data.formula.pattern.title')}
       isSet={numbering !== undefined}
+      stored={initial?.autoNumber}
       ready={patternReady(draft, initial, fields)}
     >
       <OnSwitch
@@ -492,8 +529,8 @@ export function PatternSection({
         disabled={off}
         describedBy={off ? `${id}-off` : undefined}
         onChange={(on) => {
-          if (!on) last.current = draft.autoNumber;
-          set({ autoNumber: on ? (last.current ?? {}) : undefined });
+          if (!on) last.keep(draft.autoNumber);
+          set({ autoNumber: on ? (last.get() ?? {}) : undefined });
         }}
       />
       {reason ? hint(reason, `${id}-off`) : null}

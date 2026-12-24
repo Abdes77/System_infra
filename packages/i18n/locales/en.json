@@ -1247,6 +1247,7 @@
         "editShort": "Change",
         "remove": "Remove field {{name}}",
         "confirmRemove": "Remove the field {{name}}? Values already saved are kept but no longer shown.",
+        "gone": "The field {{name}} was removed in the meantime. Your changes to it were not saved.",
         "add": "Add a field"
       },
       "option": {

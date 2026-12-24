@@ -4,10 +4,12 @@
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
-import { Fragment, useId, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList } from '../forms/parts.tsx';
+import type { FieldStatus } from '../formulas/tools.tsx';
+import { type FormulaStatus, useFormulaStatus } from '../formulas/useFormulaStatus.ts';
 import { FieldForm } from './FieldForm.tsx';
 import {
   addFieldOps,
@@ -23,6 +25,7 @@ import {
   typesOf,
   updateFieldOps,
 } from './model.ts';
+import { RulesEditor, useFormulaProblems } from './RulesEditor.tsx';
 
 export function SchemaEditor() {
   const { t, i18n } = useTranslation('builder');
@@ -30,8 +33,11 @@ export function SchemaEditor() {
   const prefix = useKeyPrefix();
   const [typeId, setTypeId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
+  /** The field in the form, and its name for when somebody else removes it meanwhile. */
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const add = useRef<HTMLButtonElement>(null);
   const [creating, setCreating] = useState(false);
+  const problemsOf = useFormulaProblems();
 
   // What the tenant's own document holds without a `base` is its own (not a template's).
   const ownIds = useMemo(
@@ -68,6 +74,12 @@ export function SchemaEditor() {
       setEditing(null);
     }
     return ok;
+  }
+
+  async function removeField(x: TypeView, fieldId: string) {
+    if (await store.applyOps(removeFieldOps(x, fieldId))) {
+      setEditing((e) => (e?.id === fieldId ? null : e));
+    }
   }
 
   async function createPages(x: TypeView) {
@@ -143,90 +155,108 @@ export function SchemaEditor() {
               {t('data.typeKey')}: <code data-slot="type-key">{type.key}</code>
             </p>
 
-            <div data-slot="field-scroll" className="min-w-0 overflow-x-auto">
-              <table data-slot="field-table" className="w-full text-sm">
-                <thead>
-                  <tr className="text-start">
-                    <th className="text-start font-medium">{t('data.field.label')}</th>
-                    <th className="text-start font-medium">{t('data.field.key')}</th>
-                    <th className="text-start font-medium">{t('data.field.type')}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {type.fields.map((f) => {
-                    const name = text(f.body.name, i18n.language) || f.key;
-                    return (
-                      <Fragment key={f.id}>
-                        <tr
-                          data-slot="field-row"
-                          data-field-key={f.key}
-                          className="border-t align-top"
-                        >
-                          <td className="py-1">
-                            {name}
-                            {f.body.required ? <span aria-hidden="true"> *</span> : null}
-                          </td>
-                          <td className="py-1">
-                            <code>{f.key}</code>
-                          </td>
-                          <td className="py-1">{t(`data.type.${f.body.type}`)}</td>
-                          <td className="py-1 text-end">
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                aria-label={t('data.field.edit', { name })}
-                                aria-expanded={editing === f.id}
-                                onClick={() => {
-                                  setEditing(editing === f.id ? null : f.id);
-                                  setAdding(false);
-                                }}
-                              >
-                                {t('data.field.editShort')}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                aria-label={t('data.field.remove', { name })}
-                                onClick={() => {
-                                  if (window.confirm(t('data.field.confirmRemove', { name }))) {
-                                    void store.applyOps(removeFieldOps(type, f.id));
-                                  }
-                                }}
-                              >
-                                {t('forms.removeShort')}
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                        {editing === f.id ? (
-                          <tr data-slot="field-edit-row">
-                            <td colSpan={4} className="py-2 text-start">
-                              <FieldForm
-                                mode="edit"
-                                typeId={type.id}
-                                initial={draftOf(f.key, f.body)}
-                                taken={new Set()}
-                                targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
-                                onCancel={() => setEditing(null)}
-                                onSubmit={async (draft) => {
-                                  if (await store.applyOps(updateFieldOps(type, f, draft))) {
-                                    setEditing(null);
-                                  }
-                                }}
-                              />
-                            </td>
-                          </tr>
-                        ) : null}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <FieldStatuses key={`status:${type.id}`} typeId={type.id}>
+              {(status) => (
+                <div data-slot="field-scroll" className="min-w-0 overflow-x-auto">
+                  <table data-slot="field-table" className="w-full text-sm">
+                    <thead>
+                      <tr className="text-start">
+                        <th className="text-start font-medium">{t('data.field.label')}</th>
+                        <th className="text-start font-medium">{t('data.field.key')}</th>
+                        <th className="text-start font-medium">{t('data.field.type')}</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {type.fields.map((f) => {
+                        const name = text(f.body.name, i18n.language) || f.key;
+                        return (
+                          <Fragment key={f.id}>
+                            <tr
+                              data-slot="field-row"
+                              data-field-key={f.key}
+                              className="border-t align-top"
+                            >
+                              <td className="py-1">
+                                {name}
+                                {f.body.required ? <span aria-hidden="true"> *</span> : null}
+                                <StatusLine name={name} fieldId={f.id} status={status} />
+                                <ErrorList errors={problemsOf(f.id)} />
+                              </td>
+                              <td className="py-1">
+                                <code>{f.key}</code>
+                              </td>
+                              <td className="py-1">{t(`data.type.${f.body.type}`)}</td>
+                              <td className="py-1 text-end">
+                                <div className="flex justify-end gap-1">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    data-field-edit=""
+                                    aria-label={t('data.field.edit', { name })}
+                                    aria-expanded={editing?.id === f.id}
+                                    onClick={() => {
+                                      setEditing(editing?.id === f.id ? null : { id: f.id, name });
+                                      setAdding(false);
+                                    }}
+                                  >
+                                    {t('data.field.editShort')}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    aria-label={t('data.field.remove', { name })}
+                                    disabled={store.saving}
+                                    onClick={() => {
+                                      if (window.confirm(t('data.field.confirmRemove', { name }))) {
+                                        void removeField(type, f.id);
+                                      }
+                                    }}
+                                  >
+                                    {t('forms.removeShort')}
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                            {editing?.id === f.id ? (
+                              <tr data-slot="field-edit-row">
+                                <td colSpan={4} className="py-2 text-start">
+                                  <FieldForm
+                                    mode="edit"
+                                    typeId={type.id}
+                                    initial={draftOf(f.key, f.body)}
+                                    taken={new Set()}
+                                    targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
+                                    busy={store.saving}
+                                    onCancel={() => setEditing(null)}
+                                    onSubmit={async (draft) => {
+                                      if (await store.applyOps(updateFieldOps(type, f, draft))) {
+                                        setEditing(null);
+                                      }
+                                    }}
+                                  />
+                                </td>
+                              </tr>
+                            ) : null}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </FieldStatuses>
+            {editing && !type.fields.some((f) => f.id === editing.id) ? (
+              <FieldGone
+                name={editing.name}
+                onClose={() => {
+                  setEditing(null);
+                  add.current?.focus();
+                }}
+              />
+            ) : null}
             {type.fields.length === 0 ? (
               <p className="m-0 text-sm text-muted-foreground">{t('data.noFields')}</p>
             ) : null}
@@ -237,6 +267,7 @@ export function SchemaEditor() {
                 typeId={type.id}
                 taken={new Set(type.fields.map((f) => f.key))}
                 targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
+                busy={store.saving}
                 onCancel={() => setAdding(false)}
                 onSubmit={async (draft) => {
                   if (await store.applyOps(addFieldOps(type, newId(), draft, prefix)))
@@ -246,6 +277,7 @@ export function SchemaEditor() {
             ) : (
               <div className="flex flex-wrap gap-2">
                 <Button
+                  ref={add}
                   type="button"
                   size="sm"
                   onClick={() => {
@@ -271,9 +303,97 @@ export function SchemaEditor() {
             {editsPages ? (
               <p className="m-0 text-xs text-muted-foreground">{t('data.createPagesHint')}</p>
             ) : null}
+            <RulesEditor key={`rules:${type.id}`} type={type} />
           </section>
         )}
       </div>
+    </div>
+  );
+}
+
+/** One reading of the status for all rows of a type; mounted only while a type is open. */
+function FieldStatuses({
+  typeId,
+  children,
+}: {
+  typeId: string;
+  children(status: FormulaStatus): ReactNode;
+}) {
+  return children(useFormulaStatus(typeId));
+}
+
+/** The form of a field went away with the field, which somebody else removed. */
+function FieldGone({ name, onClose }: { name: string; onClose(): void }) {
+  const { t } = useTranslation(['builder', 'common']);
+  const close = useRef<HTMLButtonElement>(null);
+  // The focus was in the form; it stays where it is when the person was elsewhere.
+  useEffect(() => {
+    if (document.activeElement === document.body) close.current?.focus();
+  }, []);
+  return (
+    <div data-slot="field-gone" className="flex flex-wrap items-center gap-2">
+      <p role="alert" className="m-0 min-w-0 text-sm text-destructive">
+        {t('data.field.gone', { name })}
+      </p>
+      <Button ref={close} type="button" size="sm" variant="outline" onClick={onClose}>
+        {t('common:close')}
+      </Button>
+    </div>
+  );
+}
+
+/** How far a stored calculation is, under the name of its field; nothing when it is ready. */
+function StatusLine({
+  name,
+  fieldId,
+  status,
+}: {
+  name: string;
+  fieldId: string;
+  status: FormulaStatus;
+}) {
+  const { t, i18n } = useTranslation('builder');
+  const field: FieldStatus | undefined = status.fields.get(fieldId);
+  if (!field || field.state === 'ready') return null;
+  const number = new Intl.NumberFormat(i18n.language);
+  const failed = field.state === 'failed';
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <p
+        role="status"
+        data-slot="field-status"
+        data-state={field.state}
+        className={`m-0 text-xs ${failed ? 'text-destructive' : 'text-muted-foreground'}`}
+      >
+        {failed
+          ? t('data.status.failed', { code: field.error ?? '' })
+          : field.total === null
+            ? t('data.status.fillingOpen')
+            : t('data.status.filling', {
+                done: number.format(field.done),
+                total: number.format(field.total),
+              })}
+      </p>
+      {failed ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={(e) => {
+            // The button goes away with the failure; the focus must not go with it.
+            const row = e.currentTarget.closest('tr');
+            row?.querySelector<HTMLElement>('[data-field-edit]')?.focus();
+            void status.retry(fieldId);
+          }}
+        >
+          {t('data.status.retry', { name })}
+        </Button>
+      ) : null}
+      {failed && status.refused?.fieldId === fieldId ? (
+        <p role="alert" className="m-0 text-xs text-destructive">
+          {status.refused.message}
+        </p>
+      ) : null}
     </div>
   );
 }

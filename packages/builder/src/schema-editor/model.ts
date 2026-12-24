@@ -191,7 +191,7 @@ export function fieldBody(
   else delete body.autoNumber;
   if (draft.indexed) body.indexed = true;
   else if (previous?.indexed !== false) delete body.indexed;
-  if (body.autoNumber?.pattern !== undefined && body.autoNumber !== previous?.autoNumber) {
+  if (body.autoNumber?.pattern !== undefined && !same(body.autoNumber, previous?.autoNumber)) {
     const { prefix: _prefix, digits: _digits, ...pattern } = body.autoNumber;
     if (parsePattern(pattern.pattern)?.period === 'none') delete pattern.dateFieldId;
     body.autoNumber = pattern;
@@ -201,7 +201,7 @@ export function fieldBody(
     delete body.autoNumber;
     if (body.required !== false) delete body.required;
     if (body.unique !== false) delete body.unique;
-    if (draft.computedMode === 'read') delete body.indexed;
+    if (draft.computedMode === 'read' && body.indexed !== false) delete body.indexed;
   }
   return body;
 }
@@ -313,6 +313,85 @@ export function addFieldOps(
     ops.push({ op: 'update', id: type.id, body: { ...type.body, labelFieldId: fieldId } });
   }
   return ops;
+}
+
+export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The languages changed in `mine` since `was`, over the text as it is `now`. */
+function rebasedText(mine: LocalizedText, was: LocalizedText, now: LocalizedText): LocalizedText {
+  const out: Record<string, string> = { ...now };
+  for (const lang of new Set([...Object.keys(was), ...Object.keys(mine)])) {
+    const text = mine[lang];
+    if (text === was[lang]) continue;
+    if (text === undefined) delete out[lang];
+    else out[lang] = text;
+  }
+  return out;
+}
+
+/**
+ * The options changed in `mine` since `was`, over those there are `now`: by id, and each label by
+ * language. New ones come last; one that was removed meanwhile but changed here stays.
+ */
+function rebasedOptions(mine: FieldOption[], was: FieldOption[], now: FieldOption[]) {
+  const before = new Map(was.map((o) => [o.id, o]));
+  const kept = new Map<string, FieldOption>();
+  const added: FieldOption[] = [];
+  for (const o of mine) {
+    // A second row with the id of a stored option is a new one, still being typed.
+    if (before.has(o.id) && !kept.has(o.id)) kept.set(o.id, o);
+    else added.push(o);
+  }
+  const out = now.flatMap((o) => {
+    const old = before.get(o.id);
+    if (old) {
+      const here = kept.get(o.id);
+      kept.delete(o.id);
+      return here ? [{ ...o, label: rebasedText(here.label, old.label, o.label) }] : [];
+    }
+    // Added on both sides: one option.
+    const twin = added.findIndex((x) => x.id === o.id);
+    if (twin < 0) return [o];
+    return added.splice(twin, 1).map((x) => ({ ...o, label: { ...o.label, ...x.label } }));
+  });
+  const again = [...kept.values()].filter((o) => !same(o, before.get(o.id)));
+  return [...out, ...again, ...added];
+}
+
+/**
+ * What was changed in `draft` since the state `was`, on the field as it is `now`: what nobody
+ * touched here stays as somebody else has left it in the meantime. The name goes by language and
+ * the options by id, as a template update merges them; every other member is one piece.
+ */
+export function rebased(draft: FieldDraft, was: FieldDraft, now: FieldDraft): FieldDraft {
+  const { computedMode, name, options, ...members } = { ...was, ...draft };
+  const touched = Object.entries(members).filter(
+    ([key, value]) => !same(value, was[key as keyof FieldDraft]),
+  );
+  const out: FieldDraft = {
+    ...now,
+    ...Object.fromEntries(touched),
+    name: rebasedText(name, was.name, now.name),
+    options: rebasedOptions(options, was.options, now.options),
+  };
+  // The mode belongs to the formula it was answered for.
+  return same(out.computed, draft.computed) ? { ...out, computedMode } : out;
+}
+
+/** A rule as its form holds it; without a field the message is shown at the whole record. */
+export interface RuleDraft {
+  check: string;
+  message: LocalizedText;
+  fieldId: string;
+}
+
+/** `rebased` for a rule; its message goes by language. */
+export function rebasedRule(draft: RuleDraft, was: RuleDraft, now: RuleDraft): RuleDraft {
+  return {
+    check: draft.check === was.check ? now.check : draft.check,
+    message: rebasedText(draft.message, was.message, now.message),
+    fieldId: draft.fieldId === was.fieldId ? now.fieldId : draft.fieldId,
+  };
 }
 
 export function updateFieldOps(

@@ -27,10 +27,12 @@ import {
   forType,
   fullKey,
   OPTION_TYPES,
+  rebased,
   slug,
   textValid,
   typesOf,
 } from './model.ts';
+import { useRebased } from './useRebased.ts';
 
 /**
  * The types a person may choose; `multiReference` and `attachment` come with their feature
@@ -70,14 +72,11 @@ export function FieldForm({
   const prefix = useKeyPrefix();
   const { store } = useBuilder();
   const base = useId();
-  const [typed, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
+  // `initial` is always the newest state of the field.
+  const [typed, set] = useRebased<FieldDraft>(initial, emptyDraft, rebased);
   const draft = useMemo(() => (mode === 'add' ? forType(typed) : typed), [mode, typed]);
   // The key follows the label until the person types in the key itself.
   const [keyTouched, setKeyTouched] = useState(false);
-  const set = useCallback(
-    (patch: Partial<FieldDraft>) => setDraft((d) => ({ ...d, ...patch })),
-    [],
-  );
   const tools = useFormulaTools();
   /** Which formulas have a correct check for their present text. */
   const [checked, setChecked] = useState<Partial<Record<FormulaKind, boolean>>>({});
@@ -93,13 +92,22 @@ export function FieldForm({
   const known = new Set(issues);
   const hasOptions = OPTION_TYPES.includes(draft.type);
   const existing = new Set((initial?.options ?? []).map((o) => o.id));
+  /** The rows of stored options; a second row with such an id is a new one, still being typed. */
+  const storedRows = draft.options.map(
+    (o, i) => existing.has(o.id) && draft.options.findIndex((x) => x.id === o.id) === i,
+  );
+  // An option that somebody else added above moves the new rows, and the focus with them.
+  const rowKey = (i: number) =>
+    storedRows[i]
+      ? `stored:${draft.options[i]?.id}`
+      : `new:${storedRows.slice(0, i).filter((stored) => !stored).length}`;
   const computed = draft.computed !== undefined;
   const fields = useMemo(
     () => typesOf(store.objects, new Set()).find((x) => x.id === typeId)?.fields ?? [],
     [store.objects, typeId],
   );
   const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial, fields));
-  const section = { draft, set, typeId, tools, checked, onOk };
+  const section = { draft, initial, set, typeId, tools, checked, onOk };
   const errorsOf = (...names: (typeof issues)[number][]) =>
     names.filter((n) => known.has(n)).map((n) => t(`data.issue.${n}`));
 
@@ -205,7 +213,11 @@ export function FieldForm({
         >
           <legend className="px-1 text-sm font-medium">{t('data.field.options')}</legend>
           {draft.options.map((o, i) => (
-            <div key={i} data-slot="field-option" className="flex flex-wrap items-center gap-2">
+            <div
+              key={rowKey(i)}
+              data-slot="field-option"
+              className="flex flex-wrap items-center gap-2"
+            >
               <Input
                 aria-label={t('data.option.label', { n: i + 1 })}
                 value={o.label.en ?? ''}
@@ -214,7 +226,7 @@ export function FieldForm({
                   const label = { ...o.label, en: e.target.value };
                   // A new option's id follows its label until it is typed in.
                   const id =
-                    existing.has(o.id) || o.id !== slug(o.label.en ?? '', 64).replaceAll('_', '-')
+                    storedRows[i] || o.id !== slug(o.label.en ?? '', 64).replaceAll('_', '-')
                       ? o.id
                       : slug(e.target.value, 64).replaceAll('_', '-');
                   set({ options: draft.options.map((x, j) => (j === i ? { id, label } : x)) });
@@ -223,7 +235,7 @@ export function FieldForm({
               <Input
                 aria-label={t('data.option.id', { n: i + 1 })}
                 value={o.id}
-                readOnly={existing.has(o.id)}
+                readOnly={storedRows[i]}
                 className="w-40"
                 aria-invalid={!/^[A-Za-z0-9_-]{1,64}$/.test(o.id) || undefined}
                 onChange={(e) =>
@@ -290,7 +302,7 @@ export function FieldForm({
               <input
                 type="checkbox"
                 checked={draft.indexed === true}
-                onChange={(e) => set({ indexed: e.target.checked })}
+                onChange={(e) => set({ indexed: e.target.checked || undefined })}
               />
               {t('data.formula.indexed')}
             </label>
@@ -300,7 +312,7 @@ export function FieldForm({
             <ValueSection key="default" kind="defaultValue" {...section} />
           ) : null}
           <ValueSection key="showWhen" kind="showWhen" {...section} />
-          {draft.type === 'text' ? <PatternSection {...section} initial={initial} /> : null}
+          {draft.type === 'text' ? <PatternSection {...section} /> : null}
         </>
       ) : null}
 
