@@ -457,7 +457,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-8 | TSAL3 | registers `publicConditionSheet` with `registerShowroomSheet(read)` | the unit's page has no condition sheet |
 | A56-45-2 | TWS9 | `refundWhole`, `refundInChange` (D19), `refund-rows.ts` without the provider | TSHO5 adds them, reviewed as money |
 | A56-45-3 | TWS10 | its withdrawal page takes other kinds of order (`registerWithdrawal`) | TSHO5 adds it |
-| A56-52-10 | TSAL10 | its follower `invoice` also wakes on `advances.changed` whose source is a sale: an `advance` can be used only after its own bill is posted, minutes after the yes, and the draft may be made before | asked; TSHO5 tests it |
+| A56-52-10 | TSAL10 | its follower `invoice` also wakes on `advances.changed` whose source is a sale: an `advance` can be used only after its own bill is posted, minutes after the yes, and the draft may be made before; when the final bill was posted first, the responsible person is told | agreed (part 52, 6.5, Q52.1006); TSHO5 tests it |
 | A56-53-1 | TFIN6 | `requestAdvanceInChange` beside `requestAdvance`, and the choice of the kind as a function | TSHO5 takes the inside out, tests of TFIN6 unchanged |
 | A56-48-1 | TIP1, TIP8 | `market` in the list of modules, marked "by consent only"; refused in packs, signup links and staff installs | TSHO7 adds the mark |
 | A56-54-1 | part 54 | additive types in the layer `work`; `work/outside.ts` inside its folder; four functions in `work/system.ts`; the event `work.slot.changed`; the plan and `work.planning.suggest` leave out holds that have lapsed and show the others as "Not confirmed, until …" | TSHO11 adds them |

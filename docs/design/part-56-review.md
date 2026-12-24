@@ -26,7 +26,7 @@ Read: design without 2.4, specs of TSHO1 to TSHO5 and TSHO8 to TSHO13. Verdict: 
 
 Not checked by it: nothing was run; parts 48, 49 and 52 to 55 have no code in `main`, so their joins were compared design against design; TSHO3's way of estimating; the law.
 
-**State of this round:** the repairs of the specs were made by their writers. The designer then searched the specs for the names each repair brings and read the clauses of TSHO5 named above; no fresh reviewer has read them yet. While repairing, the writers reported two more holes: an advance can be used only after its own bill is posted, which part 52's draft may miss (A56-52-10, asked of part 52, no answer yet), and a refund made by hand at the provider could have been paid twice (Q56.514 looks at the provider first).
+**State of this round:** the repairs of the specs were made by their writers. The designer then searched the specs for the names each repair brings and read the clauses of TSHO5 named above; no fresh reviewer has read them yet. While repairing, the writers reported two more holes: an advance can be used only after its own bill is posted, which part 52's draft may miss (A56-52-10, agreed with part 52), and a refund made by hand at the provider could have been paid twice (Q56.514 looks at the provider first).
 
 ## Round 1: the market half (24 December 2026, state `4b4747900`)
 
