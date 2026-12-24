@@ -1,4 +1,4 @@
-# TUI08: hand-over (24 December 2026, 14:25 UTC)
+# TUI08: hand-over (24 December 2026, 14:45 UTC)
 
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
@@ -17,9 +17,10 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - Shared full verify on ed3991837 (S05 to S09, S11, S14): one red, main's own speed test; the chain session's ruling is in
   `autobuild/reports/TUI08S05.review.md`. It does not cover S06's repairs.
 - Reviews with real runs, by agents that did not build, their repairs in the patch, their reports in the patch's `autobuild/reports`:
-  DONE S06, S07a, S07b, S08, S09, S12a, S12c, S12d, S13b, S13c, S14. Running: S10, S11, S12 (with S13a's last part), S12b, S13, S15, S16.
-  Reviews running when a session ended are lost: start them again by `review-rule.md`.
-- **Two server repairs are NOT in the patch yet** (in the works): trial limits (next line) and migration 5985 (fixed grace dates end with the debt).
+  DONE all but S10, S12b, S15, S16 (running). Reviews running when a session ended are lost: start them again by `review-rule.md`.
+- **Three server repairs are NOT in the patch yet:** 5984 trial limits (in review), 5985 fixed grace dates end with the debt (built), 5986
+  signup judges the plan as checkout does (being built); rulings in notes.md under S06, S07, S14. In the patch, still to be read by a
+  reviewer: `billing.status.subscribed` (an ended subscription can be paid again).
 - **Repair of the trial limits (server, found by S06's review):** `trials.offers.save` and `plans.save` stored JSON as a string, so limits of an
   offer never held; now stored readably, missing guards filled by the server, migration 5984 repairs stored rows. It lands as a named change
   at a pause (S06's guard forbids server code). Running trials on a repaired offer get their limits at the migration.
@@ -55,7 +56,7 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - Reported, not ours: calls through Stripe's own library do not pass `@erp/egress`, and the check does not look at them.
 
 ## Release rule (for the pull request's Deploy line, word for word)
-**Migrations 5980, 5981, 5982, 5983 and 5984 first, then the new code; once they are applied, no old server keeps running.** What an
+**Migrations 5980 to 5986 first (and 5984 again after the last old server stopped), then the new code; once they are applied, no old server keeps running.** What an
 old one can still do wrong and the three queries for the day after: `docs/RUNBOOK.md`, "Release migrations 5980 and 5981" (in the patch).
 **No real customer may pay through signup or subscribe before these repairs are in main and read on the stronger model.**
 No bank debit at Stripe (1.TUI08-2); refunds are made by hand (1.TUI08-1, 1.TUI08-3, 1.TUI08-4).

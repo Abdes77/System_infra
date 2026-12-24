@@ -36,11 +36,19 @@ page-data.test.tsx (S04's report, 24 Dec): one case walks ALL pages inside one 5
 S10: 30 s for the staff journey may not hold on a cold start (S04's reading 0.44-1.03 s per quick reading; plans-billing.spec 18.2 s cold, then 11.6/10.2/10.8).
 SERVER REPAIR (worktree tui08-t6, builder a204b4acd0250be3e): guards filled by the server on every save of an offer; limits had been stored as a JSON STRING since T06B, so none ever held in a trial; same in plans.save description; migration 5984 heals rows. Needs independent review; lands as named change at a pause (S06's protect forbids server code). Deploy line then 5980 to 5984. DB defaults in 0640.
 BUILT 24 Dec 13:12, commit eb4d85a1c in tui08-t6 (base 8c14632a2). Under review (worktree itself).
+ORDER 367 (14:21): 5984 must run AGAIN after the last old server stopped. After the review of tui08-t6: builder a204b4acd0250be3e adds a named command that runs 5984's repair again (tested; staff read-only queries in RUNBOOK). DEPLOY LINE now: "migrations 5980 to 5985; then the new code everywhere; stop every old server; then run 5984 once more with <command>; check with the two read-only queries that no row has jsonb_typeof = 'string'". Keeper repairs the pool's JSON types by cause later; ::text::jsonb stays right.
 
 ## S07
 S07a early review: four faults repaired in /home/user/tui08-s07 (local commit), NOTHING RUN. Sticky result box needs a look at desktop and 390 px. Left: setPlan and single overrides take no version (server); /plans not guarded by the restore check; ?tab=plan asks overrides.get twice.
 TO DO in S07a when a builder is free (a22b0c1b57f5c2a9f): a limit of 0 does not block. packages/config/src/fair-use.ts: 0 = NO limit for limit.records.count, storage, AI tokens per month; 0 = the built-in default for the rate, import and other keys. Staff who type 0 expect "blocked". Say it at the field and in the row, in the plan's drawer (S05's limit-names.ts, plan-limits.tsx) and the customer's plan tab, read from FAIR_USE, never copied. Check that the customer's usage page (S11) shows 0 as "no limit" (limits.usage answers it?).
 S07b reviewed 24 Dec 04:45 (worktree tui08-s07b = STAFF TREE now, S06-S09+S07b). To run: check, e2e overrides.spec. page-data: walk + app load in beforeAll (4.4 s compile). Open: boundary question uses the staff computer's clock; SQL '1 day' in session time zone vs 24 h.
+FORMAL REVIEW done 24 Dec 13:25, commit 498cb8fab tui08-r7b: join. overrides.spec 5/5, 3/3.
+GRACE REPAIR (24 Dec): fixed grace_until/shut_until outlive the payment; built in tui08-gr on t6, migration 5985; own independent review; lands with the trial limits change.
+CHAIN's conditions for 5985's REVIEW: a customer who pays keeps a date in the future set in advance when nothing was owed; paid and failed again months later = full grace period; still in debt keeps the date staff gave. Test the migration through `pnpm db:migrate`.
+ORDER 358: tell the chain when 5984 and the two casts are REVIEWED (board waits for that word).
+S07a FORMAL REVIEW done 24 Dec 13:45, commit f8bd41b1f tui08-r7a. Keep exports REFUSALS, useReadNow of stage-form.tsx. Open low: the plan question does not name the plan's setting preset (S09).
+JOINED TREE tui08-k: staff-page.tsx tabbable() faster (350/350 same answers), billing-policies pointer case split; both land with the named server change or S07a; reviewer to read. Speed to be measured on a quiet machine; page-data.test 'beforeAll' see output.
+5985 BUILT 14:22 (tui08-gr, uncommitted, builder ada5a127a0a4779b8): trigger tenant_billing_clock_stopped; now adding: dates before a new debt's start end at the clock's start. Known limits: trials.extend past a stored shut date; an extra paid invoice stops the clock.
 
 ## S08
 S08: early review repaired five faults (local commit in tui08-s08), nothing run. S09 is based on the commit BEFORE the review: join them. Small: usage range over 366 days gives 'Try again' that cannot help; db.concurrent may count twice (HUMAN_TODO 12.T06C-5).
@@ -67,6 +75,7 @@ Links to /settings/modules open "not found" until S15: S11 shows no link to it; 
 Second pass done: 287/287, typecheck, lint ok. Server change for null NOT made (status.test.ts:217 expects 0); DECISIONS line written. access-problems.ts is also in S14's patch: keep one.
 Landing: bundle:report showed the client's first load at 325.16 kB, over this track's own 320 (limit 350): find what S11/S14 put into the first load. Baseline before: read facts/baseline.md.
 S11 lands with S11-router.tsx, S11-en.json, S11-ar-XB.json (first load 322.65 kB, 29 files, without S14) AND apps/client/test/access-problems.ts. usage.tsx from tui08-v2. S14 lands after S12 and S12c.
+FORMAL REVIEW done 24 Dec 14:30, commit 3b5548006 tui08-r11. Watch page-data-builder, shell-feed, signup-offer-link (load).
 
 ## S12a
 S12a: reviewer's repairs in /home/user/tui08-s12a, uncommitted, NOT RUN (list in its hand-back: db:migrate, checkout-once, billing/billing-stage/signup/api-contract/db platform, isolation/fleet/stripe-mock/db, typecheck, lint, check; prove new cases fail on HEAD's sources).
@@ -104,6 +113,7 @@ FORMAL REVIEW accepted 24 Dec 13:00, commit 84af218f7cabba48a543ed8d007862c66677
 S12: early review fixed six faults in /home/user/tui08-s12 (430 tests, nonpayment.spec 3/3). NOT TO BE LANDED before the double-charge gap (createTenantCheckout / attachTenantCheckout) is decided by the chain session (asked 24 Dec, 02:10).
 CUSTOMER TREE: /home/user/tui08-s13 = v2 + S15 + S12 + S12-firstload + plan. S12 and S15 land from there.
 24 Dec: S12 newest state = tui08-k: billing.status gets optional portal; one filled button per state; server/test/billing/procedures.test.ts toEqual gained portal:true (reviewer judges). NOT RUN. Open for report: subscription ended without self_service has no way to subscribe again on the page (was so before).
+FORMAL REVIEW S12 + S13a last part done 24 Dec 14:40, commit 76553e8ed. OPEN serious: ended subscription without self_service cannot pay -> S12-subscribed.patch (server+contract).
 
 ## S12b
 S12b: after its early review in /home/user/tui08-s12b (local commit), based on tui08-s13 BEFORE S13. NOTHING RUN. Join onto the customer tree.
@@ -130,6 +140,8 @@ FORMAL REVIEW accepted 24 Dec 12:55, commit f695e0699a76acac6aeee085db25e2bf1db5
 S13 after its early review in /home/user/tui08-s13 (local commit), NOTHING RUN. CUSTOMER TREE = tui08-s13; S12b to be joined from tui08-s12b.
 Asked the chain session (24 Dec 03:28): previewChange says "due now 0" for month -> year (stripe.ts); HUF/ISK/UGX decimals at the Stripe border: step TUI08S13a?
 CUSTOMER TREE green 24 Dec: 601/601, first load 323.3 (limit 323.48), typecheck, lint, check. Not run: server, browser. S13 needs one export in packages/blocks/src/fields/index.ts (protected: amend). access-problems.ts names a wrapped button by its label: formal reviewer to judge it is no loosening.
+FORMAL REVIEW done 24 Dec 14:40, commit 40ce77c0a tui08-r13 (networkMode always on preview/change). Open: formatMoney shows RSD (and like) without decimals = less than charged; page-data-chunks slow; checkout/portal networkMode (S12).
+FOR CHAIN at closing: apps/admin/src/routes/credits/queries.ts line 64 divides by the BROWSER's digits: in Chromium RSD shows 100 times too much (credits, not ours).
 
 ## S14
 S14 early review (read only, nothing run): six faults fixed in /home/user/tui08-pre3; TUI08S14.patch holds them.
@@ -141,6 +153,12 @@ Still to do by the builder:
 Order 160: one test with oRPC's link faked under the real client where the page shows success after a call.
 Second pass done: 55/55, apps/client 303/303, typecheck and lint ok. FOR THE FORMAL REVIEW: router.tsx now has app-wide parseSearch/stringifySearch (only ?offer= differs): every other address must read and write as before (saved views, filters, JSON values); prove it with a test over the existing routes' search values.
 Landing: bundle:report showed the client's first load at 325.16 kB, over this track's own 320 (limit 350): find what S11/S14 put into the first load. Baseline before: read facts/baseline.md.
+FORMAL REVIEW done 24 Dec 14:20, commit 54101ddca tui08-r14. Open: page-data-chunks (client) over 5 s under load; signup.start accepts retired/non-public plans and ignores seat bounds (server, older).
+OPEN FOR CLOSING REPORT + docs/HUMAN_TODO.md (told to the chain 14:25): signup.start takes retired/non-public plans and ignores the plan's seat bounds; billing.checkout checks both. Not repaired by us (signup code, older, no new scope) unless the chain orders it.
+RULING 14:20 (chain): REPAIR signup.start in our branch as a named change (worktree tui08-pl): retired refused; seats outside bounds refused; one shared function with billing.checkout + comparing test; non-public = as checkout today + owner question in docs/OPEN_QUESTIONS.md; own refusal codes/texts, refused signup creates NOTHING; price always the plan's current one. Own independent review, FABLE_OWED line; no migration without saying so first. Tell the chain the commit and what checkout does for a non-public plan. Order 317 lifted "no new scope" of 293.
+RULING 14:21: (a) default plan not public/active = clear failure + staff alert, never another plan; doctor/start-up line if nothing guarantees it. (b) valid offer code opens ONLY the non-public plan it names; retired refused even with code unless deliberate today. Builder aa61a072b4d4e6b38.
+14:26: signup repair needs migration 5986 (platform_api.plan_by_offer); chain told, building in tui08-pl. Prospect offers open their plan by my default (one condition). Known limits: first payment page of a restarted signup stays payable; last place of an offer can go to two.
+AGREED 14:24 by chain; conditions for the REVIEW of 5986: plant each case of plan_by_offer as "answers" -> red; no other column; no oracle beyond signup; rate limit named; prospect only for the same normalised address and nothing effective before the address is confirmed; `pnpm kpi:k1 --gate` exit 0 with the function in the isolation inputs; price refusal leaves no row; FABLE_OWED line. DEPLOY: "5980 to 5986 first; new code; stop every old server; run 5984 again; the two read-only checks".
 
 ## S15
 S15 pre-build in /home/user/tui08-s15 (local commit), NOTHING RUN; early review started. After S12 on the branch: navigation/router may conflict; first load to be measured with S12+S14.
