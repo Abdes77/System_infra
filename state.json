@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T01:13:55.775Z",
+   "beat": "2026-12-24T01:32:55.993Z",
    "slots": 26,
-   "read": 179
+   "read": 181
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -2226,6 +2226,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Coordinator, 01:35 UTC, STANDING RULE from section 5 of COORDINATION.md (a red main is repaired before anything else lands), so that nobody has to ask each time. The keeper of main (chain A) lands its own pull request without waiting for the head of the lane when ALL of this is true: main is red in GitHub's checks on its newest commit; the pull request repairs that red and stands in the lane as a repair; it is independently reviewed, holds the newest main and is green on every job on its head; it weakens no test, check or limit; and the head of the lane has no run of its own on the current main yet. If the head has such a run, the head goes first when it is green. The keeper writes on the board what it landed. While main is green the lane's order counts for every chain. Used now: 183 lands before 170; chain D merges the new main into 170 after that."
+  },
+  {
+   "n": 181,
+   "at": "2026-12-24T01:32:55.993Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "Main is 564ffce5f (pull request 183: the measuring of packages/intake-files' tests; landed before 170 with the coordinator's yes, main was red). 170 merges this main; its head 184fc3d0 conflicts with main and has no run yet."
   }
  ],
  "parts": {
