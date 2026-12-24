@@ -222,6 +222,11 @@ The new tests fail until the implementation exists, and the verify command runs 
 step that only writes tests sets `"skip_verify": true` and carries a check that the test files
 parse and are collected, and the implementing step is the very next step in the plan.
 
+`protect` binds the builder. A reviewer may correct a protected file (a mistake in a frozen test is
+one of the things a review is for), but not without a word: the review prompt names the protected
+paths, and the gate writes every protected file the review changed into the review report, the state
+(`review_changed_protected`), its own output, `status` and the summary of `finish`.
+
 **One review for several small steps.** A row of small, low-risk steps with checks of their
 own can run with `review: null` when the milestone's `integrate` step, which reads the same
 code anyway, is told in its brief to review their combined diff.

@@ -475,6 +475,7 @@ function reviewPrompt(plan, step, c, failure, lean) {
     c.base && c.built ? `3. The step's changes are: git diff ${c.base} ${c.built}` : `3. The step's changes are the most recent commit: git show HEAD`,
     `4. Fix what you find in the working tree, keep "${plan.verify}" passing, and write ${P.reports}/${step.id}.review.md. Writing it is your last action: after it, change nothing and run nothing.`,
   ];
+  if (Array.isArray(step.protect) && step.protect.length) lines.push(`5. The builder was not allowed to change these paths: ${step.protect.join(', ')}. Change one only to correct a real mistake in it, never to get a pass, and give the reason in your report. The gate names every such file in the report and the state.`);
   const f = failure && failure.phase === 'review' ? failure : null;
   if (c.review_try === 2 && f && f.no_report) {
     lines.push('', `An earlier review of this step ended without writing its report. Anything it changed is still in the working tree (git status shows it). Review the step, check those changes as well, and write the report.`);
@@ -688,8 +689,8 @@ function nextAction() {
   }
   // Before the state says "issued": when git fails here, the step is not issued without a guard.
   if (fresh) setGuard(c.phase === 'build' ? step.protect : null);
-
   saveState(s);
+
   const failure = s.last_failure && s.last_failure.id === step.id ? s.last_failure : null;
   // Lean agent types carry far fewer tool definitions, which every one of their turns re-reads.
   const lean = !!s.lean && !step.full_agent;
@@ -904,12 +905,29 @@ function block(plan, s, step, reason) {
   return { blocked_step: step.id, also_skipped: skipped, partial_work: x.partial_work || null, recorded_in: todo, push: push(s), then: `${ME} next` };
 }
 
+// The protected files a review changed. A builder may not touch them; a reviewer, who is there to
+// correct what the checks cannot see, may (autobuild/PLANNING.md, section 7), but never without a
+// word: the gate names each file. Compared with the commit that was reviewed and not with the
+// tree at the last issue, so that the changes of a first review try count as well.
+const PROTECTED_HEADING = '## Protected files changed in this review';
+function reviewedProtected(step, c) {
+  if (!isRepo() || !Array.isArray(step.protect) || !step.protect.length) return [];
+  return protectDiff(step.protect, c.built || 'HEAD', protectTree(step.protect, { ignored: false }));
+}
+
 function finalize(plan, s, step, review, strict = true) {
   const prev = JSON.stringify(s);
   const c = s.current;
   const x = st(s, step.id);
   const used = ladder(plan, step, c.attempt, c.top);
   Object.assign(x, { status: 'done', done_at: now(), model: used.model, effort: used.effort, review });
+  const touched = c.phase === 'review' ? reviewedProtected(step, c) : [];
+  if (touched.length) {
+    x.review_changed_protected = touched;
+    const file = `${P.reports}/${step.id}.review.md`;
+    const text = (read(file) || '').split(PROTECTED_HEADING)[0].trimEnd();
+    writeFile(file, `${text}\n\n${PROTECTED_HEADING}\n\nWritten by the gate: the plan protects these paths, and they differ from the build that was reviewed.\n\n${touched.map((f) => `- \`${f}\``).join('\n')}\n`);
+  }
   s.current = null;
   if (s.last_failure && s.last_failure.id === step.id) delete s.last_failure;
   saveState(s);
@@ -923,7 +941,7 @@ function finalize(plan, s, step, review, strict = true) {
     return s.current.phase === 'build' ? fail(plan, s, step, msg, null) : failReview(plan, s, step, msg, null);
   }
   const prog = counts(plan, s);
-  const res = { result: 'pass', id: step.id, done: true, review, progress: `${prog.done} of ${prog.total} steps done`, push: push(s), then: `${ME} next` };
+  const res = { result: 'pass', id: step.id, done: true, review, review_changed_protected: touched.length ? touched : undefined, progress: `${prog.done} of ${prog.total} steps done`, push: push(s), then: `${ME} next` };
   if (step.kind === 'integrate') {
     res.milestone_closed = `Read the section "Plan changes needed" in ${P.reports}/${step.id}.md. If it lists any, amend the upcoming steps and run "${ME} replan"; otherwise run "${ME} next".`;
     delete res.then;
@@ -1113,7 +1131,7 @@ function cmdStatus(json, remote) {
     for (const p of plan.steps.filter((x) => x.milestone === m.id)) {
       const x = s.steps[p.id] || { status: 'todo' };
       const mark = { done: 'x', blocked: '!', skipped: '-', todo: ' ' }[x.status] || ' ';
-      console.log(`  [${mark}] ${p.id.padEnd(6)} ${p.model}/${p.effort}`.padEnd(30) + ` ${p.title}${x.attempts > 1 ? ` (${x.attempts} attempts)` : ''}${x.review === 'dropped' ? ' (not reviewed)' : ''}${x.reason ? ` — ${x.reason}` : ''}`);
+      console.log(`  [${mark}] ${p.id.padEnd(6)} ${p.model}/${p.effort}`.padEnd(30) + ` ${p.title}${x.attempts > 1 ? ` (${x.attempts} attempts)` : ''}${x.review === 'dropped' ? ' (not reviewed)' : ''}${(x.review_changed_protected || []).length ? ` (review changed protected: ${some(x.review_changed_protected, 3)})` : ''}${x.reason ? ` — ${x.reason}` : ''}`);
     }
   }
 }
@@ -1152,6 +1170,7 @@ function cmdFinish() {
   out({
     result: 'finished', project: plan.project, progress: counts(plan, s),
     blocked: list('blocked'), skipped: list('skipped'),
+    protected_files_changed_in_review: of((x) => (x.review_changed_protected || []).length).map((p) => ({ id: p.id, files: s.steps[p.id].review_changed_protected })),
     not_reviewed: of((x) => x.review === 'dropped').map((p) => p.id),
     live_checks_not_run: of((x) => (x.skipped_checks || []).length).map((p) => ({ id: p.id, checks: s.steps[p.id].skipped_checks })),
     flaky_checks: of((x) => (x.flaky_checks || []).length).map((p) => ({ id: p.id, checks: s.steps[p.id].flaky_checks })),

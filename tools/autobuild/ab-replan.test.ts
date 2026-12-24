@@ -368,6 +368,18 @@ describe('ab.mjs protected paths of a step', () => {
     expect(r.state().current?.issued ?? false).toBe(false);
   }, 120_000);
 
+  it('a guard written by an older version of the script is compared with the commit', () => {
+    const r = protectedStep(['frozen']);
+    r.issue();
+    const guard = r.file('autobuild/logs/guard.json');
+    const g = JSON.parse(readFileSync(guard, 'utf8'));
+    writeFileSync(guard, JSON.stringify({ ...g, protect: { paths: ['frozen'], hash: 'old' } }));
+    writeFileSync(r.file('frozen/a.txt'), 'changed\n');
+    r.agent('S1');
+    expect(r.gate()).toMatchObject({ result: 'fail' });
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('a\n');
+  }, 120_000);
+
   it('validate warns for a protected path that does not exist now, and only for that', () => {
     const r = protectedStep([...MISSING, 'frozen', 'frozen/*.txt']);
     const v = r.ab('validate');
@@ -376,5 +388,64 @@ describe('ab.mjs protected paths of a step', () => {
     expect(w).toHaveLength(1);
     expect(w[0]).toContain(MISSING.join(', '));
     expect(w[0]).not.toContain('frozen');
+  }, 120_000);
+});
+
+describe('ab.mjs protected paths in the review', () => {
+  const HEADING = '## Protected files changed in this review';
+  const reviewed = (checks = ['true']) => {
+    const r = protectedStep(['frozen', 'missing.txt'], {
+      review: { model: 'opus', effort: 'high' },
+      checks,
+    });
+    r.issue();
+    r.agent('S1');
+    const built = r.gate();
+    expect(built).toMatchObject({ result: 'pass', done: false, next: { action: 'review' } });
+    const { prompt } = (built.next as { agent: { prompt: string } }).agent;
+    const report = r.file('autobuild/reports/S1.review.md');
+    const review = () => writeFileSync(report, 'Corrected one file.\n');
+    return { ...r, prompt, report, review };
+  };
+
+  it('a correction of the reviewer stays, and the report, the state and the output name each file', () => {
+    const r = reviewed();
+    expect(r.prompt).toContain('not allowed to change these paths: frozen, missing.txt');
+    writeFileSync(r.file('frozen/a.txt'), 'corrected\n');
+    writeFileSync(r.file('missing.txt'), 'new\n');
+    writeFileSync(r.file('other.txt'), 'other\n');
+    r.review();
+    const files = ['frozen/a.txt', 'missing.txt'];
+    const g = r.gate();
+    expect(g).toMatchObject({ result: 'pass', done: true, review_changed_protected: files });
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('corrected\n');
+    expect(r.state().steps.S1.review_changed_protected).toEqual(files);
+    const text = r.git('show', 'HEAD:autobuild/reports/S1.review.md').stdout;
+    expect(text).toContain('Corrected one file.');
+    expect(text.split(HEADING)[1]).toContain('- `frozen/a.txt`\n- `missing.txt`');
+    expect(text).not.toContain('other.txt');
+    expect(String(r.ab('status').json.raw)).toContain('review changed protected: frozen/a.txt');
+  }, 120_000);
+
+  it('a change made in a first review try that failed is named as well', () => {
+    const r = reviewed(['test ! -f broken']);
+    writeFileSync(r.file('frozen/a.txt'), 'corrected\n');
+    writeFileSync(r.file('broken'), '');
+    r.review();
+    expect(r.gate()).toMatchObject({ result: 'fail', next: { action: 'review', review_try: 2 } });
+    rmSync(r.file('broken'));
+    r.review();
+    expect(r.gate()).toMatchObject({ done: true, review_changed_protected: ['frozen/a.txt'] });
+  }, 120_000);
+
+  it('a review that leaves the protected paths alone adds nothing', () => {
+    const r = reviewed();
+    writeFileSync(r.file('other.txt'), 'other\n');
+    r.review();
+    const g = r.gate();
+    expect(g).toMatchObject({ result: 'pass', done: true });
+    expect(g.review_changed_protected).toBeUndefined();
+    expect(r.state().steps.S1.review_changed_protected).toBeUndefined();
+    expect(readFileSync(r.report, 'utf8')).toBe('Corrected one file.\n');
   }, 120_000);
 });
