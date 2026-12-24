@@ -372,10 +372,37 @@ describe('registerFormOf', () => {
       ['has no page', json({ _embedded: { enheter: [] } })],
       ['has hits counted and no list', json({ page: { totalElements: 1 } })],
       ['holds a unit that cannot be read', found([{ navn: 'Fjell AS' }])],
+      ['holds a unit without a real number', found([unit('Fjell AS', '')])],
+      ['lists one unit twice', found([unit('Fjell AS'), unit('Fjell AS')])],
+      [
+        'is not UTF-8',
+        { status: 200, body: Buffer.from('{"page":{"totalElements":0},"x":"ø"}', 'latin1') },
+      ],
+      ['breaks off in the middle', { status: 200, body: '{"_embedded":{"enheter":[' }],
     ];
     it.each(failures)('answers null when one search %s', async (_, bad) => {
       const good = found([unit('Fjell AS')]);
       for (const answer of [searches(good, bad), searches(bad, good)]) {
+        calls = [];
+        server.requests.length = 0;
+        reply = answer;
+        expect(await ask('Fjell AS')).toBeNull();
+        expectSearches('Fjell AS');
+      }
+    });
+
+    it('answers null for two units of the name that have no number to tell them apart', async () => {
+      reply = searches(found([unit('Fjell AS', '')]), found([unit('Fjell AS', '', 'ENK')]));
+      expect(await ask('Fjell AS')).toBeNull();
+      expectSearches('Fjell AS');
+    });
+
+    it.each([
+      ['another form', unit('Fjell AS', NUMBER, 'ENK')],
+      ['a deletion', unit('Fjell AS', NUMBER, 'AS', { slettedato: '2024-01-04' })],
+    ])('answers null when the searches disagree on one unit: %s', async (_, other) => {
+      const [one, two] = [found([unit('Fjell AS')]), found([other])];
+      for (const answer of [searches(one, two), searches(two, one)]) {
         calls = [];
         server.requests.length = 0;
         reply = answer;

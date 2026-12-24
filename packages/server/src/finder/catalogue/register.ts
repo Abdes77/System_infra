@@ -49,6 +49,8 @@ function unitOf(value: unknown): Unit | null {
   if (!isObject(value)) return null;
   const { organisasjonsnummer: number, navn: name, organisasjonsform: kind } = value;
   if (typeof number !== 'string' || typeof name !== 'string') return null;
+  // The number tells two units apart: without a real one, two could count as one.
+  if (!/^[0-9]{9}$/.test(number)) return null;
   // A deleted unit has a deletion date, and the class `SlettetEnhet`.
   const deleted = value.slettedato != null || value.respons_klasse === 'SlettetEnhet';
   const code = isObject(kind) ? kind.kode : undefined;
@@ -67,10 +69,10 @@ async function ask(url: string): Promise<Json | null> {
       POLICY,
     );
     if (answer.status !== 200) return null;
-    const body: unknown = JSON.parse(new TextDecoder().decode(answer.body));
+    const body: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(answer.body));
     return isObject(body) ? body : null;
   } catch {
-    // Refused, timed out, too large or not JSON: no answer. The URL is not logged.
+    // Refused, timed out, too large, not UTF-8 or not JSON: no answer. The URL is not logged.
     return null;
   }
 }
@@ -97,7 +99,9 @@ async function search(name: string, filter: string, postalCode: string): Promise
   const list = embedded === undefined && total === 0 ? [] : embedded;
   if (!Array.isArray(list) || total !== list.length) return null;
   const units = list.map(unitOf);
-  return units.every((unit) => unit !== null) ? units : null;
+  if (!units.every((unit) => unit !== null)) return null;
+  // One unit listed twice stands in the place of another that is missing.
+  return new Set(units.map((unit) => unit.number)).size === total ? units : null;
 }
 
 async function formByName(name: string, postalCode: string): Promise<string | null> {
@@ -109,7 +113,10 @@ async function formByName(name: string, postalCode: string): Promise<string | nu
   const wanted = foldText(name);
   const same = new Map<string, Unit>();
   for (const unit of answers.flatMap((units) => units ?? [])) {
-    if (foldText(unit.name) === wanted) same.set(unit.number, unit);
+    if (foldText(unit.name) !== wanted) continue;
+    // The two searches disagree on one unit (it changed between them): neither is believed.
+    if (same.has(unit.number) && same.get(unit.number)?.form !== unit.form) return null;
+    same.set(unit.number, unit);
   }
   const [only, second] = same.values();
   return second === undefined ? (only?.form ?? null) : null;
