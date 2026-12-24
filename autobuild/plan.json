@@ -592,7 +592,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS10a packages/db/test/hosts/remove.slow.test.ts:24 packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/local.slow.test.ts packages/db/test/hosts/neon.slow.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS10a packages/db/test/hosts/remove.slow.test.ts:28 packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/local.slow.test.ts packages/db/test/hosts/neon.slow.test.ts",
           "timeout_s": 2400
         }
       ],
