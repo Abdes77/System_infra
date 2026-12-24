@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "01LiNex2ayxPVVA9yfkirmJY",
-  "lean": false,
-  "current": {
-    "id": "TSI1S06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7e34cc7fda66dafc7c2af9bf8c4427994bea5b6c",
-    "issued": false,
-    "issued_at": "2026-12-24T05:23:24Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "8df0044cc247d972557e24f23c7fb4729632d4df"
-  },
+  "lean": true,
+  "current": null,
   "steps": {
     "TSI1S02": {
       "status": "done",
@@ -49,8 +39,12 @@
       "review": "applied"
     },
     "TSI1S06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T21:42:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TSI1S08": {
       "status": "todo",
@@ -115,8 +109,7 @@
     "TSI1S13",
     "TSI1S14"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CWv2nDqLCDkWEQTEYgLF5L",
   "runner_started_at": "2026-12-23T23:10:13Z",
-  "reason": "pause of chain A until 29 December 16:00 UTC (order 257)",
   "taken_over_at": "2026-12-24T21:17:36Z"
 }

@@ -302,6 +302,31 @@ describe('a kill, by an error at each point', () => {
     expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 1 }]);
   });
 
+  it('a unit that began on an earlier day: the totals sent are those of that day', async () => {
+    const def = await planted();
+    const tenantId = await tenant();
+    const day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    for (const unit of ['noted', 'own record']) {
+      await goodRun(def.key, tenantId, unit);
+      await commitChange(
+        getTenantDb(tenantId),
+        aChange((tx) =>
+          tx.query(
+            `update tenant.automation_units set began_at = ($3::text || 'T12:00:00Z')::timestamptz
+              where tenant_id = $1::uuid and key = $2`,
+            [tx.tenantId, def.key, day],
+          ),
+        ),
+      );
+      const ofThatDay = async () =>
+        (await totalsOf(def.key, tenantId)).filter((t) => t.day === day).map((t) => t.runs);
+      const before = (await ofThatDay())[0] ?? 0;
+      if (unit === 'noted') await goodRun(def.key, tenantId, unit);
+      else await runUnit(def.key, tenantId, (v) => v.mayAct(ACTS.touch), unit);
+      expect((await ofThatDay())[0]).toBeGreaterThan(before);
+    }
+  });
+
   it('a run done twice is two runs and one unit', async () => {
     const def = await planted();
     const tenantId = await tenant();
@@ -510,6 +535,19 @@ describe('a run that ended with something not stored', () => {
     expect(await ownRecords(tenantId)).toEqual([]);
   });
 
+  it('a version that failed after a quiet note and a touch: the failure is recorded with its code', async () => {
+    const def = await planted();
+    const tenantId = await tenant();
+    const run = runUnit(def.key, tenantId, async (v) => {
+      await v.mayAct(ACTS.touch);
+      await commit(tenantId, v, { quiet: true });
+      throw new VersionFailure('answer_not_readable');
+    });
+    await expect(run).rejects.toThrow(VersionFailure);
+    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ failures: 1, touches: 1 }]);
+    expect(await ownRecords(tenantId)).toMatchObject([record(2, 'answer_not_readable')]);
+  });
+
   it('a run cut off after a touch: the touch is stored', async () => {
     const def = await planted();
     const tenantId = await tenant();
@@ -543,6 +581,13 @@ describe('noteRun', () => {
       await expect(run).rejects.toThrow(TypeError);
     }
     expect(await auditOf(two)).toEqual([]);
+  });
+
+  it('takes the transaction of its tenant however the id is written', async () => {
+    const def = await planted();
+    const tenantId = await tenant();
+    await runUnit(def.key, tenantId.toUpperCase(), (v) => commit(tenantId, v, { ok: true }));
+    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 1 }]);
   });
 
   it('whose write fails lets the change of the automation through', async () => {
@@ -616,6 +661,50 @@ describe('a record that cannot be stored', () => {
     expect(takeLog()).toEqual([]);
     expect(await run(3)).toEqual([]);
     expect(takeLog()).toEqual(['automations.unit_not_stored ECONNREFUSED']);
+  });
+
+  it('is waited for four seconds and no longer, and is written all the same', async () => {
+    const def = await planted();
+    const tenantId = await tenant();
+    let reached = () => {};
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const free = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const remove = registerPreCommitCheck(async (change, tx) => {
+      if (tx.tenantId !== tenantId || change.action !== 'automations.unit.failed') return;
+      reached();
+      await free;
+    });
+    try {
+      let ended = false;
+      const running = runUnit(def.key, tenantId, async (v) => {
+        await v.mayAct(ACTS.touch);
+        // Only the timers from here on: that of the wait, and the database's own.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      }).then(() => {
+        ended = true;
+      });
+      await held;
+      await vi.advanceTimersByTimeAsync(3_999);
+      expect(ended).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await running;
+      expect(takeLog()).toEqual(['automations.unit_late timeout']);
+      expect(await unitsOf(def.key, tenantId)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      release();
+      remove();
+    }
+    await vi.waitFor(
+      async () =>
+        expect(await totalsOf(def.key, tenantId)).toMatchObject([{ units: 1, touches: 1 }]),
+      { timeout: 3_000 },
+    );
   });
 
   it('is one log line, and the result of the run stands', async () => {

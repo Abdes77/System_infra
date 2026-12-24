@@ -151,6 +151,34 @@ describe('a remembered state', () => {
     expect(await pick()).toEqual(OWN);
   });
 
+  it('is as old as its question, not as its answer', async () => {
+    state = () =>
+      new Promise((resolve) => {
+        setTimeout(() => resolve(stateRow(TWO)), 900);
+      });
+    expect((await pick(900)).number).toBe(2);
+    state = broken;
+    await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 900);
+    expect((await pick()).number).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pick()).toEqual(OWN);
+  });
+
+  it('gets the content that came too late for the run that asked', async () => {
+    answers(stateRow(TWO));
+    content = async (number) => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 1_500);
+      });
+      return contentOf(number);
+    };
+    expect(await pick(1_000)).toEqual(OWN);
+    state = broken;
+    expect(await pick()).toEqual(OWN);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await pick()).toEqual({ number: 2, prompt: 'two' });
+  });
+
   it('gets older by the clock that only moves forward, whatever the time of day does', async () => {
     let now = 1_000_000;
     automationHooks.now = () => now;
@@ -250,6 +278,12 @@ describe('a state that is read, and a content that is not', () => {
     [
       'is another one',
       async () => ({ format: 1, content: { prompt: 'x' }, sha256: 'f'.repeat(64) }),
+      0,
+      'content_missing',
+    ],
+    [
+      'has another format',
+      async () => ({ format: 2, content: THREE.content, sha256: contentSha256(THREE.content) }),
       0,
       'content_missing',
     ],
