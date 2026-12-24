@@ -13,6 +13,10 @@ export interface ReadDoc {
   doc: PostDoc | null;
   faults: DocFault[];
 }
+export interface ReadInOrder extends ReadDoc {
+  /** The ids of all channels handed in, those left out among them, in their order. */
+  order: string[];
+}
 
 const MOST = {
   bytes: 262_144,
@@ -260,18 +264,17 @@ function channelAt(r: Reader, value: unknown, path: string): PostChannel {
   });
 }
 
-/**
- * The document in `input` as a new object. A fault in one channel leaves that channel out; a fault
- * anywhere else, or too many bytes, leaves no document. Never throws.
- */
-export function readDoc(input: unknown): ReadDoc {
+/** `readDoc`, and in which order the channels stood. */
+export function readInOrder(input: unknown): ReadInOrder {
   const budget: Budget = { left: MOST.bytes };
   const top: Sink = { channelId: null, faults: [], bad: false, most: NAMED.doc };
   const inChannels: DocFault[] = [];
+  const order: string[] = [];
   const r = reader(top, budget);
 
   const channel = (value: unknown, path: string, key: string): PostChannel | undefined => {
     const channelId = key.slice(0, MOST.key);
+    order.push(channelId);
     const sink: Sink = { channelId, faults: [], bad: false, most: NAMED.channel };
     const own = reader(sink, budget);
     if (key.length < 1 || key.length > MOST.key || REFUSED_KEYS.has(key)) own.fault(path);
@@ -312,5 +315,14 @@ export function readDoc(input: unknown): ReadDoc {
     // `TOO_LARGE`; anything else that threw is also a document that could not be read.
     top.faults.push({ channelId: null, path: '' });
   }
-  return { doc, faults: [...top.faults, ...inChannels] };
+  return { doc, faults: [...top.faults, ...inChannels], order };
+}
+
+/**
+ * The document in `input` as a new object. A fault in one channel leaves that channel out; a fault
+ * anywhere else, or too many bytes, leaves no document. Never throws.
+ */
+export function readDoc(input: unknown): ReadDoc {
+  const { doc, faults } = readInOrder(input);
+  return { doc, faults };
 }

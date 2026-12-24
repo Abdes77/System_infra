@@ -3,9 +3,9 @@
 // star export.
 //
 // Still to come, each with its step of track TPO9:
-//   S06b  checkPost
 //   S07   slotsBetween, slotRoom
 //   S08   the entries ./stand-in and ./stand-in/contract
+export { checkPost } from './check.ts';
 export {
   type AccountFacts,
   type CheckChannel,

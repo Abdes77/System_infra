@@ -18,6 +18,17 @@ const X_LIGHT: readonly (readonly [number, number])[] = [
   [8242, 8247],
 ];
 
+const MANY_MARKS = /\p{M}{256}/u;
+
+/**
+ * The text in NFC. A run of marks longer than any language writes is normalized in pieces: the time of
+ * `normalize` grows with the square of such a run.
+ */
+function composed(text: string): string {
+  if (!MANY_MARKS.test(text)) return text.normalize('NFC');
+  return text.replace(/\P{M}*\p{M}{0,256}/gu, (part) => part.normalize('NFC'));
+}
+
 function codePoints(text: string): number {
   let count = 0;
   for (const _ of text) count += 1;
@@ -47,7 +58,7 @@ function weightOfWords(part: string): number {
 }
 
 function xWeight(text: string): number {
-  const whole = text.normalize('NFC');
+  const whole = composed(text);
   let weight = 0;
   let at = 0;
   for (const { from, to, certain } of addressesIn(whole)) {
@@ -76,9 +87,7 @@ export function formOf(media: readonly { kind: MediaKind }[]): PostForm | null {
 
 /** A text reduced to its words, to find a quote in it and to see two posts that say the same. */
 export function normalText(text: string): string {
-  return text
-    .replace(/[\u200B\u2060\uFEFF\u00AD]/g, '')
-    .normalize('NFC')
+  return composed(text.replace(/[\u200B\u2060\uFEFF\u00AD]/g, ''))
     .replace(/\s+/g, ' ')
     .trim();
 }

@@ -22,6 +22,7 @@ const VALUES = [
   'POST_STATES',
   'TARGET_MOVES',
   'TARGET_STATES',
+  'checkPost',
   'checkPostKind',
   'countText',
   'fitText',

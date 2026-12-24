@@ -96,6 +96,11 @@ describe('normalText', () => {
   it('composes what an unseen sign kept apart', () => {
     expect(normalText('e\u00ad\u0301')).toBe('é');
   });
+
+  it('composes before a run of marks longer than any language writes', () => {
+    const marks = '\u0301'.repeat(1000);
+    expect(normalText(`a e${marks} e\u0301`)).toBe(`a é${marks.slice(1)} é`);
+  });
 });
 
 describe('fitText: the link', () => {

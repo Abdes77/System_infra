@@ -50,6 +50,20 @@ const PACKAGES: Readonly<Record<string, readonly string[]>> = {
 /** The one file that may use `Date.parse`, `Date.UTC` and `new Date(<one argument>)`. */
 const TIME_FILE = 'src/time.ts';
 
+/**
+ * The check and the pretended networks judge the same post with code of their own
+ * (autobuild/steps/TPO9-DEFINITIONS.md); neither may read the other's, or their agreement proves nothing.
+ * The entry hands on the check, so the pretended networks may not import it either.
+ */
+const CHECK_SIDE = /^src\/(?:check|(?:finders|text|files)\.ts$)/;
+const STAND_IN = /^src\/stand-in(?:\/|\.ts$)/;
+const ENTRY = 'src/index.ts';
+
+function crosses(file: string, target: string): boolean {
+  if (STAND_IN.test(file)) return CHECK_SIDE.test(target) || target === ENTRY;
+  return CHECK_SIDE.test(file) && STAND_IN.test(target);
+}
+
 /** Whether the `(` at `at` holds exactly one argument, written out: no spread, a last comma allowed. */
 function oneArgument(all: Token[], at: number): boolean {
   let depth = 0;
@@ -104,6 +118,8 @@ export function violations(file: string, source: string, packages = PACKAGES): s
       const inSrc = /^\.\.?\/[\w./-]+$/.test(spec) && target.startsWith('src/');
       if (!inSrc && !packages[file]?.includes(spec)) {
         refuse(at, `imports ${spec}, which is no relative path inside src`);
+      } else if (inSrc && crosses(file, target)) {
+        refuse(at, `imports ${spec}: the check and the pretended networks are written apart`);
       }
     }
   }
@@ -198,6 +214,32 @@ describe('packages/posts/src', () => {
     expect(violations('src/a.ts', source, listed)).toEqual([]);
     expect(violations('src/b.ts', source, listed)).toHaveLength(1);
     expect(violations('src/a.ts', source)).toHaveLength(1);
+  });
+
+  it.each([
+    ['src/check.ts', "import { judge } from './stand-in/judge.ts';"],
+    ['src/check/words.ts', "import type { T } from '../stand-in/judge.ts';"],
+    ['src/check-more.ts', "export { judge } from './check/../stand-in/index.ts';"],
+    ['src/finders.ts', "import './stand-in/judge.ts';"],
+    ['src/stand-in/judge.ts', "import { checkPost } from '../check.ts';"],
+    ['src/stand-in/judge.ts', "import { hiddenSigns } from '../check/signs.ts';"],
+    ['src/stand-in/judge.ts', "import type { Found } from '../finders.ts';"],
+    ['src/stand-in/a/b.ts', "export { countText } from '../../text.ts';"],
+    ['src/stand-in/judge.ts', "import { shapesFor } from '../files.ts';"],
+    ['src/stand-in/judge.ts', "import { checkPost } from '../index.ts';"],
+  ])('refuses in %s: %s', (file, source) => {
+    expect(violations(file, source)).toHaveLength(1);
+  });
+
+  it('allows both sides the types, the rules, the limits and the times', () => {
+    const source = `
+      import type { PostDoc } from '../doc.ts';
+      import { rulesOf } from '../rules/index.ts';
+      import { OUR_LIMITS } from '../limits.ts';
+      import { msOf } from '../time.ts';
+    `;
+    expect(violations('src/check/a.ts', source)).toEqual([]);
+    expect(violations('src/stand-in/a.ts', source)).toEqual([]);
   });
 
   it('allows members of Math, imports inside src and names in texts', () => {
