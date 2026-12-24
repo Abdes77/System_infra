@@ -1734,3 +1734,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | S081 | K6 | navigation p95 92.8 ms; shell 329.65 kB gzip | target met; visited p95 92.8 ms, hovered p95 38.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | S081 | K6 | navigation p95 83.1 ms; shell 329.65 kB gzip | target met; visited p95 83.1 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | T21CS10a | K6 | navigation p95 95.7 ms; shell 329.13 kB gzip | target met; visited p95 95.7 ms, hovered p95 52.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | all sent in 21.37 s | target met; 21.37 s until all were sent (0 left), 290 commands with exactly one audit row, 0 lost, 0 applied twice, 0 other audit rows, 10 conflicts (10 of the 10 same-field ones), 0 of the colleague's 30 changes overwritten (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 95.6 ms | target met; p95 95.6 ms, median 68.5 ms over 50 calls; 500 items over 10 types, every id confirmed (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | 2,000 rows in 0.33 s | target met; 2000 rows downloaded and sealed in 0.33 s; a colleague's change stored within 17.9 s (the slowest of 10: 2.9 s from its commit, plus the poll period of 15 s) (packages/server/test/offline/workset-kv5.ts) |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | all sent in 14.7 s | target met; 14.7 s until all were sent (0 left), 290 commands with exactly one audit row, 0 lost, 0 applied twice, 0 other audit rows, 10 conflicts (10 of the 10 same-field ones), 0 of the colleague's 30 changes overwritten (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 65.1 ms | target met; p95 65.1 ms, median 56.3 ms over 50 calls; 500 items over 10 types, every id confirmed (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | 2,000 rows in 0.34 s | target met; 2000 rows downloaded and sealed in 0.34 s; a colleague's change stored within 15.99 s (the slowest of 10: 0.99 s from its commit, plus the poll period of 15 s) (packages/server/test/offline/workset-kv5.ts) |

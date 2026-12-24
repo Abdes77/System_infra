@@ -193,5 +193,29 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KOF1": {
+    "value": null,
+    "target": "network off: the last screen (a list of 50 rows) p95 <= 1500 ms (15 runs, production build)",
+    "pass": false,
+    "detail": "not measured (no new browser tests, chain B rule)"
+  },
+  "KOF2": {
+    "value": 14.7,
+    "target": "300 changes made offline, a colleague changes 30 of the same records (10 in the same field): 0 lost, 0 applied twice, exactly 10 conflicts, all sent <= 60 s after the reconnect",
+    "pass": true,
+    "detail": "14.7 s until all were sent (0 left), 290 commands with exactly one audit row, 0 lost, 0 applied twice, 0 other audit rows, 10 conflicts (10 of the 10 same-field ones), 0 of the colleague's 30 changes overwritten (packages/server/test/offline/replay-kv2.ts)"
+  },
+  "KOF4": {
+    "value": 65.1,
+    "target": "offline.check p95 <= 300 ms for 500 items over 10 types (50 calls)",
+    "pass": true,
+    "detail": "p95 65.1 ms, median 56.3 ms over 50 calls; 500 items over 10 types, every id confirmed (packages/server/test/offline/check-timing.ts)"
+  },
+  "KOF5": {
+    "value": 0.34,
+    "target": "2,000 rows of one type downloaded and sealed <= 15 s; a colleague's change of a working-set row stored <= 20 s with the feed on",
+    "pass": true,
+    "detail": "2000 rows downloaded and sealed in 0.34 s; a colleague's change stored within 15.99 s (the slowest of 10: 0.99 s from its commit, plus the poll period of 15 s) (packages/server/test/offline/workset-kv5.ts)"
   }
 }

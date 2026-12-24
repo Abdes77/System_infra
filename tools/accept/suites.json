@@ -58,7 +58,7 @@
       "id": "rehearse:restore",
       "command": "pnpm rehearse:restore",
       "step": "S084",
-      "timeout": 120
+      "timeout": 70
     },
     {
       "id": "rehearse:recovery",
@@ -164,6 +164,12 @@
       "command": "pnpm kpi:device --gate",
       "step": "T13AS10",
       "timeout": 200
+    },
+    {
+      "id": "kpi:offline",
+      "command": "pnpm kpi:offline --gate",
+      "step": "T21CS14a",
+      "timeout": 140
     },
     {
       "id": "kpi:k1:selftest",
@@ -473,7 +479,7 @@
       "id": "records:slow",
       "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
       "step": "T02BS14",
-      "timeout": 150
+      "timeout": 60
     },
     {
       "id": "workflow-permissions",
