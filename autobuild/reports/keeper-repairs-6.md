@@ -1,0 +1,33 @@
+# Keeper's repairs 6: every job that asks a model asks the monthly AI quota first
+
+Order 443 point 1 (chain E, read, not run) and 458 point 3. Branch `claude/keeper-repairs-6-c`, from
+main `b069e2035`.
+
+## 1. Every place that calls a model (main at `b069e2035`)
+
+Found from the adapter outwards: `packages/server/src/adapters/model.ts` is the only file of the
+product that calls the AI SDK's `generateText`; it exports three ways in (`askModel`, `askText`,
+`runModelSteps`). Every caller of the three, followed to the procedure or job that starts it:
+
+| Path | Who pays | Daily allowance | Month's quota `ai.tokens_month` asked before the call | `ai_tokens` written after | Refused by the month today |
+| --- | --- | --- | --- | --- | --- |
+| `ai.ask`, `ai.converse` (`procedures/ai.ts`, `ai/loop.ts`) | tenant | yes | **yes**, once a request (`authorizeProcedure`, `meta.quota`) | yes, with the request's usage | `402 QUOTA_EXCEEDED`, the text of `limits` |
+| `aiBuilder.propose` (`procedures/ai-builder.ts`, `ai/builder-help.ts`) | tenant | yes | **yes**, the same place | yes | the same |
+| Intake's column mapping (`intake/ai-map.ts`; no caller in production yet) | tenant | yes | **yes**, itself (`admit`) | yes | no call; the list comes back open, the rules' plan stands |
+| Workflow step `ai` (`workflows/steps/ai.ts`) | tenant | yes, `ai_daily_limit` | **NO** | yes | nothing stops it |
+| Inbox reply (`inbox.reply` -> `decideTurn` -> `inbox/ai/model.ts`) | tenant | yes, turn `limit`, one notice a day | **NO** | yes | nothing stops it |
+| Knowledge extraction (`knowledge.extract`, `knowledge/extract.ts`) | tenant | yes, page `knowledge_ai_limit` | **NO** | yes | nothing stops it |
+| Staff: template proposals (`server-admin/procedures/templates-ai.ts`) | the platform | 200 a day per staff member | no tenant to ask | no tenant usage | does not apply |
+| Staff: trade playbooks (`server-admin/playbooks/generate.ts`) | the platform | no tenant | no tenant to ask | no tenant usage | does not apply |
+| Evaluations (`packages/ai-evals`, `pnpm ai:eval`) | the platform, by hand | none | no tenant to ask | none | does not apply |
+
+No model is called by: knowledge search and look-up (full text, no embeddings), the inbox's lead
+data (`inbox.leads` is a name with no caller), documents, print, advertising (no such code in main).
+
+The three job paths also never tell the process what they wrote (`noteLocalUsage`), as the request
+path and `ai-map.ts` do, so a worker would see its own spending up to 60 seconds late.
+
+**The quota stops nobody until limits are enforced.** `quotaRefusal` refuses only where the tenant's
+`limits.enforce` is 1 or the deployment sets `LIMITS_ENFORCE=1`; else it counts
+`over.ai.tokens_month` (design part 6, 2.10). A tenant without a value for `ai.tokens_month` has no
+quota.
