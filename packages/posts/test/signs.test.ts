@@ -29,6 +29,7 @@ describe('hidden signs', () => {
     ['a joiner alone', '\u200d', ['\u200d']],
     ['a joiner between Chinese signs', '中\u200d文', ['\u200d']],
     ['a joiner between digits', '1\u200c2', ['\u200c']],
+    ['a joiner behind FE0F that changes a letter', 'a\ufe0f\u200db', ['\u200d']],
   ])('finds %s', (_name, text, want) => {
     expect(hidden(text)).toEqual(want);
   });
@@ -85,6 +86,25 @@ describe('phone numbers', () => {
     ['before digits of a word', '08-123 456 78 5pcs', ['08-123 456 78']],
     ['after a word and a full stop', 'Tel.0812345678', ['0812345678']],
     ['after a date', '01.02.2027 0812345678', ['0812345678']],
+    ['after a number of a house', 'Storgatan 12 070 123 45 67', ['070 123 45 67']],
+    ['after an amount', '1 050 000 070-123 45 67', ['070-123 45 67']],
+    ['before a sentence with a number', 'Ring 08-123 456 78. 10 left', ['08-123 456 78']],
+    ['before hours', '0812345678 24/7 or 0812345678 (24/7)', ['0812345678', '0812345678']],
+    ['two with a slash between', '070-123 45 67/070-123 45 68', ['070-123 45 67', '070-123 45 68']],
+    [
+      'two with + and a slash between',
+      '+46 70 123 45 67/+46 70 123 45 68',
+      ['+46 70 123 45 67', '+46 70 123 45 68'],
+    ],
+    ['with + after a word and a slash', 'Tel/+46 8 123 456 78', ['+46 8 123 456 78']],
+    ['three, three and four after a number', 'Suite 12 (555) 123-4567', ['(555) 123-4567']],
+    ['three, three and four after a 1', '1-555-123-4567', ['555-123-4567']],
+    ['three, three and four before a number', '555-123-4567 10 left', ['555-123-4567']],
+    [
+      'two of three, three and four',
+      '(555) 123-4567 (555) 123-4568, 555-123-4567/555-123-4568',
+      ['(555) 123-4567', '(555) 123-4568', '555-123-4567', '555-123-4568'],
+    ],
   ])('finds one %s', (_name, text, want) => {
     expect(phones(text)).toEqual(want);
   });
@@ -105,6 +125,14 @@ describe('phone numbers', () => {
     ['a date with the year first', '2027-03-01'],
     ['a date with the day first', '01.02.2027 and 01/02/2027 and 01-02-2027'],
     ['a date with a short year', '01.02.27'],
+    ['a date with the month first', '03/31/2027 and 03-31-2027 and 03/31/27'],
+    [
+      'dates from and to',
+      '01.02-05.02.2027, 01.02.2027-05.02.2027, 01.02.27/05.02.27, 01/02-05/02',
+    ],
+    ['an amount from and to', '2 000 000-3 000 000 kr, 10 000-12 000 kr, 9 050-10 000 kr'],
+    ['an amount with a group that begins with 0', '1 050 000.50 kr and 1 050 000 4 rooms'],
+    ['decimals from and to', '0.125-0.250 mm'],
     ['times', '08.00-17.00, 09.00 10.00, 08:00-17:00'],
     ['a number of a model', 'XJ-0042 1200 and T1000 and iPhone 15'],
     ['a number of a model with a dash', 'art. AB-0012345'],
@@ -142,6 +170,10 @@ describe('the time grows with the length', () => {
     'a.',
     'a@a.',
     '01.',
+    '01.02-',
+    '1 000-',
+    '555-123-4567 ',
+    '0/',
     '08.00 ',
     '\u200d',
     '\u200c',

@@ -37,7 +37,7 @@ const SCRIPTS = [
   'Mongolian',
 ];
 const EMOJI_PART =
-  /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\uFE0F|\u20E3)$/u;
+  /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u20E3)$/u;
 const LETTER_OR_MARK = /^[\p{L}\p{M}]$/u;
 const OF_SCRIPT = new RegExp(`^[${SCRIPTS.map((s) => `\\p{scx=${s}}`).join('')}]$`, 'u');
 /** A flag of a part of a country: the black flag, 3 to 7 tag letters or digits, the end tag. */
@@ -59,6 +59,14 @@ function takesJoiner(sign: string): boolean {
   return EMOJI_PART.test(sign) || (LETTER_OR_MARK.test(sign) && OF_SCRIPT.test(sign));
 }
 
+/** Whether the joiner at `at` stands behind a sign that takes it; FE0F counts with the sign it changes. */
+function joinsBefore(text: string, at: number): boolean {
+  const sign = signBefore(text, at);
+  if (sign !== '\uFE0F') return takesJoiner(sign);
+  const changed = signBefore(text, at - 1);
+  return changed !== sign && (/^[0-9#*]$/.test(changed) || takesJoiner(changed));
+}
+
 /** The signs that do not show, one range for each. */
 export function hiddenSigns(text: string): Found[] {
   const found: Found[] = [];
@@ -72,7 +80,7 @@ export function hiddenSigns(text: string): Found[] {
     const sign = signAt(text, at);
     const to = at + sign.length;
     const hidden = JOINER.test(sign)
-      ? !takesJoiner(signBefore(text, at)) && !takesJoiner(signAt(text, to))
+      ? !joinsBefore(text, at) && !takesJoiner(signAt(text, to))
       : ALWAYS_HIDDEN.test(sign) && !SHOWN_CONTROLS.includes(sign);
     if (hidden) found.push({ from: at, to });
     at = to;
@@ -84,13 +92,37 @@ const DAY = '(?:0?[1-9]|[12][0-9]|3[01])';
 const MONTH = '(?:0?[1-9]|1[0-2])';
 const YEAR = '(?:19|20)[0-9]{2}';
 const TIME = '(?:[01]?[0-9]|2[0-4])\\.[0-5][0-9]';
+/** Of a date, a span of dates and a span of times, `-` or `/` between. */
+const SPAN = '[-/]';
+const DATE = `(?:${[
+  ...['\\.', '/', '-'].flatMap((sep) => [
+    `${DAY}${sep}${MONTH}${sep}${YEAR}`,
+    `${YEAR}${sep}${MONTH}${sep}${DAY}`,
+  ]),
+  // The month first, as in the United States.
+  ...['/', '-'].map((sep) => `${MONTH}${sep}${DAY}${sep}${YEAR}`),
+  ...['\\.', '/'].map((sep) => `${DAY}${sep}${MONTH}${sep}[0-9]{2}`),
+  `${MONTH}/${DAY}/[0-9]{2}`,
+].join('|')})`;
+const DAY_MONTH = `(?:${DAY}\\.${MONTH}\\.?|${DAY}/${MONTH}|${MONTH}/${DAY})`;
 /** Not after a digit, also not after a digit and a sign that joins; the same behind. */
 const ALONE_BEFORE = '(?<![0-9]|[0-9][./-])';
 const ALONE_AFTER = '(?![./-]?[0-9])';
-/** Dates, times, spans of time and decimals: no part of them is a phone number. */
+/** Dates, times and decimals, and spans of them: no part of them is a phone number. */
 const NOT_A_PHONE = new RegExp(
-  `${ALONE_BEFORE}(?:${DAY}([./-])${MONTH}\\1${YEAR}|${YEAR}([./-])${MONTH}\\2${DAY}|` +
-    `${DAY}([./])${MONTH}\\3[0-9]{2}|${TIME}(?:-${TIME})?|0\\.[0-9]+)${ALONE_AFTER}`,
+  `${ALONE_BEFORE}(?:(?:${DATE}|${DAY_MONTH})${SPAN}(?:${DATE}|${DAY_MONTH})|${DATE}|` +
+    `${TIME}(?:-${TIME})?|0\\.[0-9]+(?:-0\\.[0-9]+)?|24/7)${ALONE_AFTER}`,
+  'g',
+);
+const THOUSANDS = '[1-9][0-9]{0,2}(?:[ \\u00a0][0-9]{3}){1,5}';
+/**
+ * An amount in groups of three (`1 050 000`), alone or from one to another. Not behind the first
+ * digits of a number, and not where two digits or more go on behind it (`12 070 123 45 67`).
+ */
+const AMOUNT = new RegExp(
+  `(?<![0-9+(]|[0-9)][ \\u00a0./()-]{1,2})${THOUSANDS}(?:\\.[0-9]{1,2})?` +
+    `(?:-(?:${THOUSANDS}|[1-9][0-9]{3}))?` +
+    '(?![0-9]|[./-][0-9]|[ \\u00a0](?:[1-9][0-9]|000))',
   'g',
 );
 
@@ -107,6 +139,10 @@ interface Group {
   /** A run too long for one number may be told apart here. */
   splits: boolean;
 }
+
+/** Digits after which a full stop or a bracket and a space end a number (`08-123 456 78. 10 left`). */
+const WHOLE = 8;
+const ENDS_WHOLE: ReadonlySet<string> = new Set(['. ', '.\u00a0', ' (', '\u00a0(']);
 
 const isDigit = (sign: string | undefined) => sign !== undefined && sign >= '0' && sign <= '9';
 const SEPARATORS = ' \u00a0.-/()';
@@ -129,36 +165,69 @@ function runFrom(text: string, from: number, first: number, masked: Uint8Array):
   let start = from;
   let at = first;
   let before = 0;
-  let spaced = false;
+  let between = '';
   while (true) {
     let to = at;
     while (isDigit(text[to]) && masked[to] === 0) to += 1;
     const digits = to - at;
-    const splits = spaced && text[at] === '0';
-    // Three digits after a space are a part of an amount (`1 000 000`), unless `-` or `/` follows.
-    const opens = splits && (digits !== 3 || text[to] === '-' || text[to] === '/');
+    const spaced = /[ \u00a0]/.test(between);
+    const splits = text[at] === '0' && (spaced || between.includes('/'));
+    // `000` is a part of an amount; no number begins so behind other digits.
+    const opens = spaced && text[at] === '0' && !text.startsWith('000', at);
     groups.push({ from: start, to, before, digits, opens, splits });
     before += digits;
     let next = to;
-    spaced = false;
     while (next < to + 2 && SEPARATORS.includes(text[next] ?? 'x') && masked[next] === 0) {
-      spaced ||= SPACES.includes(text[next] as string);
       next += 1;
     }
     if (next === to || !isDigit(text[next]) || masked[next] !== 0) return groups;
+    between = text.slice(to, next);
+    if (before >= WHOLE && ENDS_WHOLE.has(between)) return groups;
     start = text[next - 1] === '(' ? next - 1 : next;
     at = next;
   }
 }
 
-/** Whether the groups from `s` up to and without `t` are a number. */
-function isNumber(text: string, groups: readonly Group[], s: number, t: number): boolean {
+/** Whether three, three and four digits begin at the group `s`. */
+function isThreeThreeFour(groups: readonly Group[], s: number): boolean {
+  return groups[s]?.digits === 3 && groups[s + 1]?.digits === 3 && groups[s + 2]?.digits === 4;
+}
+
+/**
+ * Whether three, three and four digits that begin at `s`, behind other digits, are a number of their
+ * own: behind a space, a `/` or the `1` of the country, and not written as an amount, with spaces only.
+ */
+function opensThreeThreeFour(text: string, groups: readonly Group[], s: number): boolean {
+  if (!isThreeThreeFour(groups, s)) return false;
+  const { from } = groups[s] as Group;
+  const before = groups[s - 1] as Group;
+  const second = groups[s + 1] as Group;
+  const behind = text[from - 1] as string;
+  return (
+    (SPACES.includes(behind) || behind === '/' || text.slice(before.from, before.to) === '1') &&
+    (text[from] === '(' || !SPACES.includes(text[second.to] as string))
+  );
+}
+
+/** Whether the groups from `s` up to and without `t` are a number; `next`: one ends right before it. */
+function isNumber(
+  text: string,
+  groups: readonly Group[],
+  s: number,
+  t: number,
+  next: boolean,
+): boolean {
   const first = groups[s] as Group;
   const last = groups[t - 1] as Group;
   const digits = last.before + last.digits - first.before;
   if (LETTER_OR_DIGIT.test(signBefore(text, first.from))) return false;
+  const head = text.slice(first.from, first.from + 2);
   const joined = text[first.from - 1];
   if (
+    !next &&
+    !head.includes('+') &&
+    // `1-555-123-4567`
+    !(s > 0 && isThreeThreeFour(groups, s)) &&
     joined !== undefined &&
     JOINS_NUMBER.includes(joined) &&
     LETTER_OR_DIGIT.test(signBefore(text, first.from - 1))
@@ -166,11 +235,8 @@ function isNumber(text: string, groups: readonly Group[], s: number, t: number):
     return false;
   }
   if (LETTER_OR_DIGIT.test(signAt(text, last.to))) return false;
-  const head = text.slice(first.from, first.from + 2);
   if (/^\(?[+0]/.test(head)) return digits >= 6 && digits <= 15;
-  return (
-    t - s === 3 && first.digits === 3 && (groups[s + 1] as Group).digits === 3 && last.digits === 4
-  );
+  return t - s === 3 && isThreeThreeFour(groups, s);
 }
 
 /** The phone numbers of one run; two that stand side by side are told apart at a `0`. */
@@ -184,9 +250,20 @@ function numbersOf(text: string, groups: readonly Group[], found: Found[]): void
   const digitsTo = (s: number, t: number) =>
     (groups[t - 1] as Group).before + (groups[t - 1] as Group).digits - (groups[s] as Group).before;
   let s = 0;
+  let next = false;
   while (s < end) {
     let t = end;
-    if (digitsTo(s, end) > 15) {
+    const behind = groups[s + 3];
+    if (!/^\(?[+0]/.test(text.slice((groups[s] as Group).from, (groups[s] as Group).to))) {
+      // Three, three and four: what follows behind a space or a `/` is not a part of it.
+      if (
+        behind !== undefined &&
+        isThreeThreeFour(groups, s) &&
+        /[ \u00a0/]/.test(text.slice((groups[s + 2] as Group).to, behind.from))
+      ) {
+        t = s + 3;
+      }
+    } else if (digitsTo(s, end) > 15) {
       // The next place a number may begin, so that this one has 6 to 15 digits.
       let k = s + 1;
       while (
@@ -197,13 +274,15 @@ function numbersOf(text: string, groups: readonly Group[], found: Found[]): void
         k += 1;
       if (k < end && digitsTo(s, k) <= 15) t = k;
     }
-    if (isNumber(text, groups, s, t)) {
+    if (isNumber(text, groups, s, t, next)) {
       found.push({ from: (groups[s] as Group).from, to: (groups[t - 1] as Group).to });
       s = t;
+      next = true;
       continue;
     }
+    next = false;
     s += 1;
-    while (s < end && !(groups[s] as Group).opens) s += 1;
+    while (s < end && !(groups[s] as Group).opens && !opensThreeThreeFour(text, groups, s)) s += 1;
   }
 }
 
@@ -212,8 +291,10 @@ export function phonesIn(text: string): Found[] {
   const masked = new Uint8Array(text.length);
   for (const { from, to } of addressesIn(text)) masked.fill(1, from, to);
   for (const { from, to } of mailsIn(text)) masked.fill(1, from, to);
-  for (const match of text.matchAll(NOT_A_PHONE)) {
-    masked.fill(1, match.index, match.index + match[0].length);
+  for (const pattern of [NOT_A_PHONE, AMOUNT]) {
+    for (const match of text.matchAll(pattern)) {
+      masked.fill(1, match.index, match.index + match[0].length);
+    }
   }
   const found: Found[] = [];
   let at = 0;

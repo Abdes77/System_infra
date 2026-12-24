@@ -56,6 +56,8 @@ function reader(sink: Sink, budget: Budget) {
 
   const fault = (path: string) => {
     sink.bad = true;
+    // A value wrong in two ways is one fault.
+    if (sink.faults.at(-1)?.path === path) return;
     if (sink.faults.length < sink.most) sink.faults.push({ channelId: sink.channelId, path });
   };
 
@@ -125,15 +127,14 @@ function reader(sink: Sink, budget: Budget) {
     return null;
   };
 
-  /** The own, enumerable data member `key`; a fault where there is none. */
-  const member = (from: object, key: string, path: string): { value: unknown } | null => {
+  /** The own, enumerable data member `key`, or null. */
+  const member = (from: object, key: string): { value: unknown } | null => {
     try {
       const own = Object.getOwnPropertyDescriptor(from, key);
       if (own?.enumerable && 'value' in own) return { value: own.value };
     } catch {
       // A proxy whose traps throw.
     }
-    fault(path);
     return null;
   };
 
@@ -152,8 +153,11 @@ function reader(sink: Sink, budget: Budget) {
     spend(1);
     for (const [key, read] of Object.entries(members) as [string, Read<unknown>][]) {
       const at = join(path, key);
-      const found = member(value as object, key, at);
-      if (found === null) continue;
+      const found = member(value as object, key);
+      if (found === null) {
+        fault(at);
+        continue;
+      }
       spendText(key);
       spend(2);
       out[key] = read(found.value, at);
@@ -180,9 +184,8 @@ function reader(sink: Sink, budget: Budget) {
         }
         spendText(key);
         spend(2);
-        const found = member(value as object, key, at);
-        if (found === null) continue;
-        const entry = read(found.value, at, key);
+        // No data member: `read` names the fault, so that of a channel stays with the channel.
+        const entry = read(member(value as object, key)?.value, at, key);
         // `__proto__` would set the prototype and not a member.
         if (entry !== undefined && !REFUSED_KEYS.has(key)) out[key] = entry;
       }
@@ -219,9 +222,10 @@ function reader(sink: Sink, budget: Budget) {
         spend(length === 0 ? 2 : 1);
         for (let i = 0; i < length; i += 1) {
           const at = join(path, i);
-          const found = member(value, String(i), at);
+          const found = member(value, String(i));
           spend(1);
-          if (found !== null) out.push(read(found.value, at));
+          if (found === null) fault(at);
+          else out.push(read(found.value, at));
         }
       } catch (error) {
         if (error === TOO_LARGE) throw error;

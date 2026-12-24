@@ -202,6 +202,10 @@ describe('each member', () => {
     expect(readDoc(input)).toEqual({ doc: null, faults: [{ channelId: null, path: '' }] });
   });
 
+  it.each(WRONG)('is named once: %s = %j', (path, value) => {
+    expect(readDoc(changed(path, value)).faults.filter((f) => f.path === path)).toHaveLength(1);
+  });
+
   it('is named for every channel that has a fault', () => {
     const input = changed('channels.a.text', 1);
     (input.channels as Bag).b = 2;
@@ -264,7 +268,14 @@ describe('hostile values', () => {
     throw new Error('no');
   };
 
-  it.each(['language', 'channels.a.text', 'claims.0.quote'])('a getter at %s', (path) => {
+  it.each([
+    'language',
+    'channels.a',
+    'channels.a.text',
+    'channels.a.options.topic',
+    'base.alt.p',
+    'claims.0.quote',
+  ])('a getter at %s', (path) => {
     const input = good() as unknown as Bag;
     const keys = path.split('.');
     const last = keys.pop() as string;
