@@ -4,9 +4,10 @@
 // what it ran as before the write. A role it runs as can never be widened under it; run as the
 // triggering user it may write and name nothing new, save what the template's own version of it
 // has (staff's work); what it did as a role is no cover for such a run (TUI04S01b), nor is staff's
-// version of a step the tenant changed, or one that runs as a role, nor a body that was switched
-// off (TUI04S01c). Staff's work alone, a disabled and an unchanged workflow are not judged; the
-// limit `workflows.active` is publish's.
+// version of a workflow the tenant changed in its trigger, its first step or any step (such a
+// workflow is judged whole as the tenant's: the review of TUI04S01c), or one that runs as a role,
+// nor a body that was switched off (TUI04S01c). Staff's work alone, a disabled and an unchanged
+// workflow are not judged; the limit `workflows.active` is publish's.
 import { type ConfigStack, diffBody } from '@erp/config';
 import { buildAccessPolicy, coverIssues, grantsOf, type RoleDef } from '@erp/permissions';
 import { describe, expect, it } from 'vitest';
@@ -535,41 +536,52 @@ describe('workflowUpgradeIssues: a template that moves a workflow from a role to
     );
   };
 
-  const TENANTS: [string, Body, ReturnType<typeof at>][] = [
+  // The tenant changed the steps or the trigger, so the whole workflow is judged as the tenant's,
+  // the record type of staff's trigger included (TUI04S01c and its review).
+  const triggerType = at(WF.template, 'missing_ref', ['trigger.typeId']);
+  const TENANTS: [string, Body, ReturnType<typeof at>[]][] = [
     [
       'a step that empties a field of the trigger’s record',
       then(blankPriority),
-      at(WF.template, 'run_as_exceeds', [
-        { step: S.b, action: 'update' },
-        { step: S.b, field: F.priority },
-      ]),
+      [
+        at(WF.template, 'run_as_exceeds', [
+          { step: S.b, action: 'update' },
+          { step: S.b, field: F.priority },
+        ]),
+        triggerType,
+      ],
     ],
     [
       'a mailed {{ subject }}',
       then(mail('{{ subject }}', S.b)),
-      at(WF.template, 'run_as_exceeds', [
-        { path: `steps.${S.b}.body.en`, typeId: TICKET, field: F.subject },
-      ]),
+      [
+        at(WF.template, 'run_as_exceeds', [
+          { path: `steps.${S.b}.body.en`, typeId: TICKET, field: F.subject },
+        ]),
+        triggerType,
+      ],
     ],
     [
       'a mail that names who saved the record',
       then(mail('{{ trigger_user }}', S.b)),
-      at(WF.template, 'run_as_exceeds', [
-        { path: `steps.${S.b}.body.en`, typeId: TICKET, field: 'updatedBy' },
-      ]),
+      [
+        at(WF.template, 'run_as_exceeds', [
+          { path: `steps.${S.b}.body.en`, typeId: TICKET, field: 'updatedBy' },
+        ]),
+        triggerType,
+      ],
     ],
-    // The tenant changed the trigger, so all of it is judged as the tenant's (TUI04S01c).
     [
       'a trigger name',
       watchPriority,
-      at(WF.template, 'missing_ref', ['trigger.typeId', 'trigger.fields.0']),
+      [at(WF.template, 'missing_ref', ['trigger.typeId', 'trigger.fields.0'])],
     ],
   ];
 
   it.each(TENANTS)(
     'what the tenant added while it ran as a role is refused: %s',
-    (_l, mine, issue) => {
-      expect(moved(SVC, 'trigger', mine)).toEqual([issue]);
+    (_l, mine, issues) => {
+      expect(moved(SVC, 'trigger', mine)).toEqual(issues);
     },
   );
 
@@ -596,7 +608,9 @@ describe('workflowUpgradeIssues: a template that moves a workflow from a role to
 });
 
 // The independent review of TUI04S01b, part C: staff's version of a step says nothing about what the
-// tenant made of it, and a workflow that was switched off was never judged by a publish.
+// tenant made of it, and a workflow that was switched off was never judged by a publish. The review
+// of TUI04S01c: nor does it say anything about a step the tenant left alone in a workflow he changed
+// elsewhere, so such a workflow is judged whole as his, as a workflow of his own is.
 describe('workflowUpgradeIssues: what staff’s version and a body that was off do not cover (TUI04S01c)', () => {
   const svc = role(SVC, svcRules(false));
   const mail = (address: string, text: string, stepId = S.a, next?: string): Obj => ({
@@ -639,21 +653,38 @@ describe('workflowUpgradeIssues: what staff’s version and a body that was off 
   ];
   /** What the service role gives, against nobody. */
   const svcAgainstNobody = [{ kind: 'action', typeId: TICKET, action: 'read' }];
+  /** The record type of staff's trigger, in a workflow that is judged whole as the tenant's. */
+  const triggerType = at(WF.template, 'missing_ref', ['trigger.typeId']);
 
-  /** Staff's workflow, the tenant's change of its step, and what that step does as the tenant's. */
-  const CHANGED: [string, Obj, Obj, unknown[]][] = [
+  /**
+   * Staff's workflow, the tenant's change of its step, what that step does as the tenant's, and
+   * what the changed workflow names that nobody sees (after the role's read, against nobody).
+   */
+  const CHANGED: [string, Obj, Obj, unknown[], ReturnType<typeof at>[]][] = [
     [
       'a mail sent to another address',
       mail(STAFF, '{{ subject }}'),
       mail(MINE, '{{ subject }}'),
       [reads(S.a, F.subject)],
+      [
+        triggerType,
+        at(WF.template, 'invalid_formula', [
+          { path: `steps.${S.a}.body.en`, code: 'unknown_name' },
+        ]),
+      ],
     ],
-    ['another value written', setPriority('1'), setPriority('BLANK'), blanked],
+    [
+      'another value written',
+      setPriority('1'),
+      setPriority('BLANK'),
+      blanked,
+      [at(WF.template, 'missing_ref', ['trigger.typeId', `steps.${S.a}.values.${F.priority}`])],
+    ],
   ];
 
-  describe.each(CHANGED)('%s', (_label, staffs, mine, found) => {
+  describe.each(CHANGED)('%s', (_label, staffs, mine, found, unseen) => {
     const v1 = bodyOf(SVC, { steps: [staffs] });
-    const refused = [at(WF.template, 'run_as_exceeds', found)];
+    const refused = [at(WF.template, 'run_as_exceeds', found), triggerType];
 
     it('is refused when the template moves the workflow from a role to the triggering user', () => {
       expect(upgraded(v1, asTrigger(v1), { steps: [mine] })).toEqual(refused);
@@ -667,6 +698,7 @@ describe('workflowUpgradeIssues: what staff’s version and a body that was off 
     it('is judged against nobody when the workflow was off and runs as a role when switched on', () => {
       expect(upgraded(off(v1), v1, { steps: [mine] })).toEqual([
         at(WF.template, 'run_as_exceeds', svcAgainstNobody),
+        ...unseen,
       ]);
     });
 
@@ -701,7 +733,7 @@ describe('workflowUpgradeIssues: what staff’s version and a body that was off 
     });
   });
 
-  it('staff’s version covers a step only at that step: the same read of another step of staff’s is no cover', () => {
+  it('staff’s version covers nothing of a workflow the tenant changed: the same read in another step of staff’s is no cover', () => {
     const v1 = bodyOf(SVC, {
       steps: [mail(STAFF, 'Hello', S.a, S.b), mail(STAFF, '{{ subject }}', S.b)],
     });
@@ -710,10 +742,11 @@ describe('workflowUpgradeIssues: what staff’s version and a body that was off 
     };
     expect(upgraded(v1, asTrigger(v1), change)).toEqual([
       at(WF.template, 'run_as_exceeds', [reads(S.a, F.subject)]),
+      triggerType,
     ]);
   });
 
-  it('a step left alone is covered for what it does in staff’s version, not for what a changed step before it makes of it', () => {
+  it('a step left alone behind one the tenant changed is judged as the tenant’s, by what the changed step makes of it', () => {
     const make = (typeId: string): Obj => ({ ...create(typeId, []), saveAs: 'made', next: S.b });
     const then = update({ kind: 'var', name: 'made' }, [], S.b);
     const trigger = { kind: 'button', typeId: TICKET };
@@ -723,6 +756,7 @@ describe('workflowUpgradeIssues: what staff’s version and a body that was off 
         { step: S.a, action: 'create' },
         { step: S.b, action: 'update' },
       ]),
+      triggerType,
     ]);
   });
 
@@ -774,7 +808,7 @@ describe('workflowUpgradeIssues: what staff’s version and a body that was off 
     expect(upgraded(v1, asTrigger(v1), { name: { en: 'Ours' } })).toEqual([]);
   });
 
-  it('run as a role, staff’s version names who saved the record only at a step the tenant left alone', () => {
+  it('run as a role, staff’s version names who saved the record only in a workflow the tenant left alone', () => {
     // Version 2 drops the field `trigger_user`, so the name now means the person. It narrows the
     // role as well: an unchanged workflow on an unchanged role is not judged.
     const named = field(F.ownerNote, TICKET, 'trigger_user');
@@ -797,6 +831,7 @@ describe('workflowUpgradeIssues: what staff’s version and a body that was off 
     const v1 = bodyOf(SVC, { steps: [mail(STAFF, 'Hello')] });
     expect(upgraded(off(v1), v1, { steps: [mail(MINE, '{{ trigger_user }}')] })).toEqual([
       at(WF.template, 'run_as_exceeds', [...svcAgainstNobody, reads(S.a, 'updatedBy')]),
+      triggerType,
     ]);
   });
 
@@ -808,6 +843,154 @@ describe('workflowUpgradeIssues: what staff’s version and a body that was off 
     expect(check(stack(off(v1), false, 1), stack(v1, true, 2))).toEqual([
       at(WF.template, 'run_as_exceeds', [{ kind: 'action', typeId: TICKET, action: 'delete' }]),
     ]);
+  });
+
+  // The review of TUI04S01c. A step works on what the other steps hand it, so a step of staff's that
+  // the tenant left alone is not staff's work in a workflow the tenant changed elsewhere: the three
+  // ways the builder left open, and the first step. In each the tenant changed one step (or which
+  // step is first), and what is refused is what a step he left alone does.
+  describe('review: a workflow the tenant changed anywhere is judged whole as the tenant’s', () => {
+    const ask = (text: string, stepId = S.a, next = S.b): Obj => ({
+      id: stepId,
+      type: 'ai',
+      instruction: { en: text },
+      output: { kind: 'text' },
+      saveAs: 'found',
+      next,
+    });
+    const send = (to: string, text: string, stepId = S.b): Obj => ({
+      id: stepId,
+      type: 'email',
+      to: [{ formula: to }],
+      subject: { en: 'x' },
+      body: { en: text },
+    });
+    const lookUp = (connectionId: string): Obj => ({
+      id: S.a,
+      type: 'callConnector',
+      connectionId,
+      operation: 'find',
+      input: {},
+      outputs: [{ name: 'email', pointer: '/email', type: 'text' }],
+      saveAs: 'crm',
+      next: S.b,
+    });
+    const only = (formula: string): Obj => ({
+      id: S.a,
+      type: 'condition',
+      when: { formula },
+      // biome-ignore lint/suspicious/noThenProperty: `then` is the branch member of a condition step
+      then: S.b,
+    });
+    const blankIt = setPriority('BLANK', S.b);
+    const wrote = [
+      { step: S.b, action: 'update' },
+      { step: S.b, field: F.priority },
+    ];
+
+    /** Staff's steps, the tenant's change of the body, and what the steps he left alone do. */
+    const WAYS: [string, Obj[], Body, unknown[]][] = [
+      [
+        '(a) his changed mail sends out the saved answer of staff’s untouched ai step',
+        [ask('Sum up {{ subject }}'), send(`"${STAFF}"`, '{{ found.answer }}')],
+        { steps: [ask('Sum up {{ subject }}'), send(`"${MINE}"`, '{{ found.answer }}')] },
+        [{ path: `steps.${S.a}.instruction.en`, typeId: TICKET, field: F.subject }],
+      ],
+      [
+        '(b) staff’s untouched mail takes its address from his changed step',
+        [lookUp(id(60)), send('crm.email', '{{ subject }}')],
+        { steps: [lookUp(id(61)), send('crm.email', '{{ subject }}')] },
+        [reads(S.b, F.subject)],
+      ],
+      [
+        '(c) he opens staff’s condition, so staff’s untouched update runs for every record',
+        [only('subject = "x"'), blankIt],
+        { steps: [only('1 = 1'), blankIt] },
+        wrote,
+      ],
+      [
+        'he makes staff’s second step the first, past staff’s condition',
+        [only('1 = 2'), blankIt],
+        { start: S.b },
+        wrote,
+      ],
+    ];
+
+    describe.each(WAYS)('%s', (_label, steps, change, found) => {
+      const v1 = bodyOf(SVC, { steps });
+      const refused = [at(WF.template, 'run_as_exceeds', found), triggerType];
+
+      it('is refused when the template moves the workflow from a role to the triggering user', () => {
+        expect(upgraded(v1, asTrigger(v1), change)).toEqual(refused);
+      });
+
+      it('is refused when the workflow was off and runs as the triggering user when switched on', () => {
+        const on = asTrigger(v1);
+        expect(upgraded(off(on), on, change)).toEqual(refused);
+      });
+
+      it('upgrades when the tenant changed only its name, its description or whether it is on, or nothing', () => {
+        const on = asTrigger(v1);
+        for (const kept of [
+          { name: { en: 'Ours' } },
+          { description: { en: 'What we use it for' } },
+          null,
+        ]) {
+          expect(upgraded(v1, on, kept)).toEqual([]);
+          expect(upgraded(off(on), on, kept)).toEqual([]);
+        }
+        // Staff ship it switched off and the tenant switched it on: what the next version makes it
+        // do is still staff's work.
+        const plain = off(asTrigger(bodyOf(SVC, { steps: [mail(STAFF, 'Hello')] })));
+        expect(upgraded(plain, off(on), { enabled: true })).toEqual([]);
+      });
+    });
+
+    it('the steps in another order are a change: the workflow is judged whole', () => {
+      const [first, second] = [mail(STAFF, '{{ subject }}', S.a, S.b), mail(STAFF, 'Hello', S.b)];
+      const v1 = bodyOf(SVC, { steps: [first, second] });
+      expect(upgraded(v1, asTrigger(v1), { steps: [second, first] })).toEqual([
+        at(WF.template, 'run_as_exceeds', [reads(S.a, F.subject)]),
+        triggerType,
+      ]);
+    });
+
+    it('run as a role: the person staff’s untouched ai step names is not covered when the tenant’s changed mail sends its answer out', () => {
+      // Version 2 drops the field `trigger_user`, so the name now means the person, and narrows the
+      // role, so the workflow is judged.
+      const named = field(F.ownerNote, TICKET, 'trigger_user');
+      const base = bodyOf(SVC, {
+        steps: [ask('Who is {{ trigger_user }}'), send(`"${STAFF}"`, '{{ found.answer }}')],
+      });
+      const tw = workflow(WF.template, base, 'tw');
+      const issuesOf = (change: Body) => {
+        const patch = patchOn(WF.template, base, { ...base, ...change });
+        return check(
+          stackOf([role(SVC, svcRules(true)), named, tw], [patch]),
+          stackOf([svc, tw], [patch], 2),
+        );
+      };
+      expect(issuesOf({ name: { en: 'Ours' } })).toEqual([]);
+      expect(
+        issuesOf({
+          steps: [ask('Who is {{ trigger_user }}'), send(`"${MINE}"`, '{{ found.answer }}')],
+        }),
+      ).toEqual([
+        at(WF.template, 'run_as_exceeds', [
+          { path: `steps.${S.a}.instruction.en`, typeId: TICKET, field: 'updatedBy' },
+        ]),
+      ]);
+    });
+
+    it('run as a role: a record type hidden from the role, which the next version makes staff’s trigger, is covered only in a workflow the tenant left alone', () => {
+      // The role reads no vault, and a role's run with no trigger fields and no condition starts
+      // for records the role cannot read: the tenant's changed mail would tell of every vault saved.
+      const v1 = bodyOf(SVC, { steps: [mail(STAFF, 'Saved')] });
+      const v2 = { ...v1, trigger: { kind: 'record', typeId: VAULT, on: ['created'] } };
+      expect(upgraded(v1, v2, { name: { en: 'Ours' } })).toEqual([]);
+      expect(upgraded(v1, v2, null)).toEqual([]);
+      expect(upgraded(v1, v2, { steps: [mail(MINE, 'Saved')] })).toEqual([triggerType]);
+    });
   });
 });
 

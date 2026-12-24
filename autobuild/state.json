@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "01Mqro99RJ4NbdKnPQqjDDt1",
   "lean": true,
-  "current": {
-    "id": "TUI04S01c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "654d20340526a63421a448de286f89340d69e5d6",
-    "issued": false,
-    "issued_at": "2026-12-24T15:56:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI04S01": {
       "status": "done",
@@ -128,8 +119,12 @@
       "review": "applied"
     },
     "TUI04S01c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T18:56:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -160,5 +155,6 @@
   ],
   "watchdog": "trig_01AMbYTsBuoXnkFAsvYRnxfo",
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-24T11:42:30Z"
+  "taken_over_at": "2026-12-24T11:42:30Z",
+  "reason": "hand-over and spec after S01c"
 }
