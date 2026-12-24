@@ -10749,3 +10749,4 @@ Where the design leaves the first cut or the build report; all decisions with th
 - TWS1S07: a yes to the version that is live already keeps the previous one as it was, so that "back" does not lead to the same content.
 - TWS1S07: every change of a site's row or of what may be shown (made, yes for a test, withdrawal too) gives `site.state.changed`; only the name (`site.renamed`), a feedback, a saved version and a private link have events of their own.
 - TWS1S07: `makePreview` refuses a stopped site (`site_stopped`), whose addresses answer nothing; `previewUrl` is `https`, and on a local stack `http` with the port of `SITES_DOMAIN`, as the portal's addresses.
+- TWS1S07 (review): `openPreview` asks for the site's status itself and opens nothing on a stopped site: the gate keeps a status for ten seconds, and nothing made a caller ask the gate first. A paused or new site's links open.

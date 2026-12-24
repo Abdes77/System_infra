@@ -7,11 +7,13 @@ import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { portalTokenHash } from '../../src/portal/session.ts';
 import {
+  approveVersion,
   flagVersion,
   makePreview,
   openPreview,
   PREVIEW_TTL_MS,
   passEveryLook,
+  pauseSite,
   previewUrl,
   setRiskCheck,
   stopSite,
@@ -47,12 +49,13 @@ const code = (value: string) => expect.objectContaining({ name: 'SiteStoreError'
 async function shown() {
   const siteId = await emptySite(t);
   const version = await save(t, siteId, 'preview');
-  const { versionId } = version;
+  const { versionId, sha256 } = version;
   const actor = person();
   const link = await makePreview(db(), actor, versionId);
   return {
     siteId,
     versionId,
+    sha256,
     actor,
     ...link,
     open: () => openPreview(siteRef(t, siteId), link.token),
@@ -148,6 +151,21 @@ describe('a private link', () => {
     expect((await open())?.versionId).toBe(versionId);
     await makePreview(db(), person(), versionId);
     await flag();
+    expect(await open()).toBeNull();
+  });
+
+  it('of a paused site opens; of one that staff stopped: nothing', async () => {
+    const { siteId, versionId, sha256, open } = await shown();
+    await approveVersion(db(), person(), {
+      siteId,
+      versionId,
+      sha256,
+      purpose: 'go_live',
+      expectedRev: 1,
+    });
+    await pauseSite(db(), person(), { siteId });
+    expect((await open())?.versionId).toBe(versionId);
+    await stopSite(getTenantDb(t.tenantId, 'admin'), staff(), { siteId, code: 'fake_bank' });
     expect(await open()).toBeNull();
   });
 

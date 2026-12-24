@@ -67,8 +67,8 @@ export async function makePreview(
 
 /**
  * The version a private link opens at this site, or null: no such link in the tenant of the host, a
- * version of another site, expired, deleted, or waiting for staff now. `site` is what the gate's
- * `open` answered (it refuses a stopped site).
+ * version of another site, expired, deleted, or waiting for staff now, or staff stopped the site: the
+ * gate's `open`, whose answer `site` is, keeps the status for some seconds. A paused site's opens.
  */
 export async function openPreview(
   site: SiteRef,
@@ -80,8 +80,9 @@ export async function openPreview(
       `select v.id::text as id, v.doc
          from tenant.site_previews p
          join tenant.site_versions v on v.tenant_id = p.tenant_id and v.id = p.version_id
+         join tenant.sites s on s.tenant_id = v.tenant_id and s.id = v.site_id
         where p.tenant_id = $1::uuid and p.token_hash = $2 and p.expires_at > now()
-          and v.site_id = $3::uuid and not ${WAITS_FOR_STAFF}`,
+          and v.site_id = $3::uuid and s.status <> 'stopped' and not ${WAITS_FOR_STAFF}`,
       [tx.tenantId, portalTokenHash(token), site.siteId],
     ),
   );
