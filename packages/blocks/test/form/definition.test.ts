@@ -39,7 +39,7 @@ describe('form and detail block definitions', () => {
     expect(formBlock.feature).toBe('core');
     expect(detailBlock.feature).toBe('core');
     expect(formBlock.events).toEqual(['saved', 'cancelled']);
-    expect(detailBlock.events).toEqual(['edit']);
+    expect(detailBlock.events).toEqual(['edit', 'deleted']);
   });
 
   it('fills defaults and refuses settings it cannot show', () => {

@@ -1,5 +1,6 @@
-// The detail block in the page: one record read-only, its fields in sections, and an edit
-// button (event `edit`) for a user who may change the record.
+// The detail block in the page: one record read-only, its fields in sections, an edit button
+// (event `edit`) for a user who may change the record and, with `showDelete`, a delete button
+// (event `deleted`). While the record is being deleted the block draws the row it holds.
 import type { ResolvedRecordType } from '@erp/config';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { RecordRow } from '@erp/records/model';
@@ -10,7 +11,9 @@ import { FieldValue } from '../../fields/index.ts';
 import { usePageScope, useRecord } from '../../hooks.ts';
 import { resolveRecordId, resolveSections, storedValue } from '../form/model.ts';
 import { Actions } from './Actions.tsx';
+import { DeleteDialog, Deleted } from './DeleteDialog.tsx';
 import type { DetailSettings } from './settings.ts';
+import { useDelete } from './useDelete.ts';
 
 function Notice({ id, children, alert }: { id: string; children: string; alert?: boolean }) {
   return (
@@ -30,20 +33,31 @@ export default function DetailBlock(props: BlockProps<DetailSettings>) {
   const { recordTypes, scope } = usePageScope();
   const type = recordTypes.find((x) => x.id === props.settings.typeId);
   const recordId = resolveRecordId(props.settings.recordId, scope);
-  const record = useRecord(props.settings.typeId, type ? recordId : null);
+  const removal = useDelete(recordId, props.emit);
+  const record = useRecord(props.settings.typeId, type && !removal.deleted ? recordId : null);
   const { id } = props;
   if (!type) return <Notice id={id}>{t('detail.unavailable')}</Notice>;
   if (!recordId) return <Notice id={id}>{t('detail.noRecord')}</Notice>;
-  if (record.status === 'pending') return <Notice id={id}>{t('detail.loading')}</Notice>;
-  if (record.status === 'error') {
+  if (removal.deleted) return <Deleted id={id} />;
+  if (!removal.held && record.status === 'pending') {
+    return <Notice id={id}>{t('detail.loading')}</Notice>;
+  }
+  if (!removal.held && record.status === 'error') {
     return (
       <Notice id={id} alert>
         {t('detail.loadFailed')}
       </Notice>
     );
   }
-  if (!record.row) return <Notice id={id}>{t('detail.notFound')}</Notice>;
-  return <DetailView {...props} type={type} row={record.row} />;
+  const row = removal.held ?? record.row;
+  if (!row) return <Notice id={id}>{t('detail.notFound')}</Notice>;
+  const onDelete = props.settings.showDelete && type.access.delete.allow ? removal.open : undefined;
+  return (
+    <>
+      <DetailView {...props} type={type} row={row} onDelete={onDelete} />
+      <DeleteDialog type={type} removal={removal} reread={record.refetch} />
+    </>
+  );
 }
 
 function DetailView({
@@ -52,7 +66,12 @@ function DetailView({
   emit,
   type,
   row,
-}: BlockProps<DetailSettings> & { type: ResolvedRecordType; row: RecordRow }) {
+  onDelete,
+}: BlockProps<DetailSettings> & {
+  type: ResolvedRecordType;
+  row: RecordRow;
+  onDelete: ((row: RecordRow, opener: HTMLElement) => void) | undefined;
+}) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const sections = useMemo(
@@ -66,7 +85,7 @@ function DetailView({
       data-record-id={row.id}
       className="flex flex-col gap-4"
     >
-      <Actions type={type} row={row} showPdf={settings.showPdf} emit={emit} />
+      <Actions type={type} row={row} showPdf={settings.showPdf} emit={emit} onDelete={onDelete} />
       {sections.map((section, i) => (
         <Card key={i} data-slot="detail-section" className="gap-5 p-4 shadow-none sm:p-6">
           {section.title ? (

@@ -101,6 +101,20 @@ makes a record; without it "New record".
   in a live region), tabs follow the arrow keys in the reading direction and Home/End, and a
   chart carries a visually hidden table of its numbers.
 
+## Detail: delete, and tabs that need a feature
+
+`detail` has the setting `showDelete`: a button "Delete" for a user whose resolved type allows
+deleting. The dialog names the record (its label field where that reads as a name, else the type)
+and calls `removeRecord` with the version shown. The runtime takes the row out of its cache before
+the server answers, so the row, the dialog and the state live in the outer block (`useDelete.ts`).
+A refusal stays in the open dialog; `CONFLICT` with the reason `referenced` and any other
+`CONFLICT` have their own texts, and the second re-reads the record. The event `deleted` carries
+the last plain values; the block then says "Deleted." and reads the record no more.
+
+A tab of `tabs` may name a `feature`: without that key the tab is not offered, the first shown tab
+opens in its place, and with no tab left the block shows nothing. The row of tabs scrolls inside
+itself.
+
 ## Calendar
 
 Block `calendar` (feature `calendar.view`, off unless granted; version 1) shows the records of up

@@ -485,6 +485,11 @@
           "title": "Show PDF button",
           "x-label": "records:detail.settings.showPdf",
           "type": "boolean"
+        },
+        "showDelete": {
+          "title": "Show delete button",
+          "x-label": "records:detail.settings.showDelete",
+          "type": "boolean"
         }
       },
       "required": [
@@ -1020,6 +1025,12 @@
                 },
                 "title": "Label",
                 "x-label": "records:tabs.settings.label"
+              },
+              "feature": {
+                "title": "Feature",
+                "x-label": "records:tabs.settings.feature",
+                "type": "string",
+                "maxLength": 100
               }
             },
             "required": [

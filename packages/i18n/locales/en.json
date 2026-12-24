@@ -559,7 +559,22 @@
         "sections": "Sections",
         "sectionTitle": "Section title",
         "fields": "Fields",
-        "field": "Field"
+        "field": "Field",
+        "showDelete": "Show delete button"
+      },
+      "delete": "Delete",
+      "deleteTitle": "Delete {{label}}?",
+      "deleteWarning": "This cannot be undone here.",
+      "deleteCancel": "Cancel",
+      "deleting": "Deleting…",
+      "deleted": "Deleted.",
+      "deleteRefused": {
+        "referenced": "Other records still point at this one, so it cannot be deleted.",
+        "changed": "The record changed. Look at it again before you delete it.",
+        "forbidden": "You may not delete this record.",
+        "notFound": "This record does not exist any more, or you may not see it.",
+        "offline": "No answer from the server. Check the connection and try again.",
+        "other": "The record could not be deleted. Try again."
       }
     },
     "text": {
@@ -572,7 +587,8 @@
         "tabs": "Tabs",
         "tabId": "Tab id",
         "label": "Label",
-        "variable": "Variable"
+        "variable": "Variable",
+        "feature": "Feature"
       }
     },
     "button": {

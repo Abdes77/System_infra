@@ -12,7 +12,7 @@ export const detailBlock = defineBlock<DetailSettings>({
   settings: detailSettings,
   migrate: (settings) => detailSettings.parse(settings),
   data: (settings, scope) => recordNeeds(settings.typeId, settings.recordId, scope),
-  events: ['edit'],
+  events: ['edit', 'deleted'],
   // One record as sections of label and value; only the fields the user sees (the resolved
   // type has no hidden field, and the record store removed their values).
   print: ({ settings }, ctx) => {
