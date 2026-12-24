@@ -4,7 +4,7 @@
 // registry row and the sealed credentials of `client`, `admin` and `migrator`, written with the
 // functions of `pnpm db:databases` (tools/db/databases.mjs) from the target's own `_B` URLs and a
 // key list made here. Each path the app and the tools take is walked: tenant reads and
-// `commitChange` writes, an online step's `forEachTenant`, the isolation probe, `purgeTenantData`,
+// `commitChange` writes, an online step's `forEachTenant`, the isolation probe, `purgeTenantData`, the batch purge,
 // `tenantDatabaseIds` and the synchronous `tenantPool`; then the same paths without the key.
 //
 // This file is the only one that writes `b`'s credentials on `multi`; `afterAll` removes them, the
@@ -15,7 +15,7 @@
 // gets them. The cases run in order on one tenant.
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { checkCredentialUrl, setCredential } from '../../../../tools/db/databases.mjs';
 import { expireFeed, readFeedHeads } from '../../src/change-feed.ts';
 import {
@@ -33,11 +33,13 @@ import { type Env, loadDbEnv } from '../../src/env.ts';
 import { probeIsolation } from '../../src/isolation-probe.ts';
 import { runOnline } from '../../src/online.ts';
 import { platformApi } from '../../src/platform-api.ts';
+import { purgeOrder, purgeTenantBatch } from '../../src/purge.ts';
 import { resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
 import { loadSecretKeys, type RingKey } from '../../src/seal.ts';
 import { endTenantPools, purgeTenantData, tenantDbFor, tenantPool } from '../../src/tenant-db.ts';
 import { passwordsOf } from '../../src/url-scrub.ts';
 import { commitChange } from '../../src/write-path.ts';
+import { madeTooLate } from '../dated/parts-support.ts';
 import { createMultiTenant, type MultiTenant, multiEnv } from '../multi.ts';
 
 type Sql = ReturnType<typeof postgres>;
@@ -311,9 +313,12 @@ describe('a tenant database reached only through sealed credentials (target mult
     expect(await datedPartsDatabaseIds({ env })).toEqual(['b', 'main']);
     const parts = await datedPartsStatus('b', { env });
     expect(new Set(parts.map((p) => p.parent)).size).toBeGreaterThan(0);
-    // The run after the migrations made every part: the owner run has nothing left to create.
+    // The run after the migrations made every part: the owner run has nothing left to create but
+    // a day that became due since, at midnight UTC.
     const actions = await maintainDatedParts('b', { env });
-    expect(actions.filter((a) => a.action === 'created')).toEqual([]);
+    const made = actions.filter((a) => a.action === 'created').map((a) => a.part);
+    const migratedAt = new Date(inject('migrationsStartedAt'));
+    expect(madeTooLate(made, migratedAt, new Date())).toEqual([]);
     // The two feed calls read the process environment: that of this file for the case, with every
     // other URL (the `_B` ones of a split run) empty.
     try {
@@ -329,6 +334,17 @@ describe('a tenant database reached only through sealed credentials (target mult
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it('5c. the batch purge of a deletion (purgeOrder, purgeTenantBatch) as admin reaches b (T11F merged with TS6A)', async () => {
+    const order = await purgeOrder('b', env);
+    const before = await rowsOf('b');
+    const [table] = order.filter((name) => (before[`tenant.${name}`] ?? 0) > 0);
+    if (!table) throw new Error('the tenant of this file has no row on b');
+    expect(await purgeTenantBatch(tenantId(), table, 10_000, env)).toBe(before[`tenant.${table}`]);
+    expect(await purgeTenantBatch(tenantId(), table, 10_000, env)).toBe(0);
+    const { [`tenant.${table}`]: _gone, ...rest } = before;
+    expect(await rowsOf('b')).toEqual(rest);
   });
 
   it('6. purgeTenantData as admin empties the rows of the tenant on b and leaves its hosting row', async () => {
@@ -378,6 +394,7 @@ describe('a tenant database reached only through sealed credentials (target mult
         expectSeal(await rejection(commitChange(tenantDbFor(tenantId(), role, bad), change('no'))));
       }
       expectSeal(await rejection(purgeTenantData(tenantId(), bad)));
+      expectSeal(await rejection(purgeOrder('b', bad)));
       expectSeal(await rejection(probeIsolation({ env: bad, databaseIds: ['b'] })));
       for (const error of errors) expectClean(error);
     }

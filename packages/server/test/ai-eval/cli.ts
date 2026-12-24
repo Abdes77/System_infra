@@ -12,7 +12,7 @@ import { median } from '../../../../tools/kpi/k3-compare.mjs';
 import { costOf } from '../../src/ai/prices.ts';
 import { testApp } from '../../src/testing.ts';
 import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
-import { type EvalKind, loadCases, loadStepCases } from './case.ts';
+import { type EvalKind, loadActionCases, loadCases, loadStepCases } from './case.ts';
 import { checkStepCase, type ModelUse, type StepOutcome } from './checks.ts';
 import { clearModelSettings, evaluateCase, runStepCase } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
@@ -182,7 +182,8 @@ function runnables(task: string): Runnable[] {
     }));
   }
   const app = testApp();
-  return loadCases(task).map((c) => ({
+  const cases = task === 'chat' ? [...loadCases('chat'), ...loadActionCases()] : loadCases(task);
+  return cases.map((c) => ({
     id: c.id,
     kind: c.kind,
     run: async (world, live) => {

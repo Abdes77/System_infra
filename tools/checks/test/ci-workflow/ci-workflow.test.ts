@@ -180,11 +180,22 @@ const REVIEWED = "github.event_name == 'pull_request' && github.base_ref == 'mai
 const GATED = { if: "steps.gate.outputs.run == 'true'" };
 const HOSTED = 'MIGRATOR_PLATFORM_DATABASE_URL';
 const step = (name: string, run: string, more: Tree = {}): Tree => ({ name, run, ...more });
+/**
+ * The actions, each at the commit its version tag named on 24 December 2026 (`git ls-remote` of its
+ * repository, the commit an annotated tag points at). A tag can be moved to other code.
+ */
+const ACTIONS = {
+  checkout: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
+  pnpm: 'pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1',
+  node: 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020',
+  restore: 'actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830',
+  save: 'actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830',
+};
 /** The steps every job starts with: the commit, the tools, the packages. */
 const start = (checkout: Tree, more: Tree = {}): Tree[] => [
-  { uses: 'actions/checkout@v4', ...more, ...checkout },
-  { uses: 'pnpm/action-setup@v4', ...more },
-  { uses: 'actions/setup-node@v4', with: { 'node-version': '22', cache: 'pnpm' }, ...more },
+  { uses: ACTIONS.checkout, ...more, ...checkout },
+  { uses: ACTIONS.pnpm, ...more },
+  { uses: ACTIONS.node, with: { 'node-version': '22', cache: 'pnpm' }, ...more },
   step('Install packages', 'pnpm install --frozen-lockfile', more),
 ];
 const SETUP = step('Create local roles and databases', 'pnpm db:setup');
@@ -218,6 +229,19 @@ pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
 pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"`,
     { ...GATED, env: { VERCEL_PROJECT_ID: secret(`VERCEL_${app.toUpperCase()}_PROJECT_ID`) } },
   );
+
+const BROWSER_CACHE = {
+  path: '~/.cache/ms-playwright',
+  key: 'playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}',
+};
+/** `command`, which ends itself after a time, up to three times; red after the third. */
+const threeTries = (command: string, what: string) => `|
+for try in 1 2 3; do
+  if ${command}; then exit 0; fi
+  echo "::warning::${what}: try $try of 3 failed or was cut after 4 minutes"
+done
+echo "::error::${what}: failed three times"
+exit 1`;
 
 /** Every key and value of ci.yml. A change of the workflow is a change here, for a reviewer to read. */
 const CI_REVIEWED: Tree = {
@@ -268,11 +292,12 @@ const CI_REVIEWED: Tree = {
         }),
       ],
     },
-    e2e: {
+    browser: {
       ...MACHINE,
-      'timeout-minutes': '45',
+      'timeout-minutes': '30',
+      strategy: { 'fail-fast': 'false', matrix: { shard: '[1, 2, 3]' } },
       concurrency: {
-        group: 'e2e-${{ github.ref }}',
+        group: 'e2e-${{ github.ref }}-${{ matrix.shard }}',
         'cancel-in-progress': "${{ github.ref != 'refs/heads/main' }}",
       },
       services: SERVICES,
@@ -280,11 +305,41 @@ const CI_REVIEWED: Tree = {
       steps: [
         ...start({}),
         step(
-          'Install Chromium for Playwright',
-          'pnpm exec playwright install --with-deps chromium',
+          'Read the version of Playwright',
+          `|
+version=$(node -p "require('@playwright/test/package.json').version")
+echo "version=$version" >> "$GITHUB_OUTPUT"`,
+          { id: 'playwright' },
         ),
+        { uses: ACTIONS.restore, with: BROWSER_CACHE },
+        step(
+          'Install the system packages of Chromium',
+          threeTries(
+            'sudo env "PATH=$PATH" timeout --kill-after=10 240 node_modules/.bin/playwright install-deps chromium',
+            'System packages of Chromium',
+          ),
+        ),
+        step(
+          'Install Chromium for Playwright',
+          threeTries(
+            'timeout --kill-after=10 240 pnpm exec playwright install chromium',
+            'Download of Chromium',
+          ),
+        ),
+        { uses: ACTIONS.save, with: BROWSER_CACHE },
         SETUP,
-        step('Browser suite', 'pnpm test:e2e'),
+        step('Browser suite', 'node tools/e2e/shard.mjs ${{ matrix.shard }}/3'),
+      ],
+    },
+    e2e: {
+      needs: 'browser',
+      if: 'always()',
+      ...MACHINE,
+      'timeout-minutes': '5',
+      steps: [
+        step('Every part passed', 'test "$BROWSER" = success', {
+          env: { BROWSER: '${{ needs.browser.result }}' },
+        }),
       ],
     },
     migrate: {
@@ -373,14 +428,28 @@ type Jobs = Record<string, Job>;
 const jobsOf = (w: Tree) => w.jobs as Jobs;
 const text = (value: unknown) => JSON.stringify(value) ?? '';
 
+/** Whether the job runs `command` for shard 1 to n of n, and is red when one of them fails. */
+function runsEveryShard(job: Job, command: string): boolean {
+  const { strategy, steps } = job;
+  const shard = String((strategy?.matrix as Tree | undefined)?.shard);
+  const n = shard.split(',').length;
+  return (
+    n > 1 &&
+    shard === `[${Array.from({ length: n }, (_, i) => i + 1).join(', ')}]` &&
+    isDeepStrictEqual(Object.keys(strategy?.matrix as Tree), ['shard']) &&
+    steps.at(-1)?.run === `${command} \${{ matrix.shard }}/${n}` &&
+    [job, ...steps].every((part) => !('if' in part) && !('continue-on-error' in part))
+  );
+}
+
 /** The rules that hold whatever else changes; whoever edits the literals above meets them. */
 const RULES: Record<string, (ci: Tree, hourly: Tree) => boolean> = {
   // pull_request_target and workflow_run would give a pull request the secrets of main.
   'ci.yml starts on pushes to main and on every pull request, on nothing else': (ci) =>
     isDeepStrictEqual(ci.on, { push: { branches: '[main]' }, pull_request: null }),
-  // Pull requests wait for the check of this name: a second one could stand in for it.
-  'no job of any workflow but the gate is keyed or named verify': (ci, hourly) =>
-    !('verify' in jobsOf(hourly)) &&
+  // Pull requests wait for the checks of these names: a second one could stand in for it.
+  'no job of any workflow but the gates is keyed or named verify or e2e': (ci, hourly) =>
+    ['verify', 'e2e'].every((gate) => !(gate in jobsOf(hourly))) &&
     [ci, hourly].every((w) => Object.values(jobsOf(w)).every((j) => !('name' in j))),
   // GitHub takes a skipped job for a passed one: the gate must run and be red, not be skipped.
   'verify always runs, needs every part and wants a success of each': (ci) => {
@@ -396,31 +465,64 @@ const RULES: Record<string, (ci: Tree, hourly: Tree) => boolean> = {
       })
     );
   },
+  'e2e always runs, needs every part and wants their success': (ci) => {
+    const { needs, if: when, steps } = jobsOf(ci).e2e as Job;
+    return (
+      needs === 'browser' &&
+      when === 'always()' &&
+      steps.length === 1 &&
+      steps[0]?.run === 'test "$BROWSER" = success' &&
+      isDeepStrictEqual(steps[0]?.env, { BROWSER: '${{ needs.browser.result }}' })
+    );
+  },
   'static runs every phase of verify but the tests': (ci) =>
     PHASE_NAMES.filter((n: string) => n !== 'ensure' && n !== 'test').every((n: string) =>
       (jobsOf(ci).static as Job).steps.some(
         (s) => s.run === `node tools/verify.mjs --only ${n}` && !('if' in s),
       ),
     ),
-  'tests runs shard 1 to n of n': (ci) => {
-    const { strategy, steps } = jobsOf(ci).tests as Job;
-    const shard = String((strategy?.matrix as Tree | undefined)?.shard);
-    const n = shard.split(',').length;
+  'tests runs shard 1 to n of n': (ci) =>
+    runsEveryShard(jobsOf(ci).tests as Job, 'node tools/verify.mjs --only test --shard'),
+  'browser runs shard 1 to n of n': (ci) =>
+    runsEveryShard(jobsOf(ci).browser as Job, 'node tools/e2e/shard.mjs'),
+  // A hanging download is cut and tried again, so that it does not take the minutes of the suite.
+  'each step that prepares the browser bounds its tries': (ci) => {
+    const steps = (jobsOf(ci).browser as Job).steps.filter((s) =>
+      /playwright install/.test(String(s.run)),
+    );
     return (
-      n > 1 &&
-      shard === `[${Array.from({ length: n }, (_, i) => i + 1).join(', ')}]` &&
-      isDeepStrictEqual(Object.keys(strategy?.matrix as Tree), ['shard']) &&
-      steps.at(-1)?.run === `node tools/verify.mjs --only test --shard \${{ matrix.shard }}/${n}`
+      steps.length === 2 &&
+      steps.every((s) =>
+        /^\|\nfor try in 1 2 3; do\n {2}if .*\btimeout .* 240 /.test(String(s.run)),
+      )
     );
   },
+  // A tag can be moved to other code, which would then run with the secrets of a release.
+  'every action is pinned to a commit': (ci, hourly) =>
+    [ci, hourly].every((w) =>
+      Object.values(jobsOf(w)).every(
+        (j) =>
+          !('uses' in j) &&
+          j.steps.every(
+            (s) => !('uses' in s) || /^[\w-]+(\/[\w-]+)+@[0-9a-f]{40}$/.test(String(s.uses)),
+          ),
+      ),
+    ),
   // They run the code of a pull request.
   'no secret in a job before migrate': (ci) =>
-    ['static', 'tests', 'verify', 'e2e'].every((j) => !/\bsecrets\b/.test(text(jobsOf(ci)[j]))),
-  // One group for all would cancel other pull requests; a cancelled run on main stops a release.
-  'the concurrency group of e2e names github.ref, and main is not cancelled': (ci) => {
-    const { group, 'cancel-in-progress': cancel } = (jobsOf(ci).e2e as Job).concurrency as Tree;
+    ['static', 'tests', 'verify', 'browser', 'e2e'].every(
+      (j) => jobsOf(ci)[j] && !/\bsecrets\b/.test(text(jobsOf(ci)[j])),
+    ),
+  // One group for all would cancel other pull requests, one for the parts of a run each other; a
+  // cancelled run on main stops a release.
+  'the concurrency group of browser names github.ref and the shard, and main is not cancelled': (
+    ci,
+  ) => {
+    const { group, 'cancel-in-progress': cancel } = (jobsOf(ci).browser as Job).concurrency as Tree;
     return (
-      text(group).includes('${{ github.ref }}') && text(cancel).includes("!= 'refs/heads/main'")
+      text(group).includes('${{ github.ref }}') &&
+      text(group).includes('${{ matrix.shard }}') &&
+      text(cancel).includes("!= 'refs/heads/main'")
     );
   },
   // `always()` or `!cancelled()` would release a commit whose tests failed.
@@ -502,16 +604,25 @@ describe('the copies', () => {
     expect(faults(CI, GENERATED)).toEqual([]);
   });
 
+  it('name the version tag of every pinned action in the line above it', () => {
+    for (const text of [CI, GENERATED]) {
+      const lines = text.split('\n');
+      const uses = lines.flatMap((l, i) => (l.includes('uses:') ? [lines[i - 1]] : []));
+      expect(uses.length).toBeGreaterThan(0);
+      for (const above of uses) expect(above).toMatch(/^ +# v\d+ \(v\d+\.\d+\.\d+\)$/);
+    }
+  });
+
   const LIMIT = '    timeout-minutes';
   // Each is refused as not what was reviewed, or as not to be read in one way only.
   it.each([
     [
       'tests:',
       '    steps:\n',
-      '    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: main\n',
+      `    steps:\n      - uses: ${ACTIONS.checkout}\n        with:\n          ref: main\n`,
     ],
-    ['tests:', 'pnpm/action-setup@v4', 'someone/action-setup@v4'],
-    ['tests:', 'pnpm/action-setup@v4', 'pnpm/action-setup@main'],
+    ['tests:', ACTIONS.pnpm, ACTIONS.pnpm.replace('pnpm/', 'someone/')],
+    ['tests:', ACTIONS.pnpm, 'pnpm/action-setup@main'],
     ['tests:', '      PGHOST', '      BASH_ENV: x\n      PGHOST'],
     ['tests:', '      PGHOST', '      NODE_OPTIONS: x\n      PGHOST'],
     ['tests:', '    strategy:', '    continue-on-error: true\n    strategy:'],
@@ -526,10 +637,22 @@ describe('the copies', () => {
     ['verify:', LIMIT, '    strategy:\n      matrix:\n        a: [1]\n    timeout-minutes'],
     ['verify:', LIMIT, '    env:\n      BASH_ENV: x\n    timeout-minutes'],
     ['verify:', 'if: always()', 'if: always()\u00a0'],
-    ['e2e:', LIMIT, '    "if": false\n    timeout-minutes'],
-    ['e2e:', 'actions/checkout@v4\n', 'actions/checkout@v4\n        with:\n          ref: main\n'],
-    ['e2e:', 'pnpm test:e2e', 'pnpm test:e2e || true'],
-    ['migrate:', 'actions/checkout@v4\n', 'actions/checkout@v4\n        with:\n          ref: x\n'],
+    ['browser:', LIMIT, '    "if": false\n    timeout-minutes'],
+    [
+      'browser:',
+      `${ACTIONS.checkout}\n`,
+      `${ACTIONS.checkout}\n        with:\n          ref: main\n`,
+    ],
+    ['browser:', '/3\n', '/3 || true\n'],
+    ['browser:', '/3\n', '/3 --list\n'],
+    ['browser:', '/3\n', '/3\n        continue-on-error: true\n'],
+    ['browser:', '    strategy:', '    continue-on-error: true\n    strategy:'],
+    ['browser:', '    strategy:', '    if: false\n    strategy:'],
+    ['browser:', LIMIT, '    needs: static\n    timeout-minutes'],
+    ['browser:', 'pnpm db:setup\n', 'pnpm db:setup || true\n'],
+    ['e2e:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
+    ['e2e:', 'if: always()', 'if: always()\u00a0'],
+    ['migrate:', `${ACTIONS.checkout}\n`, `${ACTIONS.checkout}\n        with:\n          ref: x\n`],
     ['migrate:', "== 'push'\n", "== 'push'\n      || always()\n"],
     ['migrate:', "== 'push'\n", "== 'push'\n    if: always()\n"],
     ['migrate:', 'pnpm standby:migrate', 'pnpm db:migrate'],
@@ -558,21 +681,46 @@ describe('the copies', () => {
     ['ci.yml starts', 'on:', '  pull_request:\n', '  pull_request:\n  pull_request_target:\n'],
     ['ci.yml starts', 'on:', '  pull_request:\n', '  pull_request:\n    paths: [a]\n'],
     ['ci.yml starts', 'on:', '    branches: [main]\n', ''],
-    ['no job of any', 'e2e:', LIMIT, '    name: verify\n    timeout-minutes'],
+    ['no job of any', 'browser:', LIMIT, '    name: verify\n    timeout-minutes'],
+    ['no job of any', 'browser:', LIMIT, '    name: e2e\n    timeout-minutes'],
     ['verify always', 'verify:', '    if: always()\n', ''],
     ['verify always', 'verify:', 'if: always()', 'if: ${{ !cancelled() }}'],
     ['verify always', 'verify:', '[static, tests]', '[static]'],
     ['verify always', 'verify:', ' && test "$TESTS" = success', ''],
     ['verify always', 'verify:', '"$TESTS" = success', '"$TESTS" != failure'],
     ['verify always', 'verify:', 'needs.tests.result', 'needs.static.result'],
+    ['e2e always', 'e2e:', '    if: always()\n', ''],
+    ['e2e always', 'e2e:', 'if: always()', 'if: ${{ !cancelled() }}'],
+    ['e2e always', 'e2e:', 'needs: browser', 'needs: static'],
+    ['e2e always', 'e2e:', 'test "$BROWSER" = success', 'true'],
+    ['e2e always', 'e2e:', '"$BROWSER" = success', '"$BROWSER" != failure'],
+    ['e2e always', 'e2e:', 'needs.browser.result', 'needs.static.result'],
     ['static runs', 'static:', '--only lint', '--only check'],
     ['tests runs', 'tests:', '[1, 2, 3]', '[1, 2]'],
     ['tests runs', 'tests:', '[1, 2, 3]', '[1, 3, 3]'],
     ['tests runs', 'tests:', '[1, 2, 3]', '[1, 2, 3]\n        exclude:\n          - shard: 2'],
     ['tests runs', 'tests:', '${{ matrix.shard }}/3', '1/3'],
-    ['no secret', 'e2e:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
-    ['the concurrency group', 'e2e:', 'group: e2e-${{ github.ref }}', 'group: e2e'],
-    ['the concurrency group', 'e2e:', "${{ github.ref != 'refs/heads/main' }}", 'true'],
+    ['tests runs', 'tests:', '    strategy:', '    if: false\n    strategy:'],
+    ['tests runs', 'tests:', '/3\n', '/3\n        continue-on-error: true\n'],
+    ['browser runs', 'browser:', '[1, 2, 3]', '[1, 2]'],
+    ['browser runs', 'browser:', '[1, 2, 3]', '[1, 3, 3]'],
+    ['browser runs', 'browser:', '[1, 2, 3]', '[1, 2, 3, 4]'],
+    ['browser runs', 'browser:', '[1, 2, 3]', '[1, 2, 3]\n        exclude:\n          - shard: 2'],
+    ['browser runs', 'browser:', '${{ matrix.shard }}/3', '${{ matrix.shard }}/4'],
+    ['browser runs', 'browser:', '${{ matrix.shard }}/3', '1/3'],
+    ['browser runs', 'browser:', '    strategy:', '    if: false\n    strategy:'],
+    ['browser runs', 'browser:', '    strategy:', '    continue-on-error: true\n    strategy:'],
+    ['browser runs', 'browser:', '/3\n', '/3\n        continue-on-error: true\n'],
+    ['browser runs', 'browser:', '/3\n', '/3\n        if: matrix.shard != 2\n'],
+    ['every action', 'tests:', ACTIONS.pnpm, 'pnpm/action-setup@v4'],
+    ['every action', 'deploy:', ACTIONS.checkout, 'actions/checkout@main'],
+    ['every action', 'browser:', ACTIONS.save, ACTIONS.save.slice(0, -1)],
+    ['each step', 'browser:', 'timeout --kill-after=10 240 pnpm', 'pnpm'],
+    ['each step', 'browser:', 'timeout --kill-after=10 240 node_modules', 'node_modules'],
+    ['no secret', 'browser:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
+    ['the concurrency group', 'browser:', '${{ github.ref }}-', ''],
+    ['the concurrency group', 'browser:', '-${{ matrix.shard }}', ''],
+    ['the concurrency group', 'browser:', "${{ github.ref != 'refs/heads/main' }}", 'true'],
     ['a release only', 'migrate:', '    if: ', '    if: always() && '],
     ['a release only', 'deploy:', '    if: ', '    if: always() && '],
     ['a release only', 'migrate:', 'needs: verify', 'needs: static'],
@@ -586,11 +734,13 @@ describe('the copies', () => {
   });
 
   it.each([
+    ['every action', ACTIONS.node, 'actions/setup-node@v4'],
     ['the hourly gate', `[ -n "$${HOSTED}" ]`, '[ true ]'],
     ['the hourly run', "    if: github.ref == 'refs/heads/main'\n", ''],
     ['the hourly run', 'group: generated-migrations', 'group: release-${{ github.ref }}'],
     ['no job of any', '    timeout-minutes', '    name: verify\n    timeout-minutes'],
     ['no job of any', '  generated:\n', '  verify:\n    steps:\n      - run: a\n  generated:\n'],
+    ['no job of any', '  generated:\n', '  e2e:\n    steps:\n      - run: a\n  generated:\n'],
   ])('generated-migrations.yml: "%s ..." is broken by %j changed to %j', (rule, from, to) => {
     const found = faults(CI, change(GENERATED, 'on:', from, to));
     expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
@@ -609,6 +759,47 @@ describe('the copies', () => {
           STATIC === 'success' && TESTS === 'success',
         );
       }
+    }
+  });
+
+  it.each(['Install the system packages of Chromium', 'Install Chromium for Playwright'])(
+    'cut a hanging try of "%s", make it again, and fail after three',
+    (name) => {
+      const bin = mkdtempSync(join(tmpdir(), 'ci-tries-'));
+      roots.push(bin);
+      mkdirSync(join(bin, 'node_modules/.bin'), { recursive: true });
+      // Hangs until try number $GOOD, which passes. `sudo` only runs its command.
+      const tool = '#!/bin/sh\necho x >> tries\n[ "$(wc -l < tries)" -ge "$GOOD" ] || sleep 30\n';
+      for (const file of ['pnpm', 'node_modules/.bin/playwright'])
+        writeFileSync(join(bin, file), tool, { mode: 0o755 });
+      writeFileSync(join(bin, 'sudo'), '#!/bin/sh\nexec "$@"\n', { mode: 0o755 });
+      const found = jobsOf(parse(CI)).browser?.steps.find((s) => s.name === name);
+      const command = String(found?.run).replace(/^\|\n/, '').replace(' 240 ', ' 0.3 ');
+      for (const [good, status, tries] of [
+        [1, 0, 1],
+        [3, 0, 3],
+        [4, 1, 3],
+      ]) {
+        rmSync(join(bin, 'tries'), { force: true });
+        const r = spawnSync('bash', ['-e', '-c', command], {
+          cwd: bin,
+          env: { PATH: `${bin}:${process.env.PATH}`, GOOD: String(good) },
+          encoding: 'utf8',
+        });
+        expect(r.status, `good at try ${good}`).toBe(status);
+        expect(readFileSync(join(bin, 'tries'), 'utf8')).toBe('x\n'.repeat(Number(tries)));
+        expect(r.stdout.includes('::error::')).toBe(status === 1);
+      }
+    },
+  );
+
+  it('let the step of e2e pass only when every part of the browser suite is a success', () => {
+    const command = String(jobsOf(parse(CI)).e2e?.steps[0]?.run);
+    for (const BROWSER of ['success', 'failure', 'cancelled', 'skipped', '']) {
+      const { status } = spawnSync('bash', ['-e', '-c', command], {
+        env: { PATH: process.env.PATH, BROWSER },
+      });
+      expect(status === 0, `browser ${BROWSER}`).toBe(BROWSER === 'success');
     }
   });
 });
