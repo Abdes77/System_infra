@@ -135,8 +135,9 @@ const personReads = (
  *   update of a record type, a field of its `values`) and for each read (`workflowReads` but the
  *   trigger fields: a field a formula or placeholder reads, the id a notify or approval step hands
  *   on; T08E merge-check D1), and `missing_ref` for each trigger name, that neither its body in
- *   `before` (against the schema of `before`) nor the template's own version (against the
- *   template's schema) has.
+ *   `before` (against the schema of `before`; only when it ran as the triggering user there too,
+ *   because a role's run reaches only the records the role reads, TUI04S01b) nor the template's own
+ *   version (against the template's schema) has.
  * Workflows in the order of `effectiveConfig(after)`, per workflow `run_as_exceeds`, `missing_ref`,
  * `invalid_formula`; then `too_many_active` when more workflows of `after` are live and enabled
  * (templates included) than `activeLimit`.
@@ -260,7 +261,10 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
     }
 
     if (runAs?.kind === 'trigger') {
-      const known = [was?.body, staffs?.body].filter((b) => b !== undefined);
+      // What it did as a role is no cover (TUI04S01b): such a run reads and changes only the
+      // records the role reads, this one every record the triggering user reads.
+      const wasBody = was?.body.runAs?.kind === 'trigger' ? was.body : undefined;
+      const known = [wasBody, staffs?.body].filter((b) => b !== undefined);
       const coveredWrites = new Set(
         known.flatMap((b) => workflowWrites(b).map(writeKey)).filter((k) => k !== null),
       );
@@ -279,7 +283,7 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
       const readsOf = (s: ReturnType<typeof toSchemaView>, body: unknown): WorkflowRead[] =>
         workflowReads(s, body).filter((r) => !r.path.startsWith('trigger.fields.'));
       const coveredReads = new Set([
-        ...(was === undefined ? [] : readsOf(prevSchemaOf(), was.body).map(readKey)),
+        ...(wasBody === undefined ? [] : readsOf(prevSchemaOf(), wasBody).map(readKey)),
         ...(staffs === undefined ? [] : readsOf(templateOf().schema, staffs.body).map(readKey)),
       ]);
       const seenReads = new Set<string>();

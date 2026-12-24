@@ -607,6 +607,66 @@ describe('TUI04S01: who saved a record is told only to a publisher who reads eve
     expect(publishing(wf(asWriter, [update({ kind: 'trigger' }, blank)]))).toEqual([]);
   });
 
+  // Two more shapes of the same rule.
+  it('TUI04S01b: an update of a type the publisher reads through a link rule is refused; who reads every record publishes it', () => {
+    // Reads the notes whose ticket he reads, and updates every note.
+    const linked = id(77);
+    const layer = [
+      ...PEOPLE,
+      role(
+        linked,
+        'linked',
+        { customize: true },
+        {
+          [TICKET]: everything,
+          [NOTE]: { ...everything, read: { allow: true, via: [{ field: F.link }] } },
+        },
+      ),
+    ];
+    const who = publishedHolder(stackWith(layer, []), [linked], USER, null);
+    expect(who.policy.types[NOTE]?.read).toMatchObject({ allow: true, via: [{ field: F.link }] });
+    const ofTrigger = wf(
+      asTrigger,
+      [{ id: STEP.a, type: 'updateRecord', target: { kind: 'trigger' }, values: constant }],
+      { kind: 'button', typeId: NOTE },
+    );
+    const publish = (holder: typeof who) =>
+      check(stackWith(layer, []), stackWith(layer, [ofTrigger]), holder);
+    expect(publish(who)).toEqual(refusedFor({ step: STEP.a, action: 'update' }));
+    expect(publish(wide)).toEqual([]);
+  });
+
+  it('TUI04S01b: an update of the record a step before it created (a `var` target) needs the read of its type too', () => {
+    // Creates and updates every note, but reads only those without a text.
+    const some = id(78);
+    const noText = { v: 1, root: { op: 'empty', arg: { field: F.text } } };
+    const layer = [
+      ...PEOPLE,
+      role(
+        some,
+        'some_notes',
+        { customize: true },
+        { [TICKET]: everything, [NOTE]: { ...everything, read: { allow: true, when: noText } } },
+      ),
+    ];
+    const who = publishedHolder(stackWith(layer, []), [some], USER, null);
+    const made = newNote({ saveAs: 'made', next: STEP.b });
+    const updateMade = {
+      id: STEP.b,
+      type: 'updateRecord',
+      target: { kind: 'var', name: 'made' },
+      values: constant,
+    };
+    const publish = (steps: Obj[], holder: typeof who) =>
+      check(stackWith(layer, []), stackWith(layer, [wf(asTrigger, steps)]), holder);
+    // Creating the note is his right; the update is refused, deliberately (docs/DECISIONS.md).
+    expect(publish([newNote()], who)).toEqual([]);
+    expect(publish([made, updateMade], who)).toEqual(
+      refusedFor({ step: STEP.b, action: 'update' }),
+    );
+    expect(publish([made, updateMade], wide)).toEqual([]);
+  });
+
   it('a field `trigger_user` hidden from the service role leaves the name to the person', () => {
     const layer = [...PEOPLE, named];
     const publish = (runAs: Obj) =>
