@@ -48,7 +48,7 @@
 //   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
 //   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
 // Invoices and credit balance (the service credits of T11C):
-//   GET  /v1/invoices?customer=&status=&created[gte]=&created[lt]=&limit=&starting_after=
+//   GET  /v1/invoices?customer=&subscription=&status=&created[gte]=&created[lt]=&limit=&starting_after=
 //        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
 //        `resource_missing`. Every invoice is kept, those of "Pay" and renewals too.
 //   POST /v1/customers/:id/balance_transactions (amount, currency, description, metadata[...])
@@ -63,7 +63,9 @@
 //   GET /portal/:id           the fake billing portal: change the seat count, return
 // Control (JSON, for tests and scripts):
 //   POST /mock/subscriptions/:id/quantity {quantity}   seat change (customer.subscription.updated)
-//   POST /mock/subscriptions/:id/invoice {outcome}     renewal: "paid" or "failed"
+//   POST /mock/subscriptions/:id/invoice {outcome}     renewal: "paid" or "failed"; a paid one pays
+//        what the subscription still owed too. Stripe leaves an older open invoice as it is
+//        (test/billing/debt-settled.test.ts makes that case itself, with an extra invoice)
 //   POST /mock/subscriptions/:id/cancel                cancellation (customer.subscription.deleted)
 //   POST /mock/subscriptions/:id/trial-end {outcome}   ends a trial now: "paid" makes it `active`
 //        (invoice.paid), "failed" `past_due` (invoice.payment_failed), each then
@@ -1084,7 +1086,8 @@ export async function startStripeMock(options = {}) {
 
   /**
    * A renewal: a paid invoice clears a past-due subscription, and what it still owed is paid with it
-   * (without an event of its own); a failed one makes it past due and stays open.
+   * (without an event of its own; at Stripe it would stay open, and the workspace overdue); a failed one
+   * makes it past due and stays open.
    */
   async function renew(subId, outcome) {
     const sub = subscriptionOf(subId);

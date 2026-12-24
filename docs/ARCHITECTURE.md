@@ -3106,7 +3106,7 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
   applies the event. The plugin's own handlers never run. Events: `checkout.session.completed`
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
-  `invoice.payment_failed`, `invoice.paid`, `customer.subscription.updated` and
+  `invoice.payment_failed`, `invoice.paid`, `invoice.voided`, `customer.subscription.updated` and
   `customer.subscription.deleted`.
 - A payment event is applied once and recorded after (TUI08S12c, migration
   `platform/5981_billing_signup_once.sql`; the head comment of `packages/server/src/billing/events.ts`
@@ -3192,7 +3192,8 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   `locked` is computed as `now > coalesce(grace_until, past_due_since + grace_days)` (default
   14). Only `billing_user_id` gets `me.get.billingAlert` (with `daysLeft` and `lockAt`); other
   members see the payer in `billing.status`. A paid invoice clears the clock once Stripe,
-  asked while it runs, says that nothing is owed any more (`nothingOwed`). Each payment or
+  asked while it runs, says that nothing is owed any more (`nothingOwed`); a voided invoice, and a
+  subscription that Stripe calls active again, are asked about in the same way. Each payment or
   subscription change bumps a process-local counter (`noteBillingChange`) that makes the request
   path drop its 30 s tenant-state cache, so unlocking and new seat counts apply at once in that
   process (other instances within 30 s).
