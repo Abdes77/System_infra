@@ -61,6 +61,7 @@
     "hono": "catalog:",
     "htmlparser2": "catalog:",
     "image-dimensions": "catalog:",
+    "jose": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-email": "catalog:",
@@ -81,11 +82,11 @@
     "@simplewebauthn/server": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "fast-check": "catalog:",
     "fflate": "catalog:",
     "drizzle-orm": "catalog:",
     "typescript": "catalog:",
     "imapkit": "catalog:",
-    "jose": "catalog:",
     "smtp-server": "catalog:"
   }
 }

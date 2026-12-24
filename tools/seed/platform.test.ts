@@ -26,6 +26,7 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'experiments.read',
   'experiments.manage',
   'experiments.limits',
+  'advertising.money',
 ];
 
 const EIGHT = [

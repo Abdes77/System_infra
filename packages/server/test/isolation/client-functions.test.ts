@@ -261,6 +261,21 @@ const SURFACE: Record<string, Surface> = {
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),
   database_endpoint: at('CF-TS6A-1'),
+  // CF-8 too: pacing, stops and the alarm count of the advertising transport, track TADH (migration
+  // 4100; pg_temp last): buckets and stops of no tenant by platform and name; a tenant's share and
+  // its alarm count by the tenant id the server passes. They answer a time, a count or nothing.
+  ads_pace_take: at('CF-8'),
+  ads_hold_get: at('CF-8'),
+  ads_hold_put: at('CF-8'),
+  ads_hold_clear: at('CF-8'),
+  ads_alarm_note: at('CF-8'),
+  // CF-8 too: our manager credential at each advertising platform (migration 4101; pg_temp last), a
+  // row of no tenant: read sealed, leased, stored under the lease's id.
+  ads_manager_get: at('CF-8'),
+  ads_manager_lease: at('CF-8'),
+  ads_manager_store: at('CF-8'),
+  ads_manager_release: at('CF-8'),
+  ads_manager_verified: at('CF-8'),
 };
 
 /**

@@ -26,3 +26,7 @@ before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows
 - Verify on merge 72e8e203a (main 41cc376f6): exit 0 in 3,085.3 s, 94,050 passed, 63 skipped.
 - Order 448 (two faults of the shared record store: a list paged by createdAt/updatedAt loses or repeats rows of one instant; a filtered list is slow on a table without statistics): no source file of this track pages through records by a time.
 - Next merge of main (60cd040ec or later, PR 184): every new table of ours that names a tenant needs its line in the stricter K1 (`readFingerprint`, or a reason in `NOT_COMPARED`); say it for `plan_settled` in its table's line.
+- Verifies of S08b: 3,214 s (95,215 passed), review 3,043 s (95,219 passed).
+- S08b, left: a table taken out and put in again with another type in a later save, and a reference that has to go because the type it leads to was corrected, still count as "left out by the person"; the person can map
+  such columns, the model does not. A freed column is only asked about while its table is in `stillToAsk`; `issues` names it (`column_not_used`), `open` does not. Both are for the mapping screen to handle.
+- K1 of PR 184: all tables of this track are in schema `tenant`, which `readFingerprint` reads from the catalog as whole rows, so `plan_settled` is in it without a change of ours.

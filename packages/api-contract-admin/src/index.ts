@@ -1,6 +1,15 @@
 // @erp/api-contract-admin: the staff contract (docs/ARCHITECTURE.md section 13) and the staff
 // roles. Staff only: never imported by the client app.
 export { type ContractJson, contractToJson, procedurePaths } from '@erp/api-contract';
+export {
+  ADVERTISING_MANAGER_PLATFORMS,
+  type AdvertisingManager,
+  type AdvertisingManagerCredentialInput,
+  type AdvertisingManagerPlatform,
+  advertisingManagerCredentialInputSchema,
+  advertisingManagerPlatformSchema,
+  advertisingManagerSchema,
+} from './advertising/managers.ts';
 export { permissionProblems } from './check.ts';
 export {
   type AdminContract,

@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (24 December 2026, 20:55 UTC)
+# TIMPS1 · Hand-over (24 December 2026, 23:50 UTC)
 
 Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push to no other. Rules: `autobuild/CHAIN.md` "A track session, step by step",
 `autobuild/CHAIN_D.md`, differences 2 and 4 to 9 of `autobuild/CHAIN_C.md`. What to build: `autobuild/SPEC.md`, `docs/design/part-40-core.md`,
@@ -6,16 +6,15 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Where it stands
 
-- 17 of 21 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S08, S09a, S09b, S10a, S10b.
-- Merged on 24 December: main 41cc376f6 (72e8e203a; whole verify exit 0 in 3,085.3 s, 94,050 tests), then main dcf8366bc (TLFC; typecheck, lint, check pass; its whole verify is that of S08b's builder).
-- S08b is issued (20:55 UTC). The run is not paused.
+- 18 of 21 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S08, S08b, S09a, S09b, S10a, S10b.
+- Merged on 24 December: main up to b069e2035 (PR 184, 197, 210, 213 in it). Typecheck, lint, check and 4,234 tests of the intake, the contract and the config pass; its whole verify is that of S10c's builder.
+- S10c is issued. The run is not paused.
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 
 ## What comes next, in this order
 
-1. **S08b** (new, ruling of the chain session: a turn of the model never changes what a person settled; brief `autobuild/steps/TIMPS1S08b.md`).
-2. S10c (whole path, no leaked value, the two limits of a file as variables), S11 (independent review by an agent that saw nothing), S12 (acceptance, documents).
-3. Closing: `ab.mjs finish`; `git mv` only this track's run files to `autobuild/archive/TIMPS1/` (CORRECTIONS.md too, reports under `reports/`; leave other tracks' files); merge main;
+1. S10c (whole path, no leaked value, the two limits of a file as variables), S11 (independent review by an agent that saw nothing), S12 (acceptance, documents).
+2. Closing: `ab.mjs finish`; `git mv` only this track's run files to `autobuild/archive/TIMPS1/` (CORRECTIONS.md too, reports under `reports/`; leave other tracks' files); merge main;
    whole `pnpm verify`, `pnpm test:e2e`; deleted-files reading empty; the "ready" message with `Deploy:` and the screens owed.
 
 ## Rulings of the chain session not yet built (all are in the briefs)
@@ -35,7 +34,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Not verified
 
-- The last whole `pnpm verify` that passed is that of merge 72e8e203a (3,085.3 s).
+- The last whole `pnpm verify` that passed is that of S08b's review (3,043 s, 95,219 tests), before the merge of b069e2035.
 - `pnpm test:e2e` was not run on this branch. A worker with one core was not measured. No step was tried on a hosted system.
 
 ## Traps

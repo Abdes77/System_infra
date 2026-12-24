@@ -424,6 +424,41 @@ export const FEATURES = [
     description:
       'Let AI propose what the rules leave open when a file is mapped; off unless granted',
   },
+  {
+    key: 'advertising.core',
+    description:
+      "Advertising: the automation behind a workspace's advertisements; needs connectors.core and connectors.oauth; off unless granted",
+  },
+  {
+    key: 'advertising.google',
+    description:
+      'Advertising on Google Ads, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.meta',
+    description:
+      'Advertising on Meta (Facebook, Instagram), with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.microsoft',
+    description:
+      'Advertising on Microsoft Advertising, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.tiktok',
+    description:
+      'Advertising on TikTok, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.linkedin',
+    description:
+      'Advertising on LinkedIn, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.managed',
+    description:
+      "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
