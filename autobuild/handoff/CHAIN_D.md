@@ -230,3 +230,18 @@ by cause, no limit raised blindly.
   repairs 1. Next free place: TLFC's lane turn, then TIMPVM (with its findings), then `next --chain d` in the order
   of board order 372.
 - **Never type a commit id**: `git rev-parse` every time (a session failed to start at 16:33 UTC for that reason).
+
+## 18. State at 18:12 UTC, 24 December
+
+- **Main is fe0b917db** (pull request 163, TIMPCO, merged by this session: nine jobs green, and `pnpm kpi:k1 --gate`
+  exit 0 with 0 leaks in 3,634 cases on that exact commit, run by the chain session on its own container; TIMPCO's
+  slow container gave 3 red of 3,634 on the same commit, two time-outs and one that follows from a time-out; both on
+  the board, order 408). Today in main from chain D: 154, 190, 194, 203, 204, 206, 205, 163.
+- **Lane**: TLFC (197) has "at the head, merge main" since 18:10 UTC: it merges, runs the quick checks and K1, pushes;
+  GitHub judges verify and the browser suite; merged on nine green and a K1 exit 0 on that commit. Then repairs 1,
+  then 189 (TIMPL1: unarchive session_01Mqro95aKfv1JPUjGiVzQk7).
+- **To run K1 for a track's pushed head here**: scratchpad `run-k1.sh` (worktree `wt-k1`, `pnpm install
+  --frozen-lockfile --prefer-offline`, `pg_ctlcluster 16 main start`, db:setup, db:migrate, K1); about 5 minutes;
+  stop PostgreSQL and remove the worktree after.
+- **Working, 14**: TIMPS1, TIMPU1, TIMPVG, TWS1, TWS11, TUI05, TUI08, TUI09, TUI19, TUP5, TUI04, TUI10, repairs 1,
+  TLFC (lane turn).
