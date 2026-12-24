@@ -267,6 +267,28 @@ describe('setDbLimits', () => {
   );
 
   it(
+    'a call with a limit of its own ends at the shorter of the two, and nothing of it is done',
+    async () => {
+      const { answer, most } = await scenario('ownLimit');
+      const timeout = (ms: number) => ({
+        ok: false,
+        code: 'PLATFORM_TIMEOUT',
+        message: expect.stringContaining(`within ${ms} ms`),
+      });
+      expect(answer).toMatchObject({
+        longer: timeout(500),
+        shorter: timeout(200),
+        without: { ok: false, unavailable: true, code: 'ETIMEDOUT' },
+        ping: timeout(500),
+        count: 1,
+      });
+      expect((answer.longer as { ms: number }).ms).toBeLessThan(2000);
+      expect(most.platform).toBe(1);
+    },
+    CASE_MS,
+  );
+
+  it(
     'a tenant database that does not answer gives its connections back within the limit',
     async () => {
       const { answer } = await scenario('hung');

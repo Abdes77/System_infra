@@ -7,6 +7,7 @@ import { connectionPlaces, dbLimits, type Places } from '../src/db-limits.ts';
 import {
   authDb,
   isDbUnavailable,
+  pingDb,
   platformApi,
   setDbLimits,
   TenantBusyError,
@@ -253,6 +254,21 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       waited,
       timeouts: [own, env, migrator].map((row) => row?.statement_timeout),
     };
+  },
+
+  /** Calls with a limit of their own (the door, the ping) while the one connection is in use. */
+  async ownLimit() {
+    setDbLimits({ platformConnections: 1, statementMs: 500 });
+    const api = platformApi('client');
+    const key = `own-limit-${process.pid}-${Date.now()}`;
+    const busy = authDb('client').transaction(() => sleep(3000));
+    await sleep(100);
+    const longer = await outcomeOf(() => api.door_count(key, 60, 5000));
+    const shorter = await outcomeOf(() => api.door_count(key, 60, 200));
+    const without = await outcomeOf(() => api.door_count(key, 60));
+    const ping = await outcomeOf(() => pingDb('client'));
+    await busy;
+    return { longer, shorter, without, ping, count: (await api.door_count(key, 60, 5000))?.count };
   },
 
   /** A database that takes the connection and never answers: the others must not wait for it. */
