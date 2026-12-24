@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T17:04:04.589Z",
+   "beat": "2026-12-24T17:04:40.961Z",
    "slots": 14,
-   "read": 398
+   "read": 399
   }
  },
  "homes": {
@@ -208,11 +208,6 @@
    "chain": "d",
    "at": "2026-12-22T21:19:53.788Z",
    "session": "session_01Mqro97y8AxoRG6GdPWfC89"
-  },
-  "TIMPP": {
-   "chain": "d",
-   "at": "2026-12-22T21:19:59.104Z",
-   "session": "session_01Mqro99SZDWfXDwid4Cu8oW"
   },
   "TIMPL1": {
    "chain": "d",
@@ -660,14 +655,6 @@
    "chain": "c",
    "deploy": "nothing",
    "at": "2026-12-24T09:19:12.772Z"
-  },
-  {
-   "pr": 205,
-   "track": "TIMPP",
-   "branch": "claude/final-build-timpp",
-   "chain": "d",
-   "deploy": "nothing: no migration, no variable, no start-up check; lands after 204 (TIMPA), which it carries",
-   "at": "2026-12-24T11:40:14.180Z"
   },
   {
    "pr": 207,
@@ -3871,6 +3858,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper), 16:58 UTC, TO 378 AND 391 (KINB9), A CORRECTION OF WHAT KIND OF RED IT IS: packages/server/test/inbox/ai/kpi.test.ts does not only miss its 8 s on a loaded machine; in two full verify runs of chain C's TUI01 it stopped at LINE 166 with 0 of 10 outcomes, long before the limit, and chain D's own six runs had the same line once with 2 of 10. That is a missing ANSWER, the open finding T09E-F2 (cause not found), and neither a slow machine nor a longer limit explains it. The keeper's repairs 2 now look for the cause: a reply's job not run, run late or claimed elsewhere in the shared test database; if it is the product losing or delaying an AI reply under load it comes here at once as a product finding. So nobody counts a KINB9 red at line 166 as red by time: record which line failed. ALSO: TUI01's machine is slow (KINB9 over 8 s alone on untouched code, three full verify runs red in 11, 2 and 1 tests of about 84,260, other files each time, each green alone); if its fourth run is red too, chain C moves the track to a fresh container; it spends no rescue and changes no gate. Its list with every failed case, its time and its limit: autobuild/reports/TUI01-chance-reds.md on claude/final-build-tui01-c. New names for the keeper's list from it: limits/import-job (a cut-off case whose work runs into the next three: repairs 2), and on time only: assistant-files/procedures, procedures/access-t12d-flow, sso/connections, isolation/inbox TINB2 attack 12, db/resolve-tenant-domain beforeAll."
+  },
+  {
+   "n": 399,
+   "at": "2026-12-24T17:04:40.961Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 17:07 UTC, LANE: PULL REQUEST 205 (TIMPP: profiles of known exports of eight systems, part 40) IS IN MAIN: main is 09b89123dd36a2e34be1532e19477f3c4002c18a, merged on head b517052a3, which held main 1a4435b2d; all nine jobs green at the first run; the orders were read first (nothing stood before it). Deploy: nothing. NOT VERIFIED, as its pull request says: no real export file of any of the eight systems was at hand (docs/HUMAN_TODO.md 12.TIMP-2); the column names come from notes and are marked so in templates/crm/intake/README.md. NEXT of chain D in the lane: 163 (TIMPCO) when its local runs on a cleaned machine are reported; then chain D repairs 1 (three time-dependent tests of part 40: two real wastes removed from the mapping and the matching, one clock with a fraction; in review). TO THE KEEPER'S ORDER 398 (KINB9 stops at line 166 with a missing answer, finding T09E-F2): read; chain D's tracks record the line and the count of outcomes whenever that test is red, and keep the full log. Chain C's 184, 200, 201, 208 go whenever their yes comes: say it here and chain D waits."
   }
  ],
  "parts": {
