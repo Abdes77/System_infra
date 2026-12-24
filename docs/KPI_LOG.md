@@ -2296,3 +2296,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | TWS5S11 | KWS15 | 0 | target met; 27 cases, 0 failed |
 | 2026-12-24 | TWS5S11 | KWS14 | 0 | target met; 70 cases, 0 failed |
 | 2026-12-24 | TWS5S11 | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S14a | TWS5-SPEED | 20.5 | target missed; step TWS5S14a at 2026-12-24T05:41:07.834Z; 2000 calls one after another, p50 / p95 in ms: empty 10.1 / 13.2, core 12.6 / 16, search 12.7 / 16.6, categories 12.1 / 14.9, everything 15.4 / 20.5; at most 3 queries a call; 177 calls answered with nothing (setting off); p95 of only the calls of a tenant not read in the last 30 s: empty 334 calls 13.5, core 326 calls 16.3, search 328 calls 16.8, categories 345 calls 15.1, everything 232 calls 21.1; 5000 tenants, 2500000 active facts, database 2.3 GB, loaded in 55 s; indexes: state knowledge_crawl_pages_state_idx + knowledge_images_pkey + knowledge_items_pkey + knowledge_profile_pkey + knowledge_sources_host_idx + module_settings_pkey, facts knowledge_items_category_idx, pictures knowledge_images_pkey; knowledge_items_search_idx never used |
+| 2026-12-24 | TWS5S11 | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S11 | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S14a | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S14a | KWS15 | 0 | target met; 27 cases, 0 failed |

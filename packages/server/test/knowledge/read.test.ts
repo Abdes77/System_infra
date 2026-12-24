@@ -498,6 +498,63 @@ describe('the limits', () => {
   });
 });
 
+describe('the order of origins', () => {
+  // Seeded public first: positions and ids alone would give public, website, manual.
+  const three = (category: SeedFact['category'], content: string): SeedFact[] => [
+    fact(category, 'Said by others', content, { origin: 'public', position: 0 }),
+    fact(category, 'On the website', content, { origin: 'website', position: 1 }),
+    fact(category, 'Said ourselves', content, { position: 2 }),
+  ];
+  const OWN_FIRST = ['Said ourselves', 'On the website', 'Said by others'];
+  const own = (category: SeedFact['category'], n: number): SeedFact[] =>
+    Array.from({ length: n }, (_, i) =>
+      fact(category, `Own ${i}`, 'Some words.', { position: 2 + i }),
+    );
+
+  /** One fact of each origin in three categories. */
+  let small: KnowledgeTenant;
+  /** One fact more than the core holds, and one more than an asked category gives. */
+  let full: KnowledgeTenant;
+
+  beforeAll(async () => {
+    [small, full] = await Promise.all([knowledgeTenant('knre'), knowledgeTenant('knrf')]);
+    await seedFacts(small, [
+      ...three('services', 'Some work.'),
+      ...three('hours', 'Some words.'),
+      ...three('faq', 'Zinc gutters.'),
+    ]);
+    await seedFacts(full, [
+      ...three('services', 'Some work.').slice(0, 2),
+      ...own('services', 59),
+      ...three('financing', 'Some words.').slice(0, 2),
+      ...own('financing', 5),
+    ]);
+  });
+
+  const read = async (t: KnowledgeTenant, ask: KnowledgeAsk) =>
+    titles(await readKnowledge(t.db, replyReader, ask));
+
+  it('orders the core facts, the asked categories and the matches of a tie', async () => {
+    expect(await read(small, { core: true })).toEqual([...OWN_FIRST, ...OWN_FIRST]);
+    expect(await read(small, { categories: ['faq'] })).toEqual(OWN_FIRST);
+    expect(await read(small, { query: 'zinc' })).toEqual(OWN_FIRST);
+  });
+
+  it('leaves out the public fact at the cut of a limit', async () => {
+    const two = OWN_FIRST.slice(0, 2);
+    expect(await read(small, { categories: ['faq'], limit: 2 })).toEqual(two);
+    expect(await read(small, { query: 'zinc', limit: 2 })).toEqual(two);
+    const ownTitles = (n: number) => Array.from({ length: n }, (_, i) => `Own ${i}`);
+    // The core holds 60 of 61 facts.
+    expect(await read(full, { core: true })).toEqual([...ownTitles(59), 'On the website']);
+    // An asked category gives 6 of its 7 facts without a word match.
+    expect(await read(full, { query: 'do you finance', limit: 20 })).toEqual([
+      ...ownTitles(5),
+      'On the website',
+    ]);
+  });
+});
+
 describe('beside the readers of retrieve.ts', () => {
   it('answers the same while every fact is public', async () => {
     const pick = (answer: KnowledgeAnswer) =>

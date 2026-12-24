@@ -209,6 +209,12 @@ const FACT_COLUMNS = `id, category, origin, position, title, content, pinned, pa
   by_person`;
 
 /**
+ * The origins in order, as `originRank` of `@erp/knowledge` gives them: what the company gave
+ * itself, then its own website, then other public pages about it. It decides what a limit cuts.
+ */
+const ORIGIN_ORDER = `case origin when 'website' then 1 when 'public' then 2 else 0 end`;
+
+/**
  * All facts of an answer in one query. Every part reads `given`, the only place that names the
  * table: the active facts of the audiences `$2`. A part that is not asked for has parameters that
  * match nothing. `intent` holds the first `PER_INTENT` facts of each asked category in display
@@ -223,7 +229,7 @@ const FACTS_SQL = `
   )
   (select 'core' as part, ${FACT_COLUMNS}, null::real as rank from given
     where $3::boolean and (pinned or category = any($4::text[]))
-    order by pinned desc, array_position($5::text[], category), origin = 'website', position, id
+    order by pinned desc, array_position($5::text[], category), ${ORIGIN_ORDER}, position, id
     limit ${MAX_CORE_FACTS})
   union all
   (select 'match', ${FACT_COLUMNS}, ts_rank(search, q) as rank
@@ -234,14 +240,14 @@ const FACTS_SQL = `
   union all
   (select 'intent', ${FACT_COLUMNS}, null::real from (
      select ${FACT_COLUMNS}, row_number() over (
-              partition by category order by origin = 'website', position, id) as n
+              partition by category order by ${ORIGIN_ORDER}, position, id) as n
        from given where category = any($8::text[])
      ) as asked
     where n <= ${PER_INTENT})
   union all
   (select 'category', ${FACT_COLUMNS}, null::real from given
     where category = any($9::text[])
-    order by array_position($5::text[], category), origin = 'website', position, id
+    order by array_position($5::text[], category), ${ORIGIN_ORDER}, position, id
     limit $10::int)`;
 
 type FactRow = {
