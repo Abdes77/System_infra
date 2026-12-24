@@ -46,7 +46,9 @@ Whoever may edit the data model can give a formula, a default, a "show when" or 
 ## Interfaces
 
 - A record type counts as "only in the draft" when its id stands NOWHERE in the published configuration: not in the tenant's document in any form (body, patch, tombstone), nor in a published template layer, whether or not its feature is on. When in doubt it is not one, and the published rights decide as today.
-- For a holder of `config.edit.data` (the procedure already asks for it) such a type and its fields are visible in this check: the person reads the same draft in the builder. First prove that sentence (which procedure gives that draft, with which grant); if it does not hold, report BLOCKED.
+- Such a type is visible in this check only when the workspace has the feature `builder` as well (`t.features`, as ai-builder.ts asks it): only then does the holder of `config.edit.data` read the same draft in the builder (`builder.draftGet`; proven in the first attempt at this step, 24 December 2026). Without the feature the answer is today's.
+- A field of such a type counts as the type's own only when the field's id stands nowhere in the published configuration either: a field moved in the draft from a published type to the new one stays as hidden as the published rights make it, and in doubt it is hidden.
+- The new type enters the holder's policy BEFORE `effectivePolicy` works out what follows from hidden inputs, so a calculated field of the new type over a hidden field is hidden too.
 - For every other type nothing changes: a hidden field, an unreadable type, and a field ADDED in the draft to an unreadable published type stay as they are, also when the new type refers to them by a relation, and the answer stays the same one as for something that does not exist.
 - No wider rule in `callerHolder`, `publishedHolder`, `hiddenFor` or `visibleSchema`: other procedures use them. The published configuration is read once per request where possible; it comes through the existing cached loader, and no SQL is added.
 - No change of the contract, of the output or of the error codes.
@@ -58,6 +60,10 @@ Whoever may edit the data model can give a formula, a default, a "show when" or 
 - a published type that the draft removed and added again with the same id, a type of a template layer, and a type of a switched-off feature follow the published rights
 - without `config.edit.data`, without `records.formulas` and from another workspace: the refusals of today, tested
 - a preview role in the header changes nothing
+- without the feature `builder`: the answer of today for a draft-only type, the same as for a type that does not exist
+- a published field moved in the draft to the new type, and a calculated field of the new type over a hidden field: hidden, by name, by id and in every message
+- another workspace's draft-only type is not found
+- the DECISIONS line quotes the contract's sentence "checked against the caller's draft"
 - the existing tests of formulas pass unchanged; the step's commands and the full verify of the gate note pass
 
 ## Review
