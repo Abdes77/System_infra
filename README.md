@@ -257,6 +257,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TKNW2: chain a, since 2026-12-22T16:13Z
 - TLFC: chain d, since 2026-12-23T18:06Z
 - TLFR: chain e, since 2026-12-23T02:05Z
+- TPO9: chain a, since 2026-12-24T00:47Z
 - TS10B: chain a, since 2026-12-22T23:11Z
 - TS10S: chain a, since 2026-12-22T21:17Z
 - TS6B: chain a, since 2026-12-22T21:17Z
