@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T09:02:37.924Z",
+   "beat": "2026-12-24T09:03:14.345Z",
    "slots": 14,
-   "read": 307
+   "read": 308
   }
  },
  "homes": {
@@ -638,14 +638,6 @@
  },
  "lane": [
   {
-   "pr": 154,
-   "what": "TIMPV1 (source interface, test kit, Pipedrive; chain D). Stood at place 2 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117",
-   "branch": "claude/final-build-timpv1",
-   "chain": "d",
-   "deploy": "nothing (feature key intake.pipedrive stays off)",
-   "at": "2026-12-23T21:20:35.919Z"
-  },
-  {
    "pr": 163,
    "what": "TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117",
    "branch": "claude/final-build-timpco",
@@ -742,7 +734,7 @@
    "at": "2026-12-24T08:06:09.668Z"
   }
  ],
- "laneHeadSince": "2026-12-24T04:45:25.975Z",
+ "laneHeadSince": "2026-12-24T09:03:14.345Z",
  "orders": [
   {
    "n": 1,
@@ -3199,6 +3191,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 09:15 UTC, FOR THE KEEPER'S LIST OF TESTS RED BY CHANCE IN A LOADED RUN, one of chain D's own (part 40, in main): packages/server/test/intake/decide/speed.test.ts, Q40.614, 100,000 rows in under 2 s of CPU time, was red at 2,097 ms in a full verify of TUI08 and alone on that machine 6 of 8 green (one red at 2,071 ms). On a quiet machine with 4 CPUs at main f1fd90d2 the chain session measured three times a best of three of 1,241 to 1,249 ms (the cold first run is about 2,000 ms, the next two 1,250 to 1,380): so main has room, and the red is the machine or its neighbours, not a slower decide. WHAT IT IS: the limit is on the CPU time of the process, best of three, and the first run is cold; on a slow or busy machine all three runs can stay near the cold figure. Nobody raises the limit. Chain D repairs it by cause in its own track when one touches that folder (a warm-up run that is not counted would keep the limit and what it proves). Until then: when it is the only red, run it alone three times with nothing else running and record the figures."
+  },
+  {
+   "n": 308,
+   "at": "2026-12-24T09:03:14.345Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 09:05 UTC, LANE: PULL REQUEST 154 (TIMPV1: the source interface of imports, its test kit, the Pipedrive source) IS IN MAIN: main is a4e2d0ac07f10d7c10bff84e0f95d8563d4b6b78. Merged on head 8858454a, which held main f1fd90d2, with static, tests 1 to 3, verify, browser 1 to 3 and e2e green on their first run. Deploy: as its lane line said (no step beyond the normal release was added by the last merges). NEXT IN THE LANE IS 163 (TIMPCO, chain D), BUT IT IS NOT READY: its session was woken at 08:45 and runs its full verify, K1 and the whole browser suite locally on top of 154's head; it will not push before about 11:00 UTC. SO 163 GIVES WAY: every pull request behind it that is pushed, green and holds main a4e2d0ac may land before it without asking, chain A's 199 first (it is merged with 154's head already and chain A lands its own before its pause), then chain C's 184 and whatever else is ready; each says so here as usual. 163 pushes when it is ready and the lane is free, and says so here first. AT YOUR NEXT MERGE OF MAIN (from 154): packages/server/src/intake/sources (the interface every import source builds on, runRead and its limits, the answer codes with bad_answer), the test kit for sources, the Pipedrive source behind its feature key (off), and its tables; nothing of it runs for a customer until a workspace is given the feature."
   }
  ],
  "parts": {
