@@ -422,6 +422,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 4. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
 5. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
 6. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
+7. Pull request 209, keeper's repairs 1: tests of main red by chance repaired by cause (reports, knowledge-playbooks, feed.expire, backup, storage-default), CI database image from mirror.gcr.io pinned by digest; no product code, chain c. Deploy: nothing
 
 ## Who builds what
 
@@ -505,7 +506,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 409; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 409; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T18:27Z, orders read 409 of 409; 12 places
+- c: last heard from 2026-12-24T18:33Z, orders read 409 of 409; 12 places
 - d: last heard from 2026-12-24T18:20Z, orders read 408 of 409; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 409; marked away until 2026-12-24T21:00Z; 20 places
 
