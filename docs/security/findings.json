@@ -559,5 +559,27 @@
     "test": "a case under packages/server/test/scim: a member who made a token is removed, and another is demoted below a role somebody holds; the token of each answers 401 at its next request",
     "step": "open",
     "reason": "medium: it needs somebody who was an admin with the right to make the token and kept it, and a tenant that holds signin.scim, which no plan does; signin.scim enters no plan before the repair (docs/HUMAN_TODO.md item 11.6)"
+  },
+  {
+    "id": "F-4540",
+    "title": "TWS5: the quote of a website fact marked internal came back as a public fact when the model cut it shorter or longer",
+    "severity": "medium",
+    "boundary": "Who may read the knowledge base (part 45, TWS5)",
+    "where": "packages/server/src/knowledge/extract.ts",
+    "fix": "Closed by TWS5S14: `storeWebsiteFacts` left out a proposed fact only when its quote was, loosely compared, the whole quote of an internal fact. The model chooses where a quote begins and ends, so at the next reading of the site the same sentence without its last words, or with the first words of the next one, was stored as a new fact with the audience `public` under another title or category, and every public reader (the website, replies to leads, advertising) was given again what a person had marked internal. A proposed fact is now left out when one of the two quotes holds the other as whole words. What a person wrote into the fact was never exposed: only words that stand on the public page.",
+    "test": "packages/server/test/isolation/knowledge-readers.test.ts (TWS5 attack 7: another title and category, another spelling, the quote cut at the end, at the start, and longer; the internal fact is unchanged and the page's other fact is still public)",
+    "step": "TWS5S14",
+    "closedBy": "packages/server/test/isolation/knowledge-readers.test.ts"
+  },
+  {
+    "id": "F-4541",
+    "title": "TWS5: removing the website and adding it again brought the quote of a website fact marked internal back as a public fact",
+    "severity": "medium",
+    "boundary": "Who may read the knowledge base (part 45, TWS5)",
+    "where": "packages/server/src/knowledge/extract.ts",
+    "fix": "Closed by TWS5S14: `storeWebsiteFacts` compared a proposed fact with the internal facts of the same source id only. `knowledge.sources.remove` keeps a fact a person edited, and the site added again is a new source, so the first reading stored the same statement as a new public fact beside the internal one, though nobody had changed its audience. The internal facts of the same site now count too, found by the host of the page they came from (a host and its `www.` twin are one site); a page of another website stays that site's own statement.",
+    "test": "packages/server/test/isolation/knowledge-readers.test.ts (TWS5 attack 7: the site removed through the procedure and added again, then as its `www.` twin; no quote of the internal fact becomes public)",
+    "step": "TWS5S14",
+    "closedBy": "packages/server/test/isolation/knowledge-readers.test.ts"
   }
 ]

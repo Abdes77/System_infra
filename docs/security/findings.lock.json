@@ -304,5 +304,17 @@
     "step": "open",
     "severity": "medium",
     "fix": "Whether the maker covers every role is asked only when the token is made. Somebody demoted or removed afterwards still knows the token, and it works from any network: they can remove members with it and, with a mailbox in a verified domain, create a user in a mapped group and sign in as that user. Repair: when a member loses a role or is removed, revoke the tokens they made that they no longer cover, as main does for invitations. Until then: revoke the tokens of an admin who leaves (signin.scimTokens names who made each)."
+  },
+  {
+    "id": "F-4540",
+    "step": "TWS5S14",
+    "severity": "medium",
+    "fix": "Closed by TWS5S14: `storeWebsiteFacts` left out a proposed fact only when its quote was, loosely compared, the whole quote of an internal fact. The model chooses where a quote begins and ends, so at the next reading of the site the same sentence without its last words, or with the first words of the next one, was stored as a new fact with the audience `public` under another title or category, and every public reader (the website, replies to leads, advertising) was given again what a person had marked internal. A proposed fact is now left out when one of the two quotes holds the other as whole words. What a person wrote into the fact was never exposed: only words that stand on the public page."
+  },
+  {
+    "id": "F-4541",
+    "step": "TWS5S14",
+    "severity": "medium",
+    "fix": "Closed by TWS5S14: `storeWebsiteFacts` compared a proposed fact with the internal facts of the same source id only. `knowledge.sources.remove` keeps a fact a person edited, and the site added again is a new source, so the first reading stored the same statement as a new public fact beside the internal one, though nobody had changed its audience. The internal facts of the same site now count too, found by the host of the page they came from (a host and its `www.` twin are one site); a page of another website stays that site's own statement."
   }
 ]

@@ -3204,7 +3204,7 @@
       "knowledge_ai_limit": "The workspace has used this month's AI requests.",
       "knowledge_spend_paused": "AI features are paused because the spending limit was reached.",
       "knowledge_extract_failed": "The facts of this page could not be read.",
-      "ai_off": "The website was read. Its text was not turned into facts, because this workspace sends nothing to the AI.",
+      "ai_off": "The website was read. Its text was not turned into facts, because the setting \"What the AI may be sent\" is off.",
       "knowledge_not_found": "This fact or source no longer exists.",
       "knowledge_invalid_category": "Choose one of the categories.",
       "knowledge_invalid_title": "A title needs 1 to 200 characters.",

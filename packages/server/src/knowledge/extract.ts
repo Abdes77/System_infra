@@ -66,6 +66,7 @@ import {
   type FactsAnswer,
   MAX_KNOWN_SENT,
 } from './model.ts';
+import { siteOf } from './site.ts';
 
 /** The job's name; it takes the events `knowledge.page.changed` of the crawl. */
 export const KNOWLEDGE_EXTRACT_JOB = 'knowledge.extract';
@@ -254,16 +255,30 @@ type KeyedRow = {
   page_url: string | null;
   archived_at: Date | null;
   edited_by: string | null;
+  audience: string;
 };
+
+/** The site of an address, the same for a host and its `www.` twin; null when it has none. */
+const siteKey = (url: string | null): string | null =>
+  url === null ? null : (siteOf(url)?.hosts[0] ?? null);
+
+/** Whether one of the two quotes holds the other as whole words. */
+function overlaps(one: string, other: string): boolean {
+  const [a, b] = [` ${comparable(one)} `, ` ${comparable(other)} `];
+  return a.includes(b) || b.includes(a);
+}
 
 /**
  * The change that stores the checked facts of one page by the source's ranking rules, and gives
  * the page its hash back with no error code:
  * - a fact is not stored when a public `manual` or `import` fact has the same category and title
  *   (compared loosely), or any other active fact the same content;
- * - nor when its quote is the quote of an internal fact of the same source, archived or not: what
- *   a person marked internal does not come back as a public fact under another key;
- * - a website fact of the same source and key that a person edited or archived is left alone;
+ * - nor when its quote is the quote of an internal fact of the same site, archived or not, or one
+ *   of the two is a part of the other: what a person marked internal does not come back as a
+ *   public fact under another key, cut elsewhere (F-4540), or from the site added again, which is
+ *   another source (F-4541);
+ * - a website fact of the same source and key that is internal, or that a person edited or
+ *   archived, is left alone (after a tenant restore an internal fact can lack `edited_by`);
  * - otherwise the source's fact of that key is updated in place (title, content, quote, page
  *   URL), or a new one is created within `MAX_ACTIVE_ITEMS` and `MAX_WEBSITE_FACTS`.
  * The event `knowledge.item.changed { id }` names each fact created or updated.
@@ -319,23 +334,27 @@ export function storeWebsiteFacts(
         let websiteCount = Number(web?.n ?? 0);
         const keys = [...new Set(facts.map(websiteKey))];
         const existing = await tx.query<KeyedRow>(
-          `select id::text, key, title, content, quote, page_url, archived_at, edited_by::text
+          `select id::text, key, title, content, quote, page_url, archived_at, edited_by::text,
+                  audience
              from tenant.knowledge_items
             where tenant_id = $1::uuid and source_id = $2::uuid and key = any($3::text[])`,
           [tx.tenantId, page.sourceId, keys],
         );
         const byKey = new Map(existing.map((r) => [r.key, r]));
-        const internal = await tx.query<{ quote: string }>(
-          `select quote from tenant.knowledge_items
-            where tenant_id = $1::uuid and source_id = $2::uuid and audience <> 'public'
-              and quote is not null`,
-          [tx.tenantId, page.sourceId],
+        const site = siteKey(pageUrl);
+        const internal = (
+          await tx.query<{ source_id: string | null; page_url: string | null; quote: string }>(
+            `select source_id::text, page_url, quote from tenant.knowledge_items
+              where tenant_id = $1::uuid and audience <> 'public' and quote is not null`,
+            [tx.tenantId],
+          )
+        ).filter(
+          (r) => r.source_id === page.sourceId || (site !== null && siteKey(r.page_url) === site),
         );
-        const internalQuotes = new Set(internal.map((r) => comparable(r.quote)));
         const handled = new Set<string>();
 
         for (const fact of facts) {
-          if (internalQuotes.has(comparable(fact.quote))) {
+          if (internal.some((r) => overlaps(r.quote, fact.quote))) {
             counts.kept += 1;
             continue;
           }
@@ -343,8 +362,11 @@ export function storeWebsiteFacts(
           if (handled.has(key)) continue;
           handled.add(key);
           const current = byKey.get(key);
-          // A person's version stays as the person left it.
-          if (current !== undefined && current.edited_by !== null) {
+          // A person's version stays as the person left it, and an internal fact as it is.
+          if (
+            current !== undefined &&
+            (current.edited_by !== null || current.audience !== 'public')
+          ) {
             counts.kept += 1;
             continue;
           }
@@ -366,13 +388,14 @@ export function storeWebsiteFacts(
               counts.unchanged += 1;
               continue;
             }
-            // `edited_by is null` again in the update: a person's edit or archive that committed
-            // after the read above is re-checked on the row's newest version and kept (F-34).
+            // Both conditions again in the update: a person's edit or archive that committed after
+            // the read above is re-checked on the row's newest version and kept (F-34).
             const updated = await tx.query<{ id: string }>(
               `update tenant.knowledge_items
                   set title = $3, content = $4, quote = $5, page_url = $6, updated_by = $7::uuid,
                       version = version + 1, updated_at = now()
                 where tenant_id = $1::uuid and id = $2::uuid and edited_by is null
+                  and audience = 'public'
                 returning id::text`,
               [
                 tx.tenantId,
