@@ -162,7 +162,7 @@ describe('the online step 0301_record_links', () => {
     expect(before).toHaveLength(15);
     expect(before).toEqual(await linksOfValues(p.s, p.schema));
     await makePreT03(p.s);
-    const step = (await loadSteps()).find((x) => x.id === '0301_record_links');
+    const step = (await loadSteps(undefined, '0301_record_links'))[0];
     expect(step).toBeDefined();
     await step?.run({
       state: null,

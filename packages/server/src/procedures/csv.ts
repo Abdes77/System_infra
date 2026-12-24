@@ -537,7 +537,7 @@ async function inlineLimit(ctx: TenantContext): Promise<void> {
   if (limitsMode(ctx.limits) === 'enforce') {
     throw new ValidationError([{ path: 'csv', code: 'use_import_start' }]);
   }
-  if (ctx.usage) over({ usage: ctx.usage, tenantId: ctx.tenant.id }, 'import.inline');
+  if (ctx.usage) void over({ usage: ctx.usage, tenantId: ctx.tenant.id }, 'import.inline');
   else await over({ tenantId: ctx.tenant.id }, 'import.inline');
 }
 
