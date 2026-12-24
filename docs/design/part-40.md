@@ -555,9 +555,9 @@ in `docs/HUMAN_TODO.md`, "Part 40"):
   Airtable, Notion and monday.com reportedly limit use by a competing product or want a partner
   programme. Nobody has read them in full; a lawyer should before any of these connections is
   switched on (sources design, 7.1). Imports from files are not affected.
-- How hostile documents are read (question D12 of `docs/OPEN_QUESTIONS.md`): in a process of their own,
-  which two security checks forbid today, in a separate service, or not at all for now. Until the
-  answer, documents and photos stay off; files and connected platforms do not wait.
+- Whether hostile documents may be read outside the server (question D12 of `docs/OPEN_QUESTIONS.md`, asked
+  anew on 24 December 2026; section 15). Until the answer, documents and photos stay off; files and
+  connected platforms do not wait.
 - One real export of each system, in English and in Swedish, to confirm the column names.
 - A developer app at each vendor, with its client id and secret (`OAUTH_<VENDOR>_CLIENT_ID`,
   `_SECRET`) and the one redirect address, and a test account with sample data. For the eight vendors
@@ -942,6 +942,172 @@ could not settle, for the AI and the person: `{ kind: 'type_unknown', table }`,
 `{ kind: 'reference_unresolved', table, column }`. The plan it returns always passes
 `planSchema`, and `planIssues` finds no error in it.
 
+Where the header of a column meant for a money field says a scale (thousands, millions) or leaves the scale or
+the currency in doubt, the column is `column_unmatched`, a question to the person: no amount of money is read from it and
+nothing is multiplied, while a number or text field still takes such a column as it stands, unscaled. Some rare forms
+of a scale (`5M SEK`) are not recognised and are read as plain amounts. A plan
+may hold a fixed currency that is not the workspace's (`Price (USD)` in a workspace with SEK gives
+`currency: { fixed: 'USD' }`), and it stands in the plan, so that the preview shows it to the person. (Built on
+`claude/final-build-timpa` at `cd799445b`, `src/propose.ts` and `src/shapes.ts`; not in `main` yet. The preview
+is TIMPS's and not built.)
+
 **Fingerprints.** `tableSignature(table)` (the normalized column names, sorted, joined by a line
 break) and `signatureHash(signature)` (SHA-256 in hexadecimal, through `@noble/hashes`, which is
 installed), for TIMPP's profiles and TIMPL's learned ones.
+
+## 15. The document reader outside the server
+
+Written 24 December 2026 on board orders 212 and 220. **Nothing of this section is built or tried**, except what
+it names as existing in `packages/intake-docs` on the branch `claude/final-build-timpu1` (not in `main`). It
+waits for the owner's answer to D12 (`docs/OPEN_QUESTIONS.md`). It wins over `part-40-documents.md` (D14, 10.1)
+and over every spec that says so (TIMPU1 to TIMPU3, TIMPU, TAS12, TWS16) about where a document is read.
+
+Why: the reading process TIMPU1 built is a child of the server. A document that takes it over can still, at
+least, open picture and font files by path, use UDP, DNS and raw network handles and run code of its own, on the
+server's machine. Flags of Node do not close that; another machine does.
+
+### 15.1 What runs where
+
+| Where | What | Code |
+| --- | --- | --- |
+| Server or job worker | keeps the upload, the rights, the tenant and the clocks; makes the reader, hands it one file, checks the answer, throws the reader away. It parses no document and decodes no picture | `src/read.ts`, `src/process/frames.ts`: as they are; `src/process/parent.ts`, `protocol.ts`, `src/pictures/draw.ts`, `src/types.ts`: changed for point 3 only |
+| Reader, a small machine | every parser and the canvas; text, tables, places and page pictures out | `src/process/entry.ts`, `src/core.ts` and the readers it loads (`text`, `html`, `email`, `word`, `pdf/`, `pictures/`) |
+
+The answer is `ReadDocument` (`src/types.ts`; documents design, 10.1), unchanged. The seam exists too:
+`readDocument` and `drawPage` take a `ReaderRunner`. New are only:
+
+1. a second `ReaderRunner`, `packages/server/src/adapters/document-reader.ts`, that starts a machine where
+   `host.ts` starts a process;
+2. a way for `entry.ts` to take its job and give its answer in the machine: today it uses standard input and
+   ends when that closes. The answer has to come **while it works**: the server's 5 s clock starts again with
+   each finished page (`parent.ts`), so an answer read only at the end would give 25 pages one clock and lose
+   the finished ones. Either the runner reads a growing answer file again and again, or it streams the command's
+   output; the trial (15.8) says which. `parent.ts` sends the job after `ready`, so the runner passes on the
+   entry's `ready` first;
+3. **cutting pictures in the reader.** `cutBands`, `wholeImage` and `cropPlace` (`src/pictures/bands.ts`) decode
+   the reader's JPEG in the caller, so a taken-over reader could send the server a hostile picture. A `draw` job
+   then takes the page, whether bands or the whole are wanted, and a list of places, and answers several JPEGs
+   (today one); `toPage` is worked out on the server from numbers. A place looked at later is a new job. The
+   server passes the JPEGs on and decodes none.
+
+### 15.2 How a file gets there and back
+
+The server makes every call; the reader makes none.
+
+1. The server makes a machine in the region of the tenant (Frankfurt, `fra1`; named in every call, because the
+   vendor's default is the USA), with outbound network closed **from its creation**, no kept disk, no open port,
+   no environment variable of ours, a time limit of its own of at most 60 s, and an id from `newId()` that says
+   nothing. The runner refuses to start one with any of these missing (a test).
+2. It starts the entry and, after `ready`, gives it one frame: the job (task, limits, `hint`, `resume`, page)
+   and the file's bytes. No tenant, project, person, file name or address is in it.
+3. It takes the answer as it grows, up to `MAX_ANSWER` (128 MB), and deletes the machine, also after an error.
+   If the deleting fails, the machine and the file in it live until the time limit. Text of a document must not
+   reach the host's logs; a streamed answer is allowed only if the trial shows that it does not.
+
+The key that makes machines stays with the server. It should be able to make and delete machines in a project of
+its own that holds nothing else, because a key for the whole team at this host can read our other keys
+(`docs/ACCOUNTS.md`). Whether the vendor offers one that narrow was not found; if not, the coordinator is told
+before the runner is built. If no machine can be had, the reading fails and is tried again later; it **never**
+falls back to `host.ts`.
+
+### 15.3 One machine for one job
+
+**Decided: each start of the reader gets a new machine, deleted after its job.** A job is one call: up to 25
+pages of a PDF, the whole of another format, or one drawn page. A page ended for time gets a new machine for the
+rest, as it gets a new process today. So no memory or disk of an earlier file is there to be read.
+
+### 15.4 What a taken-over reader could still do
+
+| It could | Bound |
+| --- | --- |
+| Answer wrong text, tables or places | not preventable: the preview shows the values, and a person confirms before anything is written |
+| Send the AI text or a picture that is not in the document, or instructions, and leave in the hidden text our reader takes out | the model has no tools here (Q40.433) and its answer is only rows in a preview; it stops at twice the estimated tokens the person agreed to |
+| Be slow or never end | the server's clocks (`maxPageMs` 5 s, `maxMs` 12 s) and the machine's own time limit, which should end it also when the server is gone (to be tried, 15.8) |
+| Fill its memory or disk | they are the machine's own; the server is untouched. The 512 MB watch of `host.ts` reads `/proc` and does not exist here, so the machine's size is the limit, and the runner needs another way to tell `memory` from a crash |
+| Read the one file it was given, and our reader's program (public code) | nothing else is to be there; tried in 15.8 |
+| Send a huge or malformed answer | `frames.ts` checks lengths before decoding; `MessageReader` builds each value anew and refuses a wrong shape; counts and pages are checked in `parent.ts` |
+| Send text that is HTML or a link | lines and cells are plain strings, shown as text: never as HTML, never made a link, never fetched |
+| Send a hostile picture | the server checks only the header (`checkImage`), never decodes. It goes to the AI provider, and to the person's browser, which then decodes a picture an attacker may have made: what bounds that is the browser's own protection, `image/jpeg` with `nosniff`, and the size. We cannot make it certain |
+| Send a hostile e-mail attachment | only a table file among them goes on, as a new upload: scanned, its kind judged by its bytes (Q40.471); the others are only listed |
+| Send a hostile attachment name, a false kind, or text of the document in a `detail` | `MessageReader` takes any string there, so the server cuts and cleans the name itself, ignores the stated kind, and never logs or shows a `detail` |
+| Poison `resume` | checked by `readState`, kept by the server, given back for the same file only |
+| Send the file out | the closed network. This rests on the host's word until 15.8 has tried it |
+| Break out of the machine | rests on the host's isolation; we cannot prove it |
+
+### 15.5 Tenant isolation
+
+One machine holds one file of one tenant. The server ties an answer to the machine it made for that job, in
+memory; an id or name *in* an answer decides nothing. Tests:
+
+- **With the stand-in, in `pnpm test`:** tenants A and B each read documents with a marker of their own, at the
+  same time, with failures and restarts between. A's marker is in no result, row, log line or error of B, and
+  the reverse. A reader that lies (names another job, answers twice, answers late) changes only its own.
+- **On the real host (15.8):** a reader leaves a marker in memory and on disk; the next machine searches itself
+  for it and finds nothing.
+
+### 15.6 The two process checks
+
+The server starts no process, so `script-sandbox` and `egress-only` need **no** exception for one. `host.ts` can
+then move to the package's tests, and its entry leaves both checks: they become stricter than with TIMPU1.
+
+One thing is open and not decided here. The runner calls the host's API. The gate (`@erp/egress`) takes request
+bodies up to 256 kB and a file has up to 25 MB, so the runner needs a line in `egress-allow.json` for one fixed
+vendor host (which one is to be confirmed), as `adapters/hosting.ts` has for the same vendor; through the
+vendor's package the check would not notice the call, so the line is written all the same. Order 220 allows
+nothing wider: the coordinator rules on that line first, after the owner's yes.
+
+### 15.7 Where it runs
+
+Only hosts we already have (`docs/ACCOUNTS.md`). Pages read on 24 December 2026.
+
+| Choice | For | Against |
+| --- | --- | --- |
+| (a) A service that is always on, at Render | simple; private address; Frankfurt | **No way to close outbound network is described** on the pages read (render.com/pricing and the docs on private services, private network, projects, outbound IPs). It can be kept from our other services (Pro workspace), not from the internet. Files follow each other in one machine |
+| (b) A machine made for each job and deleted: Vercel Sandbox | a virtual machine with a kernel of its own; the policy `deny-all` "blocks outbound network traffic, including DNS" and can be set at creation; Frankfurt | a start for every job; keeping the disk is the vendor's default and has to be switched off (`persistent: false`); open points in 15.8 |
+| (c) Another user and namespace on the worker's machine | no new cost | the weakest: one kernel and one machine with the worker, which holds the keys of every tenant's database, so one hole in the kernel is enough. It also needs a process started on the server, which the checks forbid. **Not acceptable** for strangers' files |
+
+**Recommendation: (b).** (Decision 018 rejected the same product for short staff scripts, for its price at a
+million runs; documents are far fewer.)
+
+**Cost each month.** From vercel.com/docs/sandbox/pricing (page dated 16 December 2026), Frankfurt: CPU in use
+$0.184 an hour, memory $0.0304 per GB-hour with a minimum of one minute, $0.60 for a million machines made. The
+smallest machine is 1 CPU with 2 GB. *Calculated, not measured:* one machine for one minute at full CPU is at
+most 2 × $0.0304 / 60 + $0.184 / 60 = **$0.0041**, so **about $4 for 1,000 jobs** and $41 for 10,000. A PDF of
+100 pages is at least 4 jobs, and each drawn page is one more. Beside that, storing the reader's image is $0.10
+per GB-month (vercel.com/docs/container-registry/limits-and-pricing; the image is not measured), and it needs
+the Vercel Pro plan ($20 a month with $20 of usage in it, vercel.com/docs/plans/pro-plan, 14 December 2026),
+which waits for the owner's approval anyway. The free plan has a quota (5 CPU-hours, 5,000 machines a month);
+whether its terms allow paying customers was not found. Traffic: the price table says "Included in Flat Rate
+CDN" for Pro, the table of regions $0.15 per GB; whether reading an answer counts was not stated. All prices are
+before tax. For comparison, (a) would be $25 a month for 1 CPU with 2 GB, and $25 for the Pro workspace
+(render.com/pricing).
+
+### 15.8 Before and after the owner's yes
+
+**Before: nothing hosted.** At most: the changes 2 and 3 of 15.1, and a stand-in for the outside machine used by
+tests only (job in, growing answer out, late and double answers). `packages/intake-docs/test/node-runner.ts`
+exists and serves for the reading itself; it is `host.ts` with other flags. All behind `intake.documents`, which
+stays off.
+
+**After**, in this order, each step reviewed by an agent that did not see the work:
+
+1. The coordinator's ruling of 15.6; the runner; the reader's image with `src/`, its packages and nothing of
+   ours beside.
+2. **The trial on the real host.** Some of this the vendor promises (no traffic and no DNS under `deny-all`, an
+   end at the time limit), some its pages do not say. Each is tried, from inside the machine where it can be:
+   that files go in and out while the network is closed; that no variable, token or metadata address of our
+   account is in it; that TCP, UDP, DNS and the raw handles reach nothing; that no port is open; that the
+   machine ends at its time limit when the server is gone; the marker test of 15.5; the time a start takes
+   against `maxMs`, whose clock begins before the machine is there; the time of a page on 1 CPU against the 5 s.
+3. Only when all of it passes may `intake.documents` be switched on. One failure and it stays off.
+
+### 15.9 Tracks
+
+| Track | What changes |
+| --- | --- |
+| TIMPU1 (documents to text) | parsers, shapes and limits stay. `processRunner` is for no customer. Its closing report says that the process can reach files and the network when taken over, and claims no safe reading. When it merges, its lines on D12 (`OPEN_QUESTIONS.md`), 12.TIMP-9 and 12.TIMP-10 (`HUMAN_TODO.md`) give way to those of `main`: the trial of 15.8 takes the place of 12.TIMP-10 |
+| TIMPU2 (rows from text) | nothing to build differently: it gets lines and tables. They are untrusted, also in their shape; its closing report does not call a document safe because it was read |
+| TIMPU3, TIMPU | pictures are cut in the reader (Q40.452, Q40.476); Q40.457 and Q40.482 put the parsers and the canvas into the reader's image, no longer into the server's build |
+| TAS12, TWS16 and part 46 (other parts that read documents) | where they say that the reading process has no keys and no network, or that an answer to D12 makes documents work, this section holds: they wait for the trial of 15.8 as well |
+
+No closing report of these tracks claims more than this section.

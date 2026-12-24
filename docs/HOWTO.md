@@ -283,6 +283,11 @@ flag never changes a result, only how fast a list is answered. A new plan or a n
 tested in `packages/records/test/index-plan.test.ts`: it must return the same pages as the same
 `list` with `RECORD_INDEX=off`. See `docs/RUNBOOK.md`, "Switch the record index off, and fill it".
 
+A new field type also goes into the lists the imports use: `FIELD_TYPE_KEYS`, `FIELD_TYPES`
+(`packages/records/src/contract.ts`) and `normalizeValue` (`packages/records/src/model/values.ts`), and, if an
+import plan may name it, `TargetField` (`packages/intake/src/types.ts`), `fieldType` and `FILLS` (`src/plan.ts`
+there) and `KINDS` (`src/headers.ts` there); `legalEntity` is not in those of `packages/intake`, so no plan can name it.
+
 ## Make a role scope use the record index
 
 A role scope such as `assignee in user.orgUnits` or `user.orgUnitsBelow` (track T12C) is answered

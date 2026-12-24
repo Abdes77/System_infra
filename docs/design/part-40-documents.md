@@ -8,6 +8,12 @@ each finding with its evidence. Where this file and `part-40-core.md` (the intak
 TIMPS1, TIMPS2 and TIMPS) disagree about the core, that file wins. The specs are
 `autobuild/specs/TIMPU1/`, `TIMPU2/`, `TIMPU3/` and `TIMPU/`.
 
+**Correction of 24 December 2026** (board orders 212 and 220): where D14, section 4 and 10.1 below give the
+reader "its own process" on the server, that process is weaker than they say: "no writing", "makes no
+network call" and "writes nothing to disk" hold for what our readers do, not for a process that a document
+has taken over. It is used for no customer. Documents are read outside the server or not at all:
+`part-40.md`, section 15, which wins over this file about where a document is read.
+
 Words used below:
 
 - **Model**: the AI model, reached only through `packages/server/src/adapters/model.ts`. A **turn**
