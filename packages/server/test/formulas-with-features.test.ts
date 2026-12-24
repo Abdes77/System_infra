@@ -26,6 +26,7 @@ import {
   ROLE_IDS,
   type Workspace,
 } from './procedures/support.ts';
+import { withoutIds } from './without-ids.ts';
 
 const eur = (amount: number) => ({ amount, currency: 'EUR' });
 
@@ -346,7 +347,7 @@ describe('computed fields with the features built before them', () => {
     });
     // Neither the amount of the total nor of the price is anywhere in the file; the record ids are
     // left out, whose random digits can hold either.
-    const text = [...rows.keys()].reduce((csv, id) => csv.replaceAll(id, ''), res.csv);
+    const text = withoutIds(res.csv);
     expect(text).toContain('quokka Alpha');
     expect(text).not.toContain('2100');
     expect(text).not.toContain('1050');
