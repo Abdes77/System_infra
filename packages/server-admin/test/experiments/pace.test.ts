@@ -9,6 +9,7 @@ import type { VersionKey } from '@erp/experiments';
 import { defineTestKind, sizesToKeep, type TestKind } from '@erp/server/experiments';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts';
+import { idFromAhead } from '../../../server/test/experiments/planted-tests.ts';
 import { storedPlatformTest } from '../../../server/test/experiments/platform-tests.ts';
 import { standIns } from '../../../server/test/experiments/stand-in-kinds.ts';
 import { dueUnitsStep, verdictsStep } from '../../src/experiments/figures.ts';
@@ -75,11 +76,17 @@ afterAll(async () => {
 });
 
 async function open(over: Parameters<typeof storedPlatformTest>[0] = {}): Promise<string> {
-  const id = newId();
+  const { id = newId() } = over;
   made.push(id);
   await storedPlatformTest({ ...evenly, kind: KIND, goals: [goal('chosen_1d')], ...over, id });
   return id;
 }
+/**
+ * An id behind the tests of every other file, and before those figures.test.ts puts at the very end, so neither file's
+ * tests come between the other's.
+ */
+const idBehindOthers = () => idFromAhead().replace(/^f{8}/, 'fffffffe');
+
 /** One fleet tick on the clock of this file; answers what it took and what the part said. */
 async function tick(now: Date, steps: readonly PlatformTickStep[]) {
   const { parts, elapsedMs } = await runFleetTick({
@@ -156,8 +163,10 @@ describe('verdicts', () => {
   const later = (ms: number) => new Date(START.getTime() + ms);
 
   it('verdicts have their share in a tick that due units filled', async () => {
+    // The position moves on past the tests of other files too: one that is planted between the fourth and the fifth
+    // would stand in it.
     const ids: string[] = [];
-    for (let i = 0; i < 6; i += 1) ids.push(await open());
+    for (let i = 0; i < 6; i += 1) ids.push(await open({ id: idBehindOthers() }));
     ids.sort();
     for (const id of ids) await plantUnits(id, crowd('ab', 1, { from: at(3) }));
     // Each slice takes a second, so the tick is over long before the verdicts begin.

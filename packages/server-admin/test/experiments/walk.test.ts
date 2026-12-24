@@ -13,12 +13,18 @@ import {
 import { readTenantTest } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  daysAgo,
   deleteIndexRows,
+  endedAt,
   plantIndexRow,
   plantTest,
+  plantUnits,
+  unitCounts,
 } from '../../../server/test/experiments/planted-tests.ts';
 import { closingStep } from '../../src/experiments/close.ts';
 import { TICK_MS } from '../../src/experiments/pace.ts';
+import { mendIndexStep } from '../../src/experiments/steps/mend-index.ts';
+import { upkeepStep } from '../../src/experiments/steps/upkeep.ts';
 import { experimentsPart, type PlatformTickStep } from '../../src/experiments/tick.ts';
 import { answerOf, type Walk, walkTenants } from '../../src/experiments/walk.ts';
 import { readCursor } from '../../src/fleet/cursors.ts';
@@ -33,6 +39,8 @@ const seam = vi.hoisted(() => ({
   statements: [] as string[],
   /** Runs before each of them. */
   beforeStatement: (_text: string): void => {},
+  /** What the walk gets for the rows of a statement. */
+  answer: (_text: string, rows: unknown[]): unknown[] => rows,
 }));
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
@@ -40,10 +48,10 @@ vi.mock('@erp/db', async (importOriginal) => {
     ...real,
     authDb: (...args: Parameters<typeof real.authDb>) => {
       const db = real.authDb(...args);
-      const query: typeof db.query = (text, params) => {
+      const query = async (text: string, params?: readonly unknown[]) => {
         seam.statements.push(text);
         seam.beforeStatement(text);
-        return db.query(text, params);
+        return seam.answer(text, await db.query(text, params));
       };
       return { ...db, query };
     },
@@ -83,10 +91,12 @@ beforeEach(() => {
   seam.statements.length = 0;
   seam.beforeAnswer = async () => {};
   seam.beforeStatement = () => {};
+  seam.answer = (_text, rows) => rows;
 });
 afterAll(async () => {
   seam.beforeAnswer = async () => {};
   seam.beforeStatement = () => {};
+  seam.answer = (_text, rows) => rows;
   const ids = tenants.map(({ tenantId }) => tenantId);
   await deleteIndexRows([...ids, ...strays]);
   for (const id of ids) await purgeTenant(id);
@@ -248,6 +258,60 @@ describe('who is visited', () => {
     expect(visited).toEqual([stray]);
     await run(step, ids, { now: later(300_000) });
     expect(visited).toEqual([stray, stray, t.tenantId]);
+  });
+});
+
+describe('one tenant beside another', () => {
+  it('a set read that is wrong of everybody, and a row that names the test of another tenant, touch nobody else', async () => {
+    const [has, lost] = [await newTenant(), await newTenant()];
+    await grantTenantFeature(has.tenantId, FEATURE);
+    const ids = [has.tenantId, lost.tenantId];
+    const [running, stolen, old] = [
+      await plantTest(has),
+      await plantTest(has),
+      await plantTest(has, endedAt(daysAgo(40, NOW))),
+    ];
+    const own = await plantTest(lost);
+    await plantUnits(has, old, 3);
+    await plantIndexRow(has.tenantId, running, 'running', 2);
+    await plantIndexRow(lost.tenantId, own, 'running', 2);
+    // The index says that a test of `has` is one of `lost`.
+    await plantIndexRow(lost.tenantId, stolen, 'running', 2);
+    const stateOf = async (t: TestTenant, id: string) =>
+      (await readTenantTest(getTenantDb(t.tenantId, 'admin'), id))?.state;
+    const untouched = async () => {
+      expect(await stateOf(has, running)).toBe('running');
+      expect(await stateOf(has, stolen)).toBe('running');
+      expect(await unitCounts(has)).toEqual({ [old]: 3 });
+    };
+
+    // The page says of each tenant the opposite of what is true.
+    let lies = 0;
+    seam.answer = (text, rows) =>
+      text.includes('platform.experiment_index i') && text.includes('as has')
+        ? (rows as { id: string; has: boolean }[]).map((row) => {
+            lies += 1;
+            return { ...row, has: !row.has };
+          })
+        : rows;
+    for (const step of [closingStep, upkeepStep]) {
+      expect(await run(step, ids), step.name).toEqual({ units: 0 });
+    }
+    expect(lies).toBe(4);
+    // Whom it wrongly calls without the feature is asked for, and that answer decides.
+    expect(seam.asked).toEqual([has.tenantId, has.tenantId]);
+    await untouched();
+    // Whom it wrongly calls with the feature waits for the next pass.
+    expect(await stateOf(lost, own)).toBe('running');
+
+    seam.answer = (_text, rows) => rows;
+    expect(await run(closingStep, ids, { now: later(300_000) })).toEqual({ units: 1 });
+    expect(await run(upkeepStep, ids, { now: later(DAY) })).toEqual({ units: 0 });
+    expect(await stateOf(lost, own)).toBe('ended');
+    await untouched();
+    // The false row goes; the test it named is another tenant's and stays as it is.
+    expect(await run(mendIndexStep, ids, { now: later(DAY) })).toEqual({ units: 1 });
+    await untouched();
   });
 });
 
@@ -569,6 +633,62 @@ describe('a process that dies, and a lease that ran out', () => {
     await run(step, ids, { now: later(TICK_EVERY, next) });
     expect([...new Set(visited)].sort()).toEqual(ids);
     expect(await cursorOf()).toMatchObject({ start: next.toISOString(), done: true });
+  });
+});
+
+describe('a position of an older pass', () => {
+  it.each([
+    ['at its end', PLENTY],
+    ['in the middle', 0],
+  ])('written %s over a newer one leaves no tenant out', async (_name, leftAfter) => {
+    const ids = await gone(6);
+    const visited: string[] = [];
+    let release = () => {};
+    let inside = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const entered = new Promise<void>((resolve) => {
+      inside = resolve;
+    });
+    let left = PLENTY;
+    const slow = walker({
+      visit: async (id) => {
+        if (id === ids[1]) {
+          inside();
+          await released;
+          left = leftAfter;
+        }
+        return { units: 1 };
+      },
+    });
+    const { step } = walker({
+      visit: async (id) => {
+        visited.push(id);
+        return { units: 1 };
+      },
+    });
+    const budgetFor = (times: number) => () => (times-- > 0 ? PLENTY : 0);
+    await run(step, ids, { left: budgetFor(2) });
+    expect(await cursorOf()).toMatchObject({ start: NOW.toISOString(), after: ids[0] });
+    // It stands still in the first pass while others end that one and begin the next.
+    const old = run(slow.step, ids, { now: later(TICK_EVERY), left: () => left });
+    await entered;
+    await run(step, ids, { now: later(150_000) });
+    const next = later(300_000);
+    visited.length = 0;
+    await run(step, ids, { now: next, left: budgetFor(4) });
+    expect(visited).toEqual(ids.slice(0, 3));
+    expect(await cursorOf()).toMatchObject({ start: next.toISOString(), after: ids[2] });
+    release();
+    await old;
+    expect(await cursorOf()).toMatchObject({ start: NOW.toISOString() });
+
+    // The rest of the newer pass is forgotten, so whoever waited for it is reached within two ticks.
+    visited.length = 0;
+    await run(step, ids, { now: later(330_000) });
+    await run(step, ids, { now: later(360_000) });
+    expect([...new Set(visited)].sort()).toEqual(ids);
   });
 });
 

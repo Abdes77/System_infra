@@ -228,7 +228,7 @@
     "value": 0,
     "target": "0 results counted twice or lost in 1,000 histories with killed ticks and two at once",
     "pass": true,
-    "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 268,441 results of 112,072 units compared, 27,001 of them never came and 41,045 came after they were asked for in vain; 70,937 slices ended, 62,108 of them had read a unit that a slice of the other process held at the same time, 32,349 moved fewer units than they had read, 864 were refused by the kind; 28,861 verdicts, 3,000 totals handed in; 381 kills, one inside a slice in 300 histories (68 while it read, 32 while it asked the kind, 200 while it wrote), 86 results stored by slices whose end nobody heard"
+    "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 259,926 results of 109,559 units compared, 26,166 of them never came and 39,323 came after they were asked for in vain; 69,424 slices ended, 60,852 of them had read a unit that a slice of the other process held at the same time, 32,188 moved fewer units than they had read, 866 were refused by the kind; 28,371 verdicts, 3,000 totals handed in; 378 kills, one inside a slice in 300 histories (87 while it read, 36 while it asked the kind, 177 while it wrote), 70 results stored by slices whose end nobody heard"
   },
   "KTB3": {
     "value": 1.0149,

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
   "lean": true,
-  "current": {
-    "id": "TAB2S11b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "38fb888a75e7f88ea072284d65351c938790b6b9",
-    "issued": false,
-    "issued_at": "2026-12-24T04:43:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB2S01a": {
       "status": "done",
@@ -220,11 +211,15 @@
       "review": "none"
     },
     "TAB2S11b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server-admin/test/fleet packages/db/test/experiments-tables.test.ts packages/db/test/experiments-functions.test.ts"
-      ]
+      ],
+      "done_at": "2026-12-24T06:34:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -257,5 +252,6 @@
     "TAB2S12"
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
-  "runner_started_at": "2026-12-23T07:34:35Z"
+  "runner_started_at": "2026-12-23T07:34:35Z",
+  "reason": "merge TAB1 finished, 3f1acce9"
 }
