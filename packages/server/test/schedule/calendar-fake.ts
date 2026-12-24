@@ -15,7 +15,7 @@
 import type { Actor, TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestEgress, type RecordedRequest, type TestReply } from '@erp/egress/testing';
-import { setEgressForTests } from '../../src/adapters/egress.ts';
+import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   createConnection,
   GOOGLE_CALENDAR_HOST,
@@ -391,10 +391,13 @@ export async function startCalendarFake(): Promise<CalendarFake> {
       fake.onRequest = null;
     },
     async close() {
-      setEgressForTests(null);
+      // The gate there was before, not none: the isolation suite's world has a fake Graph API behind
+      // its own, and the cases after a calendar's still use it.
+      setEgressForTests(before);
       await fake.harness.server.close();
     },
   };
+  const before = egress();
   const hosts = [GOOGLE_CALENDAR_HOST, MICROSOFT_GRAPH_HOST];
   fake.harness = await startHarness(hosts, async (req) => {
     const graph = req.headers.host === MICROSOFT_GRAPH_HOST;

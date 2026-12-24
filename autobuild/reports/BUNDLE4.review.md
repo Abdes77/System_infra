@@ -82,3 +82,20 @@ To know, not to repair:
 - A forger can keep the AI off one conversation with one DMARC-failed mail until a member answers, and each such conversation tells the members once a day. Whether that mail lands in the person's running conversation or a new one I did not check.
 - A mailbox that gets its mail forwarded (an address of the business forwarded to Gmail) sees DMARC fail for honest senders whose signature does not survive: those mails now get no automatic answer at all. Before this commit the mark was read by nothing.
 - Customers of a domain without a DMARC record, and every mailbox not at Google or Microsoft, get answers but never the booking tools by email.
+
+## Third look
+
+Subject: `git diff b68ab8f1b..64dcb4102`, read only; nothing was run.
+
+**Verdict: A to F are closed. OK to merge; nothing left that I would hold the bundle or the keys for.**
+
+- **A.** Microsoft's mailboxes are not believed at all until a real mail has shown the stamp (`sender-proof.ts`, `off`). Closed by switching off; the price is no booking by email there.
+- **B.** The raw From must hold exactly one address and it must be the one the parser took (`onlyAddress`); a list, a group and a second address in angle brackets are not proven.
+- **C.** A turn that got tools acting for the lead is told nothing of an unproven sender, nor what the AI itself wrote in a conversation such a sender wrote in (`withoutUnproven`); the guard reads the same. Which input is used hangs on whether a provider gave tools, and `toldWithTools` exists only when the lead is given, so the two cannot come apart.
+- **D.** A start word by email counts only when the stored `sender_proven`, after the thread check, is true. The condition names the email channel (`ingest.ts`), so every other channel is as before; a stop word still counts from anybody.
+- **E.** A message still `staged` is hidden from the turn and counts against `leadIsTheirs`; the waiting messages are taken by their place in the thread.
+- **F.** A header with a part that is not `method=result` with `name=value` properties is not believed.
+
+The turn without tools: it reads the whole history, forged mail included, but its answer goes to the address of the lead, never to the forger, and it can change nothing of the lead. What is left is what a forged mail does without any AI: a member reads "please cancel my meeting" under the person's name, perhaps with the AI's "the team will see to it" beneath, and acts. The members' view does not show that the sender is unproven. Worth a mark there later; not a fault of this bundle. Such a turn still has `handoff_to_human`, `mark_not_a_fit` and `end_conversation`, so a forger can have the AI leave that conversation to the members: silence and a notice, as already noted.
+
+To know: where the mailbox is not Google's, nobody can lift their own opt-out by email any more; a member has to. A header that ends in `;` is not believed (fail closed).

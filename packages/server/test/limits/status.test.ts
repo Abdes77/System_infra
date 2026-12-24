@@ -124,6 +124,7 @@ describe('limits.status', () => {
       'ai.tokens_month',
       'api.calls_month',
       'datasources.calls_month',
+      'webhooks.deliveries_month',
     ]);
     expect(itemOf(status, 'api.calls_month')).toEqual({
       key: 'api.calls_month',
