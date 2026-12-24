@@ -133,7 +133,9 @@ describe('the page of one workflow', () => {
     await found('check-failed');
     expect(document.body.textContent).not.toContain('server words');
     fail = false;
-    await click(button('Check again'));
+    await press(button('Check again'), 'Enter');
+    // The button is gone; the focus is not lost with it.
+    expect(focused().textContent).toBe('Tell sales');
     await found('check-none');
     expect(check).toHaveBeenCalledTimes(2);
   });
@@ -206,6 +208,61 @@ describe('the page of one workflow', () => {
     expect(source.calls.map((c) => c[0]?.op)).toEqual(['remove']);
     expect(slot('workflow-page', host)).toBeNull();
     expect(focused().getAttribute('aria-label')).toBe('Actions for Check deal');
+  });
+
+  it('gives the focus back when the workflow is not removed: cancelled, or refused', async () => {
+    const source = memorySource();
+    await open({ source, features: ['core', 'builder', 'workflows.core'] }, 'b_monday');
+    await found('feature-off');
+    await press(slot('feature-off-workflow'), 'Enter');
+    await press(button('Cancel', dialog() as HTMLElement), 'Enter');
+    expect(dialog()).toBeNull();
+    expect(focused().dataset.slot).toBe('feature-off-workflow');
+    await press(slot('feature-off-workflow'), 'Enter');
+    source.refuse = Object.assign(new Error('server words'), { code: 'FORBIDDEN' });
+    await press(button('Remove', dialog() as HTMLElement), 'Enter');
+    expect(dialog()).toBeNull();
+    expect(slot('workflow-refused')).not.toBeNull();
+    expect(focused().dataset.slot).toBe('feature-off-workflow');
+  });
+
+  it('says in the drawer that a function is off when the check answers after it opened', async () => {
+    const { source } = await open(
+      {
+        check: async () => ({ issues: [], features: ['workflows.schedule'] }),
+      },
+      'b_monday',
+    );
+    await click(slot('workflow-edit-name'));
+    await setValue(nameBox(), 'Typed');
+    expect(slot('drawer-save')?.getAttribute('aria-disabled')).toBeNull();
+    await found('feature-off');
+    const save = slot('drawer-save') as HTMLElement;
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    const why = document.getElementById(save.getAttribute('aria-describedby') ?? '');
+    expect(why?.textContent).toContain('Nothing in this workflow can be saved');
+    expect(nameBox()?.value).toBe('Typed');
+    await click(save);
+    expect(source.calls).toEqual([]);
+  });
+
+  it('says what a description needs when its English text is taken away', async () => {
+    const source = memorySource({
+      workflows: [
+        {
+          id: ON_DEAL,
+          key: 'a_deal',
+          body: flow('Two', { kind: 'button' }, { description: { en: 'Hello', de: 'Hallo' } }),
+        },
+      ],
+    });
+    await open({ source });
+    await click(slot('workflow-edit-name'));
+    const rows = dialog()?.querySelectorAll<HTMLInputElement>('[data-slot="localized-row"] input');
+    expect([...(rows ?? [])].map((r) => r.value)).toEqual(['Two', 'Hello', 'Hallo']);
+    await setValue(rows?.[1], '');
+    expect(dialog()?.textContent).toContain('A description needs an English text');
+    expect(slot('drawer-save')?.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('has nothing that cannot wrap at 390 px', async () => {

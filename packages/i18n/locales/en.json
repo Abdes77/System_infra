@@ -3282,7 +3282,7 @@
       "back": "Back to the list",
       "editName": "Edit name and description",
       "description": "Description (optional)",
-      "descriptionProblem": "A description is too long.",
+      "descriptionProblem": "A description needs an English text of at most 1000 characters.",
       "cannotSave": "Correct what is marked above to save.",
       "close": "Close",
       "cancel": "Cancel",

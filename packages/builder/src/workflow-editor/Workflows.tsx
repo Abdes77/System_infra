@@ -78,10 +78,13 @@ export function Workflows() {
   const menus = useRef(new Map<string, HTMLButtonElement>());
   /** Where the focus goes when a dialog closes: a row's menu, else "New workflow". */
   const focusNext = useRef<string | null>(null);
+  /** What asked on a workflow's page, which has neither of the two. */
+  const askedFrom = useRef<HTMLElement | null>(null);
   const restoreFocus = (e: Event) => {
     e.preventDefault();
     const id = focusNext.current;
-    ((id === null ? null : menus.current.get(id)) ?? newButton.current)?.focus();
+    const row = id === null ? null : menus.current.get(id);
+    (row ?? newButton.current ?? askedFrom.current)?.focus();
   };
 
   async function duplicate(id: string) {
@@ -168,6 +171,7 @@ export function Workflows() {
           }}
           onRemove={() => {
             focusNext.current = open.id;
+            askedFrom.current = document.activeElement as HTMLElement | null;
             setRemovingId(open.id);
           }}
         />

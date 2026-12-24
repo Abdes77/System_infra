@@ -164,7 +164,15 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
               onRemoveWorkflow={props.onRemove}
             />
           ) : null}
-          <Problems check={check} body={body} />
+          <Problems
+            check={check}
+            body={body}
+            onRetry={() => {
+              // The button goes with the message.
+              heading.current?.focus();
+              check.retry();
+            }}
+          />
           <div className="grid min-w-0 gap-4" style={CARDS}>
             <StartsCard words={triggerWords(t, row.trigger, lookups, i18n.language)} />
             <RightsCard body={body} />
@@ -245,7 +253,15 @@ function IssueList({
 }
 
 /** The problems that belong to no step, and how the check stands. */
-function Problems({ check, body }: { check: WorkflowCheck; body: WorkflowBody }) {
+function Problems({
+  check,
+  body,
+  onRetry,
+}: {
+  check: WorkflowCheck;
+  body: WorkflowBody;
+  onRetry(): void;
+}) {
   const { t } = useTranslation('workflowEditor');
   const { workflow, trigger, steps } = check.places;
   const own = [...workflow, ...trigger];
@@ -254,7 +270,7 @@ function Problems({ check, body }: { check: WorkflowCheck; body: WorkflowBody })
       <Alert variant="destructive" data-slot="check-failed">
         <AlertDescription>
           <p className="m-0">{t('editor.check.failed')}</p>
-          <Button type="button" variant="outline" size="sm" onClick={check.retry}>
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             {t('editor.check.again')}
           </Button>
         </AlertDescription>
@@ -322,6 +338,8 @@ function TreePlace() {
 function NameDrawer({ lookups, onClose }: { lookups: FormLookups; onClose(): void }) {
   const { t } = useTranslation('workflowEditor');
   const { body, locked, save } = useWorkflowEditor();
+  // The check may say so only after the drawer was opened.
+  const off = useCheck().features.length > 0;
   const [name, setName] = useState<Record<string, string>>(() => ({ ...body.name }));
   const [description, setDescription] = useState<Record<string, string>>(() => ({
     ...body.description,
@@ -344,7 +362,13 @@ function NameDrawer({ lookups, onClose }: { lookups: FormLookups; onClose(): voi
       title={t('editor.editName')}
       dirty={dirty}
       canSave={nameOk && parsed.success && !locked}
-      cannotSaveReason={nameOk && descriptionOk ? undefined : t('editor.cannotSave')}
+      cannotSaveReason={
+        !nameOk || !descriptionOk
+          ? t('editor.cannotSave')
+          : off
+            ? t('editor.featureOff.text')
+            : undefined
+      }
       onSave={() => save(next)}
       onClose={onClose}
     >
