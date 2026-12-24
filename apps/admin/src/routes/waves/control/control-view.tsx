@@ -5,8 +5,8 @@ import type { RolloutDetail } from '@erp/api-contract-admin';
 import { PhaseProgress } from '@erp/blocks-staff/progress';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { type FocusEvent, useEffect, useRef } from 'react';
 import { ConfirmCare } from '../../../views/care/confirm';
+import { useKeepFocus } from '../../../views/care/keep-focus';
 import { useFormat } from '../../operations/format';
 import { waveName } from '../wave/words';
 import { CHECK_REASONS, foundTexts, phasesOfRollout, stoppedByCheck } from './phases';
@@ -45,28 +45,6 @@ export interface ControlViewProps {
   /** The upgraded customers are only read while somebody chooses among them. */
   onChoosing: (choosing: boolean) => void;
   applied: TakeBackViewProps['applied'];
-}
-
-/**
- * A button that had the focus can go away with a newer state, long after its question closed. Then
- * the page's title takes the focus, as `ConfirmDialog` does it for a button that is gone earlier.
- */
-function useKeepFocus() {
-  const last = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (last.current === null || last.current.isConnected) return;
-    last.current = null;
-    if (document.activeElement !== null && document.activeElement !== document.body) return;
-    document.querySelector<HTMLElement>('[data-slot="page-title"]')?.focus();
-  });
-  return {
-    onFocus: (event: FocusEvent<HTMLElement>) => {
-      last.current = event.target;
-    },
-    onBlur: () => {
-      if (last.current?.isConnected) last.current = null;
-    },
-  };
 }
 
 export function ControlView(props: ControlViewProps) {

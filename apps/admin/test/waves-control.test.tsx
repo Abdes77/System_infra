@@ -30,6 +30,7 @@ import {
   staffApi,
   tx,
   type,
+  until,
 } from './care-support';
 
 const fake = vi.hoisted(() => ({ real: false }));
@@ -168,13 +169,6 @@ const answersOf = (more: Answers = {}): Answers => ({
   },
   ...more,
 });
-
-async function until(check: () => void) {
-  await vi.waitFor(async () => {
-    await settle(1);
-    check();
-  });
-}
 
 const one = (selector: string) => document.querySelector(selector)?.textContent ?? '';
 const NAME = 'CRM, version 3';

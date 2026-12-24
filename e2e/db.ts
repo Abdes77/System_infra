@@ -266,3 +266,49 @@ export async function removeAlert(id: string): Promise<void> {
 export async function removeIsolationCheck(id: string): Promise<void> {
   await asMigrator((sql) => sql`delete from platform.isolation_checks where id = ${id}::uuid`);
 }
+
+/**
+ * Puts the workspace `tenantId` on version `version` of the template `templateId` alone. The staff
+ * API makes every workspace on the newest CRM template; a test with a template of its own needs a
+ * customer that nobody else's upgrade touches. For a workspace just made, before anybody uses it.
+ */
+export async function pinToTemplate(
+  tenantId: string,
+  templateId: string,
+  version: number,
+): Promise<void> {
+  await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      const rows = await tx`
+        update tenant.config_versions set pins = ${tx.json([{ templateId, version }])}
+         where tenant_id = ${tenantId}::uuid and version = 1
+        returning version`;
+      if (rows.length === 0) throw new Error(`e2e/db.ts: ${tenantId} has no configuration`);
+    }),
+  );
+}
+
+/** Takes the upgrades in waves of a template away again, with what the tick from outside left. */
+export async function removeRollouts(templateId: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    const rows = await sql<{ id: string }[]>`
+      select id::text as id from platform.rollouts where template_id = ${templateId}::uuid`;
+    for (const { id } of rows) {
+      await sql`delete from platform.alerts where key = ${`rollout_paused:${id}`}`;
+      await sql`delete from platform.job_cursors where name like ${`e2e.${id}.%`}`;
+      await sql`delete from platform.rollout_targets where rollout_id = ${id}::uuid`;
+      await sql`delete from platform.rollouts where id = ${id}::uuid`;
+    }
+  });
+}
+
+/** Takes the change sets with this name, and what is kept of their applying, away again. */
+export async function removeChangeSets(name: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`
+      delete from platform.change_set_runs r using platform.change_sets s
+       where s.id = r.change_set_id and s.name = ${name}`;
+    await sql`delete from platform.change_sets where name = ${name}`;
+  });
+}

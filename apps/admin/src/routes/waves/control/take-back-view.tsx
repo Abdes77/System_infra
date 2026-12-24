@@ -3,7 +3,8 @@
 import type { RolloutDetail, RolloutTargetEntry } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Button, Checkbox } from '@erp/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { LoadMore } from '../../../views/care/keep-focus';
 import { ChoiceRow, PageState } from '../../../views/page-parts';
 import { type Read, Stale } from '../wave/targets-view';
 import { waveName } from '../wave/words';
@@ -31,6 +32,7 @@ export function TakeBackView({ rollout, applied, onChoosing, onAsk }: TakeBackVi
   const [picked, setPicked] = useState<number | null>(null);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const { list, more } = applied;
+  const rows = useRef<HTMLDivElement>(null);
   // The list is read only while this stands and asks for it.
   useEffect(() => {
     onChoosing(from === 'chosen');
@@ -55,7 +57,8 @@ export function TakeBackView({ rollout, applied, onChoosing, onAsk }: TakeBackVi
     <section
       aria-labelledby="take-back-title"
       data-slot="take-back"
-      className="flex min-w-0 flex-col gap-3 rounded-[14px] border bg-card p-4"
+      tabIndex={-1}
+      className="flex min-w-0 flex-col gap-3 rounded-[14px] border bg-card p-4 outline-none"
     >
       <h2 id="take-back-title" className="m-0 text-lg font-bold">
         {t('wavesRun.takeBack.title')}
@@ -114,7 +117,7 @@ export function TakeBackView({ rollout, applied, onChoosing, onAsk }: TakeBackVi
           >
             {(items) => (
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard
-              <div className="max-h-80 overflow-y-auto" tabIndex={0}>
+              <div ref={rows} className="max-h-80 overflow-y-auto" tabIndex={0}>
                 {items.map((customer) => (
                   <ChoiceRow
                     key={customer.tenantId}
@@ -141,24 +144,13 @@ export function TakeBackView({ rollout, applied, onChoosing, onAsk }: TakeBackVi
               </div>
             )}
           </PageState>
-          {more && list.data ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                aria-disabled={more.busy || undefined}
-                aria-busy={more.busy}
-                onClick={() => (more.busy ? undefined : more.onLoad())}
-              >
-                {t('wavesRun.takeBack.more')}
-              </Button>
-              {more.failed ? (
-                <p role="alert" className="m-0 text-sm text-destructive">
-                  {t('wave.targets.moreFailed')}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
+          <LoadMore
+            more={list.data ? more : null}
+            label={t('wavesRun.takeBack.more')}
+            failed={t('wave.targets.moreFailed')}
+            rows={rows}
+            className="items-start"
+          />
           <p role="status" className="m-0 text-sm">
             {t('wavesRun.takeBack.chosen', { count: customers.length })}
           </p>

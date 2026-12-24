@@ -3,7 +3,8 @@
 import type { RolloutTargetEntry } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Badge, Button } from '@erp/ui';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
+import { LoadMore, useKeepFocus } from '../../../views/care/keep-focus';
 import type { WaveSearch } from '../../../views/care/routes';
 import { PageState } from '../../../views/page-parts';
 import { useFormat } from '../../operations/format';
@@ -28,6 +29,8 @@ const SELECT =
 export function TargetsView(props: TargetsViewProps) {
   const { filter, states, onFilter, waves, planning, list, more } = props;
   const { t } = useTranslation('admin');
+  const rows = useRef<HTMLUListElement>(null);
+  const keepFocus = useKeepFocus();
   const filtered = filter.state !== undefined || filter.wave !== undefined;
   // A wave of the address that the upgrade does not have stays chosen, so that it can be left.
   const offered =
@@ -35,7 +38,12 @@ export function TargetsView(props: TargetsViewProps) {
       ? waves
       : [...waves, filter.wave].sort((a, b) => a - b);
   return (
-    <section aria-labelledby="wave-targets-title" className="flex min-w-0 flex-col gap-3">
+    <section
+      {...keepFocus}
+      aria-labelledby="wave-targets-title"
+      tabIndex={-1}
+      className="flex min-w-0 flex-col gap-3 outline-none"
+    >
       <h2 id="wave-targets-title" className="m-0 text-lg font-bold">
         {t('wave.targets.title')}
       </h2>
@@ -101,6 +109,7 @@ export function TargetsView(props: TargetsViewProps) {
       >
         {(items) => (
           <ul
+            ref={rows}
             aria-label={t('wave.targets.listLabel')}
             className="m-0 flex list-none flex-col gap-3 p-0"
           >
@@ -110,24 +119,12 @@ export function TargetsView(props: TargetsViewProps) {
           </ul>
         )}
       </PageState>
-      {more && list.data ? (
-        <div className="flex flex-col items-center gap-2">
-          {more.failed ? (
-            <p role="alert" className="m-0 text-sm text-destructive">
-              {t('wave.targets.moreFailed')}
-            </p>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            aria-disabled={more.busy || undefined}
-            aria-busy={more.busy}
-            onClick={() => (more.busy ? undefined : more.onLoad())}
-          >
-            {t('waves.more')}
-          </Button>
-        </div>
-      ) : null}
+      <LoadMore
+        more={list.data ? more : null}
+        label={t('waves.more')}
+        failed={t('wave.targets.moreFailed')}
+        rows={rows}
+      />
     </section>
   );
 }
@@ -141,7 +138,9 @@ function Row({ target }: { target: RolloutTargetEntry }) {
   return (
     <li
       data-target={target.tenantId}
-      className="grid min-w-0 gap-3 rounded-[14px] border bg-card p-4 md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_minmax(0,2fr)]"
+      // Holds no control: "Load more" hands the focus to the first new customer by program.
+      tabIndex={-1}
+      className="grid min-w-0 gap-3 rounded-[14px] border bg-card p-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_minmax(0,2fr)]"
     >
       <Cell label={t('wave.targets.customer')}>
         <span className="font-semibold">{target.name ?? t('wave.targets.deleted')}</span>

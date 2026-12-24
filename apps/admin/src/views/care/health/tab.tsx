@@ -5,8 +5,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { api } from '../../../api';
 import { useMay } from '../../page-parts';
+import { billingRule } from '../billing-alert';
 import { validateTenantSearch } from '../tenant-tabs';
 import { HealthView } from './health-view';
+
+/** As many open alerts as one read of the tab gives; those about payments are shown. */
+const ALERTS_READ = 100;
 
 /** As many open failed jobs as the tab shows; the others are on `/operations`. */
 const FAILURES_SHOWN = 5;
@@ -36,6 +40,13 @@ export default function HealthTab({
     enabled: mayJobs,
   });
 
+  // The key of the alerts page, so that an alert acknowledged there is read again here.
+  const alerts = useQuery({
+    queryKey: ['alerts', 'tenant', tenantId],
+    queryFn: () => api.alerts.list({ tenantId, state: 'open', limit: ALERTS_READ }),
+    select: (page) => page.items.filter((alert) => billingRule(alert) !== null),
+  });
+
   return (
     <div data-care-page="care-page:health">
       <HealthView
@@ -52,6 +63,8 @@ export default function HealthTab({
         closed={tenant.status === 'closed'}
         health={health}
         changing={health.isPlaceholderData}
+        payments={alerts}
+        alertHref={(id) => `/alerts?id=${encodeURIComponent(id)}`}
         failures={mayJobs ? failures : null}
         operationsHref={mayJobs ? '/operations' : null}
         onNavigate={(href) => router.history.push(href)}

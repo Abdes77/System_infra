@@ -17,6 +17,7 @@ import {
   settle,
   staffApi,
   tx,
+  until,
 } from './care-support';
 
 vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
@@ -68,8 +69,7 @@ async function open(address: string, permissions = ALL, answers: Answers = {}) {
     permissions,
   );
   page = await renderStaff(address);
-  await vi.waitFor(async () => {
-    await settle(1);
+  await until(() => {
     expect(page?.host.querySelector('[data-tenant], tbody td')).not.toBeNull();
     expect(page?.host.querySelector('tbody [role="status"]')).toBeNull();
     // The strip is a chunk of its own.
@@ -169,8 +169,7 @@ describe('the figures above the list', () => {
     page = await renderStaff('/tenants');
     const { host } = page;
     // The list does not wait for the figures.
-    await vi.waitFor(async () => {
-      await settle(1);
+    await until(() => {
       expect(host.querySelectorAll('tr[data-tenant]')).toHaveLength(ROWS.length);
       expect(staff.count('fleet.overview')).toBe(1);
     });

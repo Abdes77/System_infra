@@ -17,6 +17,7 @@ import {
   settle,
   staffApi,
   tx,
+  until,
 } from './care-support';
 
 vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
@@ -100,13 +101,6 @@ const answersOf = (more: Answers = {}): Answers => ({
   },
   ...more,
 });
-
-async function until(check: () => void) {
-  await vi.waitFor(async () => {
-    await settle(1);
-    check();
-  });
-}
 
 async function visit(answers: Answers = {}, permissions = OWNER, address = '/upgrades/waves/r1') {
   const staff = staffApi(answersOf(answers), permissions);

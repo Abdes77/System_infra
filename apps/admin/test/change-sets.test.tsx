@@ -22,6 +22,7 @@ import {
   staffApi,
   tx,
   type,
+  until,
 } from './care-support';
 
 const fake = vi.hoisted(() => ({ real: false }));
@@ -66,6 +67,7 @@ const TEMPLATES = [
 ];
 
 const REMOVE = { op: 'remove' as const, id: 'object-1' };
+const REMOVE_TOO = { op: 'remove' as const, id: 'object-2' };
 const RESTORE = { op: 'restore' as const, id: 'object-2' };
 const UPDATE = { op: 'update' as const, id: 'object-3', body: { appName: 'New name' } };
 
@@ -115,13 +117,6 @@ const answersOf = (more: Answers = {}): Answers => ({
   'staffUsers.list': { users: [] },
   ...more,
 });
-
-async function until(check: () => void) {
-  await vi.waitFor(async () => {
-    await settle(1);
-    check();
-  });
-}
 
 const text = () => document.body.textContent ?? '';
 
@@ -209,10 +204,10 @@ describe('making a change set', () => {
     expect(input('changeSets.form.paste').value).toBe('');
     expect(jsonOfList()).toEqual([UPDATE, REMOVE]);
     // One operation alone is a list of one.
-    await paste(RESTORE);
+    await paste(REMOVE_TOO);
     await save();
     expect(staff.inputs('changeSets.create')).toEqual([
-      { name: 'Rename the app', ops: [UPDATE, REMOVE, RESTORE] },
+      { name: 'Rename the app', ops: [UPDATE, REMOVE, REMOVE_TOO] },
     ]);
     await until(() => expect(router.state.location.pathname).toBe('/upgrades/change-sets/made-1'));
     await until(() =>
@@ -258,6 +253,20 @@ describe('making a change set', () => {
     expect(staff.count('changeSets.create')).toBe(0);
   });
 
+  it('refuses a pasted "restore" at its operation, and says what to do instead', async () => {
+    const { staff } = await openForm();
+    await paste([UPDATE, REMOVE, RESTORE]);
+    expect(refusalAt(input('changeSets.form.paste'))).toBe(
+      tx('changeSets.form.issue.restore', { number: 3 }),
+    );
+    expect(listed()).toEqual([]);
+    // What was pasted stays, so that it can be corrected.
+    expect(JSON.parse(input('changeSets.form.paste').value)).toEqual([UPDATE, REMOVE, RESTORE]);
+    await type(input('changeSets.form.name'), 'x');
+    await save();
+    expect(staff.count('changeSets.create')).toBe(0);
+  });
+
   it('refuses what stands in the builder at a field that is drawn, and nothing hidden', async () => {
     const { staff } = await openForm();
     await type(input('changeSets.form.name'), 'Mine');
@@ -296,8 +305,14 @@ describe('making a change set', () => {
     expect(dialog().textContent).toContain(tx('changeSets.form.issue.too_many', { max: 200 }));
   });
 
-  it('builds each of the four operations, reorders and removes them', async () => {
+  it('builds each of the three operations, reorders and removes them', async () => {
     const { staff } = await openForm();
+    // A template has nothing below it that could be restored.
+    expect([...select('changeSets.form.op').options].map((option) => option.value)).toEqual([
+      'add',
+      'update',
+      'remove',
+    ]);
     await addBuilt();
     expect(refusalAt(input('changeSets.form.key'))).toBe(tx('pageParts.issue.required'));
     // Nobody saved: the form does not say that nothing was saved.
@@ -331,35 +346,34 @@ describe('making a change set', () => {
     expect(refusalAt(input('changeSets.form.id'))).toBe(tx('pageParts.issue.required'));
     await type(input('changeSets.form.id'), 'object-1');
     await addBuilt();
-    await choose(select('changeSets.form.op'), 'restore');
     await type(input('changeSets.form.id'), 'object-2');
     await addBuilt();
     const added = {
       op: 'add',
       object: { id: first, kind: 'theme', key: 'theme', body: { appName: 'A' } },
     };
-    expect(jsonOfList()).toEqual([added, UPDATE, REMOVE, RESTORE]);
+    expect(jsonOfList()).toEqual([added, UPDATE, REMOVE, REMOVE_TOO]);
     expect(listed()[0]).toBe(
       `1. ${tx('changeSets.ops.add', { kind: tx('changeSets.kind.theme'), key: 'theme' })}`,
     );
 
     await act_('changeSets.ops.downN', 1);
-    expect(jsonOfList()).toEqual([UPDATE, added, REMOVE, RESTORE]);
+    expect(jsonOfList()).toEqual([UPDATE, added, REMOVE, REMOVE_TOO]);
     // The focus moves with the row.
     expect(document.activeElement).toBe(
       button(dialog(), tx('changeSets.ops.downN', { number: 2 })),
     );
     await act_('changeSets.ops.upN', 4);
-    expect(jsonOfList()).toEqual([UPDATE, added, RESTORE, REMOVE]);
+    expect(jsonOfList()).toEqual([UPDATE, added, REMOVE_TOO, REMOVE]);
     await act_('changeSets.ops.removeN', 2);
-    expect(jsonOfList()).toEqual([UPDATE, RESTORE, REMOVE]);
+    expect(jsonOfList()).toEqual([UPDATE, REMOVE_TOO, REMOVE]);
     expect(document.activeElement).toBe(
       button(dialog(), tx('changeSets.ops.removeN', { number: 2 })),
     );
     await type(input('changeSets.form.name'), 'Mine');
     await save();
     expect(staff.inputs('changeSets.create')).toEqual([
-      { name: 'Mine', ops: [UPDATE, RESTORE, REMOVE] },
+      { name: 'Mine', ops: [UPDATE, REMOVE_TOO, REMOVE] },
     ]);
   });
 

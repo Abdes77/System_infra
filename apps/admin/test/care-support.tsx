@@ -100,6 +100,23 @@ export function gate() {
   };
 }
 
+/**
+ * Waits until `check` no longer throws, at most a second, one turn after the other. `vi.waitFor`
+ * would leave its turn running at the limit, and an `act` that overlaps the next one spoils every
+ * later test of the file.
+ */
+export async function until(check: () => void): Promise<void> {
+  const end = performance.now() + 1_000;
+  for (;;) {
+    await settle(1);
+    try {
+      return check();
+    } catch (error) {
+      if (performance.now() > end) throw error;
+    }
+  }
+}
+
 /** `answer`, given once the gate is open. */
 export const after =
   (held: { opened: Promise<void> }, answer: unknown) =>
@@ -121,6 +138,10 @@ export async function renderStaff(address: string, fetcher?: typeof fetch) {
   const { router } = await import('../src/router');
   const { emitUnauthenticated, queryClient } = await import('../src/api');
   if (held[HOLD]) held[HOLD].ended = emitUnauthenticated;
+  // The page is a chunk of its own: loading it is not counted against what a test then waits for.
+  for (const { routeId } of router.matchRoutes(router.latestLocation)) {
+    await router.loadRouteChunk(router.routesById[routeId]);
+  }
   const page = await mount(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

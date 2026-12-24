@@ -1,7 +1,7 @@
 // The two actions of `/alerts` on the real client of `src/api.ts` (track TUI19, board order 160):
 // the request is really sent, with its path and input, and its success is said.
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { button, click, dialog, renderStaffOverFetch, settle, tx } from './care-support';
+import { afterEach, describe, expect, it } from 'vitest';
+import { button, click, dialog, renderStaffOverFetch, tx, until } from './care-support';
 
 let page: Awaited<ReturnType<typeof renderStaffOverFetch>> | null = null;
 
@@ -48,8 +48,7 @@ async function open(address: string) {
     ['fleet.read', 'alerts.manage'],
   );
   // The page is a chunk of its own.
-  await vi.waitFor(async () => {
-    await settle(1);
+  await until(() => {
     expect(page?.host.textContent).toContain('Title a1');
   });
   return page;
@@ -64,8 +63,7 @@ describe('the actions of /alerts on the real client', () => {
   it('sends the acknowledgement of the alert and says that it was taken on', async () => {
     const { host, sent } = await open('/alerts?id=a1');
     await click(button(host, tx('alerts.acknowledge')));
-    await vi.waitFor(async () => {
-      await settle(1);
+    await until(() => {
       expect(said()).toContain(tx('alerts.acknowledged'));
     });
     expect(sent('alerts/acknowledge')).toEqual([
@@ -79,8 +77,7 @@ describe('the actions of /alerts on the real client', () => {
     expect(sent('isolation/run')).toEqual([]);
     await click(button(dialog(), tx('alerts.check.askConfirm')));
     const start = tx('alerts.check.ranWell', { found: '' }).split(':')[0] as string;
-    await vi.waitFor(async () => {
-      await settle(1);
+    await until(() => {
       expect(said()).toContain(start);
     });
     expect(sent('isolation/run')).toEqual([

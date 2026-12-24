@@ -15,6 +15,7 @@ import {
   settle,
   staffApi,
   tx,
+  until,
 } from './care-support';
 
 vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
@@ -105,14 +106,14 @@ async function open(address: string, permissions = ALL, answers: Answers = {}) {
       'jobs.failures': { rows: [failure('f1'), failure('f2')], nextCursor: null },
       'tenantConfig.get': new Error('not asked about'),
       'audit.list': { entries: [], nextCursor: null },
+      'alerts.list': { items: [], nextCursor: null },
       ...answers,
     },
     permissions,
   );
   page = await renderStaff(address);
   // The tab is a chunk of its own: the test waits until it has loaded and drawn.
-  await vi.waitFor(async () => {
-    await settle(1);
+  await until(() => {
     expect(page?.host.textContent).not.toContain(i18n.t('common:loading'));
   });
   await settle();

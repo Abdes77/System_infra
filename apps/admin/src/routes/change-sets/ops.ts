@@ -10,7 +10,8 @@ export const NAME_MAX = 200;
 export const OPS_MAX = 200;
 export const TEMPLATES_MAX = 50;
 
-export const OP_TYPES = ['add', 'update', 'remove', 'restore'] as const;
+/** Not `restore`: it brings back what a layer below holds, and a template has none below it. */
+export const OP_TYPES = ['add', 'update', 'remove'] as const;
 export type OpType = (typeof OP_TYPES)[number];
 export const KINDS = [
   'record_type',
@@ -55,7 +56,9 @@ export function checkOp(value: unknown): { op: Op } | { at: string } {
 export type Pasted =
   | { ops: Op[] }
   | { problem: 'broken' | 'none' | 'too_many' }
-  | { problem: 'shape'; number: number; at: string };
+  | { problem: 'shape'; number: number; at: string }
+  /** An operation that the server would take and never carry out on a template. */
+  | { problem: 'restore'; number: number };
 
 /** A pasted list of operations, or one; `have` is how many the list already holds. */
 export function parsePasted(text: string, have: number): Pasted {
@@ -72,6 +75,7 @@ export function parsePasted(text: string, have: number): Pasted {
   for (const [index, entry] of list.entries()) {
     const checked = checkOp(entry);
     if ('at' in checked) return { problem: 'shape', number: index + 1, at: checked.at };
+    if (checked.op.op === 'restore') return { problem: 'restore', number: index + 1 };
     ops.push(checked.op);
   }
   return { ops };
@@ -81,7 +85,7 @@ export interface Builder {
   op: OpType;
   kind: Kind;
   key: string;
-  /** The object that is changed, removed or restored. */
+  /** The object that is changed or removed. */
   id: string;
   /** The id a new object gets. */
   newId: string;

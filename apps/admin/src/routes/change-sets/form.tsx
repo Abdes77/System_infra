@@ -51,7 +51,6 @@ const DRAWN: Record<Builder['op'], readonly BuilderField[]> = {
   add: ['key', 'body'],
   update: ['id', 'body'],
   remove: ['id'],
-  restore: ['id'],
 };
 
 /**
@@ -140,7 +139,9 @@ export function ChangeSetForm(props: ChangeSetFormProps) {
     const refusal =
       parsed.problem === 'shape'
         ? own(parsed.at === '' ? 'shape_whole' : 'shape', { number: parsed.number, at: parsed.at })
-        : own(parsed.problem, { max: OPS_MAX });
+        : parsed.problem === 'restore'
+          ? own('restore', { number: parsed.number })
+          : own(parsed.problem, { max: OPS_MAX });
     onChange(() => ({}), [], { paste: refusal });
   };
 

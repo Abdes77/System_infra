@@ -3,8 +3,9 @@
 // staff API nor the router, so that it can become the block `console.rollouts`.
 import type { RolloutEntry } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
-import { Badge, Button, cn, inAppHref } from '@erp/ui';
-import type { ReactNode } from 'react';
+import { Badge, cn, inAppHref } from '@erp/ui';
+import { type ReactNode, useRef } from 'react';
+import { LoadMore, useKeepFocus } from '../../views/care/keep-focus';
 import { PageState } from '../../views/page-parts';
 import { useFormat } from '../operations/format';
 import { WaveForm, type WaveFormProps } from './form';
@@ -42,8 +43,10 @@ export interface WavesViewProps {
 export function WavesView(props: WavesViewProps) {
   const { t } = useTranslation('admin');
   const { state, list, more, onNew } = props;
+  const rows = useRef<HTMLUListElement>(null);
+  const keepFocus = useKeepFocus();
   return (
-    <>
+    <div {...keepFocus} className="flex min-w-0 flex-col gap-5">
       {props.noTemplates === null ? null : (
         <p data-slot="read-only" className="m-0 text-sm text-muted-foreground">
           {t('waves.noTemplates', { permission: props.noTemplates })}
@@ -87,33 +90,25 @@ export function WavesView(props: WavesViewProps) {
         }
       >
         {(items) => (
-          <ul aria-label={t('waves.listLabel')} className="m-0 flex list-none flex-col gap-3 p-0">
+          <ul
+            ref={rows}
+            aria-label={t('waves.listLabel')}
+            className="m-0 flex list-none flex-col gap-3 p-0"
+          >
             {items.map((item) => (
               <Row key={item.rollout.id} item={item} onNavigate={props.onNavigate} />
             ))}
           </ul>
         )}
       </PageState>
-      {more && list.data ? (
-        <div className="flex flex-col items-center gap-2">
-          {more.failed ? (
-            <p role="alert" className="m-0 text-sm text-destructive">
-              {t('waves.moreFailed')}
-            </p>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            aria-disabled={more.busy || undefined}
-            aria-busy={more.busy}
-            onClick={() => (more.busy ? undefined : more.onLoad())}
-          >
-            {t('waves.more')}
-          </Button>
-        </div>
-      ) : null}
+      <LoadMore
+        more={list.data ? more : null}
+        label={t('waves.more')}
+        failed={t('waves.moreFailed')}
+        rows={rows}
+      />
       {props.form ? <WaveForm {...props.form} /> : null}
-    </>
+    </div>
   );
 }
 

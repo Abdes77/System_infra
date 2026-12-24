@@ -2,13 +2,15 @@
 // measurement, one chart per metric of the period and the open failed jobs. Everything comes by
 // props (QU19.20): this file and what it imports know neither the staff API nor the router, so
 // that it can become the block `console.tenantHealth`.
-import type { JobFailureEntry, TenantHealthSnapshot } from '@erp/api-contract-admin';
+import type { AlertEntry, JobFailureEntry, TenantHealthSnapshot } from '@erp/api-contract-admin';
 import { MetricChart } from '@erp/blocks-staff/chart';
 import { type Figure, FigureStrip, HealthBadge } from '@erp/blocks-staff/parts';
 import { useTranslation } from '@erp/i18n';
 import { Button, inAppHref } from '@erp/ui';
+import { useState } from 'react';
 import { useFormat } from '../../../routes/operations/format';
 import { EmptyBox, PageState } from '../../page-parts';
+import { BillingAlert } from '../billing-alert';
 
 export type HealthDays = 30 | 90;
 
@@ -33,6 +35,10 @@ export interface HealthViewProps {
   health: Read<HealthData>;
   /** The data drawn is still that of the period before. */
   changing: boolean;
+  /** The open alerts about payments of this customer. */
+  payments: Read<readonly AlertEntry[]>;
+  /** Where such an alert is acknowledged. */
+  alertHref: (id: string) => string;
   /** null for a reader who may not see background jobs. */
   failures: Read<{ rows: readonly JobFailureEntry[]; nextCursor: string | null }> | null;
   /** null for a reader who may not go there. */
@@ -95,6 +101,7 @@ export function HealthView(props: HealthViewProps) {
           {t('healthTab.closed')}
         </p>
       ) : null}
+      <Payments payments={props.payments} hrefOf={props.alertHref} onNavigate={props.onNavigate} />
       <fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0">
         <legend className="sr-only">{t('healthTab.period')}</legend>
         {PERIODS.map((period) => (
@@ -253,6 +260,68 @@ function Charts({ series }: { series: HealthData['series'] }) {
           format={(value) => words.value(metric, value)}
         />
       ))}
+    </div>
+  );
+}
+
+/**
+ * What staff have to do about payments of this customer. Without such an alert nothing stands here;
+ * that they could not be read is said, because somebody may be paying for nothing.
+ */
+function Payments({
+  payments,
+  hrefOf,
+  onNavigate,
+}: {
+  payments: HealthViewProps['payments'];
+  hrefOf: HealthViewProps['alertHref'];
+  onNavigate: (href: string) => void;
+}) {
+  const { t } = useTranslation('admin');
+  // Once it has failed the part stays, so that "Try again" does not take the focus with it.
+  const [failed, setFailed] = useState(false);
+  if (payments.isError && !failed) setFailed(true);
+  if (!failed && !payments.data?.length) return null;
+  return (
+    <div data-slot="payment-alerts" className="flex min-w-0 flex-col gap-3">
+      <h2 className="m-0 text-base font-bold">{t('healthTab.alerts.title')}</h2>
+      <PageState
+        query={payments}
+        loading={t('healthTab.alerts.loading')}
+        failed={t('healthTab.alerts.failed')}
+      >
+        {(alerts) =>
+          alerts.length === 0 ? (
+            <p className="m-0 text-sm">{t('healthTab.alerts.none')}</p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col gap-3 p-0">
+              {alerts.map((alert) => (
+                <li
+                  key={alert.id}
+                  data-alert={alert.id}
+                  className="flex min-w-0 flex-col items-start gap-3 rounded-[14px] border bg-card p-4"
+                >
+                  <span className="text-sm font-semibold break-words">{alert.title}</span>
+                  <BillingAlert alert={alert} />
+                  <Button asChild variant="outline">
+                    <a
+                      href={hrefOf(alert.id)}
+                      onClick={(event) => {
+                        const path = inAppHref(event);
+                        if (path === null) return;
+                        event.preventDefault();
+                        onNavigate(path);
+                      }}
+                    >
+                      {t('healthTab.alerts.open')}
+                    </a>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </PageState>
     </div>
   );
 }

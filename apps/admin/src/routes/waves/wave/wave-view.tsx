@@ -5,6 +5,7 @@ import type { RolloutDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { inAppHref } from '@erp/ui';
 import type { ReactNode } from 'react';
+import { useKeepFocus } from '../../../views/care/keep-focus';
 import { EmptyBox, PageState } from '../../../views/page-parts';
 import { useFormat } from '../../operations/format';
 import { Cell, type Read, Stale, TargetsView, type TargetsViewProps } from './targets-view';
@@ -36,6 +37,7 @@ export interface WaveViewProps {
 export function WaveView(props: WaveViewProps) {
   const { t } = useTranslation('admin');
   const { report, onNavigate } = props;
+  const keepFocus = useKeepFocus();
   const back = (
     <Link href={props.listHref} onNavigate={onNavigate}>
       {t('wave.back')}
@@ -50,7 +52,7 @@ export function WaveView(props: WaveViewProps) {
     );
   }
   return (
-    <>
+    <div {...keepFocus} className="flex min-w-0 flex-col gap-5">
       {back}
       {props.noTemplates === null ? null : (
         <p data-slot="read-only" className="m-0 text-sm text-muted-foreground">
@@ -61,7 +63,7 @@ export function WaveView(props: WaveViewProps) {
       <PageState query={report} loading={t('wave.loading')} failed={t('wave.failed')}>
         {(data) => <Report {...props} data={data} />}
       </PageState>
-    </>
+    </div>
   );
 }
 

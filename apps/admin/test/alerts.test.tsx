@@ -22,6 +22,7 @@ import {
   staffApi,
   tabTo,
   tx,
+  until,
 } from './care-support';
 
 vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
@@ -111,10 +112,9 @@ const NO_TENANTS = { tenants: [], total: 0, nextCursor: null };
 /** The page by its address, once its chunk has loaded and its first answers are drawn. */
 async function visit(address: string) {
   page = await renderStaff(address);
-  await vi.waitFor(async () => {
-    await settle(1);
+  await until(() => {
     if (!document.querySelector('[data-care-page="care-page:alerts"]')) throw new Error('no page');
-  }, 5_000);
+  });
   await settle();
   return page;
 }

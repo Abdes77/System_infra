@@ -5,7 +5,9 @@ import type { AlertEntry, IsolationCheckEntry } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Badge, Button, cn, inAppHref } from '@erp/ui';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { BillingAlert, billingRule } from '../../views/care/billing-alert';
 import { ConfirmCare } from '../../views/care/confirm';
+import { LoadMore, useKeepFocus } from '../../views/care/keep-focus';
 import { EmptyBox, PageState } from '../../views/page-parts';
 import { useFormat } from '../operations/format';
 
@@ -86,8 +88,10 @@ export function AlertsView(props: AlertsViewProps) {
   // were clicked count, not the last one: until the address has changed, the alert before is still
   // drawn open and must not take the focus back.
   const [clicked, setClicked] = useState<ReadonlySet<string>>(new Set());
+  const rows = useRef<HTMLUListElement>(null);
+  const keepFocus = useKeepFocus();
   return (
-    <>
+    <div {...keepFocus} className="flex min-w-0 flex-col gap-5">
       {mayManage ? null : (
         <p data-slot="read-only" className="m-0 text-sm text-muted-foreground">
           {t('alerts.readOnly', { permission: t('permissions.alerts.manage.label') })}
@@ -151,6 +155,7 @@ export function AlertsView(props: AlertsViewProps) {
                 <span>{t('alerts.column.state')}</span>
               </div>
               <ul
+                ref={rows}
                 aria-label={t('alerts.listLabel')}
                 className="m-0 flex list-none flex-col gap-3 p-0 xl:gap-0"
               >
@@ -175,26 +180,14 @@ export function AlertsView(props: AlertsViewProps) {
           </>
         )}
       </PageState>
-      {more && list.data ? (
-        <div className="flex flex-col items-center gap-2">
-          {more.failed ? (
-            <p role="alert" className="m-0 text-sm text-destructive">
-              {t('alerts.moreFailed')}
-            </p>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            aria-disabled={more.busy || undefined}
-            aria-busy={more.busy}
-            onClick={() => (more.busy ? undefined : more.onLoad())}
-          >
-            {t('alerts.more')}
-          </Button>
-        </div>
-      ) : null}
+      <LoadMore
+        more={list.data ? more : null}
+        label={t('alerts.more')}
+        failed={t('alerts.moreFailed')}
+        rows={rows}
+      />
       <Checks checks={props.checks} run={props.run} mayManage={mayManage} />
-    </>
+    </div>
   );
 }
 
@@ -328,22 +321,18 @@ function AlertRow({
   const { when } = useFormat();
   const toggle = useRef<HTMLButtonElement>(null);
   const panel = `alert-${alert.id}`;
+  const billing = billingRule(alert);
   useEffect(() => {
     if (takeFocus) toggle.current?.focus();
   }, [takeFocus]);
 
   // The button goes away once the alert is acknowledged or resolved; the focus stays at the alert.
   const offered = open && mayManage && alert.acknowledgedAt === null && alert.resolvedAt === null;
-  const wasOffered = useRef(offered);
-  useEffect(() => {
-    if (wasOffered.current && !offered && open && document.activeElement === document.body) {
-      toggle.current?.focus();
-    }
-    wasOffered.current = offered;
-  }, [offered, open]);
+  const keepFocus = useKeepFocus(() => toggle.current);
 
   return (
     <li
+      {...keepFocus}
       data-alert={alert.id}
       data-severity={alert.severity}
       className="rounded-[14px] border bg-card xl:rounded-none xl:border-x-0 xl:border-b-0"
@@ -365,7 +354,9 @@ function AlertRow({
           <span>
             {alert.subjectKind === 'tenant' && customer !== null
               ? customer
-              : t(`alerts.about.${alert.subjectKind}`, { id: alert.subjectId ?? '' })}
+              : billing === 'billing_unprovisioned'
+                ? t('alerts.about.signup')
+                : t(`alerts.about.${alert.subjectKind}`, { id: alert.subjectId ?? '' })}
           </span>
         </Cell>
         <Cell label={t('alerts.column.seen')}>
@@ -392,7 +383,11 @@ function AlertRow({
       </div>
       {open ? (
         <div id={panel} className="flex flex-col items-start gap-3 border-t px-4 py-4">
-          <p className="m-0 max-w-prose text-sm break-words whitespace-pre-line">{alert.body}</p>
+          {billing ? (
+            <BillingAlert alert={alert} />
+          ) : (
+            <p className="m-0 max-w-prose text-sm break-words whitespace-pre-line">{alert.body}</p>
+          )}
           {place ? <Place place={place} customer={customer} onNavigate={onNavigate} /> : null}
           {offered ? (
             <>
@@ -406,7 +401,7 @@ function AlertRow({
                 {t('alerts.acknowledge')}
               </Button>
               <p id={`${panel}-means`} className="m-0 text-[13px] text-muted-foreground">
-                {t('alerts.acknowledgeMeans')}
+                {t(billing ? 'alerts.billing.acknowledgeMeans' : 'alerts.acknowledgeMeans')}
               </p>
             </>
           ) : null}

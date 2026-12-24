@@ -22,6 +22,7 @@ import {
   staffApi,
   tx,
   type,
+  until,
 } from './care-support';
 
 const fake = vi.hoisted(() => ({ real: false }));
@@ -109,13 +110,6 @@ const answersOf = (more: Answers = {}): Answers => ({
   'staffUsers.list': { users: [{ staffId: 'staff-2', name: 'Bea Boss' }] },
   ...more,
 });
-
-async function until(check: () => void) {
-  await vi.waitFor(async () => {
-    await settle(1);
-    check();
-  });
-}
 
 async function visit(address: string, answers: Answers = {}, permissions = OWNER) {
   const staff = staffApi(answersOf(answers), permissions);

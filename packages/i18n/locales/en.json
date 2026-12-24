@@ -2470,7 +2470,8 @@
         "database": "Database {{id}}",
         "tenant": "A customer",
         "rollout": "An upgrade in waves",
-        "operation": "Work on the platform"
+        "operation": "Work on the platform",
+        "signup": "A paid signup"
       },
       "lastSeen": "Last {{time}}",
       "firstSeen": "First {{time}}",
@@ -2549,6 +2550,54 @@
         "not_found": "This alert no longer exists.",
         "alert_resolved": "This alert was resolved in the meantime. The list shows the newest state.",
         "isolation_running": "An isolation check is already running. Its result comes into the list below by itself."
+      },
+      "billing": {
+        "billing_duplicate": {
+          "cause": {
+            "second_checkout": "This customer paid for a second subscription in a second checkout.",
+            "late_payment": "A checkout of this customer was paid late, when another subscription had already begun.",
+            "other": "This customer paid for a second subscription."
+          }
+        },
+        "billing_unattached": {
+          "cause": {
+            "workspace_closed": "Somebody pays for this workspace, but it is closed: they have nothing for their money.",
+            "other_customer": "Somebody pays for this workspace as another Stripe customer than the workspace has: they have nothing for their money.",
+            "customer_of_another_workspace": "Somebody pays for this workspace, but their Stripe customer belongs to another workspace: they have nothing for their money.",
+            "other": "Somebody pays and has nothing for their money."
+          },
+          "next": "Find the payer in Stripe by the subscription. The platform does not cancel it: cancel it in Stripe, or give the payer what they paid for."
+        },
+        "billing_unprovisioned": {
+          "cause": {
+            "address_taken": "A signup was paid, but its workspace could not be made because its address is taken.",
+            "failed": "A signup was paid, but making its workspace failed.",
+            "other": "A signup was paid, but it has no workspace."
+          },
+          "next": "Make the workspace for the payer, or cancel the subscription in Stripe. The alert closes by itself once the workspace exists."
+        },
+        "unknownCause": "Reason: {{cause}}.",
+        "state": {
+          "not_cancelled_yet": "The second subscription is not cancelled yet and can be charged again. Look in Stripe whether it still runs, and cancel it there if it does.",
+          "cancelled": "The second subscription was cancelled.",
+          "kept": "The first subscription had ended, so the second one is now the customer's subscription.",
+          "other": "State: {{state}}. Look at both subscriptions in Stripe first."
+        },
+        "refund": "Decide whether to refund invoice {{invoice}}. A refund is made in Stripe, not here. Then acknowledge this alert.",
+        "refundUnknown": "No invoice of this payment is known. Look in Stripe what was paid, and decide there whether to refund it. Then acknowledge this alert.",
+        "nothingToDo": "There is nothing left to do.",
+        "acknowledgeMeans": "Tells the others that you look after it. The alert stays open, also after a refund.",
+        "id": {
+          "keptSubscriptionId": "Subscription that stays",
+          "duplicateSubscriptionId": "Second subscription",
+          "subscriptionId": "Subscription",
+          "invoiceId": "Invoice"
+        },
+        "notKnown": "Not known",
+        "copy": "Copy",
+        "copyNamed": "Copy {{label}}: {{id}}",
+        "copied": "{{label}} copied.",
+        "failed": "{{label}} could not be copied. Select the text instead."
       }
     },
     "healthTab": {
@@ -2603,6 +2652,13 @@
         "newest_other": "Only the newest {{count}} are shown.",
         "all": "All background jobs",
         "who": "The failed jobs themselves are seen by staff with the permission “{{permission}}”."
+      },
+      "alerts": {
+        "title": "Payments that need a person",
+        "loading": "Loading the alerts about payments...",
+        "failed": "The alerts about payments could not be loaded.",
+        "open": "Open this alert",
+        "none": "No open alert is about a payment of this customer."
       }
     },
     "figures": {
@@ -3081,8 +3137,7 @@
       "opType": {
         "add": "Add",
         "update": "Change",
-        "remove": "Remove",
-        "restore": "Restore"
+        "remove": "Remove"
       },
       "ops": {
         "list": "Operations",
@@ -3124,7 +3179,8 @@
           "wrong": "This does not make an operation.",
           "wrong_at": "This is not right at “{{at}}”.",
           "not_added": "Add this to the list, or clear it.",
-          "no_ops": "Add at least one operation."
+          "no_ops": "Add at least one operation.",
+          "restore": "Operation {{number}} restores an object. A template has nothing below it to restore from: add the object again instead. Nothing was added."
         }
       },
       "issue": {
