@@ -47,6 +47,7 @@ Once a day the exact exposure is written, old rows go and lost routes are given 
 **From the finished steps (23 December 2026, chain C):**
 
 - When `ads_exposure_put` with `exact` answers `false` (the exact number does not fit under the ceiling), the lower old number stays: `dailyUpkeep` raises the alarm `exposure` then, else a number that is too low stays unseen (review of TADSS05b). `true` from an `exact` call is no leave to spend. Test both.
+- `clearOld` trusts its `now` (review of TADSS22a): give it a time that `notAfter` of `core/clock.ts` held against the database's clock; a month ahead would count spending twice and free the keys of changes early. Test it.
 
 ## Done when
 

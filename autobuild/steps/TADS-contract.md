@@ -208,3 +208,21 @@ its design gives it (the terms before `advertising.start` and again for newer te
 built by the track. **TADSS01 merges `main` with `autobuild/designs/vanyre/` and takes commit 4af85186c; until then no step builds a
 screen**, and the orchestrator adds the screen steps to the plan before TADSS33. A brief that says "one line for UI_DEFERRED.md" now
 means: one line `Screen:` in the report, from which that step is written. Shell, navigation and tokens belong to TUI01.
+
+## 10. What TADH reported when it was ready (24 December 2026; use it once TADH is in `main`)
+
+The table to copy for a call through the door: `packages/server/test/advertising/transport/door.test.ts`. The whole list:
+`autobuild/archive/TADH/reports/TADHS17.md`, "For the chain session". What binds the steps here:
+
+- **`feature_off` on a pause means NOT stopped** (TADH-F8): a connected account whose token has run out cannot be paused once the plan has
+  no advertising, because the refresh asks for the features. Such an account is never reported, stored or counted as paused: the ads go on
+  until they are stopped at the platform, it stays in the exposure, and the owner and staff are told so. Pause a connected account before
+  or as the plan loses the features. Every step that pauses or shows a pause tests this case.
+- A stop is `setStatus` `paused` on a campaign, an ad set or an ad and nothing else in the request: no amount, no end day, no Google
+  keyword, no Microsoft insertion order (these keep the feature check).
+- `objects` is passed for every request of a managed row, every identity, upload, Microsoft request and Microsoft `Poll`. Never send
+  Microsoft `findTargets` or LinkedIn `sendResults` without an element. `sign_in_again` on a managed row means our own credential is dead: staff work.
+- `noteRate`: after discovery with `connection:<id>`; never for Meta's limits of one object (613/1487632, 613/4841018); give `retryAfterMs`
+  for TikTok 40100. The check of `registerPlatformStop` runs at least twice for one request. A fifth of every platform's rate is
+  kept for pauses; TikTok ad creation is 3 a second.
+- Unpaid, locked and closed workspaces keep their features today: stopping a start there is work of this track.

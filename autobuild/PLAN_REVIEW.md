@@ -242,3 +242,7 @@ Where the code shows the list was not right:
 ## Chain C, 24 December 2026: after TADSS10a
 
 - Contract section 1: databases made anew before a full run (order 165), connections closed when a test ends (TADS-F5). Interfaces of 22a (prepared): notes in 09b, 13b, 16, 22b. No check, need or review changed.
+
+## Chain C, 24 December 2026: after TADSS22a
+
+- Contract section 10: what TADH reported (ready, not in `main` yet). Notes: 00 (three small repairs, cost of statements), 01 (the merge of `main`), 20a, 22b. No check, need or review changed.

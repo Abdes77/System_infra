@@ -57,6 +57,11 @@ TADSS07a, and what else is in `main`.
   there were two: Meta `feed` `primaryTexts` 1,024 there and 2,200 in `CAPABILITIES.texts`, LinkedIn `feed` `businessName` 100 there
   and 25. TADW's data is the source; a difference that is left is a finding for the chain session, never changed here.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- The merge of `main` (chain session, 24 December 2026; `main` was 3dc414200 then, with pull requests 155, 158, 159, 170): (1) tests that call the audit or schedule procedures need the new input `calendarBusy`; (2) every list of limits, field types, restore kinds and connection uses takes `main`'s new entries beside ours (`webhooks.deliveries_month`; restore kinds then: 56 restore, 59 keep, 2 counters, 3 transient, 3 guard, plus ours; `connectors/uses.ts` names every table with a `connection_id`, so our advertising tables with one belong there; field type `legalEntity`); (3) a fake that is closed gives the shared one back; (4) `docs/contracts/tenancy.md` has 6.8 and 6.9 now; (5) the after-answer rule holds for every mail of the sign-in; (6) `pnpm lint` refuses a promise in test code that is neither awaited nor returned; (7) `.dependency-cruiser.cjs` has one rule for each folder: keep `main`'s structure, our entries go into the folder's rule; (8) a changed `isolation/world.ts` keeps both sides, a new isolation file goes into a list of `tools/kpi/k1-selftest.mjs` or into LEFT_OUT with a reason, then `pnpm kpi:k1 --gate` once. After the merge run ALL tests of `packages/server` from the root on a rebuilt `erp_test`.
+- TADH-F8 (a pause of a connected account whose token has run out) is taken by chain A in its repair batch 4: look whether it is in `main`; until then contract section 10 holds.
+
 ## Done when
 
 - the report has `Names:` (all found, or the list), `Differs:`, `Plan changes needed:` with the brief and the corrected sentence,

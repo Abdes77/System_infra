@@ -41,6 +41,11 @@ written down, so that the run can pause and a new session can go on from the doc
   id. Read every `for update` of the folder and write the list into the section.
 - Two functions that do the same thing in two folders become one.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Mend here, each with a test (second look at TADSS22a): `linear.test.ts` switches parallel plans off (`set local max_parallel_workers_per_gather = 0`); in `core/keep.ts` the list of removed objects leaves out keywords (`o.kind <> 'keyword'`); `clearFigures` takes its slice of 1,000 without sorting every old row (the index `(tenant_id, day)` gives the days in order), so that the first cleaning of a very large backlog cannot run into the time limit of a transaction for ever: measure with 500,000 old rows.
+- Every statement of `packages/server/src/advertising/**` that reads many rows is held to `linear.test.ts`: with the statistics of an empty table no node runs once for each row (accounts, limits, changes, owned, report).
+
 ## Done when
 
 - `T` and `pnpm test packages/db packages/jobs` pass
