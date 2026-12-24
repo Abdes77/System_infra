@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (24 December 2026, 14:30 UTC)
+# TIMPS1 · Hand-over (24 December 2026, 14:00 UTC)
 
 Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push to no other. Rules: `autobuild/CHAIN.md` "A track session, step by step",
 `autobuild/CHAIN_D.md`, differences 2 and 4 to 9 of `autobuild/CHAIN_C.md`. What to build: `autobuild/SPEC.md`, `docs/design/part-40-core.md`,
@@ -7,12 +7,12 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 ## Where it stands
 
 - 16 of 20 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S09a, S09b, S10a, S10b. No agent is issued; the loop is paused (`ab.mjs resume`).
-- Merged: TIMPA's closed head 791368d5f, which holds main 615c860cc (merge 3af958dbe). **So this branch goes into main after TIMPA.**
+- Merged: TIMPA's closed head 791368d5f, which holds main 615c860cc (merge 3af958dbe). TIMPA is in main since 14:01 UTC (main 2377b2b6f), so nothing stands before this branch any more.
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 
 ## What comes next, in this order
 
-1. The whole `pnpm verify` on the merge 3af958dbe (running since 14:30 UTC); repair what it shows.
+1. The whole `pnpm verify` on the merge 3af958dbe (running since 14:00 UTC); repair what it shows.
 2. S08 (the model settles what is open; TIMPA's `proposeWithModel` is in the tree). Then send the form of `checks` and `checked`.
 3. S10c (whole path, no leaked value, the two limits of a file as variables), S11 (independent review by an agent that saw nothing), S12 (acceptance, documents).
 4. Closing: `ab.mjs finish`; `git mv` only this track's run files to `autobuild/archive/TIMPS1/` (CORRECTIONS.md too, reports under `reports/`; leave other tracks' files); merge main;
