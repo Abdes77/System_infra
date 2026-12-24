@@ -7,8 +7,8 @@ What this track found and changed is written where the chain session and the nex
 "Rules that keep parallel tracks from colliding": nothing other tracks wrote is rewritten; the gate
 fails on any removed line). This step changes no code: it writes from the step reports
 `autobuild/reports/TVSP2S01.md` to `TVSP2S08.md` (and any rescue step's report) and from the TVSP2
-rows of `docs/KPI_LOG.md`. `pnpm kpi:k1`'s time is chain A's session's work: QVSP2.11's row says so and gives TVSP2S08's
-reading against 240 s, met or missed. It runs one suite: `node tools/checks/report.mjs` (the gate's check)
+rows of `docs/KPI_LOG.md`. `pnpm kpi:k1`'s time was chain A's session's work (pull request 181, in main): QVSP2.11's row says so and gives
+TVSP2S08's reading against 240 s, met or missed. It runs one suite: `node tools/checks/report.mjs` (the gate's check)
 may fail with "no row for suite views-resolve", so run `pnpm accept:run --only views-resolve
 --strict` and give that reading its row inside your own section (below).
 
@@ -18,14 +18,13 @@ may fail with "no row for suite views-resolve", so run `pnpm accept:run --only v
   row per requirement `QVSP2.1` to `QVSP2.11` of `autobuild/plan.json` (rows start `| QVSP2.<n> |`).
   QVSP2.5's row gives the three readings of TVSP2S08 against 850 s and reads **partly**: "on
   GitHub's runner under 1,000 s and not slower than main's last verify job" is read on the pull
-  request's verify job at the closing. Then the KPI readings (KVSP1 to KVSP3, target, reading,
+  request's jobs `static` and `tests` (three shards) at the closing. Then the KPI readings (KVSP1 to KVSP3, target, reading,
   verdict); a table of the acceptance suite read for this section,
   `| Suite | Result | Seconds |` with the row `| views-resolve | <pass or fail> | <s> |` from
   `docs/acceptance/suites.json`; `Not verified:` (at least GitHub's run of the pull request);
   `For the chain session:` (every `For the chain session:` line of the step reports, merged, one
   bullet each, and the closing instruction: "At the closing, read GitHub's verify job of the pull
-  request (per phase, as TVSP2S01 read main's; once the test phase runs there in shards, every shard, the
-  longest and the sum), add its KVSP1 row to the `## Track TVSP2` section of
+  request (the job `static` per phase, and every shard of the job `tests`, the longest and the sum), add its KVSP1 row to the `## Track TVSP2` section of
   docs/KPI_LOG.md and a `- TVSP2 close:` line to docs/DECISIONS.md, and turn the QVSP2.5 row's
   GitHub half from partly into a verdict, or write \"not measured: GitHub started no jobs
   (billing)\"."); and one line `Owed reviews:` naming every file listed in the

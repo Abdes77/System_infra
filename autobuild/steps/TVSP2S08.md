@@ -10,9 +10,12 @@ It adds rows and lines to `docs/KPI_LOG.md` and `docs/DECISIONS.md` only (rule 4
 850 s is not a failure of this step: write it with the verdict `missed` (and `, over the 1,000 s limit`
 when it is), never leave it out. The same for split over 960 s and legacy over 250 s. If your prompt says the
 gate failed on a suite, rerun that suite once; if it fails again, report `STATUS: BLOCKED` with the
-numbers and repair nothing (the chain session decides). TVSP2S06 read 860 s and 891 s cold, so a `missed`
-beside a `met` is likely noise: write what each run says. A case that fails now and then in a file chain
-A's session repairs (the list "Not yours" in `autobuild/steps/TVSP2S07.md`) is named in the note of its row
+numbers and repair nothing (the chain session decides). Since the merge of main d156b873f the suite holds about
+84,000 tests in 2,123 files (57,600 in 1,525 before), and one whole verify takes about 1,570 s here
+(`autobuild/reports/TVSP2-merge-main.md`): expect `missed, over the 1,000 s limit` in all three rows, and write
+what each run says. A case that fails now and then in a file chain
+A's session looks after (the list "Not yours" in `autobuild/steps/TVSP2S07.md`; main holds its repairs of them) is
+named in the note of its row
 and under `For the chain session:`; so is `packages/server/test/email/events.test.ts`, which failed once in
 TVSP2S06 without a known cause: keep its output.
 
@@ -27,18 +30,26 @@ TVSP2S06 without a known cause: keep its output.
 3. The six tests of KVSP3 with `tools/test/under-load.mjs --runs 20`, each into
    `.tmp/tvsp2/s08-load-<n>.log`: the three commands of this step's checks in `autobuild/plan.json`, and the
    three of TVSP2S03's (implies; request-path superuser with `--limit-ms 70000`, main's own limit for it;
-   tenant-restore cli with `--limit-ms 90000`).
+   tenant-restore cli with `--limit-ms 90000`). Main has cut two of the three in `plan.json` into cases of their
+   own, so their old names match nothing any more (`--name` must match exactly one test). Take the first part
+   of each: `a locked tenant answers 402 on every procedure except those marked lockExempt (part 1)` in
+   `request-path.test.ts`, and in `ai-eval/builder.test.ts` `plays every step of the script, so no case passes on a
+   part of what it shows: <id>` with the id of the slowest case of `.tmp/verify/vitest.json`.
 4. `pnpm kpi:k1 --gate` once, to its end and timed, into `.tmp/tvsp2/s08-k1.log`: its seconds against the 240 s of
-   its suite are a **reading**, met or missed, that never blocks this track. Chain A's session repairs K1's
-   time (`claude/final-build-k1-split-a`), and until that is merged it takes 182 to 364 s here. Its result is no
+   its suite are a **reading**, met or missed, that never blocks this track. Chain A's session repaired K1's
+   time (pull request 181, in main): the suite's files share a process with fresh modules
+   (`tools/kpi/k1.vitest.config.ts`); after the merge it read 211 s here with 3,376 cases. Its result is no
    reading: 0 leaks and the coverage are the gate's hard check (`sensitive-k.mjs`). Then `node
-   tools/kpi/k1-selftest.mjs` once, timed, into `.tmp/tvsp2/s08-k1-self.log`: five runs of the suite, so it
-   cannot fit the 300 s its suite has since it held 343 cases; its verdict against 300 s is a reading,
-   its result is not (every planted leak must be found).
-5. GitHub (`gh api`, REST only): main's latest completed `ci` run and its `verify` job, per phase,
-   read as TVSP2S01 did. Once chain A's change of `ci.yml` is merged, the test phase runs there in shards on
-   about three machines: then read every shard (the longest and the sum) and say which of the two forms you
-   read. This branch gets a GitHub run only on its pull request, at the closing.
+   tools/kpi/k1-selftest.mjs` once, timed, into `.tmp/tvsp2/s08-k1-self.log`: two whole runs of the suite (the green
+   one and the one without the policy) and one run of listed files per other leak, so it cannot fit 300 s
+   while one run takes over 150 s; its verdict against 300 s is a reading, its result is not (every planted leak
+   must be found).
+5. GitHub (`gh api`, REST only): main's latest completed `ci` run. Chain A's change of `ci.yml` is in main: the
+   job `static` runs typecheck, lint and check, the job `tests` the test phase in three shards on a machine
+   each (`node tools/verify.mjs --only test --shard <n>/3`), and `verify` only says whether all were green. Read
+   `static` per phase and every shard (the longest and the sum). A run from before that change has one `verify`
+   job, read as TVSP2S01 did; say which of the two forms you read. This branch gets a GitHub run only on its
+   pull request, at the closing.
 The rest (the verify self-test, check:selftest, the frozen and browser-gate
 reviews, the vitest-based acceptance suites, K1/K2, test:e2e and its floor) is the gate's.
 
@@ -47,7 +58,7 @@ reviews, the vitest-based acceptance suites, K1/K2, test:e2e and its floor) is t
   then runs 2 and 3 the same with `| warm` (`<s>` as each log's `verify: ok in <s> s` says), the
   compare line, `test:split: <s> s of 960 s, met|missed | log .tmp/tvsp2/s08-split.log`,
   `test:legacy: <s> s of 250 s, met|missed | log .tmp/tvsp2/s08-legacy.log`,
-  `kpi:k1: <s> s of 240 s, met|missed | log .tmp/tvsp2/s08-k1.log` (when missed: `; chain A's session repairs it`), `kpi:k1:selftest: <s> s of 300 s, met|missed`, the six `under-load:`
+  `kpi:k1: <s> s of 240 s, met|missed | log .tmp/tvsp2/s08-k1.log` (when missed: `; chain A's session looks after it`), `kpi:k1:selftest: <s> s of 300 s, met|missed`, the six `under-load:`
   summaries as printed, `GitHub:`, `Changed product files: none`,
   `Changed sensitive files: none`, `For the chain session:` (timings and flakes outside the track,
   a missed self-test limit with its cause, or `none`).
@@ -102,7 +113,8 @@ The paths under `protect` for this step in `autobuild/plan.json`: all code (`pac
   `- TVSP2S08:` line is in `docs/DECISIONS.md`.
 - The gate's long checks then pass: the whole verify once more under its unchanged 1,000 s
   (`node autobuild/checks/whole-verify.mjs`: one command when your slowest run was at most 950 s, else the
-  same phases and tests in the parts of `autobuild/verify-split.mjs`), the count compare, split in three
+  same phases and tests in parts; main has deleted the helper of that second way, `autobuild/verify-split.mjs`, see
+  "Open points" in `autobuild/reports/TVSP2-merge-main.md`), the count compare, split in three
   shards, legacy in two, the verify self-test, the acceptance suites, the K1 self-test, K1/K2 (0 leaks, full
   matrix, coverage not below the measured one; no time limit of the K1 suite), test:e2e with `--floor`,
   three of the harness runs. Allow about three hours.
