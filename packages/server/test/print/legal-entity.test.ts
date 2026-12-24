@@ -3,6 +3,7 @@
 // is no company of the workspace reads "Unknown company", another tenant's exactly as a random
 // one; a person who may not see the field gets neither, and no id of it is looked up.
 import type { ConfigObject } from '@erp/config';
+import { pagesAsStored } from '@erp/config/server';
 import { getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
@@ -292,6 +293,14 @@ describe('a report grouped by the company', () => {
       await expect(htmlOf(blind, pageId, { root: 'report' })).rejects.toMatchObject({
         code: 'print_template_missing',
       });
+      // What they are given in its place (`config.resolved`, TUI10S06a review): the page with
+      // nothing on it, so no block of it, and no export button, leads to the file that is not
+      // there. The stored page of the print path still holds the table.
+      const seen = blind.access.config.pages.find((p) => p.id === pageId);
+      expect(seen?.root.children).toEqual([]);
+      expect(JSON.stringify(seen)).not.toContain(ENTITY);
+      const stored = pagesAsStored(blind.access.config).find((p) => p.id === pageId);
+      expect(stored?.root.children).toHaveLength(1);
     }
     // The list beside the table stays, with the deals' names and without the company's column.
     const html = await htmlOf(blind, BOTH, { root: 'report' });

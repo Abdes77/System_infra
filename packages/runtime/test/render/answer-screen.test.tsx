@@ -13,6 +13,8 @@ import {
   useAction,
   useAsk,
   useCsv,
+  useEmailTemplates,
+  useOutputs,
   usePrint,
   useReports,
   useTimeline,
@@ -48,6 +50,7 @@ const FEATURES = [
   'records.pdf',
   'records.comments',
   'print.templates',
+  'print.emails',
   'reports.export',
   'ai.chat',
 ];
@@ -121,6 +124,7 @@ function standIn() {
       templates: answer('print.templates', { templates: [] }),
       render: answer('print.render', { outputId: 'o1' }),
       outputGet: answer('print.outputGet', null),
+      emailPreview: answer('print.emailPreview', null),
     },
     reports: { export: answer('reports.export', { outputId: 'o1' }) },
     ai: { ask: answer('ai.ask', { answer: '', stopped: 'done' }) },
@@ -569,6 +573,8 @@ describe('AnswerScreen', () => {
       const csv = useCsv();
       const timeline = useTimeline(JOB.id, RECORD);
       const print = usePrint();
+      const outputs = useOutputs();
+      const emails = useEmailTemplates();
       const reports = useReports();
       const ask = useAsk();
       const flow = { do: 'runWorkflow', workflowId: newId() } as unknown as Parameters<
@@ -591,6 +597,10 @@ describe('AnswerScreen', () => {
         await note('report', reports?.exportPage({ format: 'pdf' }));
         await note('ask', ask?.ask([{ role: 'user', content: 'x' }]));
         results.push(`printPage: ${action.printPage ? 'there' : 'absent'}`);
+        // The made files and the e-mail previews (TUI10S06a review): a screen has neither, so no
+        // block in it follows or downloads a file, or reads a template's e-mail.
+        results.push(`outputs: ${outputs ? 'there' : 'absent'}`);
+        results.push(`emails: ${emails ? 'there' : 'absent'}`);
       };
       return (
         <button type="button" data-testid="probe" onClick={() => void run()}>
@@ -615,14 +625,21 @@ describe('AnswerScreen', () => {
       'report: absent',
       'ask: absent',
       'printPage: absent',
+      'outputs: absent',
+      'emails: absent',
     ]);
     expect(stand.acts()).toEqual([]);
     await app?.unmount();
 
     // On a page the same probe reaches the stand-in with every call.
+    const before = results.length;
     const onPage = await drawPage(node('figure', {}), registry);
     await click(onPage.querySelector('[data-testid="probe"]'));
     await settle();
+    // Control: there the runtime has both, so "absent" above is the screen's doing.
+    expect(results.slice(before)).toEqual(
+      expect.arrayContaining(['outputs: there', 'emails: there']),
+    );
     expect(new Set(stand.acts())).toEqual(
       new Set([
         'workflows.start',

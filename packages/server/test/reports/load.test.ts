@@ -371,6 +371,42 @@ describe('loadPrintCtx for reports: labels of keys', () => {
     expect(listPeople).toHaveBeenCalledTimes(1);
   });
 
+  // TUI10S06a review (the merge of main into the track joined this part of the loader): the system
+  // fields a list prints are members of the row, not of its values. The deal is made by a member
+  // whom no value of it names, so only the column `createdBy` can ask for the name.
+  it('loads the name and the label for the system fields a list prints, and none without them', async () => {
+    const sales = await accessOf(ws, ws.members.sales.userId);
+    const salesId = ws.members.sales.userId;
+    const made = await sales.store.create(DEAL, {
+      values: { [TAG]: 'S', [NAME]: 'Made by sales', [STAGE]: 'lead' },
+    });
+    expect(made.createdBy).toBe(salesId);
+    expect(JSON.stringify(made.values)).not.toContain(salesId);
+    const list = (fields: string[]): PrintNeed => ({
+      source: 'records',
+      kind: 'list',
+      typeId: DEAL,
+      max: 10,
+      filter: tagged('S'),
+      fields,
+    });
+
+    const plain = await loadSpied(admin, [list([NAME])]);
+    expect(listPeople).not.toHaveBeenCalled();
+    expect(plain.calls.filter((c) => c.method === 'labels')).toEqual([]);
+    expect(plain.ctx.person(salesId)).toBeUndefined();
+    expect(plain.ctx.label(DEAL, made.id)).toBeUndefined();
+
+    const { ctx, calls } = await loadSpied(admin, [list([NAME, 'createdBy', 'id'])]);
+    expect(vi.mocked(listPeople).mock.calls.map((c) => c[1]?.ids)).toEqual([[salesId]]);
+    expect(ctx.person(salesId)).toBe(`Person ${salesId.slice(-4)}`);
+    // The label of the row's own id comes from the person's store.
+    expect(calls.filter((c) => c.method === 'labels').map((c) => c.args)).toEqual([
+      [DEAL, [made.id]],
+    ]);
+    expect(ctx.label(DEAL, made.id)).toBe('Made by sales');
+  });
+
   it('loads no key labels for a template (no report flag)', async () => {
     const need = totalsNeed({ filter: tagged('T'), groupBy: { field: DEAL_COMPANY } });
     const { ctx, calls } = await loadSpied(admin, [need]);

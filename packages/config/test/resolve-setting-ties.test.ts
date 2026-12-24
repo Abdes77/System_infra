@@ -502,7 +502,7 @@ describe('a calendar, a list, a detail view and a form without their list (§5.9
 
     // The portal (§5.13) is shown only what names a portal role; its pages are trimmed alike.
     it('for a person of the portal: one hidden, the block stays; all hidden, page, menu entry and home page go', () => {
-      const [CUSTOMER, REST, REST_NAV] = [id(23), id(34), id(35)];
+      const [CUSTOMER, REST, REST_NAV, OFFICE] = [id(23), id(34), id(35), id(36)];
       const given = (root: BlockNode, fields: object) => {
         const input = inputOf(root);
         const objects = input.layers[0]?.doc.objects as ConfigObject[];
@@ -530,10 +530,24 @@ describe('a calendar, a list, a detail view and a form without their list (§5.9
             pageId: REST,
             roles: [CUSTOMER],
           }),
+          // A page of the members: it names no role, so the portal is not shown it.
+          object(OFFICE, 'page', 'x_office', {
+            title: { en: 'Office' },
+            params: [],
+            vars: [],
+            root: block('text', { text: { en: 'For the office' } }),
+          }),
         );
         const r = resolveConfig(input, [CUSTOMER], user, { audience: 'portal' });
-        // As stored for the print path, for the portal too.
+        // As stored for the print path, for the portal too: the pages that name its role, whatever
+        // they lost, and never a page of the members (TUI10S06a review).
         expect(pagesAsStored(r).find((p) => p.id === PAGE)?.root).toEqual(root);
+        expect(pagesAsStored(r).map((p) => p.id)).toEqual([PAGE, REST]);
+        expect(JSON.stringify(r)).not.toContain(OFFICE);
+        // Control: a member is shown that page, in the answer and as stored.
+        const member = resolveConfig(input, [ROLE.clerk], user);
+        expect(member.pages.map((p) => p.id)).toEqual([OFFICE]);
+        expect(pagesAsStored(member).map((p) => p.id)).toEqual([OFFICE]);
         return {
           answer: JSON.stringify(r),
           root: r.pages.find((p) => p.id === PAGE)?.root,
