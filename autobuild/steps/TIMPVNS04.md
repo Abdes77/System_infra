@@ -1,0 +1,82 @@
+# TIMPVNS04 · The pure part: columns and cells
+
+## Gate note
+
+`pg_ctlcluster 16 main start`, then `node tools/db/ensure.mjs`. The gate wants a passing test in every describe named under "Done when", none skipped, a type check of your test file (the repository's leaves test files out) and the phases
+`node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. **No full `pnpm verify` in this step**: the full run of TIMPVNS05 covers it, and its gate looks for your test file. Steps TIMPVNS02 and TIMPVNS03 may run at the same
+time and own other files: touch none of theirs, import nothing of theirs.
+
+**Reviewer.** Look for a value that becomes an empty or a wrong cell without a count, for two columns that can share a key, and for work that grows without a bound. Write your own rows for it.
+
+## Outcome
+
+One file of pure functions turns Notion's column descriptions into fields and its pages into rows of cells. What cannot be read is counted, never shown as "no value".
+
+## Read
+
+- autobuild/SPEC.md Q40.277, Q40.278; autobuild/reports/TIMPVNS01.md; docs/design/part-40-sources.md section 4 (S9, S10); docs/design/part-40-vendors/notion.md section 5
+- packages/server/src/intake/sources/define.ts lines 85 to 185, cells.ts (`cellOf`, `choiceCell`, `cleanText`, `isoTime`, `joinFields`), pipedrive.ts (how it uses them), run.ts lines 612 to 653 (what a page must be)
+
+## Owns
+
+- packages/server/src/intake/sources/notion-cells.ts and packages/server/test/intake/sources/notion-cells.test.ts (new); `- TIMPVNS04:` lines in docs/DECISIONS.md
+
+## Do not change
+
+cells.ts, define.ts, any other file. No calls, no clock, no state. The words deal, contact, company and companies are refused by a check in this folder.
+
+## Interfaces
+
+Provides, for TIMPVNS05: `OWN_FIELDS`; `fieldsOf(properties)` → `{ fields, relations: [{ key, target }], notices }`; `propertiesOf(fields)` (the distinct property ids, in order); `rowOf(page, fields)` → a row `{ id, created, changedAt, cells, gaps, notices }`, `{ deleted: id }` or `'not_a_row'`;
+`fill(row, gap, items, whole)`; `isPropertyId`; `uuidOf(text)` (lower case with hyphens, or null). A malformed answer throws one error class of this file, which TIMPVNS05 makes `bad_answer`. Names may differ if the report says so.
+
+**Property ids.** `^(?:[A-Za-z0-9_~.-]|%[0-9A-Fa-f]{2}){1,200}$`; decoded: valid UTF-8, no control character, and split at `/` and `\` no part that is `.` or `..`. `%2F` and `%5C` are good. Used and stored as they arrive. A column with another id is left out and counted (`column_not_readable`); the table goes on.
+
+**Own columns, first and in this order:** keys `page!id` (column `id`, text, the `idField`), `page!created_time` (`created_time`, dateTime), `page!last_edited_time` (`last_edited_time`, dateTime), `page!is_archived` (`is_archived`, boolean), `page!url` (`url`, url). `custom: false`. `!` cannot stand in a property id, so no key of a customer can equal ours.
+
+**Fields of a property**: `key` its id, `column` and `label` its name (`joinFields` keeps names apart; an empty name becomes the id), `custom: true`. In the order of the answer, relations last. A second field for: the end of a date, key `<id>!end`, name `<name> (end)`; the currency of a number, key `<id>!currency.EUR`, name `<name> (currency)`.
+
+| Notion type | Field type | Cell |
+| --- | --- | --- |
+| title, rich_text | text, longText | all `plain_text` joined; joining stops soon after 100,000 characters |
+| number | number; money when `format` is a currency | the number; the currency code comes from the key |
+| select, status | choice, options by id | saved label by option id, else the row's own name, else the id; a `\|` in it becomes `/` |
+| multi_select | multiChoice | the same, joined by `\|` |
+| date | dateTime, and its end | a plain date stays `YYYY-MM-DD`; a time becomes UTC (`isoTime`); a time without an offset but with `time_zone` is converted; without both it is empty and counted (`date_not_read`), as is no date |
+| people, created_by, last_edited_by | user | ids joined by `\|`; a group's id stands there too and is counted (`person_is_group`) |
+| relation | reference | ids in one form joined by `\|`; `refersTo` is set by TIMPVNS05 |
+| checkbox, url, email, phone_number | boolean, url, email, phone | the value |
+| files | text | the names joined by `\|`; **never an address**, not in a notice either |
+| created_time, last_edited_time | dateTime | UTC |
+| unique_id | text | `PREFIX-12` or `12`; a number that is no safe integer throws |
+| place | text | `address`, else `name` |
+| verification | text | the `state` |
+| formula, rollup | other | by its own type: text, number, boolean, date (`start`, or `start/end`); a rollup array: its entries by these rules, joined by `\|`; `unsupported`, `incomplete` or an unknown type: empty and counted (`value_not_read`) |
+| button | none | no column |
+| any other type | other | empty, counted (`value_not_read`) once per row that has it; no raw JSON |
+
+- Currencies: a constant table of the vendor's names (section 5 of the note) to ISO codes. `dollar` is USD. `krona`, `franc`, `dirham`, `riyal` are not sure: the number stays a number field without a currency column, and `fieldsOf` counts `currency_not_sure` {column}. An unknown format is a number.
+- `null` or an empty list is an empty cell and no notice.
+- When a table has formulas or rollups, `fieldsOf` gives one notice `computed_columns` {count}: Notion counts at most 25 links in them and a change of theirs does not move a row's time.
+- More than 300 properties in fields, or more than 500 fields: the rest is left out and counted (`too_many_columns`). More than 20,000 described properties throws before one is looked at.
+
+**Rows.** Values are found **by property id**, never by name: first an index from id to value for the row; two entries with one id throw. `results` that is no `object: 'page'` is `'not_a_row'`; `in_trash: true` is `{ deleted }`; a page without `properties`, `id`, `created_time` or `last_edited_time` throws; `archived` rows
+are rows. A property asked for and not in the row leaves an empty cell and the row names it in `missing`. A value whose `type` is not the field's (the column was changed meanwhile) is read by its own type; what then does not fit is empty and counted.
+
+**Gaps**, the values cut at 25: `{ property, column, sure }`. A relation with `has_more: true` is sure; so are more than 25 links. Exactly 25 or more people, exactly 25 mentions in a title or text, a rollup array of 25 are not sure. A relation with `has_more: false` is whole. `fill` replaces the cell by all items (whole) or leaves what is there. What stays: a sure gap is
+counted `values_cut`, an unsure one `may_be_cut`, each per column.
+
+Notice codes match `^[a-z][a-z0-9_]{0,39}$`; those of rows name the column by its name in `fields`, those of `fieldsOf` name none but `currency_not_sure`. No notice holds a value.
+
+## Done when
+
+- describes `property ids`, `own columns`, `fields`, `text`, `numbers`, `choices`, `dates`, `people`, `relations`, `files`, `formula and rollup`, `other types`, `rows`, `gaps`, `limits`, each outermost: the name, or the name, a space and more
+- a table test per row of the table above with an empty, a usual and an odd value; the ids `%3AUP%3C`, `f%5C%5C%3Ap`, `title` good, and `..`, `%2e%2e`, `a/../b`, `x?y`, `%00`, `{{secret:token}}`, empty and 10,000 characters not
+- names swapped between two rows leave every value in its column; `id`, `Due (end)` beside `Due`, `__proto__`, `constructor`, empty and equal names each keep their own cells
+- no cell and no notice of a row with hosted files holds `http`; two readings with new file addresses give equal cells
+- 100,000 properties, a title of 100,000 pieces, 100,000 options: refused or cut within a second (the test bounds the work by counting, not by the clock)
+- type check and phases pass
+
+## Out of scope
+
+Calls, cursors, windows, notices of the lists.
