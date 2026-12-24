@@ -4,15 +4,8 @@
 // before. After https://html.spec.whatwg.org/multipage/parsing.html, "The rules for parsing
 // tokens in HTML content", without what makes no difference for text.
 import { Tokenizer, type TokenizerCallbacks } from 'htmlparser2';
-import {
-  ATTRIBUTES,
-  type Attributes,
-  isForScreens,
-  type Look,
-  lookOf,
-  PAGE,
-  StyleSheet,
-} from './html-style.ts';
+import { type Before, type Moved, nothingBefore, type Place } from './html-select.ts';
+import { ATTRIBUTES, type Attributes, type Look, type Stand, StyleSheet } from './html-style.ts';
 
 const set = (names: string): ReadonlySet<string> => new Set(names.split(' '));
 
@@ -30,6 +23,8 @@ const ENDS_P = set(
     'plaintext pre search section summary table ul xmp',
 );
 const SECTIONS = set('thead tbody tfoot');
+/** Above the first text of a page they stand in its head. */
+const IN_HEAD = set('style script title template meta link base noscript');
 /** What stands in a table outside of its cells. */
 const TABLE_PARTS = set('caption colgroup col thead tbody tfoot tr td th');
 /** What a cell can stand in. */
@@ -67,8 +62,12 @@ export interface Element {
   readonly name: string;
   readonly attributes: Attributes;
   readonly look: Look;
-  /** Its own `display`, '' when its style says none. */
-  readonly display: string;
+  readonly stand: Stand;
+  /** Of the elements beside it, when it came; null for one of the head. */
+  readonly before: Before | null;
+  readonly moved: Moved;
+  /** No tag of the page began it. */
+  readonly isImplied: boolean;
   readonly isBlock: boolean;
   /** Stands beside its neighbours with a gap, not in a line of text with them. */
   readonly isApart: boolean;
@@ -151,15 +150,19 @@ class Drawings {
 }
 
 /** The tags of `html` with the attributes that matter. */
-function tagsOf(html: string, to: Tags): Tokenizer {
+function tagsOf(
+  html: string,
+  to: Tags,
+  isKept = (name: string) => ATTRIBUTES.has(name),
+): Tokenizer {
   let name = '';
-  let attributes: Attributes = {};
+  let attributes: Attributes = Object.create(null);
   let attribute = '';
   let value = '';
   const drawings = new Drawings();
   const end = (slash: boolean) => {
     const given = attributes;
-    attributes = {};
+    attributes = Object.create(null);
     const closesItself = slash && (drawings.inside || name === 'svg');
     drawings.begin(name, closesItself);
     to.open(name, given, closesItself);
@@ -171,7 +174,7 @@ function tagsOf(html: string, to: Tags): Tokenizer {
       isInForeignContext: () => drawings.inside,
       onopentagname(start, stop) {
         name = html.slice(start, stop).toLowerCase();
-        attributes = {};
+        attributes = Object.create(null);
       },
       onattribname(start, stop) {
         attribute = html.slice(start, stop).toLowerCase();
@@ -185,7 +188,7 @@ function tagsOf(html: string, to: Tags): Tokenizer {
       },
       onattribend() {
         // Of two with the same name the first one counts.
-        if (ATTRIBUTES.has(attribute)) attributes[attribute as keyof Attributes] ??= value;
+        if (isKept(attribute)) attributes[attribute] ??= value;
       },
       onopentagend: () => end(false),
       onselfclosingtag: () => end(true),
@@ -200,69 +203,141 @@ function tagsOf(html: string, to: Tags): Tokenizer {
   );
 }
 
-/** Counts the opening tags of `html` and keeps none; false when there are more than `max`. */
-function isWithin(html: string, max: number): boolean {
-  let count = 0;
-  const tokens = tagsOf(html, {
-    open() {
-      count++;
-      if (count > max) tokens.pause();
-    },
-    close: nothing,
-    text: nothing,
-  });
-  tokens.write(html);
-  return count <= max;
+/** What a page says of itself before its elements are looked at. */
+interface Survey {
+  sheet: StyleSheet;
+  isLoose: boolean;
+  /** What the tags of its `<html>` and `<body>`, wherever they stand, say together. */
+  html: Attributes;
+  body: Attributes;
 }
 
-/** The rules of the `<style>` elements, wherever they stand: a rule also holds for what is above
- * it. Those in a `<template>` or `<noscript>` do not hold. */
-function styleSheetOf(html: string): StyleSheet {
-  const sheet = new StyleSheet();
-  sheet.hasUnread = /<link\b|color-scheme|color\s*:\s*(?:var|color-mix|light-dark)\(/i.test(html);
-  if (!/<style/i.test(html)) return sheet;
+/** Old doctypes, with which browsers write as if there were none
+ * (https://html.spec.whatwg.org/multipage/parsing.html#the-initial-insertion-mode): the public name,
+ * and those that count only without an address after it. */
+const OLD_DOCTYPE = new RegExp(
+  '^(?:\\+//silmaril//|-//(?:as|advasoft ltd|ietf|metrius|microsoft|netscape comm\\. corp\\.|' +
+    "o'reilly and associates|sq|softquad(?: software)?|spyglass|sun microsystems corp\\.|webtechs|" +
+    'w3o)//dtd |-//w3c//dtd (?:html (?:3|experimental|4\\.0 (?:frameset|transitional)//)|w3 html)|' +
+    '-/(?:w3c|w3d)/dtd html 4\\.0 transitional|html$)',
+);
+const OLD_ALONE = /^-\/\/w3c\/\/dtd html 4\.01 (?:frameset|transitional)\/\//;
+
+/** Whether the page has no doctype, or one that counts as none. */
+function isLoose(html: string): boolean {
+  let at = 0;
+  // Comments can stand before it.
+  for (let i = 0; i < 100; i++) {
+    const [gap = ''] = /^[\s\ufeff]*/.exec(html.slice(at, at + 10_000)) ?? [];
+    at += gap.length;
+    if (!html.startsWith('<!--', at) && !html.startsWith('<?', at)) break;
+    const sign = html.startsWith('<?', at) ? '>' : '-->';
+    const end = html.indexOf(sign, at);
+    if (end < 0) return true;
+    at = end + sign.length;
+  }
+  const [, name, kind = '', , id = '', rest = ''] =
+    /^<!doctype\s*([^\s>]*)\s*(?:(public)\s*(["'])(.*?)\3)?([^>]*)>/is.exec(
+      html.slice(at, at + 2_000),
+    ) ?? [];
+  if (name?.toLowerCase() !== 'html') return true;
+  if (kind === '') return /ibm\.com\/data\/dtd\/v11\/ibmxhtml1-transitional/i.test(rest);
+  const said = id.toLowerCase();
+  return OLD_DOCTYPE.test(said) || (OLD_ALONE.test(said) && !/["']/.test(rest));
+}
+
+/** Counts the opening tags of `html`, null when there are more than `max`, and reads the rules of
+ * its `<style>` elements, wherever they stand: a rule also holds for what is above it. Those in a
+ * `<template>` or `<noscript>` do not hold. */
+function surveyOf(html: string, max: number): Survey | null {
+  const isOld = isLoose(html);
+  const sheet = new StyleSheet(isOld);
+  if (/color-scheme[^;"}<>]{0,20}[:=]["\s]*(?:only\s+)?dark/i.test(html)) sheet.hasUnread();
+  const page: { html: Attributes; body: Attributes } = {
+    html: Object.create(null),
+    body: Object.create(null),
+  };
+  let count = 0;
   let asleep = 0;
   let inNoscript = false;
   let text: string | null = null;
-  const tokens = tagsOf(html, {
-    open(name, { media = '', type = '' }, closesItself) {
-      if (closesItself) return;
-      if (name === 'template') asleep++;
-      if (name === 'noscript') inNoscript = true;
-      if (name === 'style' && asleep === 0 && !inNoscript && isForScreens(media)) {
-        if (/^\s*(?:text\/css\s*)?$/i.test(type)) text = '';
-      }
+  let given: Attributes = {};
+  let drawings = 0;
+  /** Of styles with a name only those of the first name hold. */
+  let title: string | undefined;
+  const end = () => {
+    if (text === null) return;
+    // In a drawing it can stand in a mark of its own.
+    const css = text.replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '');
+    sheet.add(css, given.media);
+    text = null;
+  };
+  const tokens = tagsOf(
+    html,
+    {
+      open(name, attributes, closesItself) {
+        count++;
+        if (count > max) tokens.pause();
+        if (attributes.style) sheet.names(attributes.style, name === 'html');
+        if (closesItself) return;
+        if (name === 'template') asleep++;
+        if (name === 'noscript') inNoscript = true;
+        if (asleep > 0 || inNoscript) return;
+        if (name === 'svg') drawings++;
+        if (name === 'html' || name === 'body') {
+          for (const [key, value] of Object.entries(attributes)) page[name][key] ??= value;
+        }
+        if (name === 'link' && /\bstylesheet\b/i.test(attributes.rel ?? '')) {
+          if (/^\s*data:/i.test(attributes.href ?? '')) sheet.open();
+          else sheet.hasUnread();
+        }
+        if (name !== 'style' || !/^\s*(?:text\/css\s*)?$/i.test(attributes.type ?? '')) return;
+        const own = drawings > 0 ? '' : (attributes.title?.trim() ?? '');
+        if (own !== '') title ??= own;
+        if (own !== '' && own !== title) return;
+        given = attributes;
+        text = '';
+      },
+      close(name) {
+        if (name === 'template' && asleep > 0) asleep--;
+        if (name === 'noscript') inNoscript = false;
+        if (name === 'svg' && drawings > 0) drawings--;
+        if (name === 'style') end();
+      },
+      text(more) {
+        if (text !== null) text += more;
+      },
     },
-    close(name) {
-      if (name === 'template' && asleep > 0) asleep--;
-      if (name === 'noscript') inNoscript = false;
-      if (name !== 'style' || text === null) return;
-      sheet.add(text);
-      text = null;
-    },
-    text(more) {
-      if (text !== null) text += more;
-    },
-  });
+    () => true,
+  );
   tokens.write(html);
+  if (count > max) return null;
   tokens.end();
-  if (text !== null) sheet.add(text);
-  return sheet;
+  end();
+  if (page.body.link) sheet.linksIn(page.body.link);
+  sheet.seal();
+  return { sheet, isLoose: isOld, ...page };
 }
 
 /** Tells `to` what stands in `html`; false when it has more than `maxElements` opening tags. Then
  * nothing was told, unless only the formatting elements that are opened again were too many. */
 export async function visit(html: string, maxElements: number, to: Visitor): Promise<boolean> {
-  if (!isWithin(html, maxElements)) return false;
-  const tree = new Tree(styleSheetOf(html), maxElements, to);
-  const tokens = tagsOf(html, {
-    open(name, attributes, closesItself) {
-      tree.open(name, attributes, closesItself);
-      if (to.full) tokens.pause();
+  const survey = surveyOf(html, maxElements);
+  if (!survey) return false;
+  const tree = new Tree(survey, maxElements, to);
+  const asked = survey.sheet.attributes;
+  const tokens = tagsOf(
+    html,
+    {
+      open(name, attributes, closesItself) {
+        tree.open(name, attributes, closesItself);
+        if (to.full) tokens.pause();
+      },
+      close: (name) => tree.close(name),
+      text: (text) => tree.text(text),
     },
-    close: (name) => tree.close(name),
-    text: (text) => tree.text(text),
-  });
+    (name) => ATTRIBUTES.has(name) || asked.has(name),
+  );
   try {
     tokens.write(html);
     while (!tokens.running) {
@@ -280,6 +355,8 @@ export async function visit(html: string, maxElements: number, to: Visitor): Pro
 
 class Tree {
   readonly #sheet: StyleSheet;
+  /** The page has no doctype: then a table can stand in a paragraph. */
+  readonly #isLoose: boolean;
   readonly #to: Visitor;
   readonly #stack: Element[] = [];
   /** Where the open elements of a name stand in the stack. */
@@ -290,15 +367,21 @@ class Tree {
   #again: number;
   /** Something of the page has begun. */
   #begun = false;
+  /** So has its `<body>`. */
+  #inBody = false;
   /** Where the table stands that rows without one were given, or -1. */
   #lent = -1;
 
-  constructor(sheet: StyleSheet, maxElements: number, to: Visitor) {
+  constructor({ sheet, isLoose, html, body }: Survey, maxElements: number, to: Visitor) {
     this.#sheet = sheet;
+    this.#isLoose = isLoose;
     this.#to = to;
     this.#again = maxElements;
-    this.#push('html', {});
-    this.#push('body', {});
+    this.#push('html', html);
+    // A browser puts it there when the page has none.
+    this.#push('head', {});
+    this.#pop();
+    this.#push('body', body);
   }
 
   get #top(): Element {
@@ -306,10 +389,9 @@ class Tree {
   }
 
   open(name: string, attributes: Attributes, closesItself: boolean): void {
-    if (name === 'html' || name === 'body') {
-      this.#page(name, attributes);
-      return;
-    }
+    // What they say was read before (`surveyOf`).
+    if (name === 'body') this.#inBody = true;
+    if (name === 'html' || name === 'body') return;
     if (name === 'head' || name === 'frameset' || name === 'frame') return;
     if (this.#top.text === 'dropped') {
       this.#push(name, attributes);
@@ -389,7 +471,11 @@ class Tree {
       (place === boundary && (name === 'object' || name === 'select'))
     ) {
       this.#popTo(place - 1);
-    } else if (name === 'p') this.#to.lineEnd();
+    } else if (name === 'p') {
+      // It ends one that a browser begins for it.
+      this.#push('p', {}, null, true);
+      this.#pop();
+    }
   }
 
   text(text: string): void {
@@ -431,20 +517,6 @@ class Tree {
     return this.#places.get(name)?.at(-1) ?? -1;
   }
 
-  /** The page has one `html` and one `body`, which are there without a tag. What stands above the
-   * tag keeps the look it has. */
-  #page(name: 'html' | 'body', given: Attributes): void {
-    const [html, body] = this.#stack as [Element, Element];
-    const change = (element: Element, more: Attributes, around: Look): Element => {
-      const attributes = { ...more, ...element.attributes };
-      const { look } = lookOf(around, element.name, attributes, this.#sheet, true);
-      return { ...element, attributes, look };
-    };
-    const newHtml = name === 'html' ? change(html, given, PAGE) : html;
-    this.#stack[0] = newHtml;
-    this.#stack[1] = change(body, name === 'body' ? given : {}, newHtml.look);
-  }
-
   /** Ends what cannot go on when `name` begins. */
   #endBefore(name: string): void {
     const { boundary, table, cell, wall } = this.#top;
@@ -455,7 +527,7 @@ class Tree {
     if (name === 'table' && table > cell) this.#popTo(table - 1);
     const item = this.#stack[wall]?.name;
     if (name === 'li' ? item === 'li' : isTerm(name) && isTerm(item)) this.#popTo(wall - 1);
-    if (ENDS_P.has(name)) end('p');
+    if (name === 'table' ? !this.#isLoose : ENDS_P.has(name)) end('p');
     if (HEADINGS.has(name) && HEADINGS.has(this.#top.name)) this.#pop();
     if (name === 'button') end('button');
     if (name === 'option' || name === 'optgroup') end('option');
@@ -470,16 +542,48 @@ class Tree {
       this.#stack.length - 1 === table || parts.has(this.#top.name);
     const wanted = name === 'td' || name === 'th' ? ROWS : name === 'tr' ? SECTIONS : NOTHING;
     while (!isIn(wanted)) this.#pop();
+    const isCell = name === 'td' || name === 'th';
+    if ((isCell || name === 'tr') && this.#stack.length - 1 === table)
+      this.#push('tbody', {}, null, true);
+    if (isCell && this.#top.name !== 'tr') this.#push('tr', {}, null, true);
     this.#push(name, attributes);
   }
 
-  #push(name: string, attributes: Attributes, format: Format | null = null): void {
+  /** How the element that comes at `place` of the stack looks there. */
+  #lookOf(
+    name: string,
+    attributes: Attributes,
+    around: Element | undefined,
+    before: Before,
+    moved: Moved,
+    home = around,
+  ): { look: Look; stand: Stand } {
+    const place: Place = { parent: home?.stand.steps ?? null, before, moved };
+    const { page } = this.#sheet;
+    return this.#sheet.lookOf(around?.look ?? page, name, attributes, BLOCKS.has(name), place);
+  }
+
+  #push(
+    name: string,
+    attributes: Attributes,
+    format: Format | null = null,
+    isImplied = false,
+  ): void {
     const top = this.#stack.at(-1);
     const around = TABLE_PARTS.has(name) ? top : this.#around;
     const place = this.#stack.length;
     const isTag = BLOCKS.has(name);
     const isWall = (isTag && !LOOSE.has(name)) || BOUNDARIES.has(name) || name === 'button';
-    const { look, display } = lookOf(around?.look ?? PAGE, name, attributes, this.#sheet, isTag);
+    // A browser passes over the tags of rows without a table: what stands in them stands around them.
+    const isLent = this.#lent >= 0 && (top?.table === this.#lent || place === this.#lent);
+    const isPart = name === 'table' || TABLE_PARTS.has(name);
+    const isOut = around !== top || (isLent && !isPart);
+    const moved: Moved = isLent && isPart ? 'lent' : isOut ? 'out' : null;
+    const home = isLent && !isPart ? this.#stack[this.#lent - 1] : around;
+    const before = home?.stand.within ?? nothingBefore();
+    const { look, stand } = this.#lookOf(name, attributes, around, before, moved, home);
+    const { display } = look;
+    const isOfHead = !this.#begun && !this.#inBody && IN_HEAD.has(name);
     const isCell = name === 'td' || name === 'th' || name === 'caption';
     let own = format;
     // One in a template, a drawing or a `<noscript>` does not go on after it.
@@ -489,14 +593,14 @@ class Tree {
     const element: Element = {
       name,
       attributes,
-      look,
+      ...{ look, stand, moved, isImplied },
+      before: isOfHead ? null : { ...before },
       isBlock:
         TABLE_PARTS.has(name) ||
         (isTag
           ? display !== 'inline' && display !== 'contents'
           : /^(?:block|flow|flex|grid|table|list-item|-webkit-box|-webkit-flex)/.test(display)),
-      isApart: /flex|grid|box/.test(top?.display ?? ''),
-      display,
+      isApart: /flex|grid|box/.test(top?.look.display ?? ''),
       role: isCell
         ? 'text'
         : HEADINGS.has(name)
@@ -532,18 +636,32 @@ class Tree {
     const places = this.#places.get(name);
     if (places) places.push(place);
     else this.#places.set(name, [place]);
+    this.#sheet.enter(stand.steps);
     this.#to.open(element);
   }
 
   #pop(): void {
     const element = this.#stack.pop() as Element;
     this.#places.get(element.name)?.pop();
+    if (element.name !== '') {
+      this.#sheet.enter(element.stand.steps, -1);
+      this.#sheet.forget(element.stand.within);
+    }
+    if (element.before && element.name !== '')
+      this.#sheet.after(this.#homeOf(element), element.stand.steps);
     if (this.#stack.length === this.#lent) this.#lent = -1;
     if (element.format) element.format.open = false;
     if (element.name === 'td' || element.name === 'th' || element.name === 'caption') {
       while (this.#formats.length > 0 && this.#formats.pop() !== null);
     }
     this.#to.close(element);
+  }
+
+  /** Of the elements that stand in the same one as `element`, which was taken from the stack. */
+  #homeOf(element: Element): Before {
+    const table = this.#stack.at(-1)?.table ?? -1;
+    const at = element.moved === 'out' && table >= 0 ? table - 1 : this.#stack.length - 1;
+    return this.#stack[at]?.stand.within ?? nothingBefore();
   }
 
   /** Ends all elements after the one at `place`. */
@@ -594,22 +712,31 @@ class Tree {
     this.#again -= this.#stack.length - place;
     if (this.#again < 0) throw new TooLarge();
     this.#places.get(open.name)?.pop();
-    let { look } = this.#stack[place - 1] as Element;
+    let around = this.#stack[place - 1] as Element;
+    for (let i = place; i < this.#stack.length; i++) {
+      const { name, stand } = this.#stack[i] as Element;
+      if (name !== '') this.#sheet.enter(stand.steps, -1);
+    }
+    // In its place stands nothing that a selector could mean.
+    const { look, stand } = around;
     const attributes = {};
     this.#stack[place] = {
       ...open,
-      name: '',
-      attributes,
-      look,
-      display: '',
-      isBlock: false,
-      format: null,
+      ...{ name: '', attributes, look, stand, isBlock: false, format: null },
     };
     for (let i = place + 1; i < this.#stack.length; i++) {
       const element = this.#stack[i] as Element;
-      const isTag = BLOCKS.has(element.name);
-      look = lookOf(look, element.name, element.attributes, this.#sheet, isTag).look;
-      this.#stack[i] = { ...element, look };
+      if (element.name === '') {
+        around = { ...element, look: around.look, stand: around.stand };
+      } else {
+        const { name, attributes, before } = element;
+        const { within } = element.stand;
+        const moved = element.moved ?? 'beside';
+        const now = this.#lookOf(name, attributes, around, before ?? nothingBefore(), moved);
+        around = { ...element, look: now.look, stand: { steps: now.stand.steps, within }, moved };
+        this.#sheet.enter(around.stand.steps);
+      }
+      this.#stack[i] = around;
     }
   }
 

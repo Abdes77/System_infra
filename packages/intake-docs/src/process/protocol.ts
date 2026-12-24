@@ -257,6 +257,8 @@ const ERRORS: readonly DocErrorCode[] = [
 ];
 const NOTICES: readonly DocNoticeCode[] = [
   'hidden_text',
+  'hidden_unsure',
+  'bodies_differ',
   'pictures_skipped',
   'attachment_skipped',
   'table_uncertain',
@@ -457,6 +459,9 @@ export class MessageReader {
         role: oneOf(from.role, ROLES, 'line'),
       };
       if (from.box !== undefined) line.box = box(from.box);
+      if (from.maybeHidden !== undefined) {
+        line.maybeHidden = from.maybeHidden === true ? true : wrong('line');
+      }
       return line;
     });
     let cells = lines.length;

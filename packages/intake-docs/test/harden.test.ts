@@ -173,7 +173,6 @@ const named = (kind: string, all: string[], make: (one: string) => Uint8Array) =
 const HIDDEN: Record<string, Uint8Array> = {
   ...named('HTML', STYLES_HIDDEN, styled),
   ...named('HTML rule', RULES_HIDDEN, ruled),
-  'HTML: on black, in the black of the browser': styled('background:#000'),
   'HTML: a closed popover': utf8('<p>seen</p><div popover>SECRET</div>'),
   'Word: letters filled with nothing': looks(fill('<w14:noFill/>')),
   'Word: letters filled with white': looks(solid('<w14:srgbClr w14:val="FFFFFF"/>')),
@@ -220,6 +219,44 @@ const HIDDEN: Record<string, Uint8Array> = {
     SHEER,
   ]),
 };
+const EDGE = '<w14:textOutline w14:w="9525"><w14:solidFill/></w14:textOutline>';
+const WHITE = '<w:color w:val="FFFFFF"/>';
+const NOTES = `<w:footnotes ${WORD}><w:footnote w:id="1"><w:p>${run('')}</w:p></w:footnote></w:footnotes>`;
+/** Of these no reader here can tell it (TIMPU1S16). */
+const UNSURE: Record<string, Uint8Array> = {
+  // The browser of the reader may be set to another colour than black.
+  'HTML: on black, in the black of the browser': styled('background:#000'),
+  'HTML: transform on a word in a line': utf8(
+    '<p>seen</p><p><span style="transform:scale(0)">SECRET</span></p>',
+  ),
+  'HTML: cut away without a place of its own': styled('clip:rect(0,0,0,0)'),
+  'HTML: a block in a line cut to a shape': utf8(
+    '<p>seen</p><span style="clip-path:inset(5%)"><div>SECRET</div></span>',
+  ),
+  'HTML: white with an outline': styled('color:#fff;-webkit-text-stroke:1px red'),
+  'HTML: white with a shadow': styled('color:#fff;text-shadow:0 0 2px #000'),
+  'HTML: when the browser cannot do something': ruled('@supports not (foo:bar){.a{display:none}}'),
+  'Word: white letters with an outline': looks(WHITE + EDGE),
+  'Word: white letters with a shadow': looks(`${WHITE}<w:shadow/>`),
+  'Word: letters filled with nothing, with a glow': looks(
+    `<w14:glow w14:rad="9"/>${fill('<w14:noFill/>')}`,
+  ),
+  'Word: in an element not known to Word whose contents stay': word(
+    `${SEEN}<w:p xmlns:x="urn:x" xmlns:mc="${OFFICE}/markup-compatibility/2006" mc:Ignorable="x" mc:ProcessContent="x:y"><x:y>${run('')}</x:y></w:p>`,
+  ),
+  'Word: a note under a mark in white': word(
+    `${SEEN}<w:p><w:r><w:rPr>${WHITE}</w:rPr><w:footnoteReference w:id="1"/></w:r></w:p>`,
+    { footnotes: NOTES },
+  ),
+  'PDF: a sign of nine letters as wide as one': pdf((writer) => [
+    write('W', 50, 150),
+    { fonts: { F: writer.font({ W: 'S\u200bE\u200bC\u200bRET' }) } },
+  ]),
+  'PDF: under a box of a page too large to be drawn as it is': pdf(() => [
+    `${SECRET} 1 g ${BOX}`,
+    { box: [0, 0, 14_000, 14_000] },
+  ]),
+};
 const SHOWN: Record<string, Uint8Array> = {
   ...named('HTML', STYLES_SEEN, styled),
   ...named('HTML rule', RULES_SEEN, ruled),
@@ -235,6 +272,13 @@ const SHOWN: Record<string, Uint8Array> = {
     solid('<w14:srgbClr w14:val="000000"><w14:alpha w14:val="40000"/></w14:srgbClr>'),
   ),
   'Word: a colour of the theme that is blue': looks(accent('FFFFFF'), { theme: theme('4472C4') }),
+  // The reader marks a line with this sign for itself; one of the file's own is none.
+  'Word: a sign that is no character': word(
+    `${SEEN}<w:p>${run('', '\ufdd0SEC\ufdd0')}<w:r><w:sym w:font="x" w:char="FDD0"/></w:r></w:p>`.replace(
+      '<w:r><w:sym',
+      `${run('', 'RET')}<w:r><w:sym`,
+    ),
+  ),
   'Word: letters half as wide': looks('<w:w w:val="50"/>'),
   'Word: lines 12 points high': paragraph('<w:spacing w:line="240" w:lineRule="exact"/>'),
   'PDF: a clip around the text': plain(`q 0 0 m 400 0 l 400 300 l 0 299 l h W n ${SECRET} Q`),
@@ -314,9 +358,9 @@ const hiddenIn = (name: string) =>
 
 beforeAll(async () => {
   const all = [
-    ...[...Object.entries(HIDDEN), ...Object.entries(SHOWN)].map(
-      ([name, bytes]) => [name, { bytes }] as const,
-    ),
+    ...[HIDDEN, UNSURE, SHOWN]
+      .flatMap((group) => Object.entries(group))
+      .map(([name, bytes]) => [name, { bytes }] as const),
     ...Object.entries(SIGNS),
   ];
   const read = await readMany(all.map(([, input]) => input));
@@ -328,6 +372,15 @@ beforeAll(async () => {
 describe('text a person cannot see', () => {
   it.each(Object.keys(HIDDEN))('is left out and counted: %s', (name) => {
     expect([linesOf(name), hiddenIn(name)]).toEqual([['seen'], [6]]);
+  });
+
+  it.each(Object.keys(UNSURE))('is marked where that is not certain: %s', (name) => {
+    const { lines, notices } = documentOf(name);
+    expect(lines.map(({ text, maybeHidden }) => [text, maybeHidden])).toEqual([
+      ['seen', undefined],
+      ['SECRET', true],
+    ]);
+    expect(notices).toEqual([{ code: 'hidden_unsure', page: 1, count: 6 }]);
   });
 
   it.each(Object.keys(SHOWN))('is not what is seen: %s', (name) => {

@@ -22,6 +22,9 @@ export interface RunLook {
   isClear?: boolean;
   /** Of a filling that goes over from colour to colour: how many of them, and how many are glass. */
   stops?: { all: number; clear: number };
+  /** Drawn around its letters or beside them: one can read letters of no colour by it. */
+  hasOutline?: boolean;
+  hasShadow?: boolean;
   /** How wide its letters are, in percent. */
   scale?: number;
   /** The id of its character style. */
@@ -146,8 +149,11 @@ function pointsOf(length: string | undefined, bare: number): number | undefined 
 /** Of so much transparency, in thousandths of a percent, a text is not seen: as in html-style.ts. */
 const CLEAR = 94_000;
 
-/** Takes one element of a `w14:textFill`, which lies over the colour of the text. */
-function addFill(look: RunLook, element: XmlElement, theme: Theme): void {
+/** Text effects that show where the letters are. */
+const SHADOWS = new Set(['other:glow', 'other:shadow', 'other:reflection']);
+
+/** Takes one element of a text effect. `w14:textFill` lies over the colour of the text. */
+function addEffect(look: RunLook, element: XmlElement, theme: Theme): void {
   const { name } = element;
   const around: string[] = [];
   // A file can open a thousand elements in each other; no filling is that deep.
@@ -157,6 +163,12 @@ function addFill(look: RunLook, element: XmlElement, theme: Theme): void {
     at = at.parent
   ) {
     around.push(at.name);
+  }
+  if (around.length === 0) {
+    if (name === 'other:textOutline') look.hasOutline = true;
+    else if (SHADOWS.has(name)) look.hasShadow = true;
+  } else if (around.at(-1) === 'other:textOutline' && name === 'other:noFill') {
+    look.hasOutline = false;
   }
   if (around.at(-1) !== 'other:textFill') return;
   const val = element.get('other:val') ?? '';
@@ -228,11 +240,19 @@ export function addToRun(look: RunLook, element: XmlElement, theme: Theme): void
     case 'w:w':
       look.scale = Number.parseFloat(element.get('w:val') ?? '') || 100;
       break;
+    case 'w:outline':
+      look.hasOutline = isOn(element);
+      break;
+    case 'w:shadow':
+    case 'w:emboss':
+    case 'w:imprint':
+      look.hasShadow = isOn(element) || look.hasShadow === true;
+      break;
     case 'w:rStyle':
       look.style = element.get('w:val') ?? '';
       break;
     default:
-      if (element.name.startsWith('other:')) addFill(look, element, theme);
+      if (element.name.startsWith('other:')) addEffect(look, element, theme);
   }
 }
 
@@ -384,3 +404,7 @@ export function isBlank(looks: RunLook[], behind: Shade): boolean {
   const color = nearest(looks, 'color');
   return !!color && behind !== 'pattern' && isSame(color, behind ?? WHITE);
 }
+
+/** What is drawn around letters that are blank themselves may show them. */
+export const hasEdge = (looks: RunLook[]): boolean =>
+  nearest(looks, 'hasOutline') === true || nearest(looks, 'hasShadow') === true;

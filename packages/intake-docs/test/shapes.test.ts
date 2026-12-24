@@ -99,6 +99,8 @@ describe('the entries of the package', () => {
     >();
     expectTypeOf<DocNoticeCode>().toEqualTypeOf<
       | 'hidden_text'
+      | 'hidden_unsure'
+      | 'bodies_differ'
       | 'pictures_skipped'
       | 'attachment_skipped'
       | 'table_uncertain'

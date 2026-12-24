@@ -24,6 +24,8 @@ export interface DocLine {
   text: string;
   box?: Box;
   role: 'text' | 'heading' | 'item'; // only lines outside found tables
+  /** Perhaps no person sees it, or a part of it (`hidden_unsure`). Absent otherwise. */
+  maybeHidden?: true;
 }
 /** `number`: 1 to n through the document. `continues`: more rows of the table of that number. */
 export interface FoundTable {
@@ -70,6 +72,8 @@ export type DocErrorCode =
   | 'time';
 export type DocNoticeCode =
   | 'hidden_text'
+  | 'hidden_unsure'
+  | 'bodies_differ'
   | 'pictures_skipped'
   | 'attachment_skipped'
   | 'table_uncertain'

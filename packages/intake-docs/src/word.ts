@@ -12,7 +12,7 @@ import type { Outcome } from './process/entry.ts';
 import type { ReadContext } from './reader.ts';
 import { WordFile } from './word-file.ts';
 import { isOn, Styles, Theme } from './word-look.ts';
-import { type Found, PIECE, type Piece, Story } from './word-story.ts';
+import { DOUBT, type Found, type Notes, PIECE, type Piece, Story } from './word-story.ts';
 import { type Budget, Stop, walk } from './word-xml.ts';
 
 export async function readWord({ bytes, limits, resume, emit }: ReadContext): Promise<Outcome> {
@@ -74,13 +74,13 @@ function seenIn(bytes: Uint8Array, limits: DocLimits, found: Found): Piece[] {
   const stylesPart = partOf('styles');
   if (stylesPart) walk(stylesPart, budget, styles);
 
-  const read = (part: Uint8Array, options: { isHidden?: boolean; notes?: Set<string> } = {}) => {
+  const read = (part: Uint8Array, options: { isHidden?: boolean; notes?: Notes } = {}) => {
     const story = new Story({ styles, found, maxChars: limits.maxChars, ...options });
     walk(part, budget, story);
     return story;
   };
   const story = read(body);
-  const notesOf = (type: string, notes: Set<string>) => {
+  const notesOf = (type: string, notes: Notes) => {
     const part = partOf(type);
     return part ? read(part, { notes }).finish() : [];
   };
@@ -209,7 +209,10 @@ function* linesOf(nodes: readonly OfficeContentNode[]): Generator<Line> {
       continue;
     }
     const role = type === 'heading' ? 'heading' : type === 'list' ? 'item' : 'text';
-    for (const line of text.split('\n')) if (line !== '') yield { role, text: line };
+    for (const line of text.split('\n')) {
+      if (line.startsWith(DOUBT)) yield { role, text: line.slice(1), maybeHidden: true };
+      else if (line !== '') yield { role, text: line };
+    }
   }
 }
 

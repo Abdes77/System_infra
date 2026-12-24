@@ -10,7 +10,7 @@ const MAX_CELL_CHARS = 500;
 const MAX_COLSPAN = 1_000;
 const MAX_ROWSPAN = 65_534;
 
-export type Line = Pick<DocLine, 'role' | 'text'>;
+export type Line = Pick<DocLine, 'role' | 'text' | 'maybeHidden'>;
 
 interface GridCell {
   /** Columns from `from` to before `to`. */
@@ -162,7 +162,8 @@ export class Grid {
   }
 
   /** The table, or why it is none: `lines` when it is there for the layout, `uncertain` when it
-   * looks like a table whose columns nobody can name or that is too wide. `between` stands between
+   * looks like a table whose columns nobody can name, that is too wide, or of which nobody can tell
+   * whether all of it is seen. `between` stands between
    * the lines of a cell. */
   judge(between = '\n'): FoundRows | 'lines' | 'uncertain' {
     this.endGroup();
@@ -174,6 +175,7 @@ export class Grid {
       for (const cell of cells) if (hasText(cell)) places.add(cell.from);
     if (rows.length < 2 || places.size < 2) return 'lines';
     if (this.#columns.size > MAX_COLUMNS || namesRows(rows)) return 'uncertain';
+    for (const { maybeHidden } of this.lines()) if (maybeHidden) return 'uncertain';
 
     // A column in which no cell with text begins is none: a `colspan` of a million makes one.
     const columns = [...places].sort((a, b) => a - b);

@@ -7,6 +7,7 @@ import { seenSigns } from './signs.ts';
 import {
   addToParagraph,
   addToRun,
+  hasEdge,
   isBlank,
   isLow,
   isOn,
@@ -31,8 +32,13 @@ export interface Piece {
 export interface Found {
   /** Characters nobody sees, without white space. */
   hidden: number;
+  /** Of which it cannot be told. */
+  unsure: number;
   pictures: number;
 }
+/** Stands before a line of which a part is perhaps hidden: the parser knows no other place for it.
+ * It is no character, and none that a file holds comes through. */
+export const DOUBT = '\ufdd0';
 
 /** What stands behind a text, from the inside to the outside. */
 interface Ground {
@@ -56,8 +62,8 @@ interface Run {
   own: RunLook;
   seen?: Visibility;
 }
-/** `gone` takes no room on the page, `blank` does. */
-type Visibility = 'seen' | 'gone' | 'blank';
+/** `gone` takes no room on the page, `blank` does; `unsure` is one of them or seen. */
+type Visibility = 'seen' | 'gone' | 'blank' | 'unsure';
 interface Table {
   ground: Required<Ground>;
   /** It stands in a table that stands in a table: its text is all that counts. */
@@ -133,6 +139,9 @@ function trimXml(text: string): string {
   return text.slice(from, to);
 }
 
+/** The notes that are seen, by their ids; false for one of which it cannot be told. */
+export type Notes = Map<string, boolean>;
+
 export class Story implements Visitor {
   readonly #pieces: Piece[] = [];
   /** The parts that sections name, by the ids of their relations, in their order, each with the
@@ -140,13 +149,13 @@ export class Story implements Visitor {
   readonly headers = new Map<string, Set<string>>();
   readonly footers = new Map<string, Set<string>>();
   /** The notes that a person finds a mark of. */
-  readonly footnotes = new Set<string>();
-  readonly endnotes = new Set<string>();
+  readonly footnotes: Notes = new Map();
+  readonly endnotes: Notes = new Map();
 
   readonly #styles: Styles;
   readonly #found: Found;
   readonly #maxChars: number;
-  readonly #notes: ReadonlySet<string> | null;
+  readonly #notes: Readonly<Notes> | null;
 
   /** What was written since the last piece, or since the open row, cell or text box began. */
   #out = '';
@@ -166,6 +175,10 @@ export class Story implements Visitor {
   /** In how many things nobody sees, and in how many that are not there any more. */
   #hiding = 0;
   #gone = 0;
+  /** In how many of which it cannot be told. */
+  #doubts = 0;
+  /** Whether an element says of those in it, not known to Word, that their contents stay. */
+  readonly #keeps = new WeakMap<XmlElement, boolean>();
   /** The open fields: true from where the result begins, which is what a person sees of one. */
   #fields: boolean[] = [];
   /** How many of them did not come to it. */
@@ -181,7 +194,7 @@ export class Story implements Visitor {
   /** The run properties that are open. */
   #look: RunLook | null = null;
   /** The text that is open: null when it is not seen. */
-  #text: { value: string; isKept: boolean } | null = null;
+  #text: { value: string; isKept: boolean; isUnsure: boolean } | null = null;
   #isText = false;
   /** What fills the open shape. */
   #fill: Shade | undefined;
@@ -194,7 +207,7 @@ export class Story implements Visitor {
     found: Found;
     maxChars: number;
     isHidden?: boolean;
-    notes?: ReadonlySet<string>;
+    notes?: Readonly<Notes>;
   }) {
     this.#styles = options.styles;
     this.#found = options.found;
@@ -211,8 +224,8 @@ export class Story implements Visitor {
 
   open(element: XmlElement): Open {
     const { name } = element;
-    // Word leaves out what it does not know, with the text in it.
-    if (name.startsWith('strange:')) return this.#hide();
+    // Word leaves out what it does not know, with the text in it, or without when the file says so.
+    if (name.startsWith('strange:')) return this.#keepsText(element) ? this.#doubt() : this.#hide();
     if (name.startsWith('mc:')) return this.#openChoice(element);
     if (element.parent?.name === 'w:trPr') return this.#openOfRow(element);
     if (LEFT_OUT.has(name)) return false;
@@ -351,8 +364,9 @@ export class Story implements Visitor {
     // The lines Word draws above the notes are notes too.
     if (/^(?:separator|continuation)/.test(element.get('w:type') ?? '')) return false;
     const end = this.#begin() as () => void;
-    if (this.#notes?.has(element.get('w:id') ?? '')) return end;
-    const show = this.#hide();
+    const isSeen = this.#notes?.get(element.get('w:id') ?? '');
+    if (isSeen) return end;
+    const show = isSeen === false ? this.#doubt() : this.#hide();
     return () => {
       show();
       end();
@@ -392,6 +406,24 @@ export class Story implements Visitor {
     };
   }
 
+  #doubt(): () => void {
+    this.#doubts++;
+    return () => {
+      this.#doubts--;
+    };
+  }
+
+  #keepsText(element: XmlElement): boolean {
+    let keeps = this.#keeps.get(element);
+    if (keeps === undefined) {
+      keeps =
+        element.get('mc:ProcessContent') !== undefined ||
+        (element.outer !== null && this.#keepsText(element.outer));
+      this.#keeps.set(element, keeps);
+    }
+    return keeps;
+  }
+
   #openChoice(element: XmlElement): Open {
     const last = this.#choices.length - 1;
     switch (element.name) {
@@ -418,7 +450,7 @@ export class Story implements Visitor {
     const run = this.#run;
     if (!run || this.#gone + this.#hiding + this.#instructions > 0) return 'gone';
     run.seen ??= this.#judge(run.own);
-    return run.seen;
+    return run.seen === 'seen' && this.#doubts > 0 ? 'unsure' : run.seen;
   }
 
   /** What is said of a run, from the nearest to the farthest. */
@@ -438,7 +470,8 @@ export class Story implements Visitor {
     const looks = this.#looks(own);
     if (this.#isVanished(own) || isTiny(looks) || this.#isFlat()) return 'gone';
     const behind = nearest(looks, 'shade') ?? this.#behind();
-    return isBlank(looks, behind) ? 'blank' : 'seen';
+    if (!isBlank(looks, behind)) return 'seen';
+    return hasEdge(looks) ? 'unsure' : 'blank';
   }
 
   #isFlat(): boolean {
@@ -478,13 +511,14 @@ export class Story implements Visitor {
     this.#isText = true;
     const seen = this.#visibility();
     if (seen === 'blank') this.#paragraph.text += ' ';
-    if (seen === 'seen') {
-      this.#text = { value: '', isKept: element.attributes['xml:space'] === 'preserve' };
+    if (seen === 'seen' || seen === 'unsure') {
+      const isKept = element.attributes['xml:space'] === 'preserve';
+      this.#text = { value: '', isKept, isUnsure: seen === 'unsure' };
     }
     return () => {
-      const { value = '', isKept } = this.#text ?? {};
-      const text = isKept ? value : trimXml(value);
-      if (this.#paragraph) this.#paragraph.text += text.replace(/[^\S\t]+/g, ' ');
+      const { value = '', isKept, isUnsure = false } = this.#text ?? {};
+      const text = (isKept ? value : trimXml(value)).replace(/[^\S\t]+/g, ' ');
+      this.#write(text, isUnsure);
       this.#isText = false;
       this.#text = null;
     };
@@ -501,13 +535,19 @@ export class Story implements Visitor {
     // The collector has cut the document before this: that something is here is all it counts.
     if (this.#seen > this.#maxChars) return SEEN.test(text) ? 'x' : '';
     this.#seen += text.replace(UNSEEN, '').length;
-    return text.replace(/[\n\r ]+/g, ' ').replace(/[^\P{Cc}\s]|[\p{Cs}\uFFFE\uFFFF]/gu, '');
+    return text.replace(/[\n\r ]+/g, ' ').replace(/[^\P{Cc}\s]|[\p{Cs}\uFDD0\uFFFE\uFFFF]/gu, '');
+  }
+
+  #write(text: string, isUnsure: boolean): void {
+    if (!this.#paragraph) return;
+    const count = isUnsure ? text.replace(UNSEEN, '').length : 0;
+    this.#found.unsure += count;
+    this.#paragraph.text += (count > 0 ? DOUBT : '') + text;
   }
 
   #addSign(sign: string): void {
-    const paragraph = this.#paragraph;
-    if (!paragraph || (this.#run ? this.#visibility() === 'gone' : !this.#isSeen())) return;
-    paragraph.text += sign;
+    const seen = this.#run ? this.#visibility() : this.#isSeen() ? 'seen' : 'gone';
+    if (seen !== 'gone') this.#write(sign, seen === 'unsure');
   }
 
   #openOfRun(element: XmlElement): void {
@@ -528,7 +568,10 @@ export class Story implements Visitor {
       }
     } else if (/^w:(?:foot|end)noteReference$/.test(element.name)) {
       const notes = element.name === 'w:footnoteReference' ? this.footnotes : this.endnotes;
-      if (this.#visibility() === 'seen') notes.add(element.get('w:id') ?? '');
+      const id = element.get('w:id') ?? '';
+      // Under a mark that is blank or tiny the note itself can be seen all the same.
+      const isSeen = this.#visibility() === 'seen';
+      if (isSeen || this.#isSeen()) notes.set(id, isSeen || notes.get(id) === true);
     }
   }
 
@@ -554,8 +597,9 @@ export class Story implements Visitor {
       const role = roleOf(paragraph);
       const { text, hidden } = seenSigns(paragraph.text);
       this.#found.hidden += hidden;
-      for (const line of text.split('\n')) {
-        if (SEEN.test(line)) this.#line(role, line.trim());
+      for (const marked of text.split('\n')) {
+        const line = marked.replaceAll(DOUBT, '');
+        if (SEEN.test(line)) this.#line(role, (line === marked ? '' : DOUBT) + line.trim());
       }
       if (paragraph.after !== '') this.#add(paragraph.after);
     };
@@ -799,5 +843,5 @@ function symbolOf(element: XmlElement): string {
     const letter = String.fromCharCode(code & 255);
     return SYMBOLS.get(letter) ?? (/[ !#%&(-?]/.test(letter) ? letter : ' ');
   }
-  return isOwn ? ' ' : String.fromCodePoint(code);
+  return isOwn || code === 0xfdd0 ? ' ' : String.fromCodePoint(code);
 }

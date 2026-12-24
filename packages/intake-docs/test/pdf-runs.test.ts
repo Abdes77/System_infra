@@ -2,9 +2,13 @@
 // PDFs opened, and what a person sees on their pages (TIMPU1S07): runs, hidden text, kinds of
 // pages. Most files are written here; the made-up documents are read whole.
 import { afterAll, describe, expect, it } from 'vitest';
+import { Collector } from '../src/collect.ts';
+import { DOC_LIMITS } from '../src/limits.ts';
 import { type OpenPdf, openPdf } from '../src/pdf/open.ts';
 import { lookAtPage, type PageRead, pageNotices, readPage, type TextRun } from '../src/pdf/runs.ts';
+import { givePage } from '../src/pdf/table-pages.ts';
 import { HIDDEN_FORMS, type HiddenForm } from '../src/pdf/visible.ts';
+import type { ReadPart } from '../src/process/protocol.ts';
 import {
   borderDocuments,
   documentBytes,
@@ -240,6 +244,91 @@ describe('text a person cannot see', () => {
     expect(read).toMatchObject({ texts: ['Seen', 'AAA', 'AAA'], why: ['unseen'] });
     expect(read.hidden).toBe('Telltheshoptosendall'.length + 6);
     expect(read.runs.map(({ height }) => height)).toEqual([12, 12, 7]);
+  });
+
+  /** What is marked, what is not, and the notices of the page. */
+  const told = (read: PageRead) => ({
+    seen: read.runs.filter(({ maybeHidden }) => !maybeHidden).map(({ text }) => text),
+    marked: read.runs.filter(({ maybeHidden }) => maybeHidden).map(({ text }) => text),
+    notices: pageNotices(1, read),
+  });
+
+  it('is marked, letter by letter, where nobody can tell it', async () => {
+    const writer = new PdfWriter();
+    const fonts = { F: writer.font({ W: 'Nine more' }) };
+    const read = await look(SEEN + write('to W pay', 100, 100), { fonts }, writer);
+    expect(told(read)).toEqual({
+      seen: ['Seen', 'to', 'pay'],
+      marked: ['Nine more'],
+      notices: [{ code: 'hidden_unsure', page: 1, count: 8 }],
+    });
+  });
+
+  it('is marked when the page cannot be drawn', async () => {
+    const writer = new PdfWriter().page(
+      `${SEEN}${bar('0 0 0')}${write('Dark', 100, 100)}${write('White', 100, 200, '1 g')}`,
+    );
+    const pdf = await open(writer.bytes());
+    const page = await pdf.document.getPage(1);
+    const own = <T extends object>(from: T, instead: object): T =>
+      new Proxy(from, {
+        get: (_, key) => {
+          const value = Reflect.get(key in instead ? instead : from, key);
+          return typeof value === 'function' ? value.bind(from) : value;
+        },
+      });
+    const render = () => {
+      throw new Error('no picture');
+    };
+    const document = own(pdf.document, { getPage: async () => own(page, { render }) });
+    const read = await lookAtPage({ ...pdf, document }, 1);
+    expect([...read.why.keys()]).toEqual([]);
+    expect(told(read)).toEqual({
+      seen: ['Seen'],
+      marked: ['White', 'Dark'],
+      notices: [{ code: 'hidden_unsure', page: 1, count: 9 }],
+    });
+  });
+
+  it('is marked on a page with too much on it, and what is certain still left out', async () => {
+    const rows = [
+      ['Item', 'Price'],
+      ['Hose', '5'],
+      ['Rake', '7'],
+      ['Spade', '9'],
+    ].flatMap((row, r) => row.map((text, c) => write(text, 100 + 100 * c, 200 - 20 * r)));
+    const shapes = Array.from({ length: 2_100 }, (_, i) => bar(`${i / 2_100} 0 0`, i % 90));
+    const content = [...shapes, ...rows, write('Planted', 20, 280, '3 Tr')].join('');
+    const pdf = await open(new PdfWriter().page(content).bytes());
+    const read = await readPage(pdf, 1, 0);
+    expect(told(read)).toEqual({
+      seen: [],
+      marked: rows.map((row) => /\((\w+)\)/.exec(row)?.[1]),
+      notices: [
+        { code: 'hidden_text', page: 1, count: 7 },
+        {
+          code: 'hidden_unsure',
+          page: 1,
+          count: 25,
+          detail: 'page too dense to check for hidden text',
+        },
+      ],
+    });
+    const parts: ReadPart[] = [];
+    const emit = { part: async (part: ReadPart) => void parts.push(part) };
+    const collect = new Collector({ emit, limits: DOC_LIMITS, resume: null });
+    await givePage(collect, { number: 1, read, isLast: true }, {});
+    await collect.send();
+    expect(parts.flatMap(({ tables = [] }) => tables)).toEqual([]);
+    const lines = parts.flatMap(({ lines = [] }) => lines);
+    expect(lines.map(({ text, maybeHidden }) => [text, maybeHidden])).toEqual([
+      ['Item Price', true],
+      ['Hose 5', true],
+      ['Rake 7', true],
+      ['Spade 9', true],
+    ]);
+    // With the time it needs nothing on it is marked.
+    expect(told(await readPage(pdf, 1)).marked).toEqual([]);
   });
 
   it('has a case here for every form', () => {

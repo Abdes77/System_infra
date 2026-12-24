@@ -11,6 +11,7 @@ import {
   type Block,
   boxOf,
   isLevel,
+  isMarked,
   lineOf,
   type PageText,
   pageLines,
@@ -23,7 +24,8 @@ import {
   isBig,
   isOnEdge,
   isRestOf,
-  judge,
+  type Judged,
+  judge as judgeAll,
   rowOf,
   TABLE_RULES,
   type TableLine,
@@ -71,6 +73,16 @@ export interface Kept {
   edge?: EdgeLine[];
 }
 
+/** As the judgement of tables.ts. What has text in it that is perhaps hidden is no table: a cell has no
+ * place for that mark. */
+function judge(...[lines, from, around]: Parameters<typeof judgeAll>): Judged {
+  const judged = judgeAll(lines, from, around);
+  if (judged.is !== 'table') return judged;
+  const { to, shape } = judged;
+  const isSeen = lines.slice(from, to).every(({ runs }) => !isMarked(runs));
+  return isSeen ? judged : { is: 'uncertain', to, shape };
+}
+
 /** Bytes that the numbers of the collector and the page of a cut take at most beside `Kept`. */
 const REST_MARGIN = 400;
 const plainOf = ({ runs }: Pick<TableLine, 'runs'>): string =>
@@ -99,8 +111,8 @@ const doubtOf = (shape: TableShape): OpenTable => endedOf({ ...shape, rtl: false
 /** Gives the rows that waited as lines; `uncertain`: although they may be of a table. */
 function giveWaiting(collect: Collector, { page, text, lines }: WaitingRows, uncertain = false) {
   for (const { runs } of lines) {
-    const { text: own, box, role } = lineOf(runs, text);
-    collect.line({ page, text: own, box, role });
+    const { runs: _, ...line } = lineOf(runs, text);
+    collect.line({ page, ...line });
   }
   if (uncertain) collect.notice({ code: 'table_uncertain', page, count: lines.length });
 }
@@ -292,8 +304,8 @@ class Page {
       }
     }
     await this.#own(open);
-    for (const line of pageLines(this.#read, this.#blocks, this.#taken)) {
-      this.#collect.line({ page: this.#number, text: line.text, box: line.box, role: line.role });
+    for (const { runs: _, ...line } of pageLines(this.#read, this.#blocks, this.#taken)) {
+      this.#collect.line({ page: this.#number, ...line });
       if (this.#collect.full) await this.#collect.send();
     }
     return this.#rest();

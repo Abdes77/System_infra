@@ -784,6 +784,7 @@ describe('frames', () => {
     ],
     ['an unknown notice', [TEXT, { ...part, notices: [{ code: 'x' }] }]],
     ['a count below nothing', [TEXT, { ...part, notices: [{ code: 'text_cut', count: -1 }] }]],
+    ['a mark that says no', [TEXT, { ...part, lines: [{ ...line(1), maybeHidden: false }] }]],
     ['a text that is not there', [TEXT, { ...part, lines: [{ ...line(1), text: 0 }] }]],
     [
       'a long text that stands in two places',

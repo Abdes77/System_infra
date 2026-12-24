@@ -8,10 +8,14 @@ import { type PdfRest, restOf } from './resume.ts';
 import { type PageRead, pageNotices, readPage } from './runs.ts';
 import { endOf, givePage, type Kept } from './table-pages.ts';
 
+/** The part of a page's time after which nothing more goes into telling hidden text. What comes after
+ * it, joining the letters and looking for tables, has the rest: enough on a machine half as fast. */
+const LOOK_SHARE = 0.3;
+
 /** Null when pdf.js cannot read the page. */
-async function pageOf(pdf: OpenPdf, number: number): Promise<PageRead | null> {
+async function pageOf(pdf: OpenPdf, number: number, lookMs: number): Promise<PageRead | null> {
   try {
-    return await readPage(pdf, number);
+    return await readPage(pdf, number, lookMs);
   } catch {
     return null;
   }
@@ -41,7 +45,7 @@ export const readPdf: Reader = async ({ bytes, limits, resume, emit }) => {
     }
     let anyRead = false;
     for (let number = first; number <= last; number++) {
-      const read = await pageOf(pdf, number);
+      const read = await pageOf(pdf, number, LOOK_SHARE * limits.maxPageMs);
       if (read) {
         anyRead = true;
         for (const notice of pageNotices(number, read)) collector.notice(notice);

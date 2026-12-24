@@ -121,13 +121,40 @@ the notice `cards_too_many`.
 **D8. Text a person cannot see is not read.** White or near-white text on white, text under 2
 points, outside the page, drawn invisibly (PDF render mode 3) on a page without a picture under it,
 HTML hidden by `hidden`, `display:none`, `visibility:hidden` or size 0, written on the element or in
-a `<style>` rule whose selector is one tag, class or id; and Word text that is marked hidden, white
-on no shading, or under 2 points (directly or by its style), Word comments, and HTML embedded in a
-Word file (`altChunk`). It reaches neither the tables nor the model; the notice `hidden_text` says
-how much and where. Hidden text is how a document speaks to a model behind the customer's back. A
-scan with an invisible text layer (made by a scanner's own recognition) is a picture page: that
-layer is often wrong and cannot be told from a planted one. *Limit:* text covered by a drawn shape,
-and HTML hidden by a combined selector, is not detected.
+a `<style>` rule; and Word text that is marked hidden, white on no shading, or under 2 points
+(directly or by its style), Word comments, and HTML embedded in a Word file (`altChunk`). It reaches
+neither the tables nor the model; the notice `hidden_text` says how much and where. Hidden text is
+how a document speaks to a model behind the customer's back. A scan with an invisible text layer
+(made by a scanner's own recognition) is a picture page: that layer is often wrong and cannot be
+told from a planted one.
+
+*Rules of a style sheet* (corrected by TIMPU1S16) count for the elements their selector meets: tag,
+class, id, `*`, attribute (all seven forms, and `i`), several of them together, ` `, `>`, `+`, `~`,
+lists and nested rules, with weight, order, `!important` and `@layer` as in a browser, so a rule can
+also show again what another hides. `var()` is worked out where its value is set once, on `:root` or
+`html`. A state no element is in when a page opens (`:hover`, `:focus`, `:active`, `:checked` of an
+empty box), a pseudo-element and a rule for print hide nothing. Text under `aria-hidden` is seen by
+a person and given like any other.
+
+*Only what is hidden for certain is left out.* Text of which the reader cannot tell it is given, but
+marked: `maybeHidden` on its line, the notice `hidden_unsure`, and no table with such text in a cell
+or in its header (its rows are lines, `table_uncertain`). It is never given as ordinary text. In
+HTML that is what a rule may meet whose selector is not resolved (`:nth-child`, `:not`, `:has`,
+`:is`, one that cannot be parsed), judged by the part that is understood and by everything where
+none is; a hiding value that is not worked out; text of no stated colour on black; a property that
+has no effect where it stands; white text with an outline or a shadow; and all text of a page whose
+rules are more work than the reader does (30 million comparisons, 50,000 selectors). In Word: white
+letters with an outline, a shadow or a glow, text in an element Word does not know whose contents
+stay (`ProcessContent`), a note under a mark that is not seen. In a PDF: a glyph with more letters
+than it seems to have room for, letters too small in the drawing to be looked at, white or covered
+text of a page that cannot be drawn, and all text not hidden for certain on a page so dense that
+telling it takes more than 0.3 of the page's time (`detail`: `page too dense to check for hidden
+text`).
+
+*Limits.* HTML is not drawn: text under another element, pushed out of a small box or over a picture
+of its own colour is given, and so is what only a linked style sheet hides. Text that is hidden but
+for some widths of a screen counts as TIMPU1S12 decided. A font of a PDF can draw other letters than
+its text says; telling that needs the drawn page (track TIMPU).
 
 **D9. The answer is structured output, with no tool at all.** `askModel`'s `output` takes the
 schema. A forced tool does not work (section 11, point 6), and a tool would suggest an effect where
@@ -474,7 +501,8 @@ interface Box { x0: number; y0: number; x1: number; y1: number }
 interface Place { page: number; line?: number; from?: number; to?: number; box?: Box;
   cell?: { table: number; row: number; column: number } }
 interface DocLine { line: number; page: number; text: string; box?: Box;
-  role: 'text' | 'heading' | 'item' }            // only lines outside found tables
+  role: 'text' | 'heading' | 'item';             // only lines outside found tables
+  maybeHidden?: true }                           // perhaps nobody sees it, or a part of it (D8)
 /** `number`: 1 to n through the document. `continues`: more rows of the table of that number. */
 interface FoundTable { number: number; continues?: true; table: SourceTable;
   places: (Place | null)[][]; page: number }
@@ -488,7 +516,8 @@ type DocResult = { ok: true; document: ReadDocument; resume: DocResume | null }
   | { ok: false; code: DocErrorCode; detail?: string };
 type DocErrorCode = 'too_large' | 'unknown_format' | 'heic' | 'encrypted' | 'corrupt' | 'empty'
   | 'unpacked_too_large' | 'too_many_pages' | 'picture_too_large' | 'time';
-type DocNoticeCode = 'hidden_text' | 'pictures_skipped' | 'attachment_skipped'
+type DocNoticeCode = 'hidden_text' | 'hidden_unsure' | 'bodies_differ'
+  | 'pictures_skipped' | 'attachment_skipped'
   | 'table_uncertain' | 'header_renamed' | 'merged_cells' | 'encoding_guessed' | 'text_cut'
   | 'page_unread';
 interface DocNotice { code: DocNoticeCode; page?: number; count?: number; detail?: string }
@@ -544,6 +573,17 @@ then returns the pages read, with `resume`; other formats answer `time`).
   merged cell gives its text to its first cell, `null` to the rest, notice `merged_cells`; a table
   used for layout (a cell over 500 characters) becomes lines. Word has no pages: everything is page
   1.
+- **Text perhaps hidden** (`hidden_unsure`, D8): `count` is its characters without white space, on
+  `page`. A line with any of it has `maybeHidden: true`; no other line has the member.
+- **The two bodies of an e-mail** (`bodies_differ`, once a message, no `detail`): a plain and an HTML
+  body of one place are compared as words, numbers and signs of money, in small letters and without
+  quote marks and punctuation. Each word that is seen in one must stand in the other among the same
+  words: four in a row, or the whole line where it is shorter; a short line with a number together
+  with the word before or after it; a row of a table also as `Item: Hose, Price: 40`. Not compared:
+  the signs and numbers of lists, table rulings, addresses of links to a site the other body names
+  too, the texts of pictures, lines of the foot (at most 12 words, no number, about a browser or
+  leaving the list), and text perhaps hidden. Over 50,000 words the order is not compared. The
+  notice does not say which body is true; which one is read stays as it is (Q40.406).
 - **Text**: tab, `;`, `|` separated lines, at least 3 with the same number of parts, are a table; a
   comma only when every part count agrees and there is no space after any comma.
 - Never throws for bad input; never runs code of a document (proven under Node's

@@ -16,7 +16,7 @@ export interface ReadContext {
 /**
  * Reads a document of its format, which was said already. It gives lines, tables and notices
  * through a `Collector` and answers nothing when it is done, or the code that says why there is no
- * document. Whatever it throws becomes `corrupt`. It looks at no clock: time and memory are the
- * parent's.
+ * document. Whatever it throws becomes `corrupt`. Time and memory are the parent's. Only that of a
+ * PDF looks at a clock, to give up a check before the parent gives up the page.
  */
 export type Reader = (context: ReadContext) => Promise<Outcome>;

@@ -16,6 +16,8 @@ export interface TextRun {
   height: number;
   baseline: number;
   dir: 'ltr' | 'rtl';
+  /** It cannot be told whether a person sees it. */
+  maybeHidden?: true;
 }
 
 export interface PageRead {
@@ -26,6 +28,9 @@ export interface PageRead {
   runs: TextRun[];
   /** Characters a person does not see, without white space. */
   hidden: number;
+  /** Those of which it cannot be told, and whether that is so because the page has too much on it. */
+  unsure: number;
+  dense?: true;
   /** Pictures on the page, those that cannot be shown included. */
   pictures: number;
   /** Text on the page could not be read, because its font is damaged. */
@@ -185,13 +190,17 @@ function spaced({ letters, gaps }: Joined): string[] {
   });
 }
 
-/** The visible glyphs of a page, joined; runs come from top to bottom and from left to right. */
-export function joinGlyphs(glyphs: readonly Glyph[]): TextRun[] {
+const NONE: ReadonlySet<Glyph> = new Set();
+
+/** The visible glyphs of a page, joined; runs come from top to bottom and from left to right. Those
+ * in `unsure`, perhaps hidden, are joined with each other only: no letter of them stands in a word
+ * that is seen. */
+export function joinGlyphs(glyphs: readonly Glyph[], unsure: ReadonlySet<Glyph> = NONE): TextRun[] {
   // Text of one direction is joined by itself.
   const turns = new Map<string, Glyph[]>();
   const degrees = (angle: number) => (Math.round((angle * 180) / Math.PI) + 360) % 360;
   for (const glyph of glyphs) {
-    const key = `${degrees(glyph.angle)} ${glyph.vertical}`;
+    const key = `${degrees(glyph.angle)} ${glyph.vertical} ${unsure.has(glyph)}`;
     const same = turns.get(key);
     if (same) same.push(glyph);
     else turns.set(key, [glyph]);
@@ -199,6 +208,7 @@ export function joinGlyphs(glyphs: readonly Glyph[]): TextRun[] {
   const out: TextRun[] = [];
   for (const same of turns.values()) {
     const { angle, vertical } = same[0] as Glyph;
+    const mark = unsure.has(same[0] as Glyph) && { maybeHidden: true as const };
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     const [above, below] = vertical ? [0.5, 0.5] : [RUN_RULES.above, RUN_RULES.below];
     for (const joined of rowsOf(lettersOf(same, angle)).flatMap(runsOf)) {
@@ -224,11 +234,14 @@ export function joinGlyphs(glyphs: readonly Glyph[]): TextRun[] {
         y1: Math.max(...ys),
       };
       const baseline = degrees(angle) === 0 ? start * sin + b * cos : box.y1;
-      out.push({ ...written(spaced(joined)), box, height: size, baseline });
+      out.push({ ...written(spaced(joined)), box, height: size, baseline, ...mark });
     }
   }
   return out.sort((one, two) => one.baseline - two.baseline || one.box.x0 - two.box.x0);
 }
+
+/** Why a whole page is not sure. */
+const DENSE = 'page too dense to check for hidden text';
 
 const characters = (text: string): number => [...text.replace(/\s/g, '')].length;
 
@@ -236,7 +249,9 @@ const characters = (text: string): number => [...text.replace(/\s/g, '')].length
 export async function lookAtPage(
   pdf: OpenPdf,
   number: number,
+  lookMs = Number.POSITIVE_INFINITY,
 ): Promise<PageRead & { why: Map<Glyph, HiddenForm> }> {
+  const end = performance.now() + lookMs;
   const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const page = await pdf.document.getPage(number);
   try {
@@ -255,40 +270,60 @@ export async function lookAtPage(
       layerOn: (layer) => layers.isVisible(layer),
     });
     const pixels = await decoded(page, drawn.pictures);
-    const why = await hiddenGlyphs(page, drawn, pixels);
+    const {
+      hidden: why,
+      unsure: doubted,
+      dense,
+    } = await hiddenGlyphs(page, drawn, pixels, () => performance.now() >= end);
     let hidden = 0;
     for (const glyph of why.keys()) hidden += characters(plainLetters(glyph.text));
-    const runs = joinGlyphs(drawn.glyphs.filter((glyph) => !why.has(glyph)));
+    const runs = joinGlyphs(
+      drawn.glyphs.filter((glyph) => !why.has(glyph)),
+      doubted,
+    );
 
-    const seen = runs.reduce((sum, { text }) => sum + characters(text), 0);
+    const count = (isMarked: boolean) =>
+      runs.reduce(
+        (sum, { text, maybeHidden = false }) =>
+          maybeHidden === isMarked ? sum + characters(text) : sum,
+        0,
+      );
+    const [seen, unsure] = [count(false), count(true)];
     const onPage = drawn.pictures.filter(isPicture);
     const shown = onPage.filter((picture) => pixels.get(picture));
-    const few = seen < RUN_RULES.pictureChars;
+    // Letters that are only perhaps seen do not make a scan a page of text, unless nobody looked.
+    const few = seen + (dense ? unsure : 0) < RUN_RULES.pictureChars;
     const picture = few && pictureShare(shown, { width, height }) >= RUN_RULES.pictureShare;
     // Only a page with next to nothing on it is worth a second look for a picture that is too large.
     const unread = drawn.lost && { unread: true as const };
     const lost =
       few && !picture && !unread && (await pdf.leftOut(number, operators.fnArray.length));
-    const kind = picture ? 'picture' : seen + shown.length > 0 ? 'text' : 'empty';
+    const kind = picture ? 'picture' : seen + unsure + shown.length > 0 ? 'text' : 'empty';
     const pictures = onPage.length + (lost ? 1 : 0);
-    return { width, height, kind, runs, hidden, pictures, ...unread, why };
+    const counts = { hidden, unsure, ...(dense && { dense }), pictures };
+    return { width, height, kind, runs, ...counts, ...unread, why };
   } finally {
     page.cleanup();
   }
 }
 
-/** Reads a page, 1 to `pdf.pages`. Rejects when pdf.js cannot read it. */
-export async function readPage(pdf: OpenPdf, page: number): Promise<PageRead> {
-  const { why: _, ...read } = await lookAtPage(pdf, page);
+/** Reads a page, 1 to `pdf.pages`. Rejects when pdf.js cannot read it. When `lookMs` have passed
+ * since the page was begun, no more time goes into telling which of its text is hidden. */
+export async function readPage(pdf: OpenPdf, page: number, lookMs?: number): Promise<PageRead> {
+  const { why: _, ...read } = await lookAtPage(pdf, page, lookMs);
   return read;
 }
 
 /** What the reader of a document says about a page: what was not given and how much, never what. */
 export function pageNotices(page: number, read: PageRead): DocNotice[] {
-  const { hidden, kind, pictures, unread } = read;
+  const { hidden, unsure, dense, kind, pictures, unread } = read;
   return [
     ...(unread ? [{ code: 'page_unread' as const, page }] : []),
     ...(hidden > 0 ? [{ code: 'hidden_text' as const, page, count: hidden }] : []),
+    // Of a picture page no text is given but what is read from the picture.
+    ...(unsure > 0 && kind !== 'picture'
+      ? [{ code: 'hidden_unsure' as const, page, count: unsure, ...(dense && { detail: DENSE }) }]
+      : []),
     // The pictures of a picture page are read; those of other pages, and one too large, are not.
     ...(pictures > 0 && kind !== 'picture'
       ? [{ code: 'pictures_skipped' as const, page, count: pictures }]

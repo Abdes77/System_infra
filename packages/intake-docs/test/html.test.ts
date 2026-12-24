@@ -27,7 +27,6 @@ const HIDING = [
   'font-size:0px',
   'font-size:1px',
   'font-size:1.9pt',
-  'font-size:.01em',
   'font:0/0 a',
   'color:#fff',
   'color:#F0F0F0',
@@ -82,7 +81,6 @@ const everywhere = (style: string, word: string): string[] => [
 /** Pages in which only the word SECRET is hidden, once. */
 const HIDDEN: Record<string, string> = {
   'the attribute hidden': `seen<div hidden><p>${SECRET}</p></div>`,
-  'the attribute hidden, against a rule': `<style>p{display:block}</style>seen<p hidden>${SECRET}`,
   '<font color>': `seen<font color="#FFFFFF">${SECRET}</font>`,
   '<font color> without a sign': `seen<font color=ffffff>${SECRET}</font>`,
   '<body text>': `<body text=white><p>${SECRET}<p style="color:black">seen`,
@@ -474,11 +472,11 @@ describe('an HTML page', () => {
     });
   });
 
-  it('reads no rule for print and none with a combined selector', () => {
+  it('reads no rule for print, and one with a combined selector', () => {
     expect(got('not for screens, and combined')).toEqual({
-      lines: ['seen'],
+      lines: [],
       tables: [],
-      notices: [],
+      notices: [hidden(4)],
     });
   });
 

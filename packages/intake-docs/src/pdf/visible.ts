@@ -26,8 +26,10 @@ export type HiddenForm = (typeof HIDDEN_FORMS)[number];
 
 const MIN_ALPHA = 0.05;
 const NEAR_WHITE = 240;
-/** More text than this in one glyph is not what the glyph shows; joined letters have a few. */
+/** More text than this in one glyph is hardly what the glyph shows; joined letters have a few. Where
+ * each would have less room than this part of its height it is certain. */
 const MAX_LETTERS = 8;
+const LEAST_WIDTH = 0.1;
 /** How far a colour must differ, of 255, to be seen. */
 const DIFFERENT = 15;
 
@@ -53,9 +55,13 @@ function plainForm(glyph: Glyph): HiddenForm | null {
   const [x, y] = middle(glyph);
   const { clip } = glyph;
   if (!(x >= clip.x0 && x <= clip.x1 && y >= clip.y0 && y <= clip.y1)) return 'outside';
-  if ([...glyph.text].length > MAX_LETTERS) return 'unseen';
-  return null;
+  return isCrowded(glyph, LEAST_WIDTH) ? 'unseen' : null;
 }
+
+const isCrowded = ({ text, width, size }: Glyph, least: number): boolean => {
+  const { length } = [...text];
+  return length > MAX_LETTERS && width < least * size * length;
+};
 
 /** Near-white, or so transparent that it looks so on white. */
 function nearWhite(glyph: Glyph): boolean {
@@ -231,10 +237,21 @@ const MAX_DRAWN = 4_000_000;
 const MAX_SIDE = 16_000;
 
 type Look = (glyph: Glyph) => Generator<[number, number, number]>;
+interface Drawing {
+  look: Look;
+  /** Pixels a point. */
+  scale: number;
+}
+/** Thrown when telling hidden text on a page takes too long. */
+class TooDense extends Error {}
 
 /** Draws the page with those of its texts that `keep` names by number, and gives a way to look at
- * the pixels where a glyph stands. */
-async function draw(page: PDFPageProxy, keep: (show: number) => boolean): Promise<Look> {
+ * the pixels where a glyph stands. It stops when `isLate` says so. */
+async function draw(
+  page: PDFPageProxy,
+  keep: (show: number) => boolean,
+  isLate: () => boolean,
+): Promise<Drawing> {
   const { createCanvas } = await import('@napi-rs/canvas');
   const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const { width, height } = page.getViewport({ scale: 1 });
@@ -246,14 +263,26 @@ async function draw(page: PDFPageProxy, keep: (show: number) => boolean): Promis
   const canvas = createCanvas(Math.ceil(width * scale), Math.ceil(height * scale));
   // pdf.js joins some operators of pictures when it draws, never those of text: they are counted.
   let shows = 0;
-  await page.render({
+  const task = page.render({
     canvas: canvas as unknown as HTMLCanvasElement,
     viewport: page.getViewport({ scale }),
     operationsFilter: (index, list) => list.fnArray[index] !== OPS.showText || keep(shows++),
-  }).promise;
+  });
+  let stopped = false;
+  // pdf.js asks after every few milliseconds of drawing.
+  task.onContinue = (goOn: () => void) => {
+    if (!isLate()) return goOn();
+    stopped = true;
+    task.cancel();
+  };
+  try {
+    await task.promise;
+  } catch (error) {
+    throw stopped ? new TooDense() : error;
+  }
   const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
 
-  return function* look({ x0, y0, x1, y1, angle, size, vertical }) {
+  function* look({ x0, y0, x1, y1, angle, size, vertical }: Glyph): ReturnType<Look> {
     // From below the baseline to the top of the letters, or half a letter to both sides.
     const [low, high] = vertical ? [-0.5 * size, 0.5 * size] : [-0.2 * size, 0.8 * size];
     const across = [low, high].map((by) => [Math.sin(angle) * by, -Math.cos(angle) * by] as const);
@@ -268,7 +297,8 @@ async function draw(page: PDFPageProxy, keep: (show: number) => boolean): Promis
         yield [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
       }
     }
-  };
+  }
+  return { look, scale };
 }
 
 /** Most of what lies there is near-white: a rule or another text there does not make it a ground. */
@@ -294,14 +324,50 @@ function unseen(ground: Look, text: Look, glyph: Glyph): boolean {
 
 // ---------- all of it ----------
 
-/** Why each glyph is hidden; those a person sees are not in it. A blank says nothing and is not
- * looked at. */
+/** What a page hides. Glyphs that a person sees are in neither, nor are blanks: they say nothing. */
+export interface Hiding {
+  /** Why each glyph is hidden that is so for certain. */
+  hidden: Map<Glyph, HiddenForm>;
+  /** Those of which it cannot be told whether a person sees them. */
+  unsure: Set<Glyph>;
+  /** It would take too long to tell it of the others, so that all of them are in `unsure`. */
+  dense: boolean;
+}
+
+/** Letters drawn smaller than this, in pixels, may be lost in the drawing. */
+const DRAWN_SIZE = 3;
+/** After so many glyphs the time is looked at. */
+const AT_ONCE = 256;
+
+/** `isLate`: no more time may go into telling what is hidden. */
 export async function hiddenGlyphs(
   page: PDFPageProxy,
   { glyphs, pictures, shapes }: Drawn,
   pixels: ReadonlyMap<Picture, Pixels | null>,
-): Promise<Map<Glyph, HiddenForm>> {
+  isLate: () => boolean = () => false,
+): Promise<Hiding> {
   const hidden = new Map<Glyph, HiddenForm>();
+  const unsure = new Set<Glyph>();
+  const texts: Glyph[] = [];
+  // What the walk alone tells is told of all, however many they are.
+  for (const glyph of glyphs) {
+    if (!glyph.text.trim()) continue;
+    const form = plainForm(glyph);
+    if (form) hidden.set(glyph, form);
+    else texts.push(glyph);
+  }
+  const dense = (): Hiding => {
+    for (const glyph of texts) if (!hidden.has(glyph)) unsure.add(glyph);
+    return { hidden, unsure, dense: true };
+  };
+  /** The glyphs one after the other, as long as there is time. */
+  function* inTime(some: readonly Glyph[]): Generator<Glyph, void> {
+    for (const [i, glyph] of some.entries()) {
+      if (i % AT_ONCE === 0 && isLate()) throw new TooDense();
+      yield glyph;
+    }
+  }
+
   const solid = pictures.filter(
     ({ layer, plain, alpha, kind }) => layer && plain && alpha >= SOLID && kind !== 'stencil',
   );
@@ -312,32 +378,38 @@ export async function hiddenGlyphs(
     pixels,
   );
   const white: Glyph[] = [];
-  const unsure: Glyph[] = [];
-  for (const glyph of glyphs) {
-    if (!glyph.text.trim()) continue;
-    const form = plainForm(glyph) ?? (coveredBy(glyph, whole, pixels) ? 'covered' : null);
-    if (form) hidden.set(glyph, form);
-    else {
-      if (nearWhite(glyph)) white.push(glyph);
-      // A picture cut to a shape may leave the glyph bare.
-      const cut = solid.length > whole.length && coveredBy(glyph, solid, pixels);
-      if (glyph.unsure || cut || isLost(glyph)) unsure.push(glyph);
-    }
-  }
-  if (white.length + unsure.length === 0) return hidden;
-
-  let ground: Look | null = null;
-  let text: Look | null = null;
+  const doubted: Glyph[] = [];
   try {
-    ground = await draw(page, () => false);
-    const shows = new Set(unsure.map(({ show }) => show));
-    if (unsure.length > 0) text = await draw(page, (show) => shows.has(show));
-  } catch {
-    // A page that cannot be drawn shows none of it: left out and counted, never given unseen.
+    for (const glyph of inTime(texts)) {
+      if (isCrowded(glyph, Number.POSITIVE_INFINITY)) unsure.add(glyph);
+      if (coveredBy(glyph, whole, pixels)) hidden.set(glyph, 'covered');
+      else {
+        if (nearWhite(glyph)) white.push(glyph);
+        // A picture cut to a shape may leave the glyph bare.
+        const cut = solid.length > whole.length && coveredBy(glyph, solid, pixels);
+        if (glyph.unsure || cut || isLost(glyph)) doubted.push(glyph);
+      }
+    }
+    if (white.length + doubted.length > 0) {
+      const ground = await draw(page, () => false, isLate);
+      const shows = new Set(doubted.map(({ show }) => show));
+      if (doubted.length > 0) {
+        const text = await draw(page, (show) => shows.has(show), isLate);
+        for (const glyph of inTime(doubted)) {
+          if (!unseen(ground.look, text.look, glyph)) continue;
+          if (glyph.size * text.scale < DRAWN_SIZE) unsure.add(glyph);
+          else hidden.set(glyph, 'unseen');
+        }
+      }
+      for (const glyph of inTime(white)) {
+        if (onWhite(ground.look, glyph)) hidden.set(glyph, 'white');
+      }
+    }
+  } catch (error) {
+    if (error instanceof TooDense) return dense();
+    // A page that cannot be drawn here may be shown by another program.
+    for (const glyph of [...white, ...doubted]) if (!hidden.has(glyph)) unsure.add(glyph);
   }
-  for (const glyph of unsure) {
-    if (!ground || !text || unseen(ground, text, glyph)) hidden.set(glyph, 'unseen');
-  }
-  for (const glyph of white) if (!ground || onWhite(ground, glyph)) hidden.set(glyph, 'white');
-  return hidden;
+  for (const glyph of hidden.keys()) unsure.delete(glyph);
+  return { hidden, unsure, dense: false };
 }
