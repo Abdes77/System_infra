@@ -19,7 +19,7 @@ import {
 } from '@erp/egress/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import {
   callConnector,
@@ -290,8 +290,8 @@ beforeAll(async () => {
     },
   });
   // Everything a revoke would need is there: a missing one would hide it.
-  process.env.OAUTH_GOOGLE_CLIENT_ID = 'made-up-client';
-  process.env.OAUTH_GOOGLE_CLIENT_SECRET = 'made-up-client-secret';
+  vi.stubEnv('OAUTH_GOOGLE_CLIENT_ID', 'made-up-client');
+  vi.stubEnv('OAUTH_GOOGLE_CLIENT_SECRET', 'made-up-client-secret');
   ws = await workspace();
   resetJobs();
   registerServerJobs();
@@ -311,8 +311,7 @@ beforeEach(() => {
 afterAll(async () => {
   setStepRuntime(null);
   setEgressForTests(null);
-  delete process.env.OAUTH_GOOGLE_CLIENT_ID;
-  delete process.env.OAUTH_GOOGLE_CLIENT_SECRET;
+  vi.unstubAllEnvs();
   await server.close();
   await closeJobsHarness();
   resetJobs();

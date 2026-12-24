@@ -63,7 +63,7 @@ Look at each row, try it, and give the report a table `| H1 | what was tried | t
 - H11 sizes: a cell of 100,000 characters, a page near 4 MiB, a contact with 500 entries; size lowered to 1 still moves on;
   the smallest first page and `fields` of a sheet whose header row alone is too large
 - H12 scopes granted in part (403 everywhere, or only on `people/me`), API switched off, blocked by an administrator: a code a screen can explain
-- H7, more: pages that hold only deletions, more than the runner's limit of empty pages in a row (TIMPVM-F1: the runner ends in `bad_answer`; state today's behaviour, repair nothing in run.ts)
+- H7, more: pages that hold only deletions, more than 6,000 in a row: the read of changes goes on to `done` (TIMPV1's repair of TIMPVM-F1 in run.ts, which is not ours)
 - H13 tenant and feature: with the feature off nothing is called; no data of the source is kept in module variables between two connections
 
 ## Done when

@@ -11,6 +11,9 @@ The repository's typecheck leaves test files out, so check yours with a command 
 
 This step's full run also covers TIMPVGS06, which had none that was green: google-sheets-cells.test.ts must be in it, passed.
 This step's full run also covers TIMPVGS05a, which had none: its test file google-connectors.test.ts must be in it, passed.
+TIMPV1 was merged again on 24 December 2026: line numbers of run.ts, kit.ts and cases.ts below may have moved; find the place by its name.
+Right before the full run write into your report: `uptime`, `free -m`, `df -h /`, the number of databases, the tenants in erp_test, and that nothing else runs. If the run is red only in files outside
+the track, run those files alone once, write all of it down, end with STATUS: BLOCKED and start no second full run (this wins over the sentence about `taskset` below).
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS07.json` and
 write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the

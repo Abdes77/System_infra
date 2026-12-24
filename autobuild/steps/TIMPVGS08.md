@@ -64,8 +64,8 @@ first two dots only, and try both forms with the odd tokens of the fake. The 1
 is the version of the constant parameters of `import_page`. The size sent is the stored one, or `q.size` if that is smaller; the first page of a read of changes takes it from the mark.
 With `since.mark` its token goes with every page beside the page token. `since` without a mark reads everything. A 400 or 410 to a call with a page or sync
 token is `cursor_expired`; without one it stays as it is. The last page gives the mark if `sync` came.
-Between a row and a `deleted` of one id in one read of changes the later one counts (TIMPVM-F2), and a long run of pages with deletions only ends in `bad_answer` in the runner (TIMPVM-F1,
-`autobuild/FINDINGS.md` of track TIMPVM; its `run.ts` is not ours): say both in the head of the file and show today's behaviour of the second in TIMPVGS09.
+Between a row and a `deleted` of one id in one read of changes the later one counts (TIMPVM-F2), and a page with deletions only is no empty page for the runner
+(TIMPV1's repair of TIMPVM-F1), though it counts among the 500,000 pages without rows of a whole read: say both in the head of the file.
 An empty 204 or 304 (`empty`) to a call with a page token is `bad_answer`, never the end; to a first call it is no rows. More than 1,000 rows in an answer are
 `bad_answer` before a row is looked at (`too-many-rows`). If a page in the middle is
 `too_large`, the smaller size may be refused (400, so `cursor_expired`, and the caller starts again): a known limit, a decisions line.
