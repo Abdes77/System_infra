@@ -247,11 +247,20 @@ async function activeWith(tx: TenantReadTx, typeId: string, hash: string) {
 }
 
 /**
+ * Whether the newest row of a definition that staff switched off is such an "off" too: that row
+ * decides (`planRollups`), so an older one no longer holds the definition off.
+ */
+async function isLastWord(tx: TenantReadTx, old: StoredRollup): Promise<boolean> {
+  const rows = await storedRollups(tx, { typeId: old.typeId });
+  return rows.findLast((r) => r.defHash === old.defHash)?.reason === 'staff';
+}
+
+/**
  * Staff's "off" of a rollup that is off already for another reason (`unused`, `feature_off`, ...),
- * which the daily plan would undo: the definition is stored anew, under a new id, as switched off
- * by staff, and that newest row decides from then on. Answers the new id; null when there is
- * nothing to hold off: the record type no longer allows the definition, or an active rollup has it
- * (switching that one off is what counts).
+ * or that a newer one followed since, which the daily plan would undo: the definition is stored
+ * anew, under a new id, as switched off by staff, and that newest row decides from then on.
+ * Answers the new id; null when there is nothing to hold off: the record type no longer allows the
+ * definition, or an active rollup has it (switching that one off is what counts).
  */
 async function holdOff(
   tx: TenantWriteTx,
@@ -310,7 +319,7 @@ export const totalsRollupsSetEnabled = impl.totalsRollups.setEnabled.handler(
           if (!isActive(old)) ids.newRollupId = await renew(tx, old, schema, errors);
         } else if (isActive(old)) {
           await setRollupState(tx, [old.id], 'disabled', 'staff');
-        } else if (old.reason !== 'staff') {
+        } else if (old.reason !== 'staff' || !(await isLastWord(tx, old))) {
           const held = await holdOff(tx, old, schema);
           if (held !== null) ids.newRollupId = held;
         }

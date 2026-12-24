@@ -607,6 +607,28 @@ describe('totalsRollups.setEnabled', () => {
     expect(await planned(w, [F.status])).toEqual([]);
   }, 60_000);
 
+  it('staff-switch: off is the last word also when it is asked of the older row that says so already', async () => {
+    const w = await workspace({ records: 3 });
+    const old = await startRollup(w.db, definition(w.deal, { dims: [F.status] }));
+    await buildAll(w.db, old, w.deal);
+    await setEnabled(w, old, false);
+    // Nothing newer: asked again, it changes nothing.
+    await setEnabled(w, old, false);
+    expect((await stored(w)).map((r) => r.id)).toEqual([old]);
+    await setEnabled(w, old, true);
+    const next = (await stored(w)).at(-1)?.id as string;
+    await underLock(w.db, next, (tx) => setRollupState(tx, [next], 'disabled', 'unused'));
+    expect(await planned(w, [F.status])).toHaveLength(1);
+
+    await setEnabled(w, old, false);
+    expect(await planned(w, [F.status])).toEqual([]);
+    const rows = await stored(w);
+    expect(rows.at(-1)).toMatchObject({ state: 'disabled', reason: 'staff', dims: [F.status] });
+    // Once held off, asking the older row again stores no further one.
+    await setEnabled(w, old, false);
+    expect((await stored(w)).map((r) => r.id)).toEqual(rows.map((r) => r.id));
+  }, 60_000);
+
   it('staff-switch: off holds when the feature comes back, and leaves the successor of a replaced rollup on', async () => {
     const w = await workspace({ key: false, records: 3 });
     const off = await create(w, { dims: [F.status] });

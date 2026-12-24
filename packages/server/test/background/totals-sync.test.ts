@@ -6,6 +6,7 @@ import { newId } from '@erp/db/id';
 import { pollUntil, withConn } from '@erp/db/testing';
 import {
   drainOnce,
+  type JobContext,
   jobByName,
   registeredJobs,
   registeredSchedules,
@@ -40,7 +41,7 @@ import {
   trace,
 } from '../../../records/test/rollup/support.ts';
 import { registerServerJobs } from '../../src/index.ts';
-import { TOTALS_SYNC_JOB } from '../../src/jobs/totals-sync.ts';
+import { syncTotals, TOTALS_SYNC_JOB } from '../../src/jobs/totals-sync.ts';
 import { SLICE_MS } from '../../src/limits/bulk.ts';
 import {
   auditOf,
@@ -559,6 +560,53 @@ describe('totals.sync', () => {
     expect(anew?.id).not.toBe(damaged);
     await expectRows(db, anew?.id as string, def, records);
     expect((await rollupOf(db, damaged)).memberCount).toBe(0);
+  }, 60_000);
+
+  // TS9BS16 (review): the replacement is a change of its own, so the rollup is read again under the lock.
+  it('a rollup with damaged rows that staff switch off just before it is replaced stays off: no new one is made', async () => {
+    const logged: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...args) => void logged.push(args.join(' ')));
+    const db = await tenantWith('on');
+    const records = many(5);
+    const id = await live(db, def, records);
+    await inChange(db, (tx) =>
+      tx.query(
+        `delete from tenant.totals_rollup_rows where tenant_id = $1::uuid and rollup_id = $2::uuid`,
+        [tx.tenantId, id],
+      ),
+    );
+    await storeOf(db).remove(TYPE.id, records[0]?.id as string, { expectedVersion: 1 });
+    // The change that finds the damage is rolled back; staff's "off" commits before the next one.
+    const failures: string[] = [];
+    const ctx: JobContext = {
+      job: TOTALS_SYNC_JOB,
+      tenantId: db.tenantId,
+      attempt: 1,
+      lastAttempt: false,
+      signal: new AbortController().signal,
+      db,
+      actor: ACTOR,
+      idempotencyKey: `${TOTALS_SYNC_JOB}:${db.tenantId}:test`,
+      commit: async (change) => {
+        try {
+          return await commitChange(db, change);
+        } catch (error) {
+          failures.push((error as Error).name);
+          if (failures.length === 1) {
+            await inChange(db, async (tx) => {
+              await lockTotals(tx);
+              await setRollupState(tx, [id], 'disabled', 'staff');
+            });
+          }
+          throw error;
+        }
+      },
+    };
+    expect(await syncTotals(ctx, seams)).toEqual({ again: { afterSeconds: 0, loop: true } });
+    expect(failures).toEqual(['TotalsMismatch', 'TotalsBusy']);
+    const left = await db.read((tx) => storedRollups(tx));
+    expect(left.map((r) => [r.id, r.state, r.reason])).toEqual([[id, 'disabled', 'staff']]);
+    expect(logged.filter((l) => l.startsWith('totals.'))).toEqual([]);
   }, 60_000);
 
   it('a rollup whose definition the schema gives another hash is replaced, and the new one is built in the same run', async () => {

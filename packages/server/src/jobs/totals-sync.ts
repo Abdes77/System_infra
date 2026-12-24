@@ -222,9 +222,13 @@ async function inChanges<P>(
         logDataError(work.ctx.tenantId, rollupId, cause);
       } else if (error instanceof TotalsMismatch) {
         const { rollupId } = error;
-        await changeTotals(work, async (tx) => ({
-          rebuilt: (await rebuildRollups(tx, [rollupId], 'mismatch', work.schema)).disabled,
-        }));
+        await changeTotals(work, async (tx) => {
+          // Switched off since that change was rolled back: a new rollup would undo it.
+          const active = await storedRollups(tx, { ids: [rollupId], states: ACTIVE });
+          if (active.length === 0) throw new TotalsBusy();
+          const { disabled } = await rebuildRollups(tx, [rollupId], 'mismatch', work.schema);
+          return { rebuilt: disabled };
+        });
         logRollup('totals.mismatch', work.ctx.tenantId, rollupId, { kind: 'apply' });
       } else throw error;
       work.failed.add(error.rollupId);
