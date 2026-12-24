@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   COUNTRY_CODES,
+  countryName,
   countryOptions,
+  currencyName,
   currencyOptions,
   timeZoneOptions,
 } from '../src/views/settings/parts/countries';
@@ -52,6 +54,20 @@ describe('currencies', () => {
   it('shows a code that has no name, or is none, as itself', () => {
     expect(currencyOptions(['QQQ'], 'en')).toEqual([{ value: 'QQQ', label: 'QQQ' }]);
     expect(currencyOptions(['no code'], 'en')).toEqual([{ value: 'no code', label: 'no code' }]);
+  });
+});
+
+describe('one name', () => {
+  it('is the name the options have, in the language of the reader', () => {
+    expect(countryName('SE', 'en')).toBe('Sweden');
+    expect(countryName('SE', 'ar')).toBe('السويد');
+    expect(currencyName('SEK', 'en')).toBe('Swedish Krona');
+  });
+
+  it('is the code itself without a name, or when it is no code', () => {
+    expect(countryName('', 'en')).toBe('');
+    expect(countryName('no code', 'en')).toBe('no code');
+    expect(currencyName('QQQ', 'en')).toBe('QQQ');
   });
 });
 

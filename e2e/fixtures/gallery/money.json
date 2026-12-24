@@ -1,0 +1,158 @@
+{
+  "title": {
+    "en": "Money"
+  },
+  "params": [
+    {
+      "name": "item",
+      "type": "id"
+    },
+    {
+      "name": "batch",
+      "type": "text"
+    }
+  ],
+  "vars": [],
+  "root": {
+    "id": "01a2a6d3-b9a4-77cf-92ac-78ac213890e0",
+    "type": "text",
+    "v": 1,
+    "settings": {
+      "text": {
+        "en": "An amount as it is typed, as it is shown and as it is added up."
+      }
+    },
+    "children": [
+      {
+        "id": "01a2a6d3-b9e3-77d9-892b-1f0b01bdfb26",
+        "type": "form",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "mode": "create",
+          "sections": [
+            {
+              "fields": ["$id:x_title", "$id:x_price"]
+            }
+          ]
+        },
+        "on": {
+          "saved": {
+            "do": "openPage",
+            "pageId": "$id:x_money",
+            "params": {
+              "item": {
+                "field": "id"
+              },
+              "batch": {
+                "var": "page.batch"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "01a2a6d3-ba1d-76db-9da1-17a03d94e9aa",
+        "type": "detail",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "recordId": {
+            "var": "page.item"
+          },
+          "sections": [
+            {
+              "fields": ["$id:x_title", "$id:x_price"]
+            }
+          ]
+        }
+      },
+      {
+        "id": "01a2a6d3-ba5b-71c7-b148-749898ed04cc",
+        "type": "figure",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "or",
+              "args": [
+                {
+                  "op": "empty",
+                  "arg": {
+                    "var": "page.batch"
+                  }
+                },
+                {
+                  "op": "startsWith",
+                  "left": {
+                    "field": "$id:x_title"
+                  },
+                  "right": {
+                    "var": "page.batch"
+                  }
+                }
+              ]
+            }
+          },
+          "measure": {
+            "fn": "sum",
+            "field": "$id:x_price"
+          },
+          "label": {
+            "en": "Total price"
+          },
+          "convertMoney": true
+        }
+      },
+      {
+        "id": "01a2a6d3-ba94-7587-837f-68f365dbdfdd",
+        "type": "list",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "columns": [
+            {
+              "field": "$id:x_title"
+            },
+            {
+              "field": "$id:x_price"
+            }
+          ],
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "or",
+              "args": [
+                {
+                  "op": "empty",
+                  "arg": {
+                    "var": "page.batch"
+                  }
+                },
+                {
+                  "op": "startsWith",
+                  "left": {
+                    "field": "$id:x_title"
+                  },
+                  "right": {
+                    "var": "page.batch"
+                  }
+                }
+              ]
+            }
+          },
+          "sort": [
+            {
+              "field": "$id:x_title",
+              "dir": "asc"
+            }
+          ],
+          "pageSize": 10,
+          "userFilter": false
+        }
+      }
+    ]
+  }
+}

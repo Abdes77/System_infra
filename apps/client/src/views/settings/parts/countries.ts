@@ -47,6 +47,14 @@ function nameIn(names: Intl.DisplayNames, code: string): string {
   }
 }
 
+/** The name of a country in the reader's language. */
+export const countryName = (code: string, lang: string): string =>
+  nameIn(new Intl.DisplayNames(lang, { type: 'region' }), code);
+
+/** The name of a currency in the reader's language. */
+export const currencyName = (code: string, lang: string): string =>
+  nameIn(new Intl.DisplayNames(lang, { type: 'currency' }), code);
+
 export function countryOptions(lang: string): Option[] {
   const names = new Intl.DisplayNames(lang, { type: 'region' });
   return sorted(

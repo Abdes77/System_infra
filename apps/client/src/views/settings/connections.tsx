@@ -45,6 +45,7 @@ import { api, errorCode, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
+import { SELECT_CLASS } from './parts/controls';
 import { type Issue, issuesOf } from './parts/problem';
 
 type ConnectorType = Awaited<ReturnType<typeof api.connections.types>>['types'][number];
@@ -277,10 +278,6 @@ export function formPaths(type: ConnectorType | undefined): Set<string> {
   for (const s of type?.secrets ?? []) paths.add(`secrets.${s.name}`);
   return paths;
 }
-
-/** A native select styled like `Input`. */
-const SELECT_CLASS =
-  'h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30';
 
 // ---------- form pieces ----------
 

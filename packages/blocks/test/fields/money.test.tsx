@@ -167,29 +167,6 @@ describe('the money input: which currency, and how it is shown', () => {
     expect(f.onChange).toHaveBeenLastCalledWith(money(1250, 'USD'));
   });
 
-  it('a value typed while the context loads stays, in the same input, with its currency', async () => {
-    const f = await input(LOADING);
-    const before = f.amount();
-    f.type('12.5');
-    await f.show(ready(contextOf(['SEK', 'EUR'])));
-    expect(f.amount()).toBe(before);
-    expect(f.amount().value).toBe('12.5');
-    expect(f.select()?.value).toBe('USD');
-    expect(f.codes()).toEqual(['SEK', 'EUR', 'USD']);
-  });
-
-  it('a refused text typed while the context loads stays with its message and currency', async () => {
-    const f = await input(LOADING);
-    f.type('12.505');
-    await f.show(ready(contextOf(['KWD', 'EUR'], { baseCurrency: 'KWD' })));
-    expect(f.amount().value).toBe('12.505');
-    expect(f.alert()).toBe(FORMAT);
-    expect(f.select()?.value).toBe('USD');
-    f.choose('KWD');
-    expect(f.alert()).toBeNull();
-    expect(f.onChange).toHaveBeenLastCalledWith(money(12505, 'KWD'));
-  });
-
   it('a stored code that is not usable stays in the list, selected, also after leaving it', async () => {
     const f = await input(ready(contextOf(['SEK', 'EUR'])), money(1000, 'GBP'));
     expect(f.codes()).toEqual(['SEK', 'EUR', 'GBP']);
@@ -211,6 +188,128 @@ describe('the money input: which currency, and how it is shown', () => {
   it('a stored value keeps its own currency whatever props.currency says', async () => {
     const f = await input(ready(contextOf(['SEK', 'EUR'])), money(100, 'SEK'), 'EUR');
     expect(f.select()?.value).toBe('SEK');
+  });
+});
+
+describe('the money input: an amount typed before the money context is there', () => {
+  it('of a new value is read again in the base currency, in the same input', async () => {
+    const f = await input(LOADING);
+    const before = f.amount();
+    f.type('12.5');
+    expect(f.onChange).toHaveBeenLastCalledWith(money(1250, 'USD'));
+    act(() => before.focus());
+    before.setSelectionRange(1, 3);
+    await f.show(ready(contextOf(['SEK', 'EUR'])));
+    expect(f.onChange).toHaveBeenLastCalledWith(money(1250, 'SEK'));
+    expect(f.select()?.value).toBe('SEK');
+    // Nobody chose the dollar, so it is not offered either.
+    expect(f.codes()).toEqual(['SEK', 'EUR']);
+    expect(f.amount()).toBe(before);
+    expect(before.value).toBe('12.5');
+    expect(document.activeElement).toBe(before);
+    expect([before.selectionStart, before.selectionEnd]).toEqual([1, 3]);
+    // Read once: a later answer of the same base leaves the value alone.
+    expect(f.onChange).toHaveBeenCalledTimes(2);
+    await f.show(ready(contextOf(['SEK', 'EUR', 'GBP'])));
+    expect(f.onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a select', ['JPY', 'EUR']],
+    ['one currency', ['JPY']],
+  ])('"12.50" in a workspace in JPY is refused and stays (%s)', async (_name, usable) => {
+    const f = await input(LOADING);
+    f.type('12.50');
+    f.onChange.mockClear();
+    await f.show(ready(contextOf(usable, { baseCurrency: 'JPY' })));
+    expect(f.onChange).not.toHaveBeenCalled();
+    expect(f.onIssue).toHaveBeenLastCalledWith('invalid_format');
+    expect(f.amount().value).toBe('12.50');
+    expect(f.alert()).toBe(FORMAT);
+    expect(f.select()?.value ?? f.label()).toBe('JPY');
+    f.type('12');
+    expect(f.onChange).toHaveBeenLastCalledWith(money(12, 'JPY'));
+    expect(f.alert()).toBeNull();
+  });
+
+  it('a refused text is read again too', async () => {
+    const f = await input(LOADING);
+    f.type('12.505');
+    expect(f.alert()).toBe(FORMAT);
+    await f.show(ready(contextOf(['KWD', 'EUR'], { baseCurrency: 'KWD' })));
+    expect(f.amount().value).toBe('12.505');
+    expect(f.alert()).toBeNull();
+    expect(f.onIssue).toHaveBeenLastCalledWith(null);
+    expect(f.onChange).toHaveBeenLastCalledWith(money(12505, 'KWD'));
+  });
+
+  it('a cleared text reports nothing, and the next amount is in the base currency', async () => {
+    const f = await input(LOADING);
+    f.type('12');
+    f.type('');
+    f.onChange.mockClear();
+    await f.show(ready(contextOf(['SEK', 'EUR'])));
+    expect(f.onChange).not.toHaveBeenCalled();
+    f.type('5');
+    expect(f.onChange).toHaveBeenLastCalledWith(money(500, 'SEK'));
+  });
+
+  it('a stored value keeps its currency, untouched, edited, or cleared and typed again', async () => {
+    const answer = ready(contextOf(['SEK', 'EUR']));
+    for (const typed of [[], ['11'], ['', '11']]) {
+      const f = await input(LOADING, money(1000, 'USD'));
+      for (const text of typed) f.type(text);
+      f.onChange.mockClear();
+      await f.show(answer);
+      expect(f.onChange).not.toHaveBeenCalled();
+      expect(f.select()?.value).toBe('USD');
+      expect(f.amount().value).toBe(typed.at(-1) ?? '10.00');
+      view?.unmount();
+    }
+  });
+
+  it('a value that came from outside meanwhile is not changed', async () => {
+    const f = await input(LOADING);
+    f.type('12');
+    f.outside(money(700, 'USD'));
+    f.onChange.mockClear();
+    await f.show(ready(contextOf(['SEK', 'EUR'])));
+    expect(f.onChange).not.toHaveBeenCalled();
+    expect(f.select()?.value).toBe('USD');
+    expect(f.amount().value).toBe('7.00');
+  });
+
+  it('props.currency names the currency, so nothing is read again', async () => {
+    const f = await input(LOADING, null, 'EUR');
+    f.type('12');
+    await f.show(ready(contextOf(['SEK', 'EUR'])));
+    expect(f.onChange).toHaveBeenCalledTimes(1);
+    expect(f.onChange).toHaveBeenLastCalledWith(money(1200, 'EUR'));
+    expect(f.select()?.value).toBe('EUR');
+  });
+
+  it('a currency the person chose is never changed by a later answer', async () => {
+    const f = await input(ready(contextOf(['SEK', 'EUR'])));
+    f.type('12');
+    f.choose('EUR');
+    f.onChange.mockClear();
+    await f.show(LOADING);
+    await f.show(ready(contextOf(['SEK', 'EUR'])));
+    await f.show(ready(contextOf(['NOK', 'EUR'], { baseCurrency: 'NOK' })));
+    expect(f.onChange).not.toHaveBeenCalled();
+    expect(f.select()?.value).toBe('EUR');
+  });
+
+  it('a context that fails or is missing changes nothing; one that comes later does', async () => {
+    const f = await input(LOADING);
+    f.type('12');
+    await f.show(FAILED);
+    await f.show(ready(null));
+    expect(f.onChange).toHaveBeenCalledTimes(1);
+    expect(f.label()).toBe('USD');
+    await f.show(ready(contextOf(['SEK'])));
+    expect(f.onChange).toHaveBeenLastCalledWith(money(1200, 'SEK'));
+    expect(f.label()).toBe('SEK');
   });
 });
 

@@ -15,6 +15,9 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
   next key; the drag library listens for arrow keys only from the task after the lift.
 - A save that the page then edits again (the builder's draft): wait for the save's answer and for the page to show it before the next edit, never a pause (track TFX1).
 - Role changes are made on `sales2@acme.test` only; every other seeded user keeps its role.
+- Journeys through the money and data settings share `journey.ts`: `adminOfGallery(browser)` (one kept sign-in,
+  made anew when it is missing or refused), `scanState(page, label)` (a scan once the animations are over)
+  and `ensureCompany(page)` (a company with a country).
 - `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
 - Workspace hosts look like `acme.ws.localhost:3000` (`tenantHost('acme')` in `e2e/helpers.ts`; the platform is `app.localhost:3000`, staff `localhost:3001`); the sign-in code arrives in the fake inbox.
 

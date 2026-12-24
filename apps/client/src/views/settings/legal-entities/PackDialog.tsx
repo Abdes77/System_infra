@@ -15,7 +15,7 @@ import {
 } from '@erp/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, queryClient } from '../../../api';
-import { timeZoneOptions } from '../parts/countries';
+import { countryName, currencyName, timeZoneOptions } from '../parts/countries';
 import { useReturnFocus } from '../parts/return-focus';
 import { monthOptions } from './EntityDrawer';
 import {
@@ -88,24 +88,15 @@ export function PackDialog({
     if (!apply.isPending) onClose();
   }
 
-  const regionName = (() => {
-    try {
-      return new Intl.DisplayNames(lang, { type: 'region' }).of(country) ?? country;
-    } catch {
-      return country;
-    }
-  })();
-
   function facts(): [string, string][] {
     const values = defaults.data;
     if (!values) return [];
     const rows: [string, string][] = [];
     if (values.currency !== null) {
-      const names = new Intl.DisplayNames(lang, { type: 'currency' });
       rows.push([
         t('entities.fields.baseCurrency'),
         t('entities.currencyName', {
-          name: names.of(values.currency) ?? values.currency,
+          name: currencyName(values.currency, lang),
           code: values.currency,
         }),
       ]);
@@ -165,7 +156,9 @@ export function PackDialog({
               <bdi>{name}</bdi> · {t('pack.version', { version })}
             </p>
             <div className="flex flex-col gap-1.5">
-              <h3 className="font-bold">{t('pack.usual', { country: regionName })}</h3>
+              <h3 className="font-bold">
+                {t('pack.usual', { country: countryName(country, lang) })}
+              </h3>
               <dl className="flex flex-col gap-1.5">
                 {facts().map(([label, value]) => (
                   <div key={label} className="flex flex-wrap justify-between gap-x-4">

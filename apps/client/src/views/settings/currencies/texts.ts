@@ -1,10 +1,6 @@
-// What the sections of the currencies page share: the text of a refusal by its code, the names of
-// currencies and days in the reader's language, and the look of a native select.
+// What the sections of the currencies page share: the text of a refusal by its code, the days
+// in the reader's language, and the look of a section's head.
 import { issuesOf } from '../parts/problem';
-
-/** A native select styled like `Input`. */
-export const SELECT_CLASS =
-  'h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30';
 
 /** The heading of a section of the page. */
 export const SECTION_TITLE = 'text-base font-bold';
@@ -55,15 +51,6 @@ export function rateRefusal(error: unknown): {
 /** Whether the server refused the cursor of a next page. */
 export const cursorRefused = (error: unknown): boolean =>
   issuesOf(error).some((i) => i.code === 'invalid_cursor');
-
-/** The name of a currency; the code itself when there is none. */
-export function currencyName(code: string, lang: string): string {
-  try {
-    return new Intl.DisplayNames(lang, { type: 'currency' }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
 
 /** A day `YYYY-MM-DD` in the reader's language. */
 export function dayText(day: string, lang: string): string {

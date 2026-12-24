@@ -1,19 +1,7 @@
 // The rows of a section: a table, and below the phone width one card per row.
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
-import { type ReactNode, useSyncExternalStore } from 'react';
-
-const PHONE = '(max-width: 639px)';
-
-function usePhone(): boolean {
-  return useSyncExternalStore(
-    (changed) => {
-      const media = window.matchMedia(PHONE);
-      media.addEventListener('change', changed);
-      return () => media.removeEventListener('change', changed);
-    },
-    () => window.matchMedia(PHONE).matches,
-  );
-}
+import type { ReactNode } from 'react';
+import { TABLE_HEAD_CLASS, usePhone } from '../parts/controls';
 
 export type Row = {
   key: string;
@@ -22,9 +10,6 @@ export type Row = {
   /** One for every column after the first; null leaves it empty. */
   cells: ReactNode[];
 };
-
-const HEAD =
-  'bg-background px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase rtl:tracking-normal';
 
 export function Rows({ label, columns, rows }: { label: string; columns: string[]; rows: Row[] }) {
   if (usePhone())
@@ -50,7 +35,7 @@ export function Rows({ label, columns, rows }: { label: string; columns: string[
         <TableHeader>
           <TableRow>
             {columns.map((column) => (
-              <TableHead key={column} className={HEAD}>
+              <TableHead key={column} className={TABLE_HEAD_CLASS}>
                 {column}
               </TableHead>
             ))}

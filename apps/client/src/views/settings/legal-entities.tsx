@@ -25,7 +25,7 @@ import {
   TableRow,
 } from '@erp/ui';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
@@ -37,6 +37,8 @@ import { PackState } from './legal-entities/PackState';
 import { PACK_FEATURE } from './legal-entities/pack';
 import { ENTITIES_KEY, entitiesQuery, type LegalEntity } from './legal-entities/queries';
 import { issueKey } from './legal-entities/texts';
+import { TABLE_HEAD_CLASS, usePhone } from './parts/controls';
+import { countryName, currencyName } from './parts/countries';
 import { PageFrame, type PageState } from './parts/PageFrame';
 import { issuesOf } from './parts/problem';
 import { useReturnFocus } from './parts/return-focus';
@@ -45,20 +47,6 @@ import { useReturnFocus } from './parts/return-focus';
 export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
   if (!pageAllowed(entitiesPage, me)) return;
   await loadFresh(ENTITIES_KEY, () => client.prefetchQuery(entitiesQuery()));
-}
-
-const PHONE = '(max-width: 639px)';
-
-/** Below the phone width a company is a card instead of a table row. */
-function usePhone(): boolean {
-  return useSyncExternalStore(
-    (changed) => {
-      const media = window.matchMedia(PHONE);
-      media.addEventListener('change', changed);
-      return () => media.removeEventListener('change', changed);
-    },
-    () => window.matchMedia(PHONE).matches,
-  );
 }
 
 type RowAction = 'default' | 'archive' | 'restore';
@@ -74,6 +62,7 @@ const DONE: Record<RowAction, string> = {
 
 export function EntitiesPage() {
   const { t, i18n } = useTranslation('money');
+  const lang = i18n.language;
   const switchId = useId();
   const me = useQuery(meQuery(), queryClient);
   const allowed = me.data !== undefined && pageAllowed(entitiesPage, me.data);
@@ -143,18 +132,9 @@ export function EntitiesPage() {
       ? { kind: 'error', onRetry: () => void listing.refetch(), text: t('entities.loadFailed') }
       : { kind: 'loading' };
 
-  const regions = new Intl.DisplayNames(i18n.language, { type: 'region' });
-  const money = new Intl.DisplayNames(i18n.language, { type: 'currency' });
-  const nameOf = (names: Intl.DisplayNames, code: string) => {
-    try {
-      return names.of(code) ?? code;
-    } catch {
-      return code;
-    }
-  };
-  const countryOf = (e: LegalEntity) => (e.country ? nameOf(regions, e.country) : '–');
+  const countryOf = (e: LegalEntity) => (e.country ? countryName(e.country, lang) : '–');
   const currencyOf = (e: LegalEntity) =>
-    t('entities.currencyName', { name: nameOf(money, e.baseCurrency), code: e.baseCurrency });
+    t('entities.currencyName', { name: currencyName(e.baseCurrency, lang), code: e.baseCurrency });
 
   const open = (id: string | null, atCountry = false) => {
     setNotice(null);
@@ -222,9 +202,6 @@ export function EntitiesPage() {
     />
   );
 
-  const HEAD =
-    'bg-background px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase rtl:tracking-normal';
-
   return (
     <div data-slot="entities-page">
       <PageFrame
@@ -272,12 +249,20 @@ export function EntitiesPage() {
               <Table aria-label={t('entities.title')}>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className={HEAD}>{t('entities.columns.name')}</TableHead>
-                    <TableHead className={HEAD}>{t('entities.columns.code')}</TableHead>
-                    <TableHead className={HEAD}>{t('entities.columns.country')}</TableHead>
-                    <TableHead className={HEAD}>{t('entities.columns.baseCurrency')}</TableHead>
-                    {packs ? <TableHead className={HEAD}>{t('pack.column')}</TableHead> : null}
-                    <TableHead className={HEAD}>{t('entities.columns.actions')}</TableHead>
+                    <TableHead className={TABLE_HEAD_CLASS}>{t('entities.columns.name')}</TableHead>
+                    <TableHead className={TABLE_HEAD_CLASS}>{t('entities.columns.code')}</TableHead>
+                    <TableHead className={TABLE_HEAD_CLASS}>
+                      {t('entities.columns.country')}
+                    </TableHead>
+                    <TableHead className={TABLE_HEAD_CLASS}>
+                      {t('entities.columns.baseCurrency')}
+                    </TableHead>
+                    {packs ? (
+                      <TableHead className={TABLE_HEAD_CLASS}>{t('pack.column')}</TableHead>
+                    ) : null}
+                    <TableHead className={TABLE_HEAD_CLASS}>
+                      {t('entities.columns.actions')}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

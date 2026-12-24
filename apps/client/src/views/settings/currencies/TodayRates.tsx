@@ -5,11 +5,12 @@ import { Badge, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 import { queryClient } from '../../../api';
+import { currencyName } from '../parts/countries';
 import { type PageState, PageStateView } from '../parts/PageFrame';
 import { tableQuery } from './queries';
 import { Rows } from './Rows';
 import { formatRate } from './rate-input';
-import { currencyName, dayText, SECTION_HELP, SECTION_TITLE } from './texts';
+import { dayText, SECTION_HELP, SECTION_TITLE } from './texts';
 
 export function TodayRates({
   allowed,

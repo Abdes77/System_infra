@@ -8,6 +8,7 @@ import { Input, Label } from '@erp/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useReducer, useState } from 'react';
 import { api, queryClient } from '../../../api';
+import { SELECT_CLASS } from '../parts/controls';
 import { countryOptions, currencyOptions, type Option, timeZoneOptions } from '../parts/countries';
 import { FormDrawer } from '../parts/FormDrawer';
 import { conflictReason } from '../parts/problem';
@@ -25,10 +26,6 @@ import {
 import { dayOf, PACK_STATUS_KEY, packDefaultsQuery, packStatusQuery, prefillOf } from './pack';
 import { ENTITIES_KEY, entitiesQuery, type LegalEntity } from './queries';
 import { refusalOf } from './texts';
-
-/** A native select styled like `Input`. */
-const SELECT_CLASS =
-  'h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30';
 
 /** The names of the twelve months in the reader's language. */
 export function monthOptions(lang: string): Option[] {

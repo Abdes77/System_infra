@@ -19,6 +19,7 @@ import {
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, queryClient } from '../../../api';
+import { SELECT_CLASS } from '../parts/controls';
 import { currencyOptions } from '../parts/countries';
 import { FormDrawer } from '../parts/FormDrawer';
 import { type PageState, PageStateView } from '../parts/PageFrame';
@@ -34,7 +35,6 @@ import {
   rateRefusal,
   SECTION_HELP,
   SECTION_TITLE,
-  SELECT_CLASS,
 } from './texts';
 
 type Rate = Awaited<ReturnType<typeof api.money.rates.list>>['rates'][number];

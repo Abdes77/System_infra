@@ -2,6 +2,9 @@
 // currency (`money.context`) the currency is a select, else a text. Another currency reads the
 // typed amount again in its own minor units and rounds nothing: an amount with too many decimals
 // is refused and stays as typed. Only the money context is asked here, never the rates.
+//
+// Until the context has answered, a new value is read in `DEFAULT_CURRENCY`, which nobody chose:
+// when the answer comes, the typed text is read again in the workspace's base currency.
 import { useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue, ValueIssueCode } from '@erp/records/model';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -59,7 +62,21 @@ export function MoneyControl(props: FieldInputProps) {
   const fallback = holding ?? props.currency ?? context?.baseCurrency ?? DEFAULT_CURRENCY;
   const currency = several
     ? (holding ?? stored ?? fallback)
-    : (props.currency ?? stored ?? fallback);
+    : (props.currency ?? holding ?? stored ?? fallback);
+  // The value this input reported last, and the newest one that came from outside.
+  const own = useRef<{ value: typeof value } | null>(null);
+  const outside = useRef(value);
+  // Something was typed for a new value before the context was there to name its currency.
+  const waited = useRef(false);
+  useEffect(() => {
+    if (own.current && sameValue(own.current.value, value)) return;
+    own.current = null;
+    outside.current = value;
+    waited.current = false;
+  }, [value]);
+  const isNew = () =>
+    props.currency === undefined && !context && (outside.current ?? null) === null;
+
   // Codes that are not usable but were selected here, so that the person can go back to them.
   const [kept, setKept] = useState<readonly string[]>([]);
   const reread = useRef<Reread>(null);
@@ -76,20 +93,37 @@ export function MoneyControl(props: FieldInputProps) {
       setHeld(
         next === null && !several ? null : { currency: reading.current ?? currency, value: next },
       );
+      own.current = { value: next };
+      waited.current = next !== null && isNew();
       props.onChange(next);
     },
     onIssue(issue: ValueIssueCode | null) {
-      if (issue) setHeld({ currency: reading.current ?? currency, value });
+      if (issue) {
+        setHeld({ currency: reading.current ?? currency, value });
+        waited.current = isNew();
+      }
       props.onIssue?.(issue);
     },
   };
-  const choose = (next: string) => {
-    if (!usable.includes(currency)) setKept((k) => [...new Set([...k, currency])]);
+  const readIn = (next: string) => {
     setHeld({ currency: next, value });
     reading.current = next;
     reread.current?.(parseIn(next));
     reading.current = null;
   };
+  const choose = (next: string) => {
+    if (!usable.includes(currency)) setKept((k) => [...new Set([...k, currency])]);
+    readIn(next);
+  };
+  // The text typed while waiting is read again; the codes offered do not get the one it leaves.
+  const arrived = useRef(readIn);
+  arrived.current = readIn;
+  const base = context?.baseCurrency;
+  useEffect(() => {
+    if (base === undefined || !waited.current) return;
+    waited.current = false;
+    if (base !== DEFAULT_CURRENCY) arrived.current(base);
+  }, [base]);
 
   return (
     <span

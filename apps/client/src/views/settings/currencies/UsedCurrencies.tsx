@@ -8,10 +8,11 @@ import { Alert, AlertDescription, Badge, Button, Label } from '@erp/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, queryClient } from '../../../api';
-import { currencyOptions } from '../parts/countries';
+import { SELECT_CLASS } from '../parts/controls';
+import { currencyName, currencyOptions } from '../parts/countries';
 import { type PageState, PageStateView } from '../parts/PageFrame';
 import { CONTEXT_KEY, contextQuery, LIST_KEY, listQuery, TABLE_KEY } from './queries';
-import { currencyName, listErrorKey, SECTION_HELP, SECTION_TITLE, SELECT_CLASS } from './texts';
+import { listErrorKey, SECTION_HELP, SECTION_TITLE } from './texts';
 
 type Change = { kind: 'add' | 'remove' | 'up' | 'down'; code: string };
 
