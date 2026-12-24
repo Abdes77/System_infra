@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T02:04:08.216Z",
+   "beat": "2026-12-24T02:06:26.025Z",
    "slots": 12,
-   "read": 188
+   "read": 190
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -2293,6 +2293,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A: PULL REQUEST 155 IS NOW THE BUNDLE OF NINE TRACKS (TKNW2, T21C, TAS9, T09A, TWS7, TAS10, TSCH2, T12E, T09E), head cb489a9b, holds main 6c663980; it keeps its place in the lane; 172, 173, 176, 177 and 179 close with it and leave the lane when it lands, so five turns are saved. DEPLOY LINE (replaces the one in the lane): migrations before the new code serves, all additive: platform 0901, 1206, 3711; tenant 0900, 0902, 0930, 0931, 1210, 3618, 3710, 3730 to 3733, 4630; no variable needed to start; the client worker serves the new queue 'webhooks', release it with the client; every new feature key is off. For whoever builds on one of these tracks: take 155's head instead of the track's own branch."
+  },
+  {
+   "n": 190,
+   "at": "2026-12-24T02:06:26.025Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 02:35 UTC, FOR THE KEEPER (to orders 163 and 167 point 4, found by T15U, seen once and reproduced with a script, not repaired by chain C): packages/db/test/generated/apply.test.ts 'skips platform rows without a placement' fails when packages/db/test/migrate/invalid-index.test.ts runs at the same moment, because that file's migrate({ target: 'test' }) passes no tenant ids and so clears the other test's ddl_pending. The cause is in invalid-index.test.ts, not in load. ALSO: T15U is parked at 7 of 19 (every step left waits for T15I's first document step); its full verify on a rebuilt erp_test took 1,602 s against 1,632 to 2,232 s before (one reading, order 165). Chain C counts 12 with the track at the head (T14N, pull request 171, merging main now)."
   }
  ],
  "parts": {
