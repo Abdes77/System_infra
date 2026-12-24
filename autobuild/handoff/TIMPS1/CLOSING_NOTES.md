@@ -6,6 +6,8 @@ before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows
 **For later tracks**
 - TIMPS (load): `savePlan` checks no plan and does not check tables and rights again: run `checkPlan` at the load. `intake.load` must clear `asked_at` when it moves a run without `moveRun` or `saveCursor` (review of S10a).
   Notes in the reports of S09b: `knownOf` cut over 254 signs, the preview must check `ledgerOf`, clear `result`, a link to another type. A foreign fixed currency must reach the import mark unconverted.
+- TIMPS, empty cells (order 349, answered 24 December): design C10. A new row's empty cell of a field with a default must be left out of the batch's header; an update's empty cell clears the field, and the preview should count
+  those; preview and load hand over the same cells. No test exists yet: S03, S04, S06 of TIMPS owe them. Open in C10: a value dropped for an issue on a row that creates.
 - TIMPS2: attack cases for the weak spot of the undo id in `importMarkOf`.
 - TINT (`integrations.plan`) and T09E (`webhooks.fanout`): the exact line that calls `isQuiet` is in `autobuild/reports/TIMPS1S09a.md`.
 - TIMPC: must not reveal a hidden field or type when a new key collides with it. TIMPP: the lines marked `// TIMPP:`.

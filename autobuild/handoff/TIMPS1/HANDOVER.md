@@ -25,6 +25,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
   at your closing ... change that sentence only"; the Deploy line says "the import job's process needs about 1 GB of memory free": S12.
 - A plan with a foreign `fixed` currency "must be SHOWN, never silently converted"; an unmatched money column stays a question: tests in S08a.
 - Every review runs the step's tests, tries to break them, follows each procedure to all callers and lists what it ran. S11 makes up the trials that earlier reviews did not name.
+- S08, from TIMPA: an empty `stillToAsk` that comes with `dropped` of code `not_asked` means nobody could be asked: keep the stored list, never store it as done. (Goes into S08's brief at the pause after S08a's review.)
 - No rows in `autobuild/UI_DEFERRED.md`; the closing report lists the screens owed. No screen is built.
 - Every `fc.assert` is awaited or returned.
 
