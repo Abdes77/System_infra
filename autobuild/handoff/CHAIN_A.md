@@ -54,3 +54,8 @@ Next in this order; every line has its details in `autobuild/FINDINGS.md`:
 5. **The isolation world books the next half hour** (red when a run crosses :00 or :30); `staff-roles` over 30 s; no type check reads the server's tests.
 
 In main or named as open: the guard of protected files (`ab.mjs`) and the guard of `fingerprint` are in pull request 188 with the repair of main's red sign-in test. Conditions that hold until their repair is in main: `sites.core` off (tenant migrations 3811 to 3814 together), `experiments.core` off (until TAB2), `intake.documents` off, no hosted release before `OPS_S3_BUCKET` exists once 180 is in main.
+
+## Parked sessions of chain A and their check-ins (off; chain A wakes them)
+
+- TS6B: 16 of 20, head 27a9b7a0b, `autobuild/PAUSED.md` on its branch; next: merge TS7B's final head, J1, J2, security review. Check-in trig_01DHzjKz47Lsx5ZoVEHij217.
+- From before: TS6E trig_01AozvSjZANirf5wDkNirsFF, TEVL2 trig_01X7Pcrq8NYyPg3vNEz6fmCG, TS9C trig_01NnR5sMWMT3sFvqNJuQWqG4, TS10S trig_01NqEhyzXe5FXzjEgiPLaBp1.
