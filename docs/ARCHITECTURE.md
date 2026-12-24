@@ -340,8 +340,8 @@ Since track TSEC1 the path ends with `pg_temp` and every type name in a body car
 | `fx_rates_put(provider, batch)`, `fx_rates_on(provider, day)` | reference exchange rates (track T14R): store a batch of published rates (`INVALID_BATCH`); read the rates of the latest stored day not after a day (`UNKNOWN_PROVIDER`) |
 | `intake_profile_offer(tenant_id, offer_id, offered_by, signatures, body, unfamiliar)` | track TIMPL1: stores a workspace's offer; an id that is there already does nothing; `INVALID_OFFER`, `TENANT_NOT_FOUND`, `TOO_MANY_OFFERS` (`platform_api.intake_profile_offer`) |
 | `intake_profile_offers_of(tenant_id)` | track TIMPL1: that workspace's offers, newest first; the body only while an offer is open (`platform_api.intake_profile_offers_of`) |
-| `intake_profile_withdraw(tenant_id, offer_id)` | track TIMPL1: takes an offer back, and the profile it stands behind unless another workspace's published offer holds the same text; an offer of another workspace: nothing, no error (`platform_api.intake_profile_withdraw`) |
-| `intake_profiles_by_signature(signatures)` | track TIMPL1: the published profiles that share a signature, at most 20: id, name, version, signatures, body (`platform_api.intake_profiles_by_signature`) |
+| `intake_profile_withdraw(tenant_id, offer_id)` | track TIMPL1: takes an offer back, and the profile it stands behind unless another workspace's published offer holds the same text; an offer of another workspace: nothing, no error; `TOO_MANY_OFFERS`, `SHELF_BUSY` (try again) (`platform_api.intake_profile_withdraw`) |
+| `intake_profiles_by_signature(signatures)` | track TIMPL1: the published profiles that share a signature, at most 20: id, name, version, signatures, body; asked with more than 20 signatures or a wrong one: none (`platform_api.intake_profiles_by_signature`) |
 
 Since migration `0102` (F-02) `branding_set` is granted to `erp_admin` only: the client role is
 refused with SQLSTATE `42501`, and the seed sets acme's logo through `platformApi('admin')`.
@@ -9199,8 +9199,10 @@ only when a staff member confirms it. `docs/THREAT_MODEL.md`, row `CF-8 (TIMPL1S
 
 ### The tables
 
-Migrations `4030_intake_profiles.sql`, `4031_intake_profiles_fix.sql` (the limit of 1,000 offers) and
-`4032_intake_profile_offers_profile_idx.sql` (an index, built outside a transaction).
+Migrations `4030_intake_profiles.sql`, `4031_intake_profiles_fix.sql` (the limit of 1,000 offers),
+`4033_intake_profiles_limits.sql` (the limit of a wait and of a search), and two indexes, each built outside a
+transaction and built again by the migrator when a build broke off: `4032_intake_profile_offers_profile_idx.sql` (the
+offers behind a profile) and `4034_intake_profile_offers_state_idx.sql` (the list of staff).
 
 - `platform.intake_profiles` holds what every workspace may read. No column, comment or key names a workspace.
 - `platform.intake_profile_offers` holds who offered what and, in `profile_id`, the profile an offer stands
@@ -9242,6 +9244,12 @@ changes of staff and the deletion of a workspace take it before they lock an off
 statement, so a withdrawal and a publish at the same moment never leave a published profile without a
 standing offer. `intake_profile_offer` does not take it; it locks only its workspace's row.
 
+The order is always the lock of the shelf, then the row of the workspace (`platform.intake_profiles_lock_tenant`), then
+offers, then the profile, and nobody who holds the row of a workspace asks for the shelf, so no two wait in a
+ring; the comment of `leaveShelf` in `packages/server-admin/src/procedures/delete.ts` has the whole order of a deletion. The row is waited for
+5 seconds at most, because everybody else waits for the shelf meanwhile. Then the call is refused with `SHELF_BUSY`:
+nothing was changed, and the same call may be made again.
+
 ### Limits
 
 | Limit | Value | Answer beyond it |
@@ -9253,13 +9261,19 @@ standing offer. `intake_profile_offer` does not take it; it locks only its works
 | signatures of an offer | 1 to 20, none twice | `INVALID_OFFER` |
 | unfamiliar headers of an offer | 2,000 of 1 to 60 characters | `INVALID_OFFER` |
 | profiles in one answer | 20, those that share the most signatures first | the rest is left out |
+| signatures in one search | 20, each 64 hexadecimal characters; one may stand twice | no profile, no error |
+| the wait for the row of the workspace, in a withdrawal and a deletion | 5 seconds | `SHELF_BUSY`; `tenants.delete` answers `CONFLICT` `shelf_busy` |
 
 ### Leaving and restoring
 
-Deleting a workspace deletes its offers. A profile made from them stays published, also when no offer is
-left behind it, because it holds nothing of the workspace. A restore of a workspace changes neither table
-(`RESTORE_OUTSIDE` says `keep`), so it never brings a withdrawn text back. Offers are not in the export of a
-workspace.
+The text a workspace gave leaves with it. `deleteTenant` withdraws each of its published offers with
+`platform_api.intake_profile_withdraw`, so the rule above decides about the profile, and then deletes all its offers. It asks for
+the row of the workspace once before it cancels or removes anything, so a workspace whose row is held is refused with
+everything in place; when the row is held only at the end, the platform transaction is undone whole and running the deletion again finishes it.
+
+A restore of a workspace changes neither table (`RESTORE_OUTSIDE` says `keep`), so it never brings a withdrawn
+text back; nor does putting a deleted workspace back from a backup, whose offers are gone and whose profile stays withdrawn. Offers
+are not in the export of a workspace.
 That list names the offers only: the table of profiles names no workspace, so a restore has nothing to do with it.
 
 ### What TIMPL has to call, and when
@@ -9273,8 +9287,8 @@ That list names the offers only: the table of profiles names no workspace, so a 
    signatures are not exactly those of its body. The same offer id may be sent again after a failure.
 3. **To list and withdraw**: `intake_profile_offers_of` and `intake_profile_withdraw`. A withdrawal may come
    before its offer. The function checks the workspace, not the person: whether this person may withdraw is
-   TIMPL's to decide.
-4. **To use a profile**: `intake_profiles_by_signature`, then `readLearnedBody` on each answer, then the checks
+   TIMPL's to decide. `SHELF_BUSY` means "send it again", as after a failure.
+4. **To use a profile**: `intake_profiles_by_signature`, with 20 signatures at most in one call, then `readLearnedBody` on each answer, then the checks
    of any import plan. The format allows `thousands` equal to `decimal`; only `planIssues` of `@erp/intake`
    refuses that.
 

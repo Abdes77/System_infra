@@ -5538,11 +5538,10 @@ and any workspace may then read it. Nothing changes for people using the app: no
 until track TIMPL, and there is no screen. Described in `docs/ARCHITECTURE.md`, "The shelf of learned import
 profiles (track TIMPL1)", and in the runbook, "Review an offered profile (track TIMPL1)".
 
-Deploy: three additive platform migrations (4030, 4031, 4032), no variable
+Deploy: five additive platform migrations (4030, 4031, 4032, 4033, 4034), no variable, no step by hand
 
-`4032` builds its index outside a transaction (`create index concurrently`). If that build breaks off
-halfway, the invalid index has to be dropped by hand before the migration runs again, as with 1100 and 1101:
-`drop index concurrently platform.intake_profile_offers_profile_idx;`
+`4032` and `4034` each build an index outside a transaction (`create index concurrently if not exists`). If such a build
+breaks off, the migrator itself drops the invalid index and builds it again when it runs the next time.
 
 | Step | Title | Built on | Status |
 | --- | --- | --- | --- |
@@ -5599,7 +5598,7 @@ held the lock (`4032`). Its own review repaired one more: a phone number beside 
 person's name for example, passes the format, and only the staff member who confirms it stops it. A signature is 64
 characters staff cannot check, so a workspace's server that is made to lie could hide a text there. A workspace that
 offers the very text of a published profile keeps it published after the first one withdraws. SQL as `erp_client` can take the
-shelf's lock by its number and hold up withdrawals. A page of 50 offers of 64 KB each, sent on purpose, keeps the
+shelf's lock by its number and hold up withdrawals, for as long as its transaction is open. A page of 50 offers of 64 KB each, sent on purpose, keeps the
 staff server busy for some seconds (calculated, not measured). A workspace that offered a profile itself can tell that some
 other workspace offered the same system. A phone number in digits of another script passes in a name.
 
@@ -5615,5 +5614,22 @@ owed.
 tests removed `node_modules/.vitest-cache` while lint was reading it (a race in the tooling, not repaired here); the second run
 exit 0 in 2,106.3 s (77,839 tests passed, 51 skipped, 0 failed). `pnpm test:e2e`: 190 passed (35.7 min), 0 failed. K1: 0 leaks, 3,070 cases. K2: 19,063 of
 19,063. The two `--reviewed` checks passed. No file deleted but the track's spec folder, which is in the archive. K4 was not measured again on this merge.
+
+**Repairs after a second independent reading (TIMPL1R1, 24 December 2026).** The reading found no way for one workspace to
+read, change or withdraw another's offers. Repaired, each with a test:
+
+- Deleting a workspace now withdraws each offer it had published, by the function a workspace's own withdrawal uses, before it deletes them. Before,
+  the profile stayed published with the text of a customer who was gone, and nobody could remove it.
+- `4032` has the words the migrator looks for, so a half-built index needs no step by hand.
+- A withdrawal and a deletion wait at most 5 seconds for the row of the workspace while everybody else waits for the shelf; then
+  `SHELF_BUSY` (`tenants.delete`: `CONFLICT` `shelf_busy`), nothing is changed, and the same call may be made again (`4033`).
+- A search by signature finds nothing when it is asked with more than 20 signatures or with one that is none (`4033`).
+- The staff list of offers reads a page by an index (`4034`). Its order named the text of the id, which no index held; it now names the
+  column, and the order is the same.
+
+Full `pnpm verify` after the last change of code: exit 0 in 2,027.5 s, 1,905 test files passed and 28 skipped, 77,858 tests passed, 51
+skipped, 0 failed. K1: 0 leaks, 3,070 cases. The two `--reviewed` checks passed. `pnpm accept:run --only verify` ran out of its 1,000 s again (1001.1 s), and
+`docs/acceptance/suites.json` says so; the limit was not raised. These runs used a private PostgreSQL 16 of this step, not the machine's own (the
+decisions of TIMPL1R1 say why). `main` was not merged in this step, and K2, K4 and `pnpm test:e2e` were not run again.
 
 Screens owed: Staff: offered and published profiles: review with unfamiliar words marked; publish, reject, rename, retire (`staff.intakeProfiles.offers`, `.offer`, `.publish`, `.reject`, `.list`, `.get`, `.rename`, `.retire`).

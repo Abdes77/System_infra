@@ -83,6 +83,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DATABASE_NOT_ACTIVE',
   'TOO_MANY_OFFERS',
   'INVALID_OFFER',
+  'SHELF_BUSY',
 ]);
 
 /**

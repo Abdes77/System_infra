@@ -6,13 +6,16 @@
 // removes the tenant's objects from the object store (`t/<tenant>/…`), runs
 // `tenant_fn.purge_tenant` in the tenant's database, and in one platform transaction removes the
 // tenant's platform rows (its restore runs and billing notices included; its `trial_uses` rows
-// stay, the "one card-less trial per address ever" rule outlives the tenant) and its sign-in rows
-// (`../auth/tenant-data.ts`; users who belong to other tenants keep their account) and writes the
-// `staff_audit` row, whose detail names the organization's `stripe_customer_id` and the
-// `stripe_subscription_id` of every deleted subscription row. A tenant with an open restore run is
-// refused (`CONFLICT` `restore_open`). Only the local tools that delete test tenants with stand-in
-// Stripe ids skip the cancelling (`{ cancelSubscriptions: false }`); the procedure never does.
-import { authDb, purgeTenantData, type SqlRunner } from '@erp/db';
+// stay, the "one card-less trial per address ever" rule outlives the tenant; the import profiles
+// that hold its text are withdrawn, `leaveShelf`) and its sign-in rows (`../auth/tenant-data.ts`;
+// users who belong to other tenants keep their account) and writes the `staff_audit` row, whose
+// detail names the organization's `stripe_customer_id` and the `stripe_subscription_id` of every
+// deleted subscription row. A tenant with an open restore run is refused (`CONFLICT`
+// `restore_open`); one whose platform row another transaction holds is answered `CONFLICT`
+// `shelf_busy`, which means "try again". Only the local tools that delete test tenants with
+// stand-in Stripe ids skip the cancelling (`{ cancelSubscriptions: false }`); the procedure never
+// does.
+import { authDb, PlatformApiError, purgeTenantData, type SqlRunner } from '@erp/db';
 import { cancelSubscription, createStripeClient } from '@erp/server';
 import { objectStore } from '@erp/server/adapters';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
@@ -83,6 +86,55 @@ async function cancelTenantSubscriptions(tenantId: string): Promise<void> {
 }
 
 /**
+ * Locks the tenant's platform row as its deletion does, waiting 5 seconds at most: `SHELF_BUSY`
+ * when another transaction holds it longer (`platform.intake_profiles_lock_tenant`, migration 4033).
+ */
+async function lockTenant(db: SqlRunner, tenantId: string): Promise<void> {
+  try {
+    await db.query('select platform.intake_profiles_lock_tenant($1::uuid, true)', [tenantId]);
+  } catch (error) {
+    const { code, message } = error as { code?: unknown; message?: unknown };
+    if (code === 'P0001' && message === 'SHELF_BUSY') throw new PlatformApiError('SHELF_BUSY');
+    throw error;
+  }
+}
+
+/**
+ * Takes the tenant's offers of import profiles off the shelf (track TIMPL1; the offers reference
+ * platform.tenants without a cascade). The text the tenant gave leaves with it: each published
+ * offer is withdrawn by the rule a workspace's own withdrawal follows
+ * (`platform_api.intake_profile_withdraw`), so its profile goes with its text unless a published
+ * offer of another tenant holds the very same text. Then the offers are deleted.
+ *
+ * The order of the locks of a deletion, so that it and the changes of the shelf never wait for each
+ * other in a ring:
+ * 1. the tenant's own rows in the other platform and sign-in tables (no function of the shelf
+ *    locks one of them);
+ * 2. the lock of the whole shelf;
+ * 3. the tenant's row, waited for 5 seconds at most;
+ * 4. offers, then the profile, also offers of other tenants, whose tenant rows it never locks;
+ * 5. what goes with the tenant's row by cascade (nothing of the shelf).
+ * A withdrawal takes 2, 3, 4 and staff who publish, reject, rename or retire take 2, 4, so all of
+ * them and a second deletion pass one after the other at 2. An offer takes 3 alone and never asks
+ * for 2. So nobody who holds the tenant's row waits for the shelf, and this must not either: the
+ * row may never be locked before the shelf in the same transaction.
+ */
+async function leaveShelf(tx: SqlRunner, tenantId: string): Promise<void> {
+  await tx.query('select platform.intake_profiles_lock()');
+  await lockTenant(tx, tenantId);
+  // A later statement than the lock, so that it sees what staff published just before.
+  await tx.query(
+    `select platform_api.intake_profile_withdraw(o.tenant_id, o.id)
+       from platform.intake_profile_offers o
+      where o.tenant_id = $1::uuid and o.state = 'published'`,
+    [tenantId],
+  );
+  await tx.query('delete from platform.intake_profile_offers where tenant_id = $1::uuid', [
+    tenantId,
+  ]);
+}
+
+/**
  * Deletes one tenant completely: first it cancels its Stripe subscriptions (unless
  * `options.cancelSubscriptions` is false; a failure throws `TenantDeleteError` and nothing is
  * deleted), then its objects in the object store, its rows in its tenant
@@ -91,6 +143,11 @@ async function cancelTenantSubscriptions(tenantId: string): Promise<void> {
  * tenant before it calls this. `beforeCommit` runs inside the platform transaction, after the
  * rows are gone, with the Stripe ids; a throw there leaves the platform and sign-in rows in place.
  * Safe to run again after a failure: the purge deletes what is left.
+ *
+ * A tenant whose platform row another transaction holds for more than 5 seconds is refused with
+ * `PlatformApiError` `SHELF_BUSY`, "try again". That is asked before anything is cancelled or
+ * removed; when it happens only later, the platform transaction is undone whole, and the second run
+ * finishes the deletion.
  */
 export async function deleteTenant(
   tenantId: string,
@@ -98,6 +155,8 @@ export async function deleteTenant(
   options: DeleteTenantOptions = {},
 ): Promise<DeletedTenant> {
   if (!UUID.test(tenantId)) throw new TypeError('deleteTenant: the tenant id must be a UUID');
+  // On its own, so the row is free again at once: it only finds out whether the deletion can end.
+  await lockTenant(authDb('admin'), tenantId);
   // Before anything is removed: a subscription left running would go on charging (Q6.45).
   if (options.cancelSubscriptions !== false) await cancelTenantSubscriptions(tenantId);
   // Only the prefix of this tenant; a second call finds nothing there and succeeds.
@@ -140,12 +199,8 @@ export async function deleteTenant(
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [
       tenantId,
     ]);
-    // Offers of import profiles (TIMPL1S03): they reference platform.tenants without a cascade.
-    // What was published from them stays, as it holds nothing of the tenant.
-    await tx.query('select platform.intake_profiles_lock()');
-    await tx.query('delete from platform.intake_profile_offers where tenant_id = $1::uuid', [
-      tenantId,
-    ]);
+    // After the tenant's other rows and right before its own: the order of the locks.
+    await leaveShelf(tx, tenantId);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,
@@ -208,6 +263,9 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
       }),
     );
   } catch (error) {
+    if (error instanceof PlatformApiError && error.code === 'SHELF_BUSY') {
+      throw errors.CONFLICT({ data: { reason: 'shelf_busy' } });
+    }
     if (!(error instanceof TenantDeleteError)) throw error;
     // The subscription still running is named in `fields`, the one list the answer carries.
     throw errors.CONFLICT({

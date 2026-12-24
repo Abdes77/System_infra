@@ -5,6 +5,7 @@
 // Used by the attack cases of both halves (`attack.test.ts` here and
 // `packages/server/test/isolation/intake-profiles.test.ts`).
 import type { DraftOp } from '@erp/config';
+import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { pollUntil, withConn } from '@erp/db/testing';
 import type { LearnedBody } from '@erp/server';
@@ -277,6 +278,37 @@ export const withdraw = (tenantId: string, offerId: string): Promise<Rows> =>
 // ---------- two calls that meet ----------
 
 /**
+ * The session that waits for a lock of one of `ahead`, not one of them. A call that ends without
+ * waiting is an error: it took no lock.
+ */
+export function waiterOf(
+  holder: SqlRunner,
+  which: string,
+  call: Promise<unknown>,
+  ahead: number[],
+): Promise<number> {
+  let ended = false;
+  const end = () => {
+    ended = true;
+  };
+  call.then(end, end);
+  return pollUntil(async () => {
+    const over = ended;
+    const [waiter] = await holder.query<{ pid: number }>(
+      `select l.pid from pg_catalog.pg_locks l
+        where not l.granted and l.pid <> all($1::int[])
+          and pg_catalog.pg_blocking_pids(l.pid) && $1::int[]
+        limit 1`,
+      [ahead],
+    );
+    if (!waiter && over) {
+      throw new Error(`intake_profile race: the ${which} call ended without waiting`);
+    }
+    return waiter?.pid;
+  });
+}
+
+/**
  * Holds the row of an offer in a transaction of the test, starts `first`, starts `second` once a
  * session waits for the held row, lets the row go once another session waits behind one of the
  * two, and gives both answers. A call that ends without waiting fails the race: it took no lock.
@@ -290,28 +322,6 @@ export function meetAt<A, B>(
   second: () => Promise<B>,
 ): Promise<[A, B]> {
   return withConn('migrator', 'platform', async (holder) => {
-    /** The session that waits for a lock of one of `ahead`, not one of them. */
-    const waiterOf = (which: string, call: Promise<unknown>, ahead: number[]): Promise<number> => {
-      let ended = false;
-      const end = () => {
-        ended = true;
-      };
-      call.then(end, end);
-      return pollUntil(async () => {
-        const over = ended;
-        const [waiter] = await holder.query<{ pid: number }>(
-          `select l.pid from pg_catalog.pg_locks l
-            where not l.granted and l.pid <> all($1::int[])
-              and pg_catalog.pg_blocking_pids(l.pid) && $1::int[]
-            limit 1`,
-          [ahead],
-        );
-        if (!waiter && over) {
-          throw new Error(`intake_profile race: the ${which} call ended without waiting`);
-        }
-        return waiter?.pid;
-      });
-    };
     await holder.query('begin');
     const [held] = await holder.query<{ pid: number }>(
       `select pg_catalog.pg_backend_pid() as pid from ${OFFERS} where id = $1::uuid for update`,
@@ -319,9 +329,9 @@ export function meetAt<A, B>(
     );
     if (!held) throw new Error(`intake_profile race: no offer ${offerId}`);
     const one = first();
-    const waiting = await waiterOf('first', one, [held.pid]);
+    const waiting = await waiterOf(holder, 'first', one, [held.pid]);
     const two = second();
-    await waiterOf('second', two, [held.pid, waiting]);
+    await waiterOf(holder, 'second', two, [held.pid, waiting]);
     await holder.query('commit');
     return Promise.all([one, two]);
   });

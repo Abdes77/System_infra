@@ -1,5 +1,5 @@
 // The shelf of learned import profiles (TIMPL1S03, docs/design/part-40-changes.md L7, L9 and
-// section 7): the two tables and the four functions of platform migration 4030, called as
+// section 7): the two tables and the four functions of platform migrations 4030 to 4034, called as
 // erp_client, and the same limits asked by the table checks as the migrator. What one workspace
 // can reach of another is `packages/server/test/isolation/intake-profiles.test.ts`; the helpers
 // are those of the staff half. Two calls that meet are made to by a lock and `pg_blocking_pids`,
@@ -7,6 +7,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { readLearnedBody } from '../../server/src/intake/learned/format.ts';
 import { edgeBody } from '../../server/test/intake/learned/wrong-bodies.ts';
+import { OFFERS_PAGE } from '../../server-admin/src/procedures/intake-profiles.ts';
 import {
   asClient,
   asMigrator,
@@ -367,6 +368,35 @@ describe('the limits', () => {
   });
 });
 
+describe('a search by signature', () => {
+  it('beyond 20 signatures, or with one that is none, it finds nothing', async () => {
+    const good = newSignature();
+    const id = await plantProfile({ name: NAME, signatures: [good], body: { version: 1 } });
+    const found = async (asked: unknown[]) =>
+      (
+        await asClient('select * from platform_api.intake_profiles_by_signature($1::text[])', [
+          asked,
+        ])
+      ).map((r) => r.id);
+    expect(await found([good, ...signatures(19)])).toEqual([id]);
+    // Two sheets of one shape have one signature: twice is no fault.
+    expect(await found([good, good])).toEqual([id]);
+    for (const [label, asked] of [
+      ['21 signatures', [good, ...signatures(20)]],
+      ['one signature 21 times', Array.from({ length: 21 }, () => good)],
+      ['100,000 signatures', Array.from({ length: 100_000 }, () => good)],
+      ['one of 63 characters', [good, 'a'.repeat(63)]],
+      ['one of 65 characters', [good, 'a'.repeat(65)]],
+      ['one of a million characters', [good, 'a'.repeat(1_000_000)]],
+      ['one in capitals', [good, 'A'.repeat(64)]],
+      ['one and a line end', [good, `${good}\n`]],
+      ['a null', [good, null]],
+    ] as const) {
+      expect(await found([...asked]), label).toEqual([]);
+    }
+  });
+});
+
 describe('the shelf stays small and quick', () => {
   /** Offers of a tenant that are no longer open, planted at once. */
   const past = (tenantId: string, count: number) =>
@@ -405,6 +435,40 @@ describe('the shelf stays small and quick', () => {
       return JSON.stringify(rows);
     });
     expect(plan).toContain('intake_profile_offers_profile_idx');
+  });
+
+  it('the list of offers of staff is read in its order by an index, on the first page and on a later one', async () => {
+    const tenantId = await workspace();
+    // Enough offers, seen by this transaction alone, that the planner is left to choose for itself.
+    const plans = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query(
+        `insert into ${OFFERS} (id, tenant_id, offered_by, offered_at, state, signatures, body)
+         select gen_random_uuid(), $1::uuid, gen_random_uuid(), now() - n * interval '1 minute',
+                case when n % 4 = 0 then 'offered' else 'withdrawn' end, array[repeat('a', 64)],
+                case when n % 4 = 0 then '{"version": 1}'::jsonb end
+           from generate_series(1, 8000) as n`,
+        [tenantId],
+      );
+      await c.query(`analyze ${OFFERS}`);
+      await c.query('set local plan_cache_mode = force_custom_plan');
+      const plan = async (at: string | null, id: string | null) =>
+        (await c.query(`explain ${OFFERS_PAGE}`, ['offered', at, id, 51]))
+          .map((r) => String(r['QUERY PLAN']))
+          .join('\n');
+      const both = [
+        await plan(null, null),
+        await plan(new Date(Date.now() - 86_400_000).toISOString(), newId()),
+      ];
+      await c.query('rollback');
+      return both;
+    });
+    for (const plan of plans) {
+      expect(plan).toContain('Index Scan using intake_profile_offers_state_idx');
+      expect(plan).toMatch(/Index Cond: \(+state = 'offered'/);
+      // The index holds the order of the list, so a page is read and nothing is sorted.
+      expect(plan).not.toContain('Sort');
+    }
   });
 });
 
@@ -660,5 +724,6 @@ describe('the methods of PlatformApi', () => {
     expect(await codeOf(offer(draft(tenantId)))).toBe('TOO_MANY_OFFERS');
     await fill(tenantId, 200, 'remembered');
     expect(await codeOf(pa.intake_profile_withdraw(tenantId, newId()))).toBe('TOO_MANY_OFFERS');
+    // The fourth, `SHELF_BUSY`: `packages/server-admin/test/intake-profiles/locks.test.ts`.
   });
 });

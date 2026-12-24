@@ -687,10 +687,15 @@ export interface PlatformApi {
    * Withdraws the tenant's offer: its text goes, and the profile made from it too, unless another
    * tenant offered the same text. An id nobody has is remembered, so that the offer is not taken
    * when it comes later (`TOO_MANY_OFFERS` after 200 of them). An offer of another tenant:
-   * nothing, no error.
+   * nothing, no error. `SHELF_BUSY` when the tenant's row is held for more than 5 seconds: nothing
+   * was changed, and the same call may be made again.
    */
   intake_profile_withdraw(tenantId: string, offerId: string): Promise<void>;
-  /** The published profiles that share a signature, the best match first; at most 20. */
+  /**
+   * The published profiles that share a signature, the best match first; at most 20. Asked with
+   * more than 20 signatures, or with one that is not 64 lower-case hexadecimal characters, it finds
+   * nothing and says nothing: a caller with more tables than that asks more than once.
+   */
   intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
 }
 
@@ -995,7 +1000,9 @@ export type PlatformErrorCode =
   | 'DATABASE_IN_USE'
   | 'DATABASE_NOT_ACTIVE'
   | 'TOO_MANY_OFFERS'
-  | 'INVALID_OFFER';
+  | 'INVALID_OFFER'
+  /** The row a change of the shelf of import profiles needs is held: nothing changed, try again. */
+  | 'SHELF_BUSY';
 
 // ---------- write path (tenancy.md §5) ----------
 

@@ -1,8 +1,10 @@
 // Leaving and restoring (track TIMPL1; docs/design/part-40-changes.md L9 and "One line each" of
-// section 7, case 25): deleting a workspace deletes its offers and leaves the profiles, and
-// restoring a workspace changes neither, so a restore never brings a withdrawn text back. Offers are
-// made as a workspace's server makes them (`platform_api.intake_profile_offer` as `erp_client`),
-// profiles through `staff.intakeProfiles.publish`. The profiles this file makes are removed by id.
+// section 7, case 25): deleting a workspace withdraws its published offers, so that its text leaves
+// the shelf with it, and deletes them all; restoring a workspace, also a deleted one that was put
+// back, changes neither table, so a restore never brings a withdrawn text back. Offers are made as
+// a workspace's server makes them (`platform_api.intake_profile_offer` as `erp_client`), profiles
+// through `staff.intakeProfiles.publish`. The profiles this file makes are removed by id. The locks
+// of a deletion are in `locks.test.ts`.
 import { newId } from '@erp/db/id';
 import { createTestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -81,9 +83,8 @@ afterAll(async () => {
 
 // ---------- offering, publishing ----------
 
-/** An offer with a word and a signature of its own, sent as the workspace's server sends it. */
-async function offer(tenantId: string, signature = newSignature()) {
-  const word = plantedWord();
+/** An offer, by default with a word and a signature of its own, sent as a workspace's server does. */
+async function offer(tenantId: string, signature = newSignature(), word = plantedWord()) {
   const body = bodyWith(word, signature, template);
   const id = newId();
   await asClient(
@@ -171,48 +172,105 @@ async function shelf() {
 }
 
 describe('leaving', () => {
-  it('deleting: a workspace takes its offers with it and leaves those of another', async () => {
+  it('deleting: the text of the only workspace that offered it leaves with the workspace', async () => {
+    const a = await workspace();
+    const signature = newSignature();
+    const made = await offer(a, signature);
+    const profileId = await publish(made);
+    expect(await rowsHolding(made.word)).toEqual([OFFERS, PROFILES]);
+    expect(await answeredBy(signature)).toEqual([profileId]);
+
+    await deleteTenant(a);
+
+    expect(await tenantGone(a)).toBe(true);
+    expect(await profilesWith([signature])).toMatchObject([
+      { id: profileId, state: 'withdrawn', body: null },
+    ]);
+    expect(await rowsHolding(made.word)).toEqual([]);
+    expect(await answeredBy(signature)).toEqual([]);
+  });
+
+  it('deleting: a retired profile loses the text too', async () => {
+    const a = await workspace();
+    const made = await offer(a);
+    const profileId = await publish(made);
+    await staffCall('retire', { profileId });
+    expect(await rowsHolding(made.word)).toEqual([OFFERS, PROFILES]);
+
+    await deleteTenant(a);
+
+    expect(await profilesWith([made.signature])).toMatchObject([
+      { id: profileId, state: 'withdrawn', body: null },
+    ]);
+    expect(await rowsHolding(made.word)).toEqual([]);
+  });
+
+  it('deleting: a workspace takes all its offers with it, and those of another stand', async () => {
     const s = await shelf();
     expect(await rowsHolding(s.open.word)).toEqual([OFFERS]);
     expect(await rowsHolding(s.published.word)).toEqual([OFFERS, PROFILES]);
-    const bRows = [await rowText(OFFERS, s.bOpen.id), await rowText(OFFERS, s.bBehind.id)];
-    const profile = await rowText(PROFILES, s.profileId);
-    expect(bRows).not.toContain(null);
-    expect(profile).not.toBeNull();
+    const bOpen = await rowText(OFFERS, s.bOpen.id);
+    expect(bOpen).not.toBeNull();
 
     await deleteTenant(s.a);
 
     expect(await tenantGone(s.a)).toBe(true);
     expect(await offersOfTenant(s.a)).toBe(0);
-    for (const gone of [s.open, s.rejected, s.withdrawn]) {
+    for (const gone of [s.open, s.published, s.rejected, s.withdrawn]) {
       expect(await rowsHolding(gone.word)).toEqual([]);
     }
-    expect([await rowText(OFFERS, s.bOpen.id), await rowText(OFFERS, s.bBehind.id)]).toEqual(bRows);
-    // The profile made from A's offer stays, with A's text, and is still answered.
-    expect(await rowText(PROFILES, s.profileId)).toBe(profile);
-    expect(await profilesWith([s.signature])).toMatchObject([
-      { id: s.profileId, state: 'published', body: s.published.body },
-    ]);
-    expect(await rowsHolding(s.published.word)).toEqual([PROFILES]);
-    expect(await answeredBy(s.signature)).toEqual([s.profileId]);
-  });
-
-  it('deleting: after it, the other workspace can still take the profile back', async () => {
-    const s = await shelf();
-    await deleteTenant(s.a);
-    expect(await answeredBy(s.signature)).toEqual([s.profileId]);
-
-    await withdraw(s.b, s.bBehind.id);
-
-    expect(await offerRow(s.bBehind.id)).toMatchObject({ state: 'withdrawn', body: null });
+    expect(await rowText(OFFERS, s.bOpen.id)).toBe(bOpen);
+    // The profile held A's text. B's offer behind it had another one, and waits for staff again.
     expect(await profilesWith([s.signature])).toMatchObject([
       { id: s.profileId, state: 'withdrawn', body: null },
     ]);
+    expect(await offerRow(s.bBehind.id)).toMatchObject({
+      state: 'offered',
+      body: s.bBehind.body,
+      profile_id: null,
+    });
     expect(await answeredBy(s.signature)).toEqual([]);
-    expect(await rowsHolding(s.published.word)).toEqual([]);
-    expect(await rowsHolding(s.bBehind.word)).toEqual([]);
-    // B's other offer stands.
-    expect(await offerRow(s.bOpen.id)).toMatchObject({ state: 'offered', body: s.bOpen.body });
+  });
+
+  it('deleting: a profile stays while another workspace offers the very same text', async () => {
+    const [a, b] = [await workspace(), await workspace()];
+    const ofA = await offer(a);
+    const ofB = await offer(b, ofA.signature, ofA.word);
+    const profileId = await publish(ofA);
+    expect(await publish(ofB, profileId)).toBe(profileId);
+    const before = [await rowText(PROFILES, profileId), await rowText(OFFERS, ofB.id)];
+    expect(before).not.toContain(null);
+
+    await deleteTenant(a);
+
+    expect(await offersOfTenant(a)).toBe(0);
+    expect([await rowText(PROFILES, profileId), await rowText(OFFERS, ofB.id)]).toEqual(before);
+    expect(await answeredBy(ofA.signature)).toEqual([profileId]);
+
+    // The other workspace can still take it back, and then nobody holds the text.
+    await withdraw(b, ofB.id);
+    expect(await offerRow(ofB.id)).toMatchObject({ state: 'withdrawn', body: null });
+    expect(await profilesWith([ofA.signature])).toMatchObject([
+      { id: profileId, state: 'withdrawn', body: null },
+    ]);
+    expect(await answeredBy(ofA.signature)).toEqual([]);
+    expect(await rowsHolding(ofA.word)).toEqual([]);
+  });
+
+  it('deleting: two published offers of one workspace do not keep its text for each other', async () => {
+    const a = await workspace();
+    const first = await offer(a);
+    const again = await offer(a, first.signature, first.word);
+    const profileId = await publish(first);
+    await publish(again, profileId);
+
+    await deleteTenant(a);
+
+    expect(await offersOfTenant(a)).toBe(0);
+    expect(await profilesWith([first.signature])).toMatchObject([
+      { id: profileId, state: 'withdrawn', body: null },
+    ]);
+    expect(await rowsHolding(first.word)).toEqual([]);
   });
 
   it('deleting: a workspace with no offer goes as before', async () => {
@@ -287,6 +345,52 @@ async function restore(tenant: RestoreTestTenant, at: Date): Promise<void> {
   expect(left).toEqual([]);
 }
 
+/**
+ * The platform and sign-in rows of a workspace as they are now, with the row of its own database
+ * that says how its records are kept, and how to put them back: what an
+ * operator does by hand with a workspace that was deleted, from a backup of the platform database,
+ * before its own data can be restored (the restore refuses a workspace that has no row).
+ */
+async function keptRows(tenant: RestoreTestTenant): Promise<() => Promise<void>> {
+  const tables = [
+    ['platform.tenants', 'id', tenant.tenantId],
+    ['platform.tenant_domains', 'tenant_id', tenant.tenantId],
+    ['auth.organization', 'id', tenant.tenantId],
+    ['auth."user"', 'id', tenant.ownerId],
+    ['auth.member', 'organization_id', tenant.tenantId],
+  ] as const;
+  const kept: { table: string; rows: string }[] = [];
+  for (const [table, column, id] of tables) {
+    const [found] = await asMigrator(
+      `select jsonb_agg(to_jsonb(x))::text as rows from ${table} x where x.${column} = $1::uuid`,
+      [id],
+    );
+    expect(found?.rows, table).not.toBeNull();
+    kept.push({ table, rows: String(found?.rows) });
+  }
+  const own = 'tenant.storage_state';
+  const [state] = await onTenant(tenant.tenantId, (q) =>
+    q(`select to_jsonb(x)::text as row from ${own} x where x.tenant_id = $1::uuid`, [
+      tenant.tenantId,
+    ]),
+  );
+  return async () => {
+    for (const { table, rows } of kept) {
+      await asMigrator(
+        `insert into ${table} select * from jsonb_populate_recordset(null::${table}, $1::text::jsonb)`,
+        [rows],
+      );
+    }
+    await onTenant(tenant.tenantId, (q) =>
+      q(
+        `insert into ${own} select * from jsonb_populate_record(null::${own}, $1::text::jsonb)
+         on conflict do nothing`,
+        [state?.row],
+      ),
+    );
+  };
+}
+
 /** The restore's declared treatment of the offers; the engine leaves a `keep` table as it is. */
 const expectOffersKept = () =>
   expect(RESTORE_OUTSIDE['platform.intake_profile_offers']?.treatment).toBe('keep');
@@ -353,6 +457,36 @@ describe('restoring a workspace leaves the shelf as it is', () => {
         body: null,
         unfamiliar: [],
       });
+      expect(await profilesWith([made.signature])).toMatchObject([
+        { id: profileId, state: 'withdrawn', body: null },
+      ]);
+      expect(await rowsHolding(made.word)).toEqual([]);
+      expect(await answeredBy(made.signature)).toEqual([]);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'restoring: a deleted workspace that is put back from a backup publishes nothing by itself',
+    async () => {
+      expectOffersKept();
+      const rc = await seedRestoreTenant('ic');
+      tenantIds.push(rc.tenantId);
+      const made = await offer(rc.tenantId);
+      const profileId = await publish(made);
+      expect(await answeredBy(made.signature)).toEqual([profileId]);
+      // The backup is taken while the offer is published.
+      const takenAt = new Date(Date.now() - 100_000);
+      await kit.capture(takenAt);
+      const putBack = await keptRows(rc);
+
+      await deleteTenant(rc.tenantId);
+      expect(await tenantGone(rc.tenantId)).toBe(true);
+      await putBack();
+      await restore(rc, new Date(takenAt.getTime() + 30_000));
+
+      expect(await tenantGone(rc.tenantId)).toBe(false);
+      expect(await offersOfTenant(rc.tenantId)).toBe(0);
       expect(await profilesWith([made.signature])).toMatchObject([
         { id: profileId, state: 'withdrawn', body: null },
       ]);

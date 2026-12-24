@@ -2808,9 +2808,12 @@ profiles with `staff.intakeProfiles.list { state }` and read one with `staff.int
 
 **When a workspace withdraws.** Its offer's text is gone at once, and staff have nothing to do. If the offer was
 published, the profile is withdrawn too and its text deleted, unless a published offer of another workspace has the same
-text. The other offers behind a withdrawn profile come back to the open list: judge and publish them again. When a
-workspace is deleted its offers go, but what was published stays. A restore of a workspace does not
-bring an offer or a withdrawn text back.
+text. The other offers behind a withdrawn profile come back to the open list: judge and publish them again. Deleting
+a workspace does the same for each offer it had published, and then removes all its offers. A restore of a workspace does not
+bring an offer or a withdrawn text back, also not when a deleted workspace is put back from a backup.
+
+**When `tenants.delete` answers `CONFLICT` with `shelf_busy`.** Another change of the same workspace was running for more than 5
+seconds. Send the same `tenants.delete` again; it finishes what is left.
 
 Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
 confirmed headers.

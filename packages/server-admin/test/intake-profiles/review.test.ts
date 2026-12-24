@@ -1,7 +1,7 @@
 // Attack cases added by the independent review of the shelf of learned import profiles (TIMPL1S06;
 // docs/design/part-40-changes.md L4 to L9): who gets past the gate, what a request written in
-// another way leaves in the staff audit, an offer that changes while staff look at it, and seeded
-// orders of every change, after each of which no text stands that nobody offers any more.
+// another way leaves in the staff audit, an offer that changes while staff look at it, and four
+// seeded runs of random changes, after each pair of which no text stands that nobody offers.
 import { STAFF_PERMISSIONS } from '@erp/api-contract-admin';
 import { newId } from '@erp/db/id';
 import { createTestTenant } from '@erp/db/testing';
@@ -420,7 +420,7 @@ describe('an offer that is not what staff looked at', () => {
   });
 });
 
-describe('every order of leaving', () => {
+describe('seeded random changes of the shelf, two at a time', () => {
   /** The same numbers for the same seed (mulberry32). */
   function randomOf(seed: number): (below: number) => number {
     let a = seed;
@@ -433,13 +433,13 @@ describe('every order of leaving', () => {
   }
 
   /**
-   * Three workspaces, one signature, three texts, 60 changes two at a time. After each pair: a text
-   * stands only while an offer holds it (or a workspace that offered it was deleted), a published
-   * profile has an offer behind it (the same exception), and an offer is behind a profile that is
-   * not withdrawn.
+   * Three workspaces, one signature, three texts, 60 changes two at a time, among them the deletion
+   * of up to two workspaces: four seeds, so a sample of the orders and not all of them. After each
+   * pair: a text stands only while an offer holds it, a published profile has an offer behind it,
+   * and an offer is behind a profile that is not withdrawn.
    */
   it.each([1, 2, 3, 4])(
-    'leaving: seed %i, no text and no profile outlives its offers',
+    'seed %i: after each of 30 pairs of offers, publishes, withdrawals, rejections, retirements and deletions, every text on the shelf is held by an offer that stands',
     async (seed) => {
       const random = randomOf(seed);
       const pick = <T>(list: readonly T[]): T => list[random(list.length)] as T;
@@ -447,8 +447,6 @@ describe('every order of leaving', () => {
       const words = [plantedWord(), plantedWord(), plantedWord()];
       let tenants = [await workspace(), await workspace(), await workspace()];
       const offers: Offered[] = [];
-      /** The texts a deleted workspace had offered: what was published of them may stay. */
-      const orphaned = new Set<string>();
       const profiles = async () =>
         (await asMigrator(
           `select id::text as id, state, body::text as body from ${PROFILES} where signatures && $1::text[]`,
@@ -474,11 +472,10 @@ describe('every order of leaving', () => {
         if (kind < 9) return () => withdraw(offer.tenantId, offer.id);
         if (kind === 9) return () => call('reject', { offerId: offer.id, reason: 'duplicate' });
         if (kind === 10 && profile) return () => call('retire', { profileId: profile });
-        // Two workspaces go, late: what stood before had no exception.
+        // Two workspaces go, late: there is something to take with them by then.
         if (kind === 11 && round > 20 && tenants.length > 1) {
           const gone = pick(tenants);
           tenants = tenants.filter((id) => id !== gone);
-          for (const { tenantId, word } of offers) if (tenantId === gone) orphaned.add(word);
           await asMigrator(`update platform.tenants set status = 'closed' where id = $1::uuid`, [
             gone,
           ]);
@@ -505,12 +502,12 @@ describe('every order of leaving', () => {
         for (const word of words) {
           const isOffered = standing.some(({ body }) => String(body).includes(word));
           const isPublished = now.some(({ body }) => body?.includes(word));
-          if (isPublished && !orphaned.has(word)) expect(isOffered, `round ${round}`).toBe(true);
+          if (isPublished) expect(isOffered, `round ${round}`).toBe(true);
           if (!isOffered && !isPublished) expect(await rowsHolding(word)).toEqual([]);
         }
         for (const { id, state } of now) {
           const behind = standing.filter((o) => o.state === 'published' && o.profile === id);
-          if (state === 'published' && orphaned.size === 0) {
+          if (state === 'published') {
             expect(behind.length, `round ${round}`).toBeGreaterThan(0);
           }
           if (state === 'withdrawn') expect(behind, `round ${round}`).toEqual([]);

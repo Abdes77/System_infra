@@ -167,6 +167,16 @@ const OFFER = `select id::text as id, state, offered_at,
   from platform.intake_profile_offers`;
 /** A row without `offered_by` is a remembered withdrawal and no offer (migration 4030). */
 const IS_OFFER = 'offered_by is not null';
+/**
+ * A page of the offers of one state, oldest first: state, time and id of the cursor, how many. The
+ * order names the column of the table: `id` alone would be the text of the answer, which the index
+ * of migration 4034 does not hold.
+ */
+export const OFFERS_PAGE = `${OFFER} o
+  where ${IS_OFFER} and state = $1
+    and ($2::text is null or (o.offered_at, o.id) > ($2::text::timestamptz, $3::text::uuid))
+  order by o.offered_at, o.id
+  limit $4`;
 
 /** The body of a row when it is there and in the format, else null. */
 function readable(stored: unknown): LearnedBody | null {
@@ -208,14 +218,12 @@ export const intakeProfilesOffers = impl.staff.intakeProfiles.offers.handler(
   async ({ input, errors }) => {
     const [at, id] = readCursor(errors, input.cursor, [isTime, isId]);
     const db = authDb('admin');
-    const rows = await db.query<OfferRow>(
-      `${OFFER}
-        where ${IS_OFFER} and state = $1
-          and ($2::text is null or (offered_at, id) > ($2::text::timestamptz, $3::text::uuid))
-        order by offered_at, id
-        limit $4`,
-      [input.state ?? 'offered', at, id, PAGE + 1],
-    );
+    const rows = await db.query<OfferRow>(OFFERS_PAGE, [
+      input.state ?? 'offered',
+      at,
+      id,
+      PAGE + 1,
+    ]);
     const page = rows.slice(0, PAGE);
     const last = page.at(-1);
     return {
