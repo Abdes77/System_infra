@@ -491,3 +491,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 07:27 UTC: TAS5 parked (752ef0414, 11 of 20, nothing unreviewed). Main cc4631227 green.
 - 2026-12-24 07:30 UTC: TPO9 parked (273a4355e, 12 of 14); its interface is complete for TPO11 and TPO12.
 - 2026-12-24 07:32 UTC: TAS3 parked (d315e048d, 9 of 12, S08 unreviewed).
+- 2026-12-24 07:36 UTC: TVSP2: pull request 196 in the lane (486ce89d9, main cc4631227), GitHub's run is its whole verify; condition: the planted leak must be red with its undo blocks (result before 08:20).

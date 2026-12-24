@@ -62,3 +62,4 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TAS5: 11 of 20, head 752ef0414, `autobuild/RUN.md`; next: merge main, then TAS5S11r. Check-in trig_01WNx1yjAFd5Son71rAPSeqK.
 - TPO9: 12 of 14, head 273a4355e, `autobuild/handoff/TPO9.md`; next: S09, S10, closing (main not merged). TPO11 and TPO12 can start from 273a4355e (merge it into a branch from main, remove TPO9's run files).
 - TAS3: 9 of 12, S08 built but NOT reviewed (Fable), head d315e048d, `autobuild/RUN.md`; then S09, S10, main (about 23 conflicts). Check-in trig_016aN2F9ndvW7GfLZcbcxY1W.
+- TVSP2: pull request 196, 13 of 15; the run lies in `autobuild/archive/TVSP2/`; lands only when its planted leak was shown red (its session says so); then steps 08 and 09.
