@@ -525,6 +525,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIMPVA: chain f, since 2026-12-24T23:11Z
 - TIMPVD: chain f, since 2026-12-24T23:12Z
 - TIMPVG: chain d, since 2026-12-22T21:21Z
+- TIMPVH: chain f, since 2026-12-24T23:12Z
 - TIMPVJ: chain f, since 2026-12-24T23:12Z
 - TIMPVM: chain d, since 2026-12-22T22:22Z
 - TIMPVN: chain f, since 2026-12-24T23:12Z
