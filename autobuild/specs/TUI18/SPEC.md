@@ -82,7 +82,7 @@ Fifteen rows; each is marked "built by TUI18" in the table's own wording when it
    `https://www.example.com`: the form offers to add the other of the two. The greeting has at most 500 characters.
 10. `inbox.ai.settings.set` replaces **all** settings at a version that `inbox.settings.bind` also moves. On `CONFLICT` the form
     keeps what was typed, reads the new settings and says so. Issues come with paths (`settings.hours.weekly.monday.0.close`).
-    At most 16,384 bytes in all (`too_large`). `get` with `issues` means the stored value was unreadable, the AI is off and the form
+    At most 16,384 bytes in all (`too_large`). `get` always answers `issues`; when it is not empty the stored value was unreadable, the AI is off and the form
     holds the defaults: the page says it, and says before saving that saving replaces the stored value.
 11. `aiMode` of a channel is changed through `channels.update` with the channel's own `expectedVersion`; `enabled` in the
     AI settings is the main switch: a channel set to `auto` sends nothing while it is off. Both are said beside each other.
@@ -95,7 +95,7 @@ Fifteen rows; each is marked "built by TUI18" in the table's own wording when it
 13. Reading the site: `knowledge_crawl_running`, `knowledge_crawl_limit` (3 a day), one source only. `add` and `crawl` have the
     effect `spend`. While `queued` or `crawling` the page asks again every 5 seconds, only while it is visible, and stops at the end
     or after 30 minutes (`CRAWL_STALE_MINUTES`) of its own waiting or by the source's `updatedAt`, whichever comes first: then "Read the site now" is offered again. The server decides:
-    its answer `knowledge_crawl_running` means "still reading".
+    its answer `knowledge_crawl_running` means "still reading". The answer has one number, `pagesFound` (the pages read), and the source's own error code, never a page's.
 14. A visitor's list of messages has a body, an author and a time, and **no sign of a file**. A message that is only a file has
     an empty body.
 15. A page on another site can never read why it was refused (F-TWEM-1): no refusal has CORS headers, so refused, ended and offline
@@ -112,6 +112,15 @@ Fifteen rows; each is marked "built by TUI18" in the table's own wording when it
 19. Resuming goes through `POST session`; with an ended token the server starts a **new** session, without a name, counted against 10 an hour per address. The client keeps
     the token only, not the start form, and polls every 3 seconds while "visible".
 20. Vite answers CORS preflights itself, for localhost origins only, before the proxy to the API: in development and the browser tests a call from another site never arrives.
+21. **For whom the AI acts** (`leadIsTheirs`, `tenant.inbox_messages.sender_proven`, main 3dc414200). A waiting message marked `automated` (its receiving server calls the sender forged) gets no automatic
+    turn, neither draft nor answer; the members are notified, and the AI goes on after a member answered. The AI reads, offers, books or cancels meetings only while the lead is that one person's alone, nothing waiting is marked, and
+    on email every waiting message has a proven sender. **An email address is never proof**: only the receiving provider's own DMARC statement is, which is believed for some providers only. A website visitor who typed an address is not
+    taken for its person. **No answer of the API shows this state** for a lead, a message or a channel: the AI replies page explains the rule in words, and a field for it would be a step of its own in another track.
+22. `draft` prepares a draft and may name free times; `auto` answers by itself and may, with `schedule.core` and scheduling set up, offer, book and cancel meetings. A stop word silences the AI for whoever sends it; by email a start word counts only from a proven sender.
+23. With `knowledge.core` the AI always has the core facts: the pinned ones and those of `CORE_CATEGORIES` (services, service area, hours, licenses, warranties, financing), at most 60; every other fact it looks up when a question needs it.
+    A fact's origin is `manual`, `website` or `import`; what is not `website` counts as hand-written in the order. There is still one kind of source, a website, and no new setting of the knowledge base.
+24. `playbook.trade` chooses the playbook: with `knowledge.playbooks` the one published for the trade, else a built-in one, which holds no prices. So `usePriceNorms` has an effect only with a published playbook.
+    Showing and replacing the playbook's sections (`knowledge.playbook.get`, `.override`, `.reset`) is a row of TKNW2, not of this track.
 
 ## 4. Requirements
 
@@ -141,13 +150,13 @@ Fifteen rows; each is marked "built by TUI18" in the table's own wording when it
   `www.`, and that the site's own content policy must allow this address for scripts and connections, and the file store's address under `connect-src` when visitors are to send files. Title and colour are attributes of the snippet, never read
   from the server. Every value is escaped for an HTML attribute by one tested function.
 - **QU18.12 AI replies** at `/settings/ai-replies`, tabs: *On and off* (main switch; mode per channel with what each mode means, saved at once on its own row, outside the page's "Save"),
-  *Your business* (name, description, languages, time zone, trade, price norms, prices), *Manner* (persona, disclosure).
+  *Your business* (name, description, languages, time zone, trade, price norms, prices), *Manner* (persona, disclosure). Beside the modes it says in words for whom the AI acts (facts 21 and 22), beside the trade what it chooses (fact 24).
 - **QU18.13** the same page, tabs *Opening hours* (week, up to 4 intervals a day, holidays, what happens after hours), *Limits* (topics to avoid, competitors,
   advice, unknown answers, link domains, extra rules), *Hand-over* (triggers, high value, message, automatic return), *More*
   (waits, number of replies, stop and start words, the remaining keys). Every key of `inboxAiSettingsSchema` can be edited or is kept unchanged; a test
   compares the form's keys with the schema's. One "Save" for everything of `inbox.ai.settings.set`, a sign of unsaved changes, an issue shown at its field and its tab.
 - **QU18.14 Knowledge** at `/settings/knowledge`: facts by category; add, edit, archive, restore, pin, up and down; a website
-  fact shows its quote and a link to its page (`https:` only, `rel="noopener noreferrer"`); "edited by a person" where it is.
+  fact shows its quote and a link to its page (`https:` only, `rel="noopener noreferrer"`); "edited by a person" where it is. It says which facts the AI always has and which it looks up (fact 23).
 - **QU18.15** *Website*: address, "Read the site now", state, last run, pages, error in words, remove with what it archives.
   *Try a question*: up to 500 characters, "Facts found for this question", best first, with the sentence that pinned and basic facts are always given to the AI as well;
   "nothing found" is worded so that it does not read as "the AI knows nothing". Without `knowledge.crawl` the website part is left out.
@@ -201,7 +210,8 @@ isolation test and an independent review that did not see the work:
 - the import graph of the built script (esbuild's metafile) holds only `packages/inbox-widget-chat` and `packages/inbox-widget-client`;
 - the bytes hold no session cookie name, no `/api/rpc`, no source map, no environment value; they are equal on two workspaces' hosts;
 - the script sends no credentials (`credentials: 'omit'`), and none to the signed upload address either, reads no storage key but the client's own, and keeps nothing there but the token and the opaque cursor;
-- a visitor of workspace A with A's token gets nothing from B's key, and an origin that is not on the list gets the one refusal: TINB2's attack cases, run again through the built script.
+- a visitor of workspace A with A's token gets nothing from B's key, and an origin that is not on the list gets the one refusal: TINB2's attack cases, run again through the built script. These cases stand in the isolation suite
+  (`packages/server/test/isolation/chat-script.test.ts`), so K1 counts them, and the self-test of K1 is run whole once when the file joins.
 
 The reviews of these two steps, of the step that adds the field `origin` (QU18.7) and of the hardening step when it changes served files or a chat package run on Opus at `high` (chain C uses no Fable),
 each with its line in `autobuild/FABLE_OWED.md` for the second look by COORDINATION section 13.
@@ -210,13 +220,13 @@ each with its line in `autobuild/FABLE_OWED.md` for the second look by COORDINAT
 
 `apps/client/src/views/settings/inbox-setup/**` (pages, forms, `routes.tsx`), `packages/inbox-widget-chat/**`,
 `packages/inbox-widget-client/**` (its `package.json` too), `tools/build/widget.mjs`, `tools/build/chat-plugin.mjs` and their tests, `apps/client/test/inbox-setup/**`,
-`packages/server/test/inbox/widget/chat-script.test.ts`, `e2e/channels.spec.ts`, `e2e/website-chat.spec.ts`, `e2e/a11y/channels.spec.ts`, `e2e/pwa/widget-script.spec.ts`.
+`packages/server/test/isolation/chat-script.test.ts`, `tools/build/test/chat-bytes.test.ts`, `e2e/channels.spec.ts`, `e2e/website-chat.spec.ts`, `e2e/a11y/channels.spec.ts`, `e2e/pwa/widget-script.spec.ts`.
 
 One small entry each, nothing else: `apps/client/src/router.tsx` (the routes of `routes.tsx`), `packages/i18n/src/init.ts` and `locales/*.json`
 (namespace `channels`), `apps/client/vite.config.ts` (emit and serve the script, leave it out of the precache list),
 `apps/client/vercel.json` (headers of `/widget/v1/chat.js`, the one rewrite to `/index.html`), `tools/build/preview-client.mjs` (CORS left to the API), `tools/dev/vite-app.mjs` (CORS left to the API), `packages/api-contract/src/contract/inbox.ts` (the field `origin`), the procedure, isolation and matrix tests of `inbox.settings.get`, its row in `docs/ARCHITECTURE.md`,
 `packages/server/src/procedures/inbox.ts` (that field, the shell entries; TUI17 adds there too) and `knowledge.ts` (the shell entry), `packages/i18n/test/i18n.test.ts` (the namespace),
-`.dependency-cruiser.cjs` (folder list and `allowed`), `tools/checks/layout.mjs`, `tools/checks/literal-text.mjs` and `tools/checks/design-colors.mjs` with fixtures (the new package), `pnpm-lock.yaml`, `tools/seed/index.mjs` (features of one test workspace; TUI06, TUI09 and TUI17 add there too: keep all sides).
+`.dependency-cruiser.cjs` (folder list, `allowed`, the exceptions for `script-sdk`, the packages no app imports), `tools/kpi/k1-selftest.mjs` (an entry for `chat-script.test.ts` when the self-test asks for it), `tools/checks/layout.mjs`, `tools/checks/literal-text.mjs` and `tools/checks/design-colors.mjs` with fixtures (the new package), `pnpm-lock.yaml`, `tools/seed/index.mjs` (features of one test workspace; TUI06, TUI09 and TUI17 add there too: keep all sides).
 
 Never touched: `packages/ui/**`, `apps/client/src/views/shell.tsx`, `packages/ui/src/styles.css`, `packages/blocks/**`,
 `packages/runtime/**`, `connections.tsx` (TUI06), the conversation's blocks and `/settings/scheduling` (TUI17).
@@ -244,8 +254,8 @@ Never touched: `packages/ui/**`, `apps/client/src/views/shell.tsx`, `packages/ui
 | Client alone | at most 8,000 bytes gzipped after `sendFile`; the whole script at most 12,500 after the panel and 14,000 after accessibility (budgets of the steps, KW3 stays the limit) | `pnpm build:widget` |
 | KW1 client | every contract case on the fake and the real routes, `sendFile` included | `pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts` |
 | Browser time (order 109) | at most 40 s added, measured, in every report from the browser step on | the sum of Playwright's own times in its JSON report of the three new files, by the gate |
-| K1, K2 | 0 leaks; 100 % | as in main |
-| K6 | first load at most 1 kB above the 321.27 kB measured at main 84d043c3 (`pnpm bundle:report`; `autobuild/kpi.json` still says 319.73) | `pnpm kpi:k6` |
+| K1, K2 | 0 leaks, `chat-script.test.ts` counted; 100 % | `pnpm kpi:k1` (configuration `tools/kpi/k1.vitest.config.ts`), `pnpm kpi:k2`; `pnpm kpi:k1:selftest --whole` once, in the step that adds the file |
+| K6 | first load at most 1 kB above the 331.47 kB measured at main 3dc414200 (`pnpm bundle:report`) | `pnpm kpi:k6` |
 
 ## 9. Where the first cut is corrected
 
@@ -284,7 +294,8 @@ S20 its isolation test; S21 browser tests and accessibility; S22 integrate; S23 
 
 ## 13. Out of scope
 
-The conversation itself, a reply with a file, scheduling, notifications, push instead of polling, more languages of the chat, Embedded Signup of Meta, more than one website source.
+The conversation itself, a reply with a file, scheduling, notifications, push instead of polling, more languages of the chat, Embedded Signup of Meta, more than one website source,
+a sign in the inbox that a sender is not proven (no answer of the API says it), the playbook of the trade by section (TKNW2's row).
 
 ## 14. Corrections found while planning (worked into the sections above)
 
@@ -297,3 +308,6 @@ The conversation itself, a reply with a file, scheduling, notifications, push in
 6. The literal-text check gets a real rule for the plain-TypeScript chat, with a fixture. More shared files than first listed: section 6.
 7. Found by the critics of the plan: Test works for Meta kinds too (fact 7); moves with equal positions (fact 12); retries of an upload (fact 17, QU18.9); the file store in a site's content policy (fact 16, QU18.7);
    the rewrite and the headers of the script (QU18.10); the parts an entry needs (section 7).
+8. After merging main 3dc414200 (24 December 2026): facts 21 to 24 are new, facts 10 and 13 corrected; the tenant cases of the chat script stand in the isolation suite (K1 has a configuration and lists of its own);
+   the new package takes four places in `.dependency-cruiser.cjs`; `pnpm lint` refuses a test promise that is neither awaited nor returned, but does not see Playwright's own; the client package will get a second user, the chat of the hosted sites
+   (TWS17), so its entry `.` and its default behaviour stay; `packages/server/src/routes/sso.ts` has another `tenantOrigin`, of the request's host, which the snippet never uses.

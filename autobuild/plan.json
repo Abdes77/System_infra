@@ -83,7 +83,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "at most 350 kB gzip, p95 at most 150 ms, first load at most 1 kB above the 321.27 kB measured at main 84d043c3",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, first load at most 1 kB above the 331.47 kB measured at main 3dc414200",
       "how": "pnpm kpi:k6",
       "step": "TUI18S24"
     }
@@ -596,7 +596,6 @@
         "packages/api-contract",
         "packages/server/test/isolation",
         "packages/inbox-widget-client",
-        "packages/inbox-widget-chat",
         "e2e",
         "apps/client/src/router.tsx",
         "packages/i18n/src",
@@ -686,7 +685,6 @@
         "packages/server/src/routes",
         "packages/server/src/domain.ts",
         "packages/inbox-widget-client",
-        "packages/inbox-widget-chat",
         "e2e",
         "apps/client/src/router.tsx",
         "packages/i18n/src",
@@ -773,7 +771,6 @@
         "packages/api-contract",
         "packages/server/test/isolation",
         "packages/inbox-widget-client",
-        "packages/inbox-widget-chat",
         "e2e",
         "apps/client/src/router.tsx",
         "packages/i18n/src",
@@ -860,7 +857,6 @@
         "packages/api-contract",
         "packages/server/test/isolation",
         "packages/inbox-widget-client",
-        "packages/inbox-widget-chat",
         "e2e",
         "apps/client/src/router.tsx",
         "packages/i18n/src",
@@ -947,7 +943,6 @@
         "packages/api-contract",
         "packages/server/test/isolation",
         "packages/inbox-widget-client",
-        "packages/inbox-widget-chat",
         "e2e",
         "apps/client/src/router.tsx",
         "packages/i18n/src",
@@ -1035,7 +1030,6 @@
         "packages/api-contract",
         "packages/server/test/isolation",
         "packages/inbox-widget-client",
-        "packages/inbox-widget-chat",
         "e2e",
         "apps/client/src/router.tsx",
         "packages/i18n/src",
@@ -1121,7 +1115,6 @@
         "packages/api-contract",
         "packages/server/test/isolation",
         "packages/inbox-widget-client",
-        "packages/inbox-widget-chat",
         "e2e",
         "apps/client/src/router.tsx",
         "packages/i18n/src",
@@ -1708,7 +1701,7 @@
           "timeout_s": 180
         },
         {
-          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 321.27, at most 322.27');process.exit(k<=322.27?0:1)\"",
+          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 331.47, at most 332.47');process.exit(k<=332.47?0:1)\"",
           "timeout_s": 300
         },
         "test -s apps/client/dist/widget/v1/chat.js && test -s apps/client/dist/sw.js && ! grep -q \"widget/v1\" apps/client/dist/sw.js && test ! -e apps/client/dist/widget/v1/chat.js.map",
@@ -1836,7 +1829,7 @@
         "grep -q '^Defects:' autobuild/reports/TUI18S20.md || { echo 'report line \"Defects:\" is missing'; exit 1; }",
         "grep -q '| TUI18 | TUI18S20 |' autobuild/FABLE_OWED.md || { echo 'the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
         "grep -qE '^Rows built: .+' autobuild/reports/TUI18S20.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "for f in packages/server/test/inbox/widget/chat-script.test.ts tools/build/test/chat-bytes.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
+        "for f in packages/server/test/isolation/chat-script.test.ts tools/build/test/chat-bytes.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S20.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
           "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
@@ -1847,7 +1840,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test tools/build/test packages/server/test/inbox/widget packages/server/test/isolation/inbox.test.ts packages/inbox-widget-client/test/attacks.test.ts",
+          "cmd": "pnpm test tools/build/test packages/server/test/inbox/widget packages/server/test/isolation/inbox.test.ts packages/server/test/isolation/chat-script.test.ts packages/inbox-widget-client/test/attacks.test.ts",
           "timeout_s": 1500
         }
       ],
@@ -1882,7 +1875,9 @@
         "apps/admin",
         "apps/portal",
         "templates",
-        "tools/kpi",
+        "tools/kpi/[!k]*",
+        "tools/kpi/k[!1]*",
+        "tools/kpi/k1.*",
         "packages/server/src",
         "packages/api-contract",
         "apps/client/src/views/settings/inbox-setup",
@@ -2033,7 +2028,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/page-data-chunks.test.tsx packages/i18n packages/inbox-widget-chat packages/inbox-widget-client packages/server/test/inbox/widget packages/server/test/procedures/inbox-admin.test.ts tools/build/test tools/dev tools/seed",
+          "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/page-data-chunks.test.tsx packages/i18n packages/inbox-widget-chat packages/inbox-widget-client packages/server/test/inbox/widget packages/server/test/isolation/chat-script.test.ts packages/server/test/procedures/inbox-admin.test.ts tools/build/test tools/dev tools/seed",
           "timeout_s": 1800
         },
         "if grep -q '^Menu entries: registered' autobuild/reports/TUI18S22.md; then pnpm test packages/server/test/shell; fi",
@@ -2046,7 +2041,7 @@
           "timeout_s": 180
         },
         {
-          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 321.27, at most 322.27');process.exit(k<=322.27?0:1)\"",
+          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 331.47, at most 332.47');process.exit(k<=332.47?0:1)\"",
           "timeout_s": 300
         },
         {
@@ -2126,7 +2121,7 @@
         "grep -qE '^Browser seconds: [0-9.]+' autobuild/reports/TUI18S23.md || { echo 'report line \"Browser seconds: <n>\" is missing'; exit 1; }",
         "grep -qE '^Rows built: .+' autobuild/reports/TUI18S23.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
         "grep -q 'GZIP_BUDGET_BYTES = 15 \\* 1024;' tools/build/widget.mjs || { echo 'the size limit in tools/build/widget.mjs was changed'; exit 1; }",
-        "node -e \"const {readFileSync:r}=require('node:fs');const F={'chat-script':'packages/server/test/inbox/widget/chat-script.test.ts','chat-bytes':'tools/build/test/chat-bytes.test.ts'};const p=r('autobuild/reports/TUI18S20.md','utf8');const m=[...p.matchAll(/^- case \\\"(.+?)\\\" in (chat-script|chat-bytes)\\.test\\.ts/gm)];let bad=m.length===0&&!/^Defects: none/m.test(p)?1:0;if(bad)console.error('Defects: of S20 is neither none nor a list of cases');for(const x of m)if(!r(F[x[2]],'utf8').includes(x[1])){console.error('case of S20 missing: '+x[1]);bad=1}process.exit(bad)\"",
+        "node -e \"const {readFileSync:r}=require('node:fs');const F={'chat-script':'packages/server/test/isolation/chat-script.test.ts','chat-bytes':'tools/build/test/chat-bytes.test.ts'};const p=r('autobuild/reports/TUI18S20.md','utf8');const m=[...p.matchAll(/^- case \\\"(.+?)\\\" in (chat-script|chat-bytes)\\.test\\.ts/gm)];let bad=m.length===0&&!/^Defects: none/m.test(p)?1:0;if(bad)console.error('Defects: of S20 is neither none nor a list of cases');for(const x of m)if(!r(F[x[2]],'utf8').includes(x[1])){console.error('case of S20 missing: '+x[1]);bad=1}process.exit(bad)\"",
         "test -z \"$(git status --porcelain -- apps/client/vite.config.ts apps/client/vercel.json tools/build/widget.mjs tools/build/chat-plugin.mjs packages/inbox-widget-client packages/inbox-widget-chat)\" || grep -q '| TUI18 | TUI18S23 |' autobuild/FABLE_OWED.md || { echo 'served files changed and the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
         "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S23.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         "node tools/checks/deploy-config.mjs",
@@ -2143,7 +2138,7 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm test packages/server/test/isolation/inbox.test.ts",
+          "cmd": "pnpm test packages/server/test/isolation/inbox.test.ts packages/server/test/isolation/chat-script.test.ts",
           "timeout_s": 900
         },
         {
@@ -2189,7 +2184,9 @@
         "tools/kpi",
         "packages/server/src",
         "packages/api-contract",
-        "packages/server/test/isolation",
+        "packages/server/test/isolation/[!c]*",
+        "packages/server/test/isolation/c[!h]*",
+        "packages/server/test/isolation/cha[!t]*",
         "e2e/helpers.ts",
         "e2e/a11y/scan.ts",
         "tools/checks",
@@ -2284,7 +2281,7 @@
           "cmd": "K6_STEP=TUI18S24 pnpm accept:run --only kpi:k6 --strict",
           "timeout_s": 600
         },
-        "node -e \"const k=require('./autobuild/kpi.json').K6.value.shellKb;console.log('first load '+k+' kB, at most 322.27');process.exit(k<=322.27?0:1)\"",
+        "node -e \"const k=require('./autobuild/kpi.json').K6.value.shellKb;console.log('first load '+k+' kB, at most 332.47');process.exit(k<=332.47?0:1)\"",
         "node tools/accept/run.mjs --floor",
         "node -e \"const {execSync:x}=require('node:child_process');const g=c=>x(c,{encoding:'utf8'}).trim();const m=(j,i)=>j.suites.find(s=>s.id===i).minPassed;const old=JSON.parse(g('git show '+g('git merge-base HEAD origin/main')+':tools/accept/suites.json'));const now=require('./tools/accept/suites.json');let bad=0;for(const [i,n] of [['test:e2e',6],['test:a11y',1]]){const d=m(now,i)-m(old,i);console.log(i+' floor '+m(old,i)+' to '+m(now,i));if(d<n)bad=1}process.exit(bad)\"",
         "node tools/checks/findings.mjs --schema"

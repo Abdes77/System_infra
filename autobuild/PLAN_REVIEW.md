@@ -35,3 +35,13 @@ warnings.
 
 - The hosting rewrite and the bucket's 412 answer are read from config and code, not run.
 - Merging main before S24 means measuring the first-load base again.
+
+## After the merge of main 3dc414200 (24 December 2026, between S05 and S06)
+
+- The briefs of S06 to S25 were checked against main and corrected; no requirement was dropped.
+- First load: main measured 331.47 kB (`pnpm bundle:report` in a clean checkout), this branch
+  332.22. The rule stays main and 1 kB: 332.47.
+- `protect` had no effect in S01 to S12: it named `packages/inbox-widget-chat`, which exists only
+  from S15, and `ab.mjs` hashes nothing when one path is missing. Entry removed from S06 to S12.
+  The commits of S01 to S05 were compared with their lists: no protected file was touched.
+- No answer of the API shows whether a sender is proven, so the AI page explains the rule in words.
