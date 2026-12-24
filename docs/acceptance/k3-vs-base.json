@@ -1,46 +1,190 @@
 {
-  "step": "T12DS11",
-  "date": "2026-12-22",
+  "step": "T20BS10a",
+  "date": "2026-12-24",
   "base": {
-    "commit": "ce9e5f3916827215347348ffead2104dc3481d0d",
+    "commit": "b97228fce343d13c4b9d3e81216a06c1855e0467",
     "readings": [
       {
-        "totalMs": 860,
-        "listP95Ms": 73.2
+        "totalMs": 481.2,
+        "listP95Ms": 32.9
       },
       {
-        "totalMs": 814.7,
-        "listP95Ms": 71.9
+        "totalMs": 437.2,
+        "listP95Ms": 30.2
       },
       {
-        "totalMs": 863.4,
-        "listP95Ms": 66
+        "totalMs": 433.9,
+        "listP95Ms": 29.5
+      },
+      {
+        "totalMs": 437.2,
+        "listP95Ms": 30.2
+      },
+      {
+        "totalMs": 436.2,
+        "listP95Ms": 30.5
+      },
+      {
+        "totalMs": 438,
+        "listP95Ms": 30.1
+      },
+      {
+        "totalMs": 435,
+        "listP95Ms": 29.5
+      },
+      {
+        "totalMs": 430.5,
+        "listP95Ms": 29.5
+      },
+      {
+        "totalMs": 432.9,
+        "listP95Ms": 29.7
+      },
+      {
+        "totalMs": 429.1,
+        "listP95Ms": 29
+      },
+      {
+        "totalMs": 428.3,
+        "listP95Ms": 28.9
+      },
+      {
+        "totalMs": 426.1,
+        "listP95Ms": 28.7
+      },
+      {
+        "totalMs": 424.6,
+        "listP95Ms": 28.1
+      },
+      {
+        "totalMs": 421,
+        "listP95Ms": 28.4
+      },
+      {
+        "totalMs": 428.6,
+        "listP95Ms": 28.7
+      },
+      {
+        "totalMs": 437.6,
+        "listP95Ms": 28.7
+      },
+      {
+        "totalMs": 429.5,
+        "listP95Ms": 28.8
+      },
+      {
+        "totalMs": 430.1,
+        "listP95Ms": 29.6
+      },
+      {
+        "totalMs": 433.8,
+        "listP95Ms": 29.4
+      },
+      {
+        "totalMs": 427.7,
+        "listP95Ms": 29.5
+      },
+      {
+        "totalMs": 415.7,
+        "listP95Ms": 27
       }
     ],
-    "medianTotalMs": 860,
-    "medianListP95Ms": 71.9
+    "medianTotalMs": 430.5,
+    "medianListP95Ms": 29.5
   },
   "branch": {
-    "commit": "577636ee146f7d4801d9843d67221ea90cb10bd7",
+    "commit": "fa2b213ed7a390ce1283d046d6d344ed608d88a0",
     "dirty": true,
     "readings": [
       {
-        "totalMs": 824.8,
-        "listP95Ms": 68.7
+        "totalMs": 432.7,
+        "listP95Ms": 30.8
       },
       {
-        "totalMs": 880.4,
-        "listP95Ms": 70.1
+        "totalMs": 434.8,
+        "listP95Ms": 30.6
       },
       {
-        "totalMs": 820.2,
-        "listP95Ms": 64.9
+        "totalMs": 443.5,
+        "listP95Ms": 31.8
+      },
+      {
+        "totalMs": 436.6,
+        "listP95Ms": 31.3
+      },
+      {
+        "totalMs": 436.4,
+        "listP95Ms": 31.7
+      },
+      {
+        "totalMs": 448.1,
+        "listP95Ms": 31.3
+      },
+      {
+        "totalMs": 441.2,
+        "listP95Ms": 30.5
+      },
+      {
+        "totalMs": 432,
+        "listP95Ms": 29.5
+      },
+      {
+        "totalMs": 441.5,
+        "listP95Ms": 29.1
+      },
+      {
+        "totalMs": 431.3,
+        "listP95Ms": 29.8
+      },
+      {
+        "totalMs": 421.2,
+        "listP95Ms": 28.7
+      },
+      {
+        "totalMs": 426.7,
+        "listP95Ms": 27.2
+      },
+      {
+        "totalMs": 430.9,
+        "listP95Ms": 27.8
+      },
+      {
+        "totalMs": 431.3,
+        "listP95Ms": 27.8
+      },
+      {
+        "totalMs": 428.3,
+        "listP95Ms": 28.1
+      },
+      {
+        "totalMs": 429,
+        "listP95Ms": 29.2
+      },
+      {
+        "totalMs": 424.8,
+        "listP95Ms": 28.1
+      },
+      {
+        "totalMs": 431.5,
+        "listP95Ms": 29.5
+      },
+      {
+        "totalMs": 429,
+        "listP95Ms": 28.6
+      },
+      {
+        "totalMs": 431.7,
+        "listP95Ms": 28.8
+      },
+      {
+        "totalMs": 426.8,
+        "listP95Ms": 28.3
       }
     ],
-    "medianTotalMs": 824.8,
-    "medianListP95Ms": 68.7
+    "medianTotalMs": 431.5,
+    "medianListP95Ms": 29.2
   },
-  "ratio": 0.959,
+  "ratio": 1.002,
   "maxWorsePct": 5,
   "listMaxMs": null,
   "absoluteTotalMaxMs": 1000,
