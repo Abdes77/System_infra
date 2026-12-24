@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 2,
     "base": "7348dc482a01dca001ac2df5bc3635055f627e5a",
-    "issued": false,
-    "issued_at": "2026-12-24T22:03:43Z",
+    "issued": true,
+    "issued_at": "2026-12-24T22:11:49Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "1268067506017b60b35a39ca147ea1f363c3c026"
   },
   "steps": {
     "TIMPVGS01": {
