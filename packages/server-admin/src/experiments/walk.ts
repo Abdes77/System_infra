@@ -1,6 +1,7 @@
 // The walk over the tenants that lost the feature `experiments.core`, or are closed or gone, for the
-// steps `closing` and `upkeep` of the tick (tick.ts). Which tenants have a test says the index on the
-// platform side; what the tests are, only the tenant itself. No statement names both.
+// steps `closing` and `upkeep` of the tick (tick.ts); for `mend-index` over those that have it too.
+// Which tenants have a test says the index on the platform side; what the tests are, only the tenant
+// itself. No statement names both.
 import { authDb, platformApi } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
@@ -80,6 +81,8 @@ export interface Walk {
   everySeconds: number;
   /** Only tenants with an index row that is not `ended`, or all with an index row. */
   openOnly: boolean;
+  /** Also the tenants that have the feature. */
+  withFeature?: boolean;
   /** `left`: the budget ran out before all of the tenant was done, so the next tick begins with it. */
   visit(tenantId: string, ctx: StepContext): Promise<{ units: number; left?: boolean }>;
 }
@@ -93,7 +96,7 @@ export interface Walk {
  */
 export async function walkTenants(
   ctx: StepContext,
-  { name, everySeconds, openOnly, visit }: Walk,
+  { name, everySeconds, openOnly, withFeature = false, visit }: Walk,
 ): Promise<{ units: number; stopped?: 'budget' }> {
   const cursor = `${ctx.cursorPrefix}.experiments.${name}`;
   const pass = duePass(await readCursor(cursor), ctx.now, everySeconds);
@@ -109,7 +112,8 @@ export async function walkTenants(
   const done = async (tenantId: string): Promise<boolean> => {
     if (!enough()) return false;
     const runtime = await platformApi('admin').tenant_runtime(tenantId);
-    if (runtime?.status !== 'closed' && runtime?.features.includes(FEATURE)) return true;
+    const has = runtime?.status !== 'closed' && runtime?.features.includes(FEATURE);
+    if (has && !withFeature) return true;
     if (runtime && silent.has(runtime.databaseId)) return true;
     try {
       const visited = await visit(tenantId, ctx);

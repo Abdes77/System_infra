@@ -15,7 +15,7 @@ const SYSTEM: Actor = { userId: null, staffId: null, requestId: 'experiments.clo
 const PAGE = 500;
 
 /** Of a tenant that is gone nothing is left but index rows a late write may have made. */
-async function forgetTenant(tenantId: string): Promise<void> {
+export async function forgetTenant(tenantId: string): Promise<void> {
   await authDb('admin').query(
     `delete from platform.experiment_index i
       where i.tenant_id = $1::uuid

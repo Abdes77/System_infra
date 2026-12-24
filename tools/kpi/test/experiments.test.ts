@@ -1,39 +1,66 @@
-// Tests of the pure parts of tools/kpi/experiments.mjs: the arguments, the readings of KTB1 and KTB2
+// Tests of the pure parts of tools/kpi/experiments.mjs: the arguments, the readings of KTB1 to KTB4
 // (each at its target, past it, and from a measurement too small to mean anything), what counts as
 // a broken history, the plans of the histories, whether their tests pass the real gates, the
-// deadline and the environment of the children.
+// questions of KTB4, the room on the disk, what is written down and what is not, the deadlines and
+// the environment of the children.
 // The measurement itself (the database, the processes, the kills) is not run here.
-import { describe, expect, it, vi } from 'vitest';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seeded } from '../../../packages/ads-signals/test/random.ts';
+import { getTenantDb } from '../../../packages/db/src/index.ts';
+import { createTestTenant } from '../../../packages/db/src/testing.ts';
 import {
   type GateRun,
   stageGate,
   startGate,
 } from '../../../packages/server/src/experiments/gates.ts';
+import { openTenantTests, openTests } from '../../../packages/server/src/experiments/open.ts';
 import {
   standIns,
   useStandInKinds,
 } from '../../../packages/server/test/experiments/stand-in-kinds.ts';
 import {
   DATABASE,
+  deadlineOf,
   droppedAtEnd,
   experimentsEnv,
+  findsPlantedImport,
+  importsOutside,
   judge,
   KPIS,
   KTB1_SIZE,
   KTB2_SIZE,
+  KTB3_SIZE,
+  KTB4_CALLS,
+  KTB4_SIZE,
   ktb1Reading,
   ktb2Reading,
+  ktb3Reading,
+  ktb4Reading,
   logLine,
+  noRoom,
   parseArgs,
+  RECORD_FILE,
   refuseOtherDatabases,
+  saveReading,
   withDeadline,
 } from '../experiments.mjs';
-import { even, growingShares, historyPlan, inputFor, splitFails } from '../experiments-child.ts';
+import {
+  even,
+  growingShares,
+  historyPlan,
+  inputFor,
+  openNow,
+  questionLists,
+  splitFails,
+} from '../experiments-child.ts';
+import { brokenReading, exitCodeOf } from '../limits.mjs';
 
 type Shares = ReturnType<typeof growingShares>[number];
 
-const MORE = { part: null, fault: null, gate: false };
+const MORE = { part: null, fault: null, units: null, gate: false };
 
 describe('arguments', () => {
   it('measures every KPI of the table by default, a subset with --only', () => {
@@ -48,6 +75,18 @@ describe('arguments', () => {
       kpis: ['KTB2'],
       fault: 'overwrite',
     });
+    expect(parseArgs(['--only', 'KTB4', '--part', 'ask', '--units', '200000'])).toEqual({
+      ...MORE,
+      kpis: ['KTB4'],
+      part: 'ask',
+      units: 200_000,
+    });
+  });
+
+  it('says whose the part `tick` is, and exits 1 for it', () => {
+    const tick = () => parseArgs(['--only', 'KTB4', '--part', 'tick']);
+    expect(tick).toThrow(/tick.*TAB2/);
+    expect(tick).toThrow(expect.objectContaining({ exitCode: 1 }));
   });
 
   it.each([
@@ -57,6 +96,12 @@ describe('arguments', () => {
     [['--only', 'KTB2', '--fault', 'other'], /--fault/],
     [['--fault', 'overwrite'], /--fault/],
     [['--gates'], /gates/],
+    [['--only', 'KTB3', '--part', 'ask'], /no part "ask"/],
+    // As many units as the reading needs are no smaller set; each test gets as many as the others.
+    [['--only', 'KTB4', '--units', '10000000'], /--units/],
+    [['--only', 'KTB4', '--units', '1001'], /--units/],
+    [['--only', 'KTB4', '--units', 'many'], /--units/],
+    [['--only', 'KTB3', '--units', '1000'], /--units/],
   ])('refuses %j', (argv, why) => {
     expect(() => parseArgs(argv)).toThrow(why);
   });
@@ -153,6 +198,295 @@ describe('KTB2', () => {
       expect(() => ktb2Reading({ ...sum, ...less })).toThrow(/KTB2: .* fewer than/);
     },
   );
+});
+
+describe('KTB3', () => {
+  const { calls, ...size } = KTB3_SIZE;
+  /** 100 calls of each 100: the slowest 5 take `slow` ms, so the p95 is `ms`. */
+  const times = (ms: number, count = calls) =>
+    Array.from({ length: count }, (_, i) => (i % 100 < 5 ? 900 : i % 100 === 5 ? ms : 1));
+  const state = (over: object = {}) => ({
+    ms: { list: times(20), home: times(100) },
+    sent: { list: { 27: 9, 28: 1 }, home: { 181: 10 } },
+    timed: { list: 27 * calls, home: 180 * calls },
+    texts: ['select 1', 'select 2'],
+    platformTests: [0, 0],
+    tenantTests: [0, 0],
+    ...over,
+  });
+  const withTests = (over: object = {}) =>
+    state({ platformTests: [200, 200], tenantTests: [20, 20], ...over });
+  const measured = {
+    size,
+    homeCalls: 8,
+    none: state(),
+    open: withTests(),
+    plantedImportFound: true,
+    importsOutside: 0,
+  };
+
+  it('passes at 1.05 times, by the slower of the two loads', () => {
+    const open = withTests({ ms: { list: times(20), home: times(105) } });
+    expect(ktb3Reading({ ...measured, open })).toMatchObject({
+      value: 1.05,
+      pass: true,
+      size: { deals: 5000, platformTests: 200, tenantTests: 20, blocks: 10 },
+      counts: {
+        listCallsNone: 1000,
+        listCallsOpen: 1000,
+        homeCallsNone: 1000,
+        homeCallsOpen: 1000,
+        statementsNone: 208,
+        statementsOpen: 208,
+        plantedImportFound: true,
+        importsOutside: 0,
+      },
+    });
+  });
+
+  it('misses just over it, and never rounds that away', () => {
+    for (const ms of [
+      { list: times(20), home: times(105.001) },
+      { list: times(21.1), home: times(100) },
+    ]) {
+      const { value, pass } = ktb3Reading({ ...measured, open: withTests({ ms }) });
+      expect(value).toBeGreaterThan(1.05);
+      expect(pass).toBe(false);
+    }
+  });
+
+  it('misses with one statement more or less a call', () => {
+    for (const list of [{ 28: 10 }, { 26: 10 }]) {
+      const open = withTests({ sent: { list, home: { 181: 10 } } });
+      const { counts, pass } = ktb3Reading({ ...measured, open });
+      expect(counts.statementsOpen).not.toBe(counts.statementsNone);
+      expect(pass).toBe(false);
+    }
+  });
+
+  it('misses with a statement that came only with open tests, however seldom, and names it', () => {
+    const texts = ['select 1', 'select 2', 'select * from platform_api.experiments_open()'];
+    const reading = ktb3Reading({ ...measured, open: withTests({ texts }) });
+    expect(reading).toMatchObject({ value: 1, pass: false, counts: { statementsOpen: 209 } });
+    expect(reading.detail).toContain('experiments_open');
+  });
+
+  it('misses when a planted import is not found, or one stands outside the list', () => {
+    expect(ktb3Reading({ ...measured, plantedImportFound: false })).toMatchObject({ pass: false });
+    expect(ktb3Reading({ ...measured, importsOutside: 1 })).toMatchObject({ pass: false });
+  });
+
+  it.each([
+    [{ size: { ...size, deals: 4999 } }, /deals/],
+    [{ size: { ...size, blocks: 9 } }, /blocks/],
+    [{ open: withTests({ platformTests: [200, 199] }) }, /platformTests/],
+    [{ open: withTests({ tenantTests: [0, 20] }) }, /tenantTests/],
+    [{ none: state({ ms: { list: times(20, 999), home: times(100) } }) }, /calls/],
+    [{ none: state({ platformTests: [0, 1] }) }, /without tests/],
+  ])('is no reading from too little, or from two states that do not differ: %#', (less, why) => {
+    expect(() => ktb3Reading({ ...measured, ...less })).toThrow(why);
+  });
+});
+
+describe('the look at the open tests', () => {
+  it('leaves no list behind that would answer a page without a statement', async () => {
+    const { tenantId } = await createTestTenant();
+    expect(await openNow(tenantId)).toMatchObject({ tenantTests: 0 });
+    await new Promise((done) => setTimeout(done, 5));
+    const after = new Date().toISOString();
+    const lists = [await openTests(), await openTenantTests(getTenantDb(tenantId))];
+    for (const { readAt } of lists) expect(readAt >= after).toBe(true);
+    // Without a look in between, a list is kept.
+    expect(await openTests()).toBe(lists[0]);
+  });
+});
+
+describe('the check of the imports', () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'ktb3-'));
+    mkdirSync(join(root, 'packages/server/src/procedures'), { recursive: true });
+    mkdirSync(join(root, 'apps'));
+    writeFileSync(join(root, 'packages/server/src/procedures/records.ts'), 'export const a = 1;\n');
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('finds an import planted in a copy, and leaves the repository as it is', () => {
+    expect(importsOutside(root)).toEqual([]);
+    expect(findsPlantedImport(root)).toBe(true);
+    expect(importsOutside(root)).toEqual([]);
+  });
+
+  it('counts the imports outside the list', () => {
+    const file = join(root, 'packages/server/src/procedures/me.ts');
+    writeFileSync(file, "import '@erp/server/experiments';\nimport('../experiments/open.ts');\n");
+    expect(importsOutside(root)).toHaveLength(2);
+  });
+});
+
+describe('KTB4', () => {
+  const times = (count: number, ms: number) =>
+    Array.from({ length: count }, (_, i) => (i % 100 < 5 ? 80 : i % 100 === 5 ? ms : 1));
+  const measured = {
+    size: KTB4_SIZE,
+    cached: times(KTB4_CALLS.cachedCalls, 3),
+    fresh: times(KTB4_CALLS.freshCalls, 10),
+    tenant: times(KTB4_CALLS.tenantCalls, 12.345),
+    lists: { cached: [1], fresh: [2] },
+    seed: '3 GB',
+    plan: 'by its key',
+  };
+
+  it('passes at 10 ms, by the slower of the two ways to ask; the tenants are only told', () => {
+    expect(ktb4Reading(measured)).toMatchObject({
+      value: 10,
+      pass: true,
+      size: KTB4_SIZE,
+      counts: { cachedCalls: 5000, freshCalls: 5000, tenantCalls: 1000, tenantP95Ms: 12.35 },
+    });
+  });
+
+  it('misses just over it, with a kept or with a fresh list', () => {
+    const over = times(5000, 10.001);
+    expect(ktb4Reading({ ...measured, fresh: over })).toMatchObject({ value: 10.01, pass: false });
+    expect(ktb4Reading({ ...measured, cached: over })).toMatchObject({ value: 10.01, pass: false });
+  });
+
+  it.each([
+    [{ size: { ...KTB4_SIZE, units: 9_999_999 } }, /units/],
+    [{ size: { ...KTB4_SIZE, tenants: 4999 } }, /tenants/],
+    [{ size: { ...KTB4_SIZE, tenantTests: 9999 } }, /tenantTests/],
+    [{ size: { ...KTB4_SIZE, platformTests: 199 } }, /platformTests/],
+    [{ cached: times(4999, 1) }, /cachedCalls/],
+    [{ fresh: times(4999, 1) }, /freshCalls/],
+    [{ tenant: times(999, 1) }, /tenantCalls/],
+  ])('is no reading from too little: %#', (less, why) => {
+    expect(() => ktb4Reading({ ...measured, ...less })).toThrow(why);
+  });
+
+  it('seeds nothing on a disk with less than 15 GB free, or the part a smaller set needs', () => {
+    expect(noRoom(15)).toBeNull();
+    expect(noRoom(14.99)).toBe('KTB4 not measured: 14.9 GB free, 15 GB needed');
+    expect(noRoom(3, 2_000_000)).toBeNull();
+    expect(noRoom(2.9, 2_000_000)).toContain('3 GB needed');
+  });
+});
+
+describe('the questions of KTB4', () => {
+  const tests = ['t1', 't2', 't3'];
+  const known = Array.from({ length: 400 }, (_, i) => ({
+    testId: tests[i % 3] as string,
+    unit: `${i % 2 ? 'visitor' : 'user'}:${i}`,
+    version: i % 4 < 2 ? 'a' : 'b',
+  }));
+
+  it('are half about units with a row, with the takeovers among the others, and never ask twice', () => {
+    const lists = questionLists(seeded(1), { tests, known, takeovers: 10 }, [100, 200]);
+    expect(lists.map((list) => list.length)).toEqual([100, 200]);
+    for (const list of lists) {
+      expect(list.filter((q) => q.known)).toHaveLength(list.length / 2);
+      const people = list.filter((q) => q.before);
+      expect(people).toHaveLength(10);
+      for (const q of people) {
+        expect(q).toMatchObject({ known: false, unit: `user:${q.userId}` });
+        const visitor = known.find((entry) => entry.unit === q.before);
+        expect(visitor).toMatchObject({ testId: q.testId, version: q.version });
+        expect(q.before).toMatch(/^visitor:/);
+      }
+      // In a random order: not all known ones first.
+      expect(new Set(list.slice(0, 30).map((q) => q.known)).size).toBe(2);
+    }
+    const asked = lists.flat().flatMap((q) => [q.unit, ...(q.before ? [q.before] : [])]);
+    expect(new Set(asked).size).toBe(asked.length);
+  });
+
+  it('are refused when too few units are known', () => {
+    expect(() => questionLists(seeded(1), { tests, known, takeovers: 10 }, [800])).toThrow(/few/);
+    expect(() => questionLists(seeded(1), { tests, known, takeovers: 201 }, [10])).toThrow(/few/);
+  });
+});
+
+describe('what is written down', () => {
+  let root: string;
+  const said = vi.spyOn(console, 'log');
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'ktb-'));
+    mkdirSync(join(root, 'docs'));
+    said.mockReset().mockImplementation(() => {});
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  const json = (...file: string[]) => JSON.parse(readFileSync(join(root, ...file), 'utf8'));
+  const reading = {
+    value: 12.5,
+    pass: false,
+    detail: 'slow',
+    size: { units: 1 },
+    counts: { freshCalls: 2 },
+  };
+
+  it('is the reading with its sizes and counts, a miss as a miss, beside the other KPIs', () => {
+    const before = Date.now();
+    saveReading('KTB3', { ...reading, value: 1, pass: true }, { seed: 1, step: 'TAB1S13', root });
+    const entry = saveReading('KTB4', reading, { seed: 1, step: undefined, root });
+    expect(exitCodeOf([entry], true)).toBe(1);
+    expect(exitCodeOf([entry], false)).toBe(0);
+
+    const { KTB3, KTB4 } = json(...RECORD_FILE);
+    expect(KTB3).toMatchObject({ step: 'TAB1S13', value: 1, pass: true });
+    expect(KTB4).toEqual({
+      step: 'TAB1S12',
+      at: expect.stringMatching(/^\d{4}-.*Z$/),
+      value: 12.5,
+      target: KPIS.KTB4.target,
+      pass: false,
+      size: { units: 1 },
+      counts: { freshCalls: 2 },
+    });
+    expect(Date.parse(KTB4.at)).toBeGreaterThanOrEqual(before);
+    const { size: _, counts: __, ...short } = reading;
+    expect(json('autobuild', 'kpi.json').KTB4).toEqual({ ...short, target: KPIS.KTB4.target });
+    const log = readFileSync(join(root, 'docs', 'KPI_LOG.md'), 'utf8');
+    expect(log).toMatch(/\| TAB1S12 \| KTB4 \| 12.5: slow \| target missed;/);
+  });
+
+  it('is null with its reason when the disk was too small or the deadline came', async () => {
+    const refused = { value: null, pass: false, detail: noRoom(3) };
+    const entry = saveReading('KTB4', refused, { seed: 1, step: 'TAB1S12', root });
+    expect(exitCodeOf([entry], false)).toBe(1);
+    expect(json(...RECORD_FILE).KTB4).toMatchObject({
+      value: null,
+      pass: false,
+      reason: 'KTB4 not measured: 3 GB free, 15 GB needed',
+    });
+    expect(said).toHaveBeenCalledWith(expect.stringContaining('| not measured;'));
+
+    const late = await withDeadline(new Promise(() => {}), 5).catch(brokenReading);
+    saveReading('KTB3', late, { seed: 1, step: 'TAB1S12', root });
+    const { KTB3 } = json(...RECORD_FILE);
+    expect(KTB3).toMatchObject({ value: null, pass: false });
+    expect(KTB3.reason).toMatch(/deadline/);
+  });
+
+  it('is nothing for a smaller set, whatever it read', () => {
+    const entry = saveReading(
+      'KTB4',
+      { ...reading, value: 2, pass: true },
+      { seed: 1, units: 1000, step: 'TAB1S12', root },
+    );
+    expect(entry.pass).toBe(false);
+    expect(said).toHaveBeenCalledWith(
+      expect.stringMatching(/^Not measured at full size: KTB4 with 1,000 units/),
+    );
+    for (const file of [RECORD_FILE, ['autobuild', 'kpi.json'], ['docs', 'KPI_LOG.md']]) {
+      expect(existsSync(join(root, ...file))).toBe(false);
+    }
+  });
+
+  it('is only the reading for KTB1 and KTB2', () => {
+    saveReading('KTB1', { value: 0, pass: true, detail: 'x' }, { seed: 1, step: undefined, root });
+    expect(json('autobuild', 'kpi.json').KTB1).toMatchObject({ value: 0, pass: true });
+    expect(existsSync(join(root, ...RECORD_FILE))).toBe(false);
+  });
 });
 
 describe('a history', () => {
@@ -318,6 +652,14 @@ describe('the tests of the measurement', () => {
 });
 
 describe('the run', () => {
+  it('has a deadline per database, which can only be shortened', () => {
+    expect(['kept', 'pages', 'ask'].map((run) => deadlineOf(run, undefined))).toEqual([
+      1000, 1500, 5000,
+    ]);
+    expect(deadlineOf('ask', '12')).toBe(12);
+    expect(deadlineOf('pages', '9999')).toBe(1500);
+  });
+
   it('ends at its deadline, and lets work through that is done before', async () => {
     await expect(withDeadline(new Promise(() => {}), 20)).rejects.toThrow(/deadline/);
     await expect(withDeadline(Promise.resolve('done'), 1000)).resolves.toBe('done');

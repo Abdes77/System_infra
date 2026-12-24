@@ -7,6 +7,7 @@ import { FLEET_STOP_MARGIN_MS, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
 import { type CursorDbOption, releaseLease, takeLease } from '../fleet/cursors.ts';
 import type { FleetPart, FleetPartReport } from '../fleet/tick.ts';
 import { closingStep } from './close.ts';
+import { mendIndexStep } from './steps/mend-index.ts';
 import { purgeUnitsStep } from './steps/purge-units.ts';
 import { recheckStep } from './steps/recheck.ts';
 import { upkeepStep } from './steps/upkeep.ts';
@@ -35,13 +36,15 @@ export interface PlatformTickStep {
 /**
  * The steps in the order they run: returns wanted (track TAB3); closing; the open tests of a kind
  * whose list of limits is a newer one; watch and confirm (TAB3);
- * due units, then verdicts (TAB2); old units; the upkeep of tenants without the feature.
+ * due units, then verdicts (TAB2); old units; the upkeep of tenants without the feature; the
+ * index rows of every tenant put right.
  */
 export const PLATFORM_TICK_STEPS: readonly PlatformTickStep[] = [
   closingStep,
   recheckStep,
   purgeUnitsStep,
   upkeepStep,
+  mendIndexStep,
 ];
 
 /**
