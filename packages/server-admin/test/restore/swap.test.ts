@@ -28,6 +28,7 @@ import {
 } from '@erp/config/server';
 import {
   type Actor,
+  type Change,
   commitChange,
   getTenantDb,
   type JsonObject,
@@ -1568,6 +1569,103 @@ describe('two workers in the swap of one run', () => {
       const done = await runToEnd(runId);
       expect([done.state, done.errorCode]).toEqual(['done', null]);
       expect(await appliedEntries(r.tenantId, runId)).toHaveLength(1);
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('a write of the tenant under way when the swap wants the records lock', () => {
+  it(
+    'one that saves again inside itself, as an event handler does, goes on, and the swap follows',
+    async () => {
+      const runId = await realRun(r);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const db = getTenantDb(r.tenantId);
+      const write = (name: string, apply: Change<null>['apply']) =>
+        commitChange(db, {
+          actor: actorOf(r),
+          action: `swaptest.${name}`,
+          object: { kind: 'test', id: runId },
+          authorize: async () => {},
+          validate: async () => {},
+          apply,
+          audit: () => ({}),
+          events: () => [{ topic: `swaptest.${name}`, payload: {} }],
+        });
+      let ready = (_pid: number) => {};
+      const pid = new Promise<number>((resolve) => {
+        ready = resolve;
+      });
+      let go = () => {};
+      const waited = new Promise<void>((resolve) => {
+        go = resolve;
+      });
+      const outer = write('outer', async (tx) => {
+        ready(await backendOf((text, params) => tx.query(text, params ?? [])));
+        await waited;
+        await write('inner', async () => null);
+        return null;
+      });
+      outer.catch(() => {});
+      const holder = await Promise.race([pid, outer.then(() => 0)]);
+      const swap = runToEnd(runId);
+      swap.catch(() => {});
+      try {
+        await Promise.race([waiterOf(r.tenantId, holder), swap]);
+      } finally {
+        go();
+      }
+      await outer;
+      const done = await swap;
+      expect([done.state, done.errorCode]).toEqual(['done', null]);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'one that does not end: the run stays `swapping` with `swap_busy` and ends when resumed',
+    async () => {
+      const runId = await realRun(r);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      await withConn('migrator', await targetOf(r.tenantId), async (conn) => {
+        const key = `erp.records:${r.tenantId}`;
+        await conn.query('select pg_advisory_lock_shared(hashtextextended($1, 0))', [key]);
+        try {
+          await expect(step(runId)).rejects.toMatchObject({ code: 'swap_busy' });
+        } finally {
+          await conn.query('select pg_advisory_unlock_shared(hashtextextended($1, 0))', [key]);
+        }
+      });
+      const waiting = (await loadRestoreRun(runId)) as RestoreRun;
+      expect([waiting.state, waiting.errorCode]).toEqual(['swapping', null]);
+      const done = await runToEnd(runId);
+      expect([done.state, done.errorCode]).toEqual(['done', null]);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'a lock a hook is not granted ends the run at once; hooks wait without the short limit',
+    async () => {
+      const runId = await realRun(r);
+      const limits: unknown[] = [];
+      const off = registerRestoreReplay({
+        name: 'swaptest.lock',
+        run: async (tx, ctx) => {
+          if (ctx.tenantId !== r.tenantId) return;
+          const [row] = await tx.query("select current_setting('lock_timeout') as v");
+          limits.push(row?.v);
+          throw Object.assign(new Error('lock not available'), { code: '55P03' });
+        },
+      });
+      try {
+        const run = await runToEnd(runId);
+        expect(run.state).toBe('failed');
+      } finally {
+        off();
+      }
+      expect(limits).toEqual(['0']);
+      expect(await appliedEntries(r.tenantId, runId)).toEqual([]);
     },
     RUN_CASE_MS,
   );

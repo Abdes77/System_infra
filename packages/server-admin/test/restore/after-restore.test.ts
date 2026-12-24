@@ -32,7 +32,7 @@ import {
   requestRun,
 } from '../../src/restore/engine.ts';
 import { registerRestoreReplay } from '../../src/restore/replay.ts';
-import { backdateTenant, type RestoreStaff, restoreKit, restoreStaffOwner } from './support.ts';
+import { type RestoreStaff, restoreKit, restoreStaffOwner } from './support.ts';
 import { appliedEntries } from './swap-support.ts';
 
 const kit = restoreKit('admin-restore-after');
@@ -190,7 +190,8 @@ beforeAll(async () => {
   limitBefore = process.env.TENANT_TX_LIMIT_MS;
   await kit.cleanUp();
   [staff, ws] = await Promise.all([restoreStaffOwner(), crmWorkspace()]);
-  await backdateTenant(ws.tenantId);
+  // Not made to look older, as the other restore tests do: the setup of a test run beside this one
+  // closes tenants older than five minutes, and every capture here is later than the tenant anyway.
   await withConn('migrator', 'platform', async (c) => {
     await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
       'records.history',

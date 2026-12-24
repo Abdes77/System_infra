@@ -425,8 +425,15 @@ interface SwapOutcome {
   config: { version: number; from: number } | null;
 }
 
-/** The swap's change; `known`: the pending events the snapshot holds (`eventsAtPoint`). */
-function swapChange(ctx: PhaseContext, known: readonly string[]): Change<SwapOutcome> {
+/**
+ * The swap's change; `known`: the pending events the snapshot holds (`eventsAtPoint`); `locked` is
+ * called once the tenant's records lock is held.
+ */
+function swapChange(
+  ctx: PhaseContext,
+  known: readonly string[],
+  locked: () => void,
+): Change<SwapOutcome> {
   const run = ctx.run;
   return {
     actor: { userId: null, staffId: run.requestedBy, requestId: run.id },
@@ -461,11 +468,12 @@ function swapChange(ctx: PhaseContext, known: readonly string[]): Change<SwapOut
       // the whole change is tried again (`swapOnce`).
       await q(`select set_config('lock_timeout', $1, true)`, [`${WRITERS_WAIT_MS}ms`]);
       await q(LOCK_WRITERS, [tx.tenantId]);
+      locked();
       await q(`select set_config('lock_timeout', '0', true)`);
-      const [locked] = await q(
+      const [clockNow] = await q(
         `select date_trunc('second', clock_timestamp()) - interval '1 second' as undo_at`,
       );
-      const undoAt = new Date(locked?.undo_at as string | Date).toISOString();
+      const undoAt = new Date(clockNow?.undo_at as string | Date).toISOString();
       // The greatest live configuration version, before the rows are replaced.
       const live = await liveConfig(q, tx.tenantId);
       // 3. The rows, never while the tenant's records are being moved to the split table.
@@ -566,7 +574,7 @@ const WRITERS_TRIES = 20;
 /**
  * The swap's change, tried again while a write of the tenant stays under way: the writes that came
  * behind it go on between two tries, also one the first write itself waits for (an event handler
- * that saves). After the last try the run stays in its phase (`swap_busy`) and is resumed.
+ * that saves). A lock not granted later on, in a hook say, is an error as any other. After the last try the run stays in its phase (`swap_busy`) and is resumed.
  */
 async function swapOnce(
   db: ReturnType<typeof getTenantDb>,
@@ -574,10 +582,14 @@ async function swapOnce(
   known: readonly string[],
 ): Promise<SwapOutcome> {
   for (let n = 1; ; n++) {
+    let held = false;
+    const change = swapChange(ctx, known, () => {
+      held = true;
+    });
     try {
-      return await commitChange(db, swapChange(ctx, known));
+      return await commitChange(db, change);
     } catch (error) {
-      if ((error as { code?: unknown } | null)?.code !== '55P03') throw error;
+      if (held || (error as { code?: unknown } | null)?.code !== '55P03') throw error;
       if (n >= WRITERS_TRIES) throw new SwapUnsettled('swap_busy');
       await pause(WRITERS_PAUSE_MS);
     }
