@@ -1,0 +1,206 @@
+// The reader of the shared catalogue of places: how many places a search has, from the index alone,
+// and the places in pages (autobuild/SPEC.md Q39.206, Q39.207). One reader serves every tenant: it
+// holds files of the catalogue and nothing of who asked or for what.
+import { platformApi } from '@erp/db';
+import { objectStore } from '../../adapters/object-store.ts';
+import {
+  type AreaPart,
+  areaOf,
+  checkPlace,
+  closerLimit,
+  cutPrefix,
+  placesIn,
+  placesInSquares,
+  type WantedCategories,
+} from './area.ts';
+import { withChildren } from './categories.ts';
+import {
+  CatalogueError,
+  type CatalogueFiles,
+  createCatalogueFiles,
+  indexFile,
+  type SharedStore,
+} from './files.ts';
+import { type CatalogueReader, compareText, type FinderPlace } from './format.ts';
+import { pageOf } from './page.ts';
+
+const MAX_PLACES = 100;
+const MAX_CATEGORIES = 400;
+
+export interface PlaceDescription {
+  /**
+   * Whether the catalogue has the region, the city and the postal code (its first 3 characters; with
+   * a radius the code is not looked up).
+   */
+  known: boolean;
+  /**
+   * How many cities have this name, in different regions or far apart. Over 1: the largest was taken,
+   * and a region would say which is meant. 1 when the region is given, 0 without a (known) city.
+   */
+  sameName: number;
+  /** As `count` without categories. */
+  places: number;
+}
+
+export interface PlaceDescriber {
+  describePlace(place: FinderPlace): Promise<PlaceDescription>;
+}
+
+export interface CatalogueReaderOptions {
+  /** Default: `objectStore()`, asked anew for every file. Null: no store. */
+  store?: SharedStore | null;
+  /** The release in use; default: the platform's record. Asked anew by every call. */
+  activeRelease?: () => Promise<string | null>;
+}
+
+function checkSearch({ categories, places }: { categories: string[]; places: FinderPlace[] }) {
+  if (places.length > MAX_PLACES)
+    throw new CatalogueError('search_invalid', `more than ${MAX_PLACES} places`);
+  if (categories.length > MAX_CATEGORIES)
+    throw new CatalogueError('search_invalid', `more than ${MAX_CATEGORIES} categories`);
+  for (const place of places) checkPlace(place);
+}
+
+/** Whether all places `a` counts are also counted by `b`: codes as far as the index knows them. */
+function isWithin({ rule: a }: AreaPart, { rule: b }: AreaPart): boolean {
+  return (
+    (b.region === null || a.region === b.region) &&
+    (b.city === null || a.city === b.city) &&
+    (b.postalPrefix === null ||
+      (a.postalPrefix !== null &&
+        cutPrefix(a.postalPrefix).startsWith(cutPrefix(b.postalPrefix)))) &&
+    (b.circle === null ||
+      (a.circle !== null &&
+        a.circle.lat === b.circle.lat &&
+        a.circle.lng === b.circle.lng &&
+        a.circle.km <= b.circle.km))
+  );
+}
+
+/**
+ * The parts that lie in no other one; of equal ones the first. What a part is near to plays no role:
+ * its `limit` has the places near and far.
+ */
+function outermost(parts: AreaPart[]): AreaPart[] {
+  return parts.filter(
+    (part, at) =>
+      !parts.some(
+        (other, n) => n !== at && isWithin(part, other) && (n < at || !isWithin(other, part)),
+      ),
+  );
+}
+
+async function countCountry(
+  files: CatalogueFiles,
+  release: string,
+  country: string,
+  places: FinderPlace[],
+  categories: WantedCategories,
+): Promise<number> {
+  // One after the other and by name, so that a part is read once and few are in memory together.
+  const sorted = [...places].sort((a, b) => compareText(a.city ?? '', b.city ?? ''));
+  const parts: AreaPart[] = [];
+  const squares = new Set<number>();
+  for (const place of sorted) {
+    const area = await areaOf(files, release, place);
+    parts.push(...area.parts);
+    for (const position of area.squares) squares.add(position);
+  }
+  if (parts.length === 0) return 0;
+
+  const index = await files.readFile(indexFile(release, country));
+  let sum = 0;
+  for (const part of outermost(parts)) sum += await closerLimit(files, index, part, categories);
+  return Math.min(sum, placesInSquares(index, squares), placesIn(index, index, categories));
+}
+
+/**
+ * A `CatalogueReader`. In a search an empty list of categories means every category; a category
+ * means it and everything beneath it; a place counts by its own and its other categories.
+ *
+ * `count` reads the index of each country and the parts its areas need, never a square. The answer
+ * is never lower than the number of places `page` gives. It is
+ *
+ * - exact for one country, region or city (without radius and postal prefix) with no category or
+ *   with one that has none beneath it, and as exact for a postal prefix of at most 3 characters
+ *   without region and city. A city has places of its name that name no region when they lie within
+ *   25 km of it; if others of them lie farther away, it is an upper limit too;
+ * - otherwise an upper limit. With several categories a place counts once for each it has. Of a
+ *   postal prefix only the first 3 characters count; with a region or city it is the smaller of the
+ *   two sums. A radius counts the places of all squares it touches, in a country with at most 4 city
+ *   parts at most those of the cities whose surroundings it touches: with a category it is only a
+ *   ROUGH upper limit in the US, which has more;
+ * - never above the total of an area, of the squares of all areas, or of the country. An area that
+ *   lies in another of the search (a city in a chosen region, the same city twice) counts once;
+ *   areas that only overlap (two circles) may count what they share twice.
+ *
+ * `page` gives every place of the search once, at most 500 a page, always in the same order for one
+ * release and salt. A page ends at 500 places or when the call has asked for 8 files, index and
+ * parts counted, and reads at least one square. **So a page may hold few places, or none, and still
+ * have a `next`: a caller must not stop at an empty page.** `next` is null exactly when nothing is
+ * left to look at. A cursor of an older release starts the walk of the release in use from the
+ * front, so places may come again then.
+ *
+ * `catalogue_missing` when there is no release, or a file of it is missing or not the right one;
+ * `search_invalid` for more than 100 places or 400 categories, an area that cannot be asked for, or
+ * a salt that is not 1 to 200 characters; `cursor_invalid` for a cursor that is damaged or of
+ * another search or salt. A region, city or code nobody has gives nothing.
+ */
+export function createCatalogueReader({
+  store,
+  activeRelease = () => platformApi().finder_catalogue_active(),
+}: CatalogueReaderOptions = {}): CatalogueReader & PlaceDescriber {
+  const files = createCatalogueFiles(() => (store === undefined ? objectStore() : store));
+
+  /** Asked once per call, so that one answer never comes from two releases. */
+  const releaseInUse = async (): Promise<string> => {
+    const release = await activeRelease();
+    if (!release) throw new CatalogueError('catalogue_missing', 'no release is in use');
+    return release;
+  };
+
+  return {
+    release: () => activeRelease(),
+
+    async count(search) {
+      checkSearch(search);
+      const release = await releaseInUse();
+      const categories = search.categories.length === 0 ? null : withChildren(search.categories);
+      const byCountry = new Map<string, FinderPlace[]>();
+      for (const place of search.places) {
+        const own = byCountry.get(place.country);
+        if (own) own.push(place);
+        else byCountry.set(place.country, [place]);
+      }
+      let sum = 0;
+      for (const [country, places] of byCountry)
+        sum += await countCountry(files, release, country, places, categories);
+      return sum;
+    },
+
+    async page(search, salt, cursor) {
+      checkSearch(search);
+      return pageOf(files, releaseInUse, search, salt, cursor);
+    },
+
+    async describePlace(place) {
+      checkPlace(place);
+      const release = await releaseInUse();
+      const { parts, sameName } = await areaOf(files, release, place);
+      const places = await countCountry(files, release, place.country, [place], null);
+      return { known: parts.length > 0, sameName, places };
+    },
+  };
+}
+
+let shared: (CatalogueReader & PlaceDescriber) | undefined;
+
+/** The one reader of this process. */
+export function catalogueReader(): CatalogueReader & PlaceDescriber {
+  shared ??= createCatalogueReader();
+  return shared;
+}
+
+/** What the catalogue in use has of an area, for the check of a plan. */
+export const describePlace = (place: FinderPlace): Promise<PlaceDescription> =>
+  catalogueReader().describePlace(place);
