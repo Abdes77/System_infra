@@ -278,3 +278,26 @@ by cause, no limit raised blindly.
 - Named gap: text hidden only by a linked style sheet, which is not loaded, is not found.
 - TIMPU1's own gate time is two sums since the ruling of 19:36 UTC (slow suite `damaged.test.ts` and
   `hostile.test.ts` at most 50 s; all other files at most 75 s); nothing moves into the slow suite without a ruling.
+
+## 19. State at 22:28 UTC, 24 December
+
+- Main is 72a6fb26563eb85368c6250539e8769f5973de91: pull request 210 (chain D repairs 1) merged by chain D at 22:22
+  on 60cd040ec (184, chain C, landed by the coordinator) on dcf8366bc (197 TLFC, merged by chain D at 20:17).
+  Chain D's pull requests in main today: 154, 190, 194, 203, 204, 206, 205, 163, 197, 210.
+- The account's five-hour limit stopped sessions from about 20:20 to 20:30 UTC; next reset about 01:30 UTC.
+- Lane: chain C's bundle (211, 200, 201, 208; the coordinator lands it), then 189 TIMPL1 (chain D: unarchive
+  session_01Mqro95aKfv1JPUjGiVzQk7 at its turn; merge main; its lines for platform.intake_profile_offers in the
+  fingerprint AND in the stricter K1 of whole.ts; verify, e2e, K1 gate), then chain E's five.
+- Working (13): TIMPS1, TIMPU1, TIMPVG, TIMPVM (woken 22:26; TIMPV1 is in main), TWS1, TWS11, TUI04, TUI05, TUI08,
+  TUI09, TUI10, TUI19, TUP5. Repairs 1 archived. One place free at the next check-in (cap 14).
+- Stronger-model readings done today: TIMPVG S08a to S09 (reviews/timpvg-fable-s09.md: MUST-1 the access token in
+  JSON escapes at connectors/call.ts line 669, MUST-2 the empty H9 proof for sheets; both in TIMPVG's S10a), TUI08
+  screens and server. OWED: call.ts once more after TIMPVG's S10a; TUI05 S11b and S11c (FABLE_OWED rows); TUI08's
+  repairs before its pull request; TIMPU1's tools/checks changes at "ready" (host.ts only).
+- Faults in main found by chain D's tracks today and where they are repaired: Stripe client_reference_id (TUI08,
+  migration 5987); workflows.check judged with published rights (TUI05 S11c); the closed trial workspace's page
+  (TUI08 server part and staff reopening; TUI01 the sentence); restore preview's members (chain C; TUI19 words its
+  question truly); record store paging by time (the keeper's repairs 5).
+- Two traps after merging main 60cd040ec or later: `frozen --reviewed` exits 1 in a shallow clone (git fetch
+  --unshallow origin main); prune-test-tenants fails with 'platform.ads_alarms does not exist' until one small test
+  run has migrated the test database.
