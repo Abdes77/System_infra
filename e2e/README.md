@@ -23,12 +23,13 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
 
 | Tenant | Host | Users (role) |
 | --- | --- | --- |
-| acme (CRM, logo and colours) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
+| acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.ai.reply`, `schedule.core` and `calendar.view`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
 | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
 | gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
 
 acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them.
 
-Ten records per record type in acme and globex. The gallery has one page per file in
+Ten records per record type in acme and globex; acme's leads, conversations, messages and
+bookings are those of its inbox demo only. The gallery has one page per file in
 `e2e/fixtures/gallery/`; see the README there.

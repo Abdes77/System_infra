@@ -7,7 +7,9 @@
 // the old form.
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
 //                 of that name, ten records per record type; acme also has sales2@acme.test
-//                 (for tests that change roles) and branding (logo and two colours)
+//                 (for tests that change roles), branding (logo and two colours) and a working
+//                 inbox and schedule (tools/seed/inbox-demo.mjs), whose record types get no
+//                 generic records
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
 //   multi@demo.test belongs to acme and globex
 //   staff         owner@staff.test and support@staff.test (roles owner and support) for the admin
@@ -26,8 +28,9 @@ import {
   loadDbEnv as readDbEnv,
   targetFromArgs,
 } from '../../packages/db/src/env.ts';
-import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
+import { LOCAL_ADMIN_AUTH_SECRET, LOCAL_TENANT_SECRETS_KEYS } from '../dev/lib.mjs';
 import { errorText, standbyCleaner } from '../standby/secrets.mjs';
+import { isOnThisMachine } from './local.mjs';
 
 const DOMAIN = 'localhost';
 // The domain the workspaces live under, from the caller's TENANT_DOMAIN (host part, no port);
@@ -62,8 +65,6 @@ export function storageFromArgs(argv) {
 }
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
-const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
-
 /**
  * Why the database URLs of `env` cannot be seeded with `--urls-from-env`, or null: the roles
  * erp_migrator, erp_admin and erp_client need their platform and tenant URLs, and every database
@@ -81,15 +82,13 @@ export function localUrlsProblem(env) {
   }
   for (const [name, value] of Object.entries(env)) {
     if (!name.includes('DATABASE_URL') || !value) continue;
-    let hosts;
+    let isLocal;
     try {
-      const url = new URL(value);
-      // The driver connects to a `host` of the query instead of the URL's own.
-      hosts = [url.hostname, ...url.searchParams.getAll('host')];
+      isLocal = isOnThisMachine(value);
     } catch {
       return `${name} is not a URL`;
     }
-    if (!hosts.every((h) => LOCAL_HOSTS.has(h))) return `${name} does not point at this machine`;
+    if (!isLocal) return `${name} does not point at this machine`;
   }
   return null;
 }
@@ -177,6 +176,40 @@ export function valueFor(field, type, i, ctx) {
     default:
       return null;
   }
+}
+
+/**
+ * Fills every record type of `types` through `store` until it has `perType` records, with
+ * `valueFor`; answers how many it made. `only`: just the type of that key. `leaveOut`: the keys of
+ * the types that get none; a reference to one of them takes a record it has already.
+ */
+export async function fillRecords(store, types, { ownerId, perType, only, leaveOut = [] }) {
+  const ordered = seedOrder(types).filter((t) => !only || t.key === only);
+  const created = new Map();
+  for (const type of ordered) {
+    const have = await store.list({ typeId: type.id, limit: 200 });
+    created.set(
+      type.id,
+      have.rows.map((r) => r.id),
+    );
+  }
+  let made = 0;
+  for (const type of ordered) {
+    if (leaveOut.includes(type.key)) continue;
+    const ids = created.get(type.id);
+    const ctx = { created, ownerId, labelFieldId: type.labelFieldId };
+    for (let i = ids.length; i < perType; i++) {
+      const values = {};
+      for (const field of type.fields) {
+        const v = valueFor(field, type, i, ctx);
+        if (v !== null) values[field.id] = v;
+      }
+      const row = await store.create(type.id, { values });
+      ids.push(row.id);
+      made++;
+    }
+  }
+  return made;
 }
 
 /** A command line or environment the seed refuses, before it opens a connection. */
@@ -328,7 +361,7 @@ async function main({ storage, target }) {
     await setUserRoles(db.getTenantDb(tenantId), actorOf(userId), userId, roleIds);
   }
 
-  async function seedRecords(tenantId, adminId, perType, onlyTypeKey) {
+  async function seedRecords(tenantId, adminId, options) {
     const runtime = await platform.tenant_runtime(tenantId);
     cfg.resetLoaderCaches();
     const access = await cfg.loadAccess({
@@ -336,43 +369,18 @@ async function main({ storage, target }) {
       user: { id: adminId },
       features: runtime?.features ?? [],
     });
-    const tdb = db.getTenantDb(tenantId);
     const store = createRecordStore({
-      db: tdb,
+      db: db.getTenantDb(tenantId),
       schema: access.schema,
       policy: access.policy,
       actor: actorOf(adminId),
     });
-    const created = new Map();
-    const types = seedOrder(access.schema.types);
-    for (const type of types) {
-      if (onlyTypeKey && type.key !== onlyTypeKey) continue;
-      const have = await store.list({ typeId: type.id, limit: 200 });
-      created.set(
-        type.id,
-        have.rows.map((r) => r.id),
-      );
-    }
-    let made = 0;
-    for (const type of types) {
-      if (onlyTypeKey && type.key !== onlyTypeKey) continue;
-      const ids = created.get(type.id);
-      const ctx = { created, ownerId: adminId, labelFieldId: type.labelFieldId };
-      for (let i = ids.length; i < perType; i++) {
-        const values = {};
-        for (const field of type.fields) {
-          const v = valueFor(field, type, i, ctx);
-          if (v !== null) values[field.id] = v;
-        }
-        const row = await store.create(type.id, { values });
-        ids.push(row.id);
-        made++;
-      }
-    }
-    return made;
+    return fillRecords(store, access.schema.types, { ownerId: adminId, ...options });
   }
 
-  async function seedCrmTenant(name, extraUsers) {
+  // `first` makes records of its own, before the generic ones, and answers the keys of the record
+  // types it made them for: those get no generic records.
+  async function seedCrmTenant(name, extraUsers, first = async () => []) {
     const ownerId = await user(`admin@${name}.test`);
     const tenantId = await ensureTenant(name, ownerId);
     await server.provisionOrganization(tenantId, cap(name), ownerId, undefined, hostOf(name));
@@ -386,12 +394,42 @@ async function main({ storage, target }) {
     for (const [email, role] of extraUsers) {
       await ensureMember(tenantId, await user(email), [roleOf(role).id]);
     }
-    const made = await seedRecords(tenantId, ownerId, RECORDS_PER_TYPE);
+    const leaveOut = await first({ tenantId, admin: ownerId, sales: people[1][1] });
+    const made = await seedRecords(tenantId, ownerId, { perType: RECORDS_PER_TYPE, leaveOut });
     console.log(`seed: ${name} ready (${made} records made)`);
     return { tenantId, ownerId };
   }
 
-  const acme = await seedCrmTenant('acme', [['sales2@acme.test', 'sales']]);
+  // acme's inbox and meetings: their features by override (no plan has them) and made-up leads,
+  // conversations and bookings instead of the generic records of those types.
+  async function acmeInbox({ tenantId, admin, sales }) {
+    const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+    try {
+      await sql.unsafe(
+        `insert into platform.tenant_overrides (tenant_id, features)
+         values ($1::uuid, '{"inbox.core": true, "inbox.test": true, "inbox.ai.reply": true, "schedule.core": true, "calendar.view": true}'::jsonb)
+         on conflict (tenant_id) do update
+           set features = platform.tenant_overrides.features
+             || '{"inbox.core": true, "inbox.test": true, "inbox.ai.reply": true, "schedule.core": true, "calendar.view": true}'::jsonb`,
+        [tenantId],
+      );
+      console.log(
+        'seed: acme has inbox.core, inbox.test, inbox.ai.reply, schedule.core and calendar.view',
+      );
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+    // The test channel's secret is sealed with the key the local stack opens it with.
+    process.env.TENANT_SECRETS_KEYS ||= LOCAL_TENANT_SECRETS_KEYS;
+    const { INBOX_DEMO_TYPES, seedInboxDemo } = await import('./inbox-demo.mjs');
+    const made = await seedInboxDemo({ tenantId, members: { admin, sales } });
+    console.log(
+      `seed: acme inbox ready (${made.messages} messages and ${made.bookings} meetings made)`,
+    );
+    return INBOX_DEMO_TYPES;
+  }
+
+  const acme = await seedCrmTenant('acme', [['sales2@acme.test', 'sales']], acmeInbox);
   const globex = await seedCrmTenant('globex', []);
 
   // acme's branding: a logo stored through storeFile and two colours, as branding.get reads them.
@@ -504,7 +542,7 @@ async function main({ storage, target }) {
     }
     await ensureMember(tenantId, ownerId, [roleOf('admin').id]);
     await ensureMember(tenantId, await user('member@gallery.test'), [memberId]);
-    const made = await seedRecords(tenantId, ownerId, GALLERY_ITEMS, 'x_item');
+    const made = await seedRecords(tenantId, ownerId, { perType: GALLERY_ITEMS, only: 'x_item' });
     console.log(`seed: gallery ready (${made} items made)`);
   }
 }
