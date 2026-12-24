@@ -53,6 +53,21 @@ KR3-12. Causes: `autobuild/FINDINGS.md`. No migration.
   `at` (two calls). The assertions are unchanged.
 - No frozen contract test changed.
 
+## The keeper's five points (after the design)
+
+- (a) The number lives in the audit log, member `versions` of `tenant.restore.applied`; the log is
+  never rewound. A client that remembers everything it read walks restore, restore after it,
+  restore to before the first record, new records, first point again: no version came twice
+  with other content (`after-restore.test.ts`).
+- (b) A record nobody changed jumps too: 409 `CONFLICT` with the current record, same values; the
+  save works after a new read (same test, over the API). In the runbook, step 9.
+- (c) History has a gap and pages over it, also after a restore to after and to before the jump
+  (same test); readers in KR3-17.
+- (d) Lock order: KR3-13 and the head of `swap.ts`. A save against a swap held open: 500
+  `INTERNAL_SERVER_ERROR` at its own limit (5 s in the API), nothing saved; released earlier: 409.
+- (e) The new `versions` was shown to readers who do not get the counts beside it. Repaired
+  (`COUNTS_OF_ALL`), with a test in `packages/server/test/procedures/audit.test.ts`.
+
 ## Cost and what remains
 
 - Rehearsal with 20,000 records on this machine (one run each): swap 825 ms on main's code,

@@ -1635,7 +1635,8 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    tenant is wiped at its next start (`## Device copies: AUTH_SECRET rotation and switching them
    off`). They see the workspace as it was at `at`. Invitations made after `at` stop working.
    A change that began before `at` and was saved after it is undone too: the restore point is what
-   had been saved by then. Saves made during the swap wait for it. A form that was open before the
+   had been saved by then. Saves made during the swap wait for it, at most 5 seconds, then they fail and nothing of them
+   is saved. A form that was open before the
    restore cannot be saved over the restored record (it is told that the record changed), also
    after an undo: every restored record has a new, higher version number. The audit entry
    `tenant.restore.applied` names that number per table (`versions`), so a jump in a record's

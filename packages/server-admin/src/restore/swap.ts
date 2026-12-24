@@ -45,6 +45,15 @@
 // A throw anywhere rolls all of it back. A swap ended by the transaction limit of its process
 // (or a cancelled statement) changes nothing live and keeps the stage: the run waits in
 // `needs_command` for `pnpm tenant:restore resume`, which sets no limit.
+//
+// The order of its locks (docs/DECISIONS.md KR3-13); a new one takes its place here, and nothing
+// takes a row lock before the fourth:
+//   1. as every write, `commitChange` takes the hosting lock and the tenant's records lock SHARED;
+//   2. the run's own lock, only tried;
+//   3. [the place of part 54's lock `erp.restore:<tenant>`, taken whole; it comes with that part];
+//   4. the tenant's records lock, exclusively (`LOCK_WRITERS`);
+//   5. the rows of the tables marked `lockBeforeSwap`;
+//   6. the replaced rows, then the lock of the stored totals with the events set aside.
 import { setTimeout as pause } from 'node:timers/promises';
 import {
   AUDIT_LOG_SOURCE,
