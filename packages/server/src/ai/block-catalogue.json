@@ -390,6 +390,116 @@
     }
   },
   {
+    "type": "datasource.table",
+    "feature": "datasources.core",
+    "version": 1,
+    "title": "Table of outside data",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "dataSourceId": {
+          "type": "string",
+          "pattern": "^$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Data source",
+          "x-label": "datasources:table.settings.dataSourceId",
+          "x-widget": "dataSource"
+        },
+        "params": {
+          "default": {},
+          "title": "Parameters",
+          "x-label": "datasources:table.settings.params",
+          "x-widget": "dataSource",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "title": "Value",
+                    "x-label": "datasources:table.settings.paramValue",
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "var": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "title": "Page variable",
+                    "x-label": "datasources:table.settings.paramVar"
+                  }
+                },
+                "required": [
+                  "var"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "columns": {
+          "title": "Columns",
+          "x-label": "datasources:table.settings.columns",
+          "x-widget": "dataSource",
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "pageSize": {
+          "default": 25,
+          "title": "Rows per page",
+          "x-label": "datasources:table.settings.pageSize",
+          "type": "number",
+          "enum": [
+            10,
+            25,
+            50
+          ]
+        },
+        "title": {
+          "title": "Title",
+          "x-label": "datasources:table.settings.title",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 35
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "dataSourceId"
+      ]
+    }
+  },
+  {
     "type": "detail",
     "feature": "core",
     "version": 1,

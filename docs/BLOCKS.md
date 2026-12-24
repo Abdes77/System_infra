@@ -17,7 +17,7 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`detail`, `figure`, `form`, `list`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`chat`, `datasource.table`, `detail`, `figure`, `form`, `list`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -41,7 +41,9 @@ no literal text), so a new block passes it before anything else.
 Every property gets `.meta()` for the generated settings form: `title` (English), `x-label`
 (the catalog key the form shows, `records:list.settings.<key>`), and `x-widget` where the type
 alone is not enough: `recordType`, `field`, `expression`, `operand` (a value or a page
-variable, as the record id of `form` and `detail`), `markdown`. Label the inner properties of
+variable, as the record id of `form` and `detail`), `markdown`, `dataSource` (on a text the source
+itself, on an object the values of its parameters, on a list its columns; the form reads the source
+from the setting `dataSourceId`). A list of numbers (`z.literal([10, 25, 50])`) is a select. Label the inner properties of
 an object or a union too (the operand's `value` and `var`): the form shows every one. Add the texts to
 `packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. Record types and fields
 are named by id, never by key. Filters are expressions of `@erp/records/expr`, checked with
@@ -174,4 +176,15 @@ A block reads rows of an outside system through a data source of the configurati
 - `useDataSource(dataSourceId)` gives `{ id, key, name, params, columns }`, or null when the user is not given it.
 - `useDataSourceRows(dataSourceId, params)` gives `status`, `columns`, `rows` (one list of cells per row, in the order of `columns`), `truncated`, `fetchedAt`, `error` and `refetch`. It does not poll. A block that calls it names the feature `datasources.core`.
 
-The block `datasource.table` is not built (`autobuild/UI_DEFERRED.md`).
+### The block `datasource.table`
+
+Feature `datasources.core`, version 1: the rows of one data source in a table. It prints nothing, emits nothing and has no `data()`, because a need would ask the outside system ahead of the block.
+
+- Settings: `dataSourceId` (an empty text until a source is picked), `params` (by name `{ value }` or `{ var }`: `page.<name>`, `vars.<name>`, `user.id`, `today`, `now`), `columns?` (keys, in the order to show; none means all), `pageSize` (10, 25 or 50; 25 when absent), `title?` (else the source's name names the table).
+- Values are brought to the parameter's type (`"2026"` for a number, `"true"` for a yes or no); an empty text is no value; a parameter the source no longer has is not sent. `now` is the moment the block was drawn first, so that a changed variable of the page does not ask again.
+- Calls: one when it is drawn first, one per changed source or value, one per "Refresh" or "Try again"; none by itself. None at all while no source is picked, a required parameter has no value, a value does not fit its type, or no chosen column is left.
+- Pages go over the rows already here: `dataSources.rows` gives at most 500 and has no paging. `truncated` and `fetchedAt` are shown.
+- A refusal is a text of the catalog by its code and path (`problemOf` in `model.ts`). A failed refresh keeps the rows with the reason above them, but not after `NOT_FOUND` or `FORBIDDEN`: the person is not given the source any more.
+- A cell whose value does not fit its column's type shows its own text; null is a dash.
+- Markup: `data-slot="datasource-table-block"`, inside it `datasource-table-{notice,loading,empty,truncated,range,status,footer}`; cells and heads carry `data-column`. Texts are in `datasources:table.*`.
+- In the builder the source is picked from the draft's data sources, each parameter has a row, and the columns are checkboxes (`packages/builder/src/forms/data-source.tsx`). A parameter or column the source no longer has is shown as "no longer used" until it is removed.

@@ -996,6 +996,16 @@
       "none": "None",
       "choose": "Choose…",
       "unknownOption": "{{id}} (not found)",
+      "dataSource": {
+        "none": "There are no data sources yet.",
+        "choose": "Choose a data source first.",
+        "noParams": "This source has no parameters.",
+        "noValue": "No value",
+        "missing": "This parameter needs a value. The table shows nothing without it.",
+        "unused": "{{name}}: no longer used",
+        "remove": "Remove {{name}}",
+        "allColumns": "When none is chosen, all are shown."
+      },
       "unsupported": "This setting has no editor yet. Edit it as JSON.",
       "languageText": "Text in {{lang}}",
       "addLanguage": "Add a language",
@@ -1153,7 +1163,8 @@
         "tabs": "Tabs",
         "button": "Button",
         "chat": "Chat",
-        "calendar": "Calendar"
+        "calendar": "Calendar",
+        "datasource.table": "Table of outside data"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -3448,7 +3459,36 @@
       "group": "{{group}}: {{amounts}}"
     }
   },
-  "datasources": {},
+  "datasources": {
+    "table": {
+      "loading": "Loading…",
+      "empty": "The source has no rows.",
+      "unavailable": "This data is not available to you.",
+      "notSetUp": "This table is not set up yet.",
+      "invalidValue": "The source cannot use a value this table gives it.",
+      "noAnswer": "The outside service does not answer.",
+      "rateLimited": "Too many requests in a short time. Wait a moment.",
+      "failed": "The rows could not be loaded.",
+      "tryAgain": "Try again",
+      "refresh": "Refresh",
+      "fetchedAt": "Fetched at {{time}}",
+      "truncated": "Only the first {{count}} rows are shown.",
+      "range": "{{from}} to {{to}} of {{total}}",
+      "pages": "Pages of {{name}}",
+      "previous": "Previous",
+      "next": "Next",
+      "noValue": "No value",
+      "settings": {
+        "dataSourceId": "Data source",
+        "params": "Parameters",
+        "paramValue": "Value",
+        "paramVar": "Page variable",
+        "columns": "Columns",
+        "pageSize": "Rows per page",
+        "title": "Title"
+      }
+    }
+  },
   "imports": {
     "menu": "Imports"
   }

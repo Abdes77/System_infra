@@ -1,5 +1,6 @@
 // What the pickers choose from, and where the errors of the form go. The caller (the builder
 // page) fills the lookups from the configuration; the form never reads a server itself.
+import type { ResolvedDataSource } from '@erp/config';
 import type { LocalizedText } from '@erp/i18n';
 import type { FieldTypeKey } from '@erp/records/model';
 import { createContext, type ReactNode, useContext } from 'react';
@@ -23,9 +24,13 @@ export interface PickerPage {
   id: string;
   title: LocalizedText;
 }
+/** A data source of the configuration (a `ResolvedDataSource` fits). */
+export type PickerDataSource = Pick<ResolvedDataSource, 'id' | 'name' | 'params' | 'columns'>;
 export interface FormLookups {
   recordTypes: readonly PickerRecordType[];
   pages: readonly PickerPage[];
+  /** The data sources of the draft; none when absent. */
+  dataSources?: readonly PickerDataSource[];
   /** The languages a language map may get a text in; `['en']` when absent. */
   languages?: readonly string[];
 }
@@ -48,6 +53,11 @@ export const useLookups = (): FormLookups => useContext(LookupsContext);
 const TypeScope = createContext<string | undefined>(undefined);
 export const TypeScopeProvider = TypeScope.Provider;
 export const useTypeScope = (): string | undefined => useContext(TypeScope);
+
+/** The data source the form's settings name (`dataSourceId`): its parameters and columns. */
+const DataSourceScope = createContext<string | undefined>(undefined);
+export const DataSourceScopeProvider = DataSourceScope.Provider;
+export const useDataSourceScope = (): string | undefined => useContext(DataSourceScope);
 
 /** Which field types a field picker offers, by the tail of its `x-label` or the full key. */
 const FieldTypes = createContext<Readonly<Record<string, readonly FieldTypeKey[]>>>({});

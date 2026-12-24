@@ -537,3 +537,64 @@ describe('preview', () => {
     expect(host.querySelector('[data-slot="page-editor"]')).not.toBeNull();
   });
 });
+
+describe('a table of outside data', () => {
+  const SOURCE = id(200);
+  const withSource = () => {
+    const source = memorySource();
+    source.state().doc.objects.push({
+      id: SOURCE,
+      kind: 'data_source',
+      key: 'x_orders',
+      rev: 1,
+      body: {
+        name: { en: 'Orders' },
+        kind: 'connector',
+        connectionKey: 'shop',
+        operation: 'get',
+        input: {},
+        params: [{ name: 'city', type: 'text', required: true }],
+        rows: { format: 'csv' },
+        columns: [{ key: 'name', name: { en: 'Name' }, type: 'text', from: 'n' }],
+      },
+    });
+    return source;
+  };
+  const FEATURES = ['core', 'builder', 'datasources.core'];
+
+  it('has a name in the "Add block" list of a workspace with the feature only', async () => {
+    const names = (host: HTMLElement) =>
+      [...(host.querySelector('[data-slot="add-block"] select') as HTMLSelectElement).options].map(
+        (o) => o.textContent,
+      );
+    const without = await open();
+    await selectPage(without.host, 'Dashboard');
+    expect(names(without.host)).not.toContain('Table of outside data');
+    view?.unmount();
+    const { host } = await open(memorySource(), FEATURES);
+    await selectPage(host, 'Dashboard');
+    expect(names(host)).toContain('Table of outside data');
+    expect(names(host).join()).not.toContain('datasource.table');
+  });
+
+  it('reaches the draft without a source, then with the one picked and its parameters', async () => {
+    const { host, source } = await open(withSource(), FEATURES);
+    await selectPage(host, 'Dashboard');
+    await addBlock(host, 'datasource.table');
+    const added = () => pageNow(source).root.children?.at(-1);
+    expect(added()).toMatchObject({ settings: { dataSourceId: '' } });
+    const panel = host.querySelector('[data-slot="block-panel"]') as HTMLElement;
+    await setValue(panel.querySelector(`option[value="${SOURCE}"]`)?.closest('select'), SOURCE);
+    await settle(400);
+    expect(added()).toMatchObject({
+      type: 'datasource.table',
+      v: 1,
+      settings: { dataSourceId: SOURCE, params: {}, pageSize: 25 },
+    });
+    const kind = panel.querySelector('[data-param="city"] select');
+    await setValue(kind, 'var');
+    await setValue(panel.querySelector('[data-param="city"] input'), 'page.city');
+    await settle(400);
+    expect(added()?.settings).toMatchObject({ params: { city: { var: 'page.city' } } });
+  });
+});

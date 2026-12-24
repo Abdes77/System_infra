@@ -4,6 +4,7 @@ import { buttonBlock } from './blocks/button/definition.ts';
 import { calendarBlock } from './blocks/calendar/definition.ts';
 import { chartBlock } from './blocks/chart/definition.ts';
 import { chatBlock } from './blocks/chat/definition.ts';
+import { datasourceTableBlock } from './blocks/datasource.table/definition.ts';
 import { detailBlock } from './blocks/detail/definition.ts';
 import { figureBlock } from './blocks/figure/definition.ts';
 import { formBlock } from './blocks/form/definition.ts';
@@ -25,4 +26,5 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
   registry.register(buttonBlock);
   registry.register(chatBlock);
   registry.register(calendarBlock);
+  registry.register(datasourceTableBlock);
 }

@@ -8,7 +8,7 @@ import { type PickerField, useLookups, useTypeScope } from './context.tsx';
 import { ListEditor } from './ListEditor.tsx';
 import { ErrorList, selectClass } from './parts.tsx';
 
-interface PickerProps {
+export interface PickerProps {
   value: string | undefined;
   onChange(value: string | undefined): void;
   /** An optional value can be cleared. */
@@ -19,7 +19,8 @@ interface PickerProps {
   disabled?: boolean;
 }
 
-function Unknown({ value, known }: { value: string | undefined; known: boolean }) {
+/** A value the lookups do not hold, kept visible in the select. */
+export function Unknown({ value, known }: { value: string | undefined; known: boolean }) {
   const { t } = useTranslation('builder');
   if (value === undefined || value === '' || known) return null;
   return <option value={value}>{t('forms.unknownOption', { id: value })}</option>;

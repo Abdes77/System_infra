@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T21:03:24Z",
   "runner": "01Mqro9796BervUwNWzyvAFH",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI06S09",
+    "phase": "review",
+    "attempt": 1,
+    "base": "1e48587969066611ddd0bc6f7e7d8e1b001c4702",
+    "issued": false,
+    "issued_at": "2026-12-24T11:47:31Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI06S01a": {
       "status": "done",
@@ -86,7 +95,7 @@
     },
     "TUI06S09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI06S10": {
       "status": "todo",
@@ -163,5 +172,5 @@
   ],
   "watchdog": "trig_01FhgpWdUhHwoDhnSHDiDizK",
   "runner_started_at": "2026-12-23T21:03:28Z",
-  "reason": "S08's open point"
+  "reason": "order 330 goes into the briefs before the review"
 }
