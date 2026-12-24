@@ -18,3 +18,7 @@
 
 To go on: a fresh session runs `node autobuild/ab.mjs takeover --lean`, sets `commit_trailer` in the plan only between two steps (the guard counts it as an agent's edit otherwise), reads the `notes` of the plan, makes its own check-in,
 then `node autobuild/ab.mjs resume` and `start`: TWS5S15 is issued again.
+
+From the chain session, received after the pause (24 December): the account resumes on Tuesday 29 December, 16:00 UTC, and chain A wakes this track. Main was cc4631227 at 07:11 UTC.
+To repair in this track before it closes: `packages/server/test/knowledge/profile.test.ts` looks for a short run of digits in text that also holds ids, so a random id can make it fail; it must look for the whole planted number instead
+(reported by chain A, not checked here).
