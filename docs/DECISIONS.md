@@ -7874,3 +7874,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S05: a money context that was read once stays in use in the input when a later read of it fails; the converted value then shows nothing.
 - TUI06S05: the input a person types in shows no converted amount (it asks the context only); a form shows it at a field the person may not change, through `FieldValue`.
 - TUI06S05: the converted amount is written with its code ("1,234.00 SEK") from the exact decimal text, not with the currency sign as the value beside it; it is hidden while rates and context name different bases, and an old rate whose day is not known shows no day.
+- TUI06S05 (review): a currency chosen for a refused or empty amount is forgotten as soon as the value changes from outside, also when the same value comes back later; before, the select named the refused currency beside the stored amount.

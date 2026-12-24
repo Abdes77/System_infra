@@ -303,6 +303,16 @@ describe('the money input: another currency', () => {
     expect(f.alert()).toBeNull();
   });
 
+  it('a refused currency does not come back with a value that returns from outside', async () => {
+    const f = await input(ALL, money(1250, 'SEK'));
+    f.choose('JPY');
+    f.outside(money(700, 'EUR'));
+    f.outside(money(1250, 'SEK'));
+    expect(f.select()?.value).toBe('SEK');
+    expect(f.amount().value).toBe('12.50');
+    expect(f.alert()).toBeNull();
+  });
+
   it('works by keyboard: after the amount, never disabled or replaced while it changes', async () => {
     const f = await input(ALL, money(1250, 'SEK'));
     const select = f.select() as HTMLSelectElement;

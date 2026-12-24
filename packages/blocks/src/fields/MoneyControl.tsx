@@ -4,7 +4,7 @@
 // is refused and stays as typed. Only the money context is asked here, never the rates.
 import { useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue, ValueIssueCode } from '@erp/records/model';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMoney } from '../hooks.ts';
 import { DraftControl, type Parse, type Reread } from './DraftControl.tsx';
 import type { FieldInputProps } from './FieldInput.tsx';
@@ -51,6 +51,10 @@ export function MoneyControl(props: FieldInputProps) {
   // The currency the person works in when the value does not say it (an amount that is empty or
   // refused), with the value it belongs to: a value changed from outside ends it.
   const [held, setHeld] = useState<{ currency: string; value: typeof value } | null>(null);
+  useEffect(() => {
+    // Dropped, not only passed over: the same value may come back (another record and back).
+    setHeld((h) => (h && sameValue(h.value, value) ? h : null));
+  }, [value]);
   const holding = held && sameValue(held.value, value) ? held.currency : undefined;
   const fallback = holding ?? props.currency ?? context?.baseCurrency ?? DEFAULT_CURRENCY;
   const currency = several
