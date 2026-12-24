@@ -1,0 +1,48 @@
+// Days and times of an instant in an IANA time zone (TUI17). Days and local parts come from
+// `@erp/formula/dates`, so daylight-saving changes are right; `Intl` only words them. Imported by
+// the blocks' own chunks only: it must not reach the shell's bundle.
+import { type LocalParts, localDate, localParts } from '@erp/formula/dates';
+
+const partsOf = (iso: string, zone: string): LocalParts | null => {
+  const parts = localParts(iso, zone);
+  return 'error' in parts ? null : parts;
+};
+
+/** The calendar day `YYYY-MM-DD` in the zone; empty for a bad instant or an unknown zone. */
+export function dayInZone(iso: string, zone: string): string {
+  const day = localDate(iso, zone);
+  return typeof day === 'string' ? day : '';
+}
+
+/** The time of day in the zone, worded for the language; empty as `dayInZone`. */
+export function timeInZone(iso: string, zone: string, lang: string): string {
+  const parts = partsOf(iso, zone);
+  if (!parts) return '';
+  // The parts are already local: they are worded as a UTC time of a fixed day.
+  return new Intl.DateTimeFormat(lang, {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(2000, 0, 1, parts.hour, parts.minute)));
+}
+
+/** The zone's name in the language ("Central European Time"), else its IANA key. */
+export function zoneName(zone: string, lang: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat(lang, {
+      timeZone: zone,
+      timeZoneName: 'longGeneric',
+    }).formatToParts(new Date());
+    return parts.find((p) => p.type === 'timeZoneName')?.value ?? zone;
+  } catch {
+    return zone;
+  }
+}
+
+/** True when both zones show the same day and time at the instant. */
+export function sameClock(zoneA: string, zoneB: string, iso: string): boolean {
+  const a = partsOf(iso, zoneA);
+  const b = partsOf(iso, zoneB);
+  if (!a || !b) return false;
+  return (['year', 'month', 'day', 'hour', 'minute'] as const).every((k) => a[k] === b[k]);
+}
