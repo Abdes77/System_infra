@@ -36,6 +36,12 @@ catalogs:
     '@biomejs/biome':
       specifier: 2.6.10
       version: 2.6.10
+    '@date-fns/tz':
+      specifier: 1.5.0
+      version: 1.5.0
+    '@date-fns/utc':
+      specifier: 2.1.1
+      version: 2.1.1
     '@dnd-kit/core':
       specifier: 6.3.1
       version: 6.3.1
@@ -90,12 +96,18 @@ catalogs:
     '@types/node':
       specifier: 22.20.7
       version: 22.20.7
+    '@types/papaparse':
+      specifier: 5.5.2
+      version: 5.5.2
     '@types/react':
       specifier: 19.3.3
       version: 19.3.3
     '@types/react-dom':
       specifier: 19.3.0
       version: 19.3.0
+    '@types/yauzl':
+      specifier: 3.4.0
+      version: 3.4.0
     '@vercel/routing-utils':
       specifier: 6.6.1
       version: 6.6.1
@@ -114,6 +126,9 @@ catalogs:
     big.js:
       specifier: 7.0.1
       version: 7.0.1
+    chardet:
+      specifier: 2.2.0
+      version: 2.2.0
     chevrotain:
       specifier: 13.2.0
       version: 13.2.0
@@ -126,6 +141,9 @@ catalogs:
     cmdk:
       specifier: 1.1.1
       version: 1.1.1
+    csv-parse:
+      specifier: 7.0.3
+      version: 7.0.3
     date-fns:
       specifier: 4.4.0
       version: 4.4.0
@@ -162,6 +180,9 @@ catalogs:
     i18next:
       specifier: 27.2.11
       version: 27.2.11
+    iconv-lite:
+      specifier: 0.7.3
+      version: 0.7.3
     image-dimensions:
       specifier: 2.6.0
       version: 2.6.0
@@ -174,6 +195,9 @@ catalogs:
     jose:
       specifier: 6.3.0
       version: 6.3.0
+    leven:
+      specifier: 4.1.0
+      version: 4.1.0
     libphonenumber-js:
       specifier: 1.13.17
       version: 1.13.17
@@ -186,6 +210,12 @@ catalogs:
     nodemailer:
       specifier: 10.6.1
       version: 10.6.1
+    numfmt:
+      specifier: 4.1.5
+      version: 4.1.5
+    papaparse:
+      specifier: 5.7.1
+      version: 5.7.1
     pdfjs-dist:
       specifier: 6.5.438
       version: 6.5.438
@@ -225,12 +255,18 @@ catalogs:
     react-querybuilder:
       specifier: 8.29.0
       version: 8.29.0
+    read-excel-file:
+      specifier: 9.3.25
+      version: 9.3.25
     recharts:
       specifier: 3.11.3
       version: 3.11.3
     robots-parser:
       specifier: 3.1.2
       version: 3.1.2
+    saxen:
+      specifier: 11.2.0
+      version: 11.2.0
     simple-statistics:
       specifier: 8.0.0
       version: 8.0.0
@@ -273,9 +309,15 @@ catalogs:
     vitest:
       specifier: 5.1.2
       version: 5.1.2
+    yauzl:
+      specifier: 3.4.0
+      version: 3.4.0
     zod:
       specifier: 4.6.7
       version: 4.6.7
+
+overrides:
+  unzipper-esm>graceful-fs: 4.2.11
 
 packageExtensionsChecksum: sha256-OwlkfGiEd+1EStPrLJupvisRfb53pvw/MkqIJPdR/eU=
 
@@ -640,6 +682,28 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/ads-wire-tiktok:
+    dependencies:
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.4.0
+      csv-parse:
+        specifier: 'catalog:'
+        version: 7.0.3
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
+      libphonenumber-js:
+        specifier: 'catalog:'
+        version: 1.13.17
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/ai-evals:
     dependencies:
       '@erp/print':
@@ -705,6 +769,21 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+
+  packages/automations:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/blocks:
     dependencies:
@@ -884,6 +963,9 @@ importers:
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       typescript:
         specifier: 'catalog:'
@@ -903,6 +985,25 @@ importers:
 
   packages/einvoice:
     devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/experiment-rules:
+    dependencies:
+      '@erp/ads-signals':
+        specifier: workspace:*
+        version: link:../ads-signals
+    devDependencies:
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
+      simple-statistics:
+        specifier: 'catalog:'
+        version: 8.0.0
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -953,6 +1054,101 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/inbox-widget-client:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/intake:
+    dependencies:
+      '@date-fns/tz':
+        specifier: 'catalog:'
+        version: 1.5.0
+      '@date-fns/utc':
+        specifier: 'catalog:'
+        version: 2.1.1
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.4.0
+      date-fns:
+        specifier: 'catalog:'
+        version: 4.4.0
+      leven:
+        specifier: 'catalog:'
+        version: 4.1.0
+      libphonenumber-js:
+        specifier: 'catalog:'
+        version: 1.13.17
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/intake-files:
+    dependencies:
+      chardet:
+        specifier: 'catalog:'
+        version: 2.2.0
+      csv-parse:
+        specifier: 'catalog:'
+        version: 7.0.3
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
+      file-type:
+        specifier: 'catalog:'
+        version: 22.3.0
+      iconv-lite:
+        specifier: 'catalog:'
+        version: 0.7.3
+      numfmt:
+        specifier: 'catalog:'
+        version: 4.1.5
+      papaparse:
+        specifier: 'catalog:'
+        version: 5.7.1
+      read-excel-file:
+        specifier: 'catalog:'
+        version: 9.3.25
+      saxen:
+        specifier: 'catalog:'
+        version: 11.2.0
+      yauzl:
+        specifier: 'catalog:'
+        version: 3.4.0
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      '@types/papaparse':
+        specifier: 'catalog:'
+        version: 5.5.2
+      '@types/yauzl':
+        specifier: 'catalog:'
+        version: 3.4.0
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/jobs:
     dependencies:
@@ -1214,6 +1410,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/country-packs':
+        specifier: workspace:*
+        version: link:../country-packs
       '@erp/db':
         specifier: workspace:*
         version: link:../db
@@ -1302,6 +1501,12 @@ importers:
       '@better-auth/utils':
         specifier: 'catalog:'
         version: 0.5.1
+      '@erp/inbox-widget-client':
+        specifier: workspace:*
+        version: link:../inbox-widget-client
+      '@hono/node-server':
+        specifier: 'catalog:'
+        version: 2.1.11(hono@4.13.23)
       '@simplewebauthn/server':
         specifier: 'catalog:'
         version: 13.3.3
@@ -1845,6 +2050,9 @@ packages:
 
   '@date-fns/tz@1.5.0':
     resolution: {integrity: sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==}
+
+  '@date-fns/utc@2.1.1':
+    resolution: {integrity: sha512-SlJDfG6RPeEX8wEVv6ZB3kak4MmbtyiI2qX/5zuKdordbrhB/iaJ58GVMZgJ6P1sJaM1gMgENFYYeg1JWrCFrA==}
 
   '@dnd-kit/abstract@0.4.0':
     resolution: {integrity: sha512-loEEJxKT5oLOLeRBJVTO9qpgvvW/Qq902xO20v1JMbpANuN/NLurUdpxIwNpVz+RtOSyzznnbc7lO7psmOhc9A==}
@@ -3824,6 +4032,9 @@ packages:
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
 
+  '@types/papaparse@5.5.2':
+    resolution: {integrity: sha512-gFnFp/JMzLHCwRf7tQHrNnfhN4eYBVYYI897CGX4MY1tzY9l2aLkVyx2IlKZ/SAqDbB3I1AOZW5gTMGGsqWliA==}
+
   '@types/react-dom@19.3.0':
     resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
     peerDependencies:
@@ -3843,6 +4054,9 @@ packages:
 
   '@types/ws@8.18.2':
     resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
+
+  '@types/yauzl@3.4.0':
+    resolution: {integrity: sha512-NRPn5w6h8dhcnmx3YIRQcqMywY/+nND/uOkJessedcrowO3C0AssHp3tMJpxKAwOhFOo0OV1y9VtsC5hbKKBAw==}
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
@@ -4219,6 +4433,9 @@ packages:
     resolution: {integrity: sha512-oKnbhFyRIXpUuez8iBMmyEa4nbj4IOQyuhc/wy9kY7/WVPcwIO9VA668Pu8RkO7+0G76SLROeyw9CpQ061i4mA==}
     engines: {node: '>=10'}
 
+  chardet@2.2.0:
+    resolution: {integrity: sha512-rddelWYNPRrXq6PtNEN2S3f6t9ILzvqaN5pVgi4kqt9jHQaXIial9PznB5iSPVlQSLNaaH22ItWz3EJtQ10+OA==}
+
   chevrotain@13.2.0:
     resolution: {integrity: sha512-GTouk5YzgBxlTPCaDn5q0q2EJKkrYmnPF+HmF8v0Qo4r3iyPG7HJivkN1wthCXZcm3sIcZFpGTRovLPNdJNRCA==}
     engines: {node: '>=22.0.0'}
@@ -4315,6 +4532,9 @@ packages:
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
+
+  csv-parse@7.0.3:
+    resolution: {integrity: sha512-YFd3QM/yo17vH91L1IOZuvl09zM0zEEtdfTcOCKWcMdM++MNaQSyp09slXyFCLaPXvHstQFx/xC8myiFHSMUvw==}
 
   d3-array@3.2.5:
     resolution: {integrity: sha512-Th8qGXoBalmWsstpkuhmBuTsBQIFqYOJtjlBvNVvBfJ8E3uYusBUwUR8HU20U0qKKQkgCvKyR1YjiozWadk5QA==}
@@ -4687,6 +4907,9 @@ packages:
     resolution: {integrity: sha512-wHTUcDUoZ1H5/0iVqEudYW4/kAlN5cZ3j/bXn0Dpbizl9iaUVeWSHqiOjsgk6OW2bkLclbBjzewBz6weQ1zA2Q==}
     engines: {node: '>=18'}
 
+  graceful-fs@4.2.11:
+    resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
+
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
@@ -4913,6 +5136,10 @@ packages:
 
   leac@0.7.0:
     resolution: {integrity: sha512-qMrZeyEekgdRQ9o6a4NAB2EQZrv827GJdn1vnapwSJ90hWRB4TzUSunvacPkxQ2TnNqHNI1/zSt0hlo0crG8Jw==}
+
+  leven@4.1.0:
+    resolution: {integrity: sha512-KZ9W9nWDT7rF7Dazg8xyLHGLrmpgq2nVNFUckhqdW3szVP6YhCpp/RAnpmVExA9JvrMynjwSLVrEj3AepHR6ew==}
+    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
   libbase64@1.4.1:
     resolution: {integrity: sha512-Nyh3H90B3gRtrcxIe56Ayy7635J0jmh6AbxbQgQae8wrSPQMH5wFqJChiMTB13yKG512L3YspbA5DzumhFTITA==}
@@ -5156,6 +5383,9 @@ packages:
     engines: {node: ^20.17.0 || >=22.9.0}
     hasBin: true
 
+  node-int64@0.4.0:
+    resolution: {integrity: sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==}
+
   nodemailer@10.6.1:
     resolution: {integrity: sha512-d7kfFfS/tR4Aca+SBvRaQ+MXKNv7d2JiRe5TxaRcFT/kYMh4GGPnW9aKksTIEvyEbA7d/7HYWE4YPDEHxzJj/g==}
     engines: {node: '>=20.0.0'}
@@ -5209,6 +5439,9 @@ packages:
     resolution: {integrity: sha512-BwcAE196+lJOjIBc3+eI1phbnJOIwrBNPKdwn+6jmqGn1yrL0y1pU0yVBEzQlUxqvwnjxlyIECzEX8LoGPP7pg==}
     engines: {node: '>=16'}
 
+  numfmt@4.1.5:
+    resolution: {integrity: sha512-HyDWFRtOUz0QiBhFJBIJ8y+9VHHSI1cT+zn/f/vctvdGuPX5NMq8G3aaIMoGC932WPzoC4w0CbLQtqpMRBrCWg==}
+
   nypm@0.6.6:
     resolution: {integrity: sha512-vRyr0r4cbBapw07Xw8xrj9Teq3o7MUD35rSaTcanDbW+aK2XHDgJFiU6ZTj2GBw7Q12ysdsyFss+Vdz4hQ0Y6Q==}
     engines: {node: '>=18'}
@@ -5245,6 +5478,9 @@ packages:
     engines: {node: ^20.17.0 || >=22.9.0}
     hasBin: true
 
+  papaparse@5.7.1:
+    resolution: {integrity: sha512-qOR+UDWv6D3hMxnWWOk0ZpBdCkd+kw5Yh7aXOaNSQU8A+73EA2bhW7EiUix/hY0yulUi5FRvt7PpYSI2VDvY0g==}
+
   parse-conflict-json@5.0.1:
     resolution: {integrity: sha512-ZHEmNKMq1wyJXNwLxyHnluPfRAFSIliBvbK/UiOceROt4Xh9Pz0fq49NytIaeaCUf5VR86hwQ/34FCcNU5/LKQ==}
     engines: {node: ^20.17.0 || >=22.9.0}
@@ -5280,6 +5516,9 @@ packages:
 
   peberminta@0.10.0:
     resolution: {integrity: sha512-80B2AsU+I4Qdb0ZAPSfe9UwvGzwkM37IKIFEvdS3D/3Ndgv2bsuJ0bfG1+iEYO+l7Gfd4EUJmuRyq7efLgRMzQ==}
+
+  pend@1.2.0:
+    resolution: {integrity: sha512-F3asv42UuXchdzt+xXqfW1OGlVBe+mxa2mqI0pg5yAHZPvFmY3Y6drSf/GQ1A86WgWEN9Kzh/WrgKa6iGcHXLg==}
 
   pg-boss@12.41.0:
     resolution: {integrity: sha512-ZYkxHbBmgMOD7WnTtkJFAQmHJa9B8DPy2zJdLCiiXH1Q0Cw+EdbQcosMzg8ElI+Y4+PAiOFaRvn+6A7YpDD4Cg==}
@@ -5626,6 +5865,10 @@ packages:
     resolution: {integrity: sha512-1zM5HuOfagXCBWMN83fuFI/x+T/UhZ7k+KIzhrHXcQoeX5+7gmaDYjELQHmmzIodumBHeByBJT4QYS7ufAgs7A==}
     engines: {node: ^20.17.0 || >=22.9.0}
 
+  read-excel-file@9.3.25:
+    resolution: {integrity: sha512-95ScAaMtCbk9WJpWsS0y96WvUtJY7yH0uidRbDvrhVB0+cUPwpx32PByEGPQh000BgyRFFMUP3A9ZEK6pIZyBw==}
+    engines: {node: '>=18'}
+
   readable-stream@3.6.2:
     resolution: {integrity: sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==}
     engines: {node: '>= 6'}
@@ -5723,6 +5966,10 @@ packages:
 
   safer-buffer@2.1.2:
     resolution: {integrity: sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==}
+
+  saxen@11.2.0:
+    resolution: {integrity: sha512-2bG564AAJcm/3vyZC0Uhs/mACrH+4AHMaKHKAB2M5xMqomUZa27FQ7MYaQGFKVcJk/MVzSEQ34A8QZWW+eiWEw==}
+    engines: {node: '>= 20.12'}
 
   scheduler@0.25.0-rc-603e6108-20241029:
     resolution: {integrity: sha512-pFwF6H1XrSdYYNLfOcGlM28/j8CGLu8IvdrxqhjWULe2bPcKiKW4CV+OWqR/9fT52mywx65l7ysNkjLKBda7eA==}
@@ -6016,6 +6263,10 @@ packages:
     resolution: {integrity: sha512-Cy+7EIpopVQ7ZCVZ8dFo1fmTk1lHMNxY62SeEhxsVEmISZEryEGgKSLzz6z6pquJXXopamfpi2AzsDCJ7KmAOA==}
     engines: {node: '>=20.17.0'}
 
+  unzipper-esm@0.13.3:
+    resolution: {integrity: sha512-LUO6VZ6fCzkDbdMev0/fOhoIeVGKaOkTIOoYxVLE0SQjfvmAHK+oywl7lfhloSZIsdGJ25mJ18Mtd9CyTASjrA==}
+    engines: {node: '>=8.0.0'}
+
   uri-js@4.4.1:
     resolution: {integrity: sha512-7rKUyy33Q1yc98pQ1DAmLtwX109F7TIfWlW1Ydo8Wl1ii1SeHieeh0HHfPeL2fMXK6z0s8ecKs9frCuLJvndBg==}
 
@@ -6200,6 +6451,10 @@ packages:
   workbox-window@7.4.1:
     resolution: {integrity: sha512-notZDH2u8VXaqyuD7xaqIfEFi6SRM4SUSd7ewe9PDsVqADuepxX2ZMY3uvuZGxzY5ZOsGC/vD3A/3smFtJt4/A==}
 
+  worker-f@0.1.27:
+    resolution: {integrity: sha512-RWCEserjXwf9Kww6gILk/RSedk8CzXgJEgQplHSGfmbmD1mS/UA440a4AGs7uW9KprhL0GLJOouVigzTM80Lhw==}
+    engines: {node: '>=12'}
+
   wrap-ansi@6.2.0:
     resolution: {integrity: sha512-r6lPcBGxZXlIcymEu7InxDMhdW0KDxpLgoFLcguasxCaJ/SOIZwINatK9KY/tf+ZrlywOKU0UDj3ATXUBfxJXA==}
     engines: {node: '>=8'}
@@ -6235,6 +6490,10 @@ packages:
     resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
     engines: {node: '>= 14.6'}
     hasBin: true
+
+  yauzl@3.4.0:
+    resolution: {integrity: sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw==}
+    engines: {node: '>=12'}
 
   yoctocolors-cjs@2.1.3:
     resolution: {integrity: sha512-U/PBtDf35ff0D8X8D0jfdzHYEPFxAI7jJlxZXwCSez5M3190m+QobIfh+sWDWSHMCWWJN2AWamkegn6vr6YBTw==}
@@ -6717,6 +6976,8 @@ snapshots:
   '@chevrotain/utils@13.2.0(patch_hash=425a4078858cc676e48195bccbf9f4289861287a3e58c9b7cbf16f7a7f6646ae)': {}
 
   '@date-fns/tz@1.5.0': {}
+
+  '@date-fns/utc@2.1.1': {}
 
   '@dnd-kit/abstract@0.4.0':
     dependencies:
@@ -8876,6 +9137,10 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
+  '@types/papaparse@5.5.2':
+    dependencies:
+      '@types/node': 26.6.11
+
   '@types/react-dom@19.3.0(@types/react@19.3.3)':
     dependencies:
       '@types/react': 19.3.3
@@ -8891,6 +9156,10 @@ snapshots:
   '@types/whatwg-mimetype@3.0.2': {}
 
   '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 26.6.11
+
+  '@types/yauzl@3.4.0':
     dependencies:
       '@types/node': 26.6.11
 
@@ -9200,6 +9469,8 @@ snapshots:
       ansi-styles: 4.3.0
       supports-color: 7.2.0
 
+  chardet@2.2.0: {}
+
   chevrotain@13.2.0:
     dependencies:
       '@chevrotain/cst-dts-gen': 13.2.0(patch_hash=7e7de2e49aa08d4d5f519352d4b2de57059dd14955ec47d941cb82a2b5217cc5)
@@ -9291,6 +9562,8 @@ snapshots:
       source-map-js: 1.3.0
 
   csstype@3.2.4: {}
+
+  csv-parse@7.0.3: {}
 
   d3-array@3.2.5:
     dependencies:
@@ -9576,6 +9849,8 @@ snapshots:
     dependencies:
       ini: 4.1.1
 
+  graceful-fs@4.2.11: {}
+
   graceful-fs@4.2.12: {}
 
   happy-dom@21.0.4:
@@ -9763,6 +10038,8 @@ snapshots:
   kysely@0.29.9: {}
 
   leac@0.7.0: {}
+
+  leven@4.1.0: {}
 
   libbase64@1.4.1: {}
 
@@ -9983,6 +10260,8 @@ snapshots:
       undici: 6.29.2
       which: 6.0.1
 
+  node-int64@0.4.0: {}
+
   nodemailer@10.6.1: {}
 
   non-error@0.1.0: {}
@@ -10043,6 +10322,8 @@ snapshots:
 
   numeric-quantity@3.3.9: {}
 
+  numfmt@4.1.5: {}
+
   nypm@0.6.6:
     dependencies:
       citty: 0.2.2
@@ -10085,6 +10366,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  papaparse@5.7.1: {}
+
   parse-conflict-json@5.0.1:
     dependencies:
       json-parse-even-better-errors: 5.0.0
@@ -10125,6 +10408,8 @@ snapshots:
       png-js: 3.0.0
 
   peberminta@0.10.0: {}
+
+  pend@1.2.0: {}
 
   pg-boss@12.41.0(@opentelemetry/api@1.10.0):
     dependencies:
@@ -10543,6 +10828,13 @@ snapshots:
 
   read-cmd-shim@6.0.0: {}
 
+  read-excel-file@9.3.25:
+    dependencies:
+      fflate: 0.8.4
+      saxen: 11.2.0
+      unzipper-esm: 0.13.3
+      worker-f: 0.1.27
+
   readable-stream@3.6.2:
     dependencies:
       inherits: 2.0.4
@@ -10647,6 +10939,8 @@ snapshots:
   safe-stable-stringify@2.5.0: {}
 
   safer-buffer@2.1.2: {}
+
+  saxen@11.2.0: {}
 
   scheduler@0.25.0-rc-603e6108-20241029: {}
 
@@ -10980,6 +11274,11 @@ snapshots:
     dependencies:
       fflate: 0.8.4
 
+  unzipper-esm@0.13.3:
+    dependencies:
+      graceful-fs: 4.2.11
+      node-int64: 0.4.0
+
   uri-js@4.4.1:
     dependencies:
       punycode: 2.3.1
@@ -11144,6 +11443,8 @@ snapshots:
       '@types/trusted-types': 2.0.7
       workbox-core: 7.4.1
 
+  worker-f@0.1.27: {}
+
   wrap-ansi@6.2.0:
     dependencies:
       ansi-styles: 4.3.0
@@ -11163,6 +11464,10 @@ snapshots:
   yallist@5.0.0: {}
 
   yaml@2.9.1: {}
+
+  yauzl@3.4.0:
+    dependencies:
+      pend: 1.2.0
 
   yoctocolors-cjs@2.1.3: {}
 

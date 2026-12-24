@@ -67,7 +67,7 @@ describe('spending open', () => {
     }
   });
 
-  it('for a stopped tenant it is over within 35 days, and does not begin again', () => {
+  it('for a stopped tenant it is over within 35 days, and does not begin again', async () => {
     const moment = fc.date({
       min: new Date('2026-01-01T00:00:00Z'),
       max: new Date('2027-12-31T23:59:59Z'),
@@ -81,7 +81,7 @@ describe('spending open', () => {
         lastDays: accounts(...offsets.map((days) => addDays(dayOf(stoppedAt), days))),
       }));
     const ms = fc.integer({ min: 0, max: 100 * DAY_MS });
-    fc.assert(
+    await fc.assert(
       fc.property(facts, ms, ms, (given, a, b) => {
         const open = (later: number) =>
           spendOpen(given, new Date(given.stoppedAt.getTime() + later));

@@ -42,7 +42,9 @@ function childEnv(database: string, env: Env): Record<string, string> {
 /** `pg_dump -Fc` of `source` piped into `pg_restore` of `capture`; rejects on any failure. */
 function dumpInto(source: string, capture: string, env: Env): Promise<void> {
   return new Promise((resolve, reject) => {
-    const dump = spawn('pg_dump', ['--format=custom', '--no-password'], {
+    // Not compressed: the archive goes straight into `pg_restore` beside it, and packing and unpacking
+    // it took ten times the processor time of the dump itself.
+    const dump = spawn('pg_dump', ['--format=custom', '--compress=0', '--no-password'], {
       env: childEnv(source, env),
       stdio: ['ignore', 'pipe', 'pipe'],
     });

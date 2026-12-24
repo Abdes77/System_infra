@@ -1,0 +1,70 @@
+{
+ "about": "The tracks of part 55, rental and storage (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-55.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TRNT1",
+   "part": 55,
+   "name": "Rental agreements with extra users, planned and real start, rates, included and extra usage, deposit and own risk (B: 16.02, 16.03)",
+   "needs": [
+    "TSAL1",
+    "TSAL4"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-trnt1",
+   "priority": 4
+  },
+  {
+   "id": "TRNT2",
+   "part": 55,
+   "name": "Recurring billing by day, calendar month, same date or 30 days, with one draft invoice per period and never two, and costs passed on to the customer (B: 16.04, 16.05, 16.07)",
+   "needs": [
+    "TRNT1",
+    "T15I",
+    "T17I"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-trnt2",
+   "priority": 4
+  },
+  {
+   "id": "TRNT3",
+   "part": 55,
+   "name": "State at handover and return with photos side by side, also from the customer's phone, and the final bill for extra usage, delay, damage and unused rent (B: 16.06, 16.08)",
+   "needs": [
+    "TRNT2",
+    "TPREP1",
+    "TPREP4",
+    "TFIN6"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-trnt3",
+   "priority": 4
+  },
+  {
+   "id": "TRNT4",
+   "part": 55,
+   "name": "Customers' goods in storage beside own goods: measurements per class of goods, places by room, rack and shelf, labels, scanning, photos by code and stocktaking (B: 15.01, 15.02, 15.04, 15.05, 15.06)",
+   "needs": [
+    "TIP6",
+    "T16C"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-trnt4",
+   "priority": 4
+  },
+  {
+   "id": "TRNT5",
+   "part": 55,
+   "name": "Storage agreements billed once per season, one set of stored goods exchanged for another in one step with its job, and stored goods that fit a unit added to an offer (B: 15.03, 15.07, 15.08)",
+   "needs": [
+    "TRNT2",
+    "TRNT4",
+    "TWRK1",
+    "TSAL2"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-trnt5",
+   "priority": 4
+  }
+ ]
+}

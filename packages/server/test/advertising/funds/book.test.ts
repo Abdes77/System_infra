@@ -97,11 +97,11 @@ const inReference = (rows: readonly LedgerEntry[], booking: Booking): LedgerEntr
 
 async function tenantWith(...bookings: Booking[]): Promise<string> {
   const { tenantId } = await createTestTenant();
-  if (bookings.length > 0) {
-    await write(tenantId, async (tx) => {
-      for (const booking of bookings) await inDatabase(tx, booking);
-    });
-  }
+  // Also without a booking: the first write of a tenant registers its database (`hosting.enter`), and
+  // a second one at the same time would wait there and not on the lock of the funding row.
+  await write(tenantId, async (tx) => {
+    for (const booking of bookings) await inDatabase(tx, booking);
+  });
   return tenantId;
 }
 
