@@ -11,7 +11,7 @@ In `main`:
 - `sendTenantMail`, `addressHash` (`packages/server/src/email/`). `EmailMessage` (`adapters/email.ts`) has **no member for headers**. Nothing in the code proves an outsider's address or stops a mail by a link: this track makes both, for all.
 - Tokens stored as a hash: `newPortalToken`, `isPortalToken`, `portalTokenHash` (`packages/server/src/portal/session.ts`).
 
-From needed tracks: `saveVersion`, `approveVersion` (`packages/server/src/sites/store.ts`); the door (`openDoor`, `DOOR_RULES`, `makeTicket`, `claimCommand`, `countDoor`, `packages/server/src/sites/door/`); `siteMode`; `eraseSitePerson` (TWS8). Part 48: the event `unit.price.changed` (TIP3).
+From needed tracks: `saveVersion`, `approveVersion` (`packages/server/src/sites/store.ts`); the door (`openDoor`, `DOOR_RULES`, `makeTicket`, `countDoor`, `packages/server/src/sites/door/`); `claimCommand` (`@erp/db`); `siteMode`; `eraseSitePerson` (TWS8). Part 48: the event `unit.price.changed` (TIP3).
 
 ## Reuse
 

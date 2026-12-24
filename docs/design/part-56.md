@@ -40,7 +40,7 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 **D10. Favourites belong to the visitor's browser.** Up to 50 units in one cookie, `__Host-vs_s`, set only when the visitor presses the heart: it is what he asked for. Comparing is an address with the ids in it. An alert needs an e-mail address, confirmed by a link before anything else is sent, ends after 6 months and has a link to stop in every mail.
 
-**D11. In a foreign website the showroom stands in a frame.** One line of script puts a frame of our own address into the page and sets its height. The foreign page gets no data and we get none of its cookies; whoever built that site cannot change prices or read a form. The frame may stand only on the addresses the company named (`frame-ancestors`), checked by the browser. It sets no cookie at all; *Order* opens the company's own address in a new tab. This is the one exception to `frame-ancestors 'none'` of part 45, for `/_s/embed/` only. *Rejected:* a script that draws our pages inside the foreign one (its script could read what a visitor types); an open interface with the stock as data (the public API with a key exists for that).
+**D11. In a foreign website the showroom stands in a frame.** One line of script puts a frame of our own address into the page and sets its height. The foreign page gets no data and we get none of its cookies; whoever built that site cannot change prices or read a form. The frame may stand only on the addresses the company named (`frame-ancestors`), checked by the browser. It sets no cookie at all. The forms *Ask about this one* and *Offer us yours* work inside it (the owner's row 19.07 asks for stock and forms); ordering, the chat, the heart, alerts and booking open the company's own address in a new tab. This is the one exception to `frame-ancestors 'none'` of part 45, for `/_s/embed/` only. *Rejected:* a script that draws our pages inside the foreign one (its script could read what a visitor types); an open interface with the stock as data (the public API with a key exists for that).
 
 **D12. A complete design is a choice, never content.** Eight designs in `packages/site/src/designs/`: colours, corner, font, density, header, and which variant each part uses. Applying one makes a new version in which only `design` and `variant` differ; a test compares everything else byte by byte. It needs the company's yes like every version.
 
@@ -50,15 +50,15 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 **D14. An offer is answered by a link or by the signed-in customer; part 52 owns the answer, this part the signed-in customer's pages.** The link, its page and the evidence (`tenant.offer_answers`, only ever added) are part 52's (TSAL17, TSAL2), because its reminders must know whether the link was opened; two links for one offer would say two things. TSHO4 makes the pages in the customer portal. Both ways go through `answerOffer`: the answer names the version and the hash of the document the customer saw; when there is a newer version it is refused and the page shows the current one.
 
-**D15. Booking a service uses the plan of the workers, not the company's appointment calendar.** The appointment calendar (TSCH) knows one calendar and one length. A bookable service names a ready-made job of part 54 (`work_job`), its minutes, its price as shown, its places (branches) and who may book it. Free times are the free times of the people who work at that place (TWRK3); the visitor sees start times, never names or how many people are free. A booking makes the work order and its slot in one change, or neither.
+**D15. Booking a service uses the plan of the workers, not the company's appointment calendar.** The appointment calendar (TSCH) knows one calendar and one length. A bookable service names a ready-made job of part 54 (`work_job`), its minutes, its price as shown, its places (branches) and who may book it. Free times are the free times of the people who work at that place (TWRK3); the visitor sees start times, never names or how many people are free. A booking makes the work order and its slot in one change, or neither. A visitor's booking is held for 30 minutes until he confirms his e-mail address; unconfirmed, slot and order go: else made-up addresses could fill a workshop's days.
 
 **D16. A partner company is a signed-in customer with a role of its own.** `job_request` is a record type; the portal role `work_partner` (T20B) may create requests and read its own company's. *Accept* makes the work order; *refuse* needs a reason, which the partner sees. No new sign-in, no new kind of link. *Rejected:* a link of part 50 (at most 90 days, one subject).
 
 ### 2.3 Ordering a unit online
 
-**D17. The order holds the unit from the moment the buyer goes to pay.** Under the lock of the unit one buyer gets the hold; a second one reads "Somebody is ordering this one right now". The hold ends after 110 minutes without payment (the address makes a payment page for 60 minutes and the page lives up to 35 more), earlier when the page has expired; after payment it ends at the company's answer, at the latest after the time the company set (default 48 hours, at most 5 days). **Nothing is held before the buyer has typed the code that was sent to his e-mail address**, and one address has one open order: else a stranger could block the whole stock.
+**D17. The order holds the unit from the moment the buyer goes to pay.** Under the lock of the unit one buyer gets the hold; a second one reads "Somebody is ordering this one right now". The hold ends after 110 minutes without payment (the address makes a payment page for 60 minutes and the page lives up to 35 more), earlier when the page has expired; after payment it ends at the company's answer, at the latest after the time the company set (default 48 hours, at most 5 days). **Nothing is held before the buyer has typed the code that was sent to his e-mail address**, one address has one open order (the database refuses a second), and an order without payment closes no other channel before the company says yes: else a stranger could block the whole stock.
 
-**D18. Money is taken and given back, not reserved on the card.** A reservation on a card lapses after days we do not control, and part 45's payments know none. The company chooses per unit or for all: a deposit (default), the whole price up to the payment provider's largest amount, or nothing (invoice or financing). *Approve* turns the money into money held (TFIN6, `security`) for the coming invoice; *decline*, or no answer in time, pays back everything at once. The platform never has the money (part 45, D13).
+**D18. Money is taken and given back, not reserved on the card.** A reservation on a card lapses after days we do not control, and part 45's payments know none. The company chooses per unit or for all: a deposit (default), the whole price up to the payment provider's largest amount, or nothing (invoice or financing). *Approve* turns the money into an advance for the coming invoice, of the kind part 53's table gives (TFIN6): `advance`, with its tax, where the country's pack taxes money at receipt, else `security`; *decline*, or no answer in time, pays back everything at once. The platform never has the money (part 45, D13).
 
 **D19. Paying back without a person is one narrow door.** `refundPayment` asks for a member. Time running out has none. A function of its own, `refundWhole(tx, { paymentId, because: 'order_expired' | 'unit_gone' | 'order_declined' | 'order_withdrawn', by })`, gives back the whole payment once, only for the purpose `unit_order`, only for an order that is over (`expired`, `lost`, `declined`, `withdrawn`) **and was never approved**, to the card that paid; the database refuses every other row. *Decline* uses it too, in the member's name and in the same change, because `refundPayment` commits by itself and a crash between the two would keep the money. After the approval only a member pays back (`onlineOrders.payBack`). Its review is a money review on Fable.
 
@@ -126,8 +126,8 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | --- | --- | --- | --- | --- |
 | tenant 5600 | `tenant.showroom_units` | `type_id`, `unit_id` (key), `slug` (unique, never used again), `state`, `class_key`, `maker_norm`, `model_norm`, `model_year`, `price_minor`, `currency`, `usage_amount`, `branch_id`, `facets jsonb` (keys of the pack's filters), `words tsvector`, `first_shown_at`, `gone_at`, `rev` | restore | TSHO1 |
 | tenant 5601 | `tenant.showroom_choices` | `unit_id`, `show` (`rule`, `always`, `never`), `online` (`rule`, `yes`, `no`), `by`, `at` | restore | TSHO1 |
-| tenant 5602 | `tenant.showroom_pictures` | the public sizes of a unit's pictures, made by a job, served at `/_s/u/…` only while the unit is shown | restore | TSHO1 |
-| tenant 5603 | `tenant.showroom_signs` | `unit_id`, `layout`, `price_minor`, `currency`, `printed_at`, `by` | keep | TSHO8 |
+| tenant 5602 | `tenant.showroom_pictures` | the public sizes of a unit's pictures, made by a job, served at `/_s/u/…` only while the unit is shown | keep | TSHO1 |
+| tenant 5603 | `tenant.showroom_signs` | `unit_id`, `layout`, `price_minor`, `currency`, `printed_at`, `by` | restore | TSHO8 |
 | tenant 5604 | `tenant.showroom_campaigns` | `id`, `slug`, `site_id`, `version`, `name`, `badge` (language maps), `text`, `units` (`{ ids }` or `{ filter }`), `starts_at`, `ends_at`, `page_key`, `state` | restore | TSHO2 |
 | tenant 5606 | `tenant.showroom_alert_links` | the links in the mails: `alert_id`, `token_hash`, `what` (`confirm`, `stop`), `until`; every mail makes its own | keep | TSHO2 |
 | tenant 5605 | `tenant.showroom_alerts` | `id`, `email`, `kind` (`price`, `search`), `unit_id`, `search jsonb`, `language`, `state` (`waiting`, `on`, `ended`), `last_price_minor`, `sent_at`, `expires_at`, `site_id`, `address_hash`, `due_at`, `searched_until` | keep | TSHO2 |
@@ -139,7 +139,7 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 5615, 5616 | columns: `because` on `tenant.payment_refunds` with a guard, `online_pay` on `tenant.showroom_choices` | D19, D18 | as the tables | TSHO5 |
 | tenant 5613 | `tenant.online_order_events` | `order_id`, `seq`, `from`, `to`, `at`, `by_kind`, `key`; insert only | keep | TSHO5 |
 | tenant 5618 | `tenant.showroom_embeds` | `id`, `key` (unique), `site_id`, `origins text[]`, `what` (`list`, `campaign`, `offer_unit`), `settings`, `on` | restore | TSHO9 |
-| tenant 5619 | `tenant.showroom_embed_seen` | embed, named address, day; nothing about visitors | keep | TSHO9 |
+| tenant 5619 | `tenant.showroom_embed_seen` | embed, named address, day; nothing about visitors | transient | TSHO9 |
 | platform 5620 | `platform.market_members` | `tenant_id` (key), `ref`, `trade_on`, `trade_consent`, `trade_at`, `public_on`, `public_consent`, `public_at`, `private_on`, `private_consent`, `private_at`, `terms_version`, `terms_until`, `stopped_at`, `stopped_reason`, `profile jsonb`, `rev`; the trigger of D29 | keep | TSHO7 |
 | platform 5621 | `platform.market_listings` | `id`, `tenant_id`, `ref`, `kind` (`price`, `auction`), `doc`, `sha256`, the columns searched (`class_key`, `maker_norm`, `model_norm`, `model_year`, `usage_amount`, `usage_measure`, `price_minor`, `currency`, `price_eur_minor`, `country`, `region`, `words`), `show_name`, `public`, `state` (`live`, `held`, `agreed`, `withdrawn`, `ended`, `cancelled`), `why`, `unit_mark` (D42), `published_at`, `until`, `rev` | keep | TSHO7 |
 | platform 5620 | `platform.market_consent_uses`, `platform.market_keys`, `platform.market_news_heads`, the view `platform.market_open` | which consent was used; the answer given to a key; how far a company's news go; who is on, not stopped and an active tenant | keep | TSHO7 |
@@ -162,9 +162,9 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 5663 | `tenant.showroom_days`, `tenant.showroom_searches`, `tenant.showroom_chat_days` | sums per day: views (in another website apart, `views_embedded`), opened pictures, favourites, enquiries per unit; filters, count, without a hit; questions of the chat by subject, answered or handed over | keep | TSHO10 |
 | tenant 5664, 5665 | the function `tenant_fn.erase_site_chat`; `item_slug` on `tenant.site_chats` | section 4.3 | as the table | TSHO10 |
 | tenant 5670 | `tenant.work_bookings` | `id`, `service_id`, `order_id`, `token_hashes` (at most 3), `cancel_until`, `price`, `starts_at`, `ends_at`, `branch_id`, `entry_id`, `state`, `key`, `version` | keep | TSHO11 |
-| tenant 5674 | `tenant.rt_job_request` (record type `job_request`) | section 4.4 | keep | TSHO12 |
+| tenant 5674 | `tenant.rt_job_request` (record type `job_request`) | section 4.4 | restore | TSHO12 |
 
-`bookable_service` (TSHO11) is an ordinary record type (`json`), `job_request` (TSHO12) a typed one, both in the layer `work` of part 54, so that a company without units has them. Blocks: TSHO1 5600 to 5603, TSHO2 5604 to 5606, TSHO3 5607 to 5609, TSHO13 5610 and 5611, TSHO5 5612 to 5617, TSHO9 5618 and 5619, TSHO7 5620 to 5629, TSHO14 5630 to 5635, TSHO15 5636 to 5641, TSHO17 5642 to 5649, TSHO6 5650 to 5656, TSHO16 5657 to 5662, TSHO10 5663 to 5666, TSHO11 5670 to 5673, TSHO12 5674 to 5676; 5667 to 5669 and 5677 to 5699 are spare.
+`bookable_service` (TSHO11) is an ordinary record type (`json`), `job_request` (TSHO12) a typed one, both in the layer `work` of part 54, so that a company without units has them. Blocks: TSHO1 5600 to 5602, TSHO8 5603, TSHO2 5604 to 5606, TSHO3 5607 to 5609, TSHO13 5610 and 5611, TSHO5 5612 to 5617, TSHO9 5618 and 5619, TSHO7 5620 to 5629, TSHO14 5630 to 5635, TSHO15 5636 to 5641, TSHO17 5642 to 5649, TSHO6 5650 to 5656, TSHO16 5657 to 5662, TSHO10 5663 to 5666, TSHO11 5670 to 5673, TSHO12 5674 to 5676; 5667 to 5669 and 5677 to 5699 are spare.
 
 **D42. The same unit offered by two companies.** At publishing the server sends `unit_mark`, a keyed hash (HMAC with `MARKET_MARK_KEY`) of the normalised main identifier. The publisher is told so. It is compared at publishing; a second live listing with the same mark by another member is *held* until staff have looked. The mark is never in an answer to a company, and only "same unit" is shown to staff, not the identifier.
 
@@ -203,7 +203,7 @@ SiteLoader.load(site, section, language, request?: { query: ReadonlyMap<string, 
 
 ### 4.2 Selling to us (TSHO3)
 
-Part `offer_unit`: what (class, the fields of the pack's section `buying`), usage, condition by the profile's questions, up to 12 pictures, for sale, in part payment or to be sold for him, and how to be reached. In a website built elsewhere only a button to that page stands. Pictures go one by one through a route of their own, `POST /_s/unit-picture`: its own door rule and ticket, one file of at most 4 MB (the host lets no more through; the visitor's browser makes larger ones smaller), `safePicture` (TWS18), kept as a private file with the state `scanning`; never one of `site_images`, which are public. *Send* stores the entry first (`storeEntry`, kind `offer_unit`), the job `showroom.offer_unit` makes contact and case: `openCase` of part 49 from a job (12, A56-49-1), evidence attached. `publicEstimate(db, subject)` (`packages/server/src/buying/public.ts`, D13) answers `{ low, high, currency } | null`.
+Part `offer_unit`: what (class, the fields of the pack's section `buying`), usage, condition by the profile's questions, up to 12 pictures, for sale, in part payment or to be sold for him, and how to be reached. The form works in a website built elsewhere too (D11). Pictures go one by one through a route of their own, `POST /_s/unit-picture`: its own door rule and ticket, one file of at most 4 MB (the host lets no more through; the visitor's browser makes larger ones smaller), `safePicture` (TWS18), kept as a private file with the state `scanning`; never one of `site_images`, which are public. *Send* stores the entry first (`storeEntry`, kind `offer_unit`), the job `showroom.offer_unit` makes contact and case: `openCase` of part 49 from a job (12, A56-49-1), evidence attached. `publicEstimate(db, subject)` (`packages/server/src/buying/public.ts`, D13) answers `{ low, high, currency } | null`.
 
 ### 4.3 What the chat knows, and the figures (TSHO10)
 
@@ -224,15 +224,15 @@ States of `online_order`, a system column: `paying` → `waiting` → `approved`
 | Event | In one change | Then |
 | --- | --- | --- |
 | Buyer presses *Order with obligation to pay*, his address proven by a code | entry stored, terms frozen (D20), `holdUnit` (`online_order`, 110 min), order `paying`, `preparePayment` | the payment page; without payment by choice: `waiting` at once |
-| "paid" | order `waiting`, hold until the deadline, `closeUnitChannels` | mail to the buyer, notice to those who may approve |
+| "paid" | order `waiting`, hold until the deadline, `closeUnitChannels` (never for an order without payment) | mail to the buyer, notice to those who may approve |
 | "paid" after the hold ended | hold tried again; if taken, order `lost`, `refundWhole` | mail |
-| *Approve* | order `approved`, `openSaleInChange` (part 52, takes the hold over), payment to money held (`requestAdvanceInChange`, `receiveAdvanceInChange`, `security`) | mail; the sale goes on in part 52 |
+| *Approve* | order `approved`, `openSaleInChange` (part 52, takes the hold over), payment to an advance (`requestAdvanceInChange`, `receiveAdvanceInChange`) | mail; the sale goes on in part 52 |
 | *Decline* with a reason (also while the buyer is still paying); the deadline; a withdrawal before the answer | order `declined`, `expired` or `withdrawn`, hold released, `refundWhole` | mail |
 | Withdrawal after the approval | order `withdrawn`; `cancelSaleInChange` | a person pays back (`onlineOrders.payBack`), reminded after 7 and 12 days |
 
-**Locks**, everywhere in this order: payment, order, sale, customer, units, bookings, channels, advance, entry (part 52's order with ours around it).
+**Locks**, everywhere in this order: payment, order, sale, customer, invoice, consignments, purchases, identifiers and units, bookings, channels, advance, entry (the order of parts 52 and 53 with ours around it).
 
-`onlineOrders.list`, `.get` (read), `.askCheck`, `.approve`, `.decline`, `.payBack` (named action `decide`; always; the last two with a sign-in of 15 minutes), `.setTerms` (`config.edit.data`; always). Which units: setting per branch, `online` per unit (D3), never without a price, a picture and, for a consigned unit, part 49's `consignmentOf`. Accessories are products of the shop (TWS10). `registerUnitChannel` (TSHO13): `packages/server/src/units/channels.ts`, with `openUnitChannel(c, { unitId, channel, ref })`, `closeUnitChannels(c, { unitId, why })`, `unitChannels(ctx, unitId)`; `unit.hold.changed` and `unit.state.changed` queue `units.channels.look { unitId }`, which reads the present state and queues `units.channels.close { unitId, channel, rev }`; a channel is opened only for a unit nobody has a claim on, but for the claims the channel names in `keepsOn`, so the market holds first and opens then; panel *Where it is offered*.
+`onlineOrders.list`, `.get` (read), `.askCheck`, `.approve`, `.decline`, `.payBack`, `.paidBackOtherwise` (named action `decide`; always; the last two with a sign-in of 15 minutes), `.setTerms` (`config.edit.data`; always). Which units: setting per branch, `online` per unit (D3), never without a price, a picture and, for a consigned unit, part 49's `consignmentOf`. Accessories are products of the shop (TWS10). `registerUnitChannel` (TSHO13): `packages/server/src/units/channels.ts`, with `openUnitChannel(c, { unitId, channel, ref })`, `closeUnitChannels(c, { unitId, why })`, `unitChannels(ctx, unitId)`; `unit.hold.changed` and `unit.state.changed` queue `units.channels.look { unitId }`, which reads the present state and queues `units.channels.close { unitId, channel, rev }`; a channel is opened only for a unit nobody has a claim on, but for the claims the channel names in `keepsOn`, so the market holds first and opens then; panel *Where it is offered*.
 
 ### 4.6 The market (TSHO18, TSHO7)
 
@@ -393,6 +393,7 @@ Suites: `pnpm accept:run --only showroom,market --strict`, `pnpm test:e2e`, `pnp
 showroomAddress(db, unitId): Promise<string | null>;                      // parts 51, 57, 58: the page of a unit
 showroomList, showroomUnit, showroomByIds;                                 // for anything a visitor sees; nobody else reads units for visitors
 registerShowroomContent(read);                                             // part 51
+registerShowroomClaims(read);                                              // TSHO5: units somebody has a claim on show as reserved
 registerShowroomSheet(read);                                               // part 52, TSAL3: the condition sheet
 registerItemSource(key, source);                                           // any part with one page per thing
 registerUnitChannel({ key, title, keepsOn?, close(c: JobContext, i: { unitId; ref }): Promise<'closed' | 'again'>, state }); openUnitChannel(c, …); unitChannels(ctx, unitId);   // part 51 (TLST6)
@@ -443,7 +444,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-1 | TSAL1 | `holdUnit`, `changeHold`, `releaseUnit` in the caller's change, also from a job, with the purposes `online_order`, `auction` and, for an accepted fixed-price offer of the market, `offer`; the end as `expiresAt`, and `replaces`; `availabilityOf` | agreed (part 52, 4.1, 5.3) |
 | A56-52-2 | TSAL1 | event `unit.hold.changed { unitId, purpose, source, how }` | agreed |
 | A56-52-3 | TSAL2, TSAL17 | `offerForCustomer`, `answerOffer` with version and hash; one link, theirs | agreed (part 52, 5.4) |
-| A56-52-4 | TSAL2, TSAL10 | `openSaleInChange`, `cancelSaleInChange` with an origin, one sale per origin, `holdOf`; the draft invoice comes from a follower | agreed |
+| A56-52-4 | TSAL2, TSAL10 | `openSaleInChange`, `cancelSaleInChange` with an origin, one sale per origin, `holdOf`; the draft invoice comes from a follower; with `won` and an open customer check the whole change is refused (`check_open`) | agreed, the last point asked |
 | A56-52-7 | TSAL10 | held money (`security`) whose source is the sale is used on the final bill when it is posted | agreed (part 52, 6.5) |
 | A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` (for jobs of the platform only) | agreed; the company may still tick "checked by hand" |
 | A56-52-6 | TSAL20 | enquiries from marketplaces and from the public marketplace get the channel `marketplace` in the inbox | agreed; until then an enquiry is a lead without that word |
@@ -459,6 +460,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-48-1 | TIP1, TIP8 | `market` in the list of modules, marked "by consent only"; refused in packs, signup links and staff installs | TSHO7 adds the mark |
 | A56-54-1 | part 54 | additive types in the layer `work`; `work/outside.ts` inside its folder; four functions in `work/system.ts`; the event `work.slot.changed` | TSHO11 adds them |
 | A56-52-9 | TSAL17 | its message of a customer on a sale is a function that the portal may call | TSHO4 adds it |
+| A56-54-2 | part 54 | its lines 732, 792 and 798 still say that TSHO4 does online booking: it is TSHO11, and requests of partners TSHO12 | words only |
 | A56-59-1 | TUI23 | the customer portal's pages have a place for *Offers* and *Requests* | those two steps wait |
 
 
@@ -482,7 +484,7 @@ A screen is built with its feature (rule 16 of `autobuild/RULES.md`); none is le
 
 **P7. Book a service** (TSHO11; part `service_booking`). Service with price as shown, place, day and time, the unit in free words, contact; done, with *Cancel* until the limit. *No time free*: the next day with one, and the form. `e2e/service-booking.spec.ts`.
 
-**P8. The frame in another website** (TSHO9): P1 and P2 without head and foot; *Order* and *Ask* open the company's own site. `e2e/showroom-embed.spec.ts`.
+**P8. The frame in another website** (TSHO9): P1 and P2 without head and foot; the two forms work inside, *Order* opens the company's own site. `e2e/showroom-embed.spec.ts`.
 
 ### 13.2 The customer portal
 
@@ -552,7 +554,7 @@ Nothing here holds up building. Each line goes into `docs/HUMAN_TODO.md` under *
 | --- | --- | --- |
 | 12.TSHO-1 | A lawyer reads: counting views without consent (D9), the cookie of the favourites (D10), the lowest price of 30 days (D8), ordering at a distance and the right of withdrawal for one single unit (D20), the words beside *Accept* and *Book* for a private buyer, the texts beside a monthly cost | counting views off; the rest built the strict way |
 | 12.TSHO-2 | A lawyer reads the terms of the market, how reports and appeals work (EU rules for online platforms and for platforms with business users), what an operator must know about its sellers | `market.*` in no plan (D41) |
-| 12.TSHO-3 | A tax adviser says whether deals must be reported (EU rule on platform operators) and who does it | the figures are kept, nothing is sent |
+| 12.TSHO-3 | A tax adviser says whether deals must be reported (EU rule on platform operators) and who does it; and on which day the tax on a deposit of an online order arises | the figures are kept, nothing is sent; the day of payment, booked at the yes |
 | 12.TSHO-4 | An address for the public marketplace (`MARKET_HOST`) and its name | the marketplace does not exist |
 | 12.TSHO-5 | A contract with a supplier that checks identities, when wanted | stand-in; the company checks by hand |
 | 12.TSHO-6 | A contract with a supplier of distances, when a price per kilometre is wanted | zones (D22) |

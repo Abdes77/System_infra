@@ -1501,7 +1501,7 @@ None blocks the build (`docs/design/part-56.md`, section 14). No official legal 
   - Confirm: the answers stand in `docs/DECISIONS.md`, one line each.
 - 12.TSHO-2 (**owner**, with a lawyer) **The terms of the market between companies**, and how reports, stops and appeals must work under the EU's rules for online platforms. Claude writes the draft. Until then no company gets the market.
   - Confirm: the checked text is in the repository with its version, and `docs/DECISIONS.md` says who checked it.
-- 12.TSHO-3 (**owner**, with a tax adviser) **Must deals between companies be reported to a tax authority by us as the platform?** The figures for it are kept from the first deal; nothing is sent.
+- 12.TSHO-3 (**owner**, with a tax adviser) **Must deals between companies be reported to a tax authority by us as the platform?** The figures for it are kept from the first deal; nothing is sent. And one question about orders on a company's website: does the tax on a deposit arise on the day the buyer pays or on the day the company says yes? Until the answer it is the day of payment, booked when the company says yes, and paid back untaxed when it says no.
   - Confirm: the answer stands in `docs/DECISIONS.md`.
 - 12.TSHO-4 (**owner**) **A name and an address for the public marketplace**, when it is wanted. Then Claude sets `MARKET_HOST`. Until then the marketplace does not exist.
   - Confirm: the address opens the marketplace.
