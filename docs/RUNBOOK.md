@@ -2249,8 +2249,9 @@ and in no plan. There is no screen yet: the staff procedures are called on the s
 Design: `docs/ARCHITECTURE.md`, "Stored totals in the record store".
 
 **Before you grant it to a workspace.** The online step `0250_records_split` must be finished:
-`select id, status from meta.online_steps where id = '0250_records_split';` shows it done, and
-`pnpm db:storage status` does not show the workspace as `copying`. A workspace that gets stored
+`select id, status from meta.online_steps where id = '0250_records_split';` in the platform database
+shows `done`, and `pnpm db:storage status` prints `default split` and `copying 0` for the workspace's
+database (it prints counts per database, not names of workspaces). A workspace that gets stored
 totals before the step has adopted it can show totals that are too low (below, "Totals that are too
 low").
 

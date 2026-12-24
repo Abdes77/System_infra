@@ -7719,7 +7719,8 @@ field that gets a formula switches off, in that transaction, every active rollup
 `createRecordStore` gets `rollups` only for a signed-in person's request (`fromRequest`,
 `packages/server/src/context.ts`) of a tenant with the feature. It reaches the public `store.totals`
 alone (`packages/records/src/store/rollup/store-totals.ts`). Saves, rules, formulas, jobs and printed
-files count live. In order:
+files count live. `print.preview` and `print.emailPreview` read with the store of the request, so a
+preview on screen can come from stored totals where the file made after it counts live. In order:
 
 1. The refusals and the access rules are those of the live `totals`. The caller's own read rule and
    the query's filter are reduced to sets and ranges. A rule with `via` is never reduced.

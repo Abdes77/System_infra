@@ -4451,8 +4451,8 @@ members `computedAt` and `advice`, and the feature `totals.rollups`, off and in 
 type answers faster and can be up to two minutes behind. Until the mock-ups are built the screen does
 not say so. After a person's own save the figure is computed live and, on a very large type, can
 answer "too slow" for that moment, as it does today. Printed files, jobs and formulas always count
-live; the chat's totals tool can answer from stored totals. A preview can say why a total was
-computed live.
+live; the chat's totals tool and the preview of a print or e-mail template on screen can answer from
+stored totals. A preview of the configuration can say why a total was computed live.
 
 Deploy: migration `tenant/3200_totals_rollups.sql` (additive: three tables, three functions and the
 aggregate `tenant.totals_sum`); no new variable; nothing runs until `totals.rollups` is on for a
@@ -4504,8 +4504,10 @@ tenant, except one daily read per tenant.
 | K7 fixtures | 100 % | 69 of 69 | met |
 
 **Reviews.** The review of tenant isolation and permissions of the whole track (TS9BS16) was done by
-an agent that did not see the work, on the stronger model that the rule of 22 December 2026 asks for
-(`autobuild/COORDINATION.md`, section 13). It found no MUST. Its repairs were reviewed again.
+an agent that did not see the work, on Opus at high effort. It found no MUST. Its repairs were
+reviewed again, also on Opus. The rule of 22 December 2026 (`autobuild/COORDINATION.md` on `main`,
+section 13) asks for a review of tenant isolation and permissions on Fable, the stronger model. That
+review has **not** been done: it is owed (`autobuild/FABLE_OWED.md`, "Track TS9B").
 
 **Known limits.** The findings are in `autobuild/FINDINGS.md`.
 

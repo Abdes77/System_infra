@@ -943,9 +943,9 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.
    - `transient`: the restore's own working rows. Only `restore_stage` has it.
-     Also `transient`: `records_copy_dirty` (working rows of the records switch) and the derived
-     copies of record data `totals_rollup_rows` and `totals_rollup_members` (track TS9B), which are
-     built again from the restored records.
+     That was so when this was written. Since then the kind also covers `records_copy_dirty` (working
+     rows of the records switch) and the derived copies of record data `totals_rollup_rows` and
+     `totals_rollup_members` (track TS9B), which are built again from the restored records.
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
    so a restore never brings an erased person back.
@@ -1599,9 +1599,10 @@ for. To have the plan job store totals for it, register its shape with `defineTo
 extract)` in `packages/server/src/totals/shapes.ts`, beside the calls for `figure` and `chart` (no
 other file imports that function today).
 
-- `extract(settings, type)` returns `{ typeId, dateField, dims, measures }`, or
-  `{ typeId, unplannable: <reason> }`. Settings come from published configuration: read them
-  defensively and do not throw. A publish never fails because of a block.
+- `extract(settings, type)` returns an array of shapes (`TotalsShape[]`), one for each question the
+  block asks: `{ typeId, dateField, dims, measures }`, or `{ typeId, unplannable: <reason> }`.
+  Settings come from published configuration: read them defensively and do not throw. A publish
+  never fails because of a block.
 - The settings must have a text `typeId`.
 - Never name a computed field (`storedTypeIn` reads it as unknown).
 - Add cases to `packages/server/test/totals/shapes.test.ts`.
@@ -1616,7 +1617,8 @@ Writes through the record store need nothing.
 2. Read `storedRollups(tx, { typeId })`.
 3. Call `rebuildRollups(tx, ids, reason, schema)` with the ids of the `building` and `live` ones only
    (`isActive`). It takes rollup ids, not type ids. An id that is already off gets a new active rollup,
-   which would undo a staff "off".
+   which would undo a staff "off". A `TotalsBusy` means that a rollup was switched off meanwhile: let
+   it out of `apply`, so that nothing is written, and make the whole change again.
 4. The old members still hold the old values until they are deleted. `totals.sync` does that soon
    after. When the values must be gone at once (an erasure), call `purgeBatch(tx, rollupId)` for every
    switched-off and failed rollup of the type until `more` is false, one batch per change.
