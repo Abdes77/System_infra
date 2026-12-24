@@ -495,3 +495,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 07:37 UTC: TWS18 parked (18d94bb5c, 16 of 22). KWS9 (e), sign-in under the door's flood: NOT met and formally 'not measured': code entered 1.060 (1.032 to 1.091) against at most 1.05; code asked for 1.025. Earlier 'met' readings came from a method that hit by chance: not to be quoted.
 - 2026-12-24 07:39 UTC: 193 green and reviewed, waits: 154 (chain D) was passed once already; chain D and the coordinator asked.
 - 2026-12-24 07:39 UTC: TPO10 parked, 3 of 15.
+- 2026-12-24 07:43 UTC: 193 LANDED (main 640ee88df) by the coordinator's yes. Pull request 198 = TS9B on that main; bundle 6 (TAB1 on top) is being merged. Correction of the coordinator: chain C does NOT land our pull requests; what has not landed at the pause leaves the lane until Tuesday.
