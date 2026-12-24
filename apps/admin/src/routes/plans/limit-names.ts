@@ -30,6 +30,7 @@ const OTHER_KEYS = [
   'org.groupsMax',
   'org.unitsPerUser',
   'money.entities',
+  'webhooks.endpoints',
 ];
 
 /** Every limit key that has a name, sorted. */

@@ -732,6 +732,16 @@ describe('the limits and features of a plan', () => {
     expect(row.querySelector('[role="switch"]')).toBeNull();
     expect(toggle('core').getAttribute('aria-checked')).toBe('true');
   });
+
+  it('every switch stands in a label that is 44 px high on a phone', async () => {
+    await drawPlan('standard');
+    const switches = [...page.host.querySelectorAll('[role="switch"]')];
+    expect(switches.length).toBeGreaterThan(1);
+    for (const one of switches) {
+      expect(one.closest('label')?.classList, one.id).toContain('max-md:min-h-11');
+    }
+    expect(accessProblems(page.host)).toEqual([]);
+  });
 });
 
 describe('the question before a change of a live plan', () => {
@@ -875,6 +885,7 @@ describe('the names of the limits', () => {
         'workflows.callsPerMonth',
         'workflows.emailsPerDay',
         'workflows.active',
+        'webhooks.endpoints',
       ]),
     );
     const t = i18n.getFixedT(null, 'admin');
@@ -927,6 +938,7 @@ describe('the names of the limits', () => {
       'org.unitsMax',
       'org.unitsPerUser',
       'seats',
+      'webhooks.endpoints',
     ];
     expect(KNOWN_LIMIT_KEYS.filter((key) => zeroMeaning(key) === null).sort()).toEqual(zeroCounts);
     expect(zeroMeaning('made.up_key')).toBeNull();

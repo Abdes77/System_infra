@@ -2703,6 +2703,7 @@
       "api_calls_month": "Calls by API key per month",
       "api_keys_max": "API keys",
       "webhooks_deliveries_month": "Calls of outgoing webhooks per month",
+      "webhooks_endpoints": "Endpoints of outgoing webhooks",
       "limits_enforce": "Enforce limits (1 yes, 0 only count)",
       "config_objects": "Configuration entries",
       "config_rolesPerItem": "Roles in one access list",
