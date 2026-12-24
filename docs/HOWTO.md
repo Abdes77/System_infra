@@ -729,8 +729,8 @@ list from one of these, never from the platform function or the environment:
    regions with one cursor would skip each other's tenants. In `eu` the name stays as it is.
 2. One database that fails must not stop the others: catch per id and log the id, never a URL. The
    lists do the same: a sealed credential that does not open leaves out that database alone, with the
-   line `regions.credential_unopened`; a list that cannot be read is `regions.list_failed` and the ids
-   the environment names.
+   line `regions.credential_unopened`; a list that cannot be read is `regions.list_failed` and, of the
+   ids the environment names, only those known to be this deployment's own.
 3. `node tools/checks/region-sweeps.mjs` (part of `pnpm check`) refuses the names `sweep_tenants`,
    `billing_notices_claim`, `tenantDatabaseIds`, `configuredDatabaseIds` and `dispatchDatabaseIds`,
    in code and in strings, under `apps/client`, `apps/worker`, `packages/server` and `packages/jobs`;

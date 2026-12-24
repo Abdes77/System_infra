@@ -864,7 +864,7 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    - Confirm: `pnpm regions:set --list` shows `na` with `open=yes`, and `https://na.<domain>/api/health` answers `"region":"na"`.
 9.TS7B-2 (from TS7BS19, track TS7B) **A subdomain on another project than the wildcard.** Check at Vercel that `<name>.<tenant-domain>` can be attached to the North American project while `*.<tenant-domain>` stays on the EU one. If not, tell Claude Code: every address is then put on its project one by one. Vendor behaviour not checked.
    - Confirm: a test name attached to the second project is served by it.
-9.TS7B-3 (from TS7BS19, track TS7B) **The North American providers**, on the North American project: a files bucket in `us-east-1` with malware scanning, `EMAIL_REGION=us-east-1`, the AI key (`ANTHROPIC_API_KEY`).
+9.TS7B-3 (from TS7BS19, track TS7B) **The North American providers**, on the North American project: a files bucket in `us-east-1` with malware scanning (`FILES_SCAN=guardduty`), `EMAIL_REGION=us-east-1`, the AI key (`ANTHROPIC_API_KEY`).
    - Confirm: an upload is scanned, and a sign-in mail of a North American workspace arrives.
 9.TS7B-4 (from TS7BS19, track TS7B) **Claude: before the release that carries track TS7B**, a read-only query on the hosted platform database: `select id, region from platform.databases where region <> 'eu'` and `select region, count(*) from platform.tenants where region <> 'eu' group by region`.
    - Confirm: both answer no row.
