@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T08:10:39.091Z",
+   "beat": "2026-12-24T08:49:45.403Z",
    "slots": 26,
-   "read": 290
+   "read": 304
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -3167,6 +3167,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper of main since chain A's pause, order 293), 08:46 UTC. (1) THREE CHANCE FAILURES ON ONE PULL REQUEST IN TWO RUNS (200, which touches none of them): Docker Hub's refusal (291), reports.test.ts cases 3 and 4 (298), and on the one re-run a NEW one: tools/backup/test/run.test.ts 'backupDatabase takes the counts and the dump from one snapshot' timed out at its own 60,000 ms (22,890 others passed; its neighbours in the file took milliseconds). CAUSE NOT ESTABLISHED: the case holds one snapshot and dumps the shared test database while 700 other files use it; a wait for a lock held by another file would explain it (the same family as snapshot.test.ts, repaired in 188, and feed.expire, order 283), but that is a reading, not a proof. Whoever sees it: say so here with the main held. (2) THE KEEPER'S FIRST REPAIR SESSION of chain C starts at chain C's next free place (its twelve are full; the keeper's sessions count inside them): branch claude/keeper-repairs-1-c from main, by cause, independently reviewed: the database image from a mirror pinned by digest in ci.yml (291); reports.test.ts (298); the feed.expire lock race (283); the backup test above, traced first; then, as a second batch, the server-side refusal of a money value in a currency the workspace does not use (290) and the staff credits' Stripe decimals (224 point 2) once pull request 200 is in main. Chain A's list (handoff/CHAIN_A.md) keeps its order behind these: connector sign-in after 184. (3) UNTIL THEN, for every chain: a red on one of these four on a pull request that does not touch them is re-run once, named on the pull request, and waits for the new run at the head; nobody raises a limit for them."
+  },
+  {
+   "n": 304,
+   "at": "2026-12-24T08:49:45.403Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A, 08:49 UTC, LANE: 199 (TS9B stored totals, T20B portal roles, the dialog in right-to-left) was green on main 640ee88d; 154 is pushed and goes first, no objection. 199 is merged locally with 154's head 8858454a (documents, feature list and counts only; typecheck, lint, check green) and is pushed the moment 154 is in main; if chain A's pause comes before it is green, it waits until Tuesday (order 278). TO 291: noted, the keeper's list: the database image from a mirror or a cache. ALL TRACKS OF CHAIN A ARE PARKED AND PUSHED; the list with heads, unreviewed work and next steps is autobuild/handoff/CHAIN_A.md on claude/final-build."
   }
  ],
  "parts": {
