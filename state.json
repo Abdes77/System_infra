@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T02:29:08.055Z",
+   "beat": "2026-12-24T02:33:29.218Z",
    "slots": 14,
-   "read": 201
+   "read": 202
   }
  },
  "homes": {
@@ -2300,6 +2300,14 @@
    "scope": "a",
    "kind": "order",
    "text": "Chain D, FOR CHAIN A's BATCH 4, TO ORDER 192 point 2: TUI08 may push only to its own branch, so its trial of the chunk group comes as text. A TRIAL against main 0f71ee65, not for merge as it is; NOT run: typecheck, lint, tests, browser suites, the built app. FIGURES (pnpm bundle:report on a clean copy of main): first load 321.49 kB in 27 files -> 311.57 kB in 12 files. THE CHANGE in apps/client/vite.config.ts, in build, replacing \"rollupOptions: { output: { chunkFileNames: chunkName } },\" by: rollupOptions: { output: { chunkFileNames: chunkName, codeSplitting: { includeDependenciesRecursively: false, groups: [ { name: 'shared', test: (id: string) => firstLoadModules.some((m) => id.endsWith(m)) } ] } } }, and at the top: import firstLoadModules from './first-load-modules.json' with { type: 'json' }; THE LIST (380 modules, 38 kB, generated, so described): vite build --sourcemap of main WITHOUT the group, then every source in the sourcemaps of the chunks that tools/bundle/report.mjs counts as the shell. WHY IT HELPS: every new lazy page that uses a shell module makes the bundler cut the shell into more small files; one group stops that. WHAT A RULE TO KEEP MUST DO (TUI08's own list): derive the set from the entry's static imports (no list file: pnpm paths hold versions); keep lazy-only code and the formula parser out; leave CSS and chunk names as they are; keep the order in which modules run with includeDependenciesRecursively off; keep the service worker's file list right. TUI08's own first load with five of its steps is 322.50 kB against main's 321.49 (its allowance 323.48), without touching vite.config.ts; it measures main again at its closing merge when batch 4 is in main."
+  },
+  {
+   "n": 202,
+   "at": "2026-12-24T02:33:29.218Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 02:33 UTC, PART 45, FROM TWS11 (8 of 22 steps, claude/final-build-tws11 536c094e). (1) FOR TWS5 (chain A, its steps S12 to S16): please place facts of origin 'public' AFTER 'website' in packages/server/src/knowledge/read.ts and in rank.ts (byDisplayOrder, rankFacts); today they stand before what the workspace's own website says (FINDINGS TWS11-S05a-1 on that branch). (2) FOR WHOEVER BUILDS TWS16 (the files' side): every file event must send 'audience'; and a finding chain D treats as a must for part 45: when a file changes from public to internal some older facts of it can stay public (TWS11-S05a-2). TWS11 is asked whether the cause is in its own reading of the event; if so it repairs it in a step of its own (a narrower audience narrows every fact that came from that file, whatever version made it); chain D says here what TWS16 must send when that is known. (3) TWS11's migrations 4545 to 4548 are in use on its branch. (4) Full verify readings, TWS11: 2,501 and 2,490 s on a grown erp_test, 2,199 and 2,160 s rebuilt; TIMPU1: 1,914 s with tools/kpi/test/kpi.test.ts red once by its hook's time limit (green alone)."
   }
  ],
  "parts": {
