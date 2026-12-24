@@ -2241,3 +2241,48 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+
+## Stop, seal or start advertising (`pnpm ads:switch`)
+
+For staff who can reach the database (track TADS; `tools/ads/platform-switch.mjs`). It counts for every tenant at once. It
+prints numbers and times only, no tenant and no reason, so the output can go into a ticket. `pnpm ads:switch -- --help`
+lists every option.
+
+**Today a stop alone pauses nothing.** Until the pause job and the watchdog of track TADS exist (TADSS19c and TADSS23) the
+switch is only stored: no worker sends the pauses. If campaigns must end now, pause them by hand in the platform's own
+manager, and set the switch too, so that nothing starts later. TADSS19c removes this paragraph.
+
+First set the hosted environment variables of `docs/HUMAN_TODO.md` item 7.1 in your shell, as for `pnpm staff:owner`. **With
+none set the command works on the local dev databases and says `done` all the same.** So run `show` first, and read its
+first line.
+
+```
+pnpm ads:switch -- show --staff <email>
+pnpm ads:switch -- stop --platform google --staff <email> --reason "<why>"
+pnpm ads:switch -- start --platform google --staff <email> --reason "<why>"
+```
+
+- `--staff` is your address as an active staff user, always needed. `--reason` (at most 500 characters on one line) is
+  needed for everything but `show` and is kept in the staff audit log.
+- `--platform` is `google`, `meta`, `microsoft`, `tiktok`, `linkedin`, `amazon` or `all`; every command but `show` and
+  `exposure` needs it. `all` is **a switch of its own**: `start --platform all` does not start a platform that was stopped
+  by name. The command warns about what is still set.
+- `--target dev|test|e2e` takes the local databases. Without it the databases of the environment count. The first line of
+  the output is `database: <host>/<name>`: it must be the hosted one before you trust the rest.
+- Exit code 0: done, also when it stood so already. 1: refused or failed; nothing was written, except after a broken
+  connection: run `show`. 2: wrong arguments.
+
+**Which one.**
+
+| What happened | Command |
+|---|---|
+| Spending must end, on a platform or everywhere | `stop`. Everything but pauses is held back, and all active tenants with an account there are woken to pause their campaigns (see above: not yet) |
+| A leaked credential, or an order of the platform that nothing may reach it | `stop` first, wait until the pauses are through (look at the platform: `show` does not say it), then `seal`. After a seal **nothing** is sent, pauses neither: what runs goes on spending until its end day |
+| Many failures opened the breaker | It ends by itself after 60 minutes. One that opened because an account spent more than its limit stays until `close-breaker` |
+| All tenants together may spend more or less at worst | `exposure --usd <whole dollars>`; `exposure --usd none`: no managed spending |
+
+- A `seal` while accounts are connected is refused (`accounts_running`); `--while-running` says that you know what runs on.
+- When `stop` prints `WARNING: sealed`, no pause leaves until `unseal`.
+- Accounts of closed tenants are not paused by a stop; the command says how many there are. Stop those at the platform.
+- `ADS_CLOCK`: the clock of your computer is more than 5 minutes off. Nothing was written; set it right and repeat.
+- A `stop` or `start` that is repeated changes nothing and wakes the tenants again; use that when a pause seems stuck.

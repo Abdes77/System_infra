@@ -13,7 +13,11 @@ import {
   budgetShareChanged,
   budgetTotal,
 } from '../../../src/advertising/limits/share.ts';
-import { rescaleLimits, setAccountLimits } from '../../../src/advertising/limits/split.ts';
+import {
+  openLimit,
+  rescaleLimits,
+  setAccountLimits,
+} from '../../../src/advertising/limits/split.ts';
 import {
   type BudgetSharePort,
   budgetShare,
@@ -21,6 +25,8 @@ import {
 } from '../../../src/advertising/share-port.ts';
 import {
   amounts,
+  audits,
+  closeAccount,
   inTx,
   locked,
   NOW,
@@ -318,5 +324,27 @@ describe('the order of the locks', () => {
     });
     expect(await (await first).second).toBe(2_000);
     expect(order).toEqual(['first', 'second']);
+  });
+});
+
+describe('a new account after the others were closed', () => {
+  it('gets the budget once and never more, also with two calls at the same moment', async () => {
+    const { db, ids } = await world(1_000, 1);
+    const [first] = ids as [string];
+    await setLimits(db, { [first]: 1_000 });
+    await closeAccount(db, first);
+    // As a new account comes: its row and its limit of 0 in one commit, the split after it.
+    const next = await putAccount(db);
+    await inTx(db, (tx) => openLimit(tx, { accountId: next, setBy: 'tenant', now: NOW }));
+    registerBudgetShare(port(async () => ({ claimedMinor: 300, openMinor: 0 })));
+    await Promise.all([budgetShareChanged(db), budgetShareChanged(db)]);
+    expect(await amounts(db, [next])).toEqual([700, 700]);
+    const written = await audits<{ limits: unknown[] }>(db, 'advertising.limits.rescale');
+    expect(written.map(({ detail }) => detail.limits.length).sort()).toEqual([0, 1]);
+    // A second one gets nothing, and what the two may spend stays the budget.
+    const second = await putAccount(db);
+    await inTx(db, (tx) => openLimit(tx, { accountId: second, setBy: 'tenant', now: NOW }));
+    await budgetShareChanged(db);
+    expect(await amounts(db, [next, second])).toEqual([700, 0, 700]);
   });
 });

@@ -1,7 +1,13 @@
 // The only way the row of a managed account appears (Q41.1122): an account that was opened below our
 // own manager account for this tenant. It is written in a change of its own and not in the caller's,
 // because its route is claimed before the commit and given back when that fails (`withRoute`).
-import { type Actor, type TenantDb, type TenantWriteTx, ValidationError } from '@erp/db';
+import {
+  type Actor,
+  ADS_PLATFORM_KEYS,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { isCurrency, isTimeZone } from '@erp/money';
 import { lockSettings } from '../core/settings.ts';
@@ -35,14 +41,6 @@ export interface ManagedAccountInput {
   connectionId?: string | null;
 }
 
-const PLATFORMS: ReadonlySet<string> = new Set<AdsPlatform>([
-  'google',
-  'meta',
-  'microsoft',
-  'tiktok',
-  'linkedin',
-  'amazon',
-]);
 const PARENT = /^[\x21-\x7e]{1,200}$/;
 
 const refuse = (path: string, code: string) => new ValidationError([{ path, code }]);
@@ -55,7 +53,7 @@ function checkInput(db: TenantDb, id: string, input: ManagedAccountInput): void 
   if (!isAccountId(id) || id === db.tenantId) {
     throw refuse('accountId', 'invalid_value');
   }
-  if (!PLATFORMS.has(platform)) throw refuse('platform', 'invalid_value');
+  if (!ADS_PLATFORM_KEYS.includes(platform)) throw refuse('platform', 'invalid_value');
   if (status !== 'requested' && status !== 'active') throw refuse('status', 'invalid_value');
   needsExternalId(status, externalId);
   if (externalId !== null) checkAccountId(platform, externalId);

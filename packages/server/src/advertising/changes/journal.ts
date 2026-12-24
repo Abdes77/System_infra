@@ -14,14 +14,8 @@
 // - `steps` that forget a finished step, which would then be sent again.
 //
 // `action`, `basis` and `reason` are opaque here: their types are the kernel's (`@erp/ads`).
-import {
-  type Actor,
-  commitChange,
-  type Json,
-  type TenantDb,
-  type TenantReadTx,
-  type TenantWriteTx,
-} from '@erp/db';
+import type { Actor, Json, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
+import { commitUnless, NoChange } from '../accounts/rows.ts';
 
 export const CHANGE_STATES = [
   'proposed',
@@ -515,7 +509,6 @@ async function move(
   return null;
 }
 
-class NotMoved extends Error {}
 /** The form of the codes of this part; a platform's sentence never has it. */
 const CODE = /^[a-z][a-z0-9_]{0,39}$/;
 
@@ -531,34 +524,29 @@ export async function moveOne(
   input: Omit<MoveInput, 'from'> & { from: ChangeState },
 ): Promise<ChangeRow | null> {
   const { id, from, to, set, by } = input;
-  try {
-    return await commitChange<ChangeRow>(db, {
-      actor,
-      action: `advertising.change.${to}`,
-      object: { kind: 'ads_change', id: id.toLowerCase() },
-      // The caller decided who may; a worker has nobody to ask.
-      authorize: async () => {},
-      validate: async () => {},
-      apply: async (tx) => {
-        const row = await moveChange(tx, input);
-        if (row === null) throw new NotMoved();
-        return row;
-      },
-      audit: (row) => {
-        const reason = [
-          set.wait_reason,
-          set.cancel_reason,
-          member(set.error ?? null, 'code'),
-          member(row.reason, 'code'),
-        ].find((code) => typeof code === 'string' && CODE.test(code));
-        return { from, to, accountId: row.account_id, reason: reason ?? null, by };
-      },
-      events: (row) => [{ topic: 'advertising.change.changed', payload: { changeId: row.id, to } }],
-    });
-  } catch (error) {
-    if (error instanceof NotMoved) return null;
-    throw error;
-  }
+  return commitUnless<ChangeRow, null>(db, {
+    actor,
+    action: `advertising.change.${to}`,
+    object: { kind: 'ads_change', id: id.toLowerCase() },
+    // The caller decided who may; a worker has nobody to ask.
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const row = await moveChange(tx, input);
+      if (row === null) throw new NoChange(null);
+      return row;
+    },
+    audit: (row) => {
+      const reason = [
+        set.wait_reason,
+        set.cancel_reason,
+        member(set.error ?? null, 'code'),
+        member(row.reason, 'code'),
+      ].find((code) => typeof code === 'string' && CODE.test(code));
+      return { from, to, accountId: row.account_id, reason: reason ?? null, by };
+    },
+    events: (row) => [{ topic: 'advertising.change.changed', payload: { changeId: row.id, to } }],
+  });
 }
 
 /**
@@ -712,7 +700,10 @@ export async function wakeWaiting(
   return updateAll(tx, next, found, params);
 }
 
-/** Updates the rows found, locked in the order of their ids (Q41.1151); answers the ids in order. */
+/**
+ * Updates the rows found, locked in the order of their ids (Q41.1151); answers the ids in order. The
+ * first parameter is the tenant. The ids are found once, as an array: see `core/keep.ts`.
+ */
 async function updateAll(
   tx: TenantWriteTx,
   values: string,
@@ -721,8 +712,8 @@ async function updateAll(
 ): Promise<string[]> {
   const rows = await tx.query<{ id: string }>(
     `update tenant.ads_changes set ${values}
-      where (tenant_id, id) in (
-        select tenant_id, id from tenant.ads_changes where ${found.join(' and ')} order by id for update)
+      where tenant_id = $1::uuid and id = any(array(
+        select id from tenant.ads_changes where ${found.join(' and ')} order by id for update))
       returning id`,
     params,
   );

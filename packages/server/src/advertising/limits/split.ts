@@ -265,9 +265,9 @@ function rescaled(
  * Splits the limits again after the total has changed to `toMinor` (`freeMinor` of `budgetTotal`):
  * every account keeps the share it was last given, rounded down once however often the total has
  * changed since, and an only account gets all. Nothing is written when the total is 0, because the
- * guard's total lets nothing be spent meanwhile; when it is the total of the last split; without a budget in force; when no limit
- * was ever set and there are several accounts; and when it would raise a limit whose currency has no
- * rate.
+ * guard's total lets nothing be spent meanwhile; when it is the total of the last split, unless an only
+ * account has come since; without a budget in force; when no limit was ever set and there are several
+ * accounts; and when it would raise a limit whose currency has no rate.
  *
  * The caller holds the tenant's lock (`lockSettings`) and the months, from which `rates` come
  * (`limitRates`), and no account, change or object.
@@ -278,11 +278,14 @@ export async function rescaleLimits(
 ): Promise<LimitChange[]> {
   if (checkedMinor(toMinor, 'the total') === 0) return [];
   const budget = await budgetRow(tx);
-  if (budget === null || budget.splitMinor === toMinor) return [];
+  if (budget === null) return [];
   if (rates[budget.currency] !== '1') {
     throw new Error(`rescaleLimits: the rates are not to ${budget.currency}`);
   }
   const open = (await lockedAccounts(tx)).filter((a) => !a.closed);
+  // An only account that nobody ever split: it came after the others were closed (`openLimit`).
+  const isNewAndOnly = open.length === 1 && (open[0]?.limit?.baseMinor ?? null) === null;
+  if (budget.splitMinor === toMinor && !isNewAndOnly) return [];
   const next = rescaled(open, { budget, toMinor, rates });
   if (next === null || open.length === 0) return [];
   const changes: LimitChange[] = [];

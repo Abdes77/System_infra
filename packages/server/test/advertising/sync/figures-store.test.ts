@@ -2,6 +2,7 @@
 // Storing figures (Q41.1171, step TADSS22a): a reading counts only when it reached its end, an older
 // one never writes over a newer one, and `figures_read_at` is never later than what it vouches for.
 import type { TenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays } from '../../../src/advertising/core/clock.ts';
 import {
@@ -354,6 +355,27 @@ describe('a figure that cannot be', () => {
     const read = await begun(id);
     await expect(inTx(db, (tx) => failRead(tx, read, 'Token abc is bad'))).rejects.toThrow('code');
     expect(await rowOf(id)).toMatchObject({ failures: 0, error: null, lease: 'held' });
+  });
+});
+
+describe('the lock of a page', () => {
+  it('is on the account however the caller spelled its id', async () => {
+    // Letters, so that it has two spellings.
+    const { id } = await putAccount(db, { id: `${newId().slice(0, -4)}abcd` });
+    const read = await begun(id.toUpperCase());
+    expect(read.accountId).toBe(id);
+    const lockedBy = () =>
+      db.read(async (tx) => {
+        const [row] = await tx.query<{ xmax: string }>(
+          `select xmax::text from tenant.ads_accounts where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, id],
+        );
+        return row?.xmax;
+      });
+    const before = await lockedBy();
+    await stored(read, [figure()]);
+    // A row lock leaves its transaction on the row.
+    expect(await lockedBy()).not.toBe(before);
   });
 });
 

@@ -93,6 +93,20 @@ describe('what is left', () => {
     expect(await db.read((tx) => notBookedMinor(tx))).toBe(minor);
   });
 
+  it('counts for each day the higher of the campaigns and the figure of the account', async () => {
+    const db = await tenant();
+    const id = await putAccount(db, { managed: 'tiktok', bookedThrough: '2027-02-07' });
+    // Campaigns that are in no list spend as well.
+    await figure(db, id, ['2027-02-08', 100]);
+    await figure(db, id, ['2027-02-08', 130, 'account', 'x']);
+    // The campaigns were read later than the account.
+    await figure(db, id, ['2027-02-09', 20]);
+    await figure(db, id, ['2027-02-09', 30, 'campaign', 'c2']);
+    await figure(db, id, ['2027-02-09', 45, 'account', 'x']);
+    await figure(db, id, ['2027-02-10', 7, 'account', 'x']);
+    expect(await db.read((tx) => notBookedMinor(tx))).toBe(130 + 50 + 7);
+  });
+
   it('adds all managed accounts, each from its own booked day, and none of another tenant', async () => {
     const [db, other] = [await tenant(), await tenant()];
     const one = await putAccount(db, { managed: 'google', bookedThrough: '2027-02-08' });

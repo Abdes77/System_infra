@@ -12,13 +12,8 @@
 //
 // Locks, in this order: the account, its row of `ads_reads`, its figures. A caller that needs the
 // tenant's lock (`lockSettings`) takes it before.
-import {
-  type Actor,
-  commitChange,
-  type TenantDb,
-  type TenantReadTx,
-  type TenantWriteTx,
-} from '@erp/db';
+import type { Actor, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
+import { commitUnless, lockAccounts, NoChange } from '../accounts/rows.ts';
 import { addDays, localDayOf, notAfter } from '../core/clock.ts';
 import { KEEP_MONTHS } from '../core/keep.ts';
 import { checkedMinor } from '../limits/money.ts';
@@ -73,8 +68,6 @@ export type CompletedRead =
     }
   | { state: 'failed'; code: string };
 
-class NotOurs extends Error {}
-
 /**
  * Begins a reading of `levels` from `from` to `to`, or goes on where a stopped one of this kind was:
  * then with that one's days, levels and start, whatever is asked for here. One that began so long ago
@@ -95,78 +88,75 @@ export async function beginRead(
     now: string;
   },
 ): Promise<FiguresRead | null> {
-  const { accountId, kind, from, to, levels, now } = input;
+  const { kind, from, to, levels, now } = input;
+  // As the rows write it: `lockAccounts` finds no other spelling, and a page would be stored unlocked.
+  const accountId = input.accountId.toLowerCase();
   // `addDays` refuses what is no real day.
   if (addDays(from, 0) > addDays(to, 0)) throw new RangeError('a reading ends before it begins');
   if (levels.length === 0 || new Set(levels).size !== levels.length) {
     throw new RangeError('a reading has each of its levels once, and at least one');
   }
-  try {
-    return await commitChange<FiguresRead>(db, {
-      actor,
-      action: 'advertising.figures.read',
-      object: { kind: 'ads_account', id: accountId },
-      // A worker has nobody to ask.
-      authorize: async () => {},
-      validate: async () => {},
-      apply: async (tx) => {
-        const [account] = await tx.query<{ zone: string; oldest: string; leased: Date }>(
-          `select time_zone as zone,
-                  ($3::date - make_interval(months => $4::integer))::date::text as oldest,
-                  now() as leased -- lease
-             from tenant.ads_accounts
-            where tenant_id = $1::uuid and id = $2::uuid and external_id is not null
-              for update`,
-          [tx.tenantId, accountId, localDayOf(now, 'UTC'), OLDEST_MONTHS],
-        );
-        if (account === undefined) throw new Error('beginRead: no such account at a platform');
-        const { zone, oldest } = account;
-        const startedAt = notAfter(now, account.leased);
-        if (from < oldest) throw new RangeError('a reading begins before the days that are kept');
-        if (to > localDayOf(startedAt, zone)) {
-          throw new RangeError('a reading ends after today');
-        }
-        await tx.query(
-          `insert into tenant.ads_reads (tenant_id, account_id, kind) values ($1::uuid, $2::uuid, $3)
-           on conflict (tenant_id, account_id, kind) do nothing`,
-          [tx.tenantId, accountId, kind],
-        );
-        const [row] = await tx.query<{ cursor: Cursor | null; free: boolean }>(
-          `select cursor,
-                  lease_until is null or lease_until <= now() as free -- lease
-             from tenant.ads_reads
-            where tenant_id = $1::uuid and account_id = $2::uuid and kind = $3
-              for update`,
-          [tx.tenantId, accountId, kind],
-        );
-        if (row === undefined || !row.free) throw new NotOurs();
-        const stopped = row.cursor !== null && row.cursor.from >= oldest ? row.cursor : null;
-        const cursor: Cursor = stopped ?? {
-          startedAt,
-          from,
-          to,
-          levels: [...levels],
-          level: levels[0] as FigureLevel,
-          page: null,
-          pages: 0,
-        };
-        const [taken] = await tx.query<{ lease: string }>(
-          `update tenant.ads_reads
-              set cursor = $4::jsonb, updated_at = now(),
-                  lease_until = now() + make_interval(secs => $5) -- lease
-            where tenant_id = $1::uuid and account_id = $2::uuid and kind = $3
-            returning lease_until::text as lease`,
-          [tx.tenantId, accountId, kind, JSON.stringify(cursor), LEASE_SECONDS],
-        );
-        return { ...cursor, accountId, kind, lease: (taken as { lease: string }).lease };
-      },
-      audit: (read) => ({ kind, from: read.from, to: read.to, startedAt: read.startedAt }),
-      events: () => [{ topic: 'advertising.figures.changed', payload: { accountId, kind } }],
-    });
-  } catch (error) {
-    if (error instanceof NotOurs) return null;
-    throw error;
-  }
+  return commitUnless<FiguresRead, null>(db, {
+    actor,
+    action: 'advertising.figures.read',
+    object: { kind: 'advertising.account', id: accountId },
+    // A worker has nobody to ask.
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const [account] = await tx.query<{ zone: string; oldest: string; leased: Date }>(
+        `select time_zone as zone,
+                ($3::date - make_interval(months => $4::integer))::date::text as oldest,
+                now() as leased -- lease
+           from tenant.ads_accounts
+          where tenant_id = $1::uuid and id = $2::uuid and external_id is not null
+            for update`,
+        [tx.tenantId, accountId, localDayOf(now, 'UTC'), OLDEST_MONTHS],
+      );
+      if (account === undefined) throw new Error('beginRead: no such account at a platform');
+      const { zone, oldest } = account;
+      const startedAt = notAfter(now, account.leased);
+      if (from < oldest) throw new RangeError('a reading begins before the days that are kept');
+      if (to > localDayOf(startedAt, zone)) {
+        throw new RangeError('a reading ends after today');
+      }
+      await tx.query(
+        `insert into tenant.ads_reads (tenant_id, account_id, kind) values ($1::uuid, $2::uuid, $3)
+         on conflict (tenant_id, account_id, kind) do nothing`,
+        [tx.tenantId, accountId, kind],
+      );
+      const [row] = await tx.query<{ cursor: Cursor | null; free: boolean }>(
+        `select cursor,
+                lease_until is null or lease_until <= now() as free -- lease
+           from tenant.ads_reads
+          where tenant_id = $1::uuid and account_id = $2::uuid and kind = $3
+            for update`,
+        [tx.tenantId, accountId, kind],
+      );
+      if (row === undefined || !row.free) throw new NoChange(null);
+      const stopped = row.cursor !== null && row.cursor.from >= oldest ? row.cursor : null;
+      const cursor: Cursor = stopped ?? {
+        startedAt,
+        from,
+        to,
+        levels: [...levels],
+        level: levels[0] as FigureLevel,
+        page: null,
+        pages: 0,
+      };
+      const [taken] = await tx.query<{ lease: string }>(
+        `update tenant.ads_reads
+            set cursor = $4::jsonb, updated_at = now(),
+                lease_until = now() + make_interval(secs => $5) -- lease
+          where tenant_id = $1::uuid and account_id = $2::uuid and kind = $3
+          returning lease_until::text as lease`,
+        [tx.tenantId, accountId, kind, JSON.stringify(cursor), LEASE_SECONDS],
+      );
+      return { ...cursor, accountId, kind, lease: (taken as { lease: string }).lease };
+    },
+    audit: (read) => ({ kind, from: read.from, to: read.to, startedAt: read.startedAt }),
+    events: () => [{ topic: 'advertising.figures.changed', payload: { accountId, kind } }],
+  });
 }
 
 /** What identifies the reading's row while this worker owns it: the first four parameters. */
@@ -178,14 +168,6 @@ const ours = (tx: TenantWriteTx, read: FiguresRead) => [
   read.kind,
   read.lease,
 ];
-
-/** The first lock of every step: the cleaning and other readings of the account wait. */
-async function lockAccount(tx: TenantWriteTx, accountId: string): Promise<void> {
-  await tx.query(
-    'select 1 from tenant.ads_accounts where tenant_id = $1::uuid and id = $2::uuid for update',
-    [tx.tenantId, accountId],
-  );
-}
 
 /** Why a figure cannot be stored, as a code, or null. */
 function wrongWith(read: FiguresRead, figure: WireFigure): string | null {
@@ -242,7 +224,8 @@ export async function storePage(
   const checked = checkedPage(read, figures);
   if (typeof checked === 'string') return failRead(tx, read, checked);
 
-  await lockAccount(tx, read.accountId);
+  // The first lock of every step: the cleaning and other readings of the account wait.
+  await lockAccounts(tx, [read.accountId]);
   const { startedAt, from, to, levels } = read;
   const place: Pick<Cursor, 'level' | 'page' | 'pages'> =
     next === null

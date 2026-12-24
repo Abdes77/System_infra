@@ -13,7 +13,8 @@
 // No statement here looks something up per row with a join or a correlated subquery: what it needs is
 // read once, into an array or a hashed `in (select ...)`. Right after a large import the statistics
 // still say that a table is empty, and PostgreSQL would then read it again for each row.
-import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+import type { Actor, TenantDb, TenantWriteTx } from '@erp/db';
+import { accountsIn, commitUnless, lockAccounts, NoChange } from '../accounts/rows.ts';
 import { localDayOf } from './clock.ts';
 import { lockSettings } from './settings.ts';
 
@@ -25,8 +26,6 @@ const SLICE = 1_000;
 
 type Cleared = Record<'figures' | 'changes' | 'reads' | 'plans' | 'versions', number>;
 
-class NothingOld extends Error {}
-
 /**
  * Deletes one slice of what is too old, in one transaction. `more`: there may be more, call it again;
  * a caller may stop between two calls. Nothing is written when nothing is old.
@@ -37,37 +36,34 @@ export async function clearOld(
   { now }: { now: string },
 ): Promise<{ more: boolean }> {
   const today = localDayOf(now, 'UTC');
-  try {
-    const { more } = await commitChange<{ more: boolean; cleared: Cleared }>(db, {
-      actor,
-      action: 'advertising.keep',
-      object: { kind: 'advertising.keep', id: db.tenantId },
-      // A worker has nobody to ask.
-      authorize: async () => {},
-      validate: async () => {},
-      apply: async (tx) => {
-        // No plan starts again and no change is set back meanwhile.
-        await lockSettings(tx);
-        let left = SLICE;
-        const figures = await clearFigures(tx, today, left);
-        left -= figures;
-        const changes = await clearChanges(tx, today, left);
-        left -= changes;
-        const reads = await clearReads(tx, today, left);
-        left -= reads;
-        const plans = await clearPlans(tx, today, left);
-        const cleared = { figures, changes, reads, plans: plans.plans, versions: plans.versions };
-        if (Object.values(cleared).every((n) => n === 0) && !plans.more) throw new NothingOld();
-        return { more: plans.more || left - plans.plans - plans.versions <= 0, cleared };
-      },
-      audit: ({ cleared }) => cleared,
-      events: () => [{ topic: 'advertising.keep.changed', payload: {} }],
-    });
-    return { more };
-  } catch (error) {
-    if (error instanceof NothingOld) return { more: false };
-    throw error;
-  }
+  const { more } = await commitUnless<{ more: boolean; cleared: Cleared }, { more: false }>(db, {
+    actor,
+    action: 'advertising.keep',
+    object: { kind: 'advertising.keep', id: db.tenantId },
+    // A worker has nobody to ask.
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      // No plan starts again and no change is set back meanwhile.
+      await lockSettings(tx);
+      let left = SLICE;
+      const figures = await clearFigures(tx, today, left);
+      left -= figures;
+      const changes = await clearChanges(tx, today, left);
+      left -= changes;
+      const reads = await clearReads(tx, today, left);
+      left -= reads;
+      const plans = await clearPlans(tx, today, left);
+      const cleared = { figures, changes, reads, plans: plans.plans, versions: plans.versions };
+      if (Object.values(cleared).every((n) => n === 0) && !plans.more) {
+        throw new NoChange({ more: false });
+      }
+      return { more: plans.more || left - plans.plans - plans.versions <= 0, cleared };
+    },
+    audit: ({ cleared }) => cleared,
+    events: () => [{ topic: 'advertising.keep.changed', payload: {} }],
+  });
+  return { more };
 }
 
 /** The first moment that is kept, in UTC; `day` and `months` are the placeholders. */
@@ -78,44 +74,60 @@ const keptFrom = (day: string, months: string) =>
  * The oldest days first and in a day the level `account` last. So whichever rows a slice ends with,
  * a campaign's row finds the account's row of its day, when there is one, and is then not counted.
  *
+ * The first statement looks for the day the slice ends with, and the second reads no later day. The
+ * first takes the days in the order of `ads_figures_day_idx` and stops at the last row it needs, or,
+ * while the statistics say nothing, reads the old rows once and keeps no more of them than a slice. So
+ * the first cleaning of a large backlog gets on. Its bound is a date and not the timestamp that the
+ * subtraction gives: under row security the index is not searched with that, and a tenant with nothing
+ * old would have every row read.
+ *
  * The slice is computed once and its rows are deleted by their place in the table (`ctid`). A place
  * stays right because whoever writes figures holds the lock on their account, taken here before the
  * statement reads them.
  */
 async function clearFigures(tx: TenantWriteTx, today: string, limit: number): Promise<number> {
-  const old = '$2::date - make_interval(months => $3::integer)';
-  // The lock that a page of figures takes first (`storePage`); a row without an account has no archive.
-  const accounts = await tx.query<{ id: string }>(
-    `select a.id from tenant.ads_accounts a
-      where a.tenant_id = $1::uuid and a.id = any(array(
-        select distinct f.account_id from tenant.ads_figures f
-         where f.tenant_id = $1::uuid and f.day < ${old}))
-      order by a.id for update`,
-    [tx.tenantId, today, KEEP_MONTHS],
+  // A row without an account has no archive and stays.
+  const [found] = await tx.query<{ last: string | null }>(
+    `select max(day)::text as last from (
+       select f.day from tenant.ads_figures f
+        where f.tenant_id = $1::uuid
+          and f.day < ($2::date - make_interval(months => $3::integer))::date
+          and (f.account_id in (
+                select a.id from tenant.ads_accounts a where a.tenant_id = $1::uuid)) is true
+        order by f.day limit $4::integer) slice`,
+    [tx.tenantId, today, KEEP_MONTHS, limit],
   );
-  if (accounts.length === 0) return 0;
+  const last = found?.last ?? null;
+  if (last === null) return 0;
+  // The lock that a page of figures takes first (`storePage`).
+  const all = (await accountsIn(tx)).map(({ id }) => id);
+  await lockAccounts(tx, all);
   const [row] = await tx.query<{ n: number }>(
     `with old as materialized (
        select f.ctid as place, f.account_id, f.spend_minor,
               f.level = 'account' or (f.level = 'campaign' and not
                 bool_or(f.level = 'account') over (partition by f.day, f.account_id)) as counts
          from tenant.ads_figures f
-        where f.tenant_id = $1::uuid and f.day < ${old} and f.account_id = any($4::uuid[])
+        where f.tenant_id = $1::uuid and f.day <= $2::date and f.account_id = any($3::uuid[])
         order by f.day, f.account_id, f.level = 'account', f.level, f.external_id
-        limit $5::integer
+        limit $4::integer
      ), gone as (
        delete from tenant.ads_figures f
         where f.tenant_id = $1::uuid and f.ctid = any(array(select place from old))
         returning 1
+     ), sums as materialized (
+       select array_agg(account_id) as ids, array_agg(spent) as spent
+         from (select account_id, sum(spend_minor)::bigint as spent
+                 from old where counts group by account_id) s
+        where spent > 0
      ), archived as (
-       update tenant.ads_accounts a
-          set spent_archived_minor = a.spent_archived_minor + s.spent, updated_at = now()
-         from (select account_id, sum(spend_minor) filter (where counts)::bigint as spent
-                 from old group by account_id) s
-        where a.tenant_id = $1::uuid and a.id = s.account_id and s.spent > 0
+       update tenant.ads_accounts
+          set spent_archived_minor = spent_archived_minor + ((select spent from sums))[
+                array_position((select ids from sums), id)], updated_at = now()
+        where tenant_id = $1::uuid and id = any((select ids from sums)::uuid[])
      )
      select count(*)::integer as n from gone`,
-    [tx.tenantId, today, KEEP_MONTHS, accounts.map(({ id }) => id), limit],
+    [tx.tenantId, last, all, limit],
   );
   return row?.n ?? 0;
 }
@@ -123,6 +135,7 @@ async function clearFigures(tx: TenantWriteTx, today: string, limit: number): Pr
 /**
  * Whether the object of a create is gone, and every other one of that name with it. Keywords are made
  * many at once and have no id here: they are gone with their ad group. Not in the mirror is not known.
+ * The list of removed objects leaves keywords out: nothing asks for them, and they are the most by far.
  */
 const OBJECT_GONE = `(case when c.action->>'kind' = 'create_keywords'
   then (c.account_id, c.plan_id, c.action->>'parentKey') in (
@@ -131,7 +144,7 @@ const OBJECT_GONE = `(case when c.action->>'kind' = 'create_keywords'
      group by o.account_id, o.plan_id, o.plan_key having bool_and(o.status = 'removed'))
   else (c.account_id, c.action->>'kind', c.external_id) in (
     select o.account_id, 'create_' || o.kind, o.external_id from tenant.ads_objects o
-     where o.tenant_id = $1::uuid and o.status = 'removed') end) is true`;
+     where o.tenant_id = $1::uuid and o.status = 'removed' and o.kind <> 'keyword') end) is true`;
 
 async function clearChanges(tx: TenantWriteTx, today: string, limit: number): Promise<number> {
   const rows = await tx.query(

@@ -297,6 +297,23 @@ describe('rescaleLimits', () => {
     expect(await amounts(db, [yen])).toEqual([2_984, 2_000]);
   });
 
+  it('gives all to an only account that came after the others were closed, with the same total', async () => {
+    const { db, ids } = await world(1_000, 1);
+    const [first] = ids as [string];
+    await setLimits(db, { [first]: 1_000 });
+    await closeAccount(db, first);
+    const next = await putAccount(db);
+    await inTx(db, (tx) => openLimit(tx, { accountId: next, setBy: 'planner', now: NOW }));
+    expect(await rescale(db, 1_000)).toEqual([
+      { accountId: next, beforeMinor: 0, amountMinor: 1_000 },
+    ]);
+    // Once: what somebody sets after it stands.
+    expect(await rescale(db, 1_000)).toEqual([]);
+    await setLimits(db, { [next]: 400 });
+    expect(await rescale(db, 1_000)).toEqual([]);
+    expect(await amounts(db, [next])).toEqual([400, 1_000]);
+  });
+
   it('gives a foreign account no row', async () => {
     const [mine, theirs] = [await world(1_000, 0), await world(1_000, 1)];
     const accountId = theirs.ids[0] as string;

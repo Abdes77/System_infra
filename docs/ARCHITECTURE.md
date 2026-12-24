@@ -7791,3 +7791,96 @@ ad set ends.
 also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.
+
+## Advertising: the server core (track TADS)
+
+What stands so far is the free half (steps up to TADSS00): everything that needs neither `@erp/ads` (track TADK) nor
+the door to the platforms (`packages/server/src/advertising/transport/`, track TADH). Nothing is sent to a platform and
+no procedure and no job exists yet: nothing but tests calls `clearOld`, `tidyRoutes` or a reading. The design is
+`docs/design/part-41.md`; the code is `packages/server/src/advertising/`.
+
+| Folder | What it does |
+|---|---|
+| `core/` | the only clock (`clock.ts`), the tenant's lock (`settings.ts`), what is kept and the only deletes (`keep.ts`), whether an id is the tenant's own (`owned.ts`), the terms (`terms.ts`) |
+| `accounts/` | the account rows and their locks (`rows.ts`), their life (`life.ts`), managed ones (`managed.ts`), the routes (`routes.ts`) |
+| `limits/` | ceiling, budget, split, exchange rates of a month, money received and not booked |
+| `changes/journal.ts` | the only code that moves a change from state to state |
+| `sync/` | pages of a list (`pages.ts`) and the figures read (`figures-store.ts`) |
+| `report/` | spending, leads and customers, one function for tenant and staff |
+| `funds-port.ts`, `share-port.ts` | what the money (TADY) and lead finding (part 39) register at the start; without them there is no managed money and no share |
+
+**Tables** (tenant schema, all protected, no foreign key: ids inside a tenant are checked in code):
+
+| Table (migration) | What a row is | Who writes it now |
+|---|---|---|
+| `ads_settings` (4110) | the tenant: state, mode, wanted budget, own ceiling, terms | `lockSettings` makes the row; `setCeiling` |
+| `ads_accounts` (4110) | an advertising account; it is never deleted | `registerManagedAccount`; `accounts/life.ts` (status, facts, access errors); `completeRead` (`figures_read_at`, `figures_through`); `clearOld` (`spent_archived_minor`) |
+| `ads_limits` (4111) | the limit of a month: `scope_id` is an account, or the tenant itself for the budget in force. No row: nothing may spend | `limits/split.ts`; the budget in force comes with `setBudget` (TADSS12b) |
+| `ads_months` (4111) | the exchange rates a month is counted with; a stored rate never changes | `monthRates` |
+| `ads_plans`, `ads_plan_versions` (4112) | a plan and each version of it | TADSS18a and 18b; `clearOld` deletes |
+| `ads_changes` (4112) | the journal: one change wanted at a platform | `changes/journal.ts` moves them, TADSS15b and 15c add them; `clearOld` deletes |
+| `ads_objects`, `ads_budget_days` (4113) | what exists at the platform; the highest budget of each day | `noteConversion` (kind `conversion`); the rest by the record and the sync (TADSS15c, 20a) |
+| `ads_assets` (4113) | what was found or uploaded there | `noteAsset` |
+| `ads_figures`, `ads_reads` (4114) | figures per day and object; how far a reading got | `sync/figures-store.ts`; `clearOld` deletes |
+
+Platform schema, reached by the app only through `platform_api` functions: `ads_due` and `ads_test_clock` (4115: which
+tenant is due for which run), `ads_platforms`, `ads_exposure` and `ads_failures` (4117: stop, seal, breaker, ceiling on
+all tenants together), `ads_routes` (4119). `ads_platforms` is switched with `pnpm ads:switch` (`docs/RUNBOOK.md`).
+
+**One order of locks.** Whoever decides something about a tenant's advertising calls `lockSettings` first, in the
+transaction of its `commitChange`, and then takes only what comes later in this list, each table by id:
+
+1. `ads_settings`: `lockSettings`
+2. `ads_months`: `monthRates`, through `limitRates`, by month
+3. `ads_funding`: `FundsPort.view` (`readFunds`)
+4. `finder_shares`: `BudgetSharePort.view` (`budgetTotal`)
+5. `ads_limits`: `lockedAccounts` in `limits/split.ts`, the whole tenant
+6. `ads_accounts`: `lockAccounts`, `lockAccount`; `beginRead` and `completeRead` lock the one account of the reading
+7. `ads_changes`: `cancelOpen`, `wakeWaiting`, `noteUnapplied`; a move (`moveChange`) locks its one row by its update
+8. `ads_objects`: `noteConversion`
+9. `ads_assets`, `ads_plans` and their versions: nothing is asked for after them
+
+- The rows of `ads_reads` and `ads_figures` are locked only under the lock of their account, the reading before its
+  figures. The three steps of a reading take no lock of the tenant, so a long reading holds nobody else back.
+- `clearOld` takes 1, all accounts when figures are old, then figures, changes, old readings, plans. The readings stand
+  out of the order there: it asks for no account after them, and the changes it holds have ended, while who stores
+  figures wakes at most waiting ones (`wakeWaiting`).
+- `tenants.delete` calls `tenant_fn.purge_tenant`, which deletes table by table in the order of their names, so
+  `ads_settings` last and not first. Only a closed tenant is deleted, and it begins no job. One still under way can meet the
+  purge in a deadlock: PostgreSQL ends one of the two, and the deletion can be run again.
+- `noteAsset` reads the account without a lock, because its caller may hold a change already.
+- `openLimit` writes the limit of an account that was just inserted, so 5 after 6: harmless under 1, which it needs.
+- A new account that should get a share: `openLimit` in the commit that writes it, then `budgetShareChanged` after that
+  commit. `rescaleLimits` in the same transaction would take the months and the funding after the account, and rates asked
+  for before the insert do not have the new account's currency.
+- Routes stand in the platform database. They are claimed before the transaction that writes the row and given back after
+  the one that closes it, never inside it. `budgetShareChanged` and `setCeiling` put `ads_due` after their commit.
+- In the platform database: tenants (`for key share`) before `ads_due` before `ads_platforms` in `platformSwitch`; a row of
+  `ads_platforms` before the tenant in the functions of 4117, which hold it for one statement only. The two orders do not
+  meet: those functions lock a tenant at most `for key share`, too, and only an active one. `tenants.delete` locks the
+  tenant `for update`, then its rows of `ads_due`, `ads_exposure`, `ads_failures` and `ads_routes`, never `ads_platforms`.
+
+`packages/server/test/advertising/locks.test.ts` records what each path really locks and holds the list of every
+`for update` of the folder; `linear.test.ts` holds every statement over many rows to reading each table once, whatever the
+statistics say. So a query here joins nothing row by row: what it needs is read into an array or a hashed `in`.
+
+**Routes** (`accounts/routes.ts`). `platform.ads_routes` says which one tenant holds an account or a Page of a platform.
+`withRoute` claims it under a new claim id, runs the commit that writes the row, looks once more, and gives it back only if
+the commit failed and no row keeps it. A process that ends in between leaves at most a route of the same tenant without a
+row, which `tidyRoutes` clears once a day (not in its first hour). `keeperOf` alone says who keeps a route: an account that
+is not closed; for the route of the account itself also a closed managed one, because it hangs under our manager account
+for good. A route that was given back is nobody else's for 2 minutes. Another tenant's hold is `account_in_use` and says
+nothing more.
+
+**What `figures_read_at` promises.** For the levels the caller named as needed (at TikTok always `account`, too), no stored
+figure of a day that was not settled is older than this instant. It is the moment before the first page was asked for, not
+the moment the last one was stored, and never later than the database's own clock at the lease. Only `completeRead` moves
+it, never back, and only when the reading reached the end of every list, began at the first open day (`mustStartBy`) or
+before, reached the day on which it began, had every needed level, and the row still held the value the caller had judged
+the open days from. `figures_through` moves with it and is the last whole day read. Otherwise the figures are stored and
+the promise stays as old as it was. A null means that nothing is promised, never that nothing was spent.
+
+**Spending, counted one way.** The report and `notBookedMinor` count for each day of an account the higher of its campaigns
+together and its own figure, because campaigns that are in no list spend as well. `accountSpent` counts the account's own
+figures and the archive and is null when a day is missing. `clearOld` moves days older than 25 months into
+`spent_archived_minor`, the account's own figure where there is one; the report refuses such days (`DAYS_NOT_KEPT`).

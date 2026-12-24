@@ -26,16 +26,29 @@ export async function readFunds(
 
 /**
  * What managed accounts have spent by the last figures and nobody has booked yet: per account the
- * campaigns' figures of the days after `booked_through`. Closed accounts count. Managed accounts
- * have the currency of the funds.
+ * days after `booked_through`, each as it will be booked and as the report shows it: the sum of the
+ * campaigns, or the account's own figure where that is higher, because campaigns that are in no list
+ * spend as well. Closed accounts count. Managed accounts have the currency of the funds.
+ *
+ * The accounts are read once, as two arrays: `core/keep.ts` tells why nothing is joined.
  */
 export async function notBookedMinor(tx: SqlRunner & { tenantId: string }): Promise<number> {
   const [row] = await tx.query<{ minor: string }>(
-    `select coalesce(sum(f.spend_minor), 0)::text as minor
-       from tenant.ads_accounts a
-       join tenant.ads_figures f on f.tenant_id = a.tenant_id and f.account_id = a.id
-      where a.tenant_id = $1::uuid and a.origin = 'managed' and f.level = 'campaign'
-        and (a.booked_through is null or f.day > a.booked_through)`,
+    `with managed as materialized (
+       select array_agg(id order by id) as ids,
+              array_agg(coalesce(booked_through, '-infinity') order by id) as booked
+         from tenant.ads_accounts where tenant_id = $1::uuid and origin = 'managed'
+     ), days as (
+       select greatest(sum(spend_minor) filter (where level = 'campaign'),
+                       sum(spend_minor) filter (where level = 'account')) as spent
+         from tenant.ads_figures
+        where tenant_id = $1::uuid and level in ('campaign', 'account')
+          and account_id = any((select ids from managed)::uuid[])
+          and day > ((select booked from managed))[
+                      array_position((select ids from managed), account_id)]
+        group by account_id, day
+     )
+     select coalesce(sum(spent), 0)::text as minor from days`,
     [tx.tenantId],
   );
   return checkedMinor(Number(row?.minor), 'the figures not booked');

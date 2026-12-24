@@ -128,8 +128,9 @@ export async function readAccounts(
 
 /**
  * Locks these accounts for the rest of the transaction, in order of id whatever the order given, and
- * answers them so; an id that is not this tenant's is left out. The caller holds the tenant's lock
- * (`lockSettings`) and nothing that comes after the accounts.
+ * answers them so; an id that is not this tenant's is left out. The caller holds nothing that comes
+ * after the accounts, and the tenant's lock (`lockSettings`) when it needs that at all: a page of
+ * figures does not (`sync/figures-store.ts`).
  */
 export async function lockAccounts(
   tx: TenantWriteTx,
@@ -158,12 +159,15 @@ export class NoChange<T> extends Error {
   }
 }
 
-/** `commitChange` for a change of which only the locked rows say whether there is one. */
-export async function commitUnless<T>(db: TenantDb, change: Change<T>): Promise<T> {
+/**
+ * `commitChange` for a change of which only the locked rows say whether there is one. `E` is what
+ * `NoChange` carries, where that is no `T`: `null` for "another was first".
+ */
+export async function commitUnless<T, E = T>(db: TenantDb, change: Change<T>): Promise<T | E> {
   try {
     return await commitChange(db, change);
   } catch (error) {
-    if (error instanceof NoChange) return error.value as T;
+    if (error instanceof NoChange) return error.value as E;
     throw error;
   }
 }

@@ -84,9 +84,9 @@ export async function figuresOf(
 ): Promise<AdsFigure[]> {
   checkSpan(input);
   await checkKept(db, input.from, input.now ?? adsNow());
-  const rows = await db.read((tx) =>
-    tx.query<
-      Pick<AdsFigure, 'accountId' | 'platform' | 'currency' | 'day' | 'externalId'> & {
+  const { rows, accounts } = await db.read(async (tx) => ({
+    rows: await tx.query<
+      Pick<AdsFigure, 'accountId' | 'day' | 'externalId'> & {
         spend: string;
         impressions: string;
         clicks: string;
@@ -95,15 +95,13 @@ export async function figuresOf(
         at: Date;
       }
     >(
-      `select f.account_id as "accountId", a.platform, a.currency, f.day::text as day,
-              f.external_id as "externalId", f.spend_minor::text as spend,
-              f.impressions::text as impressions, f.clicks::text as clicks,
-              f.platform_leads::text as leads, f.platform_value_minor::text as value, f.read_at as at
-         from tenant.ads_figures f
-         join tenant.ads_accounts a on a.tenant_id = f.tenant_id and a.id = f.account_id
-        where f.tenant_id = $1::uuid and f.day between $2::date and $3::date and f.level = $4
-          and ($5::uuid[] is null or f.account_id = any($5::uuid[]))
-        order by f.account_id, f.day, f.external_id`,
+      `select account_id as "accountId", day::text as day, external_id as "externalId",
+              spend_minor::text as spend, impressions::text as impressions, clicks::text as clicks,
+              platform_leads::text as leads, platform_value_minor::text as value, read_at as at
+         from tenant.ads_figures
+        where tenant_id = $1::uuid and day between $2::date and $3::date and level = $4
+          and ($5::uuid[] is null or account_id = any($5::uuid[]))
+        order by account_id, day, external_id`,
       [
         tx.tenantId,
         input.from,
@@ -112,18 +110,30 @@ export async function figuresOf(
         input.accountIds?.filter((id) => isAccountId(id)) ?? null,
       ],
     ),
-  );
-  return rows.map(({ spend, impressions, clicks, leads, value, at, ...row }) => ({
-    ...row,
-    level: input.level,
-    spendMinor: checkedMinor(Number(spend), 'a stored figure'),
-    impressions: checkedMinor(Number(impressions), 'a stored figure'),
-    clicks: checkedMinor(Number(clicks), 'a stored figure'),
-    leads: Number(leads),
-    valueMinor: value === null ? null : checkedMinor(Number(value), 'a stored figure'),
-    readAt: at.toISOString(),
+    // After the figures: an account is never deleted, so the one of every figure is among them.
+    accounts: await accountsById(tx),
   }));
+  return rows.flatMap(({ spend, impressions, clicks, leads, value, at, ...row }) => {
+    const account = accounts.get(row.accountId);
+    if (account === undefined) return [];
+    return {
+      ...row,
+      platform: account.platform,
+      currency: account.currency,
+      level: input.level,
+      spendMinor: checkedMinor(Number(spend), 'a stored figure'),
+      impressions: checkedMinor(Number(impressions), 'a stored figure'),
+      clicks: checkedMinor(Number(clicks), 'a stored figure'),
+      leads: Number(leads),
+      valueMinor: value === null ? null : checkedMinor(Number(value), 'a stored figure'),
+      readAt: at.toISOString(),
+    };
+  });
 }
+
+/** The tenant's accounts by id: read once beside the figures or objects, never joined to them. */
+export const accountsById = async (tx: TenantReadTx): Promise<ReadonlyMap<string, AdsAccountRow>> =>
+  new Map((await accountsIn(tx)).map((account) => [account.id, account]));
 
 /** What is stored of an account's day. */
 export interface AccountDay {

@@ -6,7 +6,7 @@ import { ADS_PLATFORM_KEYS, type TenantDb } from '@erp/db';
 import { isAccountId } from '../accounts/rows.ts';
 import { addDays } from '../core/clock.ts';
 import type { AdsPlatform } from '../wire.ts';
-import { checkSpan, type Span } from './figures.ts';
+import { accountsById, checkSpan, type Span } from './figures.ts';
 
 /** Our ids, null where the origin is not known; the day in the account's zone. */
 export interface OutcomeFigure {
@@ -87,16 +87,20 @@ type OwnObject = { kind: string; accountId: string; platform: AdsPlatform };
 /** The tenant's own objects among these ids. */
 async function ownObjects(db: TenantDb, ids: string[]): Promise<Map<string, OwnObject>> {
   if (ids.length === 0) return new Map();
-  const rows = await db.read((tx) =>
-    tx.query<OwnObject & { id: string }>(
-      `select o.id, o.kind, o.account_id as "accountId", a.platform
-         from tenant.ads_objects o
-         join tenant.ads_accounts a on a.tenant_id = o.tenant_id and a.id = o.account_id
-        where o.tenant_id = $1::uuid and o.id = any($2::uuid[])`,
+  return db.read(async (tx) => {
+    const rows = await tx.query<{ id: string; kind: string; accountId: string }>(
+      `select id, kind, account_id as "accountId"
+         from tenant.ads_objects where tenant_id = $1::uuid and id = any($2::uuid[])`,
       [tx.tenantId, ids],
-    ),
-  );
-  return new Map(rows.map((row) => [row.id, row]));
+    );
+    const accounts = await accountsById(tx);
+    const own = new Map<string, OwnObject>();
+    for (const { id, kind, accountId } of rows) {
+      const platform = accounts.get(accountId)?.platform;
+      if (platform !== undefined) own.set(id, { kind, accountId, platform });
+    }
+    return own;
+  });
 }
 
 /** The account the ids of a row belong to: null without an id, undefined when one is wrong. */
