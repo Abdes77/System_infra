@@ -57,3 +57,8 @@ The test prints one line, `KINB9 p95 ...`, and only after its replies; in the th
 - **R2**, by the track session, 20:13:57 to 21:13:16 UTC, same code as R1 (no source file changed in between), databases vacuumed before it: **exit 1**; 84,274 passed, 1 failed: `packages/db/test/migrate/invalid-index.test.ts`, "a lock timeout during the drop itself is one more attempt, and nothing is recorded", on **time**: 5,043 ms against 5 s. Alone, once, right after: green, 15 of 15. New to this list. S05 changes nothing in `packages/db`.
 - KINB9 passed in R2: p95 7,980 ms against 8,000 (nothing missing).
 - So each test of the suite was green in R1 or in R2 on the same code, but **no run of the review's final code exited 0**. In all, S05 had 1 green of 6 full runs on this machine. No third run was started.
+
+## Second machine (fresh container, from 21:16 UTC on 24 December)
+
+- 4 CPUs, 15 GB of memory. The loop of 3e9 additions, three times each: at the start, before the set-up, 25.7, 32.2 and 34.5 s; at 21:24, set-up and the side tests done, nothing of ours running, 24.5, 35.3 and 30.5 s. Not faster than the first machine (23.1 to 26.0 s) and less even.
+- Disk, `pg_test_fsync -s 2`, one 8 kB write: fdatasync 9,545 per second, open_datasync 14,475 per second. There is no reading of the first machine to compare with.
