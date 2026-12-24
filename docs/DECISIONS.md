@@ -6376,3 +6376,9 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
 - TLFCS11: a put or delete of the import's store is tried 3 times in all, and head, get and list the same way; the SDK's own retries are off, so that the tries do not multiply.
 - TLFCS11: the store refuses to put a file over 4 MiB or a hash that is not the one of the bytes, so that the folder behaves as the bucket with its checksum does.
 - TLFCS11: `head` answers for a file of any size in both kinds (the folder hashes it piece by piece), while `get` refuses over 4 MiB; so the import sees a wrong large file as changed and puts it again instead of ending.
+- TLFCS12: the import asks with every file whether its lock is still held (`select 1`, not waited for unless the last answer is older than 15 s), and every 60 s besides, because a hosted database closes idle connections and a run without its lock must stop writing files. Rejected: waiting for an answer before each of some 25,000 files.
+- TLFCS12: whoever holds the lock works at `read committed`, whatever the server's default is, because `finder_catalogue_put` and `_clean` read after they have locked the table (review of TLFCS05).
+- TLFCS12: a file that is missing or changed at the end is an answer (`importing`, with the names), not an error; the next run sends exactly those files.
+- TLFCS12: the row of a release whose files were removed counts for nothing when it is imported anew, and an entry of a country that is no longer open is dropped.
+- TLFCS12: the index must hold as many places as the release's report says were kept, else the import stops before the index is sent.
+- TLFCS12: when the connection of the lock fails, the error names only the code, never the driver's message, which can hold the host.
