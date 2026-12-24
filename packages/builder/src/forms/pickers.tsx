@@ -101,6 +101,8 @@ export interface FieldPickerProps extends PickerProps {
   system?: boolean;
   /** Fields not to offer (those a list already holds), unless it is this picker's own value. */
   exclude?: readonly string[];
+  /** Leave out fields the server cannot sort, filter or total by, unless it is the value. */
+  queryable?: boolean;
 }
 
 export function FieldPicker({
@@ -114,6 +116,7 @@ export function FieldPicker({
   types,
   system = false,
   exclude = [],
+  queryable = false,
 }: FieldPickerProps) {
   const { t, i18n } = useTranslation('builder');
   const { t: tr } = useTranslation('records');
@@ -146,7 +149,7 @@ export function FieldPicker({
         ) : null}
         <Unknown value={value} known={known} />
         {fields
-          .filter((f) => !taken(f.id))
+          .filter((f) => !taken(f.id) && (!queryable || f.mode !== 'read' || f.id === value))
           .map((f) => (
             <option key={f.id} value={f.id}>
               {text(f.name, i18n.language) || f.id}
@@ -187,7 +190,9 @@ export function FieldListPicker({
   const { recordTypes } = useLookups();
   const scope = useTypeScope();
   const type = recordTypes.find((r) => r.id === (pick.typeId ?? scope));
-  const offered = (type?.fields ?? []).filter((f) => !pick.types || pick.types.includes(f.type));
+  const offered = (type?.fields ?? []).filter(
+    (f) => (!pick.types || pick.types.includes(f.type)) && (!pick.queryable || f.mode !== 'read'),
+  );
   return (
     <ListEditor
       label={label}

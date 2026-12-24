@@ -11,6 +11,8 @@ export interface PickerField {
   type: FieldTypeKey;
   name: LocalizedText;
   options?: ReadonlyArray<{ id: string; label?: LocalizedText }> | undefined;
+  /** How a computed field is calculated; a `read` one cannot be sorted, filtered or totalled. */
+  mode?: 'save' | 'read' | 'job' | undefined;
 }
 /** A record type with its fields (a `ResolvedRecordType` fits). */
 export interface PickerRecordType {

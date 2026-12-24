@@ -14,7 +14,7 @@ import { limitsOf } from '../source.ts';
 import { AddBlock } from './AddBlock.tsx';
 import { BlockPanel } from './BlockPanel.tsx';
 import { BlockTreeView } from './BlockTreeView.tsx';
-import { lookupsOf } from './lookups.ts';
+import { draftModes, lookupsOf, useSame } from './lookups.ts';
 import { metaValid, PageMeta } from './PageMeta.tsx';
 import {
   countNodes,
@@ -59,7 +59,13 @@ export function PageEditor() {
     setNotice(null);
   }, [pageId]);
 
-  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  // `store.objects` is made from `store.state`, so both change together.
+  const lookups = useSame(
+    useMemo(
+      () => lookupsOf(store.objects, { modes: draftModes(store.state) }),
+      [store.objects, store.state],
+    ),
+  );
   const roles = useMemo(
     () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
     [store.objects],

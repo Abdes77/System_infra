@@ -20,7 +20,7 @@ import {
   useFieldTypes,
   useTypeScope,
 } from './context.tsx';
-import { ExprEditor } from './ExprEditor.tsx';
+import { ExprWithFormula } from './ExprWithFormula.tsx';
 import { ListEditor } from './ListEditor.tsx';
 import { LocalizedTextEditor } from './LocalizedTextEditor.tsx';
 import { type LiteralKind, OperandEditor, type OperandKindOption } from './OperandEditor.tsx';
@@ -47,6 +47,16 @@ export const STANDARD_FIELD_TYPES: Readonly<Record<string, readonly FieldTypeKey
   sumFieldId: ['money'],
   measureField: ['number', 'money'],
 };
+
+/** Field settings, by the tail of their `x-label`, that the server sorts, groups or totals by. */
+const QUERIED: ReadonlySet<string> = new Set([
+  'columnFieldId',
+  'sumFieldId',
+  'measureField',
+  'groupField',
+  'startFieldId',
+  'endFieldId',
+]);
 
 export interface SettingsFormProps {
   /** The block whose settings are edited; its Zod schema validates, its JSON Schema generates. */
@@ -182,6 +192,7 @@ function Node(props: NodeProps) {
   };
   // A field reference that is not an id may also name a system field.
   const systemFields = (s: Schema) => !('pattern' in s);
+  const queryable = String(path[0]).startsWith('sort') || QUERIED.has(labelTail(schema) ?? '');
 
   let control: ReactNode;
   let composite = false;
@@ -266,6 +277,7 @@ function Node(props: NodeProps) {
           optional={!required}
           types={fieldTypesOf()}
           system={systemFields(schema)}
+          queryable={queryable}
           value={typeof value === 'string' ? value : undefined}
           onChange={onChange}
         />
@@ -283,6 +295,7 @@ function Node(props: NodeProps) {
           errors={errors}
           types={fieldTypesOf()}
           system={items ? systemFields(items) : false}
+          queryable={queryable}
           value={Array.isArray(value) ? (value as string[]) : []}
           onChange={onChange as (v: string[]) => void}
           {...(typeof schema.minItems === 'number' ? { min: schema.minItems } : {})}
@@ -294,7 +307,7 @@ function Node(props: NodeProps) {
     case 'expression':
       composite = true;
       control = (
-        <ExprEditor
+        <ExprWithFormula
           label={label}
           errors={errors}
           value={value as Expr | undefined}

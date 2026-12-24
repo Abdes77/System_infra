@@ -26,6 +26,8 @@ export interface ExprEditorProps {
   typeId?: string | undefined;
   label?: string | undefined;
   errors?: readonly string[];
+  /** Ids of fields that are not offered. Keep it the same object while its content is. */
+  omit?: ReadonlySet<string> | undefined;
 }
 
 const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
@@ -40,13 +42,17 @@ function inputTypeOf(type: string): string {
         : 'text';
 }
 
-export function ExprEditor({ value, onChange, typeId, label, errors = [] }: ExprEditorProps) {
+export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }: ExprEditorProps) {
   const { t, i18n } = useTranslation('builder');
   const { t: tr } = useTranslation('records');
   const lang = i18n.language;
   const { recordTypes } = useLookups();
   const scope = useTypeScope();
-  const type = recordTypes.find((r) => r.id === (typeId ?? scope));
+  const found = recordTypes.find((r) => r.id === (typeId ?? scope));
+  const type = useMemo(
+    () => found && { ...found, fields: found.fields.filter((f) => !omit?.has(f.id)) },
+    [found, omit],
+  );
 
   const ruleFields: RuleField[] = useMemo(
     () =>

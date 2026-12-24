@@ -1,8 +1,46 @@
 // What the pickers of the settings form choose from, read from the live objects of the draft.
-import type { LiveObject } from '@erp/config';
+import { CONFIG_SCHEMA_VERSION, effectiveConfig, type LiveObject, toSchemaView } from '@erp/config';
+import { computedModes } from '@erp/records/model';
+import { useRef } from 'react';
 import type { FormLookups } from '../forms/index.ts';
+import type { DraftState } from '../source.ts';
 
-export function lookupsOf(objects: readonly LiveObject[]): FormLookups {
+export interface LookupOptions {
+  /** By field id, how each computed field is calculated (`draftModes`). */
+  modes?: ReadonlyMap<string, 'save' | 'read' | 'job'>;
+  /** The feature keys that are on; nothing reads them yet. */
+  features?: readonly string[];
+}
+
+/** The modes of the computed fields of the draft; a document that cannot be read has none. */
+export function draftModes(state: DraftState | null): ReadonlyMap<string, 'save' | 'read' | 'job'> {
+  if (!state) return new Map();
+  try {
+    const doc = state.doc ?? { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
+    return computedModes(toSchemaView(effectiveConfig({ layers: state.layers, doc })));
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * `next`, or the object handed out before while both hold the same. Every save of the page makes the
+ * lookups anew, and for `ExprEditor` new fields mean: start again from the stored condition, without
+ * the lines only begun.
+ */
+export function useSame(next: FormLookups): FormLookups {
+  const held = useRef({ next, same: next });
+  if (held.current.next !== next) {
+    const { same } = held.current;
+    held.current = { next, same: JSON.stringify(same) === JSON.stringify(next) ? same : next };
+  }
+  return held.current.same;
+}
+
+export function lookupsOf(
+  objects: readonly LiveObject[],
+  { modes }: LookupOptions = {},
+): FormLookups {
   const fields = objects.flatMap((o) => (o.kind === 'field' ? [o] : []));
   return {
     recordTypes: objects.flatMap((o) =>
@@ -19,6 +57,7 @@ export function lookupsOf(objects: readonly LiveObject[]): FormLookups {
                   type: f.body.type,
                   name: f.body.name,
                   options: f.body.options,
+                  mode: modes?.get(f.id),
                 })),
             },
           ]

@@ -10,7 +10,7 @@ import { createUsePuck, Puck } from '@puckeditor/core';
 import '@puckeditor/core/no-external.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
-import { lookupsOf } from '../page-editor/lookups.ts';
+import { draftModes, lookupsOf, useSame } from '../page-editor/lookups.ts';
 import { limitsOf } from '../source.ts';
 import { puckConfig, slotSignature } from './config.tsx';
 import { fromPuck, toPuck } from './convert.ts';
@@ -53,7 +53,13 @@ function Canvas({ pageId }: { pageId: string }) {
   bodyRef.current = body;
 
   const signature = body ? slotSignature(body, registry) : '';
-  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  // `store.objects` is made from `store.state`, so both change together.
+  const lookups = useSame(
+    useMemo(
+      () => lookupsOf(store.objects, { modes: draftModes(store.state) }),
+      [store.objects, store.state],
+    ),
+  );
   const config = useMemo(() => {
     const current = bodyRef.current;
     if (!current) return null;
