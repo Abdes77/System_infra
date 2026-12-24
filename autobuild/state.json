@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T20:58:07Z",
   "runner": "01Mqro97SAawujznrhY568RP",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI08S03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6e00a5c41f4b1b1af381d40dd10b3d81566264e2",
+    "issued": false,
+    "issued_at": "2026-12-24T02:26:19Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI08S01": {
       "status": "done",
@@ -27,7 +36,7 @@
     },
     "TUI08S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI08S04": {
       "status": "todo",
@@ -100,6 +109,14 @@
     "TUI08S18": {
       "status": "todo",
       "attempts": 0
+    },
+    "TUI08S12a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S12b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -128,6 +145,5 @@
     "TUI08S18"
   ],
   "watchdog": "trig_016bCzExRg5NnwdC7NeyZj1W",
-  "runner_started_at": "2026-12-23T20:58:24Z",
-  "reason": "merge is in; add S12a, S12b and the first-load check"
+  "runner_started_at": "2026-12-23T20:58:24Z"
 }
