@@ -16,6 +16,7 @@ import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapt
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { withManagerRows } from '../../../db/test/ads-managers-lock.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { createExportRunner } from '../../src/lifecycle/export.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
@@ -1023,6 +1024,34 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await rowsOf(b.tenantId)).toEqual(ofB);
   });
+
+  it('leaves the manager credentials of the platform alone (TADHS07): they belong to no tenant', async () => {
+    const release = await withManagerRows();
+    try {
+      const rows = () =>
+        withConn('migrator', 'platform', (c) =>
+          c.query('select xmin::text as version, x::text as r from platform.ads_managers x'),
+        );
+      const { tenantId } = await seedTenant({
+        subdomain: unique('xg'),
+        plan: 'standard',
+        users: [`${unique('g')}@example.test`],
+      });
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.ads_managers (platform, external_id, state)
+           values ('google', '1234567890', 'received')`,
+        ),
+      );
+      const before = await rows();
+      expect(before).toHaveLength(1);
+      await deleteTenant(tenantId);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await rows()).toEqual(before);
+    } finally {
+      await release();
+    }
+  }, 120_000);
 
   it('deletes the Calendly routes of the tenant (TSCHS03b) and keeps those of B', async () => {
     const subdomain = unique('xs');

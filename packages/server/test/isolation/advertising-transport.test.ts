@@ -891,6 +891,25 @@ describe('two processes', () => {
   }, 30_000);
 });
 
+describe('what is counted for a tenant', () => {
+  it('a paced call and an alarm of A change no count of B', async () => {
+    const both = async (of: Party, other: Party) => {
+      const row = ownRow(of, 'google', 'managed');
+      expect((await sendWire(inputOf(of, row, { priority: 'normal' }))).kind).toBe('answered');
+      const request = readOf('google', other);
+      expect(await sendWire(inputOf(of, row, { request }))).toEqual(refused('wrong_account'));
+    };
+    const counts = ['platform.ads_alarms', 'platform.ads_pace_tenants'];
+    // B has a row in both tables, so a change of it is seen as well as a new one.
+    await both(b, a);
+    const [ofA, ofB] = [await fingerprint(w.a), await fingerprint(w.b)];
+    for (const name of counts) expect(ofB[name], name).toContain(b.tenantId);
+    await both(a, b);
+    expect(changed(ofB, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+    expect(changed(ofA, await fingerprint(w.a))).toEqual(expect.arrayContaining(counts));
+  });
+});
+
 describe('what would hold everybody', () => {
   it('an account called * is no account: its 429 would stop the whole platform', async () => {
     for (const [platform, origin] of CASES.map((c) => [c.platform, c.origin] as const))

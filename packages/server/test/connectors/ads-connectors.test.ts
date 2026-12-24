@@ -24,6 +24,7 @@ import {
   OAUTH_CALLBACK_PATH,
   OAUTH_FINISH_PATH,
   oauthRedirectUri,
+  revokeTokens,
   stateHash,
 } from '../../src/connectors/index.ts';
 import { platformAppHost } from '../../src/domain.ts';
@@ -398,6 +399,14 @@ describe('the advertising connectors in a workspace', () => {
       as(ws).call('connections.oauth.status', { connectionId: connections[key] }),
     );
     expect(status.data.connected).toBe(true);
+
+    // The grant ends at the vendor's own address, where it has one.
+    const { revokeUrl } = expected;
+    expect(await revokeTokens(ws.db, connections[key])).toBe(revokeUrl ? 'ok' : 'none');
+    expect(
+      vendor.requests.slice(1).map((r) => `${r.method} https://${r.headers.host}${r.url}`),
+    ).toEqual(revokeUrl ? [`POST ${revokeUrl}`] : []);
+    if (revokeUrl) expect(vendor.live.refresh.size).toBe(0);
   });
 
   /** The variables without which no sign-in starts: all but Microsoft's developer token. */
