@@ -14,6 +14,7 @@
 //
 // Audit entries and events hold ids and codes only: never the name of a project, an option or a
 // value of the source.
+import { isDeepStrictEqual } from 'node:util';
 import { type IntakeLimits, intakeLimitsOf } from '@erp/config';
 import {
   type Actor,
@@ -1467,6 +1468,12 @@ export async function listProjects(
 
 // ---------- the plan (sections 4.3 and 5.2) ----------
 
+/**
+ * A column of the plan a person should look at. `signs`: no cell proves the decimal or group sign of
+ * the number; `unread`: none of the first filled cells gives a value as the column is read now.
+ */
+export type PlanCheck = { table: string; column: string; code: 'signs' | 'unread' };
+
 /** The plan of a project with what it is held against. */
 export interface PlanState {
   project: IntakeProject;
@@ -1476,6 +1483,8 @@ export interface PlanState {
   open: OpenItem[];
   /** What the model was not asked about yet, in a form only its own side knows; `[]`: done. */
   toAsk: Json[];
+  /** The columns whose field the model made and no cell proves, until a person has looked. */
+  checks: PlanCheck[];
   hasActiveRun: boolean;
   /** The tables that can be imported, in the order they were found. */
   ready: { key: string; columns: string[] }[];
@@ -1485,8 +1494,9 @@ type PlanRow = {
   plan: IntakePlan | null;
   open: OpenItem[];
   to_ask: Json[];
+  checks: PlanCheck[];
 };
-const PLAN_COLUMNS = 'plan, plan_open as open, plan_to_ask as to_ask';
+const PLAN_COLUMNS = 'plan, plan_open as open, plan_to_ask as to_ask, plan_checks as checks';
 
 /** The formats by which `plan` reads the column as a date. */
 const dateFormats = (plan: IntakePlan | null, table: string, column: string): string[] =>
@@ -1539,6 +1549,50 @@ export function stillOpen(
       )
     );
   });
+}
+
+/** A column of a table, as a person or the model's side names it. */
+export interface ColumnAt {
+  table: string;
+  column: string;
+}
+/** Whether a column is one of `columns`: both may be thousands. */
+function amongOf(columns: readonly ColumnAt[]): (one: ColumnAt) => boolean {
+  const id = ({ table, column }: ColumnAt) => JSON.stringify([table, column]);
+  const ids = new Set(columns.map(id));
+  return (one) => ids.has(id(one));
+}
+
+/** What `plan` makes of a column: the type of its table and every field that reads it. */
+function useOf(plan: IntakePlan | null, { table, column }: ColumnAt) {
+  const target = plan?.objects.find(({ source }) => source === table)?.target;
+  if (target === undefined) return null;
+  const fields = fieldsOf(plan, table).filter(({ from }) => readsColumn(from, column));
+  if (fields.length === 0) return null;
+  // The label of a new type is no matter of its columns.
+  return { target: 'newType' in target ? { newType: target.newType.key } : target, fields };
+}
+
+/**
+ * Of the columns to look at those that stay when `plan` takes the place of `before`: the plan makes
+ * of them what it did, and nobody said that they were looked at (`checked`). `added` are new ones.
+ */
+export function stillToCheck(
+  checks: readonly PlanCheck[],
+  plan: IntakePlan | null,
+  before: IntakePlan | null,
+  {
+    checked = [],
+    added = [],
+  }: { checked?: readonly ColumnAt[]; added?: readonly PlanCheck[] } = {},
+): PlanCheck[] {
+  const isSettled = amongOf([...checked, ...added]);
+  const stay = checks.filter((check) => {
+    if (isSettled(check)) return false;
+    const use = useOf(plan, check);
+    return use !== null && isDeepStrictEqual(use, useOf(before, check));
+  });
+  return [...stay, ...added.filter((check) => useOf(plan, check) !== null)];
 }
 
 /** A table that can be imported, by its size only. */
@@ -1597,6 +1651,54 @@ export function readTable(
   });
 }
 
+/**
+ * Every table that can be imported, as the model's side takes it: named by its key, with all of its
+ * profiles and, of table number `n` of the answer, the first `rowsOf(sizes)[n]` rows.
+ */
+export function tablesToAsk(
+  db: TenantDb,
+  projectId: string,
+  rowsOf: (sizes: readonly Pick<ReadyTable, 'rows' | 'bytes'>[]) => number[],
+): Promise<{ table: SourceTable; profiles: ColumnProfile[] }[]> {
+  return db.read(async (tx) => {
+    const at = [tx.tenantId, projectId];
+    const objects = await tx.query<{
+      no: number;
+      key: string;
+      columns: string[];
+      profiles: ColumnProfile[];
+      rows: number;
+      bytes: number;
+    }>(
+      `select object_no as no, object_key as key, columns, profiles, rows, bytes::float8 as bytes
+         from tenant.intake_objects
+        where tenant_id = $1::uuid and project_id = $2::uuid and state = 'ready' order by object_no`,
+      at,
+    );
+    const cells = new Map<number, Cell[][]>(objects.map(({ no }) => [no, []]));
+    const read = await tx.query<{ no: number; cells: Cell[] }>(
+      `select w.no, r.cells
+         from unnest($3::int[], $4::int[]) as w(no, most)
+         cross join lateral (
+           select row_no, cells from tenant.intake_rows
+            where tenant_id = $1::uuid and project_id = $2::uuid and object_no = w.no
+            order by row_no limit w.most) r
+        order by w.no, r.row_no`,
+      [...at, objects.map(({ no }) => no), rowsOf(objects)],
+    );
+    for (const row of read) cells.get(row.no)?.push(row.cells);
+    return objects.map(({ no, key: name, columns, profiles }) => ({
+      // A row staged before its table grew has fewer cells.
+      table: {
+        name,
+        columns,
+        rows: (cells.get(no) ?? []).map((row) => columns.map((_, i) => row[i] ?? null)),
+      },
+      profiles,
+    }));
+  });
+}
+
 /** The tables that can be imported, in the order they were found. */
 const readyTables = (
   tx: TenantReadTx | TenantWriteTx,
@@ -1622,17 +1724,35 @@ const planRowOf = async (tx: TenantReadTx | TenantWriteTx, projectId: string): P
 export async function ownPlan(db: TenantDb, userId: string, projectId: string): Promise<PlanState> {
   return db.read(async (tx) => {
     const project = await projectOfOwner(tx, userId, projectId, '');
-    const { plan, open, to_ask } = await planRowOf(tx, project.id);
+    const { plan, open, to_ask, checks } = await planRowOf(tx, project.id);
     const ready = await readyTables(tx, project.id);
     return {
       project,
       plan,
       open: stillOpen(open, plan, plan, ready),
       toAsk: to_ask,
+      checks,
       hasActiveRun: (await activeRunOf(tx, project.id)) !== null,
       ready,
     };
   });
+}
+
+/**
+ * Whether the rules proposed a plan for the tables as the last collect left them. Until then nobody
+ * was asked anything, and the empty `toAsk` of the project says nothing.
+ */
+export async function isProposed(db: TenantDb, projectId: string): Promise<boolean> {
+  const [last] = await db.read((tx) =>
+    tx.query<{ kind: RunKind }>(
+      `select kind from tenant.intake_runs
+        where tenant_id = $1::uuid and project_id = $2::uuid
+          and (kind = 'collect' or (kind = 'propose' and state = 'done'))
+        order by created_at desc, id desc limit 1`,
+      [tx.tenantId, projectId],
+    ),
+  );
+  return last?.kind === 'propose';
 }
 
 /**
@@ -1650,6 +1770,49 @@ export function refusePlanChange(
 }
 
 /**
+ * Refuses what a turn of the model brought when the list it went by (`asked`) is not the project's any
+ * more: another turn or a new collect came first, and neither has to move the plan's version.
+ */
+function refuseOtherList(now: readonly Json[], asked: readonly Json[]): void {
+  if (!isDeepStrictEqual(now, asked)) throw new IntakeConflictError('version');
+}
+
+/**
+ * Saves what is still to ask after a turn of the model that changed nothing of the plan: the plan,
+ * its version and a preview stay. Refused as `savePlan` refuses.
+ */
+export async function saveToAsk(
+  db: TenantDb,
+  actor: Actor,
+  userId: string,
+  input: {
+    projectId: string;
+    expectedVersion: number;
+    asked: readonly Json[];
+    toAsk: readonly Json[];
+  },
+): Promise<void> {
+  const seen = await ownProject(db, userId, input.projectId);
+  await commitChange(db, {
+    ...change(actor, 'plan.asked', 'project', seen.id),
+    authorize: async () => {},
+    apply: async (tx) => {
+      const project = await ownProjectForUpdate(tx, userId, seen.id);
+      const hasActiveRun = (await activeRunOf(tx, project.id)) !== null;
+      refusePlanChange({ project, hasActiveRun }, input.expectedVersion);
+      refuseOtherList((await planRowOf(tx, project.id)).to_ask, input.asked);
+      await tx.query(
+        `update tenant.intake_projects set plan_to_ask = $3::jsonb, touched_at = now()
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, project.id, JSON.stringify(input.toAsk)],
+      );
+    },
+    audit: () => ({ projectId: seen.id, planVersion: input.expectedVersion }),
+    events: () => [projectChanged(seen.id)],
+  });
+}
+
+/**
  * Saves a plan and answers its version: only in the place of the version `expectedVersion`, and
  * only into a project of the actor's person (an actor without one, a job, into any of the
  * tenant). **The plan is not judged here**: a caller saves what `checkPlan` found no error in. A
@@ -1657,6 +1820,10 @@ export function refusePlanChange(
  *
  * `open`, when it is left out, is what the plan leaves of the questions there were; `toAsk`, when it
  * is left out, stays as it is, and is emptied when nothing is open any more.
+ *
+ * `checked` are columns a person looked at: they need no look any more, and a guessed order of day and
+ * month is agreed to. `turn` is of a turn of the model: the list it went by, which must still be the
+ * project's, and the columns of its answer to look at.
  *
  * `ends` is the run of a job that proposed the plan: the one run that may be active, and `done` in the
  * same commit. When it is not active any more (`run_ended`) or somebody asked it to end
@@ -1671,10 +1838,12 @@ export async function savePlan(
     plan: IntakePlan;
     open?: readonly OpenItem[];
     toAsk?: readonly Json[];
+    checked?: readonly ColumnAt[];
+    turn?: { asked: readonly Json[]; checks: readonly PlanCheck[] };
     ends?: { runId: string; commit: <T>(change: Change<T>) => Promise<T> };
   },
 ): Promise<number> {
-  const { plan, expectedVersion, ends } = input;
+  const { plan, expectedVersion, checked = [], turn, ends } = input;
   const userId = actor.userId ?? (await projectOwner(db, input.projectId));
   const seen = await ownProject(db, userId, input.projectId);
   const commit = ends?.commit ?? (<T>(plain: Change<T>) => commitChange(db, plain));
@@ -1691,13 +1860,21 @@ export async function savePlan(
         await moveRun(tx, { projectId: project.id, runId: ends.runId }, { state: 'done' });
       }
       const was = await planRowOf(tx, project.id);
-      const open =
+      if (turn) refuseOtherList(was.to_ask, turn.asked);
+      const left =
         input.open ?? stillOpen(was.open, plan, was.plan, await readyTables(tx, project.id));
+      const isChecked = amongOf(checked);
+      const open = left.filter((item) => item.kind !== 'date_order' || !isChecked(item));
+      const checks = stillToCheck(was.checks, plan, was.plan, {
+        checked,
+        ...(turn && { added: turn.checks }),
+      });
       const toAsk = input.toAsk ?? (open.length === 0 ? [] : was.to_ask);
       await tx.query(
         `update tenant.intake_projects
             set plan = $3::jsonb, plan_open = $4::jsonb, plan_to_ask = $5::jsonb,
-                plan_version = plan_version + 1, preview_run_id = null, touched_at = now()
+                plan_checks = $6::jsonb, plan_version = plan_version + 1, preview_run_id = null,
+                touched_at = now()
           where tenant_id = $1::uuid and id = $2::uuid`,
         [
           tx.tenantId,
@@ -1705,6 +1882,7 @@ export async function savePlan(
           JSON.stringify(plan),
           JSON.stringify(open),
           JSON.stringify(toAsk),
+          JSON.stringify(checks),
         ],
       );
       return project.planVersion + 1;

@@ -1,12 +1,36 @@
-// `intake.plan.*` (docs/design/part-40-core.md sections 4.3 and 5.2; autobuild/SPEC.md Q40.107).
+// `intake.plan.*` (docs/design/part-40-core.md sections 4.3 and 5.2; autobuild/SPEC.md Q40.107 to Q40.109).
 // Whose the project is, and every read and write, is `../../intake/store.ts`; what a person may
 // import into `../../intake/targets.ts`; whether a plan holds `../../intake/plan.ts`.
-import { ValidationError } from '@erp/db';
+import { type Json, ValidationError } from '@erp/db';
 import type { IntakePlan } from '@erp/intake';
-import { checkPlan, needsOf, targetsOfTables } from '../../intake/plan.ts';
-import { ownPlan, refusePlanChange, savePlan, startPropose } from '../../intake/store.ts';
+import { type ProposeResult, proposeWithModel } from '../../intake/ai-map.ts';
+import type { MapSamples } from '../../intake/ai-map-request.ts';
+import {
+  checkPlan,
+  checksOf,
+  needsOf,
+  openAfterTurn,
+  samplesOf,
+  targetsOfTables,
+  turnInput,
+  turnRowsOf,
+  wasNobodyAsked,
+} from '../../intake/plan.ts';
+import { AI_SENDS_KEY, type AiSends, INTAKE_MODULE } from '../../intake/settings.ts';
+import {
+  IntakeConflictError,
+  isProposed,
+  ownPlan,
+  type PlanState,
+  refusePlanChange,
+  savePlan,
+  saveToAsk,
+  startPropose,
+  tablesToAsk,
+} from '../../intake/store.ts';
 import { targetsFor } from '../../intake/targets.ts';
 import { type TenantContext, tenantContext } from '../../middleware/context.ts';
+import { moduleSettingsFor } from '../../settings-module/resolver.ts';
 import { impl } from '../base.ts';
 import { answered, changing } from './projects.ts';
 
@@ -24,10 +48,152 @@ async function planOut(t: TenantContext, projectId: string) {
     tables: targetsOfTables(checked.plan, state.ready),
     open: state.open,
     stillToAsk: state.toAsk,
+    checks: state.checks,
     issues: checked.issues,
     targets,
     needs: needsOf(checked.plan),
   };
+}
+
+// ---------- one turn of the model ----------
+
+type Turn = Pick<ProposeResult, 'source' | 'stillToAsk' | 'taken' | 'dropped'>;
+type Dropped = Turn['dropped'];
+const NOTHING: Turn = { source: 'rules', stillToAsk: [], taken: [], dropped: [] };
+
+/** Each table once as a whole, with why nothing came of it. */
+const allDropped = (tables: Iterable<string>, code: 'not_asked' | 'not_finished'): Dropped =>
+  [...new Set(tables)].map((table) => ({ table, column: null, code }));
+
+const hasError = (issues: ReturnType<typeof checkPlan>['issues']): boolean =>
+  issues.some(({ level }) => level === 'error');
+
+/** What may leave in this call; null: the model is not asked. Decided here and nowhere else. */
+async function samplesFor(t: TenantContext, useAi: boolean): Promise<MapSamples | null> {
+  if (!useAi || !t.features.includes('intake.ai')) return null;
+  return samplesOf(await moduleSettingsFor(t).value<AiSends>(INTAKE_MODULE, AI_SENDS_KEY));
+}
+
+/** Asks the model once; null when no time is left for it. No transaction is open meanwhile. */
+async function ask(
+  t: TenantContext,
+  state: PlanState & { plan: IntakePlan },
+  samples: MapSamples,
+  started: number,
+): Promise<ProposeResult | null> {
+  const tables = await tablesToAsk(t.db, state.project.id, turnRowsOf);
+  const input = turnInput({
+    tenantId: t.tenant.id,
+    userId: t.user.id,
+    state,
+    tables,
+    targets: targetsFor(t),
+    config: t.config,
+    samples,
+    spentMs: performance.now() - started,
+  });
+  if ((input.timeLimitMs ?? 0) <= 0) return null;
+  try {
+    return await proposeWithModel({ ...input, ...(t.usage && { counters: t.usage }) });
+  } catch {
+    // It answers for every failure it knows. Of any other nothing is logged but that it was one: its
+    // text may quote the file. All it could have asked counts as asked.
+    console.warn(JSON.stringify({ msg: 'intake.plan.turn_failed', tenantId: t.tenant.id }));
+    return {
+      ...NOTHING,
+      plan: state.plan,
+      open: state.open,
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      dropped: allDropped(
+        tables.map(({ table }) => table.name),
+        'not_finished',
+      ),
+    };
+  }
+}
+
+/** Saves what a turn brought, and answers what of it stands. */
+async function keep(
+  t: TenantContext,
+  state: PlanState & { plan: IntakePlan },
+  result: ProposeResult,
+): Promise<Turn> {
+  const { taken, dropped, stillToAsk, source } = result;
+  const projectId = state.project.id;
+  const expectedVersion = state.project.planVersion;
+  const toAsk = stillToAsk as unknown as Json[];
+  const onlyAsked = () =>
+    saveToAsk(t.db, t.actor, t.user.id, { projectId, expectedVersion, asked: state.toAsk, toAsk });
+  if (taken.length === 0 && result.plan === state.plan) {
+    await onlyAsked();
+    return { source, stillToAsk, taken, dropped };
+  }
+  // A file may have gone while the model was asked, and its tables with it.
+  const now = await ownPlan(t.db, t.user.id, projectId);
+  refusePlanChange(now, expectedVersion);
+  const judged = checkPlan({ plan: result.plan, objects: now.ready, targets: targetsFor(t) });
+  if (judged.plan === null || hasError(judged.issues)) {
+    await onlyAsked();
+    const lost = allDropped(
+      taken.map(({ table }) => table),
+      'not_finished',
+    );
+    return { source: 'rules', stillToAsk, taken: [], dropped: [...dropped, ...lost] };
+  }
+  await savePlan(t.db, t.actor, {
+    projectId,
+    expectedVersion,
+    plan: judged.plan,
+    open: openAfterTurn(state.open, result),
+    toAsk,
+    turn: { asked: state.toAsk, checks: checksOf(taken) },
+  });
+  return { source, stillToAsk, taken, dropped };
+}
+
+/**
+ * One turn of the model about what the rules left open. Plan and list come from the project. A list
+ * that is empty means that all was asked, and nobody looks at more of it here than that.
+ */
+async function turnOf(
+  t: TenantContext,
+  {
+    projectId,
+    expectedVersion,
+    useAi,
+  }: Record<'projectId', string> & {
+    expectedVersion: number;
+    useAi: boolean;
+  },
+): Promise<Turn> {
+  const started = performance.now();
+  const state = await ownPlan(t.db, t.user.id, projectId);
+  refusePlanChange(state, expectedVersion);
+  if (state.ready.length === 0) throw new IntakeConflictError('nothing_staged');
+  const { plan } = state;
+  if (plan === null || !(await isProposed(t.db, state.project.id))) {
+    throw new IntakeConflictError('no_plan');
+  }
+  if (state.toAsk.length === 0) return NOTHING;
+  const samples = await samplesFor(t, useAi);
+  if (samples === null) return NOTHING;
+  const nobody = {
+    ...NOTHING,
+    dropped: allDropped(
+      state.ready.map(({ key }) => key),
+      'not_asked',
+    ),
+  };
+  // A plan that is wrong already, as when a file was removed since, could not be saved with an answer
+  // in it: it is not worth a turn before the person has put it right.
+  if (hasError(checkPlan({ plan, objects: state.ready, targets: targetsFor(t) }).issues)) {
+    return nobody;
+  }
+  const result = await ask(t, { ...state, plan }, samples, started);
+  if (result === null) return nobody;
+  // The list stays as it was, so that a later call asks.
+  if (wasNobodyAsked(result)) return { ...NOTHING, source: result.source, dropped: result.dropped };
+  return keep(t, { ...state, plan }, result);
 }
 
 export const plan = {
@@ -37,18 +203,23 @@ export const plan = {
   }),
 
   // The rules run in the job `../../jobs/intake-propose.ts`, never in a request: nothing can stop
-  // them half-way.
+  // them half-way. The model is asked in the request, one turn a call (`goOn`).
   propose: impl.intake.plan.propose.handler(({ input, context, errors }) => {
     const t = tenantContext(context);
-    return changing(t, errors, async () => ({
-      runId: await startPropose(t.db, t.actor, t.user.id, input.projectId, input.expectedVersion),
-    }));
+    return changing(t, errors, async () => {
+      const { projectId, expectedVersion } = input;
+      if (!input.goOn) {
+        return { runId: await startPropose(t.db, t.actor, t.user.id, projectId, expectedVersion) };
+      }
+      const turn = await turnOf(t, input);
+      return { ...(await planOut(t, projectId)), ...turn };
+    });
   }),
 
   save: impl.intake.plan.save.handler(({ input, context, errors }) => {
     const t = tenantContext(context);
     return changing(t, errors, async () => {
-      const { projectId, expectedVersion } = input;
+      const { projectId, expectedVersion, checked = [] } = input;
       const state = await ownPlan(t.db, t.user.id, projectId);
       refusePlanChange(state, expectedVersion);
       const { plan, issues } = checkPlan({
@@ -60,7 +231,12 @@ export const plan = {
       if (wrong.length > 0) {
         throw new ValidationError(wrong.map(({ path, code }) => ({ path, code })));
       }
-      await savePlan(t.db, t.actor, { projectId, expectedVersion, plan: plan as IntakePlan });
+      await savePlan(t.db, t.actor, {
+        projectId,
+        expectedVersion,
+        plan: plan as IntakePlan,
+        checked,
+      });
       return planOut(t, projectId);
     });
   }),

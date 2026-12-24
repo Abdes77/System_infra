@@ -11,7 +11,6 @@ import { newId } from '@erp/db/id';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type * as Intake from '@erp/intake';
 import {
-  detectColumns,
   type IntakePlan,
   loadDictionary,
   type OpenItem,
@@ -51,7 +50,17 @@ import {
 import { runIntakeSweep } from '../../src/jobs/intake-sweep.ts';
 import { contextOf as jobContext } from '../files/jobs-support.ts';
 import { AMOUNT, crmWorkspace, DEAL, PROBABILITY, type Workspace } from '../procedures/support.ts';
-import { addRun, call, logOf, type Reply, refusalOf, sql } from './support.ts';
+import {
+  addRun,
+  call,
+  logOf,
+  profiled,
+  type Reply,
+  refusalOf,
+  sql,
+  stageTables,
+  type Tables,
+} from './support.ts';
 
 /** The package itself; the tests count the calls of the rules. */
 vi.mock('@erp/intake', async (importOriginal) => {
@@ -129,9 +138,6 @@ const ok = (reply: Reply): Reply['data'] => {
 
 // ---------- tables ----------
 
-/** A table by its name: its columns with their cells. */
-type Tables = Record<string, Record<string, string[]>>;
-
 /** People of two lists refer to the firms and share a new field; nobody knows the table `odd`. */
 const TABLES: Tables = {
   people: {
@@ -158,44 +164,12 @@ const TABLES: Tables = {
 };
 const HINTS = { zone: 'UTC', allowNewFields: true };
 
-const profiled = (name: string, cells: Record<string, string[]>): ProfiledTable => {
-  const lists = Object.values(cells);
-  const rows = (lists[0] ?? []).map((_, r) => lists.map((list) => list[r] ?? null));
-  const table = { name, columns: Object.keys(cells), rows };
-  return { table, profiles: detectColumns(table) };
-};
 const sizesOf = (tables: ProfiledTable[]) =>
   tables.map(({ table }) => ({ key: table.name, headers: table.columns.length }));
 
-/** The tables of a project as a collect leaves them. */
-async function stage(projectId: string, tables: Tables): Promise<void> {
-  for (const [i, [name, cells]] of Object.entries(tables).entries()) {
-    const { table, profiles } = profiled(name, cells);
-    await sql(
-      ws,
-      `with rows as (
-         insert into tenant.intake_rows (tenant_id, project_id, object_no, row_no, cells)
-         select $1::uuid, $2::uuid, $3::int, r.n, r.cells
-           from jsonb_array_elements($7::jsonb) with ordinality as r(cells, n))
-       insert into tenant.intake_objects
-         (tenant_id, project_id, object_no, object_key, name, columns, signature, rows, bytes,
-          profiles, state)
-       values ($1::uuid, $2::uuid, $3::int, $4, $4, $5::jsonb, '', jsonb_array_length($7::jsonb),
-               octet_length(($7::jsonb)::text), $6::jsonb, 'ready')`,
-      [
-        projectId,
-        i + 1,
-        name,
-        JSON.stringify(table.columns),
-        JSON.stringify(profiles),
-        JSON.stringify(table.rows),
-      ],
-    );
-  }
-}
 async function project(tables: Tables, who = me(), more: JsonObject = {}): Promise<string> {
   const { projectId } = ok(await as('projects.create', { name: 'Old system', ...more }, who));
-  await stage(projectId, tables);
+  await stageTables(ws, projectId, tables);
   return projectId;
 }
 
@@ -263,7 +237,7 @@ async function withPlan(who = me()) {
     ws,
     `update tenant.intake_projects
         set plan = $3::jsonb, plan_open = $4::jsonb, plan_version = 1, plan_to_ask = '["x"]',
-            plan_checks = '[{"table": "firms"}]'
+            plan_checks = '[{"table": "firms", "column": "Name", "code": "signs"}]'
       where tenant_id = $1::uuid and id = $2::uuid`,
     [projectId, JSON.stringify(EARLIER), JSON.stringify(ASKED)],
   );

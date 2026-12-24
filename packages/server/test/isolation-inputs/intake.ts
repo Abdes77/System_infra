@@ -70,7 +70,8 @@ export const procedures: ProcedureInputs = {
     PROJECT,
   ),
   'intake.plan.get': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
-  // The seeded project has no plan and no active run, and its table is `ready`: a new run starts.
+  // The seeded project has no plan and no active run, and its table is `ready`: a new run starts. The
+  // form with `goOn` needs a proposed plan; whose project it takes is in `intake/propose.test.ts`.
   'intake.plan.propose': entry(
     (t) => ({ projectId: t.intakeProjectId, expectedVersion: 0 }),
     PROJECT,
@@ -80,6 +81,7 @@ export const procedures: ProcedureInputs = {
     (t) => ({
       projectId: t.intakeProjectId,
       expectedVersion: 0,
+      checked: [{ table: t.intakeObjectKey, column: 'Name' }],
       plan: {
         version: 1,
         objects: [

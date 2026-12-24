@@ -6,10 +6,16 @@
 // A plan holds texts of the customer's file: names of tables and columns, and cells as the keys of
 // the maps of choices. An issue holds none of them: its path is made of the members of the plan and
 // of numbers. So neither a plan nor a text of it may go into a log line, an audit entry or an event.
+//
+// It also holds what `intake.plan.propose` decides around the model's side (`ai-map.ts`; SPEC Q40.108 and
+// Q40.109): what may leave, what is handed over, and what its answer means for the project.
 import type { IntakePlanIssue } from '@erp/api-contract';
+import type { ResolvedConfig } from '@erp/config';
 import {
   type IntakePlan,
+  loadDictionary,
   loadOrder,
+  type OpenItem,
   type PlanField,
   type PlanObject,
   planIssues,
@@ -17,7 +23,12 @@ import {
   type TargetType,
 } from '@erp/intake';
 import { labelKey } from '../intake-setup/index.ts';
+import type { ProposeInput, ProposeResult } from './ai-map.ts';
+import type { MapSamples } from './ai-map-request.ts';
+import { hintsOf, languagesOf, rowsToRead } from './propose.ts';
+import { type AiSends, mayLeave } from './settings.ts';
 import { cleanText } from './stage.ts';
+import type { PlanCheck, PlanState } from './store.ts';
 
 /** A table as a plan names it: by its key in the project. */
 export interface PlanTable {
@@ -234,3 +245,95 @@ export function targetsOfTables(
   const planned = new Map(plan?.objects.map(({ source, target }) => [source, target]));
   return objects.map(({ key }) => ({ table: key, target: planned.get(key) ?? null }));
 }
+
+// ---------- the turn of the model ----------
+
+/**
+ * What the model's side may send under the setting `ai.sends`; null: it is not called at all. The one
+ * place that turns the setting into its `samples`.
+ */
+export function samplesOf(sends: AiSends): MapSamples | null {
+  if (!mayLeave(sends, 'names')) return null;
+  if (mayLeave(sends, 'rows')) return 'rows';
+  return mayLeave(sends, 'examples') ? 'examples' : 'none';
+}
+
+/** The most rows of a table, and bytes of all of them, that are read for a turn. */
+export const TURN_ROWS_MAX = 5_000;
+export const TURN_BYTES_MAX = 8 * 1024 * 1024;
+
+/**
+ * How many rows of each table are read for a turn, the same at every level: the answer of the model is
+ * held against them here. They stay on the server; what of them is sent `samples` alone decides.
+ */
+export const turnRowsOf = (sizes: Parameters<typeof rowsToRead>[0]): number[] =>
+  rowsToRead(sizes, TURN_BYTES_MAX).map((rows) => Math.min(rows, TURN_ROWS_MAX));
+
+/** The most a turn and the reading before it take: a hosted function ends after 30 s. */
+export const TURN_MS = 20_000;
+
+/**
+ * What the model's side is given for one turn. Tables and profiles go as they are: what of them is
+ * sent it decides by `samples` alone. The plan and the list are the project's, and nothing else is said
+ * of the calls before.
+ */
+export const turnInput = (of: {
+  tenantId: string;
+  userId: string;
+  state: Pick<PlanState, 'project' | 'toAsk'> & { plan: IntakePlan };
+  tables: ProposeInput['tables'];
+  targets: TargetType[];
+  config: Pick<ResolvedConfig, 'recordTypes'>;
+  samples: MapSamples;
+  /** The milliseconds since the call began. */
+  spentMs: number;
+}): ProposeInput => ({
+  tenantId: of.tenantId,
+  userId: of.userId,
+  tables: of.tables,
+  targets: of.targets,
+  hints: hintsOf(of.state.project.options),
+  dictionary: loadDictionary(languagesOf(of.config)),
+  samples: of.samples,
+  timeLimitMs: TURN_MS - of.spentMs,
+  goOn: { plan: of.state.plan, stillToAsk: of.state.toAsk },
+});
+
+/**
+ * Whether nobody could be asked: no model, no credit, no key. The empty list then means that a caller
+ * who repeats is to stop, not that all was asked. An answer that is only about things not asked looks
+ * the same, but it was written, so it has output.
+ */
+export const wasNobodyAsked = ({ stillToAsk, taken, dropped, usage }: ProposeResult): boolean =>
+  stillToAsk.length === 0 &&
+  taken.length === 0 &&
+  dropped.length > 0 &&
+  dropped.every(({ column, code }) => column === null && code === 'not_asked') &&
+  usage.output === 0;
+
+/**
+ * What is open after a turn. The model's side reads it off the plan, where a question that somebody
+ * settled looks open again (a guessed order of day and month that was agreed to, a column left out on
+ * purpose). So of a table or column that had no open question, only what this turn changed counts.
+ */
+export function openAfterTurn(
+  before: readonly OpenItem[],
+  { open, taken }: Pick<ProposeResult, 'open' | 'taken'>,
+): OpenItem[] {
+  const id = (table: string, column: string | null) => JSON.stringify([table, column]);
+  const asked = new Set([
+    ...before.map((item) => id(item.table, 'column' in item ? item.column : null)),
+    ...taken.map(({ table, column }) => id(table, column)),
+  ]);
+  return open.filter(
+    (item) =>
+      asked.has(id(item.table, null)) ||
+      ('column' in item && asked.has(id(item.table, item.column))),
+  );
+}
+
+/** The columns of an answer that a person should look at. */
+export const checksOf = (taken: ProposeResult['taken']): PlanCheck[] =>
+  taken.flatMap(({ table, column, check }) =>
+    check === undefined || column === null ? [] : [{ table, column, code: check }],
+  );

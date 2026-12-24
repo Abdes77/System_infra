@@ -63,21 +63,28 @@ export const languagesOf = ({ recordTypes }: Pick<ResolvedConfig, 'recordTypes'>
   ...new Set(['en', 'sv', ...recordTypes.flatMap(({ name }) => Object.keys(name))]),
 ];
 
+/** What the options of a project say to the rules and to the model's side. */
+export const hintsOf = ({
+  defaultCountry,
+  defaultCurrency,
+  zone,
+}: ProjectOptions): ProposeHints => ({
+  ...(defaultCountry !== undefined && { defaultCountry }),
+  ...(defaultCurrency !== undefined && { defaultCurrency }),
+  zone: zone ?? 'UTC',
+  // So that no column disappears unseen.
+  allowNewFields: true,
+});
+
 export const rulesOf = (
   targets: TargetType[],
   config: Pick<ResolvedConfig, 'recordTypes'>,
-  { defaultCountry, defaultCurrency, zone }: ProjectOptions,
+  options: ProjectOptions,
 ): ProposeRules => ({
   targets,
   perHeader: headerWork(targets),
   dictionary: loadDictionary(languagesOf(config)),
-  hints: {
-    ...(defaultCountry !== undefined && { defaultCountry }),
-    ...(defaultCurrency !== undefined && { defaultCurrency }),
-    zone: zone ?? 'UTC',
-    // So that no column disappears unseen.
-    allowNewFields: true,
-  },
+  hints: hintsOf(options),
 });
 
 /**

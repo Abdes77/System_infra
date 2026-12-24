@@ -565,6 +565,7 @@ describe('intake.plan.save and intake.plan.get', () => {
     const projectId = await make({ people: ['Name'] });
     const { targets, ...answer } = await get(projectId);
     expect(answer).toEqual({
+      checks: [],
       plan: null,
       planVersion: 0,
       tables: [{ table: 'people', target: null }],

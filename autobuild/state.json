@@ -6,12 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIMPS1S08",
-    "phase": "build",
+    "phase": "review",
     "attempt": 3,
     "base": "b33e818aaa2d20b8974516a4f4f63f34251da362",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-24T16:24:01Z",
-    "idle": 0
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPS1S01": {

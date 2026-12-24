@@ -11,6 +11,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
+import { type ColumnProfile, detectColumns, type SourceTable } from '@erp/intake';
 import {
   type CollectAnswer,
   type Collector,
@@ -168,6 +169,51 @@ export const pagesCollector =
     }
     return { state: 'done' };
   };
+
+/** Tables by their names: the columns with their cells. */
+export type Tables = Record<string, Record<string, string[]>>;
+
+/** A table with its profiles, as the rules and the model's side take it. */
+export function profiled(
+  name: string,
+  cells: Record<string, string[]>,
+): { table: SourceTable; profiles: ColumnProfile[] } {
+  const lists = Object.values(cells);
+  const rows = (lists[0] ?? []).map((_, r) => lists.map((list) => list[r] ?? null));
+  const table = { name, columns: Object.keys(cells), rows };
+  return { table, profiles: detectColumns(table) };
+}
+
+/** The tables of a project as a collect leaves them. */
+export async function stageTables(
+  ws: { tenantId: string },
+  projectId: string,
+  tables: Tables,
+): Promise<void> {
+  for (const [i, [name, cells]] of Object.entries(tables).entries()) {
+    const { table, profiles } = profiled(name, cells);
+    await sql(
+      ws,
+      `with rows as (
+         insert into tenant.intake_rows (tenant_id, project_id, object_no, row_no, cells)
+         select $1::uuid, $2::uuid, $3::int, r.n, r.cells
+           from jsonb_array_elements($7::jsonb) with ordinality as r(cells, n))
+       insert into tenant.intake_objects
+         (tenant_id, project_id, object_no, object_key, name, columns, signature, rows, bytes,
+          profiles, state)
+       values ($1::uuid, $2::uuid, $3::int, $4, $4, $5::jsonb, '', jsonb_array_length($7::jsonb),
+               octet_length(($7::jsonb)::text), $6::jsonb, 'ready')`,
+      [
+        projectId,
+        i + 1,
+        name,
+        JSON.stringify(table.columns),
+        JSON.stringify(profiles),
+        JSON.stringify(table.rows),
+      ],
+    );
+  }
+}
 
 /** A made-up table: its columns and the pages it is read in. */
 export interface MadeUpTable {
