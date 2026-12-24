@@ -15,7 +15,8 @@ import {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
 const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
-const OPTION_RE = /^(?=.{1,64}$)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
+/** An option id (records.md §3.2); the scope of a number counted per a choice field holds one too. */
+export const OPTION_ID = /^(?=.{1,64}$)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 const LABEL_TYPES = new Set(['text', 'email', 'phone', 'url']);
 /** The types that may carry `unique`. */
 const UNIQUE_TYPES = new Set(['text', 'number', 'date', 'email', 'phone', 'url', 'reference']);
@@ -188,7 +189,7 @@ export function schemaIssues(schema: SchemaView): ValidationIssue[] {
         const ids = (field.options ?? []).map((o) => o.id);
         if (
           ids.length === 0 ||
-          ids.some((id) => !OPTION_RE.test(id)) ||
+          ids.some((id) => !OPTION_ID.test(id)) ||
           new Set(ids).size !== ids.length
         ) {
           add(at, 'invalid_options');

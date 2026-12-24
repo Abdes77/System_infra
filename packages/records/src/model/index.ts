@@ -44,7 +44,7 @@ export {
   formulaReadsHidden,
   withComputedTags,
 } from '../formula/classify.ts';
-export { schemaChangeIssues, schemaIssues } from './schema.ts';
+export { OPTION_ID, schemaChangeIssues, schemaIssues } from './schema.ts';
 export {
   columnKindOf,
   documentTypeOf,

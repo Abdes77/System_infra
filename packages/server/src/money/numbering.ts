@@ -22,6 +22,7 @@ import {
   type RecordTypeDef,
 } from '@erp/records';
 import { entitiesIn, type LegalEntity, listEntities, lockEntitiesIn } from '@erp/records/entities';
+import { OPTION_ID } from '@erp/records/model';
 import type { TenantContext } from '../middleware/context.ts';
 import type { MoneyCallContext } from './entities.ts';
 
@@ -108,8 +109,6 @@ const PERIOD_FORM: Record<NumberPattern['period'], string> = {
 /** A stored id: lower case, as the counter is keyed by it. */
 const UUID_FORM = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 const UUID = new RegExp(UUID_FORM);
-/** The option ids the store puts in a scope; any other counts as none. */
-const SCOPE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** The first and last day a fiscal pattern numbers (records.md §3.1). */
 const FISCAL_DAYS = ['0002-01-01', '9998-12-31'] as const;
 
@@ -120,9 +119,10 @@ function fiscalPeriodOf(entity: LegalEntity, period: string): boolean {
   return label >= (first?.label ?? 0) && label <= (last?.label ?? 0);
 }
 
+/** The option ids the store puts in a scope; any other counts as none. */
 const optionIds = (per: FieldDef | undefined): string[] =>
   per?.type === 'choice'
-    ? (per.options ?? []).map((o) => o.id).filter((id) => SCOPE_ID.test(id))
+    ? (per.options ?? []).map((o) => o.id).filter((id) => OPTION_ID.test(id))
     : [];
 const countsRecords = (per: FieldDef | undefined): boolean => per?.type === 'reference';
 

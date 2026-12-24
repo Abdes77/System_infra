@@ -75,12 +75,14 @@ import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numberin
 import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
 import {
   checkParents,
+  clearedToDefaults,
   databaseRefusal,
   dropSystem,
   firstSent,
   forCaller,
   hasTableDefaults,
   parentIn,
+  type RefusedUpdate,
   refusePosted,
   refuseSystemRows,
   tableDefaults,
@@ -106,16 +108,20 @@ interface Written {
 }
 type RawRow = Parameters<typeof toRow>[1];
 
-/** Runs the statement that writes a row of `type`; what the database refuses is the store's answer. */
+/**
+ * Runs the statement that writes a row of `type` (`update`: what an update of one changes); what
+ * the database refuses is the store's answer.
+ */
 async function written<R>(
   ctx: StoreContext,
   type: RecordTypeDef,
   statement: Promise<R>,
+  update?: RefusedUpdate,
 ): Promise<R> {
   try {
     return await statement;
   } catch (e) {
-    const refusal = databaseRefusal(type, e);
+    const refusal = databaseRefusal(type, e, update);
     throw refusal === null ? e : forCaller(ctx, type, refusal);
   }
 }
@@ -529,15 +535,17 @@ function locked(
     },
     /**
      * The write that needs the stored version to be `expected`; conflict when it is not. `update`
-     * passes the locked row's version once the merge rule allowed the save.
+     * passes the locked row's version once the merge rule allowed the save, and its patch.
      */
     async write(
       tx: TenantWriteTx,
       expected: number,
       sets: string[],
       params: unknown[],
+      patch?: ValuesPatch,
     ): Promise<RawRow> {
       const base = params.length;
+      const before = (state.raw as RawRow).vals ?? {};
       const [raw] = await written(
         ctx,
         type,
@@ -548,6 +556,7 @@ function locked(
          returning ${rowColumns(type)}`,
           [...params, type.id, id, expected],
         ),
+        patch && { before, patch },
       );
       // The stored row was found through the read rule, so the caller may read it (§4.4).
       if (!raw) throw new ConflictError(row(state.raw as RawRow));
@@ -600,6 +609,7 @@ export async function update(
       await checkOrgUnitValues(tx, type, result.values, stored);
       // So must a legal entity that changes; an update never fills one.
       values = await checkEntityValues(tx, type, result.values, stored);
+      values = await clearedToDefaults(tx, type, values);
     },
     apply: async (tx) => {
       const before = step.state.raw as RawRow;
@@ -667,7 +677,7 @@ export async function update(
       } else if (moved.length > 0) {
         sets.push(`data = ${from}`);
       }
-      const raw = await step.write(tx, cur, sets, params);
+      const raw = await step.write(tx, cur, sets, params, patch);
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
       for (const [field, value] of Object.entries(patch)) {

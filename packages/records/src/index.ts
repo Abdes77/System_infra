@@ -151,7 +151,7 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
-export { databaseRefusal, dropSystem } from './store/system-fields.ts';
+export { databaseRefusal, dropSystem, type RefusedUpdate } from './store/system-fields.ts';
 export {
   createTotalsMemory,
   TOTALS_MEMORY_MAX,

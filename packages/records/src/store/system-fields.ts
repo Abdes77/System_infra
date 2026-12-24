@@ -1,13 +1,14 @@
 // What a write through the store may not do on the typed tables of documents (docs/design/part-15.md
-// D4, D5; records.md §6.8 to §6.10): set a system column, write a row only the system makes, change
+// D4, D5; docs/design/part-18.md 4.2; records.md §6.8 to §6.10): set a system column, write a row only the system makes, change
 // a document that is not a draft or a line of one. The guard triggers of the database (migration
-// 1510) hold the same rules whatever the application does; `databaseRefusal` turns what they, and
-// the checks and unique indexes of the tables, refuse into the store's own answers.
+// 1510) hold the same rules whatever the application does; `databaseRefusal` turns what they, the
+// guards of the ledger (1802) and the checks and unique indexes of the tables refuse into the
+// store's own answers.
 //
 // Fields are found by their column, never by a template's field id or key: a tenant may map a
 // column with a field of its own. A type on none of these tables sends no statement here.
 import { ForbiddenError, type TenantWriteTx, ValidationError } from '@erp/db';
-import type { FieldDef, RecordTypeDef, Values } from '../contract.ts';
+import type { FieldDef, FieldValue, RecordTypeDef, Values, ValuesPatch } from '../contract.ts';
 import {
   documentTypeOf,
   fieldOfColumn,
@@ -18,6 +19,7 @@ import { normalizeValue } from '../model/values.ts';
 import { visibleValues } from './access.ts';
 import type { DocumentStatus } from './document-state.ts';
 import { readAccessOrNull, type StoreContext, tableOf } from './get.ts';
+import { sameValue } from './merge.ts';
 
 const isPlain = (values: unknown): values is Record<string, unknown> =>
   values !== null && typeof values === 'object' && !Array.isArray(values);
@@ -147,27 +149,40 @@ export function hasTableDefaults(type: RecordTypeDef): boolean {
 }
 
 /**
- * The values the columns of a document or line table take when an insert names none (a draft's
- * `status`), by field id and in stored form: what the formulas and rules of a create must see of
- * the row as it is inserted. Read from the catalog, as the guards of 1510 do; no statement for any
- * other type.
+ * The defaults of those of `columns` that have one, by column and as JSON has them, read from the
+ * catalog as the guards of 1510 do; with `notNull` only of the columns that take no null.
  */
-export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Promise<Values> {
-  if (!hasTableDefaults(type)) return {};
-  const columns = Object.keys(typedTableOf(type)?.columns ?? {});
+async function columnDefaults(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  columns: readonly string[],
+  notNull = false,
+): Promise<Record<string, unknown>> {
   const found = await tx.query<{ name: string; value: string }>(
     `select quote_ident(a.attname) as name, pg_get_expr(d.adbin, d.adrelid) as value
        from pg_attribute a join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
-      where a.attrelid = $1::regclass and a.attgenerated = '' and a.attname::text = any($2::text[])`,
-    [tableOf(type), columns],
+      where a.attrelid = $1::regclass and a.attgenerated = '' and a.attname::text = any($2::text[])
+        and (a.attnotnull or not $3::boolean)`,
+    [tableOf(type), columns, notNull],
   );
   if (found.length === 0) return {};
   // The expressions are the table's own, written by a migration.
   const [row] = await tx.query<{ row: Record<string, unknown> }>(
     `select to_jsonb(d) as row from (select ${found.map((f) => `${f.value} as ${f.name}`).join(', ')}) d`,
   );
+  return row?.row ?? {};
+}
+
+/**
+ * The values the columns of a document or line table take when an insert names none (a draft's
+ * `status`), by field id and in stored form: what the formulas and rules of a create must see of
+ * the row as it is inserted. No statement for any other type.
+ */
+export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Promise<Values> {
+  if (!hasTableDefaults(type)) return {};
+  const columns = Object.keys(typedTableOf(type)?.columns ?? {});
   const out: Values = {};
-  for (const [column, input] of Object.entries(row?.row ?? {})) {
+  for (const [column, input] of Object.entries(await columnDefaults(tx, type, columns))) {
     const field = fieldOfColumn(type, column);
     const value = field && normalizeValue(field, input);
     if (field && value?.ok && value.value !== null) out[field.id] = value.value;
@@ -175,62 +190,164 @@ export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Pro
   return out;
 }
 
-/** What the guard triggers of migration 1510 raise, as SQLSTATE P0001 and the whole message. */
+/**
+ * The patch of an update with the column's default for each field it clears whose column takes no
+ * null: no value there is the default, as on a create that names none (records.md §6.9). A column
+ * without a default keeps the null, which the database refuses (`required`, below). Asked before
+ * the merge rule, so it, the formulas, the rules and the history see the value that is stored. No
+ * statement unless a field of a typed table is cleared; a money column is never `not null`.
+ */
+export async function clearedToDefaults(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  patch: ValuesPatch,
+): Promise<ValuesPatch> {
+  if (typedTableOf(type) === null) return patch;
+  const cleared = type.fields.flatMap((f) =>
+    patch[f.id] === null && f.column !== undefined && f.type !== 'money' ? [f.column] : [],
+  );
+  if (cleared.length === 0) return patch;
+  const out: ValuesPatch = { ...patch };
+  for (const [column, input] of Object.entries(await columnDefaults(tx, type, cleared, true))) {
+    const field = fieldOfColumn(type, column);
+    if (field === null) continue;
+    const value = normalizeValue(field, input);
+    // An empty text is a default no caller can send: it stays as the column holds it.
+    out[field.id] = value.ok && value.value !== null ? value.value : (input as FieldValue);
+  }
+  return out;
+}
+
+/**
+ * What the guard triggers of the migrations 1510 and 1802 raise, as SQLSTATE P0001 and the whole
+ * message. `ACCOUNT_IN_USE` is not here: its path is the field that changed (`inUseIssues`).
+ */
 const GUARD_CODES: ReadonlyMap<string, string> = new Map([
   ['DOCUMENT_POSTED', 'document_posted'],
   ['PERIOD_LOCKED', 'period_locked'],
   ['DOCUMENT_SYSTEM_COLUMN', 'system_column'],
   ['DOCUMENT_PARENT', 'document_parent'],
+  ['LEDGER_UNBALANCED', 'entry_unbalanced'],
+  ['LEDGER_LINE', 'entry_line'],
+  ['LEDGER_ACCOUNT', 'entry_account'],
+  ['LEDGER_ACCOUNT_PACK', 'account_other_pack'],
+]);
+/** The checks over two columns a person fills, with the column and the code of their issue. */
+const PAIR_CHECKS: ReadonlyMap<string, { column: string; code: string }> = new Map([
+  ['rt_ledger_account_kind_report_line', { column: 'report_line', code: 'kind_report_line' }],
 ]);
 /** The primary keys of `json` records: PostgreSQL names the index of the part, never the parent's. */
 const JSON_KEYS = /^(records|records_v2_p\d{2})_pkey$/;
 
-/** The issue of a value that the check `constraint` of the type's table refused; null for a fault. */
-function checkIssue(type: RecordTypeDef, constraint: string) {
+interface Issue {
+  path: string;
+  code: string;
+}
+
+/** An update of a row: its stored values and the patch, both by field id. */
+export interface RefusedUpdate {
+  before: Values;
+  patch: ValuesPatch;
+}
+
+/** The field a person fills on `column` of the type's table; null for a system column or none. */
+function openField(type: RecordTypeDef, column: string): FieldDef | null {
   const table = typedTableOf(type);
-  if (table === null) return null;
-  const [start, end] = [`${table.table}_`, '_check'];
+  const field =
+    table !== null && Object.hasOwn(table.columns, column) ? fieldOfColumn(type, column) : null;
+  return field === null || isSystemField(type, field) ? null : field;
+}
+
+/** `openField` of the column a constraint named `<table>_<column><end>` is on. */
+function constrainedField(type: RecordTypeDef, constraint: string, end: string): FieldDef | null {
+  const start = `${type.table}_`;
   if (!constraint.startsWith(start) || !constraint.endsWith(end)) return null;
-  const column = constraint.slice(start.length, -end.length);
-  const field = Object.hasOwn(table.columns, column) ? fieldOfColumn(type, column) : null;
-  if (field === null || isSystemField(type, field)) return null;
-  return {
-    path: field.id,
-    code: field.type === 'choice' ? 'unknown_option' : 'invalid_format',
-  };
+  return openField(type, constraint.slice(start.length, -end.length));
+}
+
+/** The issue of a value that the check `constraint` of the type's table refused; null for a fault. */
+function checkIssue(type: RecordTypeDef, constraint: string): Issue | null {
+  const pair = PAIR_CHECKS.get(constraint);
+  if (pair !== undefined && constraint.startsWith(`${type.table}_`)) {
+    const field = openField(type, pair.column);
+    return field && { path: field.id, code: pair.code };
+  }
+  const field = constrainedField(type, constraint, '_check');
+  return (
+    field && { path: field.id, code: field.type === 'choice' ? 'unknown_option' : 'invalid_format' }
+  );
 }
 
 /** The issue of the unique refusal by `constraint`; null for every index not named here. */
-function uniqueIssue(type: RecordTypeDef, constraint: string) {
+function uniqueIssue(type: RecordTypeDef, constraint: string): Issue | null {
   const key =
     type.storage === 'json' ? JSON_KEYS.test(constraint) : `${type.table}_pkey` === constraint;
   if (key) return { path: 'id', code: 'id_taken' };
   const table = typedTableOf(type);
-  if (!table?.document || constraint !== `${table.table}_number_key`) return null;
-  const number = fieldOfColumn(type, 'number');
-  return number && { path: number.id, code: 'number_taken' };
+  if (table?.document && constraint === `${table.table}_number_key`) {
+    const number = fieldOfColumn(type, 'number');
+    return number && { path: number.id, code: 'number_taken' };
+  }
+  const field = constrainedField(type, constraint, '_key');
+  return field && { path: field.id, code: 'not_unique' };
+}
+
+/** The issue of a null in a column that takes none; null for a system column and another table. */
+function nullIssue(type: RecordTypeDef, table: unknown, column: unknown): Issue | null {
+  if (table !== type.table || typeof column !== 'string') return null;
+  const field = openField(type, column);
+  return field && { path: field.id, code: 'required' };
+}
+
+/**
+ * `account_in_use` at each field the update changed that `ledger_account_guard` (1802) holds: the
+ * number, the kind and the statement of the report line (`bs` or `pl`, its first three
+ * characters); at `id` for a removal, or when the caller tells of no update.
+ */
+function inUseIssues(type: RecordTypeDef, update: RefusedUpdate | undefined): Issue[] {
+  const statement = (value: unknown) => (typeof value === 'string' ? value.slice(0, 3) : value);
+  const changed = ['number', 'kind', 'report_line'].flatMap((column) => {
+    const field = fieldOfColumn(type, column);
+    if (!update || !field || !Object.hasOwn(update.patch, field.id)) return [];
+    const [was, now] = [update.before[field.id] ?? null, update.patch[field.id] ?? null];
+    const same = column === 'report_line' ? statement(was) === statement(now) : sameValue(was, now);
+    return same ? [] : [field.id];
+  });
+  return (changed.length > 0 ? changed : ['id']).map((path) => ({ path, code: 'account_in_use' }));
 }
 
 /**
  * The store's answer to a refusal of the database on a write of a row of `type`, or null when the
  * error is none of them (a fault of the code, or another table's): the caller then throws the error
- * on as it is. The guards' codes at the path `id`; the primary key `id_taken`; the number index of a
- * document table `number_taken`; a value a check on one column refuses `unknown_option` or
- * `invalid_format` at its field (records.md §2.2). It knows no caller: `forCaller` hides the path of
- * a field the caller may not see.
+ * on as it is. The guards' codes at the path `id`, `account_in_use` at the fields `update` changed;
+ * the primary key `id_taken`; the number index of a document table `number_taken`, a unique index on
+ * any other column a person fills `not_unique`; a value a check on one column refuses
+ * `unknown_option` or `invalid_format` at its field, a null in a column that takes none `required`
+ * (records.md §6.8). It knows no caller: `forCaller` hides the path of a field the caller may not
+ * see.
  */
-export function databaseRefusal(type: RecordTypeDef, error: unknown): ValidationError | null {
+export function databaseRefusal(
+  type: RecordTypeDef,
+  error: unknown,
+  update?: RefusedUpdate,
+): ValidationError | null {
   if (error === null || typeof error !== 'object') return null;
-  const e = error as { code?: unknown; message?: unknown; constraint_name?: unknown };
+  const e = error as Record<
+    'code' | 'message' | 'constraint_name' | 'table_name' | 'column_name',
+    unknown
+  >;
   const constraint = typeof e.constraint_name === 'string' ? e.constraint_name : '';
-  let issue: { path: string; code: string } | null = null;
+  let issue: Issue | null = null;
   if (e.code === 'P0001') {
+    if (e.message === 'ACCOUNT_IN_USE') return new ValidationError(inUseIssues(type, update));
     const code = GUARD_CODES.get(String(e.message));
     issue = code === undefined ? null : { path: 'id', code };
   } else if (e.code === '23505') {
     issue = uniqueIssue(type, constraint);
   } else if (e.code === '23514') {
     issue = checkIssue(type, constraint);
+  } else if (e.code === '23502') {
+    issue = nullIssue(type, e.table_name, e.column_name);
   }
   return issue && new ValidationError([issue]);
 }

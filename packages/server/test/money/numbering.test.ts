@@ -507,6 +507,37 @@ describe('money.numbering.setNext', () => {
     expect((await raise(ws, { fieldId: id, scope: `|${OPTIONS.sale}`, next: 5 })).status).toBe(200);
   });
 
+  it('numbering scope: an option with a dotted id has a counter: numbered, listed, raised, readable in the audit log', async () => {
+    const dotted = 'service.on-site';
+    const { ws, id } = await withNumber(
+      { pattern: 'K-{seq:3}', per: 'kind' },
+      {
+        kinds: [dotted, 'service'],
+        features: ['money.numbering', 'audit.log'],
+        roles: { auditor: { customize: true, manageMembers: true, rules: { [BILL]: may } } },
+      },
+    );
+    const acme = await addEntity(ws, 'ACME');
+    // No scope of an option that is not there, however near its id is.
+    await refused(ws, id, ['|service.', '|.on-site', '|service.on', '|service..on-site']);
+    const make = () => bill(ws, { [F.company]: acme, [F.kind]: dotted }, id);
+    expect(await make()).toBe('K-001');
+    expect(shown((await list(ws)).counters)).toEqual([[`|${dotted}`, 2, 'K-002']]);
+    expect((await raise(ws, { fieldId: id, scope: `|${dotted}`, next: 40 })).status).toBe(200);
+    expect(shown((await list(ws)).counters)).toEqual([[`|${dotted}`, 40, 'K-040']]);
+    expect(await make()).toBe('K-040');
+    const reader = ws.members.auditor as Member;
+    const { items } = await ok<{ items: { objectId: string; detail: unknown }[] }>(
+      ws,
+      reader,
+      'audit.list',
+      { objectKind: 'number_counter' },
+    );
+    expect(items.map((i) => [i.objectId, i.detail])).toEqual([
+      [`${id}||${dotted}`, expect.objectContaining({ changes: { nextValue: [2, 40] } })],
+    ]);
+  });
+
   it('numbering scope: an entity the tenant does not have, in upper case, or none where the pattern needs one', async () => {
     const other = await numberWorkspace({ numbers: {} });
     const foreign = await addEntity(other, 'OTHER');

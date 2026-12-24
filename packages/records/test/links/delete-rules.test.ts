@@ -7,7 +7,7 @@
 
 import { type Actor, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -332,11 +332,11 @@ describe.each(STORAGES)('delete rules for a pointing record on %s storage', (sto
   });
 
   it('the system writes keep the search index and the record index, as update and remove do', async () => {
-    // The same schema with the `reference` fields flagged `indexed`.
+    // The same schema with the `reference` fields, and no other, flagged `indexed`.
     const indexed: SchemaView = {
       types: schema.types.map((x) => ({
         ...x,
-        fields: x.fields.map((fd) => (fd.type === 'reference' ? { ...fd, indexed: true } : fd)),
+        fields: x.fields.map((fd) => ({ ...fd, indexed: fd.type === 'reference' })),
       })),
     };
     const s = createRecordStore({
@@ -346,6 +346,14 @@ describe.each(STORAGES)('delete rules for a pointing record on %s storage', (sto
       actor: { userId: USER, staffId: null, requestId: 'test.delete-rules' },
     });
     const t = await newTarget();
+    // A field keeps its entries while it has a state row. Under `pnpm test:contract:indexed` the
+    // cases before this one gave every sample field one; here only the `reference` fields count.
+    await withConn('migrator', tenant.target, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+      await c.query('delete from tenant.record_index_fields where type_id = $1::uuid', [type.id]);
+      await c.query('commit');
+    });
     const create = async (values: Record<string, unknown>) =>
       (await s.create(type.id, { values: byId(type, values) })).id;
     const cleared = await create({ text: 'clearme', reference: t });
@@ -379,7 +387,7 @@ describe.each(STORAGES)('delete rules for a pointing record on %s storage', (sto
       ).rows.map((r) => r.id);
     expect(await pointingAt()).toEqual([cleared]);
 
-    await removeTarget(t);
+    await removeTarget(t, s);
     const run = await drainRules(db, indexed, { typeId: target.id, id: t });
     expect(run.topics.sort()).toEqual(['record.deleted', 'record.updated']);
     // Cleared: the index entry of the emptied field is gone, and so is the filter hit; the

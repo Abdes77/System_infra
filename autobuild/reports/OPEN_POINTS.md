@@ -51,3 +51,12 @@ Written by the orchestrator from each closed step's report and review; read by T
 - T18LS04b (review): `system read 7` lists the exports of `system.ts` exactly; T15DS08 and T18LS12b must add theirs. After the merge of T15DS08: expect that test red until its names are added.
 - Older bug in main, reported to the chain session on 23 December, not repaired here: `totalsKey` in `packages/records/src/store/totals.ts` leaves out `thenBy`.
 - The `totalsKey` defect is order 161, repaired outside this track: do NOT repair it here. Reproduction: `autobuild/reports/T18L-totals-key-repro.test.ts.txt` (moves to `autobuild/archive/T18L/reports/` at closing; name it in the ready report). A test of ours that reads totals with `thenBy` uses a tenant or type of its own per case, never the order of the reads, and its report says so (T18LS12b, T18LS11, T18LS20).
+
+## From T15DS06 (merged 23 December)
+- `databaseRefusal(type, error)` knows no caller and names a hidden field too: posting and reversal (T18LS09, T18LS10) and chart accounts (T18LS08b) pass its answer through `forCaller` before a person sees it.
+- `packages/i18n/locales` has no text for `document_posted`, `document_parent`, `number_taken`, `period_locked`, `system_column`; the ledger's codes need texts too (screens are deferred).
+- The dry run of the CSV import does not know system fields or posted documents (T15D's own open point).
+
+## From the chain session, 24 December 00:26 UTC (orders 165, 166)
+- Orchestrator: rebuild `erp_test` in the gap before each build and review (drop, `pnpm db:setup`, `pnpm db:migrate --target test`), nothing running meanwhile. Note whether the full verify gets shorter (before: 1,250 to 1,700 s).
+- At the next merge of main: await every promise in test code, never silence the lint rule; a new isolation test file (T18LS15) goes into a list of `tools/kpi/k1-selftest.mjs` or `LEFT_OUT` with a reason; `.dependency-cruiser.cjs` keeps main's structure, our entries in the folder's rule; run ALL of packages/server's tests (field types hold `legalEntity`).

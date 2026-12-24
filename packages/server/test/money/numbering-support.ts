@@ -86,6 +86,8 @@ export interface WorkspaceSpec {
   roles?: Record<string, RoleSpec>;
   /** Makes `payer` a required company too, as a pattern with `{FY}` counted per it needs. */
   payerRequired?: boolean;
+  /** Further options of `kind`, by id. */
+  kinds?: string[];
   /** Feature keys on for the tenant; default the one of the counters. */
   features?: string[];
 }
@@ -140,6 +142,7 @@ export async function numberWorkspace(spec: WorkspaceSpec): Promise<NumberWorksp
           options: [
             { id: OPTIONS.sale, label: name('Sale') },
             { id: OPTIONS.rent, label: name('Rent') },
+            ...(spec.kinds ?? []).map((id) => ({ id, label: name(id) })),
           ],
         }),
         fieldOn(BILL, F.customer, 'x_customer', { type: 'reference', targetTypeId: CUSTOMER }),

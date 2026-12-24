@@ -44,12 +44,16 @@ const typeOf = (storage: 'json' | 'table'): RecordTypeDef => {
   if (!type) throw new Error(`no ${storage} sample type`);
   return type;
 };
-// The json type with its `number` field flagged `indexed`, so `list` can look it up.
+// The json type with its `number` field flagged `indexed`, so `list` can look it up; no other field
+// of the two types is, also under `pnpm test:contract:indexed`: the cases count the index entries.
 const JSON_TYPE: RecordTypeDef = {
   ...typeOf('json'),
-  fields: typeOf('json').fields.map((f) => (f.key === 'number' ? { ...f, indexed: true } : f)),
+  fields: typeOf('json').fields.map((f) => ({ ...f, indexed: f.key === 'number' })),
 };
-const TABLE_TYPE = typeOf('table');
+const TABLE_TYPE: RecordTypeDef = {
+  ...typeOf('table'),
+  fields: typeOf('table').fields.map((f) => ({ ...f, indexed: false })),
+};
 const VIEW: SchemaView = { types: [JSON_TYPE, TABLE_TYPE] };
 const fid = (type: RecordTypeDef, key: string): string => {
   const field = type.fields.find((f) => f.key === key);
@@ -289,7 +293,12 @@ describe('two tenants on two layouts, used in turn', () => {
 
   it('insertRawRecord writes to the table of the tenant’s state (records.md §7.2)', async () => {
     await each(async (p) => {
-      const row = await insertRawRecord(p.db, JSON_TYPE.id, { [TEXT]: `${p.layout}-raw` });
+      const row = await insertRawRecord(
+        p.db,
+        JSON_TYPE.id,
+        { [TEXT]: `${p.layout}-raw` },
+        { schema: VIEW },
+      );
       p.raw = row.id;
       expect((await p.store.get(JSON_TYPE.id, row.id))?.values[TEXT]).toBe(`${p.layout}-raw`);
       expect(await other(p.layout).store.get(JSON_TYPE.id, row.id)).toBeNull();

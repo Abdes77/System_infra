@@ -34,6 +34,7 @@ import {
   patternNeedsEntity,
   patternPeriod,
 } from '../model/pattern.ts';
+import { OPTION_ID } from '../model/schema.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 import { afterSave, type WriteChanges } from './after-write.ts';
 import {
@@ -145,7 +146,6 @@ class NoEntity extends Error {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}/;
-const SCOPE_ID = /^(?=.{1,64}$)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 
 /**
  * The day (`YYYY-MM-DD`) a pattern number of `row` is dated: `dateFieldId`, or creation, in the time
@@ -218,7 +218,7 @@ export async function nextPatternNumber(
     ...(fiscalLabel === undefined ? {} : { fiscalLabel }),
   };
   // An option id or a record id; anything else (never stored for a sound schema) counts as none.
-  const scope = `${patternPeriod(pattern, day, printed)}|${typeof per === 'string' && SCOPE_ID.test(per) ? per : ''}`;
+  const scope = `${patternPeriod(pattern, day, printed)}|${typeof per === 'string' && OPTION_ID.test(per) ? per : ''}`;
   const [counter] = await tx.query<{ n: string }>(
     `insert into tenant.record_counter_scopes (tenant_id, field_id, scope, type_id, next_value)
      values ($1::uuid, $2::uuid, $3::text, $4::uuid, 2)
