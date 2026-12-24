@@ -567,6 +567,75 @@
    ]
   },
   {
+   "id": "TADL2S09",
+   "title": "[free since TADH is in main] The door's entries (isolation)",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Each entry widens what our manager's credential may ask for; one that is too wide reaches another tenant. Fable reads it before the opus review, which then writes the tests and repairs.",
+   "depends_on": [
+    "TADL2S04b",
+    "TADL2S06a"
+   ],
+   "covers": [
+    "Q41.1586",
+    "Q41.1509"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/transport",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S09",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S09 'Rule 14:' 'Provides:' 'Already there:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S09",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
    "id": "TADL2S05",
    "title": "[after TADM, TADR] Check what was merged",
    "milestone": "M1",
@@ -577,7 +646,8 @@
    "depends_on": [
     "TADL2S01",
     "TADL2S04b",
-    "TADL2S06a"
+    "TADL2S06a",
+    "TADL2S09"
    ],
    "covers": [
     "Q41.1503",
@@ -813,74 +883,6 @@
     },
     {
      "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S08",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadl2-checks.mjs",
-    "autobuild/specs",
-    "packages/ads-wire-linkedin/src/wire.ts"
-   ]
-  },
-  {
-   "id": "TADL2S09",
-   "title": "[after TADM, TADR] The door's entries (isolation)",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Each entry widens what our manager's credential may ask for; one that is too wide reaches another tenant. Fable reads it before the opus review, which then writes the tests and repairs.",
-   "depends_on": [
-    "TADL2S05"
-   ],
-   "covers": [
-    "Q41.1586",
-    "Q41.1509"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "pnpm test packages/server/test/advertising/transport",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S09",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S09 'Rule 14:' 'Provides:' 'Already there:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S09",
      "timeout_s": 120
     },
     {

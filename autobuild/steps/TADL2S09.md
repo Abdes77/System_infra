@@ -1,8 +1,10 @@
-# TADL2S09 · [after TADM, TADR] The door's entries (isolation)
+# TADL2S09 · [free since TADH is in main] The door's entries (isolation)
 
-- **[after TADM, TADR]** Starts only when TADM (with TADS, TADK and TADH) and TADR are in `origin/main` and merged in
-  here. **TADL2S05 corrects the names, files and commands below against the merged code first**; read its lines in
-  docs/DECISIONS.md ("TADL2: names that differ from the specs").
+- **[free since 24 December 2026]** TADH is in `main` (pull request 184) and merged in here; this step needs nothing of TADS, TADM or TADR. It runs before
+  TADL2S05, so nobody corrected its names: where a name or path differs, the merged code is the truth, with a line in docs/DECISIONS.md.
+  Read at main 60cd040ec: `reach.ts` holds an entry for one picture (`LINKEDIN_IMAGE`, `GET`, bare) and `request.ts` holds `DELETE` in `RESTLI_METHODS`;
+  no entry for `campaignConversions` was found. Judge each with its attack test.
+  The report also lists every `build*` fixture the door refuses for a managed row, with the reason (asked by the chain session), as TADG did for Google.
 - Requirements, in full: `node autobuild/steps/tadl2-checks.mjs req Q41.1586 Q41.1509`
 
 ## Outcome
