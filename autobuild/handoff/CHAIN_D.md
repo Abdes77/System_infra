@@ -165,3 +165,27 @@ TUI08's (order 289). Chain C's pull request 200 brings the shared table of Strip
 
 - The change that makes a file internal gives every page row of the file a different non-null content_hash and calls narrowFileFacts(tx, actor, fileId) of packages/server/src/knowledge/narrow.ts in the same change; it always sends `audience`; contentHash depends on it; after a tenant restore a file that was internal stays internal.
 - Condition: the keeper's repair of the tenant restore (audit rows replayed by commit order, with a test of both orders) is in main before internal files reach a customer.
+
+## 14. State at 14:45 UTC, 24 December
+
+- **Main is 0255113b2** (pull request 206, TUI05 part A, the formula editor; merged by this session after reading the
+  orders). Before it today: 204 (TIMPA), 203, 194, 190, 154.
+- **A new order of groups** (board orders 372 and 373, the owner's planning conversation): after the screens (part 59)
+  come the rest (parts 0 to 12, 19 to 21, 30 to 38, 40, 42, 47), money (14 to 18), AI (46, 43, 44, 13), getting
+  customers (41, 45, 39, 58), industry modules (48 to 57). Nothing running is stopped; it decides only which track
+  takes a free place. For chain D: free places go to part 40 (TIMPVM first, with its findings) and part 47 before the
+  websites and before parts 50, 51 and 54. Pull request 207 (the coordinator's, squashed) brings it into the catalog:
+  at the next merge of main keep the own side of the track files and set the priority per part.
+- **Lane, ours**: 205 (TIMPP: local runs until about 15:45 UTC, then "at the head, merge main"), 163 (TIMPCO: its
+  container gave red gates; told to measure and clean its own local test data and run again; review of its three
+  merges running), 189 (TIMPL1, archived session), 197 (TLFC, waits). Chain C's 184, 200, 201 wait for the owner's
+  yes in chain C's conversation; when it comes, 184 goes first.
+- **Rulings since section 11**: TUI08 repairs `signup.start` (retired plan, seat bounds, one shared judgement with
+  `billing.checkout`, a non-public plan only with an offer staff issued for it; migration 5986, isolation review);
+  its Deploy line: migrations 5980 to 5986, the new code, stop every old server, run 5984's repair again by its named
+  command, the two read-only checks. TIMPVG: `connectors/call.ts` read on the stronger model, verdict A
+  (reviews/timpvg-callts-fable-review.md); two small repairs as step S08a. Part 54: the keeper's restore repair (KR3)
+  replaces the eraser's fallback jump; lock order granted (board 369, 371).
+- **Owed**: the stronger-model reading of TUI08's S12a, S12c, S12d, S13a, S13b, S13c before its pull request lands;
+  TUI05 S12's commit, TUI09 S06a's and TUI10 S06a's commits, TUP5's forgetPersonalIn, TIMPS1 S08's form: each to the
+  board when its track reports it.
