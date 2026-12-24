@@ -514,3 +514,12 @@ Planned on Opus at high; the commits are filled in at closing.
 | TS9B | TS9BS01 (review) | independent review of the three tenant tables, the hashed key and the four SQL functions (tenant isolation; the spec's review of its TS9BS01) | see archive |
 | TS9B | TS9BS06 (review) | independent review of who gets an answer from stored totals, and of the wording of permissions.md §3.2, §5.2 and §6 and records.md §6.7 (permissions; the spec's review of its TS9BS07) | see archive |
 | TS9B | TS9BS16, whole track | DONE on Fable at high, 23 and 24 December 2026: independent review of the whole track diff for tenant isolation and permissions by an agent that did not see the work (no MUST; four SHOULD repaired). It is the second look owed in the TS9B rows above about the tables and who gets an answer. Its repairs were reviewed on Opus at high | `autobuild/archive/TS9B/reports/TS9BS16.md`, `TS9BS16.review.md` |
+
+## Track TIMPV1: the source interface, its test kit, Pipedrive
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TIMPV1 | plan review | completeness and architecture critic of the plan and the nine briefs (runs on Opus at high) | daf554283, 7695e3788; done on Opus, sufficient by the rule of 22 December 2026 |
+| TIMPV1 | TIMPV1S04 (review) | independent review of the runner `packages/server/src/intake/sources/run.ts` and the word `import` in `ConnectorCallSource`: which connection, tenant and operation a source can reach, the V lines of the design review (runs on Opus at high) | 1cca0c6ee, 58f89f525 |
+| TIMPV1 | TIMPV1S05a (review) | review of the Pipedrive connector: a token with write rights, only GET, only the fixed host (runs on Opus at high) | 30e93cac4, 051083250; done on Opus, sufficient by the rule of 22 December 2026 |
+| TIMPV1 | TIMPV1S08 (review) | independent review of the hardening of the runner, the kit and Pipedrive, by an agent that saw neither the build nor the step (runs on Opus at high) | af18fa096, 73f6cced3 |

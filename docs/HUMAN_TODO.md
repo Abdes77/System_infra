@@ -1496,3 +1496,36 @@ Stored totals are built and off. In this order:
   the one exception (`docs/contracts/permissions.md` §5.2). The proposed sentence is "Stored totals
   (`tenant.totals_*`) answer only through the record store's `totals`, at most 120 seconds old
   (permissions.md §5.2)." `CLAUDE.md` was not edited. Confirm: you say yes or no. Usual time: 5 minutes.
+
+## Connected platforms: Pipedrive (track TIMPV1)
+
+- [ ] **TIMPV1-1 (owner, first): the terms.** Read Pipedrive's terms in full, or have a lawyer do it, on one
+  question: may a competing product read a customer's data at that customer's request? Until this is ticked: no
+  account, no app, no live check, and `intake.pipedrive` stays off. Nobody has read the full terms; the notes of
+  part 40 report that a direct competitor may not use the service (`docs/design/part-40-sources.md` section 7.1;
+  the same question for eight vendors is item 12.TIMP-1).
+  - Confirm: a yes or no is an `OWNER:` line of `docs/DECISIONS.md`. On a no, the connector stays off.
+- [ ] TIMPV1-2 (only after a yes to TIMPV1-1): **a Pipedrive test account with sample data** (organisations,
+  persons, deals with archived ones and product lines, leads with custom fields, activities, notes, files).
+- [ ] TIMPV1-3 (after TIMPV1-2): **run the live check.** Set the account's personal token as
+  `INTAKE_PIPEDRIVE_TOKEN` (never in the repository), run `pnpm db:setup`, then `pnpm test:live intake-pipedrive`.
+  It only reads and prints counts and codes. The token can write, so revoke it afterwards.
+  - Confirm: the run passes and every object that has data gives rows.
+- [ ] TIMPV1-4 (Claude, with TIMPV1-3, before `intake.pipedrive` is switched on): **check the facts no live answer
+  has shown.** The counts do not show all of them; look at the answers where needed.
+  - Where leads and lead fields say that there is more, and whether `next_start` comes with it.
+  - Whether `activityFields` and `noteFields` exist as read and have a second page.
+  - `sort` with two names on `/leads/archived` and with a direction on `/files`; whether ids of notes and files
+    grow with time.
+  - The form of custom fields on leads, and of a custom phone field.
+  - The unit of `x-ratelimit-reset` (read as seconds; look at it first), what 429 and 403 mean, and whether
+    `next_start` counts rows the token may not see.
+  - Whether a changed line moves its deal's update time, and whether `/deals/products` gives the lines of archived
+    deals.
+  - The zone of times written `YYYY-MM-DD HH:MM:SS` (read as UTC).
+  - Whether person fields and rows say `emails` or `email`, `phones` or `phone`, `ims` or `im`, and `label_ids` or
+    `label`; which columns of activities stay empty.
+  - Whether lists can hold rows marked deleted, give `null` for an empty list, or give a cursor longer than 2,048
+    characters; whether a personal token works at `api.pipedrive.com` for every account.
+  - Confirm: each point is ticked in the head of `intake/sources/pipedrive.ts` or
+    `connectors/types/pipedrive.ts`, or the code is corrected.

@@ -2323,3 +2323,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 17 ms, p95 230 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-24 | manual | K3 | list p95 27.7 ms; total 430 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-24 | manual | K3 vs base | branch median total 442 ms, base 484.2 ms (ratio 0.913); list p95 median 28.6 ms | not worse than cc463122; 21 rounds each; absolute 1000 ms met |
+| 2026-12-23 | TIMPV1S09a | KIMP20 | 100 % (2,682 rows read, 0 missing, 0 repeated; 18 pages, 18 stops) | target met; `pnpm test packages/server/test/intake/sources`, the source `pipedrive` against the made-up vendor: Pipedrive was not called |
+| 2026-12-23 | TIMPV1S09a | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (885 requests; badRequests 0, badBuilds 0) | target met; the same run |
+| 2026-12-23 | TIMPV1S09a | KIMP22 | 0 planted secrets found (1 planted) | target met; the same run |
+| 2026-12-23 | TIMPV1S09a | K6 | navigation p95 74.7 ms; shell 319.77 kB gzip | target met; visited p95 74.7 ms, hovered p95 37.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPV1 closing | K6 | navigation p95 64 ms; shell 319.76 kB gzip | target met; visited p95 64 ms, hovered p95 34.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPV1 closing | K6 | navigation p95 49.7 ms; shell 319.76 kB gzip | target met; visited p95 49.7 ms, hovered p95 26.9 ms; browser test e2e/perf/navigation.spec.ts |

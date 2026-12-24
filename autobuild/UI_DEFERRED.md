@@ -423,3 +423,14 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH2 (owner rul
 | TSCH2 | TSCH2S06 | In the lead view: meetings the AI booked, with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
 
 The calendar screen also shows the calendars that may only be read, not selectable (`canWrite`), the last sync and the error (report of TSCH2S06).
+
+### Track TIMPV1 (reading from a connected platform), added by TIMPV1S10a
+
+The "Screens for later" of `autobuild/SPEC.md` of track TIMPV1 (design section 8). No procedure of these exists yet.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TIMPV1 | TIMPV1S10a | Platform picker: the platforms whose feature is on, and which way each is connected | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | Token field with a help text per vendor: where to find the token, that it can write and that the app only reads; test the connection, "sign in again" when it is refused | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | The objects of the platform with counts where the vendor tells them (Pipedrive tells none) and a choice of what to import, under catalog names | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | Progress of a read per object: rows so far, waiting with the reason (rate limit, daily quota, vendor unavailable), stopped with the reason and what was left out, resume | TIMPS's and TIMPVW's, not built yet |

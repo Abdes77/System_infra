@@ -1339,3 +1339,66 @@ Actors: a member who may not see some records or fields; a member of another ten
 | ST-3 (TS9B) | the copy outlives the record: a change, delete, erasure, removed field, restore, export or the feature switched off | members follow the change log; rebuild on `config` and `restore`; `transient` for restore and export; `totals.check` purges a tenant without the key | closed, with two limits: upkeep and deletion are not instant (the key off: within a day); an erasure that bypasses the change log must call `rebuildRollups` and purge (`docs/HOWTO.md`), and no such erasure exists yet | `packages/server-admin/test/totals-lifecycle.test.ts`, `packages/server/test/background/totals-check.test.ts` (`key-off-purge:`), `packages/records/test/rollup/switch-off.test.ts` |
 | ST-4 (TS9B) | a stale or wrong number is served as current | a rollup of another epoch, with a cursor above the horizon or no pass for an hour is not used; pending changes allow 120 seconds, none with `fresh`; a store on a reporting handle never uses them; they are not copied to a standby, whose change log is empty after a switch (`STANDBY_SKIP`); the daily comparison replaces a rollup that differs | one known case left open: records made visible without a change-log row (finding TS9B-16-2) make a total too low until the comparison or a rebuild | `store-answer.test.ts` (`stale-live:`, `epoch-live:`, `cursor-ahead-live:`, `reporting-handle-live:`), `tools/standby/test/tables.test.ts`, `packages/server/test/background/totals-check.test.ts` (`check-rebuild:`) |
 | ST-5 (TS9B) | record values leak into logs, audit rows, events or advice | they hold ids, counts and fixed words only; in the workspace's own audit log the counts of records reach only a reader of all records of every type | closed | `packages/server/test/isolation/part-32.test.ts` (`advice-holds-nothing:`), `packages/server/test/procedures/audit.test.ts` ("the upkeep of stored totals") |
+
+## Data from a connected platform (track TIMPV1)
+
+A customer connects a platform and the app reads from it (`docs/ARCHITECTURE.md`, "Reading from a connected
+platform (track TIMPV1)"). The vendor's answers are hostile input, and the token is a secret of the customer's.
+Today nothing in the app starts a read, and `intake.pipedrive` is off.
+
+**What a source can reach.** The runner gives a source one ability, `ctx.call`, bound to one connection of one
+tenant; it goes through `callConnector` and the gate, to the fixed host of the connector, and only to the
+operations the source lists whose names start with `import_`. Every such Pipedrive operation is a GET to a path
+written in the connector; no input forms a host, a path or a parameter name. This is a narrow interface, not a
+sandbox: a source file is our code in the server process, so each vendor file is reviewed for what it imports.
+
+**The token can write.** A pasted Pipedrive token has every right of its person, writing and deleting included;
+the vendor offers no read-only one. Reading only is held by our code alone. The token is sealed in the
+connection's secret box for that host; a source never sees it; the gate fills it in and cleans it from answers in
+its usual forms (as it is, percent-encoded, JSON escaped). A customer who wants less access can paste the token of a
+vendor user with fewer rights (what Pipedrive lets such a token read was not checked).
+
+**Hostile answers and the cursor.** An answer over 4 MiB, cut off, not strict UTF-8 JSON or nested over 64 levels
+is a code, never an exception or a log with the vendor's text. Rows, columns, cells, ids, cursors and fields are
+bounded (the Pipedrive source also bounds the characters of a page), U+0000 is removed, a broken surrogate half
+becomes U+FFFD, and no next address is followed: a cursor is reduced to a value checked by pattern and sent as a
+query parameter. A saved state the runner cannot have written is not used. A vendor's text in a cell is untrusted
+wherever it is shown or given to a model later.
+
+**Reads that never end.** A cursor equal to the one just used is `bad_answer`; so are more than 6,000 pages in a row
+with neither rows nor deleted ids, or 500,000 pages without rows in all, those with deleted ids only among them.
+Cursors that take turns are not recognised as such: they end at the limits of an object, 250,000 rows or
+524,288,000 bytes, or at those of pages without rows; where the vendor repeats deletions, only at the 500,000 in
+all, since deleted ids are held against no limit of the object. A vendor that goes on refusing is asked for
+about 24 hours, and one read waits a week in all. No page starts that could end after 15 s of its slice; the time
+`onPage` takes to save it comes on top.
+
+**Known limits**, each as it is:
+
+1. **A vendor could send the token back split in pieces or in another encoding (base64), and the gate would not
+   clean it**: it would stand in a page, which the customer's staff could read.
+2. The same for a token sent back in JSON `\u` escapes (the gate cleans the bytes, before the JSON is read) or
+   with U+0000 inside (our own cleaning then joins it). Open at medium; the place to close it is the cleaning of
+   what an operation read, in `connectors/call.ts`, for every connector. Only the vendor can do any of these, and
+   it has the token already.
+3. Features are read once for each slice, so switching one off acts at the next slice (at most 15 s later).
+4. An `onPage` that always fails answers `again` each time; TIMPVW has to bound it.
+5. `fields`, `users`, `pipelines` and `files` are asked page by page by the caller, so TIMPVW must bound their
+   pages and repeated cursors.
+6. An empty 204 in the middle of a list is taken as its end.
+7. A deal or lead taken back from the archive after its normal list was read is missed until the next read of
+   changes. A row deleted and another added before the place of an offset list cannot be told from no change.
+8. Values (not ids) that are very large numbers lose their last digits.
+9. About 200 pipelines or more with long names would not fit into the cursor and give `bad_answer` (an estimate,
+   not a test).
+
+**The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the feature is on, make a
+step call an `import_*` operation and keep a page in the run. The `http` connector gives that person the same
+ability today. TIMPVH closes it. A data source and a scheduled import (part 9) cannot call one: they refuse an
+operation that does not say it gives rows (`ConnectorOperation.rows`), and no `import_*` operation does.
+
+**Rights.** `openSource` checks the tenant, the connection and the features, not the person. TIMPVW must check the
+person's right to use the connection and the project at the start of a read and again in each job slice.
+
+Proof: `packages/server/test/intake/sources/harden.test.ts`, the kit (`kit.ts`, `cases.ts`, `cases-extra.ts`),
+`run.test.ts`, `pipedrive-connector.test.ts`; all against a made-up vendor.
