@@ -65,3 +65,15 @@ more than the finding said, the last column says so. The plan went from 11 to 15
 - The last step is not kind `accept`: deliberate, as in T20A, T20E and T20C; the documents quote the readings of the acceptance gate.
 - M1 and M2 have no `integrate` step: T20BS09, the Fable review and T20BS09b read the whole diff.
 - 23 December 2026, chain session: K1 is over its 240 s on main itself (297 s here) and is the keeper's to repair. `within kpi:k1` therefore repeats a passing run that was too long once on a compacted database and records both readings as missed; a leak, a failed case and every K2 time-out stay red. This replaces decision D5 for K1 only.
+
+## Changes of the plan during the build
+
+The engine parks an edit of this file made together with a replan, so these notes were written at closing.
+
+- T20BS04 became T20BS04a: the brief had frozen `tenant-busy.test.ts`, whose exact count of tenant transactions rises from 1 to 2 because the step requires a second read. The assertion stays exact.
+- T20BS06 gained item 6 (finding of the T20BS02 review): for a portal role, `covers` treats every rule with a variable as strict. It became T20BS06a because the item was not taken out of the step's `protect` list and the matrix's own model of permissions.md §2.14 was named nowhere. No check was loosened.
+- The merge of main b97228fce was made between the build and the review of T20BS07 (chain session, 23 December).
+- T20BS09 became T20BS09a: after that merge the acceptance had no room in the two suites the brief named. It was corrected once more, because `kpi:k1:selftest` takes 909 s here and not the 54 s of its old record; the room comes from `findings:schema` (60 to 30 s, under a second measured) and the S098 print suite (60 to 45 s). The caps stay.
+- T20BS09b had to repair T20B-F4 and T20B-F5 in any case: a known leak between customers is not left as a residual risk.
+- T20BS10 became T20BS10a: K3, K5 and K6 are compared with the merged main and not with the start before the merge (shell: main 321.25 kB, track 321.33 kB). Corrected once: the K3 comparison takes 21 rounds, not 3, whose spread was over 25 %; the 5 % limit stays.
+- `pnpm kpi:k1 --gate` failed once in the review gate of T20BS05c (23 December, before the merge) and passed right after. Its output was not kept; four more runs of the suite passed. The cause is unknown. Since then the check keeps the whole output of a failed run.

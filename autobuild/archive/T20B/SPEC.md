@@ -153,7 +153,7 @@ wording; a new clause takes the next free number of its section).
 
 | File | Clause | Step |
 | --- | --- | --- |
-| `docs/contracts/configuration.md` | §2.8 (audience), §3.6 (`rolesOf` and its audience), §4.2 and §4.4 (`portal_role_grant`, `audience_changed`), §4.5 (`builder.draftApply` refuses both), §5.1 (the option), §5.5, §5.6, §5.7, §5.9, §5.11, new §5.12 "The portal audience" | T20BS01 |
+| `docs/contracts/configuration.md` | §2.8 (audience), §3.6 (`rolesOf` and its audience), §4.2 and §4.4 (`portal_role_grant`, `audience_changed`), §4.5 (`builder.draftApply` refuses both), §5.1 (the option), §5.5, §5.6, §5.7, §5.9, §5.11, new §5.13 "The portal audience" (written as §5.12, renumbered at the merge of main) | T20BS01 |
 | `docs/contracts/configuration.md` | §8.3 (a preview as portal roles) | T20BS04 |
 | `docs/contracts/permissions.md` | §1.5, §2.1 (`user.portalRecord`), §2.14 (`covers`), new clause of §1 "Portal roles" | T20BS02 |
 | `docs/contracts/tenancy.md` | §9 (`seedPortalUser` writes `roleIds`) | T20BS04 |
