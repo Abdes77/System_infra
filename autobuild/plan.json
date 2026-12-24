@@ -2652,11 +2652,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "for l in 'KAD15:' 'Seams:' 'Plan changes needed:'; do grep -qF \"$l\" autobuild/reports/TADYS14b.md || { echo \"report lacks $l\"; exit 1; }; done",
+          "cmd": "for l in 'KAD15:' 'Seams:' 'Alarms:' 'Plan changes needed:'; do grep -qF \"$l\" autobuild/reports/TADYS14b.md || { echo \"report lacks $l\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS14b 'sync: a paid invoice|funds deletion: many invoices' packages/server/test/advertising packages/server-admin/test/advertising packages/server/test/billing",
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS14b 'sync: a paid invoice|funds deletion: many invoices|funds lease|funds void outcome|funds alarms' packages/server/test/advertising packages/server-admin/test/advertising packages/server/test/billing",
           "timeout_s": 1500
         },
         {

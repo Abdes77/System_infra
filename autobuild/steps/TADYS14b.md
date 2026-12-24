@@ -29,14 +29,14 @@ contract sections no longer match, with the correction for each, or "none".
 
 - autobuild/steps/TADY-contract.md (all)
 - packages/server/src/advertising/** (all)
-- `Found:` in autobuild/reports/TADYS14a.md; `Deviations:` in the other reports of this track (`grep -A6`)
+- autobuild/reports/TADYS14a.md and TADYS14a.review.md; `Deviations:` in the other reports of this track (`grep -A6`)
 - tools/kpi/ads-funds.mjs: header and options
 - autobuild/steps/TADYS14c.md, TADYS15.md, TADYS16.md, TADYS17.md (for "Plan changes needed")
 
 ## Owns
 
 - packages/server/src/advertising/**, with a named test in packages/server/test/advertising/funds/ for each repair
-- tools/kpi/ads-funds*.{mjs,ts} only for a fault of the instrument, named in the report
+- tools/kpi/ads-funds*.{mjs,ts} and tools/kpi/test/ads-funds.test.ts only for the fee and for a fault of the instrument, named in the report
 - autobuild/kpi.json, docs/KPI_LOG.md (written by the measure)
 
 ## Do not change
@@ -47,6 +47,13 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 ## Interfaces
 
 - **A seam that is known: the deletion of a tenant with many paid invoices** (review of TADYS13b, problem 2). `settleFundsForDeletion` reads every invoice one after the other, at least five Stripe calls for a paid one, and the hosted staff app ends a request after 30 seconds (`tools/build/functions.mjs`); the next call begins at the first invoice again. So a tenant with some dozens of invoices may never get through, against Q41.522 ("always comes to an end"). Repair it: a deletion with 300 paid invoices, each Stripe call taking 150 ms at the stand-in, gets through in calls that each end within 20 seconds, every call getting further than the one before or finishing. No invoice is left unread before the deletion is allowed, and the reads stay within Stripe's rate limit (few at once). A call that runs out of its time refuses as one that is not settled, with nothing cancelled or removed. If contract section 13 has to be read more widely for it, write how in docs/DECISIONS.md; its aim (nothing Stripe took is missed) holds.
+- **Open points of TADYS14a** (its report and its review; read both):
+  - *KAD15 does not guard the lease.* With the lease taken out it finds nothing, since the row keeps one invoice. So a test of its own must: two tries of one tenant at the same moment, on real connections, only one of them talks to Stripe while the lease stands, the other is refused as the contract says, and a lease that ran out is taken over. If such a test exists already, show that it fails with the lease taken out of `mayTry` and of the job's `isDue`; else write it.
+  - *Not waiting for the outcome of a voided charge* (`unsettledVoids` in `mayTry`) was planted and KAD15 did not see it. Find out whether that is a gap of the measure or a rule another guard makes needless, say which, and have a named test that fails without the rule.
+  - *The alarm `paid_without_money` came 1,053 times for 257 tenants, `invoice_mismatch` 10 times.* Trace both. An alarm for staff is raised once for one invoice and one cause, not at every later sync; a cause that comes back after it was cured may be raised again. If the 10 are only the foreign lines the histories add, say so with the proof.
+  - *The fee is not judged.* An invoice with the right media and a wrong or second fee passes. Have the measure judge the fee of each paid invoice too, from the contract's rule and the log alone, nothing imported from the product; show with a fault put in by hand that it is found.
+  - The judge was corrected three times on what it found. If a run finds something, keep the facts of that tenant first; the judge is changed only when the facts, judged by the contract's text, show the finding to be wrong, and the report quotes them.
+  - The 0 in `autobuild/kpi.json` was made before the last repair of the judge: this step's full run is the first with it. Run one unseen seed as a sample as well and give its result.
 - The reading of the gate is the one that counts; fix a fault with its seed first (`--sample --seed n`), the whole measure last.
 - Run a measure in the background, one at a time and never beside `pnpm verify`, and wait for the exit file in several calls:
   `nohup bash -c 'node tools/kpi/ads-funds.mjs --only KAD15 --gate > .tmp/kad15.log 2>&1; echo "exit $?" > .tmp/kad15.exit' >/dev/null 2>&1 &`
@@ -54,6 +61,8 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 ## Done when
 
 - `deletion.test.ts` has `funds deletion: many invoices` (as under Interfaces, with the clock and the delay of the rig, not by waiting; a refund made outside on the last of the 300 is still found; two calls at once; a kill in the middle)
+- three `describe` blocks with exactly these names, which the gate asks for: `funds lease` (two tries at once, a lease that ran out), `funds void outcome` (the outcome of a voided charge is waited for) and `funds alarms` (one invoice and one cause, one alarm over several syncs), each rule's test shown to fail without its rule
+- the report has `Alarms:` with the cause and the number per invoice of both alarms, before and after
 - `node tools/kpi/ads-funds.mjs --only KAD15 --gate` exits 0 (1,000 tenants, 10 periods); the report has `KAD15:`
 - the whole folder `packages/server/test/advertising` and `packages/server-admin/test/advertising` pass
 - the report has `Seams:` (each with its test) and `Plan changes needed:`
