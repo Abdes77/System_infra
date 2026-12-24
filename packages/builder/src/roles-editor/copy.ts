@@ -1,5 +1,5 @@
 // "Copy this role's app" (T04S19): the draft operations that make a new role from an existing one
-// and give it the same app. Pure. The new role gets the source's grants, rules (tag rules
+// and give it the same app. Pure. The new role gets the source's audience, grants, rules (tag rules
 // included), home page and order; every page, navigation item and block node whose `roles` name
 // the source gets the new id added to that list (a list that is absent stays absent: it already
 // means everyone). No page is copied.
@@ -76,6 +76,8 @@ export function copyRolePlan(
         key: roleKey(newRole.name, newRole.id, taken, options.prefix ?? TENANT_KEY_PREFIX),
         body: {
           name: newRole.name,
+          // The copy of a portal role is a portal role: without it members could be given it.
+          ...(body.audience !== undefined ? { audience: body.audience } : {}),
           grants: structuredClone(body.grants),
           rules: structuredClone(body.rules),
           // Tag rules (design part 12, 2.12) go with the rules: without them the copy would be wider.

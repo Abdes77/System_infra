@@ -252,6 +252,13 @@ was promoted, the variable must be changed.
    - Confirm: `pnpm db:reporting status` shows `usable=yes` for each configured database
      (`docs/RUNBOOK.md`, "Reporting copy").
 
+2.T11F-1 (from T11FS17, track T11F) **A bucket for retained data and exports** (**owner**: the only new work of this track): an S3 bucket in Frankfurt (`eu-central-1`), private with "block all public access" on; the AWS account of part 3's file storage (item 2.11) may hold it. Set on the bucket:
+   - a lifecycle rule "abort incomplete multipart uploads after 1 day";
+   - no versioning, or old versions removed within about four months, so that deleted data leaves the last copy after about four months (B4);
+   - for the access key: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on its objects, and `s3:ListBucket` and `s3:ListBucketMultipartUploads` on the bucket (without `ListBucket`, S3 answers 403 for a missing file and the check of a file fails).
+   Then set `OPS_S3_BUCKET` and `OPS_S3_REGION` in the admin project (the staff worker takes the same variables, item 2.10). The access keys are `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY` of `docs/ACCOUNTS.md` (not asked again). Without a bucket, deletions and exports fail `no_store` in production.
+   - Confirm: a staff export of tenant number one downloads (item 12.T11F-1), and the bucket shows "Bucket and objects not public".
+
 ## 3. Database roles and the direct URL for migrations
 
 (from S085) In the Neon project (item 2.2), Roles:
@@ -474,6 +481,7 @@ itself.
 6.T11A-2 (T11A) **Schedule the owner run of the dated parts daily.** On the hosting platform's scheduler, or any scheduler that can hold the direct `erp_migrator` URLs (item 3.2), run once a day
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
    (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database). Never put these URLs into a hosting project of the apps. Every release's `pnpm db:migrate` already tops the parts up; the daily run is the safety net for long gaps between releases and drops expired outbox days (`docs/DECISIONS.md`, "Final build, track T11A").
+   - (from T11FS17) The same run now finishes archive runs of old audit months (`docs/RUNBOOK.md`, "Archive runs of old audit months"), so it must keep running daily.
    - Confirm: the output lists the parts it made or `nothing to do` for each database, and the admin cron logs no `lifecycle.parts` warning (`docs/RUNBOOK.md`, "Dated parts: the hourly warnings").
 6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
    is live (migrations first, then the deploy), run
@@ -1161,6 +1169,8 @@ asks (decision 025).
    refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
    - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
+12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=restless-cell-39913324`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
+   - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
 12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
 12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
@@ -1243,6 +1253,11 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.
    - Confirm: the test passes and the email arrives.
+7. **T20B: set the client project's file variables on the portal project too** (`FILES_S3_BUCKET`,
+   `FILES_S3_REGION`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`; read access is enough, the
+   portal only signs downloads) before a tenant shows files in its portal. Without them the portal starts and
+   lists files, and a download answers `files_not_configured`.
+   - Confirm: on tenant one's portal, `portal.files.download` of a clean file answers a link that downloads it.
 - [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
 
 ## AI adapter, EU route, evaluation (track T13C)
@@ -1379,8 +1394,9 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: no value typed here was lost, and the vendor's settings no longer list the access.
 12.TIMP-8 (**owner, with the privacy notice**) **Add two sentences for the import**: column names, never contents, may be shared as a learned profile if an administrator allows it; and a trial period reads the old system on a schedule. The other lines for the notice are in `docs/design/part-40.md`, section 11.
    - Confirm: both sentences are in the published notice.
-12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
-   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
+12.TIMP-9 (replaced on 24 December 2026 by 12.TIMP-11) **Decide how hostile documents are read.** Answered on 22 December 2026 on a description that was too strong (a document that takes the process over may be able to read the server's files and keys), so the answer switches nothing on; the narrower process of step TIMPU1S15 is not in `main`, not closed, and changes nothing of this (`docs/DECISIONS.md`, "Part 40, reading documents: D12 corrected"). `intake.documents` stays off.
+12.TIMP-11 (**owner**) **Say yes or no to the document reader outside the server** (question D12 of `docs/OPEN_QUESTIONS.md`; design `docs/design/part-40.md`, section 15). With a yes there are two things to do: say it in the chat, and approve the Vercel Pro plan if that is not done yet (20 US dollars a month, the same approval that `docs/ACCOUNTS.md` waits for). No new account and no new key from you. Claude then builds the reader and tries it with made-up documents. Your yes does not switch document reading on: it stays off; only after every part of that trial has passed may it be switched on, as a step of its own. Without a yes nothing is rented or set up. Imports from files and from connected platforms do not wait for this.
+   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. After a yes `intake.documents` still stays off; only after the trial of section 15.8 has passed may it be switched on, as a step of its own.
 
 ## Offline use on real phones (track T21C)
 
@@ -1449,6 +1465,14 @@ Each of these is built behind an adapter with a stand-in and stays off until its
 - Accounting systems and bank statements, where a company keeps its books elsewhere.
 - Transport, and tracked phone numbers.
 
+### Part 50: inspection and preparation
+
+None blocks the build (`docs/design/part-50.md`, section 18).
+
+- 12.TPREP4-1 (from TPREP4) **The bucket's host in the security header of the portal.** As item 9.T03-2 for the app: add `https://<bucket>.s3.eu-central-1.amazonaws.com` to `connect-src` and `img-src` in `apps/portal/vercel.json`, else the browser refuses photos that somebody sends through a link. Waits for the bucket (item 2.11). To confirm: a photo sent from the page of a link arrives, with no "Content Security Policy" error in the browser's console.
+- 12.TPREP5-1 (**owner**) **A carrier with a system for bookings.** The build report names WeDrive; any carrier whose system can quote, book, find a booking by our own reference, tell its state and cancel will do. Needed: its description of the system, a test access, and its yes to being used from inside our app. Until then transports are written by hand and `transports.booking` stays off. To confirm: one test booking with the carrier's test access appears once at the carrier and with its number in the app.
+- 12.TPREP6-1 (**anyone with the phones**) **Photos on a real iPhone and a real Android phone**, after TPREP1 and again after TPREP6. Open a checklist, take ten photos, one of them sideways; they must appear upright within a minute. After TPREP6 also: aeroplane mode, ten photos, close the app, open it, switch the connection on; all ten arrive once. No browser in our tests has a real camera or a phone's storage rules.
+
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 
 Each platform must approve the owner's company's app before it may publish posts and read comments for customers. Until then a channel is built against a stand-in and stays off. The design is `docs/design/part-58.md`; what was read on each platform's pages is in its section 3. Where advertising (part 41) asks the same platform, make both requests together. None of this blocks the build.
@@ -1471,3 +1495,56 @@ Each platform must approve the owner's company's app before it may publish posts
    - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
 12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
    - Confirm: the texts are in the catalog and the notice.
+
+## Stored totals (part 32, track TS9B)
+
+Stored totals are built and off. In this order:
+
+- **TS9B-1** **Switch stored totals on for the first workspace that needs them.** When: the first
+  dashboard over a record type with 50,000 or more records appears. In the staff application open the
+  tenant, then Overrides, set `totals.rollups` to on (steps and the one condition:
+  `docs/RUNBOOK.md`, "Stored totals: switching on, reading, repairing"). Confirm: within a day
+  `totalsRollups.tenant` shows the workspace's stored totals as `live`. Usual time: 5 minutes.
+- **TS9B-2** **Measure the answer time on the hosted database, once**, after TS9B-1. Open that
+  dashboard, reload it several times and read the time of the `records.totals` calls in the browser's
+  developer tools; an answer from stored totals carries `computedAt`. The build's target is 150 ms at
+  the database side; the browser's time includes the network. Write the reading as a new row at the
+  end of `docs/KPI_LOG.md`, marked "hosted, TS9B-KT1". Usual time: 15 minutes.
+- **TS9B-3** **A proposal for your decision: one sentence in `CLAUDE.md`.** `CLAUDE.md`, "Data", says
+  a copy of record data is returned only after the record store re-checked the ids. Stored totals are
+  the one exception (`docs/contracts/permissions.md` §5.2). The proposed sentence is "Stored totals
+  (`tenant.totals_*`) answer only through the record store's `totals`, at most 120 seconds old
+  (permissions.md §5.2)." `CLAUDE.md` was not edited. Confirm: you say yes or no. Usual time: 5 minutes.
+
+## Connected platforms: Pipedrive (track TIMPV1)
+
+- [ ] **TIMPV1-1 (owner, first): the terms.** Read Pipedrive's terms in full, or have a lawyer do it, on one
+  question: may a competing product read a customer's data at that customer's request? Until this is ticked: no
+  account, no app, no live check, and `intake.pipedrive` stays off. Nobody has read the full terms; the notes of
+  part 40 report that a direct competitor may not use the service (`docs/design/part-40-sources.md` section 7.1;
+  the same question for eight vendors is item 12.TIMP-1).
+  - Confirm: a yes or no is an `OWNER:` line of `docs/DECISIONS.md`. On a no, the connector stays off.
+- [ ] TIMPV1-2 (only after a yes to TIMPV1-1): **a Pipedrive test account with sample data** (organisations,
+  persons, deals with archived ones and product lines, leads with custom fields, activities, notes, files).
+- [ ] TIMPV1-3 (after TIMPV1-2): **run the live check.** Set the account's personal token as
+  `INTAKE_PIPEDRIVE_TOKEN` (never in the repository), run `pnpm db:setup`, then `pnpm test:live intake-pipedrive`.
+  It only reads and prints counts and codes. The token can write, so revoke it afterwards.
+  - Confirm: the run passes and every object that has data gives rows.
+- [ ] TIMPV1-4 (Claude, with TIMPV1-3, before `intake.pipedrive` is switched on): **check the facts no live answer
+  has shown.** The counts do not show all of them; look at the answers where needed.
+  - Where leads and lead fields say that there is more, and whether `next_start` comes with it.
+  - Whether `activityFields` and `noteFields` exist as read and have a second page.
+  - `sort` with two names on `/leads/archived` and with a direction on `/files`; whether ids of notes and files
+    grow with time.
+  - The form of custom fields on leads, and of a custom phone field.
+  - The unit of `x-ratelimit-reset` (read as seconds; look at it first), what 429 and 403 mean, and whether
+    `next_start` counts rows the token may not see.
+  - Whether a changed line moves its deal's update time, and whether `/deals/products` gives the lines of archived
+    deals.
+  - The zone of times written `YYYY-MM-DD HH:MM:SS` (read as UTC).
+  - Whether person fields and rows say `emails` or `email`, `phones` or `phone`, `ims` or `im`, and `label_ids` or
+    `label`; which columns of activities stay empty.
+  - Whether lists can hold rows marked deleted, give `null` for an empty list, or give a cursor longer than 2,048
+    characters; whether a personal token works at `api.pipedrive.com` for every account.
+  - Confirm: each point is ticked in the head of `intake/sources/pipedrive.ts` or
+    `connectors/types/pipedrive.ts`, or the code is corrected.
