@@ -5408,3 +5408,73 @@ Track TIMPCB (branch `claude/final-build-timpcb`, Q40.507 to Q40.515) built the 
 Closing (23 December 2026, main 869ea4c4d merged): `pnpm verify` exit 0 in 1,810.2 s, 62,575 tests passed, 48 skipped; `pnpm test:e2e` exit 0, 190 passed in 35.4 min (over the suite's 2,100 s limit in `pnpm accept:run`; the track adds no browser test and nothing a screen uses).
 
 Not verified: GitHub's checks, which run on the pull request. Nothing uses the code yet, so no path from a real import to a published draft has been run. The first run of `frozen:reviewed` on 23 December failed on a shallow clone, which lacks the merge commits that record lines of other tracks name; after `git fetch --unshallow` it passed with no file changed.
+
+## Final build, track TIMPL1
+
+Track TIMPL1 (branch `claude/final-build-timpl1`, Q40.660 to Q40.670) built the shelf of learned import
+profiles: the closed format of a profile, two platform tables, four functions a workspace's server may call,
+the staff permission `intake.profiles` and the eight staff procedures `staff.intakeProfiles.*`. A workspace
+offers how the columns of a file map to fields, staff publish the offer as a profile that names no workspace,
+and any workspace may then read it. Nothing changes for people using the app: nothing calls the functions
+until track TIMPL, and there is no screen. Described in `docs/ARCHITECTURE.md`, "The shelf of learned import
+profiles (track TIMPL1)", and in the runbook, "Review an offered profile (track TIMPL1)".
+
+Deploy: three additive platform migrations (4030, 4031, 4032), no variable
+
+`4032` builds its index outside a transaction (`create index concurrently`). If that build breaks off
+halfway, the invalid index has to be dropped by hand before the migration runs again, as with 1100 and 1101.
+
+| Step | Title | Built on | Status |
+| --- | --- | --- | --- |
+| TIMPL1S01 | The format | Sonnet, medium | done |
+| TIMPL1S02 | Attack cases first | Opus, high | done at attempt 2: `main` was merged after the step had been issued, which the guard read as changed protected files; the tests are those of attempt 1 |
+| TIMPL1S03 | Tables and functions | Opus, high | done |
+| TIMPL1S04 | Staff permission and procedures | Opus, high | done |
+| TIMPL1S05 | Leaving and restoring | Sonnet, medium | done |
+| TIMPL1S06 | Harden: independent review | Opus, high | done |
+| TIMPL1S07 | Acceptance and documents | Opus, high (planned: Sonnet, medium) | attempt 1 failed by the orchestrator's own change to a check file after the step had been issued, and no builder ran; attempt 2, this section, on Opus at high by the owner's rule for a second attempt |
+
+Every step from S01 to S06 was reviewed by another agent on Opus at high. No Fable ran; the second look at S06 is in
+`autobuild/FABLE_OWED.md`.
+
+| Command (TIMPL1S07, 23 December 2026, on the merge of main 21abb65dc) | Result |
+| --- | --- |
+| `pnpm test packages/server/test/intake/learned/format.test.ts packages/server-admin/test/intake-profiles/publish-check.test.ts` | exit 0, 2 files and 70 tests passed |
+| `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | exit 0 each |
+| `K4_STEP=TIMPL1S07 pnpm kpi:k4 --gate` | first run exit 1 (one request failed), second run exit 0 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed; the track changed none |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` | no deleted file |
+| `pnpm accept:run --only verify,check:selftest --strict` | exit 1 twice: `verify` ran out of its 1,000 s (1001.3 s, then 1001.1 s on a rebuilt test database); `check:selftest` passed both times (43.2 s and 41.6 s, 191 fixtures of 37 checks) |
+| `pnpm verify`, run to its end because of that (`autobuild/CHAIN_C.md`, difference 5) | exit 0 in 1,886.1 s: 1,885 test files (1,858 passed, 27 skipped, 0 failed), 76,353 tests (76,303 passed, 50 skipped, 0 failed) |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP54, no value fits the format, the shape | every text of the schema is a header, a key, a signature, a table id or of a fixed list; 5,000 seeded wrong bodies all refused by the schema and by `publish` | 5,000 of 5,000 refused by `readLearnedBody` and 5,000 of 5,000 by `checkPublish`, the function `publish` calls (seed 40, 42 kinds); of one body of each kind, 40 refused by the procedure `publish` itself and 2 by the table, which cannot hold them | met |
+| K1 tenant isolation | 0 leaks | 0 leaks, 3,063 cases; tenant tables 106 of 106, procedures 250 of 250, jobs 54 of 54 | met |
+| K2 permissions | 100 % | 19,052 of 19,052 matrix cases | met |
+| K4 upgrade under load | 0 failed requests of at least 5,000, no job lost or run twice | first run 1 failed of 5,104 (missed), second run 0 failed of 5,106; 1,531 job events in each, 0 lost, 0 twice; `4030_intake_profiles.sql`, `4031_intake_profiles_fix.sql` and `4032_intake_profile_offers_profile_idx.sql` were held back and applied under load in both | met on the second run; the failed request was a read of `me` that the rehearsal's proxy answered with 502 (`ECONNRESET` from build B) about 31 s after the migrations, as seen in T06C and TINB2S13; cause not traced |
+
+**What the reviews found.** The independent review (TIMPL1S06) found no way for one workspace to read, change or
+delete another's offers and none to publish without the permission. It repaired eight low findings with
+tests: headers with letters nobody sees or digits of other scripts, entries of an offer's own list in
+another spelling, names of profiles with invisible signs or a phone number, the unused name of a joining
+offer, no limit on the number of offers (`4031`), and a withdrawal that read the whole table while it
+held the lock (`4032`). Its own review repaired one more: a phone number beside a year in the name of a profile.
+
+**What stays open** (`docs/THREAT_MODEL.md`, row `CF-8 (TIMPL1S06)`, seven points). A header of ordinary words, a
+person's name for example, passes the format, and only the staff member who confirms it stops it. A signature is 64
+characters staff cannot check, so a workspace's server that is made to lie could hide a text there. A workspace that
+offers the very text of a published profile keeps it published after the first one withdraws. SQL as `erp_client` can take the
+shelf's lock by its number and hold up withdrawals. A page of 50 offers of 64 KB each, sent on purpose, keeps the
+staff server busy for some seconds (calculated, not measured). A workspace that offered a profile itself can tell that some
+other workspace offered the same system. A phone number in digits of another script passes in a name.
+
+Licences: nothing was copied and no package was added; `@erp/server` now depends on `@erp/intake` of this repository.
+
+Not verified: no offer was ever made from a real import plan (track TIMPL makes them), and all offers of the tests
+are made up. No staff member has reviewed one, and there is no screen. No migration was run on a hosted database.
+`pnpm test:e2e` was not run in this step (the track has no screen). GitHub's checks run on the pull request. The Fable review of S06 is
+owed.
+
+Screens owed: Staff: offered and published profiles: review with unfamiliar words marked; publish, reject, rename, retire (`staff.intakeProfiles.offers`, `.offer`, `.publish`, `.reject`, `.list`, `.get`, `.rename`, `.retire`).

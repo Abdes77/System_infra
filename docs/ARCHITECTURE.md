@@ -71,6 +71,7 @@ runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model)
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print
               + tax (T15T), einvoice (T15X)
+              + intake (TIMPL1; the format of learned import profiles)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
@@ -140,6 +141,7 @@ Further rules, each enforced by a check in `pnpm verify`:
   `zod`, `date-fns`, `@date-fns/utc`, `@date-fns/tz`, `libphonenumber-js`, `leven` and `@noble/hashes`; no
   package may import it yet, only `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`
   (track TIMPK); TIMPS adds `server`.
+  Track TIMPL1 added `server` already, for the format of learned import profiles (section at the end).
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
@@ -254,6 +256,8 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `uptime_months` | `month date` (the first of the month), `availability_pct numeric(7,4)`, `downtime_seconds`, `source` (`betterstack`, `file`, `manual`), `note`, `held`, `fetched_at`, `computed_at`, `applied_at` |
 | `credit_schedule` | `below_pct numeric(7,4)`, `credit_pct int`; three rows from the migration: 99.9 → 10, 99.0 → 25, 95.0 → 50 |
 | `service_credits` | (`tenant_id`, `month`), `availability_pct`, `fee_minor`, `currency`, `credit_pct`, `credit_minor`, `state` (`none`, `computed`, `applied`, `waived`), `stripe_customer_id`, `stripe_txn_id`, `reason`, `computed_at`, `applied_at`, `applied_by` |
+| `intake_profiles` | `id uuid`, `name` (1 to 80 characters, written by staff), `version`, `state` (`published`, `retired`, `withdrawn`), `signatures text[]` (1 to 20), `body jsonb` (null exactly when `withdrawn`, at most 65,536 bytes), `published_by` (a staff id), `published_at`, `updated_at`; no column names a tenant (`platform.intake_profiles`, track TIMPL1) |
+| `intake_profile_offers` | `id uuid`, `tenant_id`, `offered_by`, `offered_at`, `state` (`offered`, `published`, `rejected`, `withdrawn`), `signatures text[]`, `body jsonb` and `unfamiliar text[]` (both empty once rejected or withdrawn), `profile_id`, `reviewed_by`, `reviewed_at`, `reason` (`platform.intake_profile_offers`, track TIMPL1) |
 
 Foreign keys tie `tenants` to `databases` and `plans`, and the tenant-owned platform tables to
 `tenants`. Migrations: `packages/db/migrations/platform/0001` to `0003` (schemas and grants,
@@ -331,6 +335,10 @@ Since track TSEC1 the path ends with `pg_temp` and every type name in a body car
 | `job_cursor_get(name)`, `job_cursor_set(name, cursor)` | where a scheduled job continues |
 | `domain_request(tenant_id, hostname)`, `domain_activate(tenant_id, hostname, remove = false)` | a tenant's custom domains (S097): add a pending `custom` row; activate it (after the app verified its DNS) or delete it; the answer lists the tenant's custom domains (`hostname` null only lists) |
 | `fx_rates_put(provider, batch)`, `fx_rates_on(provider, day)` | reference exchange rates (track T14R): store a batch of published rates (`INVALID_BATCH`); read the rates of the latest stored day not after a day (`UNKNOWN_PROVIDER`) |
+| `intake_profile_offer(tenant_id, offer_id, offered_by, signatures, body, unfamiliar)` | track TIMPL1: stores a workspace's offer; an id that is there already does nothing; `INVALID_OFFER`, `TENANT_NOT_FOUND`, `TOO_MANY_OFFERS` (`platform_api.intake_profile_offer`) |
+| `intake_profile_offers_of(tenant_id)` | track TIMPL1: that workspace's offers, newest first; the body only while an offer is open (`platform_api.intake_profile_offers_of`) |
+| `intake_profile_withdraw(tenant_id, offer_id)` | track TIMPL1: takes an offer back, and the profile it stands behind unless another workspace's published offer holds the same text; an offer of another workspace: nothing, no error (`platform_api.intake_profile_withdraw`) |
+| `intake_profiles_by_signature(signatures)` | track TIMPL1: the published profiles that share a signature, at most 20: id, name, version, signatures, body (`platform_api.intake_profiles_by_signature`) |
 
 Since migration `0102` (F-02) `branding_set` is granted to `erp_admin` only: the client role is
 refused with SQLSTATE `42501`, and the seed sets acme's logo through `platformApi('admin')`.
@@ -2962,6 +2970,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
 | `changeSets.list`, `get`, `preview` (track T11E) | `templates.read` |
 | `changeSets.create`, `apply` (track T11E) | `templates.write` |
+| `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -9014,3 +9023,119 @@ A role changes only when it has `customize`: it gets the allow-all rule for each
 ### Proof
 
 `packages/server/test/intake-setup/type-ops.expected.json` ties `setupOps` to the builder's editor: `expected.test.ts` there and `packages/builder/test/schema-editor/intake-type-ops.test.ts` read it, and neither writes it. When one fails, a rule changed on one side: change `setupOps`, the editor's functions and the file so that both tests agree. KIMP40 (`generated.test.ts`, 200 seeded set-ups) requires no role change beyond the rule above, no doubled field and no operation on a second run.
+
+## The shelf of learned import profiles (track TIMPL1)
+
+A workspace offers how the columns of a file map to fields, staff publish the offer as a profile that names
+no workspace, and any workspace may then read the profile. The design is `docs/design/part-40-changes.md`,
+decisions L3 to L9 and section 7. **Nothing calls the shelf yet**: making an offer from an import plan, the
+setting that allows it and the use of a profile are track TIMPL's, and there is no screen.
+
+### The format
+
+`packages/server/src/intake/learned/format.ts`, exported by `@erp/server`. A body holds `version: 1`, the
+key of a template and 1 to 20 tables. A table has an id (`t1` to `t20`), the signature of the file's table
+(64 lower-case hexadecimal characters), the number of columns (3 to 500), the key of a record type, how a row is matched
+and 1 to 200 fields, each with 1 to 5 headers and one of the listed transforms.
+
+- `learnedBodySchema` is the closed schema. Every object is strict. Every text is a header, a key
+  (`^[a-z][a-z0-9_]{0,39}$`), a signature, a table id or a member of a fixed list (`DATE_FORMATS`,
+  `DATE_TIME_FORMATS`, `BOOLEAN_PAIRS`); a test walks the schema and fails for any other text. A reference
+  points only at a table of the same body, and a body is at most 65,536 bytes as `jsonb` text (`bodyBytes`).
+- `readLearnedBody(value)` gives the body or a list of `{ path, code }`. Callers use this and not the schema
+  alone: its issues never repeat a value or the name of an unknown member.
+- `headerIssue(header)` says why a header may not leave its workspace, or null: `empty`, `email`, `url`,
+  `phone`, `date`, `digits` (more than four number signs of any script), `too_long` (over 60 characters)
+  or `invisible` (letters that draw nothing). It judges the header as the file has it, the same
+  without full-width and invisible signs, and its normalized form. `headerSchema` takes a header only in the
+  form `normalizeHeader` of `@erp/intake` gives and only when `headerIssue` finds nothing.
+- `unfamiliarHeaders(body, words)` lists the headers that are neither in the English or Swedish dictionary of
+  `@erp/intake` nor among `words` (the labels and keys of the template).
+
+What the format cannot stop: a header of ordinary words can be a person's name. It gets into a profile
+only when a staff member confirms it. `docs/THREAT_MODEL.md`, row `CF-8 (TIMPL1S06)`, has the open points.
+
+### The tables
+
+Migrations `4030_intake_profiles.sql`, `4031_intake_profiles_fix.sql` (the limit of 1,000 offers) and
+`4032_intake_profile_offers_profile_idx.sql` (an index, built outside a transaction).
+
+- `platform.intake_profiles` holds what every workspace may read. No column, comment or key names a workspace.
+- `platform.intake_profile_offers` holds who offered what and, in `profile_id`, the profile an offer stands
+  behind. A row without `offered_by` is a remembered withdrawal: it came before its offer, and keeps that
+  offer from being taken when it arrives later.
+
+`erp_client` has no right on either table. It reaches them only through the four functions of `platform_api`
+in "Narrow functions" above; none of them publishes. `erp_admin` writes both tables for staff.
+
+### Who may do what
+
+| Who | What | How |
+| --- | --- | --- |
+| a workspace's server (`erp_client`) | offer, list its own offers, withdraw them, read published profiles by signature | the four functions, wrapped in `platformApi()` |
+| staff with the permission `intake.profiles` | review, publish, reject, rename, retire | `staff.intakeProfiles.*` |
+
+`intake.profiles` is a staff permission: `owner` has it, `support` does not. The eight procedures are in
+`packages/api-contract-admin/src/intake-profiles.ts` and `packages/server-admin/src/procedures/intake-profiles.ts`.
+`offers`, `offer`, `list` and `get` read; `publish`, `reject`, `rename` and `retire` change, have strict inputs and
+each write their `platform.staff_audit` row (ids and codes) in the same transaction. The audit redacts
+`confirmHeaders`; the name of a profile stays there as typed. No answer to staff holds the workspace or the
+person behind an offer.
+
+`publish` runs `checkPublish` (`packages/server-admin/src/intake/publish-check.ts`) over the stored offer:
+the format again, the template and every key against its newest published version, the signatures of the
+offer against those of its body, the offer's own list of unfamiliar headers, and last `confirmHeaders`, which must
+be exactly that list joined with the one the staff side works out from the body. What is stored is the
+parsed body.
+
+### Withdrawing and the lock
+
+A withdrawal deletes the offer's text at once. If the offer was published, its profile (also a retired
+one) stays only when a published offer of **another** workspace with **the text the profile holds** stands
+behind it; otherwise the profile becomes `withdrawn` without its text, and the other offers behind it go
+back to `offered` for staff to judge again.
+
+`platform.intake_profiles_lock()` is one transaction lock for the whole shelf. The withdrawal, the four
+changes of staff and the deletion of a workspace take it before they lock an offer or a profile, and read what they decide on in a later
+statement, so a withdrawal and a publish at the same moment never leave a published profile without a
+standing offer. `intake_profile_offer` does not take it; it locks only its workspace's row.
+
+### Limits
+
+| Limit | Value | Answer beyond it |
+| --- | --- | --- |
+| open offers of a workspace | 50 | `TOO_MANY_OFFERS` |
+| offers a workspace ever made, withdrawn and rejected ones included | 1,000 | `TOO_MANY_OFFERS` |
+| remembered withdrawals of a workspace | 200 | `TOO_MANY_OFFERS` |
+| a body | 65,536 bytes | `INVALID_OFFER` |
+| signatures of an offer | 1 to 20, none twice | `INVALID_OFFER` |
+| unfamiliar headers of an offer | 2,000 of 1 to 60 characters | `INVALID_OFFER` |
+| profiles in one answer | 20, those that share the most signatures first | the rest is left out |
+
+### Leaving and restoring
+
+Deleting a workspace deletes its offers. A profile made from them stays published, also when no offer is
+left behind it, because it holds nothing of the workspace. A restore of a workspace changes neither table
+(`RESTORE_OUTSIDE` says `keep`), so it never brings a withdrawn text back. Offers are not in the export of a
+workspace.
+
+### What TIMPL has to call, and when
+
+1. **Before an offer is shown to the person**: `headerIssue` on every column of the table as the file has it, also those
+   that are not used; then `readLearnedBody` on the body it made. Its own rules of L4 (cells, members, the
+   workspace's name) are not in this code.
+2. **To send**: `unfamiliarHeaders` with the template's labels and keys, then
+   `platformApi().intake_profile_offer` with each signature of the body once; `publish` refuses an offer whose
+   signatures are not exactly those of its body. The same offer id may be sent again after a failure.
+3. **To list and withdraw**: `intake_profile_offers_of` and `intake_profile_withdraw`. A withdrawal may come
+   before its offer. The function checks the workspace, not the person: whether this person may withdraw is
+   TIMPL's to decide.
+4. **To use a profile**: `intake_profiles_by_signature`, then `readLearnedBody` on each answer, then the checks
+   of any import plan. The format allows `thousands` equal to `decimal`; only `planIssues` of `@erp/intake`
+   refuses that.
+
+### Proof
+
+`packages/server/test/intake/learned/format.test.ts` (the shape, 5,000 wrong bodies),
+`packages/server/test/isolation/intake-profiles.test.ts`, `packages/db/test/intake-profiles-tables.test.ts` and
+`packages/server-admin/test/intake-profiles/` (publishing, the attack cases, the races, leaving, the review).
