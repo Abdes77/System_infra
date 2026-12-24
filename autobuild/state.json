@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T01:27:07Z",
   "runner": "01LiNewyZLQ2whiQ3T9KxtBe",
   "lean": true,
-  "current": {
-    "id": "TPO9S09",
-    "phase": "review",
-    "attempt": 2,
-    "base": "e9ef40055c47a37c5c5a59030f6f0c68304c2b20",
-    "issued": false,
-    "issued_at": "2026-12-24T21:37:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO9S01": {
       "status": "done",
@@ -104,8 +95,12 @@
       "review": "applied"
     },
     "TPO9S09": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T23:20:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPO9S10": {
       "status": "todo",
@@ -138,5 +133,6 @@
   ],
   "watchdog": "trig_01X4oSV7RT4CcMtBkDWbVpqW",
   "runner_started_at": "2026-12-24T01:27:10Z",
-  "taken_over_at": "2026-12-24T21:37:23Z"
+  "taken_over_at": "2026-12-24T21:37:23Z",
+  "reason": "a small step goes into the plan before TPO9S10"
 }

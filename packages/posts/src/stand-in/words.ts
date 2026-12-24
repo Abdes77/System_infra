@@ -94,13 +94,28 @@ function look(text: string, wantCertain: boolean, taken: readonly Span[]): Found
   return found;
 }
 
+/** Without those that begin in the path of an address without `http(s)://`: that one goes on over them. */
+function outsideDoubtful(
+  certain: readonly FoundAddress[],
+  doubtful: readonly FoundAddress[],
+): FoundAddress[] {
+  let next = 0;
+  return certain.filter(({ from }) => {
+    while (next < doubtful.length && (doubtful[next]?.to ?? 0) <= from) next += 1;
+    return from <= (doubtful[next]?.from ?? Infinity);
+  });
+}
+
+const inOrder = <T extends Span>(spans: readonly T[]) => [...spans].sort((a, b) => a.from - b.from);
+
 /** All addresses of a text, in order (1, 2), and its mail addresses (3). */
 export function placesIn(text: string): { addresses: FoundAddress[]; mails: Span[] } {
-  const certain = look(text, true, []);
-  const mails = mailsIn(text, certain);
-  const taken = [...certain, ...mails].sort((a, b) => a.from - b.from);
-  const addresses = [...certain, ...look(text, false, taken)].sort((a, b) => a.from - b.from);
-  return { addresses, mails };
+  const all = look(text, true, []);
+  const mails = mailsIn(text, all);
+  // X counts `a.com/?to=https://b.com` as one address.
+  const certain = outsideDoubtful(all, look(text, false, mails));
+  const doubtful = look(text, false, inOrder([...certain, ...mails]));
+  return { addresses: inOrder([...certain, ...doubtful]), mails };
 }
 
 const HASHTAG = /(?<![\p{L}\p{Nd}\p{M}_&/])[#＃](?=[\p{Nd}\p{M}_]*\p{L})[\p{L}\p{M}\p{Nd}_]+/gu;

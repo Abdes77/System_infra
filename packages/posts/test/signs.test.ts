@@ -115,6 +115,7 @@ describe('phone numbers', () => {
     ['in a bracket after a word', 'Tel(08) 123 456 78', ['(08) 123 456 78']],
     ['with (+ after a word', 'Tel(+46 8 123 456 78)', ['(+46 8 123 456 78']],
     ['with + after a word', 'Tel+46 8 123 456 78', ['+46 8 123 456 78']],
+    ['after an address and a colon', 'ours.example.com:0812345678', ['0812345678']],
     ['after an address', 'https://a.example.com/(555) 123-4567', ['(555) 123-4567']],
     ['three, three and four after a 1 in a bracket', '(1.(555) 123-4567', ['(555) 123-4567']],
     ['after a number and a full stop', '555 05031. 123', ['05031. 123']],

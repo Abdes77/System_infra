@@ -49,7 +49,7 @@ export function measure({ seed = SEED, documents = DOCUMENTS } = {}) {
   const exceptions = [];
   for (let index = 0; index < documents; index += 1) {
     const kase = documentAt(seed, index);
-    const { pairs, isWhole, exceptions: thrown } = judgeCase(kase, seed);
+    const { pairs, isWhole, exceptions: thrown } = judgeCase(kase);
     const about = { index, group: kase.group, how: kase.how ?? kase.at ?? null };
     for (const what of thrown) exceptions.push({ ...about, what, doc: escaped(kase.doc) });
     const group = groups[kase.group];

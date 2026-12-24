@@ -22,7 +22,8 @@ const LABEL_SIGN = 'A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F';
 const LABEL = new RegExp(`[${LABEL_SIGN}]+(?:-+[${LABEL_SIGN}]+)*`, 'y');
 const LABEL_START = new RegExp(`[${LABEL_SIGN}]`, 'y');
 const SCHEME = /https?:\/\//iy;
-const PORT = /:[0-9]+/y;
+/** A port has five digits at most: `example.com:0812345678` is an address and a phone number behind it. */
+const PORT = /:[0-9]{1,5}(?![0-9])/y;
 /** What may stand between a `:` and the `@` of a user name with password. */
 const USER_INFO = /:[A-Za-z0-9._~!$&'*+,;=%:-]*/y;
 const PATH = new RegExp(`[/?#][${LABEL_SIGN}._~:/?#@!$&'*+,;=%-]*`, 'y');

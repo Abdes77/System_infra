@@ -67,11 +67,11 @@ export function findPlant({ name, network, path, rules }, seed) {
     const isCheck = name === 'check';
     const kase = isCheck ? roundCase(next, index) : limitCase(next, { network, path }, index);
     const options = isCheck ? { ignore: true } : { rules: { [network]: rules } };
-    const { pairs } = judgeCase(kase, seed, options);
+    const { pairs } = judgeCase(kase, options);
     const found = pairs.find((one) => (one.sent?.refused ?? null) !== null);
     if (found === undefined) continue;
     // Refused by the network as it is: that is a disagreement of its own and not this fault.
-    if (!isCheck && judgeCase(kase, seed).pairs.some((one) => (one.sent?.refused ?? null) !== null))
+    if (!isCheck && judgeCase(kase).pairs.some((one) => (one.sent?.refused ?? null) !== null))
       continue;
     return { name, found: true, documents: index + 1, code: found.sent.refused };
   }

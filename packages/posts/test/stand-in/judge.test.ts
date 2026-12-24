@@ -993,6 +993,24 @@ describe('the words the judge finds', () => {
     }
     expect(lengthOf('https://a.co,@b', 'x_weighted')).toBe(26);
   });
+  it('reads an address in the path of another as a part of that one, as X does', () => {
+    const found = (text: string) =>
+      placesIn(text).addresses.map((one) => [text.slice(one.from, one.to), one.certain]);
+    const whole = 'a.se/?to=https://b.se';
+    expect(found(`${whole} https://c.se`)).toEqual([
+      [whole, false],
+      ['https://c.se', true],
+    ]);
+    // `twitter-text` 3.1.0 answers 23 too.
+    expect(lengthOf(whole, 'x_weighted')).toBe(23);
+    expect(marksIn('a.se/@ours+https://b.se/')).toEqual({ hashtags: 0, mentions: 0 });
+    expect(found('a.se,https://b.se')).toEqual([
+      ['a.se', false],
+      ['https://b.se', true],
+    ]);
+    // The host of a mail address is none that could go on over another.
+    expect(found('c@a.se?to=https://b.se')).toEqual([['https://b.se', true]]);
+  });
   it('counts a hashtag and a mention that an address follows without a blank', () => {
     expect(marksIn('#日a.example.com ＃a.example.com')).toEqual({ hashtags: 2, mentions: 0 });
     expect(marksIn('＠a.example.com')).toEqual({ hashtags: 0, mentions: 1 });

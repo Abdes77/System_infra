@@ -197,6 +197,21 @@ describe('the documents', () => {
     }
   });
 
+  it('have finished pictures of the least bytes, the most and any between, whatever the document', () => {
+    // The first file of the first channel: the bytes of each document are drawn anew.
+    const bytes = Array.from({ length: 400 }, (_, i) => documentAt(5, i))
+      .filter(({ group }) => group === 'good')
+      .flatMap((kase) => {
+        const { network, form, sent } = judgeCase(kase).pairs[0] ?? {};
+        return network !== 'google_business' && form === 'picture' && sent?.plan
+          ? [sent.plan.media[0]?.bytes]
+          : [];
+      });
+    expect(bytes).toContain(1);
+    expect(bytes).toContain(5_000_000);
+    expect(new Set(bytes).size).toBeGreaterThan(5);
+  });
+
   it('are of the four groups in their shares', () => {
     const groups = Array.from({ length: 200 }, (_, i) => documentAt(5, i).group);
     const of = (group: string) => groups.filter((one) => one === group).length;
@@ -235,7 +250,7 @@ describe('a run', () => {
     const kase = Array.from({ length: 50 }, (_, i) => documentAt(7, i)).find(
       (one) => one.group === 'good' && Object.hasOwn(one.doc.channels, 'channel-x'),
     );
-    const { pairs } = judgeCase(kase, 7, { rules: { x: plant?.rules } });
+    const { pairs } = judgeCase(kase, { rules: { x: plant?.rules } });
     const codes = pairs.map((one) => [one.network, one.sent?.refused]);
     expect(codes).toContainEqual(['x', 'choice_missing']);
     expect(codes.filter(([, code]) => code !== null)).toHaveLength(1);

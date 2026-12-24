@@ -163,7 +163,7 @@ function safeForm(kase, id) {
  * What became of one document: for each channel its network, form, the codes the check refused it with,
  * or how it was sent. `exceptions`: what either side threw. `ignore`: the check's answer is thrown away.
  */
-export function judgeCase(kase, seed = 0, { rules = {}, ignore = false } = {}) {
+export function judgeCase(kase, { rules = {}, ignore = false } = {}) {
   const exceptions = [];
   let issues;
   try {
@@ -191,7 +191,7 @@ export function judgeCase(kase, seed = 0, { rules = {}, ignore = false } = {}) {
     if (known === null)
       return [{ ...pair, sent: { refused: 'no such network', parts: [], plan: null } }];
     try {
-      const plan = planOf(mulberry32(seedOf(seed, ids.indexOf(id))), kase, id);
+      const plan = planOf(mulberry32(seedOf(kase.seed, ids.indexOf(id))), kase, id);
       const { worksForMs } = kase;
       pair.sent = send(pair.network, plan, { rules: rules[pair.network], worksForMs });
     } catch (error) {

@@ -86,6 +86,8 @@ describe('rule 2: an address without http(s)', () => {
     ['any case of the last label', 'Example.COM', 'Example.COM'],
     ['after CJK', '日本example.com', 'example.com'],
     ['a short word that is a last label', 'is.it', 'is.it'],
+    ['more digits than a port has', 'example.com:0812345678', 'example.com'],
+    ['another in its path', 'a.se/?to=https://b.se', 'a.se/?to=https://b.se'],
     ['a sentence without a blank', 'ours.example.com.Then we', 'ours.example.com'],
     ['the longest known host', 'example.com.se.nosuch.x1', 'example.com.se'],
     // X counts 23 for it; no blank stands between it and the `@` in the path before.

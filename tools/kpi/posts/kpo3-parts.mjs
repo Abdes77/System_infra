@@ -39,11 +39,13 @@ export function formsOf({ mediaNeeded, pictures, video }) {
 
 /**
  * A document without channels, and what stands beside it: the context of the check, how long the networks
- * work on a post, and by id of a file how many bytes its finished form shall have (`finished`).
+ * work on a post, by id of a file how many bytes its finished form shall have (`finished`), and the seed of
+ * the bytes that are left open: one for each document, else they would be the same ones in all of them.
  */
 export function newCase(next, group) {
   return {
     group,
+    seed: between(next, 0, 0x7fffffff),
     doc: {
       format: 1,
       language: pick(next, ['en', 'sv', 'ar', 'ja', 'pt-BR']),

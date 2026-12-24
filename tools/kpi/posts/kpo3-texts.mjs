@@ -71,6 +71,9 @@ const AROUND_ADDRESSES = [
   ...ADDRESSES,
   ...NEARLY,
   { text: 'ours.example.com.Then', x: 23 + 5 },
+  // One address, though another stands in its path; and one with more digits behind it than a port has.
+  { text: 'a.se/?to=https://b.se', x: 23 },
+  { text: 'ours.example.com:123456', x: 23 + 7 },
   light('today.Come'),
 ];
 
@@ -265,6 +268,10 @@ export const HOSTILE_WORDS = [
   'ﬃ',
   'Å',
   '한국',
+  'ours.example.com:0812345678',
+  'https://ours.example.com:0812345678/a',
+  'a.se/?to=https://b.se',
+  'a.se/@ours+https://b.se/',
 ];
 
 /** Hostile and plain pieces side by side, with and without blanks between. */
