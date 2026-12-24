@@ -212,3 +212,21 @@ for a chance red only on a pruned database. Into every new brief; running tracks
 Owed by chain D itself: a small repair step on a fresh machine for its own two speed tests
 (`packages/server/test/intake/ai-map-limits.test.ts`, 2 s limit; `packages/server/test/intake/decide/speed.test.ts`),
 by cause, no limit raised blindly.
+
+## 17. State at 17:10 UTC, 24 December
+
+- **Main is 09b89123d** (pull request 205, TIMPP, merged by this session after reading the orders; before it 207, the
+  owner's new order of groups, and 206).
+- **Chain D repairs 1** (session_01Mqro96VRmUN3RXfDSyAVBF, branch `claude/chain-d-repairs-1`): the three
+  time-dependent tests of part 40. Causes found: the clock test's start had a fraction; the matching wrote each value
+  as canonical JSON twice and looked up records it knew; the mapping indexed every column twice and built 100,000
+  pairs where 10,000 are read. Ruling: `ai-map-limits.test.ts` measures CPU time, best of three, as
+  `decide/speed.test.ts` does; limit and data unchanged; a DECISIONS line signed by the independent reviewer. In
+  review; then prune, one full verify, K1, "ready", lane.
+- **Lane, ours**: 163 (TIMPCO: merges main locally on its cleaned machine, verify, e2e; K1 is run by the chain session
+  on the pushed head on another machine if its own is red only by timeouts), then repairs 1, 197 (TLFC, waits for "at
+  the head, merge main": give it when a working place is free), 189 (TIMPL1, archived).
+- **Working, 14**: TIMPS1, TIMPU1, TIMPVG, TWS1, TWS11, TUI05, TUI08, TUI09, TUI19, TUP5, TIMPCO, TUI04, TUI10,
+  repairs 1. Next free place: TLFC's lane turn, then TIMPVM (with its findings), then `next --chain d` in the order
+  of board order 372.
+- **Never type a commit id**: `git rev-parse` every time (a session failed to start at 16:33 UTC for that reason).
