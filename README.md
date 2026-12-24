@@ -483,6 +483,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 2. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
 3. Pull request 138, T20C, chain e. Deploy: nothing
 4. Pull request 215, TIMPU1: package intake-docs, reading a document into lines and tables in its own process; imported by nothing, document reading stays off (order 220); two security checks allow the one file host.ts (owner, 22 December), chain d. Deploy: nothing: no variable, no start-up check, no migration, no feature key
+5. Pull request 128, Chain E bundle 1: TADB (132), TADG (124), TADW (139), TLFR (135) and chain E's records with the catalog entries of TADR and TADQ; it answers the single entries 135, 139, 124, 132, chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -585,7 +586,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 472; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T23:17Z, orders read 469 of 472; 12 places
 - d: last heard from 2026-12-24T23:20Z, orders read 472 of 472; 14 places
-- e: last heard from 2026-12-24T23:13Z, orders read 466 of 472; 26 places
+- e: last heard from 2026-12-24T23:21Z, orders read 466 of 472; 26 places
 - f: last heard from 2026-12-24T23:20Z, orders read 472 of 472; 27 places
 
 ## Held by the owner
