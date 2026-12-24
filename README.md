@@ -516,6 +516,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADV: chain e, since 2026-12-22T22:34Z
 - TADW: chain e, since 2026-12-22T14:06Z
 - TADY: chain c, since 2026-12-23T16:35Z
+- TAS1: chain f, since 2026-12-24T23:12Z
 - TAS3: chain e, since 2026-12-24T21:35Z
 - TAS5: chain f, since 2026-12-24T23:10Z
 - TAS8: chain f, since 2026-12-24T23:10Z
