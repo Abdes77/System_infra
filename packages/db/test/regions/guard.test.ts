@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const driver = vi.hoisted(() => ({
-  /** The clients of tenant databases made (platform-api.ts makes its own without `types`). */
+  /** The clients of tenant databases made (`madeByTenantPools`), not platform-api.ts's own. */
   made: [] as { login: string; database: string }[],
   /** The database of every client made, whoever made it. */
   every: [] as string[],
@@ -24,6 +24,7 @@ const driver = vi.hoisted(() => ({
 
 vi.mock('postgres', async (importOriginal) => {
   const actual = await importOriginal<typeof import('postgres')>();
+  const { madeByTenantPools } = await import('./recording.ts');
   type Fn = (...args: unknown[]) => unknown;
   const real = actual.default as unknown as Fn;
   const recording = (...args: unknown[]): unknown => {
@@ -32,7 +33,7 @@ vi.mock('postgres', async (importOriginal) => {
     const url = new URL(args[0]);
     const login = url.username;
     driver.every.push(url.pathname.slice(1));
-    if ((args[1] as { types?: unknown } | undefined)?.types) {
+    if (madeByTenantPools('guard.test.ts')) {
       driver.made.push({ login, database: url.pathname.slice(1) });
     }
     const unsafe = sql.unsafe;

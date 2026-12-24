@@ -13,7 +13,7 @@ export interface RecordedClient {
   login: string;
   /** The PostgreSQL name of the database. */
   database: string;
-  /** A tenant pool of tenant-db.ts (it alone sets `types`), not a platform or a check's client. */
+  /** A tenant pool (`madeByTenantPools`), not a platform or a check's client. */
   tenant: boolean;
 }
 
@@ -34,6 +34,18 @@ export function resetRecorded(): void {
 
 type Fn = (...args: unknown[]) => unknown;
 
+/**
+ * Whether the client being made is a pool of tenant-db.ts, by the file that calls the driver: every
+ * kind of connection has the same options since all of them take `JSON_TYPES`. Called by the wrapper
+ * of the driver itself, whose own file (`wrapper`) and this one are skipped; only the next caller
+ * counts, because tenant-db.ts also asks the platform's functions, whose client is their own.
+ */
+export function madeByTenantPools(wrapper = 'recording.ts'): boolean {
+  const frames = (new Error().stack ?? '').split('\n').slice(1);
+  const caller = frames.find((f) => !f.includes('recording.ts') && !f.includes(wrapper));
+  return caller?.includes('/packages/db/src/tenant-db.ts') ?? false;
+}
+
 export function recordPostgres<T extends { default: unknown }>(actual: T): T {
   const real = actual.default as Fn;
   const recording = (...args: unknown[]): unknown => {
@@ -43,7 +55,7 @@ export function recordPostgres<T extends { default: unknown }>(actual: T): T {
     const client: RecordedClient = {
       login: url.username,
       database: url.pathname.slice(1),
-      tenant: Boolean((args[1] as { types?: unknown } | undefined)?.types),
+      tenant: madeByTenantPools(),
     };
     recorded.made.push(client);
     for (const name of ['unsafe', 'begin', 'reserve'] as const) {
