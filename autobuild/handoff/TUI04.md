@@ -1,18 +1,19 @@
-# Hand-over of track TUI04, renewed 24 December 2026, 17:00 UTC (chain D)
+# Hand-over of track TUI04, renewed 24 December 2026, 19:10 UTC (chain D)
 
 Branch `claude/final-build-tui04-d` (chain D's copy; the old branch `claude/final-build-tui04` stays untouched). How far the run is, exactly: `node autobuild/ab.mjs status`.
 
 ## Where the track is
 
-- **Closed and reviewed (5 of 24):** S01, S02a, S02b, S03, S01b.
-- **Next: S01c** (new): the two ways to more rights at a template upgrade that S01b's review left (`autobuild/reports/TUI04S01b.review.md`, part C). It touches permissions: independent review on the stronger model while the week's usage is under 70 %. The track is not merged without it.
-- **Then** S04 to S19, one step at a time. No pull request exists.
+- **Closed and reviewed (6 of 24):** S01, S02a, S02b, S03, S01b, S01c.
+- The rights part is done: S01c closed what S01b's review left, reviewed twice (`autobuild/reports/TUI04S01c.{review,second-look}.md`). Its two last lines in `docs/DECISIONS.md` wait for the chain session's word: a refused rollback, and an older low gap.
+- **Next: S04** to S19, one step at a time. No pull request exists.
 
 ## Verified, and on what
 
 - Main `4b92b1610` is merged (`9d07091e0`): full verify exit 0 in 3,144 s, 90,588 tests. The hand-joined rights code of that merge was reviewed in S01b's review.
 - `pnpm kpi:k1 --gate` on `4ab5e34c9`: exit 0, 0 leaks in 3,614 cases, 340 s.
 - S01b with its review: full verify exit 0 in 3,210 s, 90,594 tests; K2 100 %.
+- S01c with its review: full verify exit 0 in 2,896 s; K2 100 %.
 - Not run on this branch since the merge: browser tests, K6.
 
 ## Carry on
