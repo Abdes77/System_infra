@@ -75,6 +75,12 @@ one line `Changed after the full run:` that names every changed file by full pat
 - **At each merge of `main`** (only between two steps; the numbers are the orders):
   - fast-check is 5.0.1: every `fc.assert` is awaited (118).
   - K1 is stricter since PR 184: a new table that names a tenant must be in the fingerprint of `whole.ts` (433).
+    Never an untrue exemption (441).
+  - A full verify red in `packages/server/test/inbox/ai/kpi.test.ts` with 'missing outcomes': that one file may be held from commit 66ed8d51b, with a
+    DECISIONS line, and takes main's side at the next merge; never c54d2b19b. Red only at its p95 line is main's: report "not met on time" (447, 453).
+  - The record store of main pages wrongly by `createdAt` or `updatedAt`. Nobody here touches `packages/records/src/store`; a step that pages records by
+    a time names the file in its report and takes no such test as proof (448, 450).
+  - Migration numbers: only `tenant/4198`. Another number: ask the chain session first (442, 446).
   - After PR 211 `$n::jsonb` with JSON text stores an object, and `$n::text::jsonb` stays right; a new `postgres(` call needs the constant of the JSON
     types (432).
   - `autobuild/tracks/part-*.json`: our own side, with `main`'s values of `priority` (384). A test we did not change: `main`'s side.
