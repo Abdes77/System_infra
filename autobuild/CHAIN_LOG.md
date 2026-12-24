@@ -455,3 +455,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 04:36 UTC: TS10B 12 of 40; the restore gap (order 240) is its new step TS10BS12a (migration 3814). Condition: `sites.core` stays off until that rule is in main; if websites are ready first, chain A brings it as a small repair.
 - 2026-12-24 04:37 UTC: TAB1 18 of 18, all closing checks green but K4 (1 of 5,115 lost while the old server drained; probably 178's fault in main, being checked); then ready for the lane.
 - 2026-12-24 04:42 UTC: T13B merged main 3dc414200 locally (44de04715, not pushed), Fable review of the merge: no fault; 83,829 passed, 3 chance cases pass alone; K1 0 leaks. After its browser suite and K3 to K7 its place goes to TPO10.
+- 2026-12-24 04:42 UTC: batch 5's agent disturbed the running verify of batch 4 twice (04:40, 04:41 UTC: any vitest file runs the database's global setup); a red of that run is not searched but run again on a rebuilt erp_test.
