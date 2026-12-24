@@ -6,10 +6,10 @@ import { Label } from '@erp/ui';
 import {
   draftOf,
   isKnownField,
+  valueOf as readDraft,
   SettingField,
   type SettingFieldDescription,
   type SettingFieldTexts,
-  valueOf as readDraft,
 } from '@erp/ui/setting-field';
 import { type Declaration, sameValue } from './queries';
 

@@ -2,7 +2,7 @@
 // named preset. The preset stands in the address. Per module every setting: the built-in value and,
 // where a preset may hold it, the preset's value with "Set" and "Remove". Seen with `tenants.read`,
 // changed with `plans.write`. A new named preset exists once its first value is set.
-import type { Plan, SettingPresetRow } from '@erp/api-contract-admin';
+import type { Plan } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Button, Input } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -29,6 +29,7 @@ import {
   type PresetData,
   presetQuery,
   readAgain,
+  type SettingPresetRow,
   storeChange,
   validatePresetsSearch,
 } from './queries';
@@ -307,8 +308,7 @@ function Values({
   const rowOf = (module: string, key: string) =>
     data.rows.find((r) => r.module === module && r.key === key);
   const unused = data.rows.filter(
-    (r) =>
-      !modules.some((m) => m.module === r.module && m.settings.some((s) => s.key === r.key)),
+    (r) => !modules.some((m) => m.module === r.module && m.settings.some((s) => s.key === r.key)),
   );
 
   /** The count of workspaces is said before every change: it is asked again. */
@@ -511,9 +511,7 @@ function Values({
                 </code>
                 {changedLine(row)}
                 {canWrite ? (
-                  <div>
-                    {removeButton(row.module, row.key, name, { there: true, read: false })}
-                  </div>
+                  <div>{removeButton(row.module, row.key, name, { there: true, read: false })}</div>
                 ) : null}
               </article>
             );

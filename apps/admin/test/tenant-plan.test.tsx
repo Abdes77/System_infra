@@ -121,7 +121,12 @@ function overrides(): Overrides {
 }
 
 async function answer(path: string, input: unknown): Promise<unknown> {
-  const v = input as { key: string; enabled: boolean | null; value: number | null; planKey: string };
+  const v = input as {
+    key: string;
+    enabled: boolean | null;
+    value: number | null;
+    planKey: string;
+  };
   switch (path) {
     case 'staff.me':
       return { staffId: 's1', roleKey: 'owner', permissions: server.permissions };

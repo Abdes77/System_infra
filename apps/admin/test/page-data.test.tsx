@@ -580,6 +580,9 @@ describe('admin pages load their data before they show', () => {
     for (const page of PAGES) {
       fake.failures = { [page.failing]: 'INTERNAL_SERVER_ERROR' };
       fake.counts = {};
+      // A first load: the plan tab keeps what an earlier entry read and only says that the
+      // newest values could not be loaded (tenant-plan.test.tsx holds that).
+      app.queryClient.removeQueries({ queryKey: ['tenants', 'overrides'] });
       await app.go(page.path);
       await vi.waitFor(() => expect(app.tenantsPage(), page.name).toBe(false));
       if (page.tab) await app.openTab(page.tab);

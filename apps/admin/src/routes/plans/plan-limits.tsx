@@ -224,8 +224,7 @@ export function PlanLimits({
                           </Field>
                         </form>
                       ) : (
-                        ((amount === 0 ? zeroValue(t, key, number) : null) ??
-                        number.format(amount))
+                        ((amount === 0 ? zeroValue(t, key, number) : null) ?? number.format(amount))
                       )}
                     </TableCell>
                     {canWrite ? (

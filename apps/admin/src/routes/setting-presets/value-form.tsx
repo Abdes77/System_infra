@@ -1,7 +1,6 @@
 // The drawer that sets one value of a preset. It keeps the value it was opened with: a read in
 // between changes nothing under the typing. The procedure keeps no version, the last writer wins.
 // When a save gets no answer, the preset is read again and tells whether it arrived (`outcomeOf`).
-import type { SettingPresetRow } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Label } from '@erp/ui';
 import { SettingField, type SettingProblem } from '@erp/ui/setting-field';
@@ -10,7 +9,14 @@ import { useState } from 'react';
 import { api, errorCode, issuesOf, meQuery } from '../../api';
 import { FormDrawer, issueKeys, issueText } from '../../views/page-parts';
 import { currencyDigits, fieldOf, useFieldTexts } from './field';
-import { type Declaration, outcomeOf, readAgain, sameValue, storeChange } from './queries';
+import {
+  type Declaration,
+  outcomeOf,
+  readAgain,
+  type SettingPresetRow,
+  sameValue,
+  storeChange,
+} from './queries';
 
 export type Target = {
   preset: string;

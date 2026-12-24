@@ -93,7 +93,9 @@ export function PresetSection({
   };
 
   // The one in force is offered also when its last value was removed since.
-  const offered = [...new Set([...(names.data ?? []), ...(asked?.from ? [asked.from] : [])])].sort();
+  const offered = [
+    ...new Set([...(names.data ?? []), ...(asked?.from ? [asked.from] : [])]),
+  ].sort();
 
   return (
     <section data-slot="tenant-preset" className="flex min-w-0 flex-col items-start gap-3">

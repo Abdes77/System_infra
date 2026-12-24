@@ -1,7 +1,7 @@
 // The queries of `/setting-presets`: the declarations of the module settings
 // (`settingPresets.modules`), every value of one preset (`settingPresets.list`, all its pages) and
 // the preset the address names. The plan tab reads the named presets from here too.
-import type { SettingDeclarationInfo, SettingPresetRow } from '@erp/api-contract-admin';
+import type { SettingDeclarationInfo } from '@erp/api-contract-admin';
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { api } from '../../api';
 
@@ -14,6 +14,10 @@ export const isPresetName = (name: string): boolean =>
   PLAN_PRESET.test(name) || NAMED_PRESET.test(name);
 
 export type Declaration = SettingDeclarationInfo;
+/** One stored value, as `settingPresets.list` answers it. */
+export type SettingPresetRow = Awaited<
+  ReturnType<typeof api.staff.settingPresets.list>
+>['rows'][number];
 export type PresetData = { rows: SettingPresetRow[]; presets: string[] };
 
 export function validatePresetsSearch(raw: Record<string, unknown>): { preset?: string } {
@@ -120,8 +124,7 @@ export async function storeChange(
     const others = old.rows.filter((r) => r.module !== at.module || r.key !== at.key);
     return {
       rows: row ? [...others, row] : others,
-      presets:
-        row && !old.presets.includes(preset) ? [...old.presets, preset].sort() : old.presets,
+      presets: row && !old.presets.includes(preset) ? [...old.presets, preset].sort() : old.presets,
     };
   });
   // Every preset: each answer holds the list of the names.

@@ -158,12 +158,7 @@ export function PlanTab({ tenantId, canWrite }: { tenantId: string; canWrite: bo
               {retry}
             </div>
           ) : null}
-          <PlanView
-            key={tenantId}
-            tenantId={tenantId}
-            data={overrides.data}
-            canWrite={canWrite}
-          />
+          <PlanView key={tenantId} tenantId={tenantId} data={overrides.data} canWrite={canWrite} />
         </>
       ) : overrides.isError ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -599,9 +594,7 @@ function PlanView({
                     <TableCell data-slot="limit-default">{cell(defaultOf(l.key))}</TableCell>
                     <TableCell data-slot="limit-plan">{cell(l.plan)}</TableCell>
                     <TableCell data-slot="limit-override">{cell(l.override)}</TableCell>
-                    <TableCell data-slot="limit-effective">
-                      {effective(l)}
-                    </TableCell>
+                    <TableCell data-slot="limit-effective">{effective(l)}</TableCell>
                     {canWrite ? (
                       <TableCell className="text-end">
                         <Button

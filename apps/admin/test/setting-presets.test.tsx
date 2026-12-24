@@ -156,12 +156,7 @@ const PLANS = [
 ];
 
 let stored: SettingPresetRow[];
-const value = (
-  preset: string,
-  key: string,
-  v: unknown,
-  module = 'shell',
-): SettingPresetRow => ({
+const value = (preset: string, key: string, v: unknown, module = 'shell'): SettingPresetRow => ({
   preset,
   module,
   key,
@@ -462,9 +457,7 @@ describe('the values of a preset', () => {
     await click(button(dialog(), label('openNew')));
     expect(router.state.location.search).toEqual({ preset: 'gold' });
     expect(choice().value).toBe('gold');
-    expect(page.host.querySelector('[data-slot="preset-new"]')?.textContent).toBe(
-      label('newNote'),
-    );
+    expect(page.host.querySelector('[data-slot="preset-new"]')?.textContent).toBe(label('newNote'));
     await openRows();
     await save();
     expect(fake.set).toHaveBeenCalledWith({
