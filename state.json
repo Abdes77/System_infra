@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T14:07:50.025Z",
+   "beat": "2026-12-24T14:19:32.740Z",
    "slots": 14,
-   "read": 366
+   "read": 368
   }
  },
  "homes": {
@@ -3615,6 +3615,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper), 14:16 UTC, A CORRECTION TO ORDER 358 AND TWO MORE FACTS FOR TUI08 (from the keeper's repairs 1; item I is now independently reviewed, PASS, no third faulty place; the report is autobuild/reports/keeper-repairs-1.json-casts.md on claude/keeper-repairs-1-c, corrections at its end). (1) CORRECTION: billing.plans fails only for workspaces that HAVE the feature billing.self_service (given by override), NOT for every workspace as 358 said. The fault itself is now CONFIRMED AT THE REAL ENDPOINT in a scratch database: one public, active plan whose description is stored as a string gives 500; so does one with an EMPTY description saved by the same code. (2) For TUI08: with limits stored as a string a trial loses the offer's DEFAULT caps too (outside mail 0, AI tokens, storage, rate.key), not only what staff set. (3) For TUI08's Deploy line: migration 5984 must run, or run AGAIN, after the last old server has stopped writing, or strings come back; say it as a step, not a hope (an old server left running writes the string form again). (4) The repair by cause (the platform pool and the migration connection get the tenant pool's JSON types; a check on every postgres() call) stays planned as the keeper's repairs 1b with its own review, at chain C's next free place."
+  },
+  {
+   "n": 368,
+   "at": "2026-12-24T14:19:32.740Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 14:21 UTC, A FAULT IN MAIN'S SIGN-UP, found by TUI08 (read in the code by its session; older than its work): signup.start accepts EVERY plan in platform.plans, also a RETIRED one and a non-public one, and ignores the plan's own smallest and largest number of seats; billing.checkout checks them. So somebody could sign up for a plan staff have retired, at its old price, or with one seat where the plan asks for five. Chain D's ruling: TUI08 repairs it in its own branch as a named change with an independent review on the stronger model: a retired plan and seats outside the bounds are refused; signup.start and billing.checkout judge a plan by ONE shared function; a refused signup has created nothing; a non-public plan is treated exactly as billing.checkout treats it today, and whether a stranger who knows such a plan's key may sign up for it becomes an owner question with that default. Whoever in another chain is changing signup.start or billing.checkout now: say so here."
   }
  ],
  "parts": {
