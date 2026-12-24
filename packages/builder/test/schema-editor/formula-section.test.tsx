@@ -470,6 +470,16 @@ describe('the sections of the field form', () => {
     expect(kinds(emptyDraft('text'))).toEqual(['add', 'update']);
   });
 
+  it('QU05.38 the text of a switch has room for a second line on a phone', async () => {
+    const o = await open();
+    await addField(o, 'Note');
+    await turnOn(o, 'showWhen');
+    const on = get(section(o, 'showWhen'), 'switch', o.t('data.formula.showWhen.on'));
+    const label = document.querySelector(`label[for="${on.id}"]`);
+    expect(label?.classList.contains('leading-snug')).toBe(true);
+    expect(label?.classList.contains('leading-none')).toBe(false);
+  });
+
   it('QU05.23 says that a required field stays visible', async () => {
     const o = await open();
     await addField(o, 'Note');
@@ -598,6 +608,9 @@ describe('storing the result', () => {
     expect(all(form(o), 'switch', o.t('data.formula.stored.label'))).toEqual([]);
     await write(o, 'computed', 'rel.amount');
     const stored = () => get(form(o), 'switch', o.t('data.formula.stored.label'));
+    // Its text has room for a second line on a phone (QU05.38).
+    const label = document.querySelector(`label[for="${stored().id}"]`);
+    expect(label?.classList.contains('leading-snug')).toBe(true);
     await press(stored());
     const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
     expect(dialog.textContent).toContain(o.t('data.formula.stored.confirm'));

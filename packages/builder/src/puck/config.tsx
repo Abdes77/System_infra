@@ -135,7 +135,6 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
                   type="button"
                   size="sm"
                   variant="outline"
-                  aria-label={`${t('pages.addAction')} (${t('pages.event', { name: event })})`}
                   onClick={() => set(event, newAction('openPage'))}
                 >
                   {t('pages.addAction')}: {t('pages.event', { name: event })}

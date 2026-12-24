@@ -133,7 +133,7 @@ export function FieldForm({
         <>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${base}-key`}>{t('data.field.key')}</Label>
-            <div className="flex items-center gap-1">
+            <div dir="ltr" className="flex items-center gap-1">
               <span className="text-sm text-muted-foreground" aria-hidden="true">
                 {fullKey('', prefix)}
               </span>

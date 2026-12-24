@@ -161,9 +161,9 @@ export function SchemaEditor() {
                   <table data-slot="field-table" className="w-full text-sm">
                     <thead>
                       <tr className="text-start">
-                        <th className="text-start font-medium">{t('data.field.label')}</th>
-                        <th className="text-start font-medium">{t('data.field.key')}</th>
-                        <th className="text-start font-medium">{t('data.field.type')}</th>
+                        <th className="pe-3 text-start font-medium">{t('data.field.label')}</th>
+                        <th className="pe-3 text-start font-medium">{t('data.field.key')}</th>
+                        <th className="pe-3 text-start font-medium">{t('data.field.type')}</th>
                         <th />
                       </tr>
                     </thead>
@@ -177,18 +177,18 @@ export function SchemaEditor() {
                               data-field-key={f.key}
                               className="border-t align-top"
                             >
-                              <td className="py-1">
+                              <td className="py-1 pe-3">
                                 {name}
                                 {f.body.required ? <span aria-hidden="true"> *</span> : null}
                                 <StatusLine name={name} fieldId={f.id} status={status} />
                                 <ErrorList errors={problemsOf(f.id)} />
                               </td>
-                              <td className="py-1">
+                              <td className="py-1 pe-3">
                                 <code>{f.key}</code>
                               </td>
-                              <td className="py-1">{t(`data.type.${f.body.type}`)}</td>
+                              <td className="py-1 pe-3">{t(`data.type.${f.body.type}`)}</td>
                               <td className="py-1 text-end">
-                                <div className="flex justify-end gap-1">
+                                <div className="flex flex-wrap justify-end gap-1">
                                   <Button
                                     type="button"
                                     size="sm"
@@ -378,6 +378,7 @@ function StatusLine({
         <Button
           type="button"
           size="sm"
+          className="h-auto min-h-8 py-1 text-start whitespace-normal"
           variant="outline"
           onClick={(e) => {
             // The button goes away with the failure; the focus must not go with it.

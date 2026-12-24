@@ -213,7 +213,9 @@ function OnSwitch({
         aria-describedby={describedBy}
         onCheckedChange={onChange}
       />
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className="leading-snug">
+        {label}
+      </Label>
     </div>
   );
 }
@@ -339,7 +341,9 @@ export function ComputedSection({
                   aria-describedby={`${storedId}-hint`}
                   onCheckedChange={(on) => (on ? setAsking(true) : store(false))}
                 />
-                <Label htmlFor={storedId}>{t('data.formula.stored.label')}</Label>
+                <Label htmlFor={storedId} className="leading-snug">
+                  {t('data.formula.stored.label')}
+                </Label>
               </div>
               {hint(t('data.formula.stored.hint'), `${storedId}-hint`)}
             </div>

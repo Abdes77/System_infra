@@ -1,9 +1,11 @@
 // The switch between the tree and the visual mode of the page editor: offered only with the
 // feature `editor.visual`, and the visual editor (Puck) is a chunk loaded when it is chosen.
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Builder, type BuilderApi } from '../../src/index.tsx';
-import { click, type Mounted, mount } from '../forms/helpers.tsx';
+import { puckConfig } from '../../src/puck/config.tsx';
+import { VisualEnvProvider } from '../../src/puck/env.tsx';
+import { click, lookups, type Mounted, mount } from '../forms/helpers.tsx';
 import { memorySource, PAGE_ID, registry } from './session.tsx';
 
 const id = (n: number) => `0190f200-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -75,5 +77,31 @@ describe('the mode switch', () => {
     expect(source.calls).toHaveLength(0);
     await click(host.querySelector('[data-mode="tree"]'));
     expect(host.querySelector('[data-slot="block-tree"]')).not.toBeNull();
+  });
+});
+
+describe('the actions of a block', () => {
+  it('the button of an event has its visible text as its name (QU05.38)', async () => {
+    const config = puckConfig({
+      registry,
+      features: ['core'],
+      page,
+      label: (key) => key,
+      categoryTitle: 'Blocks',
+    });
+    const field = config.components.list?.fields?.on as unknown as {
+      render(props: object): ReactNode;
+    };
+    view = mount();
+    await view.render(
+      <VisualEnvProvider value={{ lookups, registry }}>
+        {field.render({ value: undefined, onChange: vi.fn() })}
+      </VisualEnvProvider>,
+    );
+    const buttons = [...view.host.querySelectorAll('[data-slot="block-events"] button')];
+    expect(buttons.map((b) => b.textContent)).toContain('Add an action: On rowClick');
+    for (const b of buttons) {
+      expect(b.getAttribute('aria-label') ?? b.textContent).toContain(b.textContent);
+    }
   });
 });

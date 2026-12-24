@@ -286,6 +286,10 @@ describe('the status of a stored calculation', () => {
 
     const retry = o.button('Calculate total again');
     expect(retry?.textContent).toBe('Calculate total again');
+    // On a phone its text takes several lines: the button grows with them (QU05.38).
+    const looks = retry?.className.split(' ');
+    expect(looks).toEqual(expect.arrayContaining(['h-auto', 'whitespace-normal', 'py-1']));
+    expect(looks).not.toContain('h-8');
     await o.press(retry);
     expect(o.retried).toEqual([{ fieldId: TOTAL }]);
     expect(o.asked).toHaveLength(2);

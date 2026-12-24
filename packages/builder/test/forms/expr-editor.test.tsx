@@ -156,6 +156,59 @@ describe('the expression editor', () => {
     expect(seen.at(-1) ?? expr).toEqual(expr);
   });
 
+  it('names every control of a rule with a label, not with a title alone (QU05.38)', async () => {
+    await show({ v: 1, root: { op: 'gt', left: { field: QTY }, right: { value: 25 } } });
+    const named = [
+      ['.ruleGroup-combinators', 'Combine with'],
+      ['.rule-fields', 'Field'],
+      ['.rule-operators', 'Operator'],
+      ['.rule-value', 'Value'],
+    ] as const;
+    for (const [control, name] of named) {
+      const el = q(control) as HTMLSelectElement | HTMLInputElement;
+      expect(el.labels?.[0]?.querySelector('span')?.textContent, control).toBe(name);
+    }
+  });
+
+  it('the button that takes a rule or a group away says so, not "×" (QU05.38)', async () => {
+    const rule = { op: 'gt', left: { field: QTY }, right: { value: 25 } } as const;
+    const other = { op: 'eq', left: { field: TITLE }, right: { value: 'a' } } as const;
+    await show({
+      v: 1,
+      root: { op: 'and', args: [other, { op: 'or', args: [rule, other] }] },
+    });
+    const said = (sel: string) => {
+      const copy = q(sel)?.cloneNode(true) as Element;
+      for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+      return copy.textContent;
+    };
+    expect(said('.rule-remove')).toBe('Remove condition');
+    expect(said('.ruleGroup-remove')).toBe('Remove group');
+  });
+
+  it('leaves no name behind where a rule has no value, and sends nothing by itself', async () => {
+    const seen = await show({
+      v: 1,
+      root: {
+        op: 'or',
+        args: [
+          { op: 'empty', arg: { field: TITLE } },
+          { op: 'eq', left: { field: STATUS }, right: { value: 'open' } },
+          {
+            op: 'gte',
+            left: { field: PRICE },
+            right: { value: { amount: 1050, currency: 'EUR' } },
+          },
+        ],
+      },
+    });
+    const labels = [...view.host.querySelectorAll('label')];
+    expect(labels.length).toBeGreaterThan(0);
+    for (const l of labels) expect(l.control, l.textContent ?? '').not.toBeNull();
+    expect(view.host.querySelectorAll('.rule-value')).toHaveLength(2);
+    expect(seen).toEqual([]);
+  });
+
   it('keeps an expression the rules cannot show as JSON, and checks what is typed there', async () => {
     const page: Expr = { v: 1, root: { op: 'empty', arg: { var: 'page.item' } } };
     const seen = await show(page);

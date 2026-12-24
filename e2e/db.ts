@@ -174,6 +174,28 @@ export async function recordEventOf(
   );
 }
 
+/**
+ * Sets the state of a stored calculated field, read and written inside the tenant: the calculation
+ * itself is too quick to be seen in a browser. The server remembers a field that is ready, so a
+ * test sets `filling` before the field is first sorted, filtered or totalled by.
+ */
+export async function setComputedState(
+  tenantId: string,
+  fieldId: string,
+  state: 'filling' | 'ready',
+): Promise<void> {
+  await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      const rows = await tx`
+        update tenant.computed_fields set state = ${state}
+         where tenant_id = ${tenantId}::uuid and field_id = ${fieldId}::uuid
+        returning field_id`;
+      if (rows.length === 0) throw new Error(`e2e/db.ts: ${fieldId} is not a stored calculation`);
+    }),
+  );
+}
+
 /** The number of pointers in `jobs.due` for one outbox row, read as `erp_dispatch`. */
 export async function pointerCount(outboxId: string): Promise<number> {
   return withSql('DISPATCH_TENANT_DATABASE_URL', async (sql) => {

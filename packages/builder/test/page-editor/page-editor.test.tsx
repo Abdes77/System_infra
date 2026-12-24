@@ -306,6 +306,17 @@ describe('editing becomes draft operations', () => {
     expect(root.children?.map((c) => c.type)).toEqual(['list', 'text']);
   });
 
+  it('the button of an event has its visible text as its name (QU05.38)', async () => {
+    const { host } = await open();
+    await selectPage(host, 'Dashboard');
+    await click(host.querySelectorAll('[data-slot="block-select"]')[1]);
+    const buttons = [...host.querySelectorAll('[data-slot="block-events"] button')];
+    expect(buttons.map((b) => b.textContent)).toContain('Add an action: On rowClick');
+    for (const b of buttons) {
+      expect(b.getAttribute('aria-label') ?? b.textContent).toContain(b.textContent);
+    }
+  });
+
   it('sends edits of the settings form after a pause, as one write', async () => {
     const { host, source } = await open();
     await selectPage(host, 'Dashboard');

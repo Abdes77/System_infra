@@ -71,6 +71,12 @@ async function open(grants: Grants) {
 }
 
 describe('sections by grant', () => {
+  it('the row of sections wraps, so it does not widen the page at 390 px (QU05.38)', async () => {
+    const b = await open(allGrants());
+    // jsdom has no layout: e2e/a11y/formulas.spec.ts measures the page in a browser.
+    expect(b.tabs()[0]?.parentElement?.className.split(' ')).toContain('flex-wrap');
+  });
+
   it('shows pages, navigation and versions with config.edit.pages, and no publish or discard', async () => {
     const b = await open(only('config.edit.pages'));
     expect(b.tabNames()).toEqual(['Pages', 'Navigation', 'Versions']);

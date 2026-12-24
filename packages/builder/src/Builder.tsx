@@ -159,7 +159,7 @@ export function Builder({
           </header>
 
           {section && shown.length > 1 ? (
-            <nav aria-label={t('sections.label')} className="flex gap-1">
+            <nav aria-label={t('sections.label')} className="flex flex-wrap gap-1">
               {shown.map((s) => (
                 <Button
                   key={s.key}

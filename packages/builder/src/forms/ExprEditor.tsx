@@ -4,8 +4,16 @@
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { Textarea } from '@erp/ui';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { type Field, QueryBuilder, type RuleGroupType } from 'react-querybuilder';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type Field,
+  QueryBuilder,
+  type RuleGroupType,
+  ValueEditor,
+  type ValueEditorProps,
+  ValueSelector,
+  type ValueSelectorProps,
+} from 'react-querybuilder';
 import { useLookups, useTypeScope } from './context.tsx';
 import {
   exprToQuery,
@@ -31,6 +39,43 @@ export interface ExprEditorProps {
 }
 
 const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
+
+/** The library names its controls with a `title` alone, which not every screen reader reads. */
+function Named({ title, children }: { title: string | undefined; children: ReactNode }) {
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the control is the child
+    <label className="contents">
+      <span className="sr-only">{title}</span>
+      {children}
+    </label>
+  );
+}
+const NamedSelector = (props: ValueSelectorProps) => (
+  <Named title={props.title}>
+    <ValueSelector {...props} />
+  </Named>
+);
+const NamedValue = (props: ValueEditorProps) => (
+  <Named title={props.title}>
+    <ValueEditor {...props} />
+  </Named>
+);
+/** The text of a button that shows a cross: its name is what it does, not the sign. */
+const remove = (title: string) => ({
+  label: (
+    <>
+      <span aria-hidden="true">×</span>
+      <span className="sr-only">{title}</span>
+    </>
+  ),
+  title,
+});
+const CONTROLS = {
+  combinatorSelector: NamedSelector,
+  fieldSelector: NamedSelector,
+  operatorSelector: NamedSelector,
+  valueEditor: NamedValue,
+};
 
 function inputTypeOf(type: string): string {
   return type === 'number'
@@ -123,8 +168,8 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
     () => ({
       addRule: { label: tr('list.editor.addRule'), title: tr('list.editor.addRule') },
       addGroup: { label: tr('list.editor.addGroup'), title: tr('list.editor.addGroup') },
-      removeRule: { label: '×', title: tr('list.editor.removeRule') },
-      removeGroup: { label: '×', title: tr('list.editor.removeGroup') },
+      removeRule: remove(tr('list.editor.removeRule')),
+      removeGroup: remove(tr('list.editor.removeGroup')),
       fields: { title: tr('list.editor.fields') },
       operators: { title: tr('list.editor.operators') },
       value: { title: tr('list.editor.value') },
@@ -185,6 +230,7 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
           }}
           combinators={combinators}
           translations={translations}
+          controlElements={CONTROLS}
         />
       )}
       <ErrorList errors={errors} />

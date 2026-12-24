@@ -12,10 +12,12 @@
 import type { ConfigObject } from '@erp/config';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { FORMULA_VALUES_CHANGED } from '@erp/records';
+import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { FORMULA_RECALC_JOB } from '../../src/jobs/formula-recalc.ts';
@@ -865,3 +867,131 @@ describe.each(STORAGES)(
     }, 180_000);
   },
 );
+
+// Track TUI05 (step TUI05S11): the browser suite only sees a small list become ready
+// (e2e/a11y/formulas.spec.ts); that a changed formula reaches every record is proven here.
+describe('many records', () => {
+  const COUNT = 3_000;
+  const ids = { TYPE: newId(), qty: newId(), rate: newId(), total: newId(), fee: newId() };
+
+  it('QU05.37: 3,000 records are recalculated after a formula changed, and each one is right', async () => {
+    const allow = { allow: true };
+    const FULL = newId();
+    const ws = await crmWorkspace('standard', [
+      {
+        id: ids.TYPE,
+        kind: 'record_type',
+        key: 'x_item',
+        rev: 1,
+        body: typeBody('json', 'x_item'),
+      } as ConfigObject,
+      field(ids.qty, ids.TYPE, 'x_qty', 1, { type: 'number' }),
+      field(ids.rate, ids.TYPE, 'x_rate', 2, { type: 'number' }),
+      {
+        id: FULL,
+        kind: 'role',
+        key: 'x_full',
+        rev: 1,
+        body: {
+          name: { en: 'Full' },
+          grants: {},
+          rules: { [ids.TYPE]: { read: allow, create: allow, update: allow, delete: allow } },
+        },
+      } as ConfigObject,
+    ]);
+    await overrideFeatures(ws.tenantId, { 'records.formulas': true });
+    const { admin } = ws.members;
+    const actor = { userId: null, staffId: null, requestId: 'records-formula-flow-many' };
+    await setUserRoles(ws.db, actor, admin.userId, [ROLE_IDS.admin, FULL]);
+    const app = testApp();
+    const ok = async <T>(path: string, input?: unknown): Promise<T> => {
+      const res = await answer<T>(app.as(admin.session, ws.host).call(path, input));
+      expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
+      return res.data;
+    };
+    const run = async () => {
+      const ran = await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+      expect(outcomes(ran, FORMULA_RECALC_JOB)).not.toContain('failed');
+      return outcomes(ran, FORMULA_RECALC_JOB).length;
+    };
+
+    // Written by one statement: no value of a calculated field, as records from before it.
+    const inserted = await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const rows = await c.query(
+        `insert into ${testRecordTable()} (tenant_id, id, type_id, data)
+         select $1::uuid, r.id, $2::uuid, jsonb_build_object($3::text, r.n, $4::text, r.n % 7)
+           from unnest($5::uuid[]) with ordinality as r(id, n)
+         returning id`,
+        [ws.tenantId, ids.TYPE, ids.qty, ids.rate, Array.from({ length: COUNT }, () => newId())],
+      );
+      await c.query('commit');
+      return rows.length;
+    });
+    expect(inserted).toBe(COUNT);
+
+    /** Publishes the formula of the total; the fee reads the total. */
+    const publish = async (op: 'add' | 'update', formula: string) => {
+      const { draft } = await ok<{ draft: View }>('builder.draftGet');
+      const computed = (id: string, key: string, order: number, text: string) => {
+        const { rev: _rev, ...object } = field(id, ids.TYPE, key, order, {
+          type: 'number',
+          computed: { formula: text },
+        }) as ConfigObject & { body: unknown };
+        return op === 'add' ? { op, object } : { op, id, body: object.body };
+      };
+      const view = await ok<View>('builder.draftApply', {
+        expectedRev: draft.rev,
+        ops: [
+          computed(ids.total, 'x_total', 3, formula),
+          ...(op === 'add' ? [computed(ids.fee, 'x_fee', 4, 'x_total + 1')] : []),
+        ],
+      });
+      await ok('builder.publish', { baseVersion: view.baseVersion, expectedRev: view.rev });
+    };
+    const states = async () =>
+      (await ok<{ fields: StatusRow[] }>('formulas.status', { typeId: ids.TYPE })).fields.map(
+        ({ state, done, total, error }) => ({ state, done, total, error }),
+      );
+    const ready = { state: 'ready', done: COUNT, total: COUNT, error: null };
+
+    await publish('add', 'x_qty * x_rate');
+    await run();
+    expect(await states()).toEqual([ready, ready]);
+
+    // Only the total's formula changes; the fee over it has to follow.
+    await publish('update', 'x_qty * x_rate - 2 * x_qty');
+    expect(await run()).toBeGreaterThan(1);
+    expect(await states()).toEqual([ready, ready]);
+
+    // The stored values themselves, not what a read works out.
+    const stored = await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const rows = (await c.query(
+        `select (data->>$3)::int as n, (data->>$4)::float8 as total, (data->>$5)::float8 as fee
+           from ${testRecordTable()} where tenant_id = $1::uuid and type_id = $2::uuid order by 1`,
+        [ws.tenantId, ids.TYPE, ids.qty, ids.total, ids.fee],
+      )) as { n: number; total: number; fee: number }[];
+      await c.query('commit');
+      return rows;
+    });
+    const right = (n: number) => n * (n % 7) - 2 * n;
+    expect(stored).toEqual(
+      Array.from({ length: COUNT }, (_, i) => i + 1).map((n) => ({
+        n,
+        total: right(n),
+        fee: right(n) + 1,
+      })),
+    );
+
+    const sorted = await ok<{ rows: Row[] }>('records.list', {
+      typeId: ids.TYPE,
+      sort: [{ field: ids.fee, dir: 'desc' }],
+      limit: 200,
+    });
+    const highest = stored.map((r) => r.fee).sort((a, b) => b - a);
+    expect(sorted.rows.map((r) => r.values[ids.fee])).toEqual(highest.slice(0, 200));
+  }, 120_000);
+});
