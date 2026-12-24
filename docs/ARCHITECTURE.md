@@ -945,7 +945,8 @@ the hour HOWTO names. Five have it: `records.counts`, `limits.measure`, `records
   day, most of them for the feature `core`, which every tenant has: the nightly sweeps and cleanups,
   and from main `inbox.whatsapp.templates.sync`, `ai.conversations.expire`, `import_schedules.arm`,
   `sso.domains.recheck`, `webhooks.cleanup`, `assistant.files.sweep`. More often run
-  `api_keys.audit` (hourly, feature `api.keys`), `notifications.digest` (hourly,
+  `api_keys.audit` (hourly, feature `api.keys`), `experiments.tenant-tick` (hourly,
+  `experiments.core`), `notifications.digest` (hourly,
   `notifications.email`) and `connections.oauth.refresh` (every 30 minutes, `connectors.oauth`);
 - the rollout gate, which reads failures while a rollout runs;
 - the GitHub job `generated-migrations`, hourly, for each tenant database whose migrator URL it is
@@ -954,8 +955,9 @@ the hour HOWTO names. Five have it: `records.counts`, `limits.measure`, `records
   `jobs.failures` asks every database, also a sleeping one, and touches none;
 - a standby: its watcher looks every 60 s and its copy stays connected, so a database with a
   standby is never really suspended by its host (read in the code, not tried);
-- two features keep a database awake all the time: `inbox.email` (`inbox.email.poll`, every
-  minute) and `schedule.calendars` (`schedule.calendars.sync`, every 5 minutes).
+- three features keep a database awake all the time: `inbox.email` (`inbox.email.poll`, every
+  minute), `schedule.calendars` (`schedule.calendars.sync`, every 5 minutes) and `totals.rollups`
+  (`totals.sync`, every minute, and its own loop while the totals are in use).
 
 **The change feed.** The expiry (`feed-expire` in the client cron route) leaves a sleeping database
 alone; the next run that finds it awake empties the parts that are due. The rows of a day are due on
