@@ -50,7 +50,7 @@ In the eight code files both sides changed, this branch's lines are the same as 
 | `prune-test-tenants.mjs --all` (2,971 closed test tenants deleted), `vacuumdb --full`: `erp_test` 552 to 79 MB | 0 | 64 for the first |
 | full `pnpm verify` on `650ddc00`, second run: 79,296 passed, 51 skipped, 0 failed | 0 | 2002 |
 
-The two failures of the first run are main's: the two test files, `prune-test-tenants.mjs` and the staff server's `plans` folder are byte for byte main's (the first also uses `tools/db/lib.mjs`, where this branch adds the names of its two test databases), and main's FINDINGS name both. Not repaired, no limit raised.
+The two failures of the first run are main's: the two test files, `prune-test-tenants.mjs` and the staff server's `plans` folder are byte for byte main's (the first also uses `tools/db/lib.mjs`, where this branch adds the names of its three test databases), and main's FINDINGS name both. Not repaired, no limit raised.
 - `tools/db/prune-test-tenants.test.ts`, "touches no tenant inside a cutoff ...", over its 120 s: it deletes every closed test tenant, and my earlier runs had left about 3,000 (T15J, TADT-F1, TS6A-F8, TIMPFB-F1).
 - `packages/server-admin/test/plans/billing-policies.test.ts`, "edits default with the values it has ...": its list of plans held one that another test file (tools/seed/platform.test.ts) made meanwhile (TADF-04b-1, TS7A-F2).
 
