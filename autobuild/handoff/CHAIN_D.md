@@ -255,3 +255,16 @@ by cause, no limit raised blindly.
   register it and show the pages are kept again.
 - TWS1's step S13b cannot pass before `node tools/checks/report.mjs --extras` is green on main (the keeper's
   repairs 2 hold it); TWS1 does not change the check.
+
+### Added 20:06 UTC, 24 December: the screens of part 40's connected platforms (for TIMPVW's brief)
+
+- Part 40's design files still say "every screen left out until the mockups come" (part-40.md near line 656,
+  part-40-sources.md:30). That sentence is OVER since board order 79, point 3 (23 December): every track builds
+  its own screens with its feature. So **TIMPVW** ("Connected platforms in the import") builds, as steps of its
+  own, the screens where a person connects a platform, chooses what to import and starts the run, on TIMPS1's
+  import screens (form of plan.propose: board orders 426 and 427). Its brief corrects the two design sentences.
+- That screen shows the catalog text `connectors:google_sheets.importNote` (added by TIMPVG's step S10a in both
+  locales: do not edit the sheet during an import, or run the import again afterwards) beside the start of a
+  Google Sheets import; and what TIMPVG's notices give (`currency_not_read` with column and count).
+- TIMPVM (Microsoft) and every later connector track: the same rule, their own note keys if they have a limit a
+  person must know.
