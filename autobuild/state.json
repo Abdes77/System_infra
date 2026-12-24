@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T19:33:18Z",
-  "runner": "016VpDmky8NhL3fXqE3f5RfH",
-  "lean": true,
+  "runner": "01Mqro98VaG6hPWfEqtFVHKv",
+  "lean": false,
   "current": null,
   "steps": {
     "TUI01S01": {
@@ -73,7 +73,8 @@
     "TUI01S08",
     "TUI01S09"
   ],
-  "watchdog": "trig_01JBnXYtz4C8ykBNMfrQ7Kzu",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T19:33:20Z",
-  "reason": "chain A's pause until 29 December 16:00 UTC; before resume: review the merge of main, order 311 into the brief of S05 (autobuild/handoff/TUI01/HANDOVER.md)"
+  "reason": "chain A's pause until 29 December 16:00 UTC; before resume: review the merge of main, order 311 into the brief of S05 (autobuild/handoff/TUI01/HANDOVER.md)",
+  "taken_over_at": "2026-12-24T11:13:42Z"
 }
