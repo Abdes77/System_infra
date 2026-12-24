@@ -26,6 +26,10 @@ Bound on the work: matching is limited by a counted number of comparisons for a 
   - a found table with such text in a cell or header is not a table: its rows are lines with that mark and the notice `table_uncertain`, as everywhere: never a wrong cell in preference to a missed table. An attachment's name or subject cannot be met by CSS.
   Be exact enough that ordinary pages are not marked: a rule for one width of a screen, a print rule and a state stay as decided at TIMPU1S12. `var()` with a value set once on `:root` or `html` is worked out. The 60 made-up documents keep their expected files unchanged; a page of an ordinary newsletter (a case) gets no mark.
 
+**2b. Only what is hidden for certain is left out** (chain session, 24 December 2026). Losing text a person can see is a fault too. Text that TIMPU1S12 leaves out although the reader cannot be sure is given in the way of 2 (marked lines, `hidden_unsure`): text without a stated colour on a black background, and every other such case, in HTML, Word and PDF:
+go through the lines `- TIMPU1S12` of docs/DECISIONS.md ("left out although seen", "hides all the same") and list each in the report as certain or not. A case of harden.test.ts that expects such text to be left out now expects the mark; the report names each. In no case does it become ordinary text.
+**A dense PDF page.** Measure 240,000 glyphs over 2,000 shapes, and 20,000 colours over 60,000 shapes, again after the work (5 s and 3.2 s before). When telling hidden text by drawing would pass a share of the page's time (chosen, written down, so that a machine half as fast still ends in time), the page is not `page_unread`: its text is given as marked lines with `hidden_unsure` and the `detail` `page too dense to check for hidden text`; no table comes from it. No limit is raised.
+
 **3. An e-mail's two bodies.** When a message has a plain and an HTML body and their visible texts differ in more than layout, the notice `bodies_differ` (new code), without a word on which is true, and `detail` empty (no text of the document). "More than layout": white space, line ends, case, quote marks, list signs, table rulings, links written out beside their words, picture texts and a foot
 such as "view in browser" do not count; a number, an amount, a name or a sentence that stands in one only does. Write the rule down with its measure; the made-up e-mails that are honest get no notice. Which body is read stays as it is (Q40.406).
 
@@ -39,6 +43,7 @@ given as before; say so in D8. What needs the drawn page (a PDF font that draws 
 ## Done when
 
 - new `test/selectors.test.ts`: every form of 1 hides and shows again; the cases of 2, 3 and the bound; each hiding case failed before (say how many of them did on the code before this step)
+- cases for 2b: each kind of unsure text marked in each format, and a dense page (made in the test, small enough for the time budget: the share can be given to the function under test) marked and not unread
 - compare with the installed Chromium in `.tmp/` (no test, no new package): at least 500 random small pages of rules and elements of 1; a text the package gives as ordinary and Chromium does not show is a finding, repaired or named
 - the report has `Selectors: <n> compared with a browser, <n> hidden given as ordinary`, `Attacks:` (what was tried beyond the brief, with results), `Open: <n> high, <n> medium, not counting design gaps`, `Design gaps:` (each by name), `KIMP31:`, `KIMP32 attacks:`, `KIMP32 damaged:`, `For the chain session:`, `Rule 14:`
 - the commands of the gate note pass and the report has its lines
@@ -76,7 +81,7 @@ makes an entry export a new name adds that name to the list there (the list stay
   of its own only for a test or hook that starts a reading process: `SPAWN_TIMEOUT` = 70_000, as docs/DECISIONS.md allows
   (`grep -n -A8 '^## Tests that start an entry' docs/DECISIONS.md`); it never hides a slow reader, whose limits of 10.1 stay. Never assert a wall-clock time in
   vitest: print it, the gate reads it. Fixtures of one test file go to one reading process (`readMany`), each read once.
-- Time: all test files of the package together at most 100 s, hooks counted; what this step adds at most 4 s. Never fewer cases to save time. Measured by the gate with one worker (`--maxWorkers=1`), a step that needs more repairs the cause (small fixtures built once a file, no document read again unless the brief asks for it, no sleeping); the number does not move and no case is dropped or moved out of the package.
+- Time: all test files of the package together at most 100 s, hooks counted; what this step adds at most 4 s on a quick machine (85 to 97 s of the 100 s may be in use on a slow one: keep the cases small, one document for many of them). Never fewer cases to save time. Measured by the gate with one worker (`--maxWorkers=1`), a step that needs more repairs the cause (small fixtures built once a file, no document read again unless the brief asks for it, no sleeping); the number does not move and no case is dropped or moved out of the package.
 - docs/DECISIONS.md is over 2 MB and the other shared documents are large: never open them whole. This track's section:
   `awk '/^## Final build, track TIMPU1$/{s=1} s' docs/DECISIONS.md`. Add a line `- TIMPU1S16: ...` at its end for each choice the brief left to you.
 - Stop only processes you started, by process id, never by name (`pkill`, `killall`): other programs may run on this container.

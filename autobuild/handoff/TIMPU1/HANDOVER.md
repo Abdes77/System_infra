@@ -1,27 +1,23 @@
 # Hand-over of track TIMPU1 (chain D), branch claude/final-build-timpu1
 
 **The process host of `packages/intake-docs` (`src/process/host.ts`) is NOT safe to switch on** (board orders 220 and 275; D12 in pull request 194). `intake.documents` stays off, nothing calls host.ts in a running server, `doors.ts` is not allowed, a server never falls back to host.ts.
-Not proven: S15 closes the canvas's path functions, other native code (`dlopen`), endless loops and memory **in JavaScript only or by measuring**; UDP, DNS, listening and raw handles stay open. S17 (an attack on that by one who did not build it) is not done, so nothing of S15 is to be called closed.
+Not proven: S15 (done) closes the canvas's path functions, other native code (`dlopen`), endless loops and memory **in JavaScript only or by measuring**; UDP, DNS, listening and raw handles stay open. S17 (an attack on that by one who did not build it) is not done, so nothing of S15 is to be called closed.
 
-## Where it stands (24 December 2026, 12:21 UTC)
-- Steps closed, reviewed, pushed: S01, S02a, S02B, S03, S01B, S04, S04B, S05, S06, S07, S07B, S08, S09, S10, S11, S11Ba, S14, S12 (18).
-- S15: built, pushed (84618ae0c). Its review is NOT closed. Review 1 repaired a real fault (the inner clock ended honest PDFs of many slow pages as `corrupt`: `clock.ts`, `entry.ts`) and confirmed the figures; its gate failed on test time only (105.8 s of 100 s, all green, on a container a third slower than before). Review 2 is at work on that: shared processes, shorter clocks, no case dropped.
-- **Unfinished work of the review is in `S15-review.wip.patch` beside this file** (taken while the reviewer worked: untested as a whole). In a fresh clone: `git apply autobuild/handoff/TIMPU1/S15-review.wip.patch`, then start the reviewer again through `ab.mjs next`. When a later commit "TIMPU1S15: review" exists, the patch is out of date: delete it.
-- Test time by file at 105.8 s, hooks included: damaged 23.3 ("read again alone" 7.2), hostile 18.8 (hooks), exact 12.9, process 9.4 (many slow pages 3.0, killed callers 2.3), pictures 7.2, host 6.4, pdf-tables 4.3. Aim: 80 s, as S17 and S16 still add cases. The chain session also allows a slow suite inside the package that the full verify runs (12:21 UTC).
+## Where it stands (24 December 2026, 14:29 UTC)
+- Steps closed, reviewed, pushed: S01, S02a, S02B, S03, S01B, S04, S04B, S05, S06, S07, S07B, S08, S09, S10, S11, S11Ba, S14, S12, S15 (19 of 22). Nothing is unreviewed; S17 is issued next.
+- S15's reviews repaired: the inner clock ended honest PDFs of many slow pages; a loop after WebAssembly was loaded was not stopped. Memory: no true bound (ended at 471 MB; up to 645 MB seen with a busy caller).
 - `autobuild/state.json` says the rest. The loop: `autobuild/ORCHESTRATOR.md`; one agent at a time; the gate commits and pushes.
 
 ## What comes next, in order
-1. S15 to its end (build gate, review, review gate). Tell its reviewer: C40-1 and 12.TIMP-11 are NOT added, though its brief asks for them (chain session, 07:21 UTC; the question is asked anew in pull request 194).
-2. After S15's review: `ab.mjs pause "S17"`, the gate, then `python3 autobuild/handoff/TIMPU1/s16-edit.py && python3 autobuild/handoff/TIMPU1/apply17.py` (writes S17's brief and plan entry, changes S16's and S13's), check that every path of `protect` exists, delete the three draft files, `ab.mjs replan`, `resume`, push, `next`.
-3. S17 (attack; caller's clock; caller's picture decoding), S16 (combined CSS selectors, `maybeHidden`, `hidden_unsure`, `bodies_differ`), S13 (acceptance, documents).
-4. Closing (autobuild/CHAIN.md, "A track session, step by step"): `ab.mjs finish`; FABLE_OWED.md: fill in the commits of the two TIMPU1 lines ("done on Opus, sufficient by the rule of 22 December 2026"); move the run to `autobuild/archive/TIMPU1/`; merge main; full `pnpm verify`, `pnpm test:e2e`, both to exit 0; KPIs; `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`; no deleted files; push; one "ready" to the chain session. No pull request by the track. After "ready" no push and no merge until "at the head, merge main".
+1. S17 (attack on S15; the caller's clock; the caller's picture decoding), S16 (combined CSS selectors, `maybeHidden`, `hidden_unsure`, `bodies_differ`), S13 (acceptance, documents): `node autobuild/ab.mjs next`. The brief of S15 asks for C40-1 and 12.TIMP-11: deliberately not added, the question D12 is on main.
+2. Closing (autobuild/CHAIN.md, "A track session, step by step"): `ab.mjs finish`; FABLE_OWED.md: fill in the commits of the two TIMPU1 lines ("done on Opus, sufficient by the rule of 22 December 2026"); move the run to `autobuild/archive/TIMPU1/`; merge main; full `pnpm verify`, `pnpm test:e2e`, both to exit 0; KPIs; `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`; no deleted files; push; one "ready" to the chain session. No pull request by the track. After "ready" no push and no merge until "at the head, merge main".
 
 ## Rulings not yet built
-- Text is left out only when hidden for certain; else a line with `maybeHidden` and the notice `hidden_unsure`; a PDF page too dense to check gives marked lines, not an unread page; no limit is raised; `aria-hidden` text is ordinary text (04:18 and 04:22 UTC; in s16-edit.py and S16's brief).
+- Text is left out only when hidden for certain; else a line with `maybeHidden` and the notice `hidden_unsure`; a PDF page too dense to check gives marked lines, not an unread page; no limit is raised; `aria-hidden` text is ordinary text (in S16's brief).
 - S17: write and delete by an add-on tried with made-up files; the narrowing of `dlopen` attacked; the caller's JPEG decoding (`src/pictures/bands.ts`) stated, checked harder, a named open risk in FINDINGS and THREAT_MODEL; "5 s without a finished page, 12 s in all" (07:37 UTC).
 - "Open: 0 high, 0 medium" always says "not counting design gaps" and names them.
 - The closing report says in plain words what a taken-over reader can and cannot do, never weaker than D12 in pull request 194; quotes the diffs of `tools/checks` against main word for word; says what each changed file there is for; and what the parent decodes, with which library, after which checks.
-- Test time over 60 s of wall time at closing: a line in FINDINGS and to the chain session. The limit of 100 s (one worker) is not raised; 82 to 91 s are used after S15.
+- Test time over 60 s of wall time at closing: a line in FINDINGS and to the chain session. The limit of 100 s (one worker) is not raised; 81 to 93 s are used after S15, by the speed of the machine.
 - Every review runs the tests, tries its own attacks, lists what it ran. Processes are ended by id only.
 
 ## Owed to other tracks

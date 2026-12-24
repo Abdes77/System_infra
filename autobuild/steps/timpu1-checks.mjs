@@ -52,6 +52,7 @@ const STEPS = {
   TIMPU1S14: { files: ['host'], lines: ['doors'], report: ['Rule 14:', 'Design gaps:', 'Checks changed:', 'Doors:', 'Guaranteed by the runtime:', 'Closed in JavaScript only:', 'Open:', 'Smallest example:', 'For the chain session:'], dec: 2, full: true },
   TIMPU1S12: { report: ['Attacks listed before any report:', 'Open: 0 high, 0 medium', 'Design gaps:', 'KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:'] },
   TIMPU1S15: { lines: ['memory'], report: ['Child ends with its caller:', 'Time limit inside the child:', 'Memory:', 'Can it read a key of the server:', 'Can it read tenant data:', 'Can it send out what it read:', 'Checks changed:', 'For the chain session:', 'Design gaps:', 'Rule 14:'], dec: 2, full: true },
+  TIMPU1S17: { report: ['Attacks listed before any report:', 'Got around:', 'The caller decodes:', 'Clock:', "For the owner's question:", 'Checks changed:', 'Open: 0 high, 0 medium, not counting design gaps', 'Design gaps:', 'Rule 14:'], dec: 2 },
   TIMPU1S16: { files: ['selectors'], report: ['Selectors:', 'Attacks:', 'Open: 0 high, 0 medium, not counting design gaps', 'Design gaps:', 'KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:', 'For the chain session:', 'Rule 14:'], dec: 2 },
   TIMPU1S13: { report: ['KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:', 'Speed:', 'Test time:', 'Deploy: nothing', 'Deleted files:', 'Checks changed:', 'Doors:', 'For the chain session:'], dec: 1, full: true },
 };
@@ -155,7 +156,7 @@ if (cmd === 'guard') {
   if (id !== 'TIMPU1S01' && git('diff', '--quiet', 'HEAD', '--', 'autobuild/steps/timpu1-checks.mjs').status !== 0) bad.push('autobuild/steps/timpu1-checks.mjs changed');
   // TIMPU1S14 alone changes checks: these files, and cases under these folders.
   const mine = /^tools\/checks\/(script-sandbox\.mjs|egress-allow\.json|(fixtures|test)\/(script-sandbox|egress-only)\/.+)$/;
-  if (id !== 'TIMPU1S01') for (const f of changed()) if (f.startsWith('tools/checks/') && !(id === 'TIMPU1S14' && mine.test(f)) && !(id === 'TIMPU1S15' && f === 'tools/checks/egress-allow.json')) bad.push(`${f}: this step changes no check`);
+  if (id !== 'TIMPU1S01') for (const f of changed()) if (f.startsWith('tools/checks/') && !(id === 'TIMPU1S14' && mine.test(f)) && !((id === 'TIMPU1S15' || id === 'TIMPU1S17') && f === 'tools/checks/egress-allow.json')) bad.push(`${f}: this step changes no check`);
   if (has('TIMPU1S14')) {
     const from = fork();
     if (!from) bad.push('no merge base with origin/main');
