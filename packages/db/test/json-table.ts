@@ -50,8 +50,8 @@ export async function createJsonTable(db: string): Promise<void> {
       .unsafe(
         `create schema json_encoding;
          create table json_encoding.t (j json, b jsonb);
-         grant usage on schema json_encoding to erp_client, erp_admin;
-         grant select, insert on json_encoding.t to erp_client, erp_admin;`,
+         grant usage on schema json_encoding to erp_client, erp_admin, erp_finder_import;
+         grant select, insert on json_encoding.t to erp_client, erp_admin, erp_finder_import;`,
       )
       .simple();
   } finally {

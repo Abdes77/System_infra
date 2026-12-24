@@ -474,8 +474,103 @@ Main repository clean at `5d1a13e4f`. The mut worktree clean (the scratch folder
 `before` worktree as found. No process of mine. Database: 0 old-form plans, 0 old-form offers, no planted row.
 New scratch files of mine only in `/tmp/claude-0/s/054353465782/scratchpad/rv/` (`r2-*.log`, `r2-m1.sql`).
 
-## After the second round (by the builder)
+---
 
-R1: brackets and casts around the driver's name are now refused (one more case in the check's test); the forms with
-`require` or `createRequire` under another name, and a worked-out type number, stand in the header as not seen. The
-Deploy text now says what `tenants` counts. These two changes were not reviewed again: a check and a sentence.
+# Third round
+
+Reviewed: every line of `git diff 5d1a13e4f..96b12d46c` (4 files), on 24 December 2026. Files were taken with
+`git show 96b12d46c:<path>`; the checkout was being merged and I did not rely on it. No test suite and no database
+were used, as asked. The check script in the checkout was compared with the one in `96b12d46c` before and after
+the plants: the same, and so is its `lib.mjs`.
+
+## Verdict (third round)
+
+R1 is closed. The header of the check is true now. The Deploy sentence is true. Nothing blocks the merge.
+
+- MUST: none.
+- SHOULD: none.
+- NOTES: three, all small.
+
+## What the diff holds, line by line
+
+| Part | Judged |
+|---|---|
+| `tools/checks/json-types.mjs:56`: `isDriver` strips brackets, `await` and casts with `bare` before it reads the name | right. RAN: brackets and casts are refused on `import` and on `require` (plants below). `bare` is declared one line later; that is safe, because `isDriver` is only called after the file is loaded (RAN: the check runs). It has four users: lines 84 and 188 read the argument of a load, and both now see through brackets and casts (RAN: the destructured `import(("postgres"))` is followed; the others are refused); lines 119 and 170 read the source of an `import` or `export` line, which is always a plain text, so they behave as before (RAN: honest calls pass). |
+| Header lines 8-10: the long line broken | text only, same words |
+| Header lines 11-12: two more forms named as not seen | true (RAN: both pass) |
+| `tools/checks/test/json-types.test.ts:103`: one more case | RAN as a plant with the same body and file name (`packages/db/src/a.ts`): one error, "loads the driver in a way". The vitest file itself I did not run. |
+| `docs/BUILD_REPORT.md:6621-6622`: "The offers this touches … `tenants` counts every workspace that started on the offer, also those no longer in trial" | true. RAN in the second round: a closed workspace on the offer was counted. READ: nothing in the migrations or the three server packages clears `tenant_billing.trial_offer_id` afterwards. |
+| `autobuild/reports/keeper-repairs-1b.review.md`: +149 lines, none removed | RAN (`diff`): my file through the second round, word for word, plus six lines at the end marked "by the builder". |
+
+## NOTES (third round)
+
+- **The builder's closing note in the copied review** says of the two changes: "These two changes were not reviewed
+  again". After this round that is no longer so. The sentence should go, or this section should be copied in.
+- **One cast is still not stripped: the old form `<string>'postgres'`** (valid in `.ts`, not in `.tsx`). RAN:
+  `require(<string>"postgres")("x")` passes with exit 0. The header does not promise casts, so it is not untrue;
+  the builder's note ("brackets and casts … are now refused") is a little wide. Repair if wanted (not tried):
+  add `'TsTypeAssertion'` to the list in `bare`.
+- **The name inside an expression passes**: `require((0, "postgres"))` and `require(true ? "postgres" :
+  "postgres")` (RAN). I read these as "a module name put together at run time", which the header names.
+
+## Planted files (third round)
+
+In a temporary root under `/tmp/claude-0/s/054353465782/scratchpad/rv/` (folders `tools/zz`, `packages/db/src`
+with the constant's file from `96b12d46c`), run with `node tools/checks/json-types.mjs <root>`. Removed afterwards.
+
+| Plant | Result |
+|---|---|
+| `(await import(("postgres"))).default("x")` | refused |
+| `require(("postgres"))("x")` | refused |
+| `require("postgres" as string)("x")` (`.ts`) | refused |
+| `import("postgres" as const)` (`.ts`) | refused |
+| `import(("postgres" satisfies string)!)` (`.ts`) | refused |
+| ``import((`postgres` as string))`` (`.ts`) | refused |
+| `createRequire(import.meta.url)(("postgres"))("x")` | refused |
+| `const { default: pg } = await import(("postgres")); pg("x")` | refused, as a call without the types (the load is followed) |
+| The same with `pg("x", { types: JSON_TYPES })` | accepted, rightly |
+| Honest call: `postgres("x", { max: 1, types: JSON_TYPES })` | accepted, rightly |
+| The new test's body, `require(('postgres' as string))('x')` | refused |
+| An object with `to: 3802` written out | refused ("sets a json type of its own") |
+| Named as not seen: `createRequire` under an import alias | passed, as the header says |
+| Named as not seen: `const r = require; r("postgres")` | passed, as the header says |
+| Named as not seen: `to: 3800 + 2` | passed, as the header says |
+| Named as not seen: `import(name)` | passed, as the header says |
+| Named as not seen: a parameter called `JSON_TYPES` | passed, as the header says |
+| `require(<string>"postgres")` (`.ts`) | **passed**; not named (note above) |
+| `require((0, "postgres"))`, `require(true ? "postgres" : "postgres")` | passed; read as put together at run time |
+
+With only the two honest files and the five named forms left in the root: `json-types ok: 7 files of 8 read`,
+exit 0.
+
+## What I ran (third round)
+
+- `diff` of the check and of `lib.mjs` in the checkout against `96b12d46c`: the same, before and after the plants.
+- The plants above (three runs of the check on the temporary root).
+- `diff` of the copied review against my file: only the builder's six lines differ.
+- A search of the copied review for model names: none.
+
+## What I only read (third round)
+
+- The whole diff of the four files.
+- `git grep` at `96b12d46c` for writes to `trial_offer_id` in the migrations and in `packages/db/src`,
+  `packages/server/src`, `packages/server-admin/src`: only the sign-up row is set (`0642_billing_offers.sql:84`);
+  no statement clears the workspace's column.
+
+## What I could not check (third round)
+
+- The vitest file `tools/checks/test/json-types.test.ts` and every other suite: not run, as asked.
+- The check on the whole repository at `96b12d46c`: the checkout was being merged, so a run there says nothing
+  about that commit. (It printed "ok" on the checkout as it stood, 42 files; I do not count it.)
+- `biome`, `tsc`, `pnpm check`, `pnpm verify` for this commit: not run.
+
+## State left behind (third round)
+
+The temporary root is removed. Nothing in the checkout or the database was touched. New scratch files of mine:
+`r3-review-copy.md` and `r3-review-diff.txt` in `/tmp/claude-0/s/054353465782/scratchpad/rv/`.
+
+## Notes by the builder
+
+- After the second round, R1: brackets and casts around the driver's name are refused, the other forms stand in the
+  header. The third round read those lines.
+- Left as it is, by the third round's note: the old cast in angle brackets (`<string>"postgres"`) is not seen.

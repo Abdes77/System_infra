@@ -41,6 +41,13 @@ const onOwn = async (sql: postgres.Sql) => {
   }
 };
 const migratorUrl = () => platformUrlFor('migrator', db).toString();
+/** The address of the finder's import (tools/finder), which opens it with `connect`. */
+const importUrl = () => {
+  const url = platformUrlFor('migrator', db);
+  url.username = 'erp_finder_import';
+  url.password = 'erp_finder_import_local';
+  return url.toString();
+};
 
 beforeAll(async () => {
   db = await createScratch('erp_ts6a_json_');
@@ -68,6 +75,7 @@ const KINDS: [string, () => Cells][] = [
     [`the platform pool: authDb('${role}')`, () => cellsOf((fn) => fn(authDb(role)))],
   ]),
   ['the migration connection: connect', () => onOwn(connect(migratorUrl()))],
+  ['connect as the finder import', () => onOwn(connect(importUrl()))],
   ...roles.map((role): [string, () => Cells] => [
     `the tenant pool as ${role}`,
     async () => {
