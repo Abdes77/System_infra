@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, errorCode, meQuery } from '../../api';
 import { wholeNumber } from '../../routes/plans/queries';
-import { ConfirmDialog, Field, issueText, REFUSALS } from '../page-parts';
+import { ConfirmDialog, Field, issueKeys, issueText, REFUSALS } from '../page-parts';
 import { useSameStaff } from '../same-staff';
 import { canExtendTrial, DAY_MS, toLocal, useMoment, zone } from './billing-facts';
 import { useReadNow } from './stage-form';
@@ -61,6 +61,9 @@ export function ExtendTrial({
       ? null
       : byHand.toISOString()
     : addDays(from, days);
+  const read = days.trim() === '' ? null : wholeNumber(days.trim());
+  // A number so large that no date comes of it is out of range too.
+  const wrong = typeof read === 'string' ? read : read !== null && !until ? 'out_of_range' : null;
   // The server also takes an earlier end; this dialog extends and never shortens.
   const later = until !== null && Date.parse(until) > Date.parse(from);
 
@@ -147,7 +150,11 @@ export function ExtendTrial({
       onConfirm={confirm}
       onClose={onClose}
     >
-      <Field id="trial-days" label={t('billingTab.trialDays')}>
+      <Field
+        id="trial-days"
+        label={t('billingTab.trialDays')}
+        error={wrong ? t(issueKeys(NS, wrong)) : undefined}
+      >
         {(control) => (
           <Input
             {...control}
@@ -180,7 +187,8 @@ export function ExtendTrial({
           />
         )}
       </Field>
-      <p className="m-0 text-sm" data-slot="trial-new-end">
+      {/* Read out as it changes: it also says why the button below is off, which takes no focus. */}
+      <p role="status" className="m-0 text-sm" data-slot="trial-new-end">
         {until === null
           ? t('billingTab.noNewEnd')
           : t(later ? 'billingTab.newEnd' : 'billingTab.notLater', { end: when(until) })}

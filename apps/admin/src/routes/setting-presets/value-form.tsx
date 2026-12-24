@@ -62,7 +62,7 @@ export function ValueForm({
   const [builtIn, setBuiltIn] = useState(false);
   /** The next save is that of the built-in value on purpose. */
   const keep = useRef(false);
-  /** A save got no answer and could not be looked up: what is stored is no longer known. */
+  /** What is stored is not what the drawer opened with, or not known: what looks untouched is sent. */
   const unsure = useRef(false);
   const sameStaff = useSameStaff(open);
   const id = 'preset-value';
@@ -123,21 +123,25 @@ export function ValueForm({
     onSaved();
   };
 
+  /** Why nothing is sent. "It already applies" is only said when nobody stored another value since. */
+  const untouched = async () => {
+    const now = await readAgain(client, preset).catch(() => null);
+    const stored = now?.rows.find((r) => r.module === module && r.key === setting.key);
+    if (now && !sameValue(stored?.value, row?.value)) {
+      unsure.current = true;
+      return setProblem(issueKeys(NS, 'stale'));
+    }
+    setBuiltIn(!row);
+    setProblem(issueKeys(NS, row ? 'nothing' : 'built_in'));
+  };
+
   const submit = () => {
-    const onPurpose = keep.current;
-    keep.current = false;
     setRefused([]);
     setBuiltIn(false);
     if (shape.length > 0) return setProblem(['pageParts.issue.check']);
-    if (!unsure.current && !onPurpose) {
-      if (row && sameValue(value, row.value)) return setProblem(issueKeys(NS, 'nothing'));
-      if (!row && sameValue(value, setting.default)) {
-        setBuiltIn(true);
-        return setProblem(issueKeys(NS, 'built_in'));
-      }
-    }
     setProblem(null);
-    return save();
+    const same = sameValue(value, row ? row.value : setting.default);
+    return same && !unsure.current && !keep.current ? untouched() : save();
   };
 
   return (
@@ -162,6 +166,8 @@ export function ValueForm({
                 onClick={(event) => {
                   keep.current = true;
                   event.currentTarget.form?.requestSubmit();
+                  // Only for this click, also when it was a second one that sends nothing.
+                  keep.current = false;
                 }}
               >
                 {t('presetsPage.keepBuiltIn')}

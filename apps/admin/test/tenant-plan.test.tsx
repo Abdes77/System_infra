@@ -1388,6 +1388,22 @@ describe('somebody else signed in since, in another tab', () => {
     expect(writes()).toEqual([]);
   });
 
+  it('what they begin themselves on the same page is theirs, after a limit of the first one', async () => {
+    await draw();
+    await type(field(host(), tx('planTab.limitKey')), 'roles.perUser');
+    await setLimit('roles.perUser', '9');
+    server.staffId = 's2';
+    // Refused once: from here on the page is drawn for them.
+    await click(button(feature('crm.deals'), tx('planTab.forceOff')));
+    expect(problem()).toBe(other);
+    await setLimit('roles.perUser', '10');
+    expect(writes().map(([, sent]) => (sent as { value: number }).value)).toEqual([9, 10]);
+    await choose('small');
+    await click(planButton());
+    await click(button(dialog(), tx('planTab.save')));
+    expect(writes()).toHaveLength(3);
+  });
+
   it('a feature is not switched as theirs from a page drawn for the first one', async () => {
     await draw();
     server.staffId = 's2';

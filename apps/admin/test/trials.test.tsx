@@ -1161,6 +1161,18 @@ describe('what is not sent', () => {
     expect(fake.save).toHaveBeenCalledTimes(2);
   });
 
+  it('what was typed is by now what a colleague saved: the save after stale is sent', async () => {
+    stored = [GUARDED];
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '45');
+    stored = [{ ...GUARDED, days: 45, version: 'v2' }];
+    await save();
+    expect(problem()).toContain(tx('pageParts.issue.stale'));
+    await save();
+    expect(lastSaved()).toMatchObject({ days: 45, expectedVersion: 'v2' });
+  });
+
   it('what one person opened, as somebody else who signed in since in another tab', async () => {
     await draw();
     await openOffer('spring-24');

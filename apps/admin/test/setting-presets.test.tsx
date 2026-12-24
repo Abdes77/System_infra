@@ -1287,6 +1287,57 @@ describe('a value that was not changed', () => {
     expect(fake.set).not.toHaveBeenCalled();
   });
 
+  it('is sent after a save without an answer behind which a colleague stored another one', async () => {
+    stored = [value('plan:pro', 'rows', 20)];
+    await draw();
+    await openRows();
+    fake.set.mockImplementationOnce(async () => {
+      stored = [{ ...value('plan:pro', 'rows', 50), updatedAt: '2026-12-21T10:00:00.000Z' }];
+      throw new Error('connection reset');
+    });
+    await type(input(), '30');
+    await save();
+    expect(problem()).toBe(label('issue.unchecked'));
+    await type(input(), '20');
+    await save();
+    expect(fake.set).toHaveBeenCalledTimes(2);
+    expect(inPreset()).toBe('20');
+  });
+
+  it('a click that sent nothing does not make a later save one on purpose', async () => {
+    await unset();
+    await save();
+    fake.set.mockRejectedValueOnce(refusal('FORBIDDEN'));
+    await act(async () => {
+      const el = keep();
+      el.click();
+      el.click();
+    });
+    await settle();
+    expect(fake.set).toHaveBeenCalledTimes(1);
+    await save();
+    expect(problem()).toContain(label('issue.built_in'));
+    expect(fake.set).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['nothing was', []],
+    ['another one was', [value('plan:pro', 'rows', 20)]],
+  ])('says so where a colleague stored a value since and %s there before', async (_, before) => {
+    stored = before;
+    await draw();
+    await openRows();
+    const opened = input().value;
+    stored = [value('plan:pro', 'rows', 50)];
+    await save();
+    expect(problem()).toBe(tx('pageParts.issue.stale'));
+    expect(fake.set).not.toHaveBeenCalled();
+    await save();
+    expect(fake.set.mock.calls).toEqual([
+      [{ preset: 'plan:pro', module: 'shell', key: 'rows', value: Number(opened) }],
+    ]);
+  });
+
   it('is sent after a save that could not be checked: it may be stored', async () => {
     await unset();
     fake.set.mockRejectedValueOnce(new Error('connection reset'));

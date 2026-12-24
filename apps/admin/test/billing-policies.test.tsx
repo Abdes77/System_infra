@@ -429,6 +429,20 @@ describe('a change of a billing policy', () => {
     });
   });
 
+  it('stale, and what was typed is what the other one saved: the next save is sent', async () => {
+    await draw();
+    await open('Patient');
+    await type(field(dialog(), label('graceDays')), '25');
+    savedByOther({ graceDays: 25, updatedAt: '2026-12-03T10:00:00.000Z' });
+    await save();
+    await save();
+    expect(fake.save).toHaveBeenCalledTimes(2);
+    expect(lastSent()).toMatchObject({
+      graceDays: 25,
+      expectedUpdatedAt: '2026-12-03T10:00:00.000Z',
+    });
+  });
+
   it('stale twice, and the second newest cannot be read: does not say that they are shown', async () => {
     await draw();
     await open('Patient');

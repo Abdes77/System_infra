@@ -1189,6 +1189,26 @@ describe('a trial', () => {
     expect(confirm.disabled).toBe(false);
   });
 
+  it('says why it is off: read out, and at days that are no whole number', async () => {
+    trial(5);
+    await draw();
+    await openTrial('');
+    await because();
+    expect(dialog().querySelector('[data-slot="trial-new-end"]')?.getAttribute('role')).toBe(
+      'status',
+    );
+    expect(input('trialDays').getAttribute('aria-invalid')).toBeNull();
+    for (const days of ['7.5', 'a week', '9007199254740993', '999999999']) {
+      await fill('trialDays', days);
+      expect(input('trialDays').getAttribute('aria-invalid')).toBe('true');
+      expect(button(dialog(), tx('billingTab.extendTrial')).disabled).toBe(true);
+    }
+    expect(dialog().textContent).toContain(tx('pageParts.issue.out_of_range'));
+    await fill('trialDays', '7');
+    expect(input('trialDays').getAttribute('aria-invalid')).toBeNull();
+    expect(accessProblems(dialog())).toEqual([]);
+  });
+
   it('shows the new end after it, and names no way to leave the end empty', async () => {
     trial(5);
     await draw();
@@ -1497,6 +1517,32 @@ describe('somebody else signed in since, in another tab', () => {
     await click(button(dialog(), tx('billingTab.extendTrial')));
     expect(alerts()).toEqual([tx('pageParts.issue.who_unread')]);
     expect(extensions()).toEqual([]);
+  });
+
+  it('a slow answer sends once however often clicked; a failed one keeps what was typed', async () => {
+    overdue(3);
+    await draw();
+    await openForm();
+    await fill('graceDaysInput', '20');
+    await because();
+    link.answer = async (path, value) => {
+      if (path === 'staff.me') throw new Error('connection reset');
+      return answer(path, value);
+    };
+    await save();
+    expect(formProblem()).toBe(tx('pageParts.issue.who_unread'));
+    expect([input('graceDaysInput').value, input('reason').value]).toEqual([
+      '20',
+      'Agreed by phone',
+    ]);
+    link.answer = answer;
+    const release = hold('staff.me');
+    await twice(button(dialog(), 'Save'));
+    await twice(button(dialog(), 'Save'));
+    expect(stages()).toEqual([]);
+    await release();
+    expect(stages()).toHaveLength(1);
+    expect(dialogs()).toBe(0);
   });
 
   it('it is asked last, right before the change', async () => {
