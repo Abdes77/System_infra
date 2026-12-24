@@ -279,6 +279,14 @@ describe('one main action, and the payment page only with something to manage', 
     await open();
     expect(button(PORTAL_BUTTON)).toBeUndefined();
     expect(filled()).toEqual([ADD]);
+    // Beside "Add payment" the page does not say that everything is paid.
+    expect(slot('billing-state')).toBe(en.billing.page.stateNoPayment);
+  });
+
+  it('without a customer, a trial is still said as a trial', async () => {
+    as('payer', { ...STATES.cardless(), portal: false });
+    await open();
+    expect(slot('billing-state')).toBe(en.billing.page.stateTrial);
   });
 
   it('without a customer, has_subscription still leads to the payment page', async () => {
@@ -547,6 +555,8 @@ describe('a payment that is being processed', () => {
 
   it('says so with no pay button, and follows when the status turns', async () => {
     await refusedAsProcessing();
+    // Read again at once, not only by the poll: the payment may be in effect already.
+    expect(stub.status.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(statuses()).toContain(PROCESSING);
     expect(button(ADD)).toBeUndefined();
     expect(button(PORTAL_BUTTON)).toBeUndefined();
@@ -683,7 +693,10 @@ describe('back from the payment page', () => {
     await comeBack();
     await pass(CHECK_AFTER_MS);
     stub.checkout.mockRejectedValueOnce(invalid('has_subscription'));
+    const read = stub.status.mock.calls.length;
     await click(button(CHECK));
+    // The state is read at once, not only by the poll.
+    expect(stub.status.mock.calls.length).toBeGreaterThan(read);
     expect(alerts()).toContain(en.billing.problems.hasSubscription);
     expect(button(PORTAL_BUTTON)).toBeDefined();
     expect(button(CHECK)).toBeUndefined();
@@ -702,11 +715,24 @@ describe('back from the payment page', () => {
     expect(window.sessionStorage.getItem(KEY)).toBeNull();
   });
 
+  it('check asks for as many seats as are in use when members joined meanwhile', async () => {
+    await comeBack();
+    const more = { ...STATES.cardless(), seats: { used: 6, limit: 5 } };
+    as('payer', more);
+    await pass(CHECK_AFTER_MS);
+    await click(button(CHECK));
+    expect(stub.checkout.mock.calls).toEqual([[{ planKey: 'standard', seats: 6 }]]);
+  });
+
   it('a workspace whose status does not change by itself gets "Check again" too', async () => {
     await comeBack(paid);
     expect(text()).toContain(PROCESSING);
     await pass(CHECK_AFTER_MS);
     expect(button(CHECK)).toBeDefined();
+    // Nothing is being processed after all: there is a way to pay.
+    await click(button(CHECK));
+    expect(text()).toContain(en.billing.page.notProcessed);
+    expect(button(ADD)).toBeDefined();
   });
 
   it('the status turns while it waits: received, no "Check again", nothing kept', async () => {
@@ -733,6 +759,31 @@ describe('back from the payment page', () => {
     expect(text()).not.toContain(PROCESSING);
     expect(button(ADD)).toBeDefined();
     expect(stub.checkout).not.toHaveBeenCalled();
+  });
+
+  it('a workspace that never paid: says "received" only once there is a payment customer', async () => {
+    const never = { ...paid, portal: false };
+    await comeBack(never);
+    expect(text()).toContain(PROCESSING);
+    // The plan and the seat limit may stay as they were.
+    as('payer', { ...never, portal: true });
+    await pass(5_000);
+    expect(text()).toContain(en.billing.page.received);
+    expect(text()).not.toContain(PROCESSING);
+    expect(button(ADD)).toBeUndefined();
+    expect(button(PORTAL_BUTTON)).toBeDefined();
+  });
+
+  it('a workspace that never paid, terms not known: no "received", and a way to pay after the wait', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    as('payer', { ...paid, portal: false });
+    await open(<BillingPage checkoutDone />);
+    expect(text()).toContain(PROCESSING);
+    expect(text()).not.toContain(en.billing.page.received);
+    expect(button(ADD)).toBeUndefined();
+    await pass(CHECK_AFTER_MS);
+    expect(text()).toContain(en.billing.page.unheard);
+    expect(button(ADD)).toBeDefined();
   });
 
   it('a bookmark opened weeks later is the usual page at once', async () => {

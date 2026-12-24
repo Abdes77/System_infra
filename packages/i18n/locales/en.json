@@ -1560,6 +1560,7 @@
       "received": "Payment received. This page follows within a minute.",
       "stateTrial": "Your workspace is in a free trial.",
       "stateTrialEnded": "The trial has ended. You can still read everything; changes cannot be saved until payment is added.",
+      "stateNoPayment": "There is no paid subscription for this workspace yet.",
       "processingHelp": "This page follows by itself. If nothing changes after ten minutes, choose Check again.",
       "stillProcessing": "Your payment is still being processed.",
       "checkAgain": "Check again",

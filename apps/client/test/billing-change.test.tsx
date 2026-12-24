@@ -219,8 +219,29 @@ describe('one main action', () => {
     expect(filled()).toEqual([PORTAL_BUTTON]);
   });
 
+  it.each([
+    ['cannot be read', () => stub['billing.plans'].mockRejectedValue(new TypeError('no'))],
+    ['are none', () => stub['billing.plans'].mockResolvedValue(plansOf(5, 'standard', []))],
+  ])('the plans %s: the payment page is filled', async (_name, answer) => {
+    stub['billing.status'].mockResolvedValue({ ...paid, portal: true });
+    answer();
+    await open();
+    expect(filled()).toEqual([PORTAL_BUTTON]);
+  });
+
   it('a subscription that ended: "Continue to payment" is filled, the payment page is not', async () => {
     stub['billing.status'].mockResolvedValue({ ...paid, portal: true });
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    await open();
+    expect(button(PORTAL_BUTTON)).toBeDefined();
+    expect(filled()).toEqual([PAY]);
+  });
+
+  it('overdue and the subscription ended: paying anew is filled, not the payment page', async () => {
+    const since = new Date(Date.now() - 20 * DAY).toISOString();
+    const lockAt = new Date(Date.now() + 10 * DAY).toISOString();
+    const overdue = { state: 'restricted', stage: 'restricted', pastDueSince: since, lockAt };
+    stub['billing.status'].mockResolvedValue({ ...paid, ...overdue, portal: true });
     stub['billing.plans'].mockResolvedValue(plansOf(null));
     await open();
     expect(button(PORTAL_BUTTON)).toBeDefined();
@@ -333,6 +354,27 @@ describe('which case the page offers', () => {
     stub['billing.plans'].mockResolvedValue(plansOf(null));
     await open(<BillingPage checkoutDone />);
     expect(host().querySelector('[data-slot="billing-change"]')).toBeNull();
+  });
+
+  it('back from the payment page, the plans still without the subscription: nothing to pay', async () => {
+    stub['billing.status'].mockResolvedValue({ ...paid, portal: true });
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    await open(<BillingPage checkoutDone />);
+    expect(text()).toContain(en.billing.page.received);
+    expect(host().querySelector('[data-slot="billing-change"]')).toBeNull();
+    expect(button(en.billing.page.continue)).toBeUndefined();
+  });
+
+  it('the status moved: the plans are read again, and the subscription can be changed', async () => {
+    stub['billing.status'].mockResolvedValue(trial());
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    await open();
+    stub['billing.status'].mockResolvedValue(paid);
+    stub['billing.plans'].mockResolvedValue(plansOf(5));
+    await act(async () => queryClient.refetchQueries({ queryKey: ['billing-status'] }));
+    await settle();
+    expect(see()).toBeDefined();
+    expect(button(en.billing.page.continue)).toBeUndefined();
   });
 
   it('a checkout answer after the user left takes them nowhere', async () => {
@@ -695,6 +737,16 @@ describe('refusals', () => {
     expect(accessProblems(host())).toEqual([]);
     await type('4');
     expect(alerts()).toEqual([]);
+  });
+
+  it('checkout has_subscription: the plans are read again, and the subscription can be changed', async () => {
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    await open();
+    stub['billing.checkout'].mockRejectedValue(invalid('has_subscription'));
+    stub['billing.plans'].mockResolvedValue(plansOf(5));
+    await click(button(en.billing.page.continue));
+    expect(see()).toBeDefined();
+    expect(button(en.billing.page.continue)).toBeUndefined();
   });
 
   it('checkout has_subscription: says so and offers no second payment', async () => {
