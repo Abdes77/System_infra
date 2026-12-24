@@ -32,9 +32,11 @@ import {
   siteImage,
   siteImageIds,
 } from '../../src/sites/index.ts';
+import { measureTenantUsage } from '../../src/usage-sweep.ts';
 import { sha256Hex, useLocalStore } from '../files/support.ts';
 import { jpegOf, pngOfRaster, quarters, webpOf } from '../images/files.ts';
-import { makeSite, tenantSql } from './support.ts';
+import { inChange } from './seams-support.ts';
+import { makeSite, platformSql, tenantSql } from './support.ts';
 
 /** Which write of the store fails, counted from 1; 0: none. */
 const failing = vi.hoisted(() => ({ write: 0, seen: 0 }));
@@ -96,7 +98,13 @@ async function newSite(): Promise<SiteRef> {
   return { tenantId: t.tenantId, siteId, host: 'pictures.example.test' };
 }
 
-const change = (siteId: string, stored: StoredPicture, fail = false) =>
+const change = (
+  siteId: string,
+  stored: StoredPicture,
+  fail = false,
+  /** What the change waits for once the rows are written. */
+  hold: () => Promise<void> = async () => {},
+) =>
   commitChange(db(), {
     actor: actor(),
     action: 'site.image.add',
@@ -105,6 +113,7 @@ const change = (siteId: string, stored: StoredPicture, fail = false) =>
     validate: async () => {},
     apply: async (tx) => {
       const added = await addSiteImage(tx, siteId, stored, from);
+      await hold();
       if (fail) throw new Error('the change fails');
       return added;
     },
@@ -305,6 +314,173 @@ describe('a failure leaves no file', () => {
     });
     await dropStoredPicture(t.tenantId, stored);
   });
+});
+
+describe('no order of calls takes a file from a picture that is there', () => {
+  /** A change that has written its rows and then waits: `end` lets it go on. */
+  function open(siteId: string, stored: StoredPicture, fail = false) {
+    let end = () => {};
+    const ended = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    let result: ReturnType<typeof change> | undefined;
+    const written = new Promise<void>((resolve, reject) => {
+      result = change(siteId, stored, fail, () => {
+        resolve();
+        return ended;
+      });
+      // When the rows are never written the case fails and does not hang.
+      result.catch(reject);
+    });
+    return { written, end, result: result as ReturnType<typeof change> };
+  }
+  const soon = () => new Promise<void>((resolve) => setTimeout(resolve, 300));
+
+  async function whole(site: SiteRef, id: string) {
+    for (const width of [480, 960, 1440, 1920]) {
+      expect((await siteImage(site, id, width))?.width, `${width}`).toBe(width);
+    }
+  }
+
+  it('one add fails while the other waits for it: the other is the picture', async () => {
+    const site = await newSite();
+    const one = await putSitePicture(db(), site.siteId, wide);
+    const two = await putSitePicture(db(), site.siteId, wide);
+    const first = open(site.siteId, one, true);
+    await first.written;
+    const second = change(site.siteId, two);
+    await soon();
+    first.end();
+    await expect(first.result).rejects.toThrow('the change fails');
+    const added = await second;
+    expect(added.repeated).toBe(false);
+    // Every way to call the drop too often: of both, twice, at once.
+    await Promise.all([one, two, one, two].map((s) => dropStoredPicture(t.tenantId, s)));
+    expect(filesInStore()).toBe(4);
+    await whole(site, added.id);
+  });
+
+  it('one add answers repeated while the other commits', async () => {
+    const site = await newSite();
+    const one = await putSitePicture(db(), site.siteId, wide);
+    const two = await putSitePicture(db(), site.siteId, wide);
+    const first = open(site.siteId, one);
+    await first.written;
+    const second = change(site.siteId, two);
+    await soon();
+    first.end();
+    const added = await first.result;
+    expect(added.repeated).toBe(false);
+    expect(await second).toEqual({ id: added.id, repeated: true });
+    // Forgotten, the second's files stay beside the picture and do no harm.
+    expect(filesInStore()).toBe(8);
+    await whole(site, added.id);
+    await dropStoredPicture(t.tenantId, two);
+    await dropStoredPicture(t.tenantId, two);
+    expect(filesInStore()).toBe(4);
+    await whole(site, added.id);
+  });
+
+  it('a drop while the change is not over waits for its end', async () => {
+    const site = await newSite();
+    const stored = await putSitePicture(db(), site.siteId, wide);
+    // As after a connection lost at the commit: the caller has an error, the row still comes.
+    const late = open(site.siteId, stored);
+    await late.written;
+    const dropped = dropStoredPicture(t.tenantId, stored);
+    await Promise.race([dropped, soon()]);
+    late.end();
+    const added = await late.result;
+    await dropped;
+    expect(filesInStore()).toBe(4);
+    await whole(site, added.id);
+  });
+
+  it('what was dropped is not added again, and what was kept is found', async () => {
+    const site = await newSite();
+    const stored = await putSitePicture(db(), site.siteId, wide);
+    await expect(change(site.siteId, stored, true)).rejects.toThrow('the change fails');
+    await dropStoredPicture(t.tenantId, stored);
+    await expect(change(site.siteId, stored)).rejects.toMatchObject({ code: 'gone' });
+    expect(await rowsOf(site.siteId)).toEqual([]);
+    const added = await add(site, wide);
+    expect(added.repeated).toBe(false);
+    await whole(site, added.id);
+    expect(await change(site.siteId, stored)).toEqual({ id: added.id, repeated: true });
+  });
+
+  it("another site's picture of the same content keeps its files", async () => {
+    const [here, there] = [await newSite(), await newSite()];
+    const mine = await putSitePicture(db(), here.siteId, wide);
+    const theirs = await putSitePicture(db(), there.siteId, wide);
+    const added = await change(there.siteId, theirs);
+    // What was put for one site cannot be the picture of a second one as well.
+    await expect(change(here.siteId, theirs)).rejects.toMatchObject({ code: '23505' });
+    await Promise.all([mine, theirs].map((s) => dropStoredPicture(t.tenantId, s)));
+    expect(filesInStore()).toBe(4);
+    await whole(there, added.id);
+    expect(await rowsOf(here.siteId)).toEqual([]);
+  });
+});
+
+it('storage_bytes counts each stored file once, a repeated picture never, a dropped one not at all', async () => {
+  const own = await createTestTenant();
+  try {
+    const ownDb = getTenantDb(own.tenantId);
+    const run = (siteId: string, stored: StoredPicture, fail = false) =>
+      inChange(own, async (tx) => {
+        const added = await addSiteImage(tx, siteId, stored, from);
+        if (fail) throw new Error('the change fails');
+        return added;
+      });
+    const put = (siteId: string, picture: SafePicture) => putSitePicture(ownDb, siteId, picture);
+    /** What the daily sweep writes to `usage_daily`, read back from there. */
+    const counted = async () => {
+      const { day, storageBytes } = await measureTenantUsage(own.tenantId);
+      const [row] = await platformSql(
+        `select value::text as value from platform.usage_daily
+          where tenant_id = $1::uuid and day = $2::date and metric = 'storage_bytes'`,
+        [own.tenantId, day],
+      );
+      expect(Number(row?.value)).toBe(storageBytes);
+      return storageBytes;
+    };
+    const bytesIn = (picture: SafePicture) =>
+      picture.files.reduce((sum, file) => sum + file.bytes.length, 0);
+    expect(wide.files).toHaveLength(4);
+    const [one, two] = [(await makeSite(own)).siteId, (await makeSite(own)).siteId];
+    expect(await counted()).toBe(0);
+
+    // Eight at once, of which seven are repeated; before their files are dropped, and after.
+    const stored = await Promise.all(Array.from({ length: 8 }, () => put(one, wide)));
+    expect(await counted()).toBe(0);
+    const added = await Promise.all(stored.map((s) => run(one, s)));
+    expect(added.filter((a) => a.repeated)).toHaveLength(7);
+    expect(await counted()).toBe(bytesIn(wide));
+    await Promise.all(stored.map((s) => dropStoredPicture(own.tenantId, s)));
+    expect(await counted()).toBe(bytesIn(wide));
+
+    // Once more, the ordinary way.
+    const again = await put(one, wide);
+    expect((await run(one, again)).repeated).toBe(true);
+    expect(await counted()).toBe(bytesIn(wide));
+
+    // A change that failed.
+    const lost = await put(one, narrow);
+    await expect(run(one, lost, true)).rejects.toThrow('the change fails');
+    expect(await counted()).toBe(bytesIn(wide));
+    await dropStoredPicture(own.tenantId, lost);
+    expect(await counted()).toBe(bytesIn(wide));
+
+    // Another picture, and the first one at a second site, which stores files of its own.
+    await run(one, await put(one, narrow));
+    expect(await counted()).toBe(bytesIn(wide) + bytesIn(narrow));
+    await run(two, await put(two, wide));
+    expect(await counted()).toBe(2 * bytesIn(wide) + bytesIn(narrow));
+    expect(filesInStore()).toBe(9);
+  } finally {
+    await purgeTenant(own.tenantId);
+  }
 });
 
 describe('without an object store', () => {

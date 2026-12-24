@@ -81,6 +81,24 @@ const bySha = (run: SqlRunner, tenantId: string, siteId: string, sha256: string)
     [tenantId, siteId, sha256],
   );
 
+/**
+ * The files of the pictures that were dropped in this process: no row may name them any more. Kept
+ * by the list of files, which a copy of the picture shares, and only as long as that list lives.
+ */
+const dropped = new WeakSet<readonly StoredFile[]>();
+
+/**
+ * Waits for whoever adds or drops this very picture, until the transaction ends. So a drop sees the
+ * row of a change that is still being committed, also when its caller lost the connection at the
+ * commit and took the change for a failed one. Every put has file ids of its own, so nobody else
+ * waits. The next statement sees what was committed meanwhile.
+ */
+async function lockPicture(run: SqlRunner, tenantId: string, sizes: readonly StoredFile[]) {
+  await run.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+    `tenant.site_images:${tenantId}:${sizes[0]?.fileId}`,
+  ]);
+}
+
 /** Removes the files; one that cannot be removed is left, as a file no row names does no harm. */
 async function removeFiles(
   store: ObjectStore,
@@ -145,7 +163,8 @@ export async function putSitePicture(
  * The rows of a stored picture, inside the caller's change: one of `site_images`, and one of
  * `file_objects` for each file. The same picture again answers the first id with `repeated`, also
  * when both were put at the same time; the files of the second are then the caller's to drop.
- * Throws `SitePictureError('gone')` when `picture.existing` is no picture of this site.
+ * Throws `SitePictureError('gone')` when `picture.existing` is no picture of this site, and when the
+ * picture was dropped: its files are removed, so it has to be put again.
  */
 export async function addSiteImage(
   tx: TenantWriteTx,
@@ -154,7 +173,8 @@ export async function addSiteImage(
   source: SiteImageSource,
 ): Promise<{ id: string; repeated: boolean }> {
   const { tenantId } = tx;
-  if (picture.existing === null) {
+  if (picture.existing === null) await lockPicture(tx, tenantId, picture.sizes);
+  if (picture.existing === null && !dropped.has(picture.sizes)) {
     const [made] = await tx.query<{ id: string }>(
       `insert into tenant.site_images
          (tenant_id, id, site_id, sha256, width, height, sizes, source, source_url)
@@ -200,26 +220,32 @@ export async function addSiteImage(
 
 /**
  * Removes the files that `putSitePicture` wrote for a picture whose change failed, or answered
- * `repeated`. A file that a row names stays, so a change that did commit after all loses nothing.
- * Never rejects: it is called on the way out of a failure, which it must not hide.
+ * `repeated`. A file that a row names stays, so a change that did commit after all loses nothing;
+ * one that is not over yet is waited for, so call it with no transaction open. A dropped picture
+ * cannot be added any more. Never rejects: it is called on the way out of a failure, which it must
+ * not hide.
  */
 export async function dropStoredPicture(tenantId: string, picture: StoredPicture): Promise<void> {
   // Nothing was written for it: the files are those of the picture the site has.
   if (picture.existing !== null) return;
+  // Before the lock: an add that gets it later finds the mark, one that had it left its row.
+  dropped.add(picture.sizes);
   try {
     const store = objectStore();
     if (!store) return;
-    const rows = await getTenantDb(tenantId).read((tx) =>
-      tx.query<{ sizes: StoredFile[] }>(
+    const rows = await getTenantDb(tenantId).read(async (tx) => {
+      await lockPicture(tx, tenantId, picture.sizes);
+      return tx.query<{ sizes: StoredFile[] }>(
         'select sizes from tenant.site_images where tenant_id = $1::uuid and sha256 = $2',
         [tenantId, picture.sha256],
-      ),
-    );
+      );
+    });
     const named = new Set(rows.flatMap((row) => row.sizes.map((file) => file.fileId)));
     const unnamed = picture.sizes.map((f) => f.fileId).filter((fileId) => !named.has(fileId));
     await removeFiles(store, tenantId, unnamed);
   } catch {
-    // Without the rows nobody knows what is named: the files stay.
+    // Without the rows, or while a change holds the picture, nobody knows what is named: the files
+    // stay.
   }
 }
 

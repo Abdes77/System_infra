@@ -4,13 +4,13 @@
 
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (24 December 2026, 18:12 UTC)
+## Where it stands (24 December 2026, 20:45 UTC)
 
-Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, 6 of 18. Main and TWS18 are merged and that merge is reviewed: full verify exit 0 in 3,705 s, 92,004 tests passed. Next: S06.
+Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, 7 of 18. The last full run, of S06's review: exit 0 in 3,873 s, 92026 passed. That review repaired two ways a stored picture in use could lose its file. Next: S07.
 
 ## What comes next
 
-1. The loop: S06 (Opus, high), then S07 to S13b as `autobuild/plan.json` has them. The briefs were corrected after the merge.
+1. The loop: S07 to S13b as `autobuild/plan.json` has them. The briefs were corrected after the merge.
 2. **TWS1 cannot land before TWS18**: its head 18d94bb5c is merged here, and there S13c, S13b, S14 to S16 are still open (S14: second review of the door). Chain A is away until 29 December 2026, 16:00 UTC. Never push to `claude/final-build-tws18`.
 3. S13b's check `report.mjs --extras` is red on main itself (rows of `docs/BUILD_REPORT.md`): main has to repair it; the check stays as it is.
 
@@ -47,6 +47,7 @@ Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0):
 - Before a full `pnpm verify` (about 63 minutes, nothing beside it): drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`, `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, `vacuum analyze`, tenant count before and after beside the result; run `apps/client/test/page-data-settings.test.tsx` alone until green (cold cache turns all 12 cases red). A run across midnight UTC turned one test red.
 - `inbox/ai/kpi.test.ts` KINB9 (limit 8,000 ms) reads 6,940 to 8,220 ms here: red in two full runs, by time (line 215). Red at line 166 is a missing answer (T09E-F2): keep the full log, tell the chain session.
 - S07 and S09: `SiteDomainMissingError` is a fault of the settings, not of the person.
+- S09: check the quota `storage.bytes` before adding a picture; order: `putSitePicture`, change with `addSiteImage`, `dropStoredPicture` after a failure or `repeated`, never inside a transaction.
 - Seen red by chance: `schedule.test.ts` "TSCH attack 10", `prune-test-tenants.test.ts` at 120 s. Run alone, note, run the full verify again; never loosen a test.
 - Frozen tests are not touched; `sql-isolation.test.ts` came from f0d00218c, the reviewed repair (main has it).
 - The pull request goes through the lane: after "ready" no merge of main and no push until the chain session writes "at the head, merge main". A track never merges its own.
