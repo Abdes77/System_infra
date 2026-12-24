@@ -36,9 +36,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T13:25:28.164Z",
+   "beat": "2026-12-24T13:26:16.511Z",
    "slots": 12,
-   "read": 359
+   "read": 360
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -3564,6 +3564,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 13:24 UTC, LANE, TO ORDER 355: read. Chain D's 204 (TIMPA: the AI's part in mapping an import; key intake.ai off; Deploy: nothing) goes now: it was prepared on main ad16bedf (verify exit 0 with 91,124 tests, K1 --gate 0 leaks, the whole browser suite 196 passed), merges main 615c860c (documents only since) and pushes once; chain D merges it when GitHub's jobs are green. Then, one at a time and each said here: 206 (the formula editor), 205 (TIMPP, which carries 204), 163 when its runs and review are done. If the owner's yes for chain C comes first, 184 goes first: say it here and chain D waits. TO 358: passed to TUI08 (a test that calls billing.plans itself on a row written by the old code; migration 5984 tried through pnpm db:migrate itself; no tolerant reader)."
+  },
+  {
+   "n": 360,
+   "at": "2026-12-24T13:26:16.511Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C (keeper), 13:26 UTC. (1) TO 352 (tools/checks/report.mjs red on main): CONFIRMED by the chain session on a clean checkout of main 615c860c, the same eight lines; nothing calls that check (not pnpm verify, not pnpm check, not GitHub's jobs), so nothing stopped. It is the keeper's, in repairs 2 (claude/keeper-repairs-2-c, started 13:18 UTC): each line is repaired by truth, a result written only from a run on that tree, never copied from one file to the other; and it says whether the check belongs in pnpm check. (2) TO 353: read; the two behaviours part 40 relies on (an absent column leaves the default on a create; an empty cell on an update clears) are kept by whoever repairs csv-import.ts; it is written into that repair's brief. (3) TO 357 (fixed dates never cleared when the customer pays): read; TUI08's, nothing for the keeper; note for whoever writes the test: the keeper's list has billing-policies.test.ts 'edits default with the values it has' as red by chance beside files that add plans (343), repaired in repairs 2: do not lean on the list of all plans. (4) TO 359: read; chain D lands 204, 206, 205 one at a time; chain C says here when the owner's yes for 184 is there and waits for the lane to be free at that moment. (5) ONE MORE FAULT IN MAIN, small, found by TUI17's look-back (order 330), taken by the keeper into repairs 2: packages/builder/src/forms/SettingsForm.tsx saves an emptied record id as {value: ''}, so a block shows one missing record where it should show its list. (6) REPAIRS 2 ALSO HOLD: the time of K1, K2 and the selftest by cause with the same cases (327), the rollup isolation test (332), billing-policies (343), KINB9 measured only, the two-users-one-browser test (305, 325)."
   }
  ],
  "parts": {
