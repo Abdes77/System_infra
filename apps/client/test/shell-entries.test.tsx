@@ -381,6 +381,38 @@ describe('the "Ask" button', () => {
     expect(fake.counts['ai.ask']).toBe(1);
   });
 
+  it('leaves the focus in the input when the shell is drawn again', async () => {
+    fake.me = withAsk();
+    const app = await mountApp('/');
+    await press(askButton(app.host));
+    await until(() => expect(input()).not.toBeNull());
+    await until(() => expect(document.activeElement).toBe(input()));
+    const typing = input();
+    const moved: Node[] = [];
+    const seen = new MutationObserver((records) =>
+      moved.push(...records.flatMap((r) => [...r.removedNodes]).filter((n) => n.contains(typing))),
+    );
+    seen.observe(document.body, { childList: true, subtree: true });
+
+    // The answer that is read again and again says something else: the shell follows.
+    fake.me = meOf({
+      features: ['core', 'connectors.core', 'ai.chat'],
+      shell: shellOf({ ask: true, user: [BUILDER] }),
+      user: { id: 'u1', email: 'a@b.c', name: 'Another name' },
+    });
+    await act(async () => {
+      await app.queryClient.refetchQueries();
+    });
+    await settle();
+    expect(app.host.querySelector('[data-slot="user-menu"]')?.textContent).toContain(
+      'Another name',
+    );
+    expect(input()).toBe(typing);
+    expect(document.activeElement).toBe(typing);
+    expect(moved).toEqual([]);
+    seen.disconnect();
+  });
+
   it('says when the chat could not be loaded, and tries again with the next press', async () => {
     fake.me = withAsk();
     const app = await mountApp('/');

@@ -3,19 +3,8 @@
   "status": "running",
   "started_at": "2026-12-23T19:33:18Z",
   "runner": "01Mqro99A51zuFQhcd8safgw",
-  "lean": false,
-  "current": {
-    "id": "TUI01S05",
-    "phase": "review",
-    "attempt": 2,
-    "base": "03c3a6f30fa75654d0e5fd9c54ff9316a900e3d4",
-    "issued": false,
-    "issued_at": "2026-12-24T18:02:59Z",
-    "top": true,
-    "idle": 0,
-    "review_try": 1,
-    "built": "e2ecd0c1e3df5b1658eda4cddf9ae313d73eac91"
-  },
+  "lean": true,
+  "current": null,
   "steps": {
     "TUI01S01": {
       "status": "done",
@@ -53,10 +42,14 @@
       "review": "applied"
     },
     "TUI01S05": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "rescued": true,
-      "retried": true
+      "retried": true,
+      "done_at": "2026-12-24T22:39:43Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI01S06": {
       "status": "todo",
@@ -86,15 +79,7 @@
     "TUI01S08",
     "TUI01S09"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01Bra5eptAkJr6YG8mwxmurH",
   "runner_started_at": "2026-12-23T19:33:20Z",
-  "taken_over_at": "2026-12-24T21:20:31Z",
-  "last_failure": {
-    "id": "TUI01S05",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI01S05.md) says:\nThe step is built and every other \"Done when\" item holds. What is missing: **no full `pnpm verify` on the final code exited 0.** Three ran to\nthe end, all three red, each time in other tests of the server and the database, which this step does not touch. Every red file passed when run alone. The\nline the gate looks for is therefore not in this report. Needed: one green full run, on a machine with nothing else running. No code change is known to be missing.\n\n## The full runs of `pnpm verify`\n\nNo source file changed between the three. Typecheck, lint and check were ok in all; only `pnpm test` was red.\n\n| Run | Exit | Time | Files | Tests |\n|---|---|---|---|---|\n| 1, 13:10 to 14:24 | 1 | 4411.6 s | 7 failed, 2140 passed | 11 failed, 84259 passed |\n| 2, about 14:50 | 1 | 3610.5 s | 2 failed, 2145 passed | 2 failed, 84268 passed |\n| 3, after run 2 | 1 | 3566.3 s | 2 failed, 2145 passed | 1 failed, 84262 passed, 7 more skipped by a hook |\n\nAn earlier start (about 12:59) was stopped by me after 23 s to correct code; it is no reading.\n\n| Run | Red test | What it said | File alone, after run 3 |\n|---|---|---|---|\n| 1 | `packages/server/test/assistant-files/procedures.test.ts`: every file th",
-    "log": null,
-    "at": "2026-12-24T16:56:27Z"
-  }
+  "taken_over_at": "2026-12-24T21:20:31Z"
 }

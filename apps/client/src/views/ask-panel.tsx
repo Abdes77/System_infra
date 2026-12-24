@@ -6,10 +6,17 @@ import { BlockBoundary, type BlockRegistry, loadBlock } from '@erp/blocks';
 import type { BlockNode } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@erp/ui';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const CHAT: BlockNode = { id: 'ask', type: 'chat', v: 1, settings: {} };
+
+/** Brings the newest message to the top of the panel, as far as it goes: it is read from its start. */
+function showNewest(home: HTMLElement): void {
+  const newest = [...home.querySelectorAll('[data-role]')].at(-1);
+  // A test's document cannot scroll.
+  newest?.scrollIntoView?.({ block: 'start' });
+}
 
 export interface AskPanelProps {
   registry: BlockRegistry;
@@ -49,6 +56,27 @@ export function AskPanel({ registry, open, onClose }: AskPanelProps) {
   };
   // Only when the chat has just been drawn.
   useEffect(() => void (chat && focusInput()), [chat]);
+  // Under a long conversation a new message would arrive out of sight, below the input.
+  useEffect(() => {
+    let count = 0;
+    const watch = new MutationObserver(() => {
+      const now = home.querySelectorAll('[data-role]').length;
+      if (now > count) showNewest(home);
+      count = now;
+    });
+    watch.observe(home, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [home]);
+  // One function for as long as the panel lives: a new one at each drawing would take the chat out
+  // and put it in again, and the input would lose the focus while somebody types.
+  const holdChat = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element) return;
+      element.append(home);
+      showNewest(home);
+    },
+    [home],
+  );
   return (
     <>
       {chat ? createPortal(<BlockBoundary registry={registry} node={chat} />, home) : null}
@@ -63,7 +91,7 @@ export function AskPanel({ registry, open, onClose }: AskPanelProps) {
           closeLabel={t('common:close')}
           aria-describedby={undefined}
           data-ask-panel=""
-          className="w-full overflow-y-auto sm:max-w-md"
+          className="w-full gap-0 sm:max-w-md"
           onOpenAutoFocus={(event) => {
             if (focusInput()) event.preventDefault();
           }}
@@ -84,7 +112,8 @@ export function AskPanel({ registry, open, onClose }: AskPanelProps) {
               {t('common:loading')}
             </p>
           )}
-          <div ref={(element) => element?.append(home)} />
+          {/* Only the chat scrolls: the title and the close button stay in sight. */}
+          <div ref={holdChat} data-slot="ask-chat" className="min-h-0 flex-1 overflow-y-auto" />
         </SheetContent>
       </Sheet>
     </>

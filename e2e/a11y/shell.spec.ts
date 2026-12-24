@@ -101,8 +101,9 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
   expect(chatCode).toEqual([]);
   const ask = page.locator('[data-slot="ask-button"]');
   const askPanel = page.locator('[data-ask-panel]');
+  let answer = 'There are 12 deals.';
   await page.route('**/api/rpc/ai/ask', (route) =>
-    route.fulfill({ json: { json: { answer: 'There are 12 deals.', stopped: 'done' } } }),
+    route.fulfill({ json: { json: { answer, stopped: 'done' } } }),
   );
   const messages = askPanel.locator('[data-role]');
   for (const lang of ['en', 'ar-XB']) {
@@ -126,6 +127,27 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
   }
   await setLanguage(page, 'en');
   expect(chatCode.length).toBeGreaterThan(0);
+  // A long conversation: each new message comes into sight from its start, also when the panel is
+  // opened again, and the title, the close button and the input stay on the screen.
+  answer = Array.from({ length: 80 }, (_, line) => `Deal ${line}`).join('\n');
+  await ask.click();
+  const newest = () => messages.last().evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  for (const count of [4, 6]) {
+    await askPanel.locator('input').fill('Which ones?');
+    await page.keyboard.press('Enter');
+    await expect(messages).toHaveCount(count);
+    const top = (await askPanel.locator('[data-slot="ask-chat"]').boundingBox())?.y ?? 0;
+    await expect.poll(newest).toBe(Math.round(top));
+  }
+  await askPanel.getByRole('button', { name: 'Close' }).click();
+  await expect(askPanel).toHaveCount(0);
+  await ask.click();
+  await expect(askPanel.locator('input')).toBeInViewport({ ratio: 1 });
+  await expect(askPanel.getByRole('heading', { name: 'Ask' })).toBeInViewport({ ratio: 1 });
+  await expect(messages.first()).not.toBeInViewport();
+  await askPanel.getByRole('button', { name: 'Close' }).click({ trial: true });
+  await page.keyboard.press('Escape');
+  await expect(askPanel).toHaveCount(0);
 
   await page.goto(`http://${ACME}/`);
   const more = page.locator('[data-slot="bottom-nav-more"]');

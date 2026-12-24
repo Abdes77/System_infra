@@ -3,7 +3,7 @@
 // window gives the focus back to a button that stands in the title row.
 import type { BlockDefinition } from '@erp/blocks';
 import { AppShell, MainAction, PageAction } from '@erp/ui';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { PageView } from '../../src/index.ts';
@@ -67,23 +67,26 @@ const cfg = config(
   [nav('i', 'Deal', 'deal'), nav('l', 'Links', 'links')],
 );
 
-async function open(href: string) {
+const shell = (children: ReactNode) => (
+  <AppShell
+    nav={[]}
+    user={{ name: 'Sam Lee' }}
+    toggleLabel="Toggle"
+    sidebarTitle="Sidebar"
+    sidebarDescription="Sidebar"
+    closeLabel="Close"
+  >
+    {children}
+  </AppShell>
+);
+
+/** The app as the client draws it, or with the shell around the drawer and the window too. */
+async function open(href: string, hostsInShell = false) {
   const registry = testRegistry();
   registry.register(actionsBlock);
   app = await mountApp(cfg, href, {
     registry,
-    children: (
-      <AppShell
-        nav={[]}
-        user={{ name: 'Sam Lee' }}
-        toggleLabel="Toggle"
-        sidebarTitle="Sidebar"
-        sidebarDescription="Sidebar"
-        closeLabel="Close"
-      >
-        <PageView />
-      </AppShell>
-    ),
+    ...(hostsInShell ? { around: shell } : { children: shell(<PageView />) }),
   });
   return app;
 }
@@ -129,11 +132,13 @@ describe.each([
   ['a window', 'modal', 'window', 'dialog-content'],
 ])('%s over the page', (_, param, name, content) => {
   it.each([
-    ['desktop', 1200, 'page-actions-main'],
-    ['phone', 390, 'page-actions-bar'],
-  ])('keeps its buttons, and the page keeps its own (%s)', async (_device, width, place) => {
+    ['desktop', 1200, 'page-actions-main', false],
+    ['phone', 390, 'page-actions-bar', false],
+    ['desktop, drawn inside the shell', 1200, 'page-actions-main', true],
+    ['phone, drawn inside the shell', 390, 'page-actions-bar', true],
+  ])('keeps its buttons, and the page keeps its own (%s)', async (_, width, place, inShell) => {
     setWidth(width);
-    await open(`/p/deal?${param}=${name}`);
+    await open(`/p/deal?${param}=${name}`, inShell);
     for (const label of [`Save ${name}`, `PDF ${name}`]) {
       expect(slotOf(label)).toBe('x-buttons');
       expect(button(label)?.closest(`[data-slot="${content}"]`)).not.toBeNull();

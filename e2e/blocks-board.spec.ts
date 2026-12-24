@@ -171,17 +171,23 @@ test('board: a click on a card opens that item in the drawer', async ({ page }) 
 test('board: a keyboard drag on a board wider than the screen drops where it was announced', async ({
   page,
 }) => {
-  // Narrower than the sidebar and three columns: the page scrolls sideways, and an arrow key
-  // scrolls it instead of moving the card. That scroll is over when the column is announced, so
-  // the drop that follows lands on the column last announced.
+  // Narrower than the sidebar and three columns: the board scrolls sideways inside itself (the page
+  // does not), and an arrow key scrolls it instead of moving the card. That scroll is over when the
+  // column is announced, so the drop that follows lands on the column last announced.
   await page.setViewportSize({ width: 1000, height: 720 });
   const s = await setup(page, 'admin@gallery.test');
-  const scrollX = () => page.evaluate(() => window.scrollX);
+  /** How far the board is scrolled; the page beside it stays where it is. */
+  const scrollX = async () => {
+    expect(await page.evaluate(() => window.scrollX), 'the page scrolled sideways').toBe(0);
+    return board(page).evaluate((block) =>
+      [block, ...block.querySelectorAll('*')].reduce((sum, el) => sum + el.scrollLeft, 0),
+    );
+  };
   const settledKey = async (key: string, announced: string) => {
     await dragKey(page, key, announced);
     const at = await scrollX();
     await page.waitForTimeout(400);
-    expect(await scrollX(), `the page still scrolled after ${key}`).toBe(at);
+    expect(await scrollX(), `the board still scrolled after ${key}`).toBe(at);
   };
   let scrolled = false;
   for (let round = 0; round < 3; round += 1) {
@@ -198,6 +204,6 @@ test('board: a keyboard drag on a board wider than the screen drops where it was
     await expect(card(column(page, 'open'), id)).toBeVisible();
     await expect.poll(() => statusOf(page, id, s)).toBe('open');
   }
-  // The case this test is for: the arrow keys did scroll the page.
+  // The case this test is for: the arrow keys did scroll the board.
   expect(scrolled).toBe(true);
 });
