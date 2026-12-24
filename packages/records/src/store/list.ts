@@ -344,13 +344,16 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     // The page is chosen by ids first and its rows are built after: the sort then carries only
     // the id and its keys, and the row columns (times as text, typed columns as JSON) are
     // computed for the rows of the page, not for every row that passes the filter (K3,
-    // docs/KPI_LOG.md). The outer order is the same order over the same rows.
-    const text =
-      `select ${columns} from ${table} r ` +
-      `where r.type_id = $1::uuid and r.id in (` +
-      `select r.id from ${table} r where ${where.join(' and ')} ` +
-      `order by ${order} limit ${limitRef}) ` +
-      `order by ${order}`;
+    // docs/KPI_LOG.md). The ids are an array and each is looked up by the primary key (`offset 0`
+    // keeps it so): the inner query runs once whatever the planner expects. As `r.id in (...)` it
+    // was joined, and where the planner expects one row on both sides (a workspace that is not in
+    // the statistics yet) it ran again for every row of the tenant.
+    const pageOver = (conditions: readonly string[], from = `${table} r`, by = order) =>
+      `unnest(array(select r.id from ${from} where ${conditions.join(' and ')} ` +
+      `order by ${by} limit ${limitRef})) with ordinality as p(id, plan_pos) ` +
+      `cross join lateral (select ${columns} from ${table} r ` +
+      `where r.type_id = $1::uuid and r.id = p.id offset 0) x`;
+    const text = `select x.* from ${pageOver(where)} order by p.plan_pos`;
     const plain = () => tx.query<RawPageRow>(text, params);
     // The scan, guarded on a large type. `planned` is true when the plan was the scan from the
     // start (only then may it be refused); false for a scan after a lookup or a walk fell back.
@@ -376,11 +379,17 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     const base: AttemptBase = {
       tenantId: ctx.db.tenantId,
       params,
-      rows: (extra) =>
-        `select ${columns}, row_number() over (order by ${order}) as plan_pos ` +
-        `from ${table} r where r.type_id = $1::uuid and r.id in (` +
-        `select r.id from ${table} r where ${[...where, ...extra].join(' and ')} ` +
-        `order by ${order} limit ${limitRef})`,
+      // Each candidate is looked up by its id (`offset 0` keeps it so): joined freely, a planner
+      // that expects one candidate compares every record with all of them. In the order of the
+      // ids alone the candidates go in sorted, so the lookups stop with the page.
+      rows: (candidates, extra) => {
+        const byId = atoms.length === 0;
+        const from =
+          `unnest(array(${candidates}${byId ? ' order by 1' : ''})) with ordinality as c(id, n) ` +
+          `cross join lateral (select r.* from ${table} r where r.id = c.id offset 0) r`;
+        const page = pageOver([...where, ...extra], from, byId ? 'c.n' : order);
+        return `select x.*, p.plan_pos from ${page}`;
+      },
       matches: (extra) =>
         `exists (select 1 from ${table} r where ${[...extra, ...where].join(' and ')} offset 0)`,
     };
