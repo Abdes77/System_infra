@@ -1,4 +1,4 @@
-# Chain D: hand-over (written 08:35 UTC, last change 11:45 UTC, 24 December 2026; kept current by the chain session)
+# Chain D: hand-over (written 08:35 UTC, last change 12:45 UTC, 24 December 2026; kept current by the chain session)
 
 Why: the third account (chains C and D) is near its weekly limit (board orders 288, 293). If it is
 reached, every session of chain D stops at once until Tuesday 29 December 21:00 UTC. Whoever takes a
@@ -143,3 +143,12 @@ TUI08's (order 289). Chain C's pull request 200 brings the shared table of Strip
 - Taken over from chain A (board orders 317 and 323): TUI04 on the copy claude/final-build-tui04-d, session session_01Mqro99RJ4NbdKnPQqjDDt1; next TUI10 on a copy when a place is free, then TIMPVM (ours, waits with findings).
 - TUI05 part A (formula editor): session session_01Mqro97Uvnu7WU8xtX1qJ8S on claude/final-build-tui05-early; at its "ready" open the pull request and tell TUI04.
 - The five-hour limit of the account resets about 15:30 UTC: then look for failed turns and send each one message.
+
+## 11. State at 12:45 UTC, 24 December
+
+- IN MAIN today, by chain D: 154 (TIMPV1), 190 (design of part 50), 194 (records, D12 corrected), 203 (design of part 54, main 615c860cc). The holds on parts 50 and 54 are lifted.
+- A MISTAKE TO LEARN FROM: 203 was merged at 12:42, fourteen minutes after the keeper's order 338 asked everybody to leave thirty minutes for 184. RULE: before EVERY merge, in the same command as the check of GitHub's jobs, run `node autobuild/coord.mjs orders --chain d --ack` and read what is new. Chain D lands nothing more until 184 is in main and the keeper says so on the board.
+- With 184 comes a stricter K1 (order 338): every platform or auth table that names a tenant needs an entry in readFingerprint (world.ts) or a reason in NOT_COMPARED (whole.ts). Passed to every track at 12:45. TIMPL1 (189) needs its lines for platform.intake_profile_offers; TLFC (197) lists its tables of migrations 3900 to 3902; TUI08 those of 5980 to 5983.
+- TIMPCO (163) no longer pushes by itself: it reports, then waits for "at the head, merge main" on the main that holds 184.
+- TIMPVG: by chain D's ruling the shared file packages/server/src/connectors/call.ts changes in its step S07 (board 335, 340; measured 4 s to 50 ms for 20,000 cells). OWED before its pull request lands: a reading of that commit on the stronger model.
+- Opened: 205 (TIMPP, after 204). Taken over: TUI04 on claude/final-build-tui04-d.
