@@ -12,6 +12,7 @@ import {
   history,
 } from './history.ts';
 import { playHistory } from './pipeline.ts';
+import { monthAt, withMargin } from './state.ts';
 import {
   aHistory,
   aLine,
@@ -910,6 +911,88 @@ describe('what TADKS17 is given', () => {
     const text = (history: History) => JSON.stringify(playHistory(history));
     expect(text(busy())).toBe(text(JSON.parse(JSON.stringify(busy())) as History));
     expect(playHistory({ ...busy(), hasWatchdog: false }).tally['watchdog:looks']).toBeUndefined();
+  });
+});
+
+describe('the rates the guard is given (Q41.129, 2)', () => {
+  /** The same history; `read` gets every month whose rate was asked for. */
+  const watched = (one: History, read: Set<string>): History => ({
+    ...one,
+    rates: Object.fromEntries(
+      Object.entries(one.rates).map(([currency, byMonth]) => [
+        currency,
+        new Proxy(byMonth, {
+          get: (rates, month) => {
+            read.add(String(month));
+            return Reflect.get(rates, month);
+          },
+        }),
+      ]),
+    ),
+  });
+
+  it('have 10 % more, exact, and are rounded up at the 12th digit', () => {
+    expect(withMargin(['1.08000000'])).toBe('1.188');
+    expect(withMargin(['0.92592593'])).toBe('1.018518523');
+    expect(withMargin(['149.25373134'])).toBe('164.179104474');
+    expect(withMargin(['100'])).toBe('110');
+    expect(withMargin(['0.000000000001'])).toBe('0.000000000002');
+    expect(withMargin(['0.123456789012'])).toBe('0.135802467914');
+    // the highest one as a number, not as a text
+    expect(withMargin(['9.5', '10.1', '9.9'])).toBe('11.11');
+    expect(() => withMargin(['1e3'])).toThrow(RangeError);
+  });
+
+  it('are those of the months the accounts stand in, the higher one while that is two', () => {
+    const read = new Set<string>();
+    const rates = { '2027-01': '1.1', '2027-02': '1.05', '2027-03': '1.2' };
+    const { asked } = see(
+      watched(
+        aHistory({
+          accounts: [
+            anAccount({ timeZone: 'America/New_York', currency: 'EUR' }),
+            anAccount({ id: 'a2', timeZone: 'Europe/Amsterdam' }),
+          ],
+          rates: { EUR: rates },
+          events: [
+            planAt(FIRST_PLAN, aLine()),
+            ...['2027-01-31T22:30', '2027-02-01T01:00', '2027-02-01T06:00'].map((at) =>
+              ev({ at: `${at}:00.000Z`, kind: 'budget', by: 'staff', campaign: 0, perMille: 1010 }),
+            ),
+          ],
+        }),
+        read,
+      ),
+    );
+    const given = (at: string) =>
+      asked.find(({ now }) => now.startsWith(at))?.input.total.rates.EUR;
+    expect(given('2027-01-31T22:30')).toBe('1.21');
+    // it is February in Amsterdam, where the rate is lower, and January still in New York
+    expect(given('2027-02-01T01:00')).toBe('1.21');
+    expect(given('2027-02-01T06:00')).toBe('1.155');
+    expect([...read].sort()).toEqual(['2027-01', '2027-02']);
+  });
+
+  it('never tell of a month in which no account stands yet', async () => {
+    const some = (await drawMany()).filter(({ rates }) => Object.keys(rates).length > 0);
+    let looks = 0;
+    for (const one of some.slice(0, 12)) {
+      const read = new Set<string>();
+      playHistory(watched(one, read), {
+        onMoment: ({ at }) => {
+          const joined = one.accounts.filter(({ joinsAt }) => Date.parse(joinsAt) <= at);
+          const last =
+            joined
+              .map((account) => monthAt(account, at))
+              .sort()
+              .at(-1) ?? '';
+          for (const month of read) if (month > last) throw new Error(`${month} read in ${last}`);
+          looks += read.size;
+        },
+      });
+      expect(read.size).toBeGreaterThan(1);
+    }
+    expect(looks).toBeGreaterThan(1000);
   });
 });
 

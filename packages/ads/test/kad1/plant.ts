@@ -48,6 +48,22 @@ function half(rate: string): string {
   return `${halved.slice(0, -digits)}.${halved.slice(-digits)}`;
 }
 
+/** A rate without the margin of 10 % that `withMargin` (state.ts) gave it, as decimal text. */
+function withoutMargin(rate: string): string {
+  const [whole = '0', fraction = ''] = rate.split('.');
+  const digits = 12;
+  const exact = BigInt(`${whole}${fraction.padEnd(digits, '0')}`);
+  const text = ((exact * 10n) / 11n).toString().padStart(digits + 1, '0');
+  return `${text.slice(0, -digits)}.${text.slice(-digits)}`;
+}
+
+const ofRates =
+  (spoil: (rate: string) => string) =>
+  ({ total, ...input }: GuardInput): GuardInput => {
+    const rates = Object.entries(total.rates).map(([code, rate]) => [code, spoil(rate)]);
+    return { ...input, total: { ...total, rates: Object.fromEntries(rates) } };
+  };
+
 // ---------- the faults ----------
 
 /** Days that are not settled count for nothing: neither what was read of them nor their budgets. */
@@ -125,16 +141,15 @@ export const FAULTS = {
     ),
   }),
   utc_days: () => ({ input: ofAccounts((account) => ({ ...account, timeZone: 'UTC' })) }),
-  half_rate: () => ({
-    input: ({ total, ...input }) => {
-      const rates = Object.entries(total.rates).map(([code, rate]) => [code, half(rate)]);
-      return { ...input, total: { ...total, rates: Object.fromEntries(rates) } };
-    },
-  }),
+  half_rate: () => ({ input: ofRates(half) }),
   forget_left_month: () => ({ answer: forgetLeftMonth }),
 } satisfies Record<string, () => Plant>;
 
-/** Two more, for the rules of 22 December 2026: `since` stays as it was before the change. */
+/**
+ * Three more, which `--plant all` leaves out (Q41.130 names eleven, and the first of these is too rare for 20,000
+ * histories to find it surely); each has its kept case. The first two are for the rules of 22 December 2026: `since`
+ * stays as it was before the change.
+ */
 export const MORE_FAULTS = {
   /** Meta gives a changed budget the days that are left of the week anew. */
   no_new_week: () => ({
@@ -154,6 +169,8 @@ export const MORE_FAULTS = {
       }),
     };
   },
+  /** The rates of the months the accounts stand in, as if none could rise later (Q41.129, 2). */
+  no_rate_margin: () => ({ input: ofRates(withoutMargin) }),
 } satisfies Record<string, () => Plant>;
 
 export type FaultName = keyof typeof FAULTS | keyof typeof MORE_FAULTS;

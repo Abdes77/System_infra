@@ -234,7 +234,7 @@ export class Inputs {
     string,
     { today: string; readAt: number | null; account: GuardAccount }
   >();
-  /** The rates by the first month and the currencies that are missing. */
+  /** The rates by the months the accounts stand in and the currencies that are missing. */
   private readonly ratesKnown = new Map<string, Readonly<Record<string, string>>>();
   private readonly db: Db;
   private readonly history: History;
@@ -347,38 +347,47 @@ export class Inputs {
   }
 
   /**
-   * Per currency the highest rate of the month the first of the accounts stands in and of all that come after it. A
-   * campaign of a person runs on for months after the last raise, and each month counts with its own rate
-   * (Q41.129, 2); with those of this and the next month alone the third one passed the total (TADKS17).
+   * Per currency the highest rate of the months an account stands in at this instant, with the margin
+   * (Q41.129, 2). No rate of a month to come is read: no server knows it.
    */
   private rates(joined: readonly Account[], now: number): Readonly<Record<string, string>> {
-    let first = '';
-    for (const account of joined) {
-      const month = monthAt(account, now);
-      if (first === '' || month < first) first = month;
-    }
+    const months = [...new Set(joined.map((account) => monthAt(account, now)))].sort();
     const missing = joined.filter(({ noRateUntil }) => noRateUntil > now);
-    const key = [first, ...missing.map(({ currency }) => currency)].join(' ');
+    const key = [...months, ...missing.map(({ currency }) => currency)].join(' ');
     let rates = this.ratesKnown.get(key);
     if (rates === undefined) {
-      rates = Object.freeze(this.ratesFrom(first, missing));
+      rates = Object.freeze(this.ratesOf(months, missing));
       this.ratesKnown.set(key, rates);
     }
     return rates;
   }
 
-  private ratesFrom(first: string, missing: readonly Account[]): Record<string, string> {
+  private ratesOf(months: readonly string[], missing: readonly Account[]): Record<string, string> {
     const rates: Record<string, string> = {};
     for (const [currency, byMonth] of Object.entries(this.history.rates)) {
       if (missing.some((one) => one.currency === currency)) continue;
-      for (const [month, rate] of Object.entries(byMonth)) {
-        const known = rates[currency];
-        if (month < first || (known !== undefined && Number(rate) <= Number(known))) continue;
-        rates[currency] = rate;
-      }
+      const known = months.flatMap((month) => byMonth[month] ?? []);
+      if (known.length > 0) rates[currency] = withMargin(known);
     }
     return rates;
   }
+}
+
+/** The digits behind the point a rate may have. */
+const RATE_DIGITS = 12;
+
+/** The highest of these rates and 10 % more, for the months to come; exact, and rounded up to 12 digits. */
+export function withMargin(rates: readonly string[]): string {
+  let highest = 0n;
+  for (const rate of rates) {
+    const parts = /^(\d+)(?:\.(\d{1,12}))?$/.exec(rate);
+    if (parts === null) throw new RangeError(`not a rate: ${rate}`);
+    const exact = BigInt((parts[1] as string) + (parts[2] ?? '').padEnd(RATE_DIGITS, '0'));
+    if (exact > highest) highest = exact;
+  }
+  const digits = ((highest * 11n + 9n) / 10n).toString().padStart(RATE_DIGITS + 1, '0');
+  const fraction = digits.slice(-RATE_DIGITS).replace(/0+$/, '');
+  return `${digits.slice(0, -RATE_DIGITS)}${fraction === '' ? '' : `.${fraction}`}`;
 }
 
 // ---------- the months of the accounts ----------

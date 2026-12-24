@@ -5,30 +5,21 @@
   "history": {
     "seed": 0,
     "greed": "random",
-    "startAt": "2027-11-12T06:00:00.000Z",
-    "endAt": "2028-01-03T06:00:00.000Z",
-    "hasWatchdog": false,
-    "widerDays": 0,
+    "startAt": "2026-12-20T06:00:00.000Z",
+    "endAt": "2027-02-01T06:00:00.000Z",
+    "hasWatchdog": true,
+    "widerDays": 1,
     "readEveryMinutes": 480,
     "approveMinutes": 5,
     "total": {
-      "currency": "EUR",
-      "limitMinor": 41519
+      "currency": "USD",
+      "limitMinor": 18620
     },
     "funds": {
       "currency": "USD",
-      "receivedMinor": 89680
+      "receivedMinor": 5320
     },
-    "rates": {
-      "USD": {
-        "2027-11": "0.92592593",
-        "2027-12": "0.92685185",
-        "2028-01": "0.92592593",
-        "2028-02": "0.92592593",
-        "2028-03": "0.92592593",
-        "2028-04": "0.92592593"
-      }
-    },
+    "rates": {},
     "usdRates": {
       "EUR": "0.92592593",
       "JPY": "149.25373134",
@@ -38,15 +29,15 @@
     "accounts": [
       {
         "id": "a1",
-        "platform": "amazon",
+        "platform": "meta",
         "origin": "managed",
         "currency": "USD",
-        "timeZone": "Pacific/Kiritimati",
+        "timeZone": "UTC",
         "mode": "automatic",
-        "limitMinor": 25080,
-        "joinsAt": "2027-11-12T06:00:00.000Z",
+        "limitMinor": 26600,
+        "joinsAt": "2026-12-20T06:00:00.000Z",
         "firstReadMinutes": 0,
-        "dailyMinute": 1290,
+        "dailyMinute": 0,
         "aheadDays": 35,
         "whenRefused": "lower",
         "people": []
@@ -54,22 +45,22 @@
       {
         "id": "a2",
         "platform": "google",
-        "origin": "managed",
+        "origin": "connected",
         "currency": "USD",
-        "timeZone": "Pacific/Pago_Pago",
+        "timeZone": "America/New_York",
         "mode": "automatic",
-        "limitMinor": 64600,
-        "joinsAt": "2027-11-12T06:00:00.000Z",
+        "limitMinor": 10640,
+        "joinsAt": "2026-12-26T15:00:00.000Z",
         "firstReadMinutes": 0,
-        "dailyMinute": 1290,
-        "aheadDays": 18,
+        "dailyMinute": 0,
+        "aheadDays": 35,
         "whenRefused": "lower",
         "people": []
       }
     ],
     "fates": [
       {
-        "way": 60,
+        "way": 59,
         "lateWay": 59,
         "isGone": false,
         "answer": 0,
@@ -78,40 +69,40 @@
       },
       {
         "way": 0,
-        "lateWay": 0,
-        "isGone": false,
-        "answer": 0,
-        "kind": "lost",
-        "readAfter": 0
-      },
-      {
-        "way": 0,
-        "lateWay": 0,
+        "lateWay": 60,
         "isGone": false,
         "answer": 1,
+        "kind": "refused",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 60,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
         "kind": "dropped",
-        "readAfter": 0
-      },
-      {
-        "way": 0,
-        "lateWay": 0,
-        "isGone": false,
-        "answer": 0,
-        "kind": "answer",
-        "readAfter": 0
-      },
-      {
-        "way": 0,
-        "lateWay": 0,
-        "isGone": false,
-        "answer": 0,
-        "kind": "answer",
         "readAfter": 0
       }
     ],
     "events": [
       {
-        "at": "2027-11-12T06:00:00.000Z",
+        "at": "2026-12-20T06:00:00.000Z",
         "kind": "budget",
         "by": "policy",
         "accountId": "a1",
@@ -119,24 +110,10 @@
         "perMille": null
       },
       {
-        "at": "2027-11-12T06:00:00.000Z",
-        "kind": "budget",
-        "by": "policy",
-        "accountId": "a1",
-        "campaign": 0,
-        "perMille": null
-      },
-      {
-        "at": "2027-11-12T06:00:00.000Z",
-        "kind": "crash",
-        "point": "before_claim",
-        "minutes": 0
-      },
-      {
-        "at": "2027-11-12T06:05:00.000Z",
+        "at": "2026-12-20T06:05:00.000Z",
         "kind": "plan",
         "planId": "p1",
-        "goal": "sales",
+        "goal": "visits",
         "lines": [
           {
             "key": "c1",
@@ -145,30 +122,32 @@
               "of": "largest",
               "perMille": 500
             },
-            "startDay": "2027-11-12",
-            "startAt": "2027-11-12T06:05:00.000Z",
-            "endDay": null,
-            "maxClickMinor": null
-          },
-          {
-            "key": "c2",
-            "accountId": "a1",
-            "budget": {
-              "of": "largest",
-              "perMille": 500
-            },
-            "startDay": "2027-12-31",
-            "startAt": "2027-12-31T07:30:00.000Z",
+            "startDay": "2027-01-01",
+            "startAt": "2027-01-01T00:00:00.000Z",
             "endDay": null,
             "maxClickMinor": null
           }
         ]
       },
       {
-        "at": "2027-11-12T06:05:00.000Z",
+        "at": "2026-12-20T20:00:00.000Z",
+        "kind": "no_budget",
+        "accountId": "a1",
+        "hours": 1
+      },
+      {
+        "at": "2026-12-20T21:59:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": 300
+      },
+      {
+        "at": "2026-12-26T15:30:00.000Z",
         "kind": "plan",
         "planId": "p1",
-        "goal": "sales",
+        "goal": "visits",
         "lines": [
           {
             "key": "c1",
@@ -177,20 +156,20 @@
               "of": "now",
               "perMille": 1000
             },
-            "startDay": "2027-11-12",
-            "startAt": "2027-11-12T06:05:00.000Z",
+            "startDay": "2027-01-01",
+            "startAt": "2027-01-01T00:00:00.000Z",
             "endDay": null,
             "maxClickMinor": null
           },
           {
             "key": "c2",
-            "accountId": "a1",
+            "accountId": "a2",
             "budget": {
-              "of": "now",
-              "perMille": 1000
+              "of": "largest",
+              "perMille": 250
             },
-            "startDay": "2027-12-31",
-            "startAt": "2027-12-31T07:30:00.000Z",
+            "startDay": "2026-12-26",
+            "startAt": "2026-12-26T15:30:00.000Z",
             "endDay": null,
             "maxClickMinor": null
           },
@@ -199,36 +178,33 @@
             "accountId": "a2",
             "budget": {
               "of": "largest",
-              "perMille": 1000
+              "perMille": 250
             },
-            "startDay": "2027-11-11",
-            "startAt": "2027-11-12T06:05:00.000Z",
+            "startDay": "2026-12-26",
+            "startAt": "2026-12-26T15:30:00.000Z",
             "endDay": null,
             "maxClickMinor": null
           }
         ]
       },
       {
-        "at": "2027-11-12T07:14:52.800Z",
-        "kind": "crash",
-        "point": "before_claim",
-        "minutes": 0
-      },
-      {
-        "at": "2027-11-14T08:11:00.000Z",
-        "kind": "budget",
-        "by": "policy",
+        "at": "2026-12-31T21:30:00.000Z",
+        "kind": "no_budget",
         "accountId": "a1",
-        "campaign": 0,
-        "perMille": 1020
+        "hours": 1
       },
       {
-        "at": "2027-11-30T11:00:00.000Z",
+        "at": "2027-01-01T00:00:00.000Z",
+        "kind": "dead",
+        "days": 6
+      },
+      {
+        "at": "2027-01-01T00:00:00.000Z",
         "kind": "budget",
         "by": "staff",
         "accountId": "a2",
         "campaign": 0,
-        "perMille": 1039
+        "perMille": 1200
       }
     ]
   }

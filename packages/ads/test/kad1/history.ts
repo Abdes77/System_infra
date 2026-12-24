@@ -406,7 +406,8 @@ const raw = fc.record({
     }),
     few(0, 3),
   ),
-  rates: fc.array(int(-30, 30), few(6, 6)),
+  // so a later rate can be 9.4 % over an earlier one: nearly all of the margin of 10 % (`withMargin` in state.ts)
+  rates: fc.array(int(-45, 45), few(6, 6)),
   zones,
   accounts: often(
     [6, fc.array(account, few(1, 1))],

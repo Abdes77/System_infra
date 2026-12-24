@@ -19,6 +19,9 @@ import { endDayStartsAnew } from './spend.ts';
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 
+/** The last day there is (`calendar.ts`); its week would end after it. */
+const LAST_DAY = '9999-12-31';
+
 const MAX_INSTANTS = 1000;
 /** The instants read so far: a list of changes has one `now`. It changes the speed, no result. */
 const instants = new Map<string, number>();
@@ -54,7 +57,7 @@ function periodOf(day: string, { period }: SpendRule): Period {
   const length = isWeek ? 7 : daysInMonth(monthOf(day));
   return {
     first,
-    last: addDays(first, length - 1),
+    last: daysBetween(first, LAST_DAY) < length ? LAST_DAY : addDays(first, length - 1),
     whole: isWeek ? 7000 : Math.max(period.fullMonthMilliDays ?? 0, 1000 * length),
     left: 1000 * (length - daysBetween(first, day)),
   };

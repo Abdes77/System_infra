@@ -103,6 +103,20 @@ const endDay = (toDay: string): ChangeAction => ({
 const answers = (input: GuardInput) =>
   guardChanges(input).map(({ verdict, reasons }) => [verdict, ...reasons].join(' '));
 
+describe('the end of the calendar', () => {
+  it('a budget sent again to an item changed in the last week there is gets an answer', () => {
+    const since = { day: '9999-12-31', previousMaxMinor: 5 };
+    const accounts = (platform: 'meta' | 'google') => [
+      account({ platform, items: [item({ status: 'active', since })] }),
+    ];
+    for (const platform of ['meta', 'google'] as const) {
+      expect(answers(inputOf([budget(1000)], { accounts: accounts(platform) }))).toEqual([
+        'allowed',
+      ]);
+    }
+  });
+});
+
 describe('an amount or a list that cannot be read', () => {
   const PASSES_A_PAUSE_ONLY = ['refused unknown_budget', 'allowed'];
   const both = [status('active'), status('paused')];

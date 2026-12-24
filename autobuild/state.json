@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01Mqro967D3xQYnPr4p7B3BF",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADKS17B",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ad1116e19a002ab37c8dda29eaef34c6c7b325d7",
+    "issued": false,
+    "issued_at": "2026-12-24T12:02:06Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -164,7 +173,7 @@
     },
     "TADKS17B": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADKS18": {
       "status": "todo",
@@ -256,6 +265,5 @@
   ],
   "watchdog": "trig_01UixXaknxwn2khy4S7T5KU1",
   "runner_started_at": "2026-12-22T00:43:19Z",
-  "taken_over_at": "2026-12-23T16:20:37Z",
-  "reason": "TADKS17 review: exchange rates and the plan of TADKS17B to 19"
+  "taken_over_at": "2026-12-23T16:20:37Z"
 }

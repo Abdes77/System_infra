@@ -454,6 +454,16 @@ describe('fundedUntil by hand', () => {
     expect(fundedUntil(fundedState(10_000_000))).toBe('2027-02-20');
   });
 
+  it('knows the days of the last year there is', () => {
+    // on Kiritimati it is the first of January 9999 already
+    const state = fundedState(
+      1e9,
+      { timeZone: 'Pacific/Kiritimati', figuresReadAt: null, from: '9998-12-01' },
+      { days: [], endDay: null },
+    );
+    expect(fundedUntil({ ...state, now: '9998-12-31T12:00:00Z' })).toBe('9999-02-05');
+  });
+
   it('at Google counts what moving the end day costs', () => {
     const days = rowsOf('2027-01-01', '2027-01-16', 1000);
     const spend = rowsOf('2027-01-01', '2027-01-14', 2000).map(({ day, maxMinor }) => ({

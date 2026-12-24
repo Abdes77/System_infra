@@ -490,14 +490,15 @@ export function fundedUntil(input: Omit<GuardInput, 'changes' | 'approved'>): st
   const managed = accounts.filter(({ origin }) => origin === 'managed');
   if (managed.length === 0 || funds === null || !isWhole(funds.receivedMinor)) return null;
   const payers: Payer[] = [];
-  let today = '9999';
+  let today: string | null = null;
   for (const account of managed) {
     const book = readAccount(input, account);
     if (book === null) return null;
     payers.push(payerOf(account, book));
     const here = addDays(book.days[0] as string, book.today);
-    if (here < today) today = here;
+    if (today === null || here < today) today = here;
   }
+  if (today === null) return null;
   // The need can fall from one day to the next: at Google the day that is the end day already costs no move.
   for (let ahead = MOST_DAYS_AHEAD; ahead >= 0; ahead -= 1) {
     const day = addDays(today, ahead);

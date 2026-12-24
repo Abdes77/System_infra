@@ -388,7 +388,7 @@ describe('the shares of Q41.130', () => {
 });
 
 describe('the planted faults', () => {
-  it('are the eleven of Q41.130 and the two of the rules of 22 December 2026', () => {
+  it('are the eleven of Q41.130, the two of the rules of 22 December 2026 and the margin of the rates', () => {
     expect(Object.keys(FAULTS)).toEqual([
       'forget_in_flight',
       'forget_open_days',
@@ -402,7 +402,7 @@ describe('the planted faults', () => {
       'half_rate',
       'forget_left_month',
     ]);
-    expect(Object.keys(MORE_FAULTS)).toEqual(['no_new_week', 'no_moved_end_day']);
+    expect(Object.keys(MORE_FAULTS)).toEqual(['no_new_week', 'no_moved_end_day', 'no_rate_margin']);
     expect(DAY).toBe(24 * HOUR);
   });
 });
