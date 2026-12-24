@@ -20,19 +20,13 @@ import {
 } from '@erp/intake';
 import { z } from 'zod';
 import type { Taken } from './ai-map-answer.ts';
-import { MAX_NAME_CHARS, type MapTable, type ToAsk } from './ai-map-request.ts';
+import { hasFirstPattern, MAX_NAME_CHARS, type MapTable, type ToAsk } from './ai-map-request.ts';
+import { columnsOf, entryOf, firstBy } from './ai-map-util.ts';
 
 /** The most date questions `done.dates` holds; one past it is asked of a person again. */
 export const MAX_DATES_DONE = 500;
 
 type Done = NonNullable<ToAsk['done']>;
-
-/** The first item of each key. */
-export function firstBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T> {
-  const out = new Map<string, T>();
-  for (const item of items) if (!out.has(keyOf(item))) out.set(keyOf(item), item);
-  return out;
-}
 
 // ---- what an object of the plan reads
 
@@ -48,11 +42,8 @@ function readsOf({ sourceId, fields }: PlanObject): Reads {
   const serving = new Set<string>(sourceId === undefined ? [] : [sourceId]);
   for (const field of fields) {
     const { from, transform } = field;
-    const columns = 'column' in from ? [from.column] : 'columns' in from ? from.columns : [];
-    for (const column of columns) {
-      const readers = byColumn.get(column);
-      if (readers === undefined) byColumn.set(column, [field]);
-      else readers.push(field);
+    for (const column of columnsOf(from)) {
+      entryOf(byColumn, column, () => [] as PlanField[]).push(field);
     }
     if (transform.kind === 'money' && 'column' in transform.currency) {
       serving.add(transform.currency.column);
@@ -62,13 +53,9 @@ function readsOf({ sourceId, fields }: PlanObject): Reads {
 }
 
 /** Whether a field has the first of several patterns that read the column's dates. */
-function hasFirstPattern(fields: readonly PlanField[], { format }: ColumnProfile): boolean {
-  const [first, second] = format?.dateAlternatives ?? [];
-  if (second === undefined) return false;
-  return fields.some(
-    ({ transform }) =>
-      (transform.kind === 'date' || transform.kind === 'dateTime') && transform.format === first,
-  );
+function isOrderOpen(fields: readonly PlanField[], profile: ColumnProfile): boolean {
+  if ((profile.format?.dateAlternatives?.length ?? 0) < 2) return false;
+  return fields.some((field) => hasFirstPattern(field, profile));
 }
 
 /** The place of each name; a repeated one means its first column, and an empty one none. */
@@ -150,7 +137,7 @@ export function openOf(input: {
       const fields = reads.fields.get(name);
       if (fields !== undefined) {
         const isOpen =
-          hasFirstPattern(fields, profile) && !ordered.has(JSON.stringify([table.name, index]));
+          isOrderOpen(fields, profile) && !ordered.has(JSON.stringify([table.name, index]));
         return isOpen ? item('date_order') : [];
       }
       if (reads.serving.has(name)) return [];
@@ -181,7 +168,7 @@ export function datesDone(
 ): NonNullable<Done['dates']> {
   const byTable = new Map<string, Set<number>>();
   const add = (table: string, position: number) =>
-    byTable.set(table, (byTable.get(table) ?? new Set<number>()).add(position));
+    entryOf(byTable, table, () => new Set<number>()).add(position);
   for (const { table, columns } of before ?? []) for (const column of columns) add(table, column);
 
   const stillOpen = new Set(
@@ -193,7 +180,7 @@ export function datesDone(
   const answered = new Map<string, Set<string>>();
   for (const { table, column } of taken) {
     if (column === null || stillOpen.has(JSON.stringify([table, column]))) continue;
-    answered.set(table, (answered.get(table) ?? new Set<string>()).add(column));
+    entryOf(answered, table, () => new Set<string>()).add(column);
   }
   for (const [name, { table, profiles }] of firstBy(tables, ({ table }) => table.name)) {
     const columns = answered.get(name);
@@ -203,7 +190,7 @@ export function datesDone(
     const positions = positionsOf(table);
     for (const profile of profiles) {
       if (!columns.has(profile.name) || positions.get(profile.name) !== profile.index) continue;
-      if (hasFirstPattern(fields.get(profile.name) ?? [], profile)) add(name, profile.index);
+      if (isOrderOpen(fields.get(profile.name) ?? [], profile)) add(name, profile.index);
     }
   }
 

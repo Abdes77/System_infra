@@ -30,8 +30,9 @@ import {
   type Taken,
 } from './ai-map-answer.ts';
 import type { AskedTable, MapTable } from './ai-map-request.ts';
+import { entryOf } from './ai-map-util.ts';
 
-export interface SettleOptions {
+interface SettleOptions {
   asked: readonly AskedTable[];
   dictionary: Dictionary;
   hints?: ProposeHints;
@@ -226,8 +227,7 @@ function* textsOf({ rows }: SourceTable, position: number): Iterable<string> {
 type Distinct = Map<SourceTable, Map<number, boolean>>;
 
 function isDistinct(known: Distinct, table: SourceTable, position: number): boolean {
-  const own = known.get(table) ?? new Map<number, boolean>();
-  known.set(table, own);
+  const own = entryOf(known, table, () => new Map<number, boolean>());
   let distinct = own.get(position);
   if (distinct === undefined) {
     distinct = true;
@@ -283,7 +283,7 @@ function isDoubtful(
 }
 
 /** What the rules leave open of a table, with the references that were not taken. */
-function openOf(
+function openLeft(
   { table }: MapTable,
   open: readonly OpenItem[],
   lost: readonly PlanField[],
@@ -402,7 +402,7 @@ export function settleTypes(
       continue;
     }
     next = inserted;
-    gained.set(source, openOf(table, proposed.open, lost));
+    gained.set(source, openLeft(table, proposed.open, lost));
   }
 
   const taken: Taken[] = [];

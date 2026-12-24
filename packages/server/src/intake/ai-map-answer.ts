@@ -38,6 +38,7 @@ import {
   MAX_VALUE_CHARS,
   type MapTable,
 } from './ai-map-request.ts';
+import { columnsOf, cut, entryOf, firstBy } from './ai-map-util.ts';
 
 // ---- the answer's schema
 
@@ -122,7 +123,7 @@ export function readMapAnswer(object: unknown): MapAnswer | null {
  * choice: those pairs were passed over, once each a column, and the item itself may stand.
  */
 export type DropCode =
-  /** The items before it are as many as the columns asked; it was not read. */
+  /** As many items as columns were asked, or as many that ask about nothing of it, came before. */
   | 'too_many'
   | 'unknown_table'
   | 'unknown_column'
@@ -185,8 +186,11 @@ export type DropCode =
 export interface Taken {
   table: string;
   column: string | null;
-  /** The signs of the number are the model's word: no cell proves or contradicts them, or none is read. */
-  check?: 'signs';
+  /**
+   * What a person should look at. `signs`: the signs of the number are the model's word, for no cell
+   * proves or contradicts them, or none is read. `unread`: no cell gives a value as it is read now.
+   */
+  check?: 'signs' | 'unread';
 }
 /** The names are the file's own, null for a name the file does not have. */
 export interface Dropped {
@@ -195,7 +199,7 @@ export interface Dropped {
   code: DropCode;
 }
 
-export interface MergeOptions {
+interface MergeOptions {
   asked: readonly AskedTable[];
   dictionary: Dictionary;
   hints?: ProposeHints;
@@ -241,12 +245,6 @@ function valueKey(to: PlanField['to']): string {
   return 'newField' in to ? to.newField.key : 'ownerId';
 }
 
-/** The columns a field reads. */
-function columnsOf(from: PlanField['from']): readonly string[] {
-  if ('column' in from) return [from.column];
-  return 'columns' in from ? from.columns : [];
-}
-
 /** The name a reader gives to a column without one (headers.ts). */
 const isPlaceholder = (name: string) => /^column_\d+$/.test(name);
 
@@ -272,13 +270,6 @@ class Words {
     });
     return forms.has(formOf(header));
   }
-}
-
-/** The first `max` characters, never ending inside a surrogate pair. */
-function cut(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const code = text.charCodeAt(max - 1);
-  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
 }
 
 /** `Shoe size` is `shoe_size`; a header without a Latin letter is named after its column. */
@@ -354,22 +345,6 @@ function sourceOf({ table, profiles }: MapTable): Source {
 /** Whether a column has data that is not here: nothing can be made of or proved by its cells. */
 const lacksRows = ({ cells }: Source, column: Column) =>
   (column.profile?.filled ?? 0) > 0 && cells(column).values.size === 0;
-
-/** The entry of `key`, made on first use. */
-function entryOf<K, V>(map: Map<K, V>, key: K, make: () => V): V {
-  let entry = map.get(key);
-  if (entry === undefined) {
-    entry = make();
-    map.set(key, entry);
-  }
-  return entry;
-}
-
-function firstBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T> {
-  const out = new Map<string, T>();
-  for (const item of items) if (!out.has(keyOf(item))) out.set(keyOf(item), item);
-  return out;
-}
 
 // ---- the plan in the making
 
@@ -479,7 +454,7 @@ interface Context {
 }
 
 /** A transform with what must be said about it, or why there is none. */
-type Made = { transform: Transform; check?: 'signs' } | DropCode;
+type Made = { transform: Transform; check?: Taken['check'] } | DropCode;
 
 /** What a field reads: the one column of the item, or several with its joiner. */
 function fromOf({ columns, item }: Pick<Context, 'columns' | 'item'>): PlanField['from'] {
@@ -488,6 +463,13 @@ function fromOf({ columns, item }: Pick<Context, 'columns' | 'item'>): PlanField
   return names.length === 1 ? { column } : { columns: names, join: item.join ?? ' ' };
 }
 
+/**
+ * The transforms whose cells nothing has read before the item is taken. Of the others text reads
+ * every cell, and dates, numbers and references are held against the cells as they are made.
+ */
+const MAY_READ_NOTHING: ReadonlySet<Transform['kind']> = new Set([
+  ...(['email', 'url', 'phone', 'user', 'choice', 'multiChoice'] as const),
+]);
 /** So many filled cells tell whether a column can be read at all. */
 const MAX_TRIED = 1000;
 /** Whether the transform gives a value for a cell, or no cell is here that could say. */
@@ -541,10 +523,19 @@ function swappedSigns({ decimal, thousands }: Signs): Signs[] {
 const amountOf = (value: IntakeValue | undefined): unknown =>
   typeof value === 'object' && 'amount' in value ? value.amount : value;
 
+/** The items, or `max` of them taken evenly spread. */
+const spread = <T>(items: readonly T[], max: number): readonly T[] =>
+  items.length <= max
+    ? items
+    : Array.from({ length: max }, (_, n) => items[Math.floor((n * items.length) / max)] as T);
+
+/** So many different cells are read with both signs and with the two swapped: no more, or the time grows with the rows. */
+const MAX_SIGNED = 10_000;
+
 /**
  * What the cells say of the signs of a number: they prove them, contradict them or leave them open.
- * It asks `applyPlan` itself, with the chosen signs and with the two swapped, for every different
- * cell that holds one of them; all others read alike.
+ * It asks `applyPlan` itself, with the chosen signs and with the two swapped, for the different
+ * cells that hold one of them; all others read alike.
  */
 function provenSigns(
   { source, columns: [column], hints }: Context,
@@ -580,18 +571,18 @@ function provenSigns(
   };
   const names = ['number', 'currency'];
   const { defaultCurrency } = hints;
-  const seen = new Set<string>();
-  let chosenReads = 0;
-  let swappedReads = 0;
-  let differ = false;
+  const options = defaultCurrency === undefined ? {} : { defaultCurrency };
+  const cells = new Map<string, [string, string]>();
   for (const row of source.table.rows) {
     const text = textAt(row, column.position);
     if (!/[.,]/.test(text)) continue;
     const code = currencyAt === undefined ? '' : textAt(row, currencyAt);
-    const key = `${code}\n${text}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const options = defaultCurrency === undefined ? {} : { defaultCurrency };
+    cells.set(`${code}\n${text}`, [text, code]);
+  }
+  let chosenReads = 0;
+  let swappedReads = 0;
+  let differ = false;
+  for (const [text, code] of spread([...cells.values()], MAX_SIGNED)) {
     const { values } = applyPlan(object, names, [text, code], options);
     const [one, two] = [amountOf(values.chosen), amountOf(values.swapped)];
     if (one !== undefined) chosenReads += 1;
@@ -713,7 +704,7 @@ function otherOrders(format: string): string[] {
     });
 }
 
-/** So many different cells are read in every order; more of them are taken evenly spread. */
+/** So many different cells are read in every order. */
 const MAX_ORDERED = 1000;
 
 /**
@@ -746,11 +737,9 @@ function provenOrder(
       JSON.stringify(columns.map(({ position }) => textAt(row, position))),
     ).values(),
   ];
-  const step = Math.max(1, rows.length / MAX_ORDERED);
   const reads = objects.map(() => 0);
   let differ = false;
-  for (let at = 0; at < rows.length; at += step) {
-    const row = rows[Math.floor(at)] ?? [];
+  for (const row of spread(rows, MAX_ORDERED)) {
     const values = objects.map((object, n) => {
       const value = applyPlan(object, names, row).values.date;
       // `20111231` is no day of the year 1231.
@@ -1208,7 +1197,8 @@ function rolesOf(
 /**
  * The items whose columns were asked and are not settled, in the order of the answer. No more are
  * read than columns were asked; the second part of a full name goes with its first and counts for
- * nothing. A column belongs to the first item that names it, whatever becomes of that item: of two
+ * nothing. An item about something nobody asked takes no place from one that answers, and of those
+ * no more are told either. A column belongs to the first item that names it, whatever becomes of that item: of two
  * answers for one column the second is no better.
  */
 function jobsOf(run: Run, answer: MapAnswer): Job[] {
@@ -1225,15 +1215,20 @@ function jobsOf(run: Run, answer: MapAnswer): Job[] {
     return true;
   };
 
+  const isAnswer = (table: string, { columns }: FieldItem) =>
+    columns.length > 0 && columns.every((name) => asked.get(table)?.has(name));
   let left = [...asked.values()].reduce((sum, columns) => sum + columns.size, 0);
+  let strays = left;
   for (const { source: table, fields } of answer.tables) {
     for (const item of fields) {
       if (isOtherHalf(table, item)) continue;
-      if (left === 0) {
+      const isStray = !isAnswer(table, item);
+      if (left === 0 || (isStray && strays === 0)) {
         drop(run, 'too_many');
         continue;
       }
-      left -= 1;
+      if (isStray) strays -= 1;
+      else left -= 1;
       const used = entryOf(jobs, table, () => new Map<string, Job>());
       const job = jobOf(run, table, item, used);
       if (job === null) continue;
@@ -1365,7 +1360,7 @@ function fieldFor(
   job: Job,
   item: FieldItem,
   object: PlanObject,
-): { field: PlanField; check?: 'signs' | undefined } | DropCode {
+): { field: PlanField; check: Taken['check'] } | DropCode {
   const { source, columns } = job;
   const [{ name }, second] = columns;
   const table = source.table.name;
@@ -1396,9 +1391,12 @@ function fieldFor(
       ? referenceTo(context, field, run.draft.plan, run.sources)
       : transformFor(context, field);
   if (typeof made === 'string') return made;
-  const { transform, check } = made;
+  const { transform } = made;
   if (hasShortYear(transform) && isBirthday(run, columns, field)) return 'short_year';
   const from = fromOf(context);
+  // Words taken for addresses, or numbers of another country: the field is right, its values never come.
+  const isUnread = MAY_READ_NOTHING.has(transform.kind) && !readsAny(context, transform);
+  const check = made.check ?? (isUnread ? 'unread' : undefined);
   return { field: { to, from, transform, onError: 'skip_value' }, check };
 }
 

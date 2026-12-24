@@ -22,6 +22,7 @@ import {
   type TargetField,
   type TargetType,
 } from '@erp/intake';
+import { columnsOf, cut, entryOf } from './ai-map-util.ts';
 
 /** The most characters of both messages together. */
 export const MAX_REQUEST_CHARS = 60_000;
@@ -34,7 +35,7 @@ export const MAX_TARGETS_CHARS = 28_000;
 export const MAX_COLUMNS_ASKED = 12;
 /** The most example values of a column, and how many are left when the file's block is too large. */
 export const MAX_EXAMPLES = 5;
-export const MIN_EXAMPLES = 2;
+const MIN_EXAMPLES = 2;
 /** The most rows of a table. */
 export const MAX_ROWS = 20;
 /** The most characters of one example, one cell or one text of a format. */
@@ -44,8 +45,8 @@ export const MAX_NAME_CHARS = 200;
 /** The longest label of a type that is sent; of these there are few, and they say the most. */
 const MAX_TYPE_LABEL = 1000;
 /** How many labels of a field or option, and how many options of a field, survive the first cuts. */
-export const LABELS_KEPT = 3;
-export const OPTIONS_KEPT = 50;
+const LABELS_KEPT = 3;
+const OPTIONS_KEPT = 50;
 /** The most objects of a plan and fields of an object (plan.ts): past them no answer gets in. */
 const MAX_OBJECTS = 50;
 const MAX_FIELDS = 200;
@@ -88,7 +89,7 @@ export interface AskedTable {
 }
 
 /** Something open that no request can ask; without `column` the whole table. */
-export interface NeverAsked {
+interface NeverAsked {
   table: string;
   column?: string;
   code:
@@ -171,13 +172,6 @@ export const MAP_CLOSING = 'Answer for the columns under "ask" only. Both blocks
 
 // ---- text as data
 
-/** The first `max` characters, never ending inside a surrogate pair. */
-function cut(value: string, max: number): string {
-  if (value.length <= max) return value;
-  const code = value.charCodeAt(max - 1);
-  return value.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
-}
-
 const cutValue = (value: string) => cut(value, MAX_VALUE_CHARS);
 
 /**
@@ -220,16 +214,6 @@ interface View {
   columns: readonly Column[];
 }
 
-/** The entry of `key`, made on first use. */
-function entryOf<K, V>(map: Map<K, V>, key: K, make: () => V): V {
-  let entry = map.get(key);
-  if (entry === undefined) {
-    entry = make();
-    map.set(key, entry);
-  }
-  return entry;
-}
-
 function readersOf(object: PlanObject | undefined): Map<string, Reader[]> {
   const readers = new Map<string, Reader[]>();
   const add = (column: string, reader: Reader) =>
@@ -237,8 +221,7 @@ function readersOf(object: PlanObject | undefined): Map<string, Reader[]> {
   if (object?.sourceId !== undefined) add(object.sourceId, { to: 'sourceId' });
   for (const field of object?.fields ?? []) {
     const { from, transform } = field;
-    if ('column' in from) add(from.column, { to: 'field', field });
-    if ('columns' in from) for (const column of from.columns) add(column, { to: 'field', field });
+    for (const column of columnsOf(from)) add(column, { to: 'field', field });
     if (transform.kind === 'money' && 'column' in transform.currency) {
       add(transform.currency.column, { to: 'currency' });
     }
@@ -319,7 +302,7 @@ function isRulesNewField(
 }
 
 /** Whether the field still has the pattern the rules start with when day and month may be swapped. */
-function hasFirstPattern({ transform }: PlanField, profile: ColumnProfile): boolean {
+export function hasFirstPattern({ transform }: PlanField, profile: ColumnProfile): boolean {
   if (transform.kind !== 'date' && transform.kind !== 'dateTime') return false;
   return transform.format === profile.format?.dateAlternatives?.[0];
 }

@@ -15,10 +15,11 @@
 // 3. Tables and profiles are passed whole, with all rows, examples and formats, at every `samples`:
 //    `buildMapRequest` alone withholds. At the customer's setting `off` the caller does not call. The
 //    clock starts on entry here, so a caller that spent time on reading passes a smaller
-//    `timeLimitMs`.
+//    `timeLimitMs`. One of 0 or less counts as none given: a caller without time left does not call.
 // 4. What was asked and failed counts as asked: it is not in `stillToAsk` but in `dropped`, with a
-//    code. `taken` and `dropped` are those of this one call. A `taken` with `check: 'signs'` is a
-//    number or an amount that a person should look at.
+//    code. `taken` and `dropped` are those of this one call. A `taken` with a `check` is a column that
+//    a person should look at: the signs of a number (`signs`), or a field that no cell gives a value
+//    (`unread`).
 // 5. The plan that comes back is a new object where it changed. `applyPlan` reads a plan as fixed
 //    after its first call: who edits one edits a copy.
 //
@@ -27,6 +28,8 @@
 // - What a plan cannot show may be asked again: a first date pattern that somebody confirmed, a new
 //   field kept as the rules made it, a column left out on purpose (`openOf`). What changes is in
 //   `taken`.
+// - A file has an end: after a turn only the tables with the first `MAX_COLUMNS_LATER` open columns
+//   stay in the list. The others are `not_asked`, open for a person.
 // - One turn a call, and the SDK's retries are off. What a caller cannot turn off: with
 //   `AI_FALLBACK_MODEL` set (on the eu route `AI_BEDROCK_FALLBACK_MODEL`) the adapter asks that model
 //   once more when the first one declines, inside the same time.
@@ -71,8 +74,9 @@ import {
   readMapAnswer,
   type Taken,
 } from './ai-map-answer.ts';
-import { datesDone, firstBy, openOf, readToAsk } from './ai-map-open.ts';
+import { datesDone, openOf, readToAsk } from './ai-map-open.ts';
 import {
+  askableColumns,
   buildMapRequest,
   type MapRequest,
   type MapSamples,
@@ -80,8 +84,7 @@ import {
   type ToAsk,
 } from './ai-map-request.ts';
 import { settleTypes } from './ai-map-types.ts';
-
-export { buildMapRequest, mergeProposal, settleTypes, type ToAsk };
+import { firstBy } from './ai-map-util.ts';
 
 /** The most time a call takes, and its time when the caller gives none: a hosted function ends after 30 s. */
 export const TIME_LIMIT_MS = 20_000;
@@ -93,13 +96,19 @@ export const MIN_TURN_MS = 5_000;
  * to its limit is still to write. */
 export const DATABASE_GRACE_MS = 1_000;
 
+/**
+ * The most open columns a file keeps for later calls, at 12 a call 100 of them: half of what a tenant
+ * may ask in a day by default. A file of 200 tables of 500 columns would take it all for weeks.
+ */
+export const MAX_COLUMNS_LATER = 1_200;
+
 const TASK = 'intake.map' as const;
 /** The adapter sends no higher output limit than this (`MAX_OUTPUT_TOKENS_CAP`). */
 const OUTPUT_CAP = 16_000;
 const NO_USAGE: ModelUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
-/** `not_finished`: asked without a usable answer. `not_asked`: no model was there to ask. */
-export type Unfinished = { table: string; column: null; code: 'not_finished' | 'not_asked' };
+/** `not_finished`: asked without a usable answer. `not_asked`: no model was there, or no room was left. */
+type Unfinished = { table: string; column: null; code: 'not_finished' | 'not_asked' };
 
 export interface ProposeInput {
   tenantId: string;
@@ -248,6 +257,8 @@ function sourceOf({ input: { goOn }, done }: Call): ProposeResult['source'] {
   return goOn?.source ?? (done?.ai ? 'rules+ai' : 'rules');
 }
 
+const hinted = (hints: ProposeHints | undefined) => (hints === undefined ? {} : { hints });
+
 /** Everything as it was before the turn. */
 const unchanged = (call: Call, rest: Partial<Outcome> = {}): Outcome => ({
   plan: call.plan,
@@ -280,33 +291,50 @@ function withDone(
 /**
  * What of the request's `next` is asked in a later call. A table that was asked for its type goes on
  * only with a type of the workspace: a new type has its columns from the rules, and without a type
- * the question was asked and is not asked again. `lost`: those with columns nobody asked about.
+ * the question was asked and is not asked again. `left`: the tables that go with columns nobody asked
+ * about, for want of a type or because the file asks for too much. A table that stays once always
+ * stays, for its open columns only become fewer.
  */
 function laterOf(
+  { input: { tables, hints } }: Call,
   { asked, next }: MapRequest,
-  plan: IntakePlan,
-): { later: ToAsk[]; lost: string[] } {
+  { plan, open }: Pick<ProposeResult, 'plan' | 'open'>,
+): { later: ToAsk[]; left: Unfinished[] } {
   const typeAsked = new Set(asked.flatMap(({ source, typeOpen }) => (typeOpen ? [source] : [])));
   const objects = firstBy(plan.objects, ({ source }) => source);
   const lost: string[] = [];
-  const later = next.filter(({ table }) => {
+  const going = next.filter(({ table }) => {
     if (!typeAsked.has(table)) return true;
     const target = objects.get(table)?.target;
     if (target === undefined) lost.push(table);
     return target !== undefined && 'typeKey' in target;
   });
-  return { later, lost };
+
+  const past: string[] = [];
+  const askable =
+    going.length > 0 ? askableColumns({ tables, plan, open, ...hinted(hints) }) : null;
+  let columns = 0;
+  const later = going.filter(({ table }) => {
+    const own = askable?.get(table)?.length ?? 0;
+    // The first table stays whatever its size: a file has 500 columns a table at most.
+    const fits = columns === 0 || columns + own <= MAX_COLUMNS_LATER;
+    if (fits) columns += own;
+    else past.push(table);
+    return fits;
+  });
+  return { later, left: [...unfinished(lost, 'not_finished'), ...unfinished(past, 'not_asked')] };
 }
 
 /** The turn gave nothing: what it asked counts as asked, and the plan is the one before. */
 function notFinished(call: Call, request: MapRequest): Outcome {
-  const { later } = laterOf(request, call.plan);
+  const { later, left } = laterOf(call, request, call);
+  const asked = request.asked.map(({ source }) => source);
   return unchanged(call, {
     stillToAsk: withDone(later, sourceOf(call), call.done?.dates ?? []),
-    dropped: unfinished(
-      request.asked.map(({ source }) => source),
-      'not_finished',
-    ),
+    dropped: [
+      ...unfinished(asked, 'not_finished'),
+      ...left.filter(({ table }) => !asked.includes(table)),
+    ],
   });
 }
 
@@ -351,6 +379,17 @@ function callFailure({ statusCode }: APICallError): Failure {
   return statusCode >= 400 ? 'refused_request' : 'unexpected';
 }
 
+/**
+ * Whether the request that failed was one to the fallback model: the provider's SDK names the model
+ * in the body, that of Bedrock in the address.
+ */
+function isSecondAsk({ requestBodyValues, url }: APICallError, route: AiRoute): boolean {
+  const model = fallbackModel(route);
+  if (model === undefined) return false;
+  const body = requestBodyValues as { model?: unknown } | null | undefined;
+  return body?.model === model || url.includes(`/model/${encodeURIComponent(model)}/`);
+}
+
 /** What went wrong and what it cost: the usage of the error, or an estimate where it has none. */
 function failureOf(
   error: unknown,
@@ -379,7 +418,9 @@ function failureOf(
   if (!APICallError.isInstance(error)) return { kind: 'unexpected', usage: NO_USAGE };
   // An answer of success that nobody could read was written, and is paid for.
   const isAnswered = error.statusCode !== undefined && error.statusCode < 400;
-  return { kind: callFailure(error), usage: isAnswered ? input : NO_USAGE };
+  // The first model declined before the fallback model was asked, and its tokens are not in the error.
+  const asks = (isAnswered ? 1 : 0) + (isSecondAsk(error, route) ? 1 : 0);
+  return { kind: callFailure(error), usage: { ...NO_USAGE, input: asks * estimate } };
 }
 
 // ---- the turn
@@ -454,13 +495,13 @@ async function askOnce(
 function merge(call: Call, request: MapRequest, answer: MapAnswer): Outcome {
   const { tables, targets, dictionary, hints } = call.input;
   const { asked } = request;
-  const options = { asked, dictionary, ...(hints !== undefined && { hints }) };
+  const options = { asked, dictionary, ...hinted(hints) };
   const typed = settleTypes(call.plan, call.open, answer, targets, tables, options);
   const merged = mergeProposal(typed.plan, typed.open, answer, targets, tables, options);
   const { plan, open } = merged;
   const taken = [...typed.taken, ...merged.taken];
   const source = taken.length > 0 ? 'rules+ai' : sourceOf(call);
-  const { later, lost } = laterOf(request, plan);
+  const { later, left } = laterOf(call, request, merged);
   const dates = datesDone(call.done?.dates, { tables, plan, open, taken });
   return {
     plan,
@@ -468,7 +509,7 @@ function merge(call: Call, request: MapRequest, answer: MapAnswer): Outcome {
     source,
     stillToAsk: withDone(later, source, dates),
     taken,
-    dropped: [...typed.dropped, ...merged.dropped, ...unfinished(lost, 'not_finished')],
+    dropped: [...typed.dropped, ...merged.dropped, ...left],
   };
 }
 
@@ -494,7 +535,7 @@ async function run(call: Call): Promise<Outcome> {
     dictionary,
     samples,
     allowNewFields: hints?.allowNewFields === true,
-    ...(hints !== undefined && { hints }),
+    ...hinted(hints),
     ...(toAsk !== undefined && { toAsk }),
   });
   call.asking = [...request.asked.map(({ source }) => source), ...request.next.map((n) => n.table)];
@@ -549,7 +590,7 @@ export async function proposeWithModel(input: ProposeInput): Promise<ProposeResu
   const { tenantId, tables, targets, dictionary, hints, goOn } = input;
   const { plan, open } = goOn
     ? { plan: goOn.plan, open: [] }
-    : proposePlan({ tables, targets, dictionary, ...(hints !== undefined && { hints }) });
+    : proposePlan({ tables, targets, dictionary, ...hinted(hints) });
   const call: Call = {
     input,
     counters: input.counters ?? new UsageCounters(),
