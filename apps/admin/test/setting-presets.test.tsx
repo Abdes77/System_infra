@@ -111,6 +111,45 @@ const MODULES = [
     ],
   },
 ];
+/** Kinds whose value is not what is typed; the names are of the catalog. */
+const KINDS = [
+  {
+    module: 'shell',
+    settings: [
+      {
+        key: 'price',
+        labelKey: 'admin:plans',
+        helpKey: null,
+        field: { kind: 'money', currencies: ['EUR', 'JPY'], min: 0, max: null },
+        default: { amount: 500, currency: 'EUR' },
+        scopes: ['preset'],
+      },
+      {
+        key: 'wait',
+        labelKey: 'admin:trials',
+        helpKey: null,
+        field: { kind: 'duration', unit: 'second', min: 0, max: 86400 },
+        default: 3600,
+        scopes: ['preset'],
+      },
+      {
+        key: 'tags',
+        labelKey: 'admin:design',
+        helpKey: null,
+        field: {
+          kind: 'list',
+          item: { kind: 'text', format: 'plain', multiline: false, minLength: 1, maxLength: 20 },
+          itemLabelKey: null,
+          minItems: 0,
+          maxItems: 3,
+          unique: true,
+        },
+        default: [],
+        scopes: ['preset'],
+      },
+    ],
+  },
+];
 const PLANS = [
   { key: 'pro', name: 'Pro', status: 'active', tenantCount: 3, features: [], limits: {} },
   { key: 'old', name: 'Old', status: 'retired', tenantCount: 1, features: [], limits: {} },
@@ -146,8 +185,16 @@ const answerList = async (input: { preset: string; cursor?: string; limit?: numb
 type SetInput = { preset: string; module: string; key: string; value: unknown };
 const without = (i: { preset: string; module: string; key: string }) =>
   stored.filter((r) => r.preset !== i.preset || r.module !== i.module || r.key !== i.key);
+/** Every write has a time of its own, as at the server. */
+let writes = 0;
+const write = (i: SetInput, by: string) => {
+  writes += 1;
+  const updatedAt = new Date(Date.UTC(2026, 11, 21, 0, 0, writes)).toISOString();
+  const row = value(i.preset, i.key, i.value, i.module);
+  stored = [...without(i), { ...row, updatedAt, updatedBy: by }];
+};
 const applySet = async (i: SetInput) => {
-  stored = [...without(i), value(i.preset, i.key, i.value, i.module)];
+  write(i, 's1');
   return { preset: i.preset, module: i.module, key: i.key };
 };
 
@@ -192,7 +239,9 @@ const said = (key = 'rows') => card(key).querySelector('[data-slot="preset-said"
 const texts = (role: string) =>
   [...page.host.querySelectorAll(`[role="${role}"]`)].map((el) => el.textContent);
 const problem = () => dialog().querySelector('[data-slot="form-problem"]')?.textContent ?? null;
+const reach = () => dialog().querySelector('[data-slot="preset-reach"]')?.textContent;
 const input = () => field(dialog(), ROWS()) as HTMLInputElement;
+const entry = (n: number) => tx('presetsPage.field.entry', { n });
 const openRows = () => click(button(page.host, named('setName')));
 const save = () => click(button(dialog(), 'Save'));
 const choose = async (select: Element, next: string) => {
@@ -303,6 +352,9 @@ describe('the values of a preset', () => {
     await draw();
     expect(card('zz.gone').textContent).toContain('{"a":1}');
     await click(button(page.host, named('removeName', 'shell: zz.gone')));
+    // Nobody reads it, so no number of workspaces is said.
+    expect(dialog().textContent).toContain(label('removeUnread'));
+    expect(reach()).toBeUndefined();
     await click(button(dialog(), label('remove')));
     expect(fake.remove).toHaveBeenCalledWith({
       preset: 'plan:pro',
@@ -316,9 +368,7 @@ describe('the values of a preset', () => {
   it("sets a plan's value: says first how many workspaces are on the plan", async () => {
     await draw();
     await openRows();
-    expect(dialog().querySelector('[data-slot="preset-on-plan"]')?.textContent).toBe(
-      tx('presetsPage.onPlan', { count: 3, plan: 'Pro' }),
-    );
+    expect(reach()).toBe(tx('presetsPage.onPlan', { count: 3, plan: 'Pro' }));
     await type(input(), '30');
     await save();
     expect(fake.set).toHaveBeenCalledWith({
@@ -345,16 +395,64 @@ describe('the values of a preset', () => {
     expect(dialogs()).toBe(0);
   });
 
-  it('sets a value of a named preset, without a count of workspaces', async () => {
+  it('sets a value of a named preset: says that every workspace with it gets the change', async () => {
     await draw('/setting-presets?preset=vip');
     expect(inPreset()).toBe('50');
     await openRows();
-    expect(dialog().querySelector('[data-slot="preset-on-plan"]')).toBeNull();
+    expect(reach()).toBe(label('onNamed'));
     await type(input(), '60');
     await save();
     expect(fake.set.mock.calls[0]?.[0]).toMatchObject({ preset: 'vip', value: 60 });
     expect(inPreset()).toBe('60');
     expect(accessProblems(page.host)).toEqual([]);
+  });
+
+  it('money goes in minor units, a duration in seconds, and both come back as typed', async () => {
+    fake.modules.mockResolvedValue(structuredClone({ modules: KINDS }));
+    stored = [value('vip', 'price', { currency: 'JPY', amount: 700 })];
+    await draw('/setting-presets?preset=vip');
+    // Yen have no minor unit.
+    expect(inPreset('price')).toBe('700');
+    await click(button(page.host, named('removeName', tx('plans'))));
+    await click(button(dialog(), label('remove')));
+    await click(button(page.host, named('setName', tx('plans'))));
+    expect(field(dialog(), tx('plans')).value).toBe('5.00');
+    await type(field(dialog(), tx('plans')), '12.34');
+    await save();
+    expect(fake.set.mock.lastCall?.[0]).toMatchObject({
+      key: 'price',
+      value: { amount: 1234, currency: 'EUR' },
+    });
+    expect(inPreset('price')).toBe('12.34');
+    await click(button(page.host, named('setName', tx('trials'))));
+    expect(field(dialog(), tx('trials')).value).toBe('1');
+    await type(field(dialog(), tx('trials')), '1.5');
+    await save();
+    expect(fake.set.mock.lastCall?.[0]).toMatchObject({ key: 'wait', value: 5400 });
+    // 5,400 seconds are shown in the largest unit that is whole: 90 minutes.
+    expect(inPreset('wait')).toBe('90');
+  });
+
+  it('a stored value that does not fit its setting is shown as stored, and said to be unread', async () => {
+    stored = [value('vip', 'rows', 500), value('vip', 'navigation.desktop', 'gone')];
+    await draw('/setting-presets?preset=vip');
+    for (const [key, raw] of [
+      ['rows', '500'],
+      ['navigation.desktop', '"gone"'],
+    ] as const) {
+      expect(card(key).querySelector('[data-slot="preset-unfit"]')?.textContent).toBe(
+        label('unfit'),
+      );
+      expect(card(key).querySelector('code')?.textContent).toBe(raw);
+    }
+    await click(button(page.host, named('removeName')));
+    expect(dialog().textContent).toContain(label('removeUnread'));
+    await click(button(dialog(), 'Cancel'));
+    await openRows();
+    await type(input(), '60');
+    await save();
+    expect(card('rows').querySelector('[data-slot="preset-unfit"]')).toBeNull();
+    expect(inPreset()).toBe('60');
   });
 
   it('a new name exists once its first value is set', async () => {
@@ -458,6 +556,64 @@ describe('a change that does not go through, or whose answer is late or lost', (
     expect(said()).toBe(label('saved'));
   });
 
+  it('a save without an answer whose text the server has tidied is said saved', async () => {
+    fake.modules.mockResolvedValue(structuredClone({ modules: KINDS }));
+    fake.set.mockImplementationOnce(async (i: SetInput) => {
+      write({ ...i, value: ['Red'] }, 's1');
+      throw new Error('the line went');
+    });
+    await draw('/setting-presets?preset=vip');
+    await click(button(page.host, named('setName', tx('design'))));
+    await click(button(dialog(), tx('presetsPage.field.add', { item: entry(1) })));
+    await type(field(dialog(), entry(1)), ' Red ');
+    await save();
+    expect(fake.set.mock.calls[0]?.[0]).toMatchObject({ value: [' Red '] });
+    expect(dialogs()).toBe(0);
+    expect(said('tags')).toBe(label('saved'));
+    expect(inPreset('tags')).toBe('Red');
+  });
+
+  it("a colleague's equal value is not taken for a save that was lost", async () => {
+    fake.set.mockImplementationOnce(async (i: SetInput) => {
+      write(i, 's9');
+      throw new Error('the line went');
+    });
+    await draw();
+    await openRows();
+    await type(input(), '31');
+    await save();
+    expect(problem()).toBe(label('issue.unchecked'));
+    expect(input().value).toBe('31');
+    expect(said()).toBe('');
+    await save();
+    expect(dialogs()).toBe(0);
+    expect(said()).toBe(label('saved'));
+  });
+
+  it('a save that got no answer and could not be checked says so', async () => {
+    await draw();
+    await openRows();
+    await type(input(), '31');
+    fake.set.mockRejectedValueOnce(new Error('the line went'));
+    fake.list.mockRejectedValueOnce(new Error('the line went'));
+    await save();
+    expect(problem()).toBe(label('issue.unchecked'));
+    expect(input().value).toBe('31');
+  });
+
+  it('the plans are asked again under an open drawer: the count is new, the typing stays', async () => {
+    await draw();
+    fake.plans.mockResolvedValue({
+      plans: [PLANS[1], { ...PLANS[0], tenantCount: 4 }],
+    });
+    await openRows();
+    expect(reach()).toBe(tx('presetsPage.onPlan', { count: 4, plan: 'Pro' }));
+    expect(choice().value).toBe('plan:pro');
+    await type(input(), '33');
+    await save();
+    expect(fake.set.mock.calls[0]?.[0]).toMatchObject({ preset: 'plan:pro', value: 33 });
+  });
+
   it('a save that did not arrive is said not saved and can be sent again', async () => {
     fake.set.mockRejectedValueOnce(new Error('the line went'));
     await draw();
@@ -545,7 +701,7 @@ it('the main path and the return of the focus, without a pointer', async () => {
   expect(document.activeElement).toBe(create);
 });
 
-describe("the preset of a workspace on its plan tab", () => {
+describe('the preset of a workspace on its plan tab', () => {
   let assigned: string | null;
   const inForce = () => page.host.querySelector('[data-slot="preset-current"]')?.textContent;
   const change = () => tx('planTab.preset.change');
@@ -590,8 +746,8 @@ describe("the preset of a workspace on its plan tab", () => {
     await confirm();
     expect(fake.assign).toHaveBeenLastCalledWith({ tenantId: 't1', preset: null });
     expect(inForce()).toBe(ofPlan());
-    expect(accessProblems(page.host.querySelector('[data-slot="tenant-preset"]') as Element))
-      .toEqual([]);
+    const section = page.host.querySelector('[data-slot="tenant-preset"]') as Element;
+    expect(accessProblems(section)).toEqual([]);
   });
 
   it('a refusal stays in the box; a lost answer of a change that arrived is said saved', async () => {
@@ -612,6 +768,42 @@ describe("the preset of a workspace on its plan tab", () => {
     expect(page.host.querySelector('[data-slot="preset-said"]')?.textContent).toBe(
       tx('planTab.saved'),
     );
+  });
+
+  it('a preset that somebody else gave meanwhile is not written over', async () => {
+    await drawTab();
+    await open();
+    await choose(select(), 'vip');
+    assigned = 'gold';
+    await confirm();
+    expect(fake.assign).not.toHaveBeenCalled();
+    expect(dialogs()).toBe(0);
+    const stale = () => page.host.querySelector('[data-slot="preset-stale"]')?.textContent;
+    expect(stale()).toBe(tx('planTab.preset.issue.stale'));
+    expect(inForce()).toBe(tx('planTab.preset.ofName', { name: 'gold' }));
+    expect(document.activeElement).toBe(button(page.host, change()));
+    // The way out: asked again, it goes through.
+    await open();
+    expect(stale()).toBeUndefined();
+    await choose(select(), 'vip');
+    await confirm();
+    expect(fake.assign).toHaveBeenCalledTimes(1);
+    expect(inForce()).toBe(tx('planTab.preset.ofName', { name: 'vip' }));
+  });
+
+  it('nothing is sent when the preset in force cannot be read first', async () => {
+    await drawTab();
+    await open();
+    await choose(select(), 'vip');
+    fake.overrides.mockRejectedValueOnce(new Error('the line went'));
+    await confirm();
+    expect(fake.assign).not.toHaveBeenCalled();
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
+      tx('pageParts.issue.unknown'),
+    );
+    expect(select().value).toBe('vip');
+    await confirm();
+    expect(inForce()).toBe(tx('planTab.preset.ofName', { name: 'vip' }));
   });
 
   it('read-only: the preset in force is shown and not changed', async () => {

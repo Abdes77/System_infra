@@ -1,6 +1,6 @@
 // The drawer that sets one value of a preset. It keeps the value it was opened with: a read in
 // between changes nothing under the typing. The procedure keeps no version, the last writer wins.
-// When a save gets no answer, the preset is read again and tells whether it arrived.
+// When a save gets no answer, the preset is read again and tells whether it arrived (`outcomeOf`).
 import type { SettingPresetRow } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Label } from '@erp/ui';
@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { api, errorCode, issuesOf, meQuery } from '../../api';
 import { FormDrawer, issueKeys, issueText } from '../../views/page-parts';
 import { currencyDigits, fieldOf, useFieldTexts } from './field';
-import { type Declaration, readAgain, sameValue, storeChange } from './queries';
+import { type Declaration, outcomeOf, readAgain, sameValue, storeChange } from './queries';
 
 export type Target = {
   preset: string;
@@ -27,15 +27,15 @@ export function ValueForm({
   open,
   target,
   canWrite,
-  onPlan,
+  reach,
   onClose,
   onSaved,
 }: {
   open: boolean;
   target: Target;
   canWrite: boolean;
-  /** For a plan's preset: how many workspaces are on the plan, in words. */
-  onPlan: string | undefined;
+  /** Which workspaces a change reaches, in words; of a plan's preset also how many are on it. */
+  reach: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -69,6 +69,8 @@ export function ValueForm({
   const save = async () => {
     const sent = value;
     const at = { module, key: setting.key };
+    // As typed; the read that follows says when, who and what the server made of it.
+    let written: SettingPresetRow = { preset, ...at, value: sent, updatedAt: '', updatedBy: null };
     try {
       await api.staff.settingPresets.set({ preset, ...at, value: sent });
     } catch (error) {
@@ -84,16 +86,14 @@ export function ValueForm({
       const now = await readAgain(client, preset).catch(() => null);
       if (!now) return setProblem(issueKeys(NS, 'unchecked'));
       const stored = now.rows.find((r) => r.module === module && r.key === setting.key);
-      if (!stored || !sameValue(stored.value, sent)) return setProblem(issueKeys(NS, 'unknown'));
+      const me = client.getQueryData(meQuery().queryKey)?.staffId;
+      const outcome = outcomeOf(sent, row, stored, me);
+      if (!stored || outcome !== 'saved') {
+        return setProblem(issueKeys(NS, outcome === 'unchecked' ? 'unchecked' : 'unknown'));
+      }
+      written = stored;
     }
-    await storeChange(client, preset, at, {
-      preset,
-      ...at,
-      value: sent,
-      // Not known here: the read that follows says when and who.
-      updatedAt: '',
-      updatedBy: null,
-    });
+    await storeChange(client, preset, at, written);
     onSaved();
   };
 
@@ -113,9 +113,9 @@ export function ValueForm({
       problem={problem ? <p className="m-0">{t(problem)}</p> : undefined}
       readOnly={canWrite ? undefined : t('presetsPage.readOnly')}
     >
-      {onPlan && canWrite ? (
-        <p data-slot="preset-on-plan" className="m-0 text-sm">
-          {onPlan}
+      {canWrite ? (
+        <p data-slot="preset-reach" className="m-0 text-sm">
+          {reach}
         </p>
       ) : null}
       <div className="flex min-w-0 flex-col gap-1.5">

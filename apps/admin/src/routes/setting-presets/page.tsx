@@ -19,7 +19,7 @@ import {
   useMay,
 } from '../../views/page-parts';
 import { plansListQuery } from '../plans/queries';
-import { fieldOf, ShownValue } from './field';
+import { fieldOf, fitsField, ShownValue } from './field';
 import {
   type Declaration,
   isPresetName,
@@ -44,6 +44,8 @@ type Removal = {
   module: string;
   key: string;
   name: string;
+  /** Whether workspaces read the value: only then does its removal change anything for them. */
+  read: boolean;
   problem?: string | undefined;
 };
 /** The result of the last change, and of which row. */
@@ -187,7 +189,8 @@ function Chosen({
   const { t } = useTranslation('admin');
   const choose = useChoose();
   const search = validatePresetsSearch(useSearch({ strict: false }) as Record<string, unknown>);
-  const first = plans[0] ? `${PLAN_PREFIX}${plans[0].key}` : undefined;
+  // Kept: the plans are read again under an open drawer, and another first plan would close it.
+  const [first] = useState(() => (plans[0] ? `${PLAN_PREFIX}${plans[0].key}` : undefined));
   const preset = search.preset ?? first;
   const planKey = preset?.startsWith(PLAN_PREFIX) ? preset.slice(PLAN_PREFIX.length) : null;
   const plan = plans.find((p) => p.key === planKey);
@@ -202,9 +205,9 @@ function Chosen({
   const named = names.filter((name) => !name.startsWith(PLAN_PREFIX));
   if (preset !== undefined && planKey === null && !named.includes(preset)) named.push(preset);
   const isNew = ready && planKey === null && known !== undefined && !known.includes(preset);
-  const onPlan = plan
+  const reach = plan
     ? t('presetsPage.onPlan', { count: plan.tenantCount, plan: plan.name || plan.key })
-    : undefined;
+    : t('presetsPage.onNamed');
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -270,7 +273,7 @@ function Chosen({
               data={data}
               modules={modules}
               canWrite={canWrite}
-              onPlan={onPlan}
+              reach={reach}
             />
           )}
         </PageState>
@@ -284,13 +287,14 @@ function Values({
   data,
   modules,
   canWrite,
-  onPlan,
+  reach,
 }: {
   preset: string;
   data: PresetData;
   modules: Modules;
   canWrite: boolean;
-  onPlan: string | undefined;
+  /** Which workspaces a change reaches, in words. */
+  reach: string;
 }) {
   const { t, i18n } = useTranslation('admin');
   const client = useQueryClient();
@@ -307,10 +311,12 @@ function Values({
       !modules.some((m) => m.module === r.module && m.settings.some((s) => s.key === r.key)),
   );
 
+  /** The count of workspaces is said before every change: it is asked again. */
+  const countAgain = () =>
+    void client.invalidateQueries({ queryKey: plansListQuery().queryKey, exact: true });
   const open = (module: string, setting: Declaration) => {
     setSaid(null);
-    // The count of workspaces is said before saving: it is asked again.
-    void client.invalidateQueries({ queryKey: plansListQuery().queryKey });
+    countAgain();
     setOpened((last) => ({
       id: (last?.id ?? 0) + 1,
       open: true,
@@ -318,9 +324,10 @@ function Values({
     }));
   };
   const close = () => setOpened((last) => (last ? { ...last, open: false } : last));
-  const ask = (module: string, key: string, name: string) => {
+  const ask = (module: string, key: string, name: string, read: boolean) => {
     setSaid(null);
-    setRemoval({ open: true, preset, module, key, name });
+    countAgain();
+    setRemoval({ open: true, preset, module, key, name, read });
   };
 
   const remove = async (q: Removal) => {
@@ -366,14 +373,19 @@ function Values({
       </p>
     );
   /** "Remove" stays where there is nothing to remove, so that the focus can come back to it. */
-  const removeButton = (module: string, key: string, name: string, there: boolean) => (
+  const removeButton = (
+    module: string,
+    key: string,
+    name: string,
+    { there, read }: { there: boolean; read: boolean },
+  ) => (
     <Button
       type="button"
       variant="ghost"
       aria-label={t('presetsPage.removeName', { name })}
       aria-disabled={!there || undefined}
       className={there ? undefined : 'opacity-50'}
-      onClick={() => (there ? ask(module, key, name) : undefined)}
+      onClick={() => (there ? ask(module, key, name, read) : undefined)}
     >
       {t('presetsPage.remove')}
     </Button>
@@ -397,6 +409,7 @@ function Values({
               const id = `preset-${module}-${setting.key.replaceAll('.', '-')}`;
               const field = fieldOf(setting);
               const settable = setting.scopes.includes('preset');
+              const fits = !row || fitsField(field, row.value);
               return (
                 <article
                   key={setting.key}
@@ -425,13 +438,24 @@ function Values({
                     </p>
                   ) : row ? (
                     <div data-slot="preset-value" className="flex min-w-0 flex-col gap-1">
-                      <ShownValue
-                        id={`${id}-value`}
-                        of={name}
-                        label={t('presetsPage.inPreset')}
-                        field={field}
-                        value={row.value}
-                      />
+                      {fits ? (
+                        <ShownValue
+                          id={`${id}-value`}
+                          of={name}
+                          label={t('presetsPage.inPreset')}
+                          field={field}
+                          value={row.value}
+                        />
+                      ) : (
+                        <>
+                          <p data-slot="preset-unfit" className="m-0 text-sm">
+                            {t('presetsPage.unfit')}
+                          </p>
+                          <code dir="ltr" className="text-sm break-all">
+                            {JSON.stringify(row.value)}
+                          </code>
+                        </>
+                      )}
                       {changedLine(row)}
                     </div>
                   ) : (
@@ -456,7 +480,10 @@ function Values({
                       </Button>
                     ) : null}
                     {canWrite && (settable || row)
-                      ? removeButton(module, setting.key, name, row !== undefined)
+                      ? removeButton(module, setting.key, name, {
+                          there: row !== undefined,
+                          read: settable && fits,
+                        })
                       : null}
                     {answer(`${module}/${setting.key}`)}
                   </div>
@@ -469,7 +496,7 @@ function Values({
         <section data-slot="preset-unused" className="flex min-w-0 flex-col gap-3">
           <h2 className="m-0 text-lg font-semibold">{t('presetsPage.unused')}</h2>
           <p className="m-0 text-sm text-muted-foreground">{t('presetsPage.unusedText')}</p>
-          {goneSaid && said ? answer(said.row) : null}
+          {answer(goneSaid && said ? said.row : '')}
           {unused.map((row) => {
             const name = `${row.module}: ${row.key}`;
             return (
@@ -483,7 +510,11 @@ function Values({
                   {JSON.stringify(row.value)}
                 </code>
                 {changedLine(row)}
-                {canWrite ? <div>{removeButton(row.module, row.key, name, true)}</div> : null}
+                {canWrite ? (
+                  <div>
+                    {removeButton(row.module, row.key, name, { there: true, read: false })}
+                  </div>
+                ) : null}
               </article>
             );
           })}
@@ -495,7 +526,7 @@ function Values({
           open={opened.open}
           target={opened.target}
           canWrite={canWrite}
-          onPlan={onPlan}
+          reach={reach}
           onClose={close}
           onSaved={() => {
             close();
@@ -510,10 +541,16 @@ function Values({
         open={removal?.open === true}
         title={t('presetsPage.removeTitle', { name: removal?.name ?? '' })}
         text={
-          <>
-            <span className="block">{t('presetsPage.removeText')}</span>
-            {onPlan ? <span className="block">{onPlan}</span> : null}
-          </>
+          removal?.read === false ? (
+            t('presetsPage.removeUnread')
+          ) : (
+            <>
+              <span className="block">{t('presetsPage.removeText')}</span>
+              <span data-slot="preset-reach" className="block">
+                {reach}
+              </span>
+            </>
+          )
         }
         confirm={t('presetsPage.remove')}
         destructive

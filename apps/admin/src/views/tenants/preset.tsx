@@ -1,7 +1,8 @@
 // The preset of module settings on a tenant's plan tab (TUI08, QU08.7): which one is in force (its
 // plan's, or a named one from `overrides.get`) and, with `plans.write`, giving a named one or taking
 // it back (`settingPresets.assign`). The names are asked when the box opens; only presets with at
-// least one value are offered.
+// least one value are offered. The server keeps no version of this: the preset is read again before
+// the change, so that one somebody else gave meanwhile is not written over.
 import type { Overrides } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
@@ -35,12 +36,14 @@ export function PresetSection({
   const client = useQueryClient();
   const [asked, setAsked] = useState<Asked | null>(null);
   const [said, setSaid] = useState('');
+  const [stale, setStale] = useState(false);
   const assigned = data.settingPreset ?? '';
   const names = useQuery({ ...namedPresetsQuery(data.planKey), enabled: asked?.open === true });
   const plan = data.planName || data.planKey;
 
   const open = () => {
     setSaid('');
+    setStale(false);
     setAsked({ open: true, from: assigned, choice: assigned });
   };
 
@@ -50,6 +53,19 @@ export function PresetSection({
     const refuse = (keys: string[] | null) =>
       setAsked({ ...q, problem: keys ? t(keys) : undefined });
     const reread = () => client.invalidateQueries({ queryKey: ['tenants'] });
+    // Nothing is sent when this read fails: what it is refused for is then the answer.
+    const before = await api.overrides.get({ tenantId }).catch((error: unknown) => ({ error }));
+    if ('error' in before) {
+      const issue = issueText(NS, before.error, []).problem;
+      await reread();
+      return refuse(issue);
+    }
+    if ((before.settingPreset ?? '') !== q.from) {
+      await reread();
+      setAsked({ ...q, open: false });
+      setStale(true);
+      return;
+    }
     try {
       await api.staff.settingPresets.assign({ tenantId, preset });
     } catch (error) {
@@ -95,6 +111,11 @@ export function PresetSection({
       <p role="status" aria-live="polite" data-slot="preset-said" className="m-0 text-sm">
         {said}
       </p>
+      {stale ? (
+        <p role="alert" data-slot="preset-stale" className="m-0 text-sm text-destructive">
+          {t('planTab.preset.issue.stale')}
+        </p>
+      ) : null}
       <ConfirmDialog
         open={asked?.open === true}
         title={t('planTab.preset.change')}

@@ -75,6 +75,28 @@ export function sameValue(a: unknown, b: unknown): boolean {
   );
 }
 
+/** A value as it may come back: the server trims texts and writes some of them in lowercase. */
+const tidied = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value), (_, part) =>
+    typeof part === 'string' ? part.trim().toLowerCase() : part,
+  );
+
+/**
+ * What a save that got no answer did, from the row read before it and after it. `saved`: the row
+ * was written since, by this person and with what was sent; somebody else's equal value does not
+ * count. `not_saved`: nothing was written since. `unchecked`: somebody wrote something else.
+ */
+export function outcomeOf(
+  sent: unknown,
+  before: SettingPresetRow | undefined,
+  after: SettingPresetRow | undefined,
+  staffId: string | undefined,
+): 'saved' | 'not_saved' | 'unchecked' {
+  if (!after || after.updatedAt === before?.updatedAt) return 'not_saved';
+  const mine = staffId !== undefined && after.updatedBy === staffId;
+  return mine && sameValue(tidied(after.value), tidied(sent)) ? 'saved' : 'unchecked';
+}
+
 /** The rows of a preset as they are now; a read that was already under way is dropped. */
 export async function readAgain(client: QueryClient, preset: string): Promise<PresetData> {
   await client.cancelQueries({ queryKey: presetQuery(preset).queryKey, exact: true });
