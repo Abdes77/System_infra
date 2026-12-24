@@ -2291,3 +2291,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T15D-start | K6 | navigation p95 53.7 ms; shell 319.7 kB gzip | target met; visited p95 53.7 ms, hovered p95 34.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | T15IS02b | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3325 ms, p95 6967 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
 | 2026-12-24 | T15IS02b | K4 | 0 failed of 5175; old session worked; jobs 1552 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 5075 ms, p95 8346 ms; queue empty after 12 s | target met; pnpm rehearse:upgrade |
+| 2026-12-24 | T15I merge 3 | K1 | 0 leaks | 3499 cases; tables 133 of 133, procedures 307 of 307, jobs 65 of 65; at most 329 s with the wait for the lock, on a machine other agents use (the acceptance's mark is 240 s) |
