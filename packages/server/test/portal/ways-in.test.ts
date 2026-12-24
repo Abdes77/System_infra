@@ -49,7 +49,7 @@ const en = (text: string) => ({ en: text });
 const [ACCOUNT, NAME, ORDER, NO, CUSTOMER_REF] = [newId(), newId(), newId(), newId(), newId()];
 /** More references of an order to accounts: a second one, a list, and one the portal only reads. */
 const [SECOND, MANY, FIXED] = [newId(), newId(), newId()];
-const [CUSTOMER, OWNER, CLERK, BOT] = [newId(), newId(), newId(), newId()];
+const [CUSTOMER, OWNER, SENDER, CLERK, BOT] = [newId(), newId(), newId(), newId(), newId()];
 /** Workflows on a new order: as the person who made it, the same with a condition, as a member role. */
 const [AS_PERSON, AS_PERSON_WHEN, AS_BOT] = [newId(), newId(), newId()];
 const entry = (id: string, kind: string, key: string, body: Body) =>
@@ -92,6 +92,13 @@ const base = [
       [ACCOUNT]: { read: linked },
       [ORDER]: { read: through, create: all, update: own, fields: { [FIXED]: 'readonly' } },
     },
+  }),
+  // Sends orders in and reads none, not even its own.
+  entry(SENDER, 'role', 'x_senders', {
+    name: en('Sender'),
+    audience: 'portal',
+    grants: {},
+    rules: { [ACCOUNT]: { read: linked }, [ORDER]: { create: all, update: all } },
   }),
   entry(CUSTOMER, 'role', 'x_customers', {
     name: en('Customer'),
@@ -463,6 +470,20 @@ describe('a write that would take a record to another company', () => {
       });
     expect(codeOf(await other(theirs.id))).toEqual([404, 'NOT_FOUND']);
     expect(await other(theirs.id)).toEqual(await other(newId()));
+  });
+
+  it('is no update at all for a role that reads no order, whatever the write names', async () => {
+    const sender = await person('sender', ann.account, SENDER);
+    // The control: the order is there, and it is their own.
+    const { id } = await ok<Row>(as(sender, 'records.create', newOrder(sender)));
+    for (const target of [id, newId()]) {
+      for (const account of [sender.account, ben.account, newId()]) {
+        const values = { [CUSTOMER_REF]: account };
+        const input = { typeId: ORDER, id: target, expectedVersion: 1, values };
+        const res = await as(sender, 'records.update', input);
+        expect(codeOf(res), account).toEqual([404, 'NOT_FOUND']);
+      }
+    }
   });
 });
 

@@ -520,7 +520,9 @@ Residual risks of the portal's roles and data, accepted, but for the two marked 
   or `files.attachments`, still answers that long. The portal user's row, with their roles and linked
   record, and the published version are read at every request; a member's own roles are kept for up to 30
   seconds for their requests, but what they give is judged by the stored ones.
-- A read that began before a user was disabled, unlinked or given other roles may still finish.
+- A read that began before a user was disabled, unlinked or given other roles may still finish. A write
+  that began before a publish that narrows the role is still judged by the role as it was when the request began,
+  as a member's is: a write asks again who the user is and which roles they hold, not what those roles say.
 - All portal users of one company see the same records of it, also what a colleague made, unless a
   rule names `user.id`. Rows and history that members and colleagues read hold the ids of portal users
   (`ownerId`, `createdBy`, `updatedBy`); a reader that looks for a member finds nobody.

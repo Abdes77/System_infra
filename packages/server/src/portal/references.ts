@@ -64,7 +64,11 @@ export async function onlyReadableReferences(
   }
   if (refused.size === 0) return;
   if (id === undefined) throw new ForbiddenError();
-  const before = await store.get(typeId, id);
+  const before = await store.get(typeId, id).catch((error: unknown) => {
+    // A type the writer does not read at all: its records are none for them, as in the store.
+    if (error instanceof ForbiddenError) return null;
+    throw error;
+  });
   if (before === null) return;
   for (const [fieldId, missing] of refused) {
     const held = new Set(idsOf(before.values[fieldId]));
