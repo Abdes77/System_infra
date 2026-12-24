@@ -4384,6 +4384,102 @@ shell 319.67 kB, target met; higher than main's last recorded reading, but nothi
 Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
 were used.
 
+## Final build, track TIMPDW
+
+Two small pieces of the platform that TIMPD needs (part 40, `docs/design/part-40-changes.md`, D10
+and D17), with no migration, feature key, procedure, job, screen or new dependency.
+
+- **The version on an import line.** A stored line of `records.import` may carry `version`, the
+  version of its record the row was decided on. The job passes it to the store as
+  `expectedVersion`: the write is merged, or refused with the row error `conflict`; a record that
+  is gone or not readable is `not_found`, and nothing is ever created with it. In an import with a
+  match field (T09F) such a line is `invalid_row`: the record the field finds need not be the one
+  the row was decided on. `importStart` writes
+  no version and its input knows none. A line without `version` takes the path it had.
+- **Who uses a connection.** `connectionUses` (`packages/server/src/connectors/uses.ts`) answers
+  kinds and numbers for one workspace: `workflow` (published and draft, enabled or not, and open
+  runs), `data_source` (by the key of its connection, a template's own too), `import_schedule`
+  (paused ones too), `schedule` (the scheduling link) and `inbox` (channels). A catalog test fails for a tenant
+  table with a `connection_id` that nobody registered. Nothing calls it yet. How to register:
+  `docs/HOWTO.md`, "Say that your module uses a connection".
+
+What changes for people using the app: nothing.
+
+Deploy: nothing but code.
+
+Readings of TIMPDWS05 (22 December 2026, on 8c61a6bdb, which holds `main` at 1071cf86f):
+
+| KPI | Target | At the start | Now | Command |
+| --- | --- | --- | --- | --- |
+| No lost edit | 500 seeded cases: 0 edits lost, 0 records created | the writer overwrote the edit | 500 cases, seed 20261222: 0 edits lost, 0 records created | `pnpm test packages/server/test/csv/import-version.test.ts` |
+| K1 isolation | 0 leaks | 2,375 cases | 0 leaks, 2,517 cases; 96 of 96 tables, 225 of 225 procedures, 49 of 49 jobs | `pnpm kpi:k1 --gate` |
+| K2 permissions | 100 % | 12,974 cases | 100 % of 13,003 | `pnpm kpi:k2 --gate` |
+| K3 list and total | p95 300 ms, grouped 1,000 ms | 47.7 ms, 553.3 ms | 55.8 ms, 753.9 ms, index ready | `K3_STEP=TIMPDWS05 pnpm kpi:k3 --gate` |
+
+K1 and K2 are whole and have more cases than at the start (also from what `main` brought in). K3 is
+at target. Its single readings are higher than at the start, so "not worse" is not claimed from them;
+the track changes no file of the list path, and the chain's comparison at the TIMPDWS04 gate, both
+sides on one machine, read "not worse" (`docs/KPI_LOG.md`, "K3 vs base": 686.2 ms against 726.4 ms).
+One full `pnpm verify` exited 0 in 1,674 s: 1,472 test files and 55,660 tests passed, 48 skipped.
+
+- **`connections.remove` still removes a connection that is in use.** Its behaviour and answer are
+  unchanged. Refusing it, or warning first, is the owner's choice.
+- **An open run counts its workflow.** Beyond "published and draft" of the spec: a run that is
+  `running`, `waiting` or `paused` works from its own stored definition and fails when the
+  connection is removed, so a workflow whose open run names the connection is counted, each
+  workflow once.
+- **A doubtful entry counts as a use.** A patch that applies no more, and a stored entry of no
+  known kind where the loader refuses the configuration, are counted when their text holds the
+  connection's id, or for a data source hold its key as `connectionKey`.
+- **Not counted:** `platform.script_versions.connections`, which names connections by key and
+  which no server code writes yet; and any use held only by key, inside JSON or in schema
+  `platform` that no `count` of its own reads.
+- **Landed after T09F.** Both tracks change the same two import files; the merge keeps T09F's lines
+  as they are. The merged writer and the two registrations had an independent review of their own
+  (`autobuild/archive/TIMPDW/reports/TIMPDW-merge-review.md`), then one on the stronger model
+  (`TIMPDW.fable-review.md` there: no must-finding; its repairs are made).
+
+**Steps and reviews.** TIMPDWS01 (tests first), TIMPDWS02a (the version; TIMPDWS02 was stopped by
+a test limit that `main` has since repaired), TIMPDWS03 (`uses.ts`), TIMPDWS04 (independent
+review on Opus at high instead of Fable, whose look followed on 23 December: two kinds of stored use that
+`connectionUses` missed, repaired), TIMPDWS05 (acceptance and these documents). No frozen contract
+file changed and no file was copied.
+
+Closing on main 6befe96f (22 December 2026): `pnpm verify` exit 0 in 1,466 s (57,649 tests passed),
+`pnpm test:e2e` 190 passed, K1 0 leaks in 2,517 cases, K2 13,003 of 13,003, K3 list p95 50.5 ms and
+grouped total 600 ms.
+
+Closing with T09F, on main 7e474636 (23 December 2026, b8ab9ea5c): `pnpm verify` exit 0 in 1,427 s
+(72,486 tests passed, 50 skipped), `pnpm test:e2e` 190 passed, K1 0 leaks in 2,806 cases, K2 19,008 of
+19,008, K3 list p95 32.9 ms and grouped total 674.7 ms, the slow import test 3 of 3. T09F's own tests
+pass unedited.
+
+After the repairs of the second review (23 December 2026, c8cc43b56, `main` still 7e474636): `pnpm
+verify` exit 0 in 1,796 s (72,507 tests passed, 50 skipped), K1 0 leaks in 2,806 cases, K2 19,008 of
+19,008, the slow import test 3 of 3. K3 and the browser tests were not run again: the repairs touch
+neither the list path nor a screen.
+
+Screens this track owes: none. Whether removing a connection in use warns first is the owner's
+choice (above); `connectionUses` gives such a warning its numbers.
+
+**What the next track must know.**
+
+- The import keeps only the first 100 row errors. A writer of changes reads what became of its lines
+  from `tenant.command_log`, so it keeps its own command ids.
+- Two lines of one import that change the same field of one record at the same version to different
+  values conflict: the first is written, the second refused.
+- The person in `created_by` of an import can cancel it, a batch of changes too.
+- A stored line with a member other than `commandId`, `cells` and `version` is `invalid_row`.
+- `connectionUses` is a snapshot outside any lock. "Remove unless used" needs a guard of its own.
+- One answer of it takes some 30 to 100 ms (readings of two reviews on test workspaces): it is not
+  asked once per row of a list.
+- It judges no person: the caller checks `config.edit.workflows` first.
+- It throws for a configuration it cannot read, one of a later format too, and for an id that is no
+  UUID. The caller must not turn that into "no use".
+
+Not verified: GitHub's checks; no caller of `connectionUses` and no writer of a line with `version`
+exists yet, so both are proven by tests only.
+
 ## Final build, track T12G
 
 Track T12G makes every staff request that opens a tenant database write a row in that tenant's own audit log, and re-checks the staff member when a support link is started and redeemed. It lets the tenant's admins (feature `audit.log`, grant `manageMembers`) read and export that log through `audit.list` and `GET /api/audit/export`, masked to what each reader may see (`docs/ARCHITECTURE.md` sections 11 and 13; `docs/THREAT_MODEL.md`).
@@ -5527,3 +5623,58 @@ Not verified:
 - The live check `TAX_PROVIDER=stripe pnpm test:live tax-provider` was skipped: no key and no connected account (item 9.T15P-2; it needs item 9.T15P-1 first).
 - The full `pnpm verify` did not finish inside its 1,000 s limit on this container (time only); it runs again at the track's closing.
 - Steps not reviewed independently: T15PS07a (the acceptance step) and T15PS08 (this document step). T15PS01 was re-applied as T15PS01a, whose review covers it; T15PS02 to T15PS06 each have a `.review.md`.
+
+## Final build, track TIMPR
+
+`@erp/intake-files` was built: `readSource` turns a CSV file, an Excel workbook, an address book (vCard), a
+JSON file or a zip of them into tables of text cells inside fixed limits, and never throws for bad input
+(`docs/ARCHITECTURE.md` section 6k; how to add a format: `docs/HOWTO.md`). Nothing changes for people using
+the app: no app or package imports it, and there is no table, procedure, job, feature key or screen. TIMPS is
+the first to use it. No file was copied; the packages it uses are MIT, ISC or BSD-3-Clause.
+
+Deploy: nothing (no migration, no procedure, no online step, no app imports the package, no variable).
+
+| Step | What | State | Full `pnpm verify` of the step (build; review) |
+| --- | --- | --- | --- |
+| TIMPRS01 | Package skeleton, the packages chosen | done, reviewed | exit 0, 1236 s; 1162 s |
+| TIMPRS02a, 02b | Fixtures first | done, reviewed | see their reports |
+| TIMPRS03a | The budget and the safe archive reader | done, reviewed | exit 0, 1619 s |
+| TIMPRS03b, 03ba | The kind of a file, and CSV (03b replanned as 03ba) | done, reviewed | exit 0, 1748 s; 1670 s |
+| TIMPRS04 | Excel | done, reviewed | exit 0, 1557 s; 1587 s |
+| TIMPRS05 | vCard and JSON | done, reviewed | exit 0, 1118 s; 1048 s |
+| TIMPRS06 | Zip bundles | done, reviewed | exit 0, 1059 s; 1163 s |
+| TIMPRS07 | Limits and errors | done, reviewed | exit 0, 1290 s; 1076 s |
+| TIMPRS08 | Harden: independent review | done, reviewed | not run by the build step; review exit 0, 1188 s |
+| TIMPRS09 | Acceptance and documents | this section | in `autobuild/archive/TIMPR/reports/TIMPRS09.md` |
+| TIMPRS10 | Attribute cases that prove their protection (test input only) | done, reviewed | the closing run: exit 0, 1210 s |
+| TIMPRS13a | After the review on the stronger model: long integers in JSON, text in a zip | built, reviewed with 13b (TIMPRS13r) | in `autobuild/archive/TIMPR/reports/TIMPRS13.review.md` |
+| TIMPRS13b | Its other findings | built, reviewed with 13a (TIMPRS13r) | in `autobuild/archive/TIMPR/reports/TIMPRS13.review.md` |
+
+The review on the stronger model (23 December 2026, `autobuild/archive/TIMPR/reports/TIMPR.fable-review.md`) had 2
+MUST and 7 SHOULD findings. TIMPRS13a and TIMPRS13b repaired or documented all nine. What a user of the package can notice: the CSV, JSON and
+vCard files of a zip may unpack to `maxBytes` together, 52,428,800 by default (200,000,000 before, whatever `maxBytes` was); a read ends at 5,000,000 data
+rows of text files and at 10,000,000 CSV fields behind the header; a vCard property that names a charset
+outside a fixed list, such as `UTF-7`, is guessed; the `\:` of old Apple files is read as `:`; CSV files, vCard files and workbooks that are only stored no longer hold up the process while they are read. The limits a server passes and
+what is left to the caller are in section 6k. The tables below are the readings of TIMPRS09; the package has
+1,174 tests in 25 files since.
+
+| Command (TIMPRS09) | Result |
+| --- | --- |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 203 selftest fixtures of 37 checks, 53 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `pnpm test packages/intake-files` | exit 0: 1,075 tests in 22 files |
+| `pnpm kpi:k6 --gate` | exit 0 |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP10 fixed files that give the expected bundle | 100 % | 144 of 144 | target met |
+| KIMP10 hostile files that give the expected code or bundle | 100 % | 200 of 200, 0 over their time or memory | target met |
+| KIMP10 damaged copies: exceptions, runs over 5 s or 512 MB | 0 | 0 of 2,000 (slowest 37 ms, peak 118 MB) | target met |
+| K6 bundle | not worse than at the start | start: navigation p95 80.3 ms, shell 319.71 kB gzip; end: 46.4 ms, 319.71 kB | target met |
+| K1, K2 | not moved (no tenant data is touched) | not run, main's reading stands | - |
+
+Known limits: a full valid workbook at the default limits takes more than 512 MB and 5 s (section 6k, "Near
+the limits"); the slowest zip of text files found takes some 4 to 5 s with the limits recommended for a server too, and JSON does not give
+way while it is parsed (section 6k, "Limits for a server"); and nine accepted deviations from design 14.2 refuse some files the design would read (the last
+section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). At the closing, before `main` was merged: `pnpm verify`
+exit 0 in 1,210 s (63,327 tests), `pnpm test:e2e` exit 0 in 2,012 s (190 tests), K6 navigation p95 54.8 ms, shell 319.71 kB.
+

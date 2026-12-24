@@ -492,6 +492,47 @@ then these.
    `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server
    behind the gate's test egress. See `oauth.test.ts` in the same folder for the flow, refresh and revoke.
 
+## Say that your module uses a connection
+
+A module that keeps the id of a connection registers itself, so that `connectionUses` can say
+what would be cut off. The registry is `packages/server/src/connectors/uses.ts`; its kinds are
+registered at the end of that file.
+
+1. A tenant table with a column `connection_id`: add one line there with `tableUse` (your kind and
+   your table), like this one:
+
+   ```ts
+   defineConnectionUse(tableUse('inbox', 'inbox_channels'));
+   ```
+
+2. Anything else: call `defineConnectionUse` with your own `count(ctx, connectionId)`. A
+   configuration object goes through `configUse(kind, names)`, which reads the published version and
+   the open draft; `names` gets the body and the connection's id and key (null when it has none).
+   For what the loader cannot apply or read, `names` gets the stored patch (`{ set: { '/member': … } }`)
+   or the whole stored entry instead of a body: judge a form that is no valid body by its text, as
+   `workflowNames` does, or by its members wherever they stand, as `dataSourceNames` does for a
+   connection named by its key, or such a use is left out without an error. `configUse`,
+   `connectionUses`, `defineConnectionUse` and `tableUse` come from
+   `packages/server/src/connectors/index.ts`. Where to register: at the end of `uses.ts`, when your
+   `count` needs only `@erp/*` packages and SQL. The registry is complete only when every registration
+   is loaded, and that file is loaded with `connectionUses` itself. A `count` that needs other code of
+   the server registers in a module of its own, and every module that asks `connectionUses` must
+   import that one: nothing fails when it is forgotten, the use is just missing from the answer.
+3. A `count` counts only this workspace (`ctx.db`, with `tenant_id` in the query) and answers a
+   whole number of 0 or more, else `connectionUses` throws: no name, id or text of what uses the connection. `connectionUses` judges no person: a
+   procedure that answers it asks for `config.edit.workflows` first. The same kind twice stops the start.
+   `removeConnectionUseForTests` is for tests only: it stays in `uses.ts`, beside the private map it
+   changes and because `uses.test.ts` imports it there, and `index.ts` does not export it.
+
+The catalog test in `packages/server/test/connectors/uses.test.ts` reads the tenant databases and
+fails for a table with a `connection_id` that is neither registered nor an exception, until this is
+done; the test itself needs no change. A table is an exception instead
+(`CONNECTION_USE_EXCEPTIONS` in `uses.ts`) when its rows are no use of the connection, so nothing is
+cut off when it goes: `integration_oauth` is the connection's own sign-in state and is deleted with
+it; `connector_calls` is the record of its calls and stays until the cleanup job. The test does not see
+a use held by key, inside JSON or in a table of schema `platform`: each of those needs its own
+`count`, and nothing fails when it is missing.
+
 ## Call an outside system
 
 Server code reaches another host only through `egress()` of `packages/server/src/adapters/egress.ts`
@@ -2062,3 +2103,32 @@ never change or remove what an existing one accepts.
 5. The fixed cases (`test/transforms-run.ts`, `test/plan.test.ts`), a plan sample (`test/plan-samples.ts`) and
    the generator (`test/generate.ts`), so that the generated rows reach it.
 6. Run `pnpm test packages/intake`, then `pnpm verify`.
+
+## Read a file of a new format in intake
+
+The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 and 14.2; what is built:
+`docs/ARCHITECTURE.md` section 6k).
+
+1. **Choose a package** (builder rule 14): installed ones first, then the npm registry; MIT, Apache-2.0,
+   BSD or ISC and maintained. Try it on a real file and on a hostile one before anything else: does it have
+   limits, can it be stopped, is its time linear? Where it has no limits, scan the file yourself first, as
+   the workbook reader does. Add it to the catalog of `pnpm-workspace.yaml`, the pins of
+   `tools/checks/pins.mjs`, the package's `package.json` and `test/packages.ts`, and write a line in
+   `docs/DECISIONS.md`.
+2. **Add the kind.** A member of `SourceBundle.kind` (`src/table.ts` follows design 14.1, so the design
+   changes with it), and tell the kind from the bytes in `src/detect.ts` or `src/kind.ts`, never from the
+   file name alone. A new binary kind must also be skipped or read inside a zip (`src/zip.ts`).
+3. **Write the reader** in its own file and name it in `src/readers.ts`. It takes the `Budget` and calls
+   the `take...` method before it uses the memory: table, columns, rows, cells, characters, names. Cut long
+   cells with `cells.ts`. Anything a small file can repeat that no member of `ReadLimits` counts gets a
+   fixed number in `src/limits.ts`, with a test at the number and one above it.
+4. **Cases.** At least 12 fixed files with the bundle expected (a module in `test/make/`, listed with the
+   cases in `test/cases/`, fixtures written by `test/make-fixtures.ts`) and hostile cases with the code or
+   bundle expected: cut off, over each limit, encrypted if the format can be, text that looks like a formula.
+5. **Damage.** Give the new fixed files a group, so that the damaged copies of KIMP10 (`test/damage/`) are
+   made from them too.
+6. **Codes.** Use the existing notice and error codes. A new one changes design 14.2 first: `result.ts` is
+   word for word the design, and `timpr-checks.mjs surface` compares them.
+7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
+   Read a file near the limits in a process of its own and write down time and peak.
+
