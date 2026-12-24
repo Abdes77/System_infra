@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T10:11:42.199Z",
+   "beat": "2026-12-24T10:34:04.990Z",
    "slots": 26,
    "read": 315
   },
@@ -666,14 +666,6 @@
    "chain": "d",
    "deploy": "nothing (documents only)",
    "at": "2026-12-24T07:21:07.894Z"
-  },
-  {
-   "pr": 196,
-   "track": "TVSP2",
-   "branch": "claude/final-build-tvsp2-b-a",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-24T07:36:51.821Z"
   },
   {
    "pr": 197,
