@@ -106,6 +106,17 @@ catalog:
   "@date-fns/utc": 2.1.1
   leven: 4.1.0
   "simple-statistics": 8.0.0
+  # Readers of customer files, packages/intake-files (part 40, TIMPRS01; all MIT).
+  chardet: 2.2.0
+  iconv-lite: 0.7.3
+  # What an Excel number format shows: a date, elapsed time or a number (TIMPRS04; MIT).
+  numfmt: 4.1.5
+  papaparse: 5.7.1
+  read-excel-file: 9.3.25
+  saxen: 11.2.0
+  yauzl: 3.4.0
+  "@types/papaparse": 5.5.2
+  "@types/yauzl": 3.4.0
   "fast-check": 5.0.1
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
   esbuild: 0.28.2
@@ -141,6 +152,10 @@ patchedDependencies:
 # release and has every feature xml2js uses.
 overrides:
   "xml2js>sax": 1.4.1
+  # read-excel-file (@erp/intake-files) brings graceful-fs through unzipper-esm. Its release 4.2.12
+  # changed its licence to BlueOak-1.0.0, which SPEC section 4 does not allow in production; 4.2.11 is
+  # ISC. Development tools keep 4.2.12 (TIMPRS01, docs/DECISIONS.md).
+  "unzipper-esm>graceful-fs": 4.2.11
 
 # vite-plugin-pwa lists workbox-build as a peer. The service worker of apps/client (src/pwa/sw.ts)
 # is written without Workbox and its manifest is injected by vite.config.ts, so the peer is not

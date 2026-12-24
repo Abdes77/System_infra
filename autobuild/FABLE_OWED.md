@@ -359,6 +359,13 @@ frozen-contract change. **Done on Fable at high on 23 December 2026, all 8, open
 - T05 plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — commits: c124c07
 - T12E plan review: completeness and architecture critic of the plan (was fable high, ran on opus high, chain B has no Fable) — autobuild/archive/T12E/PLAN_REVIEW.md
 
+- T15P T15PS01a: review of the fail-safe provider choice rule (`taxProviderChoice`) and the input checks that must never echo an address, id or key — commits: 4ac70b035, 910066b4b
+- T15P T15PS03: review of the Stripe driver's calculations: the secret key in the Authorization header, the Stripe-Account header, no key or address in logs, the error mapping — commits: c7ee2e712, db3a80ff2
+- T15P T15PS04: review of transactions and reversals: the key on two more posts and a read, the idempotency keys that decide whether a tax transaction is recorded twice — commits: e0ea62838, 0301033a6
+- T15P T15PS05: review of the start-up refusal without `STRIPE_TAX_API_KEY`, the fake refused in production, and the test seam — commits: 7aabbaccd, 6c6f9a3b7
+- T15P T15PS06: the security pass and threat-model rows of the adapter, and their review — commits: 718e1dc01, 3a18c9203
+- T15P plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — commits: 74f440bb7
+
 ## Track T06C: tenant limits
 
 | Track | Step | What Fable was to do | Commits / where |
@@ -396,6 +403,14 @@ frozen-contract change. **Done on Fable at high on 23 December 2026, all 8, open
 | T14E | T14ES09 | independent review of the store option `moneyCounts` (record store, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14ES09'`: 65b98917a, a9e7b21e5 |
 | T14E | T14ES10 | independent review of totals in one currency: `convert`, `convertedTotals`, K2 case 2 (permissions; done on Opus at high) | `git log --oneline --grep '^T14ES10'`: 3085942bf, 4a7507a03 |
 | T14E | T14ES12 | independent review of the hardening of the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model (done on Opus at high) | `git log --oneline --grep '^T14ES12'`: 00d320eaa, 3e0eaceed |
+| T14F | plan | completeness and architecture critic of the plan (done on Opus at high; autobuild/PLAN_REVIEW.md of the track) | `git log --oneline --grep '^T14F: plan'` |
+| T14F | T14FS02 | independent review of the entity check and the default fill in the save (tenant isolation, permissions; done on Opus at high) | `git log --oneline --grep '^T14FS02'` |
+| T14F | T14FS03 | independent review of the company names read for paper and workflow texts (tenant isolation, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14FS03'` |
+| T14F | T14FS04 | independent review of the CSV import and export of company codes, K1 case 11 (tenant isolation; done on Opus at high) | `git log --oneline --grep '^T14FS04'` |
+| T14F | T14FS05 | independent review of the hardening of the entity field, K2 cases 3 to 5, threat model (permissions, tenant isolation; done on Opus at high) | `git log --oneline --grep '^T14FS05'` |
+| T14F | closing | independent review of the split of K1 case 11's job test (tenant isolation, test file only; done on Opus at high) | `git log --oneline --grep '^T14F: K1 case 11'` |
+| T14F | merge of main b97228fc | independent review of the merge (imports by a match field, exports from the copy, hidden fields, tenant isolation; done on Opus at high; `autobuild/archive/T14F/reports/T14FmergeMain.review.md`) | `git log --oneline --grep '^T14F: merge main b97228fc'` |
+| T14F | merge of main 7e4746361 | independent review of the merge with T14K (isolation and matrix tests of part 14; done on Opus at high; `autobuild/archive/T14F/reports/T14FmergeMain2.review.md`) | `git log --oneline --grep '^T14F: merge main 7e4746361'` |
 | T12F | plan review | completeness and architecture critic of the plan (step 4 of `autobuild/CHAIN.md`), done on Opus at high | autobuild/archive/T12F/PLAN_REVIEW.md, 0524c3ff |
 | T12F | T12FS02 | independent review of the address and range functions (trusted header, IPv6, mapped addresses), done on Opus at high | `git log --oneline --grep '^T12FS02'`: d9515c5f7, ecc2ae4d2 |
 | T12F | T12FS03 | independent review of the check on requests (sign-in and tenant isolation), done on Opus at high | `git log --oneline --grep '^T12FS03'`: bbc41ac75, f75c19dc4 |
@@ -433,6 +448,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 - TADT TADTS11b: independent review of the signature check of TikTok's lead notification (the only thing between an open address and the CRM) (was fable high, ran on opus high) — commits: 07e27148, review commit of TADTS11b
 - TADT TADTS12: independent review of personal data: no plain e-mail or phone number in a request, an error or a refusal; consent respected (was fable high, ran on opus high) — commits: e300313c, review commit of TADTS12
 - TADT TADTS13: independent review of moving money: direction and amount, a lost answer never sent again, the right account credited (was fable high, ran on opus high) — commits: 927da9b5, review commit of TADTS13
+| part 58 | design review | DONE, 23 December 2026: independent review of the design (`docs/design/part-58.md`, the specs `autobuild/specs/TPO*`, `autobuild/tracks/part-58.json`) by an agent that did not see the work, arranged by the coordinator: changes needed first, 25 findings, all taken (design section 18). Second look the same day: all seven points that had to be changed are settled; four last text repairs were made as the reviewer worded them; ready to be cut | branch `claude/part-58-design` |
 | T12D | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/PLAN_REVIEW.md` (archive: `autobuild/archive/T12D/PLAN_REVIEW.md`) |
 | T12D | T12DS01 | independent review of the field tags, the computed-tag union and the configuration.md §2.3/§3.6 and records.md §3.1 change; done on Opus at high, Fable second look owed | the commits titled `T12DS01:` |
 | T12D | T12DS02 | independent permissions review of expandTagRules, the fail-closed rule for unexpanded roles and the coverIssues change; done on Opus at high, Fable second look owed | the commits titled `T12DS02:` |

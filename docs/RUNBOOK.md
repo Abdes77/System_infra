@@ -2955,3 +2955,20 @@ ends both limits.
 **After a tenant restore**, a waiting delivery whose job was made after the restore point has lost it (the
 swap sets those events aside): it ends `expired`, `stuck`, at the first daily cleanup more than 24 hours
 after it was due, and is then sent again with `webhooks.redeliver`.
+
+## Tax provider down: US invoices wait as drafts (track T15P)
+
+The tax-provider adapter (`docs/ARCHITECTURE.md`, "Tax-provider adapter (track T15P)") asks Stripe Tax for the tax of a US invoice. When it cannot answer, it answers `unavailable`, and the invoice stays a draft: nothing is posted with a guessed rate (owner decision). T15U's job retries the invoice later.
+
+**What you see.** Once T15U is built, posting an invoice answers `waiting_tax_provider` and the invoice stays a draft; it posts by itself on a later retry once the provider answers. Until T15U is built nothing calls the adapter.
+
+**What to check.**
+
+1. The key: `STRIPE_TAX_API_KEY` is set in the client project, the portal project and the worker, is the stored key of `docs/ACCOUNTS.md`, and has no space or line break (`key_invalid`). A process started without it runs with the provider off: its log has `tax provider off: STRIPE_TAX_API_KEY is not set` and every call answers `key_missing`. A 401 is also `unavailable` (`http_401`): the key is wrong or was rotated. Fix it and redeploy; the invoices wait.
+2. `TAX_PROVIDER`: `stripe` in production. `fake` is refused in production and the process does not start; on a hosted test it gives invented rates.
+3. Stripe's status page, and the outgoing-call gate: `EGRESS_BLOCKED_HOSTS` must not list `api.stripe.com` (see "Stop calls to an outside host (EGRESS_BLOCKED_HOSTS)").
+4. The `unavailable` details of the failed calls: `http_429`, `http_5xx` and `http_409` (retry later), `bad_json` (a proxy or maintenance page), `too_many_pages`, `egress_failed` or an `EgressError` word (the gate refused or timed out after 10 s). Details hold only short words, never an address or a key.
+
+Other failures are not outages and are not retried: `invalid_address` (the customer's address is wrong), `not_registered` (the tenant has not switched Stripe Tax on or is not registered for the state) and `rejected`.
+
+After changing this section run `node tools/checks/runbook.mjs`; it must pass.

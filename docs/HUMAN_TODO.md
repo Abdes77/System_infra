@@ -311,6 +311,12 @@ explains each one in one line. Make each secret fresh, for example with
    - (from T07AS15) Claude, at go-live: `pnpm push:keys`, then store the keys: `VAPID_PUBLIC_KEY`,
      `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the client project and the
      worker.
+   - (from T15PS05, track T15P) Claude: to switch the tax provider on (needed once T15U posts US
+     invoices, not before a merge or a deployment), set `STRIPE_TAX_API_KEY` (the value per
+     `docs/ACCOUNTS.md`: the stored key) in the client project, the portal project and the worker,
+     and redeploy. Without the key everything starts, logs `tax provider off: STRIPE_TAX_API_KEY is
+     not set`, and every tax call answers `unavailable` (`key_missing`). `TAX_PROVIDER` may stay
+     unset (`stripe` on the hosting); `fake` is allowed on the hosted test, never in production.
 5.2 **Admin project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
    `erp_admin` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`,
    `ADMIN_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional), and also `RESEND_API_KEY`
@@ -879,6 +885,25 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    build: no address was given.
    - Confirm: the command passes and the bin shows one `POST` with `webhook-id`, `webhook-timestamp` and
      `webhook-signature`.
+9.T15P-1 (from T15PS05, track T15P) **Owner: the Stripe Connect platform profile.** The one part
+   only the owner can do: in the Stripe Dashboard, complete the Connect platform profile (business
+   details, accepting Connect's terms) for the platform account, so connected accounts can be
+   created. Tenants' own onboarding is a later track with the owner's mockups.
+   - Confirm: Connect shows the platform profile as complete.
+9.T15P-2 (from T15PS05, track T15P) **Claude: live Stripe Tax check.** Claude, with the Stripe
+   test-mode key already stored (`docs/ACCOUNTS.md`; never ask the owner for it), after 9.T15P-1:
+   turn on Stripe Tax in test mode with a California registration; create a test-mode connected
+   account registered for California; set `STRIPE_TAX_API_KEY` (the stored test key) and
+   `STRIPE_TAX_LIVE_ACCOUNT` (its `acct_...`), then run
+   `TAX_PROVIDER=stripe pnpm test:live tax-provider`. Skipped in the build because no key and no
+   connected account exist.
+   - Confirm: the command passes.
+9.T15P-3 (from T15PS06, track T15P) **Claude: check the Stripe Tax shapes.** What T15PS06 checked
+   against the installed SDK and what stays unverified (its `docs/DECISIONS.md` line, "T15PS06:
+   vendor check"), compared with Stripe's API reference (`docs.stripe.com/api/tax/calculations`,
+   `/tax/transactions`).
+   - Confirm: with 9.T15P-2, the address error, `not_collecting` and `txcd_00000000` are answered
+     as the driver maps them (`packages/server/src/adapters/tax-provider-stripe.ts`).
 
 ## 10. CI workflow
 
@@ -1426,5 +1451,23 @@ Each of these is built behind an adapter with a stand-in and stays off until its
 
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 
-Each platform must approve the owner's company's app for publishing posts and reading comments on behalf of its customers: Meta (Facebook Pages and Instagram), LinkedIn (company pages), Google (Business Profile), then TikTok, X and YouTube. Where advertising (part 41) already asks the same platform, the two requests are made together. Until an approval exists the channel is built against a stand-in and stays off; the design of part 58 lists the exact permissions to ask for.
+Each platform must approve the owner's company's app before it may publish posts and read comments for customers. Until then a channel is built against a stand-in and stays off. The design is `docs/design/part-58.md`; what was read on each platform's pages is in its section 3. Where advertising (part 41) asks the same platform, make both requests together. None of this blocks the build.
 
+12.TPO-1 (**owner**, with 41-4) **Meta: ask for the permissions for posts and comments.** In the App Review of our app: `pages_show_list`, `pages_manage_posts`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_engagement`, `pages_manage_metadata`, `read_insights`, `instagram_basic`, `instagram_content_publish`, `instagram_manage_contents`, `instagram_manage_comments`, `instagram_manage_insights`, all with Advanced Access. Then a second configuration of Facebook Login for Business with them; Claude sets its number as `POSTS_META_CONFIG_ID`.
+   - Confirm: the app's page at Meta shows each permission as approved.
+12.TPO-2 (**owner**, with 41-9) **LinkedIn: ask for the Community Management API.** LinkedIn takes the first request only from a new app that has no other product: make a second app with the same company page, ask for the Development tier, later for the Standard tier with a film of each use (Claude prepares the script), then for Standard on the advertising app. A refused app cannot ask again, so ask 12.TPO-3 first.
+   - Confirm: the product stands under "Products" of the app, with the tier.
+12.TPO-3 (**owner**; Claude writes the letter) **LinkedIn: ask these questions in writing.** Its terms forbid to "automate posting". (1) May a post that a person wrote and released go out at a later time he chose? (We found no rule against it and wait out of care.) (2) May a post written by our AI, which a person has seen and released, be published? (3) Do our database backups, kept for their normal time, break the rule that members' comments are kept at most 48 hours? Until the answers: no planned posts on LinkedIn, no automatic ones in any case, and comments are shown but not kept.
+   - Confirm: the answer is kept, and `docs/DECISIONS.md` has a line for each question.
+12.TPO-4 (**owner**, before track TPO8 is switched on) **TikTok: ask for the audit of the Content Posting API.** TikTok calls a tool that only posts to the accounts one's own team manages "not acceptable"; describe the app as what it is, a product for many companies. Before the audit it posts only privately.
+   - Confirm: the audit's answer.
+12.TPO-5 (**owner**, with 41-2) **Google: ask for access to the Business Profile APIs** (a form; before it the quota is 0) and add the permission `business.manage` to the consent screen; for YouTube `youtube.upload` and `youtube.force-ssl`, which Google verifies.
+   - Confirm: the Cloud console shows a quota above 0.
+12.TPO-6 (**owner**, only when X is wanted) **X: open a developer account and put in credit.** Read on 23 December 2026: 1.5 US cents a post, 20 cents with a link. Then set the monthly ceiling for all customers together in the admin app; without it X stays off.
+   - Confirm: the ceiling is set, and one post of the company's own account went out.
+12.TPO-7 (**owner** decides, Claude compares; question C58-1) **Choose who makes the AI's pictures** (a paid service). Track TPO17 waits for it, nothing else. Wanted: processing in the EU, no training on our requests, commercial use, a mark in the file that says "made by AI". Until then posts use the company's own pictures.
+   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md` and the provider is in `docs/ACCOUNTS.md`; after TPO17 set the monthly ceiling in the admin app.
+12.TPO-8 (Claude, after each approval) **Run each network's live check once** with a page of our own: `node tools/posts/live-<network>.mjs`. It posts, looks, changes, answers a comment and deletes. It also settles what the pages left open (design 3.4), above all the length limits of Facebook and Google, whether deleting works for our app, and whether a post can be made public in a second step.
+   - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
+12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
+   - Confirm: the texts are in the catalog and the notice.

@@ -5870,3 +5870,177 @@ call was made to a real receiver (`docs/HUMAN_TODO.md` 9.24 and 11.T09E-1).
 **Independent review.** The reviews first owed to Fable (T09ES03 delivery, T09ES04 procedures, T09ES07 the whole path) and the closing
 merge were done on 23 December 2026 by a reviewer that did not see the work: approved, no fault in the product code
 (`autobuild/archive/T09E/reports/T09Eclosing.review.md`).
+
+## Final build, track T14F
+
+Track T14F built the field type `legalEntity`: a record can name one of the workspace's companies. The store checks it
+(`unknown_entity`, `archived_entity`), fills the default entity into an empty required field on create, prints the company's
+name on paper and in workflow texts, and moves it through CSV as the entity's code (section "The field type `legalEntity`
+(track T14F)" of `docs/ARCHITECTURE.md`; threat model row TE-6). It adds no table, migration, procedure, job or feature key.
+Nothing changes for people using the app until a published configuration holds a field of this type (no template does), with
+one exception in every workspace: the dry run of a CSV import now answers `forbidden`, as the real import does, for a new row
+when a required, not numbered field of any type is locked for the importer (T14FS05).
+
+| Step | What | State |
+| --- | --- | --- |
+| T14FS01 | The type, its contract rows | done |
+| T14FS02 | The save checks entities and fills the default, K1 case 10 | done |
+| T14FS03 | The company's name on paper, in workflow texts and emails | done |
+| T14FS04 | CSV export and import, K1 case 11 | done |
+| T14FS05 | Harden: K2 cases 3 to 5, two repairs of the CSV dry run, threat model | done |
+| T14FS06 | Acceptance run | done |
+| T14FS07 | Documents | done |
+
+**Acceptance.** Full `pnpm verify` by the T14FS06 builder, outside `accept:run`: exit 0 in 1756 s (59,401 tests passed, 48
+skipped, on the tree merged with main 7cdb25467). `node tools/accept/run.mjs --check` exits 1 on four suites of other tracks,
+as it did at the start; this track adds no name. The end readings are the last T14FS06 rows of `docs/KPI_LOG.md`,
+`autobuild/kpi.json` and `docs/acceptance/suites.json`.
+
+| KPI | Start (plan commit 309b865ba) | End (T14FS06) | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks, 2,504 cases | 0 leaks, 2514 cases, 0 failed | not worse |
+| K2 permissions | 13,003 of 13,003 | 13014 of 13014 | not worse |
+| K3 speed | list p95 63.5 ms, grouped 843.2 ms | list p95 53.5 ms, grouped 774.8 ms | not worse (`compare T14FS06 K3`); see below |
+| K5 signup | 6.11 s, provisioning 1.3 s | 7.86 s, provisioning 1.38 s | target met; higher than at the start and no room is set for K5, so "not worse" is not claimed |
+| K6 feel | navigation p95 96.5 ms, shell 319.02 kB | navigation p95 81.5 ms, shell 319.91 kB | not worse (`compare T14FS06 K6`) |
+| K7 saved configuration | 69 of 69 | 69 of 69 | not worse |
+| KA browser suites | no reading at the start | `test:e2e` 190 passed, 0 failed (2089.5 s); `test:a11y` 29 passed, 0 failed (376.8 s) | all passed; no start reading to compare with |
+
+K3's grouped total against its 1,000 ms target is unsteady on this container: of ten absolute readings at T14FS06 (774.8 to
+1,056.6 ms) four missed, and one more run gave no reading. The T14FS06 report, written before the last of these readings, says:
+
+> K3 over the start: the grouped total was up to 213 ms over the start in readings of today, and this track is not the cause. No statement of the read path changed: under `packages/records/src/store` the track changes only the write path (`write.ts`, `entity-values.ts`, `entities.ts`) and one entry in the type maps of `index-entries.ts`; `packages/db/src` and `packages/permissions/src` do not differ from main, and main's merge changed nothing in these packages or `tools/perf`. `k3-compare.mjs`, which times both trees in turn on the same database, gave: against main 7cdb25467, 3 rounds, 1,039.3 to 1,016.5 ms (ratio 1.022, not worse); against the start 88abd6c86, 3 rounds, 992.5 to 938.6 ms (ratio 1.057, "worse" by the 5 % rule); because that verdict contradicted the unchanged code, once more with 6 rounds, 998.8 to 1,006.6 ms (ratio 0.992, not worse). The start's own code, 843.2 ms on 22 December, exceeded 1,000 ms today in 5 of its 9 runs, main's in all 3, this tree in 6 of 12. So something outside the code is slower than on 22 December. The likely reason is the machine: the container restarted at 07:04 today. That is an inference; the hardware was not compared. The parts of the data set were freshly vacuumed and fully visible, with no dead rows, and the record index was ready.
+
+**Frozen clauses changed** (record lines in `docs/DECISIONS.md`): `docs/contracts/records.md` §2.1, §2.2 and the Deviations line
+on §2.4 (review `autobuild/reports/T14FS01.review.md`), §6.8 and §6.9 (review `autobuild/reports/T14FS02.review.md`);
+`docs/contracts/configuration.md` §2.3 and one row of `packages/records/test/contract/field-types.test.ts` (review
+`autobuild/reports/T14FS01.review.md`). `tools/contract-frozen.json` is rebuilt with them.
+
+**Reviews on Opus instead of Fable** (`autobuild/FABLE_OWED.md`): the critic of the plan and the independent reviews of T14FS02,
+T14FS03, T14FS04 and T14FS05, each on Opus at high.
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, three T14F rows, named there by the plan's old step numbers): the input and
+value widgets, filter editor, group labels and money currency of the chosen entity (T14FS03 part); the schema editor's option,
+only with `money.entities` (T14FS04 part); the browser test `e2e/money-entity-field.spec.ts` (old T14FS05).
+
+Deploy: nothing
+
+Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
+recorded run here, and none on `main` either.
+
+**Closing** (23 December 2026, merged with main 869ea4c4d, all seven steps done). Full `pnpm verify` exit 0 in 1661 s (62,443 tests
+passed, 48 skipped); `pnpm test:e2e` exit 0 in 2063 s (190 passed). K1 0 leaks over 2,516 cases in 205 s; K2 13,014 of 13,014;
+K3 list p95 57.2 ms, grouped total 906.5 ms; K6 navigation p95 70.3 ms, shell 319.91 kB. K5, K7 and `test:a11y` were not
+repeated after this merge.
+
+**After the merge of main b97228fc** (23 December 2026, reviewed in `autobuild/archive/T14F/reports/T14FmergeMain.review.md`): typecheck, lint, check and
+both `--reviewed` checks exit 0; the tests of the touched packages pass, but for one older time-of-day failure of K1's "TSCH attack 10"
+that passed alone; K1 0 leaks over 2,782 cases in 204 s; K2 19,007 of 19,007. The full `pnpm verify`, `pnpm test:e2e`, K3 and K6 were not run
+again on this tree; GitHub's checks on the pull request are the full run.
+
+**After the merge of main 7e4746361** (track T14K; reviewed in `autobuild/archive/T14F/reports/T14FmergeMain2.review.md`): typecheck, lint, check and both
+`--reviewed` checks exit 0; the tests of the touched packages pass; K1 0 leaks over 2,804 cases; K2 19,019 of 19,019. The full
+`pnpm verify`, `pnpm test:e2e`, K3 and K6 were not run again on this tree.
+
+## Final build, track T15P
+
+Track T15P built the tax-provider adapter that T15U (invoicing in the United States) will call: the contract `TaxProvider` with its four failure kinds and input checks (`packages/server/src/adapters/tax-provider.ts`), a fake driver on files with an invented fixture (`tax-provider-fake.ts`), the Stripe Tax driver through the outgoing-call gate (`tax-provider-stripe.ts`), and the choice by `TAX_PROVIDER` with its start-up check in five places (`tax-provider-choice.ts`). It adds no table, migration, screen or procedure and logs nothing. The design is in `docs/ARCHITECTURE.md`, "Tax-provider adapter (track T15P)"; the operator's page is `docs/RUNBOOK.md`, "Tax provider down: US invoices wait as drafts (track T15P)"; the owner's and Claude's checks are items 9.T15P-1 to 9.T15P-3 and the line under 5.1 of `docs/HUMAN_TODO.md`.
+
+Requirements of `autobuild/SPEC.md`:
+
+| Requirement | Status | Proof |
+| --- | --- | --- |
+| Q15.120 The interface | met (T15PS01a, T15PS04) | `packages/server/test/adapters/tax-provider.test.ts` (`contract`), `packages/server/src/adapters/tax-provider.type-cases.ts` |
+| Q15.121 The fake | met (T15PS02) | `packages/server/test/adapters/tax-provider.test.ts` (`fake`, `fake driver`), `node autobuild/steps/t15p-cases.mjs fake` |
+| Q15.122 The Stripe driver | met against recorded answers (T15PS03, T15PS04, T15PS06); no call to Stripe | `packages/server/test/adapters/tax-provider-stripe.test.ts`, `tax-provider.test.ts` (`stripe_tax`) |
+| Q15.123 Choice | met (T15PS05) | `packages/server/test/adapters/tax-provider-config.test.ts` |
+| Q15.124 Proof | met (T15PS02 to T15PS07a) | KTP1: 17 shared cases on both drivers, 113 driver tests, 0 failed, the leak test passed |
+| Q15.125 Documents | met (T15PS08) | `node tools/checks/runbook.mjs`, `node tools/checks/report.mjs`, `node autobuild/steps/t15p-cases.mjs doc-lines` |
+
+Measures (readings of `autobuild/reports/T15PS07a.md`, the acceptance step T15PS07; entries of `autobuild/kpi.json` and `docs/acceptance/suites.json`):
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KTP1 shared cases on both drivers | 100 % of the cases on both drivers; 0 secrets or addresses in logs | fake 17 cases, stripe_tax 17 cases, 113 driver tests, 0 failed; leak test passed | pass |
+| K1 tenant isolation | 0 leaks | 0 leaks, 2296 cases, 0 failed; tenant tables covered 91 of 91; tenant procedures covered 204 of 204; tenant jobs covered 46 of 46 | pass |
+| K2 permission matrix | not run (no change to permissions) | not run | not run (no change to permissions) |
+| K3 list and total speed | not run (no change to lists or records) | not run | not run (no change to lists or records) |
+| K4 migration under load | not run (no change to migrations) | not run | not run (no change to migrations) |
+| K5 signup and provisioning | not run (no change to signup) | not run | not run (no change to signup) |
+| K6 navigation and shell | not run (no change to screens) | not run | not run (no change to screens) |
+| K7 template fixtures | not run (no change to templates) | not run | not run (no change to templates) |
+
+Acceptance suites of this track, as recorded in `docs/acceptance/suites.json` (T15PS07a ran `check:selftest`, `kpi:k1` and `verify`; the other suites are as last recorded on the branch):
+
+| Suite | Result | Note |
+| --- | --- | --- |
+| check:selftest | pass | 29.2 s on the run of T15PS07a (entry 30.2 s) |
+| kpi:k1 | pass | 183.4 s |
+| verify | fail | 1001.1 s: timed out at the 1,000 s limit, time only; every test line in its tail is a pass (see `docs/DECISIONS.md`, "T15P verify time"); the gate ran the same phases separately (typecheck, lint, check, the tests in two shards) at every step |
+
+`pnpm test:e2e` passed on the final code: 190 passed (34.7 min), 0 failed. Its entry in `docs/acceptance/suites.json` still reads the earlier run of 18 December 2026 (184 passed); the 190 is the reading of `autobuild/reports/T15PS07a.md`.
+
+After the merge of main b97228fc on 23 December 2026 (this replaces the readings above): `pnpm verify` exit 0 in 1,936.8 s (72,588 tests passed, 51 skipped, 0 failed); `pnpm test:e2e` 190 passed, 0 failed (2,135.8 s); KTP1 17 shared cases on both drivers and 113 driver tests, 0 failed; `check:selftest` pass (45.1 s); `kpi:k1` stopped at its 240 s limit in the acceptance run and passed run directly (222 s, 0 leaks, 2776 cases). Since that day a missing `STRIPE_TAX_API_KEY` no longer stops a start: the provider is off and says so (`docs/DECISIONS.md`, "T15P: without its key the tax provider is off, the start is not refused").
+
+Not verified:
+
+- No call to Stripe was made. The request and answer shapes were checked only against the types of the installed SDK (`stripe` 23.2.0, API version `2026-11-18.endive`) and against an independent recording written field by field from `Tax.Calculation` (T15PS06). `stripe/openapi` was not reachable: `gh api repos/stripe/openapi/contents/openapi` was refused, because GitHub access is limited to this repository.
+- Unverified until a live account shows it: the HTTP status of `stripe_tax_inactive` and `customer_tax_location_invalid`; whether a nontaxable line carries breakdown entries; whether a taxable line in an unregistered state carries `not_collecting` entries or none; whether a line of amount 0 is accepted; Stripe's error for an over-reversal and for a reference reused after the 24-hour life of an idempotency key (item 9.T15P-3).
+- The live check `TAX_PROVIDER=stripe pnpm test:live tax-provider` was skipped: no key and no connected account (item 9.T15P-2; it needs item 9.T15P-1 first).
+- The full `pnpm verify` did not finish inside its 1,000 s limit on this container (time only); it runs again at the track's closing.
+- Steps not reviewed independently: T15PS07a (the acceptance step) and T15PS08 (this document step). T15PS01 was re-applied as T15PS01a, whose review covers it; T15PS02 to T15PS06 each have a `.review.md`.
+
+## Final build, track TIMPR
+
+`@erp/intake-files` was built: `readSource` turns a CSV file, an Excel workbook, an address book (vCard), a
+JSON file or a zip of them into tables of text cells inside fixed limits, and never throws for bad input
+(`docs/ARCHITECTURE.md` section 6k; how to add a format: `docs/HOWTO.md`). Nothing changes for people using
+the app: no app or package imports it, and there is no table, procedure, job, feature key or screen. TIMPS is
+the first to use it. No file was copied; the packages it uses are MIT, ISC or BSD-3-Clause.
+
+Deploy: nothing (no migration, no procedure, no online step, no app imports the package, no variable).
+
+| Step | What | State | Full `pnpm verify` of the step (build; review) |
+| --- | --- | --- | --- |
+| TIMPRS01 | Package skeleton, the packages chosen | done, reviewed | exit 0, 1236 s; 1162 s |
+| TIMPRS02a, 02b | Fixtures first | done, reviewed | see their reports |
+| TIMPRS03a | The budget and the safe archive reader | done, reviewed | exit 0, 1619 s |
+| TIMPRS03b, 03ba | The kind of a file, and CSV (03b replanned as 03ba) | done, reviewed | exit 0, 1748 s; 1670 s |
+| TIMPRS04 | Excel | done, reviewed | exit 0, 1557 s; 1587 s |
+| TIMPRS05 | vCard and JSON | done, reviewed | exit 0, 1118 s; 1048 s |
+| TIMPRS06 | Zip bundles | done, reviewed | exit 0, 1059 s; 1163 s |
+| TIMPRS07 | Limits and errors | done, reviewed | exit 0, 1290 s; 1076 s |
+| TIMPRS08 | Harden: independent review | done, reviewed | not run by the build step; review exit 0, 1188 s |
+| TIMPRS09 | Acceptance and documents | this section | in `autobuild/archive/TIMPR/reports/TIMPRS09.md` |
+| TIMPRS10 | Attribute cases that prove their protection (test input only) | done, reviewed | the closing run: exit 0, 1210 s |
+| TIMPRS13a | After the review on the stronger model: long integers in JSON, text in a zip | built, reviewed with 13b (TIMPRS13r) | in `autobuild/archive/TIMPR/reports/TIMPRS13.review.md` |
+| TIMPRS13b | Its other findings | built, reviewed with 13a (TIMPRS13r) | in `autobuild/archive/TIMPR/reports/TIMPRS13.review.md` |
+
+The review on the stronger model (23 December 2026, `autobuild/archive/TIMPR/reports/TIMPR.fable-review.md`) had 2
+MUST and 7 SHOULD findings. TIMPRS13a and TIMPRS13b repaired or documented all nine. What a user of the package can notice: the CSV, JSON and
+vCard files of a zip may unpack to `maxBytes` together, 52,428,800 by default (200,000,000 before, whatever `maxBytes` was); a read ends at 5,000,000 data
+rows of text files and at 10,000,000 CSV fields behind the header; a vCard property that names a charset
+outside a fixed list, such as `UTF-7`, is guessed; the `\:` of old Apple files is read as `:`; CSV files, vCard files and workbooks that are only stored no longer hold up the process while they are read. The limits a server passes and
+what is left to the caller are in section 6k. The tables below are the readings of TIMPRS09; the package has
+1,174 tests in 25 files since.
+
+| Command (TIMPRS09) | Result |
+| --- | --- |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 203 selftest fixtures of 37 checks, 53 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `pnpm test packages/intake-files` | exit 0: 1,075 tests in 22 files |
+| `pnpm kpi:k6 --gate` | exit 0 |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP10 fixed files that give the expected bundle | 100 % | 144 of 144 | target met |
+| KIMP10 hostile files that give the expected code or bundle | 100 % | 200 of 200, 0 over their time or memory | target met |
+| KIMP10 damaged copies: exceptions, runs over 5 s or 512 MB | 0 | 0 of 2,000 (slowest 37 ms, peak 118 MB) | target met |
+| K6 bundle | not worse than at the start | start: navigation p95 80.3 ms, shell 319.71 kB gzip; end: 46.4 ms, 319.71 kB | target met |
+| K1, K2 | not moved (no tenant data is touched) | not run, main's reading stands | - |
+
+Known limits: a full valid workbook at the default limits takes more than 512 MB and 5 s (section 6k, "Near
+the limits"); the slowest zip of text files found takes some 4 to 5 s with the limits recommended for a server too, and JSON does not give
+way while it is parsed (section 6k, "Limits for a server"); and nine accepted deviations from design 14.2 refuse some files the design would read (the last
+section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). At the closing, before `main` was merged: `pnpm verify`
+exit 0 in 1,210 s (63,327 tests), `pnpm test:e2e` exit 0 in 2,012 s (190 tests), K6 navigation p95 54.8 ms, shell 319.71 kB.
+
