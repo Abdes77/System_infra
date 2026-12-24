@@ -56,7 +56,10 @@ function offsetAt(instant: number, timeZone: string): number {
 /** The last second of a day in a zone, as Meta writes a time: `2027-01-31T23:59:59-0500`. */
 export function lastSecond(day: string, timeZone: string): string {
   const asUtc = Date.parse(`${day}T23:59:59Z`);
-  if (!/^\d{4}-\d\d-\d\d$/.test(day) || Number.isNaN(asUtc)) cannotSay(`the day ${day}`);
+  // `Date.parse` takes the 30th of February for the 2nd of March.
+  if (Number.isNaN(asUtc) || new Date(asUtc).toISOString().slice(0, 10) !== day) {
+    cannotSay(`the day ${day}`);
+  }
   // A change of clocks can lie between the two instants, so the offset is asked for a second time.
   const near = offsetAt(asUtc, timeZone);
   const offset = offsetAt(asUtc - near * 60_000, timeZone);

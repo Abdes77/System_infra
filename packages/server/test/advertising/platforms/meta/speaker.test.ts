@@ -155,6 +155,23 @@ describe('the check finds an entry of unheard.json', () => {
     // Where there is no parent, nothing is sent and nothing heard.
     expect(found).not.toContain('build-campaign.json');
   });
+  it('that stands in the request as a list', () => {
+    const deaf = (): Speaker => ({
+      ...metaSpeaker(lookOf(ctx)),
+      hear: () => ({
+        operation: 'setEndDay',
+        accountId: null,
+        managerId: null,
+        asPage: null,
+        objectIds: [],
+        input: {},
+      }),
+    });
+    const unheard = { setEndDay: ['adGroupIds'] };
+    expect(checkSpeaker(deaf, only('setEndDay'), { unheard }).join('\n')).toContain(
+      '"adGroupIds" of setEndDay in unheard.json does stand in the request',
+    );
+  });
   it('that is missing, or names nothing', () => {
     expect(checkSpeaker(metaSpeaker, only('getObject'), { unheard: {} }).join('\n')).toContain(
       '"parentId" is heard as nothing, not as "4001"',
@@ -419,6 +436,7 @@ describe('what is heard and said besides the fixtures', () => {
     ['an ad set rejected in review', { review: 'rejected' }],
     ['an id with a zero in front', { id: '05001' }],
     ['less than nothing', { dailyMinor: -1 }],
+    ['a day that no month has', { endDay: '2027-02-30' }],
   ])('%s cannot be said', (_what, change) => {
     expect(() => listed([{ ...object, ...change }])).toThrow('no way to say');
   });
@@ -426,10 +444,13 @@ describe('what is heard and said besides the fixtures', () => {
 
 describe('the speaker shares no code with the wire', () => {
   const STATEMENT = /^\s*(?:import|export)\b(?:[^'";]*?\bfrom)?\s*['"]([^'"]+)['"]/gm;
-  /** The modules a source takes values from that are neither its own parts nor of Node. */
-  const strangers = (text: string) => [
+  /** What lies beside a part, and what `speaker.ts` may take: `fixtures.ts` beside it holds the wire. */
+  const BESIDE = /^\.\/[\w-]+\.ts$/;
+  const PARTS = /^\.\/speaker\/[\w-]+\.ts$/;
+  /** The modules a source takes values from that are not parts of the speaker. */
+  const strangers = (text: string, own = BESIDE) => [
     ...[...text.matchAll(STATEMENT)]
-      .filter(([, from = '']) => !/^\.\/[\w./-]+$/.test(from) || from.includes('..'))
+      .filter(([, from = '']) => !own.test(from))
       .filter(([all]) => !/^\s*(?:import|export)\s+type\b/.test(all) || !/ads-wire-meta/.test(all))
       .map(([, from]) => from),
     ...[...text.matchAll(/\b(?:import|require)\s*\(\s*(.)/g)].map(() => 'a call'),
@@ -443,7 +464,7 @@ describe('the speaker shares no code with the wire', () => {
     let named = 0;
     for (const file of ['speaker.ts', ...files]) {
       const text = readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
-      expect(strangers(text), file).toEqual([]);
+      expect(strangers(text, file === 'speaker.ts' ? PARTS : BESIDE), file).toEqual([]);
       if (text.includes("from '@erp/ads-wire-meta'")) named += 1;
     }
     expect(named).toBeGreaterThan(0);
@@ -459,6 +480,9 @@ describe('the speaker shares no code with the wire', () => {
     "const { wire } = require('@erp/ads-wire-meta');",
   ])('would see %s', (text) => {
     expect(strangers(text)).toHaveLength(1);
+  });
+  it('would see the wire behind a file beside speaker.ts', () => {
+    expect(strangers("import { allOperations } from './fixtures.ts';", PARTS)).toHaveLength(1);
   });
   it('lets a type through', () => {
     expect(strangers("import type { WireObject } from '@erp/ads-wire-meta';")).toEqual([]);

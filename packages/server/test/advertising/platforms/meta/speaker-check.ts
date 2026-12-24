@@ -218,9 +218,10 @@ export function checkSpeaker(
           if (!Object.hasOwn(input, member)) continue;
           needed.add(`${key} ${member}`);
           delete wanted[member];
-          const value = input[member];
-          const sent = (typeof value === 'string' || typeof value === 'number') && value !== '';
-          if (Object.hasOwn(heard.input as Members, member) || (sent && there.has(`${value}`))) {
+          // A list is sent when each of its entries is. `true` alone could be any member's.
+          const parts = typeof input[member] === 'boolean' ? [] : leavesOf(input[member]);
+          const sent = parts.length > 0 && parts.every((one) => one !== '' && there.has(one));
+          if (Object.hasOwn(heard.input as Members, member) || sent) {
             say(file, `"${member}" of ${key} in unheard.json does stand in the request`);
           }
         }
