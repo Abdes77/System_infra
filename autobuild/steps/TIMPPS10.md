@@ -12,6 +12,10 @@ This step has run once and ended `BLOCKED`; its documents and readings are in th
 - Write the report new, for the whole step, with `STATUS: DONE` when everything below holds. Say in it: every path of the `protect` lists of all 17 steps exists (0 closed steps were unprotected), and that the check of removed lines now compares with `main` itself, because the merges had moved its base.
 - The runs of the first time (full verify exit 0, self-test directly exit 0 twice) belong in the report as history; the full `pnpm verify` must run again on this tree.
 
+## After the second run (orchestrator, 24 December 2026)
+
+`main` cc4631227 is merged too. The check "changed outside the track's files" leaves out the one commit c1c5c97ca (a repair of a merge, not a step's work) and now proves instead that `pnpm-workspace.yaml` equals `main`'s and `.dependency-cruiser.cjs` differs only by TIMPA's line. The full verify on the tree with cc4631227 runs in the closing, on the final tree; the report's `Verify: exit 0` is the second run's, on 6eb2b25d1, and must say so. The reviewer judges whether this correction of the check is right.
+
 ## Outcome
 
 The finished track is measured once more, the readings are written down, and the shared documents say what was built, from the code as it is. Nothing is repaired here: a failure is reported. (Q40.46, and all of Q40.40 to Q40.45)
