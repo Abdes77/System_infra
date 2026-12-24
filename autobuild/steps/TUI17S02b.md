@@ -51,7 +51,7 @@ They are not finished: TUI17S06 builds `inboxLeads`, S07 to S12 `inboxConversati
   `inbox` exists only with the feature `inbox.core` and the client's namespace, `meetings` only with `schedule.core`; `ai` only with `inbox.ai.reply`; `files` only with `files.attachments`. `mayCustomize` is `me.grants.customize === true`: it only chooses a sentence or a link, the server decides every right.
 - `keys.ts`: `inboxPrefix(tenantId)` = `['inbox', tenantId]`, `meetingsPrefix(tenantId)` = `['meetings', tenantId]`. Not under `records`: that prefix is copied to the device, customers' messages are not. The second part is the tenant, so the feed's `all` and `reset` reach them.
 - **`@erp/formula/dates`** (`fromLocal`, `localParts`, `localDate`, `addDays`, `weekday`, `isTimeZone`) is what S04 and S05 reckon with in a zone. The import rule lets browser code reach the formula package "only through entries without the parser"; `packages/formula/src/dates.ts` is such an entry (it imports `values/dates.ts` only), it was just never listed. Prove it: `pnpm bundle:report` still says that no parser is in the shell. Name this under "Deviations".
-- **Size**: the shell of this branch before the first step is 321.26 kB. Write `Shell after: <kB> kB`. It may not go above 325.26 in the whole track.
+- **Size**: the track may add at most 4 kB to the shell of main at the commit of main the branch holds, measured on that main alone: 331.53 kB at 3dc414200, so at most 335.53 kB in the whole track; measured again at every merge of main. Write `Shell after: <kB> kB`.
 - Namespaces `inbox` and `meetings` in `NAMESPACES`, with the texts this step shows: `loading`, `unavailable`, `missingFields` ("You may not see it, or it was changed"), and the settings labels. S05 writes the rest. After a change of `en.json`: `pnpm i18n:test-language`.
 - **The parser stays out by a check**: `packages/formula/test/imports.test.ts` walks every entry in the package's `exports`, `./dates` included, and fails when one other than `/parse` reaches the parser. Confirm it with a short trial, undo the trial, and name the test in the line of `docs/DECISIONS.md` that allows the entry.
 - **Before the full `pnpm verify`** (order 166): rebuild the local test database, which grows with every run and slows the tests that read every tenant table: with no other test run or server going, drop the local database `erp_test`, then `pnpm db:setup` and `pnpm db:migrate`. Do it before you call a failure on a time limit "load", too. Write the seconds of the verify in the report.
@@ -60,7 +60,7 @@ They are not finished: TUI17S06 builds `inboxLeads`, S07 to S12 `inboxConversati
 
 - `pnpm test packages/blocks/test packages/i18n packages/runtime/test tools/ai/test/block-catalogue.test.ts` passes: the members are absent without the feature and without the client's namespace; `ai`, `files` and `mayCustomize` follow `me`; each component shows its three states
 - `pnpm test:contract packages/blocks/test/contract` passes; `node tools/checks/imports.mjs` exits 0
-- `pnpm bundle:report` exits 0 and `shellKb` in `apps/client/dist/bundle-report.json` is at most 325.26
+- `pnpm bundle:report` exits 0 and `shellKb` in `apps/client/dist/bundle-report.json` is at most 335.53 (4 kB over main at the merged commit, measured on that main alone: 331.53 kB at 3dc414200; measured again at every merge of main)
 - A full `pnpm verify` exits 0 and the report has the line `Verify: exit 0 in <seconds> s`
 
 ## Out of scope

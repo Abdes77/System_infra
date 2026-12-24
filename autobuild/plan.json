@@ -75,7 +75,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "at most 350 kB gzip, p95 at most 150 ms, the shell at most 325.26 kB (321.26 before the track)",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, the shell at most 4 kB over main at the commit of main the branch holds, measured with pnpm bundle:report on that main alone (331.53 kB at 3dc414200, so at most 335.53 kB; measured again at every merge of main)",
       "how": "pnpm kpi:k6; pnpm bundle:report",
       "step": "TUI17S20"
     },
@@ -291,7 +291,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 900
         },
-        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, before the track 321.26, at most 325.26');process.exit(typeof k==='number'&&k<=325.26?0:1)\"",
+        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, main at 3dc414200 331.53, at most 335.53');process.exit(typeof k==='number'&&k<=335.53?0:1)\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1761,7 +1761,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 900
         },
-        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, before the track 321.26, at most 325.26');process.exit(typeof k==='number'&&k<=325.26?0:1)\"",
+        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, main at 3dc414200 331.53, at most 335.53');process.exit(typeof k==='number'&&k<=335.53?0:1)\"",
         "! grep -rn not_built packages/runtime/src packages/blocks/src",
         "grep -q '^Plan changes needed:' autobuild/reports/TUI17S18.md",
         {
@@ -1845,7 +1845,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 900
         },
-        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, before the track 321.26, at most 325.26');process.exit(typeof k==='number'&&k<=325.26?0:1)\"",
+        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, main at 3dc414200 331.53, at most 335.53');process.exit(typeof k==='number'&&k<=335.53?0:1)\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
