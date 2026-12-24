@@ -1,5 +1,5 @@
 // Track TVSP2, planner's check (not a builder file; protected in every step).
-// node autobuild/checks/baseline-refresh.mjs --old <step or commit>
+// node autobuild/checks/baseline-refresh.mjs --old <step or commit> [--main <report>]
 // A new tools/test/count-baseline.json must not hide a test this track lost. This compares it with
 // the older one (`--old TVSP2S05b`: as that step last committed it; `--old HEAD`: as committed) and
 // accepts a difference only when main itself made it:
@@ -8,6 +8,12 @@
 //   collected is a loss;
 // - a test name that is gone, or that is newly skipped: only when the file is main's own version
 //   (this track did not change it), or main's version does not hold the test's title either.
+// `--main <report>`: main's real list of tests, vitest's JSON report of a run that only collects, made
+// in a worktree of the merged main (`git worktree add --detach <dir> <main>`, `pnpm install`,
+// `vitest run -t '^$no-test-has-this-name^' --reporter=json --outputFile.json=<report>`). A name is then
+// main's own change exactly when that list does not hold it either (file, whole name and how often),
+// not when its last title is missing from main's text, which a longer title or a renamed `describe`
+// answers wrongly; and every test of that list must be in the new baseline: none of main's is lost.
 // Prints every difference it accepts, then `baseline-refresh ok: …`; exits 1 on a loss.
 //
 // After a later merge of main: run the tests, `node tools/test/count.mjs --write
@@ -44,6 +50,30 @@ const mainText = (f) => {
 };
 const lost = [];
 const accepted = [];
+
+/** Main's own tests by file and whole name, from the report of `--main`; null without it. */
+const m = process.argv.indexOf('--main');
+const mains = m > 0 ? new Map() : null;
+if (mains) {
+  const tracked = new Set(git(['ls-tree', '-r', '--name-only', base]).stdout.split('\n'));
+  for (const t of JSON.parse(readFileSync(process.argv[m + 1], 'utf8')).testResults) {
+    const parts = t.name.split('/');
+    const at = parts.findIndex((_, k) => tracked.has(parts.slice(k).join('/')));
+    if (at < 0 || t.status === 'failed') {
+      lost.push(`--main: ${t.name} ${at < 0 ? `is no file of ${base.slice(0, 12)}` : 'could not be collected'}`);
+      continue;
+    }
+    const names = new Map();
+    for (const a of t.assertionResults ?? []) {
+      const name = [...(a.ancestorTitles ?? []), a.title].join(' > ');
+      names.set(name, (names.get(name) ?? 0) + 1);
+    }
+    mains.set(parts.slice(at).join('/'), names);
+  }
+  for (const [f, names] of mains)
+    for (const [name, n] of names)
+      if ((now.files[f]?.names[name]?.[0] ?? 0) < n) lost.push(`a test of main is missing: ${f} > ${name}`);
+}
 for (const [f, was] of Object.entries(old.files)) {
   const is = now.files[f];
   if (!is) {
@@ -57,7 +87,8 @@ for (const [f, was] of Object.entries(old.files)) {
     const [cn, cs] = is.names[name] ?? [0, 0];
     if (cn >= n && cs <= s) continue;
     const what = `${cn < n ? 'name gone' : 'newly skipped'}: ${f} > ${name}`;
-    if (unchanged || !(mainText(f) ?? '').includes(name.split(' > ').at(-1))) accepted.push(`${what} (main's own change)`);
+    const own = mains && cn < n ? (mains.get(f)?.get(name) ?? 0) <= cn : !(mainText(f) ?? '').includes(name.split(' > ').at(-1));
+    if (unchanged || own) accepted.push(`${what} (main's own change)`);
     else lost.push(what);
   }
 }
@@ -67,4 +98,8 @@ if (lost.length) {
   process.exit(1);
 }
 const size = (b) => `${Object.keys(b.files).length} files, ${b.tests} tests`;
+if (mains) {
+  const tests = [...mains.values()].flatMap((names) => [...names.values()]).reduce((a, b) => a + b, 0);
+  console.log(`baseline-refresh: main ${base.slice(0, 12)} has ${mains.size} files, ${tests} tests, all in the new baseline`);
+}
 console.log(`baseline-refresh ok: ${size(old)} at ${from} -> ${size(now)}; ${accepted.length} differences, each main's own`);
