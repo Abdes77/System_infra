@@ -2248,6 +2248,7 @@
       "newEndInput": "New end of the trial",
       "newEnd": "The new end is {{end}}.",
       "notLater": "The new end must be later than the present one.",
+      "noNewEnd": "Type the days to add, or the new end.",
       "failed": "The billing of this customer could not be loaded.",
       "delay": "A change reaches the workspace within 30 seconds.",
       "issue": {
@@ -2684,6 +2685,7 @@
         "live_other": "{{count}} workspaces are on this plan and get this change at once. To leave them as they are, make a new plan."
       },
       "issue": {
+        "nothing": "Nothing was saved: no field of this plan was changed.",
         "plan_exists": "A plan with this key exists already. Choose another key.",
         "plan_in_use": "Nothing was saved: workspaces are on this plan, so it cannot be retired.",
         "unknown_plan": "This plan no longer exists.",
@@ -2767,12 +2769,15 @@
       "newestHere": "The fields you did not touch now show the newest values. Save again to keep what you typed, or take the newest values.",
       "takeNewest": "Take the newest values",
       "nothing": "nothing",
+      "none": "–",
       "issue": {
         "unknown": "The change was not saved. Try again.",
         "check": "Nothing was saved. Look at the marked fields.",
         "forbidden": "Nothing was saved: your role may not change this.",
         "not_found": "Nothing was saved: this no longer exists.",
         "stale": "Someone else changed this while you had it open, so nothing was saved. What you typed is still here.",
+        "other_staff": "Somebody else is signed in now than when this was begun, so nothing was saved. Load the page again and start anew.",
+        "who_unread": "It could not be checked who is signed in, so nothing was saved. Try again.",
         "required": "This is required.",
         "too_long": "This text is too long.",
         "invalid_key": "Begin with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
@@ -2843,6 +2848,7 @@
       "chosen_one": "{{count}} feature chosen",
       "chosen_other": "{{count}} features chosen",
       "issue": {
+        "nothing": "Nothing was saved: no field of this policy was changed.",
         "policy_exists": "A billing policy with this key exists already. Choose another key.",
         "unknown_policy": "This billing policy no longer exists.",
         "unknown_feature": "One of the chosen features does not exist. Take it off the list.",
@@ -2954,6 +2960,7 @@
       "maxUsesHelp": "Leave empty for no limit.",
       "validUntilHelp": "In your time zone ({{zone}}). Leave empty for no end date.",
       "issue": {
+        "nothing": "Nothing was saved: no field of this offer was changed.",
         "invalid_code": "Use 8 to 40 lowercase letters, digits and -.",
         "invalid_email": "This is no email address.",
         "unknown_plan": "Choose a plan.",
@@ -3037,6 +3044,7 @@
       "viewTitle": "{{name}}",
       "saved": "Saved.",
       "removed": "Removed.",
+      "keepBuiltIn": "Set today's built-in value",
       "changedBy": "Changed {{when}} by {{who}}.",
       "changedOutside": "Changed {{when}}, outside the staff console.",
       "removeTitle": "Remove the value of {{name}}?",
@@ -3052,6 +3060,8 @@
       "unused": "Stored values that no setting uses",
       "unusedText": "No module declares these settings any more. No workspace reads them.",
       "issue": {
+        "nothing": "Nothing was saved: the value was not changed.",
+        "built_in": "Nothing was saved: this is the built-in value, which already applies here. A value set in the preset stays as it is when a later version brings another built-in value. To hold it at today's, use the button below; else choose another value.",
         "invalid_preset": "Begin with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
         "unknown_plan": "Nothing was saved: this plan no longer exists.",
         "unknown_setting": "Nothing was saved: no module declares this setting any more.",

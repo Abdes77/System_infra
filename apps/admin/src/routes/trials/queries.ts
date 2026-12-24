@@ -126,6 +126,10 @@ export const valuesOf = (offer: TrialOffer | null): OfferValues => ({
   validUntil: localInput(offer?.validUntil ?? null),
 });
 
+/** The limits every trial has that are not among `limits`: the server stores them at a save. */
+export const missingGuards = (limits: Readonly<Record<string, unknown>>): [string, number][] =>
+  Object.entries(TRIAL_DEFAULTS.limits).filter(([key]) => !Object.hasOwn(limits, key));
+
 /** The name a field of a limit has in the form and in its refusals: a dot would end the name. */
 export const limitField = (key: string): string => `limits_${key.replaceAll('.', '_')}`;
 

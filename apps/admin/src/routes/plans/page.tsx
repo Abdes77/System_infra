@@ -21,7 +21,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { api, errorCode, issuesOf } from '../../api';
-import { PageState, StaffPage, TableBox, useMay } from '../../views/page-parts';
+import {
+  conflictReason,
+  issueKeys,
+  PageState,
+  StaffPage,
+  TableBox,
+  useMay,
+} from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { LiveQuestion } from './live-question';
 import { PlanForm } from './plan-form';
 import { PlanLimits } from './plan-limits';
@@ -168,13 +176,13 @@ export function PlanPage({ planKey }: { planKey: string }) {
     retryOnMount: false,
   });
   const plan = canRead ? query.data : undefined;
-  /** The last change of a feature or a limit was refused. */
-  const [failed, setFailed] = useState(false);
+  /** The last change of a feature or a limit was refused: why, as keys for `t()`. */
+  const [failed, setFailed] = useState<string[] | null>(null);
   const saved = (name: string) => setSaid(t('plansPage.saved', { name }));
   /** A new change begins: what was said of the last one goes. */
   const begin = () => {
     setSaid('');
-    setFailed(false);
+    setFailed(null);
   };
   return (
     <>
@@ -212,7 +220,12 @@ export function PlanPage({ planKey }: { planKey: string }) {
               canWrite={canWrite}
               failed={failed}
               onStart={begin}
-              onFailed={() => setFailed(true)}
+              onFailed={(error) => {
+                const reason = conflictReason(error);
+                setFailed(
+                  reason === null ? ['plansPage.saveFailed'] : issueKeys('plansPage', reason),
+                );
+              }}
               onSaved={() => saved(data.name || data.key)}
             />
           )}
@@ -245,20 +258,23 @@ function PlanContent({
 }: {
   plan: Plan;
   canWrite: boolean;
-  failed: boolean;
+  failed: string[] | null;
   onStart: () => void;
-  onFailed: () => void;
+  onFailed: (error: unknown) => void;
   onSaved: () => void;
 }) {
   const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const [question, setQuestion] = useState<{ feature: string; on: boolean } | null>(null);
+  const sameStaff = useSameStaff(question !== null);
   /** True from the click on: `isPending` is drawn a turn later, after a second click. */
   const sending = useRef(false);
   const setFeature = useMutation({
     scope: planScope(plan.key),
-    mutationFn: (v: { feature: string; on: boolean }) =>
-      api.plans.setFeature({ key: plan.key, ...v }),
+    mutationFn: async (v: { feature: string; on: boolean }) => {
+      await sameStaff();
+      return api.plans.setFeature({ key: plan.key, ...v });
+    },
     onSuccess: (answer) => {
       storePlan(queryClient, answer);
       onSaved();
@@ -284,7 +300,7 @@ function PlanContent({
       </p>
       {failed ? (
         <p role="alert" className="m-0 text-sm text-destructive">
-          {t('plansPage.saveFailed')}
+          {t(failed)}
         </p>
       ) : null}
       {canWrite ? null : (

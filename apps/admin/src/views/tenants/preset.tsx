@@ -10,7 +10,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorCode, meQuery } from '../../api';
 import { namedPresetsQuery } from '../../routes/setting-presets/queries';
-import { ConfirmDialog, Field, issueKeys, issueText } from '../page-parts';
+import { ConfirmDialog, Field, issueKeys, issueText, REFUSALS } from '../page-parts';
+import { useSameStaff } from '../same-staff';
 import { overridesQuery } from './overrides-query';
 
 const NS = 'planTab.preset';
@@ -38,6 +39,7 @@ export function PresetSection({
   const [said, setSaid] = useState('');
   const [stale, setStale] = useState(false);
   const assigned = data.settingPreset ?? '';
+  const sameStaff = useSameStaff(asked?.open === true);
   const names = useQuery({ ...namedPresetsQuery(data.planKey), enabled: asked?.open === true });
   const plan = data.planName || data.planKey;
 
@@ -70,10 +72,11 @@ export function PresetSection({
       return;
     }
     try {
+      await sameStaff();
       await api.staff.settingPresets.assign({ tenantId, preset });
     } catch (error) {
       const code = errorCode(error);
-      if (code === 'VALIDATION' || code === 'FORBIDDEN' || code === 'NOT_FOUND') {
+      if (REFUSALS.has(code ?? '')) {
         if (code === 'FORBIDDEN') {
           void client.invalidateQueries({ queryKey: meQuery().queryKey });
         }

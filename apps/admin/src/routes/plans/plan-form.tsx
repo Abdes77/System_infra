@@ -1,14 +1,14 @@
 // The drawer of `/plans` (a new plan) and of a plan's page (its content). A change is sent with the
 // `version` the form was opened with. When someone else saved in between (`stale`) nothing is
 // overwritten: what was typed stays, every other field gets the newest value, and a typed field that
-// they changed too shows theirs below it. A change that workspaces get at once, publishing and
-// retiring ask first.
+// they changed too shows theirs below it. A plan that was not changed is not sent. A change that
+// workspaces get at once, publishing and retiring ask first.
 import type { Plan, PlanSaveInput } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Button, Checkbox, Input, Textarea } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
-import { api } from '../../api';
+import { type ReactNode, useRef, useState } from 'react';
+import { api, errorCode } from '../../api';
 import {
   ChoiceRow,
   changedFields,
@@ -21,7 +21,9 @@ import {
   issueText,
   mergeNewest,
   ProblemText,
+  REFUSALS,
 } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { policiesQuery } from '../billing-policies/queries';
 import { LiveQuestion, type QuestionKind } from './live-question';
 import {
@@ -76,16 +78,23 @@ export function PlanForm({
   /** Kept while the question fades out. */
   const [kind, setKind] = useState<QuestionKind>('change');
   const policies = useQuery({ ...policiesQuery(), enabled: open });
+  /** A save got no answer: it may be stored all the same, so an untouched form is sent again. */
+  const unsure = useRef(false);
+  const sameStaff = useSameStaff(open);
 
   const save = useMutation({
     ...(plan ? { scope: planScope(plan.key) } : {}),
-    mutationFn: (input: PlanSaveInput) => api.plans.save(input),
+    mutationFn: async (input: PlanSaveInput) => {
+      await sameStaff();
+      return api.plans.save(input);
+    },
     onSuccess: (saved) => {
       storePlan(queryClient, saved);
       onSaved(saved);
     },
     onError: async (error, input) => {
       const reason = conflictReason(error);
+      if (!REFUSALS.has(errorCode(error) ?? '')) unsure.current = true;
       // `description.en` belongs to the field of that language.
       const refused = issueText(NS, fieldPaths(error), Object.keys(values));
       setIssues(
@@ -105,6 +114,7 @@ export function PlanForm({
       setMine((last) => [...last, ...changedFields(values, from.values)]);
       setTheirs((last) => [...last, ...changedFields(next, from.values)]);
       setFrom({ values: next, version: newest.version });
+      unsure.current = false;
       setNewestHere(true);
     },
   });
@@ -118,6 +128,12 @@ export function PlanForm({
     if ('codes' in read) {
       const fields = Object.entries(read.codes).map(([f, code]) => [f, issueKeys(NS, code, f)]);
       setIssues({ fields: Object.fromEntries(fields), problem: ['pageParts.issue.check'] });
+      return undefined;
+    }
+    // `mine`: typed before a `stale`; also where it equalled the newest it is still what is wanted.
+    const same = mine.length === 0 && changedFields(values, from.values).length === 0;
+    if (plan && same && !unsure.current) {
+      setIssues({ fields: {}, problem: issueKeys(NS, 'nothing') });
       return undefined;
     }
     setIssues(NO_ISSUES);

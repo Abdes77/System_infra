@@ -33,6 +33,8 @@ import {
 
 const fake = vi.hoisted(() => ({
   permissions: [] as string[],
+  /** Who is signed in now, also in another tab of the browser. */
+  staffId: 's1',
   modules: vi.fn(),
   list: vi.fn(),
   set: vi.fn(),
@@ -59,7 +61,7 @@ vi.mock('../src/api', async (original) => ({
   },
   meQuery: () => ({
     queryKey: ['me'],
-    queryFn: async () => ({ staffId: 's1', permissions: fake.permissions }),
+    queryFn: async () => ({ staffId: fake.staffId, permissions: fake.permissions }),
   }),
 }));
 
@@ -261,6 +263,7 @@ beforeEach(() => {
     value('vip', 'rows', 50),
   ];
   fake.permissions = ['tenants.read', 'plans.write'];
+  fake.staffId = 's1';
   fake.modules.mockReset().mockImplementation(async () => structuredClone({ modules: MODULES }));
   fake.plans.mockReset().mockImplementation(async () => structuredClone({ plans: PLANS }));
   fake.list.mockReset().mockImplementation(answerList);
@@ -552,6 +555,7 @@ describe('the values of a preset', () => {
     // The next change is read again and answers.
     fake.list.mockImplementation(answerList);
     await openRows();
+    await type(input(), '40');
     await save();
     expect(card('rows').textContent).toContain('s1');
   });
@@ -559,6 +563,7 @@ describe('the values of a preset', () => {
   it('another preset: the names stay while it is read, and nothing said of the last one', async () => {
     await draw('/setting-presets?preset=vip');
     await openRows();
+    await type(input(), '51');
     await save();
     expect(said()).toBe(label('saved'));
     let answer: () => void = () => {};
@@ -576,10 +581,11 @@ describe('the values of a preset', () => {
     expect(said()).toBe('');
     // Also to one that was read before and stands there at once.
     await openRows();
+    await type(input(), '26');
     await save();
     expect(said()).toBe(label('saved'));
     await choose(choice(), 'vip');
-    expect(inPreset()).toBe('50');
+    expect(inPreset()).toBe('51');
     expect(said()).toBe('');
   });
 
@@ -595,12 +601,13 @@ describe('the values of a preset', () => {
     expect(choice().value).toBe('gold');
     expect(page.host.querySelector('[data-slot="preset-new"]')?.textContent).toBe(label('newNote'));
     await openRows();
+    await type(input(), '12');
     await save();
     expect(fake.set).toHaveBeenCalledWith({
       preset: 'gold',
       module: 'shell',
       key: 'rows',
-      value: 10,
+      value: 12,
     });
     expect(page.host.querySelector('[data-slot="preset-new"]')).toBeNull();
     await choose(choice(), 'vip');
@@ -670,6 +677,7 @@ describe('a change that does not go through, or whose answer is late or lost', (
     );
     await draw('/setting-presets?preset=vip');
     await click(button(page.host, named('setName', tx('design'))));
+    await type(field(dialog(), entry(2)), 'Blu');
     await save();
     expect(refusalAt(field(dialog(), entry(1)))).toBeUndefined();
     expect(refusalAt(field(dialog(), entry(2)))).toBe(label('problems.too_small'));
@@ -726,6 +734,7 @@ describe('a change that does not go through, or whose answer is late or lost', (
     fake.list.mockClear();
     fake.set.mockRejectedValueOnce(refusal('FORBIDDEN'));
     fake.permissions = ['tenants.read'];
+    await type(input(), '30');
     await save();
     expect(fake.list).not.toHaveBeenCalled();
     expect(dialog().textContent).toContain(label('readOnly'));
@@ -782,6 +791,7 @@ describe('a change that does not go through, or whose answer is late or lost', (
     );
     await draw();
     await openRows();
+    await type(input(), '30');
     await save();
     expect(problem()).toBe(label('issue.scope_not_allowed'));
   });
@@ -926,6 +936,7 @@ describe('a change that does not go through, or whose answer is late or lost', (
     fake.set.mockReturnValue(new Promise(() => {}));
     await draw();
     await openRows();
+    await type(input(), '30');
     const send = button(dialog(), 'Save');
     await act(async () => {
       send.click();
@@ -954,6 +965,7 @@ describe('a change that does not go through, or whose answer is late or lost', (
   it('a removal without an answer: unchecked, not removed, or removed', async () => {
     await draw();
     await openRows();
+    await type(input(), '30');
     await save();
     expect(said()).toBe(label('saved'));
     await click(button(page.host, named('removeName')));
@@ -1063,6 +1075,19 @@ describe('the preset of a workspace on its plan tab', () => {
     expect(accessProblems(section)).toEqual([]);
   });
 
+  it('is not given as somebody else who signed in since in another tab', async () => {
+    await drawTab();
+    await open();
+    await choose(select(), 'vip');
+    fake.staffId = 's2';
+    await confirm();
+    expect(alert()).toBe(tx('pageParts.issue.other_staff'));
+    expect(fake.assign).not.toHaveBeenCalled();
+    fake.staffId = 's1';
+    await confirm();
+    expect(fake.assign).toHaveBeenCalledTimes(1);
+  });
+
   it('a refusal stays in the box; a lost answer of a change that arrived is said saved', async () => {
     await drawTab();
     await open();
@@ -1157,11 +1182,12 @@ describe('the preset of a workspace on its plan tab', () => {
     await choose(select(), '');
     expect(alert()).toBeUndefined();
     await choose(select(), 'vip');
-    expect(page.client.getQueryState(['me'])?.isInvalidated).toBe(false);
+    const read = vi.spyOn(page.client, 'invalidateQueries');
     fake.assign.mockRejectedValueOnce(refusal('FORBIDDEN'));
     await confirm();
     expect(alert()).toBe(tx('pageParts.issue.forbidden'));
-    expect(page.client.getQueryState(['me'])?.isInvalidated).toBe(true);
+    // The permissions are asked again: the page draws who is signed in, so that is read at once.
+    expect(read).toHaveBeenCalledWith({ queryKey: ['me'] });
     fake.assign.mockReturnValue(new Promise(() => {}));
     await confirm();
     expect(alert()).toBeUndefined();
@@ -1200,5 +1226,149 @@ describe('the preset of a workspace on its plan tab', () => {
     await drawTab(false);
     expect(inForce()).toBe(tx('planTab.preset.ofName', { name: 'vip' }));
     expect(buttonsIn(page.host, change())).toHaveLength(0);
+  });
+});
+
+describe('a value that was not changed', () => {
+  const keep = () => button(dialog(), label('keepBuiltIn'));
+  const unset = async () => {
+    stored = [];
+    await draw();
+    await openRows();
+  };
+
+  it('the built-in one is not stored by a save, by Enter neither, and the drawer says why', async () => {
+    await unset();
+    await save();
+    expect(problem()).toContain(label('issue.built_in'));
+    expect(accessProblems(dialog())).toEqual([]);
+    await act(async () => input().focus());
+    await press('Enter');
+    // Typed and put back is not changed either; the button goes while something else is typed.
+    await type(input(), '12');
+    expect(problem()).toBeNull();
+    await type(input(), '10');
+    await save();
+    expect(problem()).toContain(label('issue.built_in'));
+    expect(fake.set).not.toHaveBeenCalled();
+  });
+
+  it('no button of the form but "Save" is what Enter presses', async () => {
+    await unset();
+    await save();
+    const submits = [...dialog().querySelectorAll<HTMLButtonElement>('form button')].filter(
+      (b) => b.type === 'submit',
+    );
+    expect(submits.map((b) => b.textContent)).toEqual(['Save']);
+  });
+
+  it('the built-in one is stored on purpose with the button that says so, once', async () => {
+    await unset();
+    await save();
+    await act(async () => {
+      const el = keep();
+      el.click();
+      el.click();
+    });
+    await settle();
+    expect(fake.set.mock.calls).toEqual([
+      [{ preset: 'plan:pro', module: 'shell', key: 'rows', value: 10 }],
+    ]);
+    expect(dialogs()).toBe(0);
+    expect(inPreset()).toBe('10');
+  });
+
+  it('a stored one is not sent again, also where it equals the built-in one', async () => {
+    stored = [value('plan:pro', 'rows', 10)];
+    await draw();
+    await openRows();
+    await save();
+    expect(problem()).toBe(label('issue.nothing'));
+    expect(fake.set).not.toHaveBeenCalled();
+  });
+
+  it('is sent after a save without an answer behind which a colleague stored another one', async () => {
+    stored = [value('plan:pro', 'rows', 20)];
+    await draw();
+    await openRows();
+    fake.set.mockImplementationOnce(async () => {
+      stored = [{ ...value('plan:pro', 'rows', 50), updatedAt: '2026-12-21T10:00:00.000Z' }];
+      throw new Error('connection reset');
+    });
+    await type(input(), '30');
+    await save();
+    expect(problem()).toBe(label('issue.unchecked'));
+    await type(input(), '20');
+    await save();
+    expect(fake.set).toHaveBeenCalledTimes(2);
+    expect(inPreset()).toBe('20');
+  });
+
+  it('a click that sent nothing does not make a later save one on purpose', async () => {
+    await unset();
+    await save();
+    fake.set.mockRejectedValueOnce(refusal('FORBIDDEN'));
+    await act(async () => {
+      const el = keep();
+      el.click();
+      el.click();
+    });
+    await settle();
+    expect(fake.set).toHaveBeenCalledTimes(1);
+    await save();
+    expect(problem()).toContain(label('issue.built_in'));
+    expect(fake.set).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['nothing was', []],
+    ['another one was', [value('plan:pro', 'rows', 20)]],
+  ])('says so where a colleague stored a value since and %s there before', async (_, before) => {
+    stored = before;
+    await draw();
+    await openRows();
+    const opened = input().value;
+    stored = [value('plan:pro', 'rows', 50)];
+    await save();
+    expect(problem()).toBe(tx('pageParts.issue.stale'));
+    expect(fake.set).not.toHaveBeenCalled();
+    await save();
+    expect(fake.set.mock.calls).toEqual([
+      [{ preset: 'plan:pro', module: 'shell', key: 'rows', value: Number(opened) }],
+    ]);
+  });
+
+  it('is sent after a save that could not be checked: it may be stored', async () => {
+    await unset();
+    fake.set.mockRejectedValueOnce(new Error('connection reset'));
+    fake.list.mockRejectedValueOnce(new Error('connection reset'));
+    await type(input(), '12');
+    await save();
+    expect(problem()).toBe(label('issue.unchecked'));
+    await type(input(), '10');
+    await save();
+    expect(fake.set).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('somebody else signed in since, in another tab', () => {
+  const other = tx('pageParts.issue.other_staff');
+
+  it('a value is not set, nor removed, as theirs', async () => {
+    await draw();
+    await openRows();
+    await type(input(), '30');
+    fake.staffId = 's2';
+    await save();
+    expect(problem()).toBe(other);
+    expect(fake.set).not.toHaveBeenCalled();
+    fake.staffId = 's1';
+    await save();
+    expect(fake.set).toHaveBeenCalledTimes(1);
+    await click(button(page.host, named('removeName')));
+    fake.staffId = 's2';
+    await click(button(dialog(), label('remove')));
+    expect(alert()).toBe(other);
+    expect(fake.remove).not.toHaveBeenCalled();
   });
 });

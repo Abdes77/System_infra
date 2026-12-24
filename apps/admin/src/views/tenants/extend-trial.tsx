@@ -1,19 +1,20 @@
 // The dialog that extends a trial without a card (`trials.extend`): the old end, how many days to
-// add (or the new end itself), the new end and a reason. Days are added to the old end to the
-// millisecond. The server keeps no version, so the end is read again before it is written over; an
-// answer that got lost is looked up. Whether the trial may be extended is the server's answer.
+// add or the new end itself, the new end and a reason. It opens empty: the server has no default, so
+// how long is always a person's choice. Days are added to the old end to the millisecond. The server
+// keeps no version, so the end is read again before it is written over; an answer that got lost is
+// looked up. Whether the trial may be extended is the server's answer.
 import { useTranslation } from '@erp/i18n';
 import { Input } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, errorCode, meQuery } from '../../api';
 import { wholeNumber } from '../../routes/plans/queries';
-import { ConfirmDialog, Field, issueText } from '../page-parts';
+import { ConfirmDialog, Field, issueKeys, issueText, REFUSALS } from '../page-parts';
+import { useSameStaff } from '../same-staff';
 import { canExtendTrial, DAY_MS, toLocal, useMoment, zone } from './billing-facts';
-import { REFUSALS, useReadNow } from './stage-form';
+import { useReadNow } from './stage-form';
 
 const NS = 'billingTab';
-const DEFAULT_DAYS = '7';
 
 const addDays = (from: string, days: string): string | null => {
   const read = wholeNumber(days.trim());
@@ -43,8 +44,9 @@ export function ExtendTrial({
   const when = useMoment();
   const me = useQuery(meQuery());
   const readNow = useReadNow(tenantId);
+  const sameStaff = useSameStaff(open);
   const [from, setFrom] = useState(trialEndsAt);
-  const [days, setDays] = useState(DEFAULT_DAYS);
+  const [days, setDays] = useState('');
   /** A new end typed by hand; null: the old end plus the days. */
   const [typed, setTyped] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | undefined>();
@@ -59,6 +61,9 @@ export function ExtendTrial({
       ? null
       : byHand.toISOString()
     : addDays(from, days);
+  const read = days.trim() === '' ? null : wholeNumber(days.trim());
+  // A number so large that no date comes of it is out of range too.
+  const wrong = typeof read === 'string' ? read : read !== null && !until ? 'out_of_range' : null;
   // The server also takes an earlier end; this dialog extends and never shortens.
   const later = until !== null && Date.parse(until) > Date.parse(from);
 
@@ -95,6 +100,7 @@ export function ExtendTrial({
       return setProblem(t('billingTab.issue.trialStale', { end: when(end) }));
     }
     try {
+      await sameStaff();
       await api.trials.extend({ tenantId, until, reason });
     } catch (error) {
       if (REFUSALS.has(errorCode(error) ?? '')) {
@@ -144,7 +150,11 @@ export function ExtendTrial({
       onConfirm={confirm}
       onClose={onClose}
     >
-      <Field id="trial-days" label={t('billingTab.trialDays')}>
+      <Field
+        id="trial-days"
+        label={t('billingTab.trialDays')}
+        error={wrong ? t(issueKeys(NS, wrong)) : undefined}
+      >
         {(control) => (
           <Input
             {...control}
@@ -177,8 +187,11 @@ export function ExtendTrial({
           />
         )}
       </Field>
-      <p className="m-0 text-sm" data-slot="trial-new-end">
-        {until && !later ? t('billingTab.notLater') : t('billingTab.newEnd', { end: when(until) })}
+      {/* Read out as it changes: it also says why the button below is off, which takes no focus. */}
+      <p role="status" className="m-0 text-sm" data-slot="trial-new-end">
+        {until === null
+          ? t('billingTab.noNewEnd')
+          : t(later ? 'billingTab.newEnd' : 'billingTab.notLater', { end: when(until) })}
       </p>
     </ConfirmDialog>
   );
