@@ -295,10 +295,10 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 7. Pull request 187, TAB1, chain a. Deploy: migrations platform 4300, 4302, 4303, 4304 and tenant 4301, 4305 (additive); no new variable, no start-up check; experiments.core is off and stays off until TAB2 is in main
 8. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
 9. Pull request 190, design of part 50, inspection and preparation (TPREP1 to TPREP7, 97 steps): documents only; lands only after chain D's last reading of its newest repairs, chain d. Deploy: nothing (documents only)
-10. Pull request 193, the queue's lag counts due jobs only (order 268); additions to the design of part 48, chain a. Deploy: nothing
-11. Pull request 194, chain D records: owner question D12 corrected (orders 212, 220) and the design of a document reader outside the server, part 40 section 15: documents only, chain d. Deploy: nothing (documents only)
-12. Pull request 196, TVSP2, chain a. Deploy: nothing
-13. Pull request 197, TLFC, chain d. Deploy: platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)
+10. Pull request 194, chain D records: owner question D12 corrected (orders 212, 220) and the design of a document reader outside the server, part 40 section 15: documents only, chain d. Deploy: nothing (documents only)
+11. Pull request 196, TVSP2, chain a. Deploy: nothing
+12. Pull request 197, TLFC, chain d. Deploy: platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)
+13. Pull request 198, TS9B, chain a. Deploy: migration tenant/3200 (additive); no new variable, no start-up check
 
 ## Who builds what
 
@@ -386,7 +386,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T07:39Z, orders read 277 of 279; 26 places
+- a: last heard from 2026-12-24T07:43Z, orders read 277 of 279; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 279; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T07:40Z, orders read 279 of 279; 12 places
 - d: last heard from 2026-12-24T07:40Z, orders read 275 of 279; 14 places
