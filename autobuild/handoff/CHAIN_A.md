@@ -64,3 +64,4 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TAS3: 9 of 12, S08 built but NOT reviewed (Fable), head d315e048d, `autobuild/RUN.md`; then S09, S10, main (about 23 conflicts). Check-in trig_016aN2F9ndvW7GfLZcbcxY1W.
 - TVSP2: pull request 196, 13 of 15; the run lies in `autobuild/archive/TVSP2/`; lands only when its planted leak was shown red (its session says so); then steps 08 and 09.
 - TWS18: 16 of 22, head 18d94bb5c, `autobuild/HANDOVER.md`; next TWS18S13c (cost of the door's statements, one longer reading of KWS9 (e)); lands only after TWS7.
+- TPO10: 3 of 15, `autobuild/reports/TPO10.handover.md`; next TPO10S03. Check-in trig_01KaNWyasLKPdh3Pwvo9nxcx.

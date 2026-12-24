@@ -494,3 +494,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 07:36 UTC: TVSP2: pull request 196 in the lane (486ce89d9, main cc4631227), GitHub's run is its whole verify; condition: the planted leak must be red with its undo blocks (result before 08:20).
 - 2026-12-24 07:37 UTC: TWS18 parked (18d94bb5c, 16 of 22). KWS9 (e), sign-in under the door's flood: NOT met and formally 'not measured': code entered 1.060 (1.032 to 1.091) against at most 1.05; code asked for 1.025. Earlier 'met' readings came from a method that hit by chance: not to be quoted.
 - 2026-12-24 07:39 UTC: 193 green and reviewed, waits: 154 (chain D) was passed once already; chain D and the coordinator asked.
+- 2026-12-24 07:39 UTC: TPO10 parked, 3 of 15.
