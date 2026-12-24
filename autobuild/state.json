@@ -145,7 +145,7 @@
     "TUI10S19",
     "TUI10S20"
   ],
-  "watchdog": null,
+  "watchdog": "trig_0183dkYsk29kaFk7BBiXffVp",
   "runner_started_at": "2026-12-23T22:11:06Z",
   "reason": "chain A pauses at 80 % of the week (board order 66) until 29 December; see autobuild/handoff/TUI10.md",
   "taken_over_at": "2026-12-24T12:58:09Z"
