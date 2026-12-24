@@ -1,5 +1,6 @@
 // Readers that do what no reader may, one for each way to fail, to prove that the measuring notices
 // it. In between stand good ones, since a fault may not be counted against the file after it.
+import { writeSync } from 'node:fs';
 import type { ReadResult } from '../../src/index.ts';
 import type { Reader } from '../cases/case.ts';
 
@@ -111,6 +112,16 @@ export const STAND_INS = {
       if (isAlone()) fillHeap();
       else held.push(Buffer.alloc(600 * MB, 1));
       return RIGHT;
+    },
+  },
+  // As a process whose memory the system still writes to a file: what it died of is said already.
+  'is long in dying of a full heap': {
+    reader: async () => {
+      writeSync(
+        2,
+        'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n',
+      );
+      for (;;);
     },
   },
   // The last of its process: no other read follows that could hear it.
