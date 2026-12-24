@@ -328,7 +328,7 @@ describe('the online step that indexes existing records', () => {
     const d = await make(ws.members.admin, DEAL, deal('Gannet of the loaded step'));
     await clearIndex(ws.tenantId);
     expect(await search(ws.members.admin, { query: 'gannet' })).toEqual([]);
-    const step = (await loadSteps()).find((s) => s.id === '0002_search_index');
+    const step = (await loadSteps(undefined, '0002_search_index'))[0];
     expect(step).toBeDefined();
     await step?.run({
       state: null,

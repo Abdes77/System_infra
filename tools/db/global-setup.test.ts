@@ -5,25 +5,17 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import postgres from 'postgres';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  createFromScratchTemplate,
-  pollUntil,
-  scratchTemplateName,
-} from '../../packages/db/src/testing.ts';
+import { createFromScratchTemplate, scratchTemplateName } from '../../packages/db/src/testing.ts';
 import { emailProvider } from '../../packages/server/src/adapters/email-provider.ts';
 import {
   buildScratchTemplate,
-  compactGrownDatabases,
   deleteOldRows,
   deleteStaleTestTenants,
-  holdTestDatabases,
   logsTestFlag,
   onceForAllProjects,
   pruneFakeInbox,
   runTogether,
-  SETUP_COMPACT,
   SETUP_DELETE,
   setLogsFlagOf,
 } from './global-setup.mjs';
@@ -232,217 +224,20 @@ describe('the setup runs once for every project of a process', () => {
     await endC();
   });
 
-  it('ends what the work left open once, with the last teardown', async () => {
-    // Each project loads the file on its own: the end of the load that did the work is called.
+  it('ends what the work left for the end once, at the last teardown', async () => {
     const ended: string[] = [];
-    const key = Symbol('test-setup-end');
-    const load = (name: string) =>
-      onceForAllProjects(
-        async () => ({}),
-        key,
-        async () => {
-          ended.push(name);
-        },
-      );
+    const setup = onceForAllProjects(async (atEnd: (end: () => Promise<void>) => void) => {
+      atEnd(async () => {
+        ended.push('ended');
+      });
+      return {};
+    }, Symbol('test-setup-end'));
     const project = { provide: () => {} };
-    const endA = await load('a')(project);
-    const endB = await load('b')(project);
-    await endA();
+    const ends = [await setup(project), await setup(project)];
+    await ends[0]?.();
     expect(ended).toEqual([]);
-    await endB();
-    expect(ended).toEqual(['a']);
-  });
-});
-
-// The compaction works on scratch databases here; the shared ones are in use by this run.
-describe('the cure of a grown test database', () => {
-  const made: string[] = [];
-  const held: Awaited<ReturnType<typeof holdTestDatabases>>[] = [];
-  afterEach(async () => {
-    for (const h of held.splice(0)) await h.release();
-    for (const db of made.splice(0)) psql(`drop database if exists "${db}" with (force)`);
-  });
-  const hold = async (db: string) => {
-    const h = await holdTestDatabases(db);
-    held.push(h);
-    return h;
-  };
-  /** A database with two tables that lost nearly all of their rows, and one that kept them. */
-  const grown = (): string => {
-    const db = `erp_t06_grown_${randomBytes(3).toString('hex')}`;
-    made.push(db);
-    psql(`create database "${db}" owner erp_migrator`);
-    for (const table of ['bloat_a', 'bloat_b', 'in_use']) {
-      psql(`create table ${table} (id int primary key, x text default 'some text of a row')`, {
-        db,
-      });
-      psql(`insert into ${table} select g from generate_series(1, 60000) g`, { db });
-    }
-    for (const table of ['bloat_a', 'bloat_b'])
-      psql(`delete from ${table} where id < 59990`, { db });
-    psql('analyze', { db });
-    return db;
-  };
-  const size = (db: string) => Number(psql(`select pg_database_size(${literal(db)})`));
-  const pages = (db: string, table: string) =>
-    psql(`select pg_relation_filenode('${table}') || ':' || count(*) from ${table}`, { db });
-  const options = (db: string) => ({ databases: [db], thresholdMb: 10, relationMb: 1 });
-
-  it('has a threshold above what one run leaves and at most 20 seconds, and never queues long', () => {
-    expect(SETUP_COMPACT.thresholdMb).toBeGreaterThanOrEqual(400);
-    expect(SETUP_COMPACT.timeLimitMs).toBeLessThanOrEqual(20_000);
-    expect(SETUP_COMPACT.lockTimeoutMs).toBeLessThanOrEqual(1000);
-  });
-
-  it('compacts a database above the threshold: the mostly empty tables, with every row kept', async () => {
-    const db = grown();
-    const h = await hold(db);
-    const before = size(db);
-    const used = pages(db, 'in_use');
-    const { compacted, skipped } = await h.compact(options(db));
-    expect(skipped).toBeNull();
-    expect(compacted.map((c) => c.database)).toEqual([db]);
-    expect(size(db)).toBeLessThan(before - 5 * 1048576);
-    expect(psql('select count(*) from bloat_a', { db })).toBe('11');
-    expect(psql('select count(*) from bloat_b', { db })).toBe('11');
-    // a table that is large with rows in use is not rewritten, and nothing is left to do
-    expect(pages(db, 'in_use')).toBe(used);
-    expect((await h.compact({ ...options(db), thresholdMb: 1 })).compacted).toEqual([]);
-  });
-
-  it('leaves a database below the threshold alone', async () => {
-    const db = grown();
-    const h = await hold(db);
-    const before = pages(db, 'bloat_a');
-    expect(await h.compact({ ...options(db), thresholdMb: 500 })).toMatchObject({
-      compacted: [],
-      skipped: null,
-    });
-    expect(pages(db, 'bloat_a')).toBe(before);
-  });
-
-  it('leaves a database in use alone, and does not wait for it: a connection, a run or a delete', async () => {
-    const db = grown();
-    const h = await hold(db);
-    const before = pages(db, 'bloat_a');
-    // another run, from its setup to its end
-    const other = await hold(db);
-    expect(await h.compact(options(db))).toMatchObject({ compacted: [], skipped: 'busy' });
-    await other.release();
-    // any other connection, and a delete of test tenants
-    const url = new URL(process.env.MIGRATOR_PLATFORM_DATABASE_URL as string);
-    url.pathname = `/${db}`;
-    const sql = postgres(url.toString(), { max: 1 });
-    try {
-      await sql`select 1`;
-      expect(await h.compact(options(db))).toMatchObject({ compacted: [], skipped: 'in use' });
-      await sql`select pg_advisory_lock(${TEST_LOCKS.namespace}::int, ${TEST_LOCKS.delete}::int)`;
-      expect(await h.compact(options(db))).toMatchObject({ compacted: [], skipped: 'busy' });
-    } finally {
-      await sql.end();
-    }
-    expect(pages(db, 'bloat_a')).toBe(before);
-    // the attempts left no lock behind
-    expect(
-      psql(`select count(*) from pg_locks where locktype = 'advisory' and mode = 'ExclusiveLock'
-      and database = (select oid from pg_database where datname = ${literal(db)})`),
-    ).toBe('0');
-  });
-
-  it('makes a run that starts meanwhile wait in its setup, until the compaction is over', async () => {
-    const db = grown();
-    const url = new URL(process.env.MIGRATOR_PLATFORM_DATABASE_URL as string);
-    url.pathname = `/${db}`;
-    const compacting = postgres(url.toString(), { max: 1 });
-    let started = false;
-    let next: Promise<void> | undefined;
-    try {
-      await compacting`select pg_advisory_lock(${TEST_LOCKS.namespace}::int, ${TEST_LOCKS.run}::int)`;
-      next = hold(db).then(() => {
-        started = true;
-      });
-      await pollUntil(
-        () =>
-          psql(`select count(*) from pg_stat_activity where datname = ${literal(db)}
-                 and wait_event_type = 'Lock' and wait_event = 'advisory'`) === '1',
-      );
-      expect(started).toBe(false);
-    } finally {
-      await compacting.end();
-    }
-    await next;
-    expect(started).toBe(true);
-  });
-
-  it('goes on past a table that fails, and stops at its time limit', async () => {
-    const db = grown();
-    // `vacuum full` builds the index again, which now fails
-    psql('create function gives(int) returns int language sql immutable as $$ select $1 $$', {
-      db,
-    });
-    psql('create index on bloat_a (public.gives(id))', { db });
-    psql(
-      `create or replace function gives(int) returns int language plpgsql immutable
-        as $$ begin raise exception 'no more'; end $$`,
-      { db },
-    );
-    const h = await hold(db);
-    const failed: string[] = [];
-    const before = pages(db, 'bloat_b');
-    // no time: nothing is touched
-    let now = 0;
-    const clock = () => {
-      now += 1000;
-      return now;
-    };
-    expect(await h.compact({ ...options(db), timeLimitMs: 500, clock })).toMatchObject({
-      compacted: [],
-    });
-    expect(pages(db, 'bloat_b')).toBe(before);
-    const { compacted } = await h.compact({
-      ...options(db),
-      onError: (relation: string, error: Error) => failed.push(`${relation}: ${error.message}`),
-    });
-    expect(failed).toHaveLength(1);
-    expect(failed[0]).toMatch(/^bloat_a: .*no more/);
-    expect(compacted).toHaveLength(1);
-    expect(pages(db, 'bloat_b')).not.toBe(before);
-  });
-
-  it('refuses what is not local, and a refusal or a failure is logged and never fails the run', async () => {
-    const db = grown();
-    const h = await hold(db);
-    const before = pages(db, 'bloat_a');
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const saved = process.env.PGSERVICE;
-    try {
-      process.env.PGSERVICE = 'production';
-      expect(await compactGrownDatabases(h, options(db))).toBe(0);
-      await expect(holdTestDatabases(db)).rejects.toThrow('prune-test-tenants: refused');
-      if (saved === undefined) delete process.env.PGSERVICE;
-      else process.env.PGSERVICE = saved;
-      expect(await compactGrownDatabases(h, options(`${db}_missing`))).toBe(0);
-    } finally {
-      if (saved === undefined) delete process.env.PGSERVICE;
-      else process.env.PGSERVICE = saved;
-    }
-    const messages = warn.mock.calls.map((c) => String(c[0]));
-    warn.mockRestore();
-    expect(messages).toHaveLength(2);
-    expect(messages[0]).toContain('prune-test-tenants: refused');
-    expect(messages[1]).toMatch(/not compacted: .*does not exist/);
-    expect(pages(db, 'bloat_a')).toBe(before);
-  });
-
-  it('holds one connection for the length of the run, and none after its release', async () => {
-    const db = grown();
-    const h = await hold(db);
-    const open = () =>
-      psql(`select string_agg(application_name, ',') from pg_stat_activity
-             where datname = ${literal(db)} and backend_type = 'client backend'`);
-    expect(open()).toBe('erp test run');
-    await h.release();
-    expect(await pollUntil(() => open() === '')).toBe(true);
+    await ends[1]?.();
+    expect(ended).toEqual(['ended']);
   });
 });
 
@@ -468,9 +263,7 @@ describe('lockedSql', () => {
     expect(lockedSql('prune', 'select 1')).toBe(
       `select pg_advisory_xact_lock(${TEST_LOCKS.namespace}, ${TEST_LOCKS.prune});\nselect 1`,
     );
-    expect(
-      new Set([TEST_LOCKS.delete, TEST_LOCKS.prune, TEST_LOCKS.template, TEST_LOCKS.run]).size,
-    ).toBe(4);
+    expect(new Set([TEST_LOCKS.delete, TEST_LOCKS.prune, TEST_LOCKS.template]).size).toBe(3);
     expect(() => lockedSql('other', 'select 1')).toThrow(/unknown test lock/);
     expect(psql(lockedSql('prune', 'select 41 + 1'))).toBe('42');
   });

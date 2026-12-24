@@ -80,6 +80,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import { withoutIds } from '../without-ids.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
   (await import('./faults.ts')).sessionModule(await importOriginal()),
@@ -822,7 +823,7 @@ describe('records.totals on tenants with changes.feed', () => {
       ),
     ).toEqual(['unknown_field']);
     expect(viewerSum.runs).toEqual([]);
-    expect(JSON.stringify(viewerSum.data)).not.toContain('1250');
+    expect(withoutIds(JSON.stringify(viewerSum.data))).not.toContain('1250');
   });
 
   it('tenant procedure records.totals: two tenants with the same type id and the same rule never receive each other’s total', async () => {

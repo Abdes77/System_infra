@@ -68,7 +68,7 @@ export interface TestClient {
   get(path: string): Promise<Response>;
 }
 export interface TestApp {
-  /** `env` is what a host gives the app beside the request (`{ outgoing }` of Node's HTTP server). */
+  /** `env` is what the listener of a Node server gives the app beside the request (`outgoing`). */
   fetch(request: Request, env?: object): Promise<Response>;
   /** A client on one hostname, with a session's cookie or (null) without one. */
   as(session: { cookie: string } | null, host: string): TestClient;

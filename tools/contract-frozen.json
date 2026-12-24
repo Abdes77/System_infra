@@ -24,7 +24,7 @@
     "packages/db/test/contract/platform-api.test.ts": "ab3950d057a38e65fb0f987bea2a523350fe24f3118a4c1dbad174e8fd15672f",
     "packages/db/test/contract/resolve-tenant.test.ts": "d032cce33332d851a3b5c0e195bb716ea49acb4213e9d9572e209f2f242588d3",
     "packages/db/test/contract/rls-catalog.test.ts": "86b12611116699ef902ff85f4369528c467e3a5d17994a10c2f4a6c35d889b11",
-    "packages/db/test/contract/sql-isolation.test.ts": "a334c82d79c8188622b8a9cafe9ffa580d9af2248ce6166388a85dd7bd159d2e",
+    "packages/db/test/contract/sql-isolation.test.ts": "51f04e9bc852dc0f7d7e390aa52628acfbeaec1b0944f5b27e2c1566825a79d8",
     "packages/db/test/contract/support.ts": "6973ccb2e06bb16fc7f4d036c4df9647a32266a5e83407e71b4349816efe18ee",
     "packages/db/test/contract/tenant-context.test.ts": "b8fa626309a15774ae6d3e8e4b4be70bd871ee03f0186268b721259241fd9dc1",
     "packages/db/test/contract/write-path.test.ts": "2f3b42581bc24b8ee13231c47e1bc07b78e3c29916de40a4a12d665cd6466f9a",

@@ -25,6 +25,7 @@ import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { scrubSecrets, sendEmail } from '@erp/server/adapters';
 import { authAdapter } from '@erp/server/auth/adapter';
+import { sameCodeRefusal } from '@erp/server/auth/code-refusal';
 import { limitCodeRequests, rateLimitStorage } from '@erp/server/auth/rate-limit';
 import { widenTwoFactorAfter } from '@erp/server/auth/two-factor';
 import { notingAuthDb, surfacingUnavailable } from '@erp/server/auth/unavailable';
@@ -300,7 +301,9 @@ const instances = new WeakMap<StaffAuth, StaffAuthInstance>();
 export function createStaffAuthInstance(deps: StaffAuthDeps = {}): StaffAuth {
   const instance = surfacingUnavailable(build(deps));
   const auth: StaffAuth = {
-    handler: (request: Request) => instance.handler(request),
+    // A staff code goes to staff addresses only: one refusal, staff address or not.
+    handler: async (request: Request) =>
+      sameCodeRefusal(request, SIGN_IN_PATH, await instance.handler(request)),
     api: instance.api as unknown as Record<string, StaffAuthEndpoint>,
   };
   instances.set(auth, instance);

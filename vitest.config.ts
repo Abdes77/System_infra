@@ -897,11 +897,11 @@ export function globMatches(file: string, glob: string): boolean {
  * load.
  */
 export const ALONE_FILES: Record<string, string> = {
-  // A fresh connection per table, role and tenant database in every test: 3.7 to 4.1 s a test
-  // alone under `pnpm test:split` (two tenant databases), 4.1 to 4.4 s a test beside the suite
-  // in `pnpm verify`; 5 s timeouts in whole `pnpm test:split` runs while other files ran beside
-  // it (TVSPS04 review, TVSPS05).
-  'packages/db/test/contract/sql-isolation.test.ts': 'near its 5 s limit when not alone',
+  // A fresh connection per table, role and tenant database. Since 23 December 2026 in cases of
+  // 20 tables, about 0.4 to 0.6 s each alone; before, one case held every table and passed 5 s
+  // beside other files (TVSPS04 review, TVSPS05). Not measured beside the suite since the cut,
+  // so it stays here.
+  'packages/db/test/contract/sql-isolation.test.ts': 'opens a fresh connection per table and role',
   // A measurement of the job path's speed (TK4: the second tenant's p95 wait from commit to
   // start at most 3 s; real commits, dispatcher and worker in one process): p95 1.26 to 1.29 s
   // (phase 1) and 1.33 to 1.70 s (phase 2) alone; 3,527 ms in GitHub's verify on 21 December
