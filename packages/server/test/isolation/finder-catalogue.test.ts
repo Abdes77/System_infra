@@ -73,10 +73,10 @@ const tenants = (): [Tenant, Tenant] => [
 ];
 
 describe('two tenants and one reader', () => {
-  it('are answered the same with and without the calls of the other, in either order', async () => {
-    const [a, b] = tenants();
+  const answeredAlike = async ([a, b]: [Tenant, Tenant]) => {
     const alone = [await told(reader().reader, a), await told(reader().reader, b)] as const;
     expect(alone[0].length).toBeGreaterThan(2);
+    expect(alone[0]).not.toEqual(alone[1]);
     const shared = reader().reader;
     expect(await told(shared, a)).toEqual(alone[0]);
     expect(await told(shared, b)).toEqual(alone[1]);
@@ -85,6 +85,25 @@ describe('two tenants and one reader', () => {
     expect(await inTurns(reader().reader, b, a)).toEqual([alone[1], alone[0]]);
     const together = reader().reader;
     expect(await Promise.all([told(together, a), told(together, b)])).toEqual([...alone]);
+  };
+
+  it('are answered the same with and without the calls of the other, in either order', () =>
+    answeredAlike(tenants()));
+
+  it('also when both search for the same: only the salt tells them apart', async () => {
+    const [a, b] = tenants();
+    await answeredAlike([a, { ...b, search: a.search }]);
+    const { reader: shared } = reader();
+    // Each has an order of its own, also when the other asked just before.
+    const first = (await shared.page(a.search, a.salt, null)).places.map(({ id }) => id);
+    const second = (await shared.page(a.search, b.salt, null)).places.map(({ id }) => id);
+    expect(second).not.toEqual(first);
+    // And the walk of one is not the other's to go on with.
+    const { next } = await shared.page(a.search, a.salt, null);
+    expect(next).not.toBeNull();
+    await expect(shared.page(a.search, b.salt, next)).rejects.toMatchObject({
+      code: 'cursor_invalid',
+    });
   });
 
   it('neither answer, error, cursor nor key that is read holds a salt', async () => {
@@ -109,7 +128,8 @@ describe('two tenants and one reader', () => {
       ])
         errors.push(await call().catch((e: Error) => e));
     }
-    for (const error of errors) expect(error).toBeInstanceOf(Error);
+    const refused = ['cursor_invalid', 'cursor_invalid', 'search_invalid'];
+    expect(errors.map((e) => (e as { code?: string }).code)).toEqual([...refused, ...refused]);
     const seen = [
       JSON.stringify(answers),
       ...cursors.map((cursor) => Buffer.from(cursor, 'base64url').toString()),

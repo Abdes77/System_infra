@@ -188,6 +188,54 @@ describe('page', () => {
     expect(pages.at(-1)?.places.length).toBeGreaterThan(0);
   });
 
+  it('at the very border of a page: no place twice, none left out, no empty page behind the last', async () => {
+    for (const [sizes, pages] of [
+      [[499], [499]],
+      [[500], [500]],
+      [[501], [500, 1]],
+      [[1_000], [500, 500]],
+      [[250, 250], [500]],
+      [
+        [500, 500],
+        [500, 500],
+      ],
+      [
+        [250, 250, 250, 250],
+        [500, 500],
+      ],
+    ] as const) {
+      // Each number is a square of its own, 2 degrees north of the one before.
+      const places = sizes.flatMap((many, at) =>
+        Array.from({ length: many }, (_, n) =>
+          place('NO', `${at}-${String(n).padStart(4, '0')}`, 57 + 2 * at, 10),
+        ),
+      );
+      const { reader } = readerOf(catalogue('NO', places), RELEASE);
+      const search = { categories: ['cafe'], places: [area('NO'), area('NO', { region: 'XX' })] };
+      const walked = await walk(reader, search, 'one');
+      expect(walked.pages.map((page) => page.places.length)).toEqual(pages);
+      expect([...walked.ids].sort()).toEqual(places.map(({ id }) => id).sort());
+    }
+  });
+
+  it('two countries that share a square of one name: each has its own file, each place once', async () => {
+    // Beside a border one tile has places of both.
+    const both = ['NO', 'SE'].map((country) =>
+      Array.from({ length: 700 }, (_, n) =>
+        place(country, `${country}${String(n).padStart(4, '0')}`, 60, 12),
+      ),
+    );
+    const files = new Map(both.flatMap((own, at) => [...catalogue(at ? 'SE' : 'NO', own)]));
+    const squares = [...files.keys()].filter(isSquareFile);
+    expect(squares).toHaveLength(2);
+    expect(new Set(squares.map(fileName)).size).toBe(1);
+    const { reader } = readerOf(files, RELEASE);
+    const search = { categories: [], places: [area('SE'), area('NO')] };
+    const { pages, ids } = await walk(reader, search, 'one');
+    expect(pages.map((page) => page.places.length)).toEqual([500, 500, 400]);
+    expect([...ids].sort()).toEqual(both.flat().map(({ id }) => id));
+  });
+
   it('is the same for one release, search and salt, in a fresh process state and another cache', async () => {
     const first = await walk(readerOf(wideFiles, RELEASE).reader, WIDE, 'one');
 
@@ -380,6 +428,24 @@ describe('page', () => {
     ).rejects.toMatchObject({ code: 'catalogue_missing' });
     expect(pages.length).toBeGreaterThan(0);
     expect(pages).toEqual(intact.pages.slice(0, pages.length));
+  });
+
+  it('an error of the store in the middle of a page passes through; the same cursor goes on later', async () => {
+    const { store, reader } = readerOf(wideFiles, RELEASE);
+    const intact = await walk(readerOf(wideFiles, RELEASE).reader, WIDE, 'one');
+    const first = await reader.page(WIDE, 'one', null);
+    const down = new Error('the store is down');
+    const { readShared } = store;
+    let left = 3;
+    store.readShared = async (key) => {
+      left -= 1;
+      if (left < 0) throw down;
+      return readShared(key);
+    };
+    await expect(reader.page(WIDE, 'one', first.next)).rejects.toBe(down);
+    store.readShared = readShared;
+    const rest = await walk(reader, WIDE, 'one', first.next);
+    expect([first, ...rest.pages]).toEqual(intact.pages);
   });
 });
 
