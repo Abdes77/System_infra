@@ -39,7 +39,7 @@ Needs: TWRK2 and T16C in `main`. TRNT4 and T17S are not needed. This page quotes
 - **Q54.404 Others cannot take what is held.** `registerStockHolds(read)` in T16C's posting (A16-54-1): an issue or a transfer that would go below the holds of others answers `reserved`; a count and an adjustment pass, and the lists then show the holds as short. The order that holds is let through for its own quantity. The reader looks at rows, not at the feature (design 6.12). A company without such rows pays one indexed read per posting.
 - **Q54.405 Taking.** `work.parts.take({ rowId } or { lineId, warehouseId, quantity }, commandId)`: one issue move with the row as source, posted in the same change with the store `stock` of `system.ts` (design 20), after our own checks of right, warehouse (`partsWarehouses`) and legal entity (design 6.6); the cost at which it left is kept as money.
 - **Q54.406 Giving back.** `work.parts.giveBack({ rowId, quantity, commandId })`: a new row `returned` and one receipt with that row as source, dated today, with its share of the cost of the taken row as the line's `value` (A16-54-3; `NewMoveLine` has only a price per unit today); the last piece brings the rest, so the sums are exact. More than was taken is refused (`more_than_taken`), a billed line too (`line_billed`). For a finished internal order the follower `own_costs` is wanted.
-- **Q54.414 What goes on the bill.** Billing checks `part_not_taken` and `part_quantity_differs` (taken less returned against the line's quantity); `work.parts.toLine({ lineId, commandId })` sets the quantity to it, not on a billed or approved line.
+- **Q54.414 What goes on the bill.** TWRK4 registers `partsTaken` (rows, not the feature). Billing checks `part_not_taken` and `part_quantity_differs` (taken less returned against the line's quantity); `work.parts.toLine({ lineId, commandId })` sets the quantity to it, not on a billed or approved line.
 - **Q54.407 Who holds it.** `work.parts.holds({ productId })`: per warehouse the quantity and the order's number, or "another order" if the reader may not see it.
 - **Q54.408 Below cost.** `below_cost` of the line is true after discount below unit cost, seen only by those who see costs. A sale over the counter is an order of the type `counter` with part lines only, so it is in the same list. `partsSalesTotals(ctx, { from, to, by, orgUnitId? })` for part 57, `by: 'orgUnit' | 'month'`: amount, cost and count of billed part lines; without the tag `cost` the cost is absent, never zero.
 - **Q54.409 Not from stock.** A part bought for the job is a line of kind `outside`: cost typed by someone who may see costs, supplier and reference as text. It is never booked on a unit from here (D16).
@@ -104,12 +104,22 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWRK4S04 | The hook | `registerStockHolds` in the posting | an ordinary issue is refused; the holder is not; feature off: still refused; a count that finds less than is held; no holds: unchanged results of T16C's tests | opus, high | fable, high | Q54.404 |
 | TWRK4S05 | Taking | `.take` | a worker without rights on stock; warehouse not allowed or of another entity; same command twice; failure leaves neither move nor row; closed month | opus, high | opus, high | Q54.405 |
 | TWRK4S06 | Giving back | `.giveBack`, `value` on a receipt line, 5442 | take 3 for 10.00, give 2 back, then 1; 2.5 litres; take 4 at 10.00, buy at 20.00, give 1 back, then 3: exact; two at once; closed month; billed line; internal and customer order on their accounts | opus, high | fable, high | Q54.406 |
-| TWRK4S07 | Lists, checks and figures | `.holds`, `.toLine`, the two billing checks, below cost, places, `partsSalesTotals` | taken 4, one back, billed; 3 of 5 taken; order not readable; counter sale in the list; no place reader set; cost absent without the tag | sonnet, medium | opus, high | Q54.407, Q54.408, Q54.414 |
+| TWRK4S07 | Lists, checks and figures | `.holds`, `.toLine`, the two billing checks, below cost, places, `partsSalesTotals` | one line taken and one not, both billed, `work.parts` switched off between: each leaves the stock exactly once; taken 4, one back, billed; 3 of 5 taken; order not readable; counter sale in the list; no place reader set; cost absent without the tag | sonnet, medium | opus, high | Q54.407, Q54.408, Q54.414 |
 | TWRK4S08 | Screen: parts of a job | screen 14 of design section 16 | component tests of every state; `e2e/work-parts.spec.ts` (new); hold, take, give back on a phone | opus, high | opus, high | Q54.413 |
 | TWRK4S09 | Screen: below cost | screen 15 of design section 16 | component tests of every state; `e2e/work-below-cost.spec.ts` (new); absent for who sees no costs | opus, high | opus, high | Q54.413 |
 | TWRK4S10 | Measuring | KWRK3, KWRK7, KWRK9 in `tools/kpi/work.mjs`; K1 and K2 cases; time of K1 before and after | the KPIs run in the gate, each with a planted fault it must find | opus, high | opus, high | all |
 | TWRK4S11 | Acceptance and documents | ARCHITECTURE, HOWTO where a pattern is new, pictures of the screens for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/work/` | sonnet, medium | opus, high | all |
 | TWRK4S12 | Independent review of the track | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired; the reviewer runs the tests, tries to break them and lists what was run and read | opus, high | fable, high | all |
+
+## Carried into the steps
+
+From the reading of the design on 24 December 2026; the step named does it and tests it.
+
+- S02: the procedure is `work.parts.choose({ orderId, lineId?, productId, quantity?, commandId })`; it calls `fillPart`. Acceptance 1 goes through it, as a mechanic.
+- S03: `releaseHolds` for staff, and its line in the runbook: with `work.parts` off nobody else can release a held part.
+- S05: read T16C's posting code first and correct the type list of the store `stock` if it needs another type (design 20, same review).
+- S05, S06: T16I, T16L and T17S are no needs. Their cases run when they are in `main`, else against stand-ins, and are repeated by the closing step of whichever is later.
+- S01: a part keeps its order and its line from being removed (`onDelete: block`).
 
 ## Acceptance of the track
 
@@ -122,4 +132,4 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 ## Deploy
 
-Deploy: migration 5440 runs; no variable is needed; nothing changes until `work.parts` is on.
+Deploy: migrations 5440 and, if T16C has not brought it, 5442 run; no variable is needed; nothing changes until `work.parts` is on.

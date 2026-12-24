@@ -98,6 +98,12 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWRK11S06 | Acceptance and documents | ARCHITECTURE, HOWTO where a pattern is new, pictures of the screens for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/work/` | sonnet, medium | opus, high | all |
 | TWRK11S07 | Independent review of the track | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired; the reviewer runs the tests, tries to break them and lists what was run and read | opus, high | fable, high | all |
 
+## Carried into the steps
+
+From the reading of the design on 24 December 2026; the step named does it and tests it.
+
+- S02: a loan keeps its order from being removed (`onDelete: block`).
+
 ## Acceptance of the track
 
 1. A lent unit cannot be lent, sold or reserved until return and reading are written; the fee is on the order (13.08).

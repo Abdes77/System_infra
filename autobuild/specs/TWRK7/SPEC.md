@@ -113,6 +113,13 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWRK7S13 | Acceptance and documents | ARCHITECTURE, HOWTO where a pattern is new, pictures of the screens for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/work/` | sonnet, medium | opus, high | all |
 | TWRK7S14 | Independent review of the track | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired; the reviewer runs the tests, tries to break them and lists what was run and read | opus, high | fable, high | all |
 
+## Carried into the steps
+
+From the reading of the design on 24 December 2026; the step named does it and tests it.
+
+- S07: `view` and `run` of the link ask for `work.estimates` themselves; with the feature off the page says "Not available at the moment".
+- S01: a report keeps its order from being removed (`onDelete: block`).
+
 ## Acceptance of the track
 
 1. A report with checks, readings, photos, advice and next service is signed; nobody can change it and its PDF can be fetched (14.05).

@@ -22,7 +22,7 @@
     "TIP14",
     "TUI01"
    ],
-   "steps_estimate": 21,
+   "steps_estimate": 24,
    "branch": "claude/final-build-twrk1",
    "priority": 4
   },
@@ -36,7 +36,7 @@
     "T15Q",
     "TFIN13"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 17,
    "branch": "claude/final-build-twrk2",
    "priority": 4
   },
@@ -47,7 +47,7 @@
    "needs": [
     "TWRK1"
    ],
-   "steps_estimate": 14,
+   "steps_estimate": 15,
    "branch": "claude/final-build-twrk3",
    "priority": 4
   },
@@ -58,7 +58,7 @@
    "needs": [
     "TWRK3"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 15,
    "branch": "claude/final-build-twrk8",
    "priority": 4
   },

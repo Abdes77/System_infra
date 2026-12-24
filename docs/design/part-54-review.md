@@ -75,4 +75,40 @@ Verdict: **not ready to build as written**. 10 MUST, 11 SHOULD, 8 NOTE. Of the 2
 | 28 | NOTE | Tracks of parts 49, 53 and 57 are not in the catalogue yet | Said in section 15; TWRK2 waits until part 53's list is in `main` |
 | 29 | NOTE | TWRK6 carried rules about files it does not own | A sentence in its spec |
 
-**What no reviewer saw:** part 52's own design (reserving a unit, signatures, `mayContact` are taken from its needs table only); part 49 and part 55 beyond their references to this part; the mock-ups; whether the measuring scripts can fill 1,000,000 orders and 5,000,000 lines in the time given; T12I's code; the classes of part 46; webhooks and workflows as readers of the new topics; TWRK9 against TIP7's real interface; what part 48 answers for a consigned unit on a customer's order (asked in A48-54-11). The repairs of round 2 themselves were read by no independent reviewer. Nothing was run but `pnpm check`: there is no code yet.
+**What no reviewer saw in rounds 1 and 2:** part 52's own design (reserving a unit, signatures, `mayContact` are taken from its needs table only); part 49 and part 55 beyond their references to this part; the mock-ups; whether the measuring scripts can fill 1,000,000 orders and 5,000,000 lines in the time given; T12I's code; the classes of part 46; webhooks and workflows as readers of the new topics; TWRK9 against TIP7's real interface; what part 48 answers for a consigned unit on a customer's order (asked in A48-54-11). The repairs of round 2 themselves were read by no independent reviewer. Nothing was run but `pnpm check`: there is no code yet.
+
+## Round 3: the reading on the stronger model (24 December 2026, on `0ebdc0cc6`)
+
+Verdict: **may land after 6 MUSTs**. The repairs of round 2 in followers, links, settling, cost entries and the three stores hold. All six are repaired.
+
+| No. | Finding | Repair |
+| --- | --- | --- |
+| M1 | An erasure remembered only the records it had touched; an order unlinked or deleted between the restore point and the erasure came back with its text | It remembers the person and looks again; deleted rows too (4.5, 4.6, TWRK1S14a, b) |
+| M2 | The replay does not run as `erp_migrator`; the guard would have refused it and rolled the restore back | The core sets and empties `erp.work_erase` itself; tested through the real swap (4.5, TWRK1S14b) |
+| M3 | History returns with a restore and nothing redacted it again; comments and draft invoices were forgotten | `redacted_at` per record, emptied by the replay; T12I asks for what is open, comments included; `draft_open` (4.5, 4.6, A12-54-2) |
+| M4 | The guard named tables of five later tracks | It reads `bill_count` and `holding` of the order only; every child type has `order` with `onDelete: block` (4.3) |
+| M5 | Part lines nobody took lost their product and never left the stock | They keep it; only a line with a taken row goes without (6.6, Q54.207) |
+| M6 | C54-1 promised more than the rights allow | C54-1 and section 7 say what an approver can still see; screen 12 shows no sum and no comparison while the setting is off; the stricter way is offered with its cost |
+
+## Carried into the briefs
+
+Each stands under "Carried into the steps" in the spec of its track, and the named step does and tests it.
+
+| Point | Where |
+| --- | --- |
+| A procedure that calls `fillPart` | `work.parts.choose`: 6.1, TWRK4S02 |
+| A feature that is off does not stop ordinary editing | 6.12, TWRK1S09 |
+| `today` and `accept` only where they belong | 6.1, TWRK1S10b, TWRK5S03 |
+| `claimBilling` asks again for the right, every refusal and `part` under its lock | TWRK2S08 |
+| The type list of the store `stock` may be corrected under the same review | section 20, TWRK1S03, TWRK4S05 |
+| Support sign-in is refused by `messages.*`, as a named test | TWRK6S03 |
+| A company's own condition on lines stays in the store for one order | section 7, TWRK1S11 |
+| `work_stations` is `keep` | 4, 4.6, TWRK8S06 |
+| Release of held parts by staff while the feature is off | 6.12, TWRK4S03 |
+| The link asks for `work.estimates` | TWRK7S07 |
+| Tests against T16I, T16L and T17S, which are no needs | TWRK2S08, TWRK4S05, S06 |
+| A57-54-1 names TWRK4; A16-54-3 names the column | 5.4 |
+| Steps too large | split into a and b: TWRK1S10, S14, S16; TWRK2S09; TWRK3S08; TWRK8S07, S10 |
+| KWRK2: how it is filled, and as whom it is measured | 13, TWRK1S19 |
+
+`docs/design/part-54-STATE.md` was a working note of an earlier stage and was removed on purpose; no document of the branch mentions it as existing.

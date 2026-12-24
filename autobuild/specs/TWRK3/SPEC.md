@@ -107,13 +107,21 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWRK3S05 | Deciding | `.decide`, notices | own refused; two approvers at once; span only for planners | opus, high | fable, high | Q54.307, Q54.308 |
 | TWRK3S06 | The plan | `.board` | limits; hidden titles; slot in absence marked | opus, high | opus, high | Q54.304, Q54.308 |
 | TWRK3S07 | Suggesting | `.suggest` | respects everything the board shows; none found | sonnet, medium | opus, high | Q54.305 |
-| TWRK3S08 | Days off, capacity, leaving | `work_day_off`, `daysOff`, `capacityTotals`, member eraser | branch and all; days across a change of the clock; per person refused; erased and restored | opus, high | opus, high | Q54.302, Q54.314 |
+| TWRK3S08a | Days off and capacity | `work_day_off`, `daysOff`, `capacityTotals` | branch and all; days across a change of the clock; per person refused | opus, high | opus, high | Q54.302, Q54.314 |
+| TWRK3S08b | A member who leaves | member eraser and its handler for the replay | hours, costs, future slots, absences; erased and restored through the real swap | opus, high | fable, high | Q54.314 |
 | TWRK3S09 | Screen: the plan | screen 8 of design section 16 | component tests of every state; `e2e/work-plan.spec.ts` (new); plan by keyboard; "Away" and no reason | opus, high | opus, high | Q54.315 |
 | TWRK3S10 | Screen: people and days off | screen 9 of design section 16 | component tests of every state; `e2e/work-people.spec.ts` (new); without the action the page is not there | opus, high | opus, high | Q54.315 |
 | TWRK3S11 | Screen: leave | screen 10 of design section 16 | component tests of every state; `e2e/work-leave.spec.ts` (new); ask, decide as another person | opus, high | opus, high | Q54.315 |
 | TWRK3S12 | Measuring | KWRK2, KWRK3, KWRK4, KWRK15 in `tools/kpi/work.mjs`; K1 and K2 cases; time of K1 before and after | the KPIs run in the gate, each with a planted fault it must find | opus, high | opus, high | all |
 | TWRK3S13 | Acceptance and documents | ARCHITECTURE, HOWTO where a pattern is new, pictures of the screens for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/work/` | sonnet, medium | opus, high | all |
 | TWRK3S14 | Independent review of the track | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired; the reviewer runs the tests, tries to break them and lists what was run and read | opus, high | fable, high | all |
+
+## Carried into the steps
+
+From the reading of the design on 24 December 2026; the step named does it and tests it.
+
+- S08b: each handler of the member eraser runs in the replay through the real swap, not against the core alone.
+- S03: a slot keeps its order from being removed (`order` with `onDelete: block`).
 
 ## Acceptance of the track
 

@@ -115,6 +115,12 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWRK6S12 | Acceptance and documents | ARCHITECTURE, HOWTO where a pattern is new, pictures of the screens for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/messages/` | sonnet, medium | opus, high | all |
 | TWRK6S13 | Independent review of the track | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired; the reviewer runs the tests, tries to break them and lists what was run and read | opus, high | fable, high | all |
 
+## Carried into the steps
+
+From the reading of the design on 24 December 2026; the step named does it and tests it.
+
+- S03: a support sign-in is a session **as a member** with `supportStaffId` (`packages/server/src/auth/index.ts`). Every procedure `messages.*` refuses such a session with `support_session`, and the feed and notices carry no messages in it. Named test: "a support session cannot read, send or list messages (C54-6)".
+
 ## Acceptance of the track
 
 1. Two people and a group write to each other with a file, a mention and a record; the mention opens the right place (02.08).

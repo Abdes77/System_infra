@@ -34,7 +34,7 @@ Needs: TWRK4, TWRK8, TIP3 and TPREP2 in `main`. This page quotes what the track 
 ## Requirements
 
 - **Q54.501 What the costs should be.** `ownCosts(order, entries, parts)`, pure: `work` from approved time, `part` from taken rows less returned ones; both in the currency of the order's legal entity. An empty cost is not zero: the answer names it as missing. Lines of kind `outside` and `fee` are not in it.
-- **Q54.502 Booking.** The follower `own_costs` as design 6.7: internal orders finished once and not cancelled, on the holding of the day the order was made or first finished (5451, written once); the entry that stands is reversed as a whole and written anew with the target less the other standing rows, in one change with the row of `tenant.work_unit_costs` (5450); keys with order, kind, number and round; an amount of zero is only the taking back.
+- **Q54.502 Booking.** The follower `own_costs` as design 6.7: internal orders finished once and not cancelled, on the holding of the day the order was made or first finished (column `holding`, made by TWRK1, written once); the entry that stands is reversed as a whole and written anew with the target less the other standing rows, in one change with the row of `tenant.work_unit_costs` (5450); keys with order, kind, number and round; an amount of zero is only the taking back.
 - **Q54.503 The month.** The first row has the day of the first finish in the legal entity's zone. A month counts as closed when it is closed for the order's **or** the holding's legal entity. The follower changes the row with the highest number whose month is open; none: `month_closed`, nothing is changed. *Book it today* (`work.follow.retry` with `today: true`, action `finish`, tag `cost`) writes the difference as a further row, dated today. Older than 90 days: `too_old` (design 4.4). Nothing goes to the ledger from here (D16).
 - **Q54.504 The stage.** The follower `stage` calls `finishStep` when the order is done or closed and `reopenStep` when it is not, from the order's present state, with the order as source. Finishing again after a reopen **finishes the step again when the order itself had reopened it**, and moves nothing when a person moved the step meanwhile. `checklist_missing` and `photos_missing` count as `done`, with a note on the order and without a rollback: part 50 finishes the step itself later (design 6.7). Acts for a person as design 4.4 says; older than 30 days: `too_old`.
 - **Q54.505 Taken over by hand.** Somebody took our entry back in the unit's costs: `changed_by_hand`, nothing is booked again by itself; *Leave it as it is* (`accept: true`) marks the row `accepted`: it counts with its amount and is never changed again; a later difference goes into a new row.
@@ -95,7 +95,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TWRK5S01 | Costs, pure | `ownCosts` | returned parts, late time, zero and missing cost | sonnet, medium | opus, high | Q54.501 |
-| TWRK5S02 | Booking | 5450, 5451, follower `own_costs` | two at once; killed between; own, consigned, sold, not ours; customer order; locks with a second change on the same unit | opus, high | fable, high | Q54.502 |
+| TWRK5S02 | Booking | 5450, column `holding` mapped, follower `own_costs` | two at once; killed between; own, consigned, sold, not ours; customer order; locks with a second change on the same unit | opus, high | fable, high | Q54.502 |
 | TWRK5S03 | Late changes and the month | reverse and rebook, *Book it today* | approval taken back; part returned; month closed for one of two companies; booked today and then changed again; the first month opened again; reversed by hand, accepted, then 20 more: 20 is booked; cancelled after a reopen; 91 days | opus, high | fable, high | Q54.502, Q54.503, Q54.505 |
 | TWRK5S04 | The stage | follower `stage` | done, reopened, done again; moved by hand between; two steps with one template; card ended; checklist missing, then completed: the step finishes without us | opus, high | opus, high | Q54.504 |
 | TWRK5S05 | Screen: cost on the unit | screen 16 of design section 16 | component tests of every state; `e2e/work-unit-cost.spec.ts` (new); a closed month is booked today; absent without the tag | opus, high | opus, high | Q54.506 |
@@ -103,6 +103,12 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWRK5S07 | Measuring | KWRK9, KWRK11, KWRK14 in `tools/kpi/work.mjs`; K1 and K2 cases; time of K1 before and after | the KPIs run in the gate, each with a planted fault it must find | opus, high | opus, high | all |
 | TWRK5S08 | Acceptance and documents | ARCHITECTURE, HOWTO where a pattern is new, pictures of the screens for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/work/` | sonnet, medium | opus, high | all |
 | TWRK5S09 | Independent review of the track | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired; the reviewer runs the tests, tries to break them and lists what was run and read | opus, high | fable, high | all |
+
+## Carried into the steps
+
+From the reading of the design on 24 December 2026; the step named does it and tests it.
+
+- S03: *Book it today* and *Leave it as it is* are refused with `not_applicable` where the row does not stand at `month_closed` or `changed_by_hand`; otherwise a person could choose the month a cost falls into.
 
 ## Acceptance of the track
 
@@ -113,4 +119,4 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 ## Deploy
 
-Deploy: migrations 5450 and 5451 run; no variable is needed; nothing changes until `work.own_units` is on.
+Deploy: migration 5450 runs; no variable is needed; nothing changes until `work.own_units` is on.
