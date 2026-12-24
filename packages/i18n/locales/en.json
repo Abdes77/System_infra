@@ -2683,6 +2683,12 @@
           "out_of_range": "Type 1 to 1,000,000, or leave it empty."
         }
       }
+    },
+    "limitZero": {
+      "noLimit": "No limit",
+      "default": "Default: {{value}}",
+      "helpNoLimit": "0 does not block: it means no limit.",
+      "helpDefault": "0 does not block: it means the default of {{value}}."
     }
   },
   "emails": {

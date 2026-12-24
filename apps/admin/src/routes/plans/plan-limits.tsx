@@ -17,7 +17,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, issuesOf } from '../../api';
 import { EmptyBox, Field, issueKeys, TableBox } from '../../views/page-parts';
-import { KNOWN_LIMIT_KEYS, limitDefault, limitName } from './limit-names';
+import { KNOWN_LIMIT_KEYS, limitDefault, limitName, zeroHelp, zeroValue } from './limit-names';
 import { LiveQuestion } from './live-question';
 import { planScope, storePlan, wholeNumber } from './queries';
 
@@ -207,6 +207,7 @@ export function PlanLimits({
                           <Field
                             id="limit-edit-value"
                             label={t('plansPage.valueOf', { name })}
+                            help={zeroHelp(t, key, number)}
                             error={said('row', 'value')}
                           >
                             {(control) => (
@@ -223,7 +224,8 @@ export function PlanLimits({
                           </Field>
                         </form>
                       ) : (
-                        number.format(amount)
+                        ((amount === 0 ? zeroValue(t, key, number) : null) ??
+                        number.format(amount))
                       )}
                     </TableCell>
                     {canWrite ? (
@@ -338,7 +340,12 @@ export function PlanLimits({
               )}
             </Field>
           ) : null}
-          <Field id="limit-value" label={t('plansPage.value')} error={said('add', 'value')}>
+          <Field
+            id="limit-value"
+            label={t('plansPage.value')}
+            help={zeroHelp(t, choice === OTHER ? typedKey.trim() : choice, number)}
+            error={said('add', 'value')}
+          >
             {(control) => (
               <Input
                 {...control}

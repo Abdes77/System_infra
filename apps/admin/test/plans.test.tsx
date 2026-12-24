@@ -781,3 +781,24 @@ describe('the names of the limits', () => {
     expect(limitDefault('made.up_key')).toBeNull();
   });
 });
+
+describe('a limit of 0', () => {
+  it('is said for a quota and a key with a default, and nothing for an unknown key', async () => {
+    stored = [plan({ limits: { 'records.count': 0, 'import.rows': 0, 'made.up_key': 0 } })];
+    await drawPlan('standard');
+    const shown = (key: string) => limitRow(key).querySelector('td')?.textContent;
+    expect(shown('records.count')).toBe(tx('limitZero.noLimit'));
+    expect(shown('import.rows')).toBe(tx('limitZero.default', { value: '5,000' }));
+    expect(shown('made.up_key')).toBe('0');
+    const help = () => document.getElementById('limit-edit-value-help')?.textContent ?? null;
+    for (const [key, said] of [
+      ['records.count', tx('limitZero.helpNoLimit')],
+      ['import.rows', tx('limitZero.helpDefault', { value: '5,000' })],
+      ['made.up_key', null],
+    ] as const) {
+      await click(change(limitName(i18n.getFixedT(null, 'admin'), key)));
+      expect(help()).toBe(said);
+      await click(button(limitRow(key), 'Cancel'));
+    }
+  });
+});

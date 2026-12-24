@@ -273,11 +273,11 @@ describe('the limits', () => {
     });
     expect(limit('imports.schedules')).toMatchObject({
       name: tx('limitNames.imports_schedules'),
-      values: ['10', '–', '–', '10'],
+      values: ['10', '–', '–', tx('limitZero.default', { value: '10' })],
     });
     expect(limit('roles.perUser')).toMatchObject({
       name: tx('limitNames.roles_perUser'),
-      values: ['200', '–', '–', '200'],
+      values: ['200', '–', '–', tx('limitZero.default', { value: '200' })],
     });
   });
 
@@ -306,6 +306,23 @@ describe('the limits', () => {
     server.limits = { 'made.up_key': 3 };
     await draw();
     expect(limit('made.up_key').values).toEqual(['–', '–', '3', '3']);
+  });
+
+  it('says what 0 does: a quota has no limit, another key its default, an unknown key stays 0', async () => {
+    server.limits = { 'records.count': 0, 'import.rows': 0, 'made.up_key': 0 };
+    await draw();
+    expect(limit('records.count').values[3]).toBe(tx('limitZero.noLimit'));
+    expect(limit('import.rows').values[3]).toBe(tx('limitZero.default', { value: '5,000' }));
+    expect(limit('made.up_key').values[3]).toBe('0');
+    const value = () => field(host(), tx('planTab.limitValue'));
+    const help = () => document.getElementById('limit-value-help')?.textContent ?? null;
+    await type(field(host(), tx('planTab.limitKey')), 'records.count');
+    expect(help()).toBe(tx('limitZero.helpNoLimit'));
+    expect(value().getAttribute('aria-describedby')).toContain('limit-value-help');
+    await type(field(host(), tx('planTab.limitKey')), 'import.rows');
+    expect(help()).toBe(tx('limitZero.helpDefault', { value: '5,000' }));
+    await type(field(host(), tx('planTab.limitKey')), 'made.up_key');
+    expect(help()).toBeNull();
   });
 
   it('gives the workflow limits their names', async () => {
@@ -414,6 +431,34 @@ describe('a change of the plan', () => {
     expect(writes()).toEqual([]);
   });
 
+  it('says "no limit" for a quota at 0 or unset, the default for a default key, else "no value"', async () => {
+    const [pro, small] = PLANS as [(typeof PLANS)[number], (typeof PLANS)[number]];
+    const held = [pro.limits, small.limits];
+    pro.limits = {
+      'records.count': 100,
+      'storage.bytes': 100,
+      'import.rows': 100,
+      'made.up_key': 7,
+    };
+    small.limits = { 'records.count': 0 };
+    try {
+      await draw();
+      await choose('small');
+      await click(planButton());
+      const line = (name: string, from: string, to: string) =>
+        tx('planTab.ask.limit', { name, from, to });
+      const noLimit = tx('limitZero.noLimit');
+      expect([...dialog().querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+        line(tx('limitNames.import_rows'), '100', tx('limitZero.default', { value: '5,000' })),
+        line('made.up_key', '7', tx('planTab.ask.noValue')),
+        line(tx('limitNames.records_count'), '100', noLimit),
+        line(tx('limitNames.storage_bytes'), '100', noLimit),
+      ]);
+    } finally {
+      [pro.limits, small.limits] = held as [Plan['limits'], Plan['limits']];
+    }
+  });
+
   it('names the features and limits that change, and leaves out what an override holds', async () => {
     server.features = { tenant_restore: true };
     server.limits = { 'workflows.active': 3 };
@@ -425,7 +470,7 @@ describe('a change of the plan', () => {
       tx('planTab.ask.limit', {
         name: tx('limitNames.datasources_calls_month'),
         from: '5,000',
-        to: '20,000',
+        to: tx('limitZero.default', { value: '20,000' }),
       }),
       tx('planTab.ask.limit', {
         name: 'made.up_key',
@@ -586,7 +631,8 @@ describe('the states', () => {
   it('empty: without any limit of a plan or an override the listed limits stand at their defaults', async () => {
     server.planKey = 'small';
     await draw();
-    expect(limit('roles.perUser').values).toEqual(['200', '–', '–', '200']);
+    const standing = tx('limitZero.default', { value: '200' });
+    expect(limit('roles.perUser').values).toEqual(['200', '–', '–', standing]);
   });
 
   it('error, with "Try again"', async () => {

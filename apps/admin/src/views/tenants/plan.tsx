@@ -20,7 +20,13 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { api, errorCode } from '../../api';
-import { limitDefault, limitName } from '../../routes/plans/limit-names';
+import {
+  limitDefault,
+  limitName,
+  zeroHelp,
+  zeroMeaning,
+  zeroValue,
+} from '../../routes/plans/limit-names';
 import { plansListQuery, wholeNumber } from '../../routes/plans/queries';
 import {
   ConfirmDialog,
@@ -76,21 +82,29 @@ function withDefaults(limits: readonly Limit[]): Limit[] {
   return [...shown, ...added].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
+/** A limit in force without an override; `byDefault`: the plan sets none that counts. */
+type InForce = { value: number | null; byDefault: boolean };
+
 /** What another plan changes for the workspace; what an override sets stays as it is. */
 type PlanChanges = {
   on: string[];
   off: string[];
-  limits: { key: string; from: number | null; to: number | null }[];
+  limits: { key: string; from: InForce; to: InForce }[];
 };
 
 function planChanges(data: Overrides, target: Plan): PlanChanges {
   const byPlan = data.features.filter((f) => f.override === null);
   const has = (key: string) => target.features.includes(key);
   const now = new Map(data.limits.map((l) => [l.key, l]));
-  /** The value in force without an override; null: the plan sets none and there is no default. */
-  const inForce = (key: string, set: number | null): number | null => {
+  /** The value in force without an override; null: no limit, or no value that is known. */
+  const inForce = (key: string, set: number | null): InForce => {
     const fallback = defaultOf(key);
-    return fallback !== null && !(set !== null && set > 0) ? fallback : set;
+    if (fallback !== null && !(set !== null && set > 0)) {
+      return { value: fallback, byDefault: true };
+    }
+    // A quota at 0 is no limit, as no value is.
+    const open = set === 0 && zeroMeaning(key)?.kind === 'noLimit';
+    return { value: open ? null : set, byDefault: false };
   };
   return {
     on: byPlan.filter((f) => !f.inPlan && has(f.key)).map((f) => f.key),
@@ -103,7 +117,7 @@ function planChanges(data: Overrides, target: Plan): PlanChanges {
         from: inForce(key, now.get(key)?.plan ?? null),
         to: inForce(key, target.limits[key] ?? null),
       }))
-      .filter((l) => l.from !== l.to),
+      .filter((l) => l.from.value !== l.to.value),
   };
 }
 
@@ -388,8 +402,19 @@ function PlanView({
   const limits = withDefaults(data.limits);
   const cell = (value: number | null) => (value === null ? '–' : number.format(value));
   const list = (keys: string[]) => new Intl.ListFormat(i18n.language).format(keys);
-  const amount = (value: number | null) =>
-    value === null ? t('planTab.ask.noValue') : number.format(value);
+  const defaultText = (value: number) => t('limitZero.default', { value: number.format(value) });
+  /** A value of the question before a plan change. */
+  const amount = (key: string, { value, byDefault }: InForce) => {
+    if (value !== null) return byDefault ? defaultText(value) : number.format(value);
+    return zeroMeaning(key)?.kind === 'noLimit' ? t('limitZero.noLimit') : t('planTab.ask.noValue');
+  };
+  /** What a row says is in force. */
+  const effective = (l: Limit) => {
+    const set = l.override ?? l.plan;
+    const fallback = defaultOf(l.key);
+    if (fallback !== null && !(set !== null && set > 0)) return defaultText(fallback);
+    return (set === 0 ? zeroValue(t, l.key, number) : null) ?? cell(l.effective);
+  };
   const changes = question?.changes;
 
   return (
@@ -571,7 +596,9 @@ function PlanView({
                     <TableCell data-slot="limit-default">{cell(defaultOf(l.key))}</TableCell>
                     <TableCell data-slot="limit-plan">{cell(l.plan)}</TableCell>
                     <TableCell data-slot="limit-override">{cell(l.override)}</TableCell>
-                    <TableCell data-slot="limit-effective">{cell(l.effective)}</TableCell>
+                    <TableCell data-slot="limit-effective">
+                      {effective(l)}
+                    </TableCell>
                     {canWrite ? (
                       <TableCell className="text-end">
                         <Button
@@ -621,7 +648,12 @@ function PlanView({
                 </option>
               ))}
             </datalist>
-            <Field id="limit-value" label={t('planTab.limitValue')} error={fieldError('value')}>
+            <Field
+              id="limit-value"
+              label={t('planTab.limitValue')}
+              help={zeroHelp(t, limitKey.trim(), number)}
+              error={fieldError('value')}
+            >
               {(control) => (
                 <Input
                   {...control}
@@ -691,8 +723,8 @@ function PlanView({
                     <li key={l.key}>
                       {t('planTab.ask.limit', {
                         name: limitName(t, l.key),
-                        from: amount(l.from),
-                        to: amount(l.to),
+                        from: amount(l.key, l.from),
+                        to: amount(l.key, l.to),
                       })}
                     </li>
                   ))}
