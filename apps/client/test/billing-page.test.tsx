@@ -258,6 +258,47 @@ describe('who sees what in each state', () => {
   });
 });
 
+/** The filled buttons: the main action of the page. */
+const filled = () =>
+  [...host().querySelectorAll('button[data-variant="default"]')].map((b) => b.textContent);
+
+describe('one main action, and the payment page only with something to manage', () => {
+  it.each<StateName>(['cardless', 'trialEnded'])(
+    '%s without a payment customer: "Add payment" and no payment page',
+    async (name) => {
+      as('payer', { ...STATES[name](), portal: false });
+      await open();
+      expect(button(PORTAL_BUTTON)).toBeUndefined();
+      expect(text()).not.toContain(en.billing.page.payHere);
+      expect(filled()).toEqual([ADD]);
+    },
+  );
+
+  it('a workspace that never paid: "Add payment" without trying the payment page', async () => {
+    as('payer', { ...paid, portal: false });
+    await open();
+    expect(button(PORTAL_BUTTON)).toBeUndefined();
+    expect(filled()).toEqual([ADD]);
+  });
+
+  it('without a customer, has_subscription still leads to the payment page', async () => {
+    stub.checkout.mockRejectedValue(invalid('has_subscription'));
+    as('payer', { ...STATES.cardless(), portal: false });
+    await open();
+    await click(button(ADD));
+    await submit();
+    expect(filled()).toEqual([PORTAL_BUTTON]);
+    expect(document.activeElement).toBe(button(PORTAL_BUTTON));
+  });
+
+  it('a trial with a customer: the payment page stays, not filled', async () => {
+    as('payer', { ...STATES.trialEnded(), portal: true });
+    await open();
+    expect(button(PORTAL_BUTTON)?.dataset.variant).toBe('outline');
+    expect(filled()).toEqual([ADD]);
+  });
+});
+
 describe('the days left of a trial', () => {
   it('counts whole days, rounded up and never below 0', () => {
     const now = new Date('2026-01-10T12:00:00Z');

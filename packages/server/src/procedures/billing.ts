@@ -18,6 +18,7 @@ import {
   createPortalLink,
   createTenantCheckout,
   currentSubscription,
+  customerOfTenant,
   PlanChangeError,
   type PlanChangeRefusal,
   previewPlanChange,
@@ -121,7 +122,8 @@ export const billing = {
       state,
       trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
       billingUser,
-      ...(billingUser ? {} : { payer }),
+      // The read `billing.portal` makes; nothing is asked of the payment service.
+      ...(billingUser ? { portal: (await customerOfTenant(t.tenant.id)) !== null } : { payer }),
     };
   }),
 

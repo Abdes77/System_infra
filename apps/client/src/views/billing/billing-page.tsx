@@ -235,12 +235,25 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
   const offersInstead = (error: unknown) =>
     !held && !paid && !subscribed && errorCode(error) === 'NOT_FOUND';
   const portalMissing = portal.isError && offersInstead(portal.error);
+  // The server says there is no payment customer yet. An older server does not say.
+  const noCustomer = status.portal === false;
   const mayPay =
-    !processing && !held && !paid && !subscribed && (unpaid || portalMissing || notProcessed);
+    !processing &&
+    !held &&
+    !paid &&
+    !subscribed &&
+    (unpaid || noCustomer || portalMissing || notProcessed);
   // With the plan cards, "Continue to payment" stands there; without their answer, the button.
   const canAdd = mayPay && (!selfService || plansFailed);
   // While a payment may be under way only a known subscription can be changed, nothing new paid.
   const choosing = selfService && !processing && (subscribed || (!held && !paid));
+  // The payment page is offered where there is something to manage there.
+  const hasPortal = !processing && !portalMissing && (paid || subscribed || !noCustomer);
+  // One main action: paying or changing the plan where the page offers it, but the payment page
+  // while a payment is overdue on a subscription, and where it is all there is.
+  const choosingButton = choosing && !plansFailed && plans.data?.plans.length !== 0;
+  const portalFirst =
+    hasPortal && !canAdd && (!choosingButton || (subscribed && status.pastDueSince !== null));
   const problem = invalid ?? (paid ? undefined : refusal);
   const seatsWrong = problem !== undefined && SEAT_PROBLEMS.has(problem.key);
   // While a payment page is on its way, "Cancel" could not stop it.
@@ -343,13 +356,13 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
           {t('problems.hasSubscription')}
         </p>
       ) : null}
-      {!portalMissing && !processing ? (
+      {hasPortal ? (
         <div className="flex flex-col items-start gap-2">
           <p className="m-0 text-sm text-muted-foreground">{t('page.payHere')}</p>
           <Button
             ref={portalButton}
             type="button"
-            variant={canAdd ? 'outline' : 'default'}
+            variant={portalFirst ? 'default' : 'outline'}
             disabled={portal.isPending}
             onClick={() => portal.mutate(undefined, leave)}
           >
@@ -419,6 +432,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
           paysNow={status.state === 'trialing'}
           paying={leaving}
           payProblem={refusal}
+          lesser={portalFirst}
           onPay={(planKey, count) => {
             setNotProcessed(false);
             check.reset();

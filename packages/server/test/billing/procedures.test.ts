@@ -69,6 +69,7 @@ describe('billing.status', () => {
       state: 'active',
       trialEndsAt: null,
       billingUser: true,
+      portal: true,
     });
   });
 
@@ -76,6 +77,7 @@ describe('billing.status', () => {
     const res = await app().as(member, host).call('billing.status');
     expect(res.status).toBe(200);
     expect((res.data as { billingUser: boolean }).billingUser).toBe(false);
+    expect(res.data).not.toHaveProperty('portal');
   });
 
   it('shows the non-payment clock and answers while the workspace is read-only or shut', async () => {

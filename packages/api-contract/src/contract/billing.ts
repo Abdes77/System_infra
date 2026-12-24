@@ -44,6 +44,11 @@ export const billingStatusSchema = z.object({
   trialEndsAt: z.string().nullable().optional(),
   /** The user is the tenant's billing user and may open the portal. */
   billingUser: z.boolean(),
+  /**
+   * The workspace has a customer at the payment service, so `billing.portal` has a page to open;
+   * given only to the billing user.
+   */
+  portal: z.boolean().optional(),
   /** Who to ask to pay; given to everyone but the billing user, and only when it is known. */
   payer: z.object({ name: z.string(), email: z.string() }).nullable().optional(),
 });
