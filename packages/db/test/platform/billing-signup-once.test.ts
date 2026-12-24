@@ -100,6 +100,64 @@ describe('signup_checkout_session and signup_checkout_store', () => {
   });
 });
 
+describe('billing_unprovisioned', () => {
+  const failed = { subscriptionId: 'sub_1', invoiceId: 'in_1', reason: 'failed' } as const;
+  const alertsOf = (id: string) =>
+    sql(
+      `select rule, code, severity, subject_kind, params, resolved_at is not null as resolved
+         from platform.alerts where key = $1 order by first_seen_at`,
+      [`billing_unprovisioned:${id}`],
+    );
+
+  it('one open alert per paid signup, ids and a reason only, until the workspace is there', async () => {
+    const id = uuid();
+    signups.push(id);
+    await sql(`insert into platform.plans (key, name) values ('standard', 'Standard')
+               on conflict do nothing`);
+    await api().signup_create({
+      id,
+      email: `once.${id}@example.test`,
+      userId: uuid(),
+      companyName: 'Once',
+      subdomain: `once${id.replaceAll('-', '').slice(-12)}`,
+      planKey: 'standard',
+      seats: 1,
+    });
+    // Not paid, or unknown: nothing to tell.
+    expect(await api().billing_unprovisioned(id, failed)).toBe(false);
+    expect(await api().billing_unprovisioned(uuid(), failed)).toBe(false);
+    await api().signup_mark_paid(id);
+    expect(await api().billing_unprovisioned(id, { ...failed, reason: 'other' as never })).toBe(
+      false,
+    );
+    expect(await alertsOf(id)).toEqual([]);
+    expect(await api().billing_unprovisioned(id, failed)).toBe(true);
+    const again = {
+      subscriptionId: 'https://x',
+      invoiceId: null,
+      reason: 'address_taken',
+    } as const;
+    expect(await api().billing_unprovisioned(id, again)).toBe(true);
+    const alert = {
+      rule: 'billing_unprovisioned',
+      code: 'billing_unprovisioned',
+      severity: 'critical',
+      subject_kind: 'platform',
+      params: {
+        signupId: id,
+        subscriptionId: 'none',
+        invoiceId: 'none',
+        reason: 'address_taken',
+      },
+    };
+    expect(await alertsOf(id)).toEqual([{ ...alert, resolved: false }]);
+    expect(await api().billing_unprovisioned(id, null)).toBe(true);
+    expect(await api().billing_unprovisioned(id, null)).toBe(false);
+    expect(await alertsOf(id)).toEqual([{ ...alert, resolved: true }]);
+    await sql('delete from platform.alerts where subject_id = $1', [id]);
+  });
+});
+
 describe('billing_event_state and billing_event_done', () => {
   it('records an event once, and an event recorded by the function before counts', async () => {
     const [one, two] = [stripeId('evt'), stripeId('evt')];

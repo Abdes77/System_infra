@@ -345,6 +345,16 @@ export const functions: PlatformInputs = {
       { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
     ],
   },
+  // The alert about a paid signup without a workspace (migration 5981): an id of B that names no
+  // signup writes nothing.
+  billing_unprovisioned: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+    ],
+  },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
   domain_request: {

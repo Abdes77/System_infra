@@ -2857,7 +2857,12 @@ also not by a link made just before or by a call already running.
   answers a paid session whose event is not here yet with `status: 'started'` and `payment:
   'processing'` (`SIGNUP_PAYMENTS`), and ten minutes after the payment applies it itself. A second paid
   session of a signup makes no second workspace; its subscription is cancelled with the trace above,
-  whose subject is the workspace.
+  whose subject is the workspace. A paid signup whose workspace cannot be made opens the alert
+  `billing_unprovisioned` (key `billing_unprovisioned:<signup>`, critical, subject kind `platform`, params
+  `signupId`, `subscriptionId`, `invoiceId` or `none`, `reason`: `address_taken` or `failed`), resolved
+  once it is made; `alerts.list` shows it, nothing mails it. When `signup.status` finishes the workspace
+  it attaches the subscription too (`finishSignupPayment`). It asks Stripe at most
+  `STRIPE_ASKS_PER_MINUTE` times a minute for one user.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.

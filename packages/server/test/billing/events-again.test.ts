@@ -416,6 +416,35 @@ describe('an old server beside a new one', () => {
   });
 });
 
+describe('the kept subscription, looked up before a second one is cancelled', () => {
+  it('is paid in that moment: the older answer does not end it, and one subscription charges', async () => {
+    const paid = await paidWorkspace();
+    const { tenantId, sub: kept } = paid;
+    const customer = subscriptionAt(rig, kept).customer as string;
+    const other = await workspaceSession(rig, paid, customer);
+    const second = await paySession(rig, other);
+    subscriptionAt(rig, kept).status = 'unpaid';
+    const { subscriptions } = rig.stripe;
+    const retrieve = subscriptions.retrieve.bind(subscriptions);
+    let first = true;
+    vi.spyOn(subscriptions, 'retrieve').mockImplementation((async (id: string) => {
+      const answer = await retrieve(id);
+      if (id === kept && first) {
+        first = false;
+        subscriptionAt(rig, kept).status = 'active';
+        const event = buildEvent('customer.subscription.updated', subscriptionAt(rig, kept));
+        expect(await rig.post(event)).toBe(200);
+      }
+      return answer;
+    }) as never);
+    expect(await rig.post(await sessionEvent(rig, other))).toBe(200);
+    expect(first).toBe(false);
+    expect(await currentOf(tenantId)).toEqual([kept]);
+    expect(subscriptionAt(rig, kept).status).toBe('active');
+    expect(subscriptionAt(rig, second).status).toBe('canceled');
+  });
+});
+
 describe('two unpaid subscriptions of one workspace', () => {
   it('are paid at the same moment: one becomes current, the other is cancelled with a trace', async () => {
     const paid = await paidWorkspace();

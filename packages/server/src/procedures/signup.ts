@@ -29,8 +29,15 @@ import {
   trialWasRefused,
 } from '../auth/index.ts';
 import { afterSpent } from '../auth/unavailable.ts';
-import { BillingError, createCheckout, PLAN_KEY, signupPayment } from '../billing/index.ts';
+import {
+  BillingError,
+  createCheckout,
+  finishSignupPayment,
+  PLAN_KEY,
+  signupPayment,
+} from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
+import { rateStore } from '../limits/rate.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { provision, provisionDone, provisionState, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
@@ -142,27 +149,39 @@ const waiting = (status: SignupStatus) => ({
 /** A started signup that was paid at Stripe, whose payment is not in effect here yet. */
 const PROCESSING = { ...waiting('started'), payment: 'processing' as const };
 
-/** How long a signup that was found unpaid is not looked up at Stripe again: the page polls. */
+/** How long what Stripe said of a started signup's payment is not asked again: the page polls. */
 export const PAYMENT_CHECK_MS = 3_000;
-const CHECKED_MAX = 10_000;
-const checkedAt = new Map<string, number>();
+/**
+ * How often `signup.status` asks Stripe for one user in a minute, whatever their signups: requests of
+ * `app.<domain>` have no tenant and so no request limit. The page asks 120 times a minute. Above it the
+ * answer is the one of a signup that waits, and Stripe is not asked.
+ */
+export const STRIPE_ASKS_PER_MINUTE = 150;
+const LOOKED_MAX = 10_000;
+/** When Stripe was asked for a signup last, and whether its payment was being processed. */
+const looked = new Map<string, { at: number; processing: boolean }>();
+
+function noteLooked(signupId: string, processing: boolean): void {
+  if (looked.size >= LOOKED_MAX) looked.clear();
+  looked.set(signupId, { at: Date.now(), processing });
+}
+const lookedLately = (signupId: string) => {
+  const last = looked.get(signupId);
+  return last && Date.now() - last.at < PAYMENT_CHECK_MS ? last : null;
+};
 
 /** `signupPayment` for the page that waits: a failure of Stripe is no answer, and it asks again. */
 async function paymentOf(signupId: string): ReturnType<typeof signupPayment> {
-  const now = Date.now();
-  if (now - (checkedAt.get(signupId) ?? 0) < PAYMENT_CHECK_MS) return null;
+  // Before Stripe answers: calls at the same moment ask it once.
+  noteLooked(signupId, false);
   try {
     const payment = await signupPayment(signupId);
-    if (payment) {
-      checkedAt.delete(signupId);
-      return payment;
-    }
+    if (payment === 'payment_processing') noteLooked(signupId, true);
+    return payment;
   } catch (error) {
     console.error(`signup: the payment of ${signupId} could not be looked up`, scrubError(error));
+    return null;
   }
-  if (checkedAt.size >= CHECKED_MAX) checkedAt.clear();
-  checkedAt.set(signupId, now);
-  return null;
 }
 
 /** The signup of the signed-in user by its id; null for an unknown or another user's one. */
@@ -284,14 +303,24 @@ export const signup = {
     let found = await read();
     if (!found) throw errors.NOT_FOUND();
     if (found.status === 'started') {
+      const last = lookedLately(found.id);
+      if (last?.processing) return PROCESSING;
+      const refused = await trialWasRefused(found.id);
+      if (last && !refused) return waiting('started');
+      const store = context.rateStore ?? rateStore();
+      const asked = await store.hit(`signup.status:${user.id}`, STRIPE_ASKS_PER_MINUTE);
+      if (!asked.ok) return waiting('started');
       let paid = false;
-      if (await trialWasRefused(found.id)) {
+      if (refused) {
         // A refused card-less trial goes on as a paid signup: its Checkout, without trial days.
         try {
           return { ...waiting('started'), checkoutUrl: await checkoutOf(context, found) };
         } catch (error) {
           if (!(error instanceof BillingError)) throw error;
-          if (error.reason === 'payment_processing') return PROCESSING;
+          if (error.reason === 'payment_processing') {
+            noteLooked(found.id, true);
+            return PROCESSING;
+          }
           paid = error.reason === 'already_paid';
           const issues = [{ path: 'planKey', code: error.reason }];
           if (!paid) throw errors.VALIDATION({ data: { issues } });
@@ -309,6 +338,11 @@ export const signup = {
       if (!(await resumeProvision(found, { auth: context.auth }))) {
         return waiting(found.status);
       }
+      // The workspace is made: its subscription too, when the paid session's event did not get so far.
+      const { id } = found;
+      await finishSignupPayment(id).catch((error: unknown) => {
+        console.error(`signup: attaching the payment of ${id} failed`, scrubError(error));
+      });
       found = await read();
       if (!found || !(await ready(found, context))) return waiting(found?.status ?? 'paid');
     }

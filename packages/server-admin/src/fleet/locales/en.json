@@ -36,6 +36,10 @@
       "title": "A workspace pays for a subscription it does not get",
       "body": "Workspace {{tenantId}} paid for subscription {{subscriptionId}} (invoice {{invoiceId}}), but it could not be attached ({{reason}}) and was not cancelled, so it goes on charging. workspace_closed: the workspace is closed. other_customer: the workspace belongs to another customer in Stripe. customer_of_another_workspace: the paying customer belongs to another workspace. Look at the subscription in Stripe, cancel it there and refund the invoice by hand; the workspace can then buy again."
     },
+    "billing_unprovisioned": {
+      "title": "A customer paid and has no workspace",
+      "body": "Signup {{signupId}} was paid (subscription {{subscriptionId}}, invoice {{invoiceId}}), but its workspace could not be made ({{reason}}), and the subscription goes on charging. address_taken: another workspace has the address the customer chose, so trying again does not help: cancel the subscription in Stripe, refund the invoice by hand and ask the customer to sign up again with another address. failed: it is tried again by itself for three days, and this alert closes when the workspace is made; if it stays, find the cause in the server's log, or cancel and refund."
+    },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
       "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."

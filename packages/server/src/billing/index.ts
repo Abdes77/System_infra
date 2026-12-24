@@ -49,7 +49,7 @@ export {
   stageOf,
 } from './grace.ts';
 export { onPaid } from './hooks.ts';
-export { signupPayment } from './open-checkout.ts';
+export { finishSignupPayment, signupPayment } from './open-checkout.ts';
 export {
   billingPlugin,
   PLAN_KEY,

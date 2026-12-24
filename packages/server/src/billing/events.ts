@@ -31,8 +31,11 @@
 // that changed, and the round starts again. Old servers beside new ones (the release): they record
 // first and write the rows without a mark. An event only they saw is not applied again, as before; a
 // row they wrote is not what the mark knows, so the next event about it asks Stripe.
-// An event that fails every time (a workspace that cannot be provisioned) is given up by Stripe after
-// three days. `signup.status` goes on provisioning, and the next event of the subscription keeps it.
+// An event that fails every time holds up no other: Stripe delivers each on its own, and gives it up
+// after three days. The one known to end so is a paid signup whose workspace cannot be made (its
+// address was taken meanwhile): staff hear of it at the first failure (alert `billing_unprovisioned`,
+// resolved once the workspace is there). `signup.status` goes on provisioning while the page is open,
+// and attaches the subscription then (`finishSignupPayment` in ./open-checkout.ts).
 //
 // Before `invoice.paid` and `customer.subscription.updated` are applied, `secondInEvent` looks
 // whether they are about a subscription that charges beside the one the workspace keeps (an `unpaid`
@@ -53,6 +56,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type Stripe from 'stripe';
+import { provisionState } from '../provision.ts';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
 import {
@@ -61,7 +65,6 @@ import {
   organizationExists,
   SEATED_STATUSES,
   type SubscriptionFields,
-  saveSubscription,
   subscriptionRow,
   subscriptionSeats,
   tenantOfCustomer,
@@ -90,6 +93,9 @@ const ROUNDS = 5;
 /** Statuses of a subscription whose invoice is overdue, and of one that is paid up. */
 const OVERDUE: ReadonlySet<string> = new Set(['past_due', 'unpaid']);
 const PAID_UP: ReadonlySet<string> = new Set(['active', 'trialing']);
+
+/** Why `provision_tenant` refuses a signup for its address. */
+const ADDRESS_TAKEN: ReadonlySet<string> = new Set(['SUBDOMAIN_TAKEN', 'RESERVED_SUBDOMAIN']);
 
 const idOf = (value: string | { id: string } | null | undefined): string | null =>
   typeof value === 'string' ? value : (value?.id ?? null);
@@ -248,9 +254,13 @@ async function cancelDuplicate(
   // The event again after everything was done.
   if (trace.state === 'cancelled') return true;
   const stripe = deps.stripe ?? stripeClient();
+  // Only over the state read before Stripe was asked: were the kept one paid in between and its event
+  // applied, this older answer would end it here, and two would charge.
+  const token = await tokenOf(api, trace.keptSubscriptionId);
+  const asked = new Date();
   const kept = await stripe.subscriptions.retrieve(trace.keptSubscriptionId);
   if (!isCurrent(kept)) {
-    await saveSubscription(tenantId, DEFAULT_PLAN, subscriptionFields(kept), deps.db);
+    await keepSubscription(api, deps, tenantId, kept, token, asked);
     return false;
   }
   const outcome = await cancelSubscription(subscriptionId, { stripe });
@@ -461,10 +471,34 @@ async function checkoutCompleted(
 }
 
 /**
+ * Tells staff that the paid signup has no workspace. Looked at again after the alert was written: a
+ * delivery at the same moment that made the workspace resolves the alert after that, so in either
+ * order none stays open about a workspace that is there.
+ */
+async function tellUnprovisioned(
+  api: PlatformApi,
+  signupId: string,
+  session: Stripe.Checkout.Session,
+  error: unknown,
+): Promise<void> {
+  const taken = error instanceof PlatformApiError && ADDRESS_TAKEN.has(error.code);
+  await api.billing_unprovisioned(signupId, {
+    subscriptionId: idOf(session.subscription),
+    invoiceId: idOf(session.invoice),
+    reason: taken ? 'address_taken' : 'failed',
+  });
+  const tenantId = await tenantOfSignup(api, signupId);
+  if (tenantId && (await provisionState(tenantId)) === 'done') {
+    await api.billing_unprovisioned(signupId, null);
+  }
+}
+
+/**
  * A paid Checkout session of a signup: the signup is marked paid, its workspace made (`onPaid`), and
  * the subscription kept as that workspace's. Every part finds itself done when it runs again. Another
  * paid session of the same signup makes no second workspace; its subscription is a second one of the
- * workspace, cancelled at once with the trace of `attachPaid`.
+ * workspace, cancelled at once with the trace of `attachPaid`. A workspace that cannot be made is a
+ * customer who paid and has nothing: staff are told (`billing_unprovisioned`), and the event fails.
  */
 export async function applySignupCheckout(
   api: PlatformApi,
@@ -475,11 +509,19 @@ export async function applySignupCheckout(
   if (!signupId) return;
   const marked = await unless(['SIGNUP_NOT_FOUND'], () => api.signup_mark_paid(signupId));
   if (!marked) return;
-  await (deps.onPaid ?? defaultOnPaid)(signupId);
-  if (!session.subscription) return;
-  const tenantId = await tenantOfSignup(api, signupId);
-  // Not recorded as done: the customer pays for a workspace that is not there yet.
-  if (!tenantId) throw new Error(`billing: the workspace of signup ${signupId} is not made yet`);
+  let tenantId: string | null;
+  try {
+    await (deps.onPaid ?? defaultOnPaid)(signupId);
+    if (!session.subscription) return;
+    tenantId = await tenantOfSignup(api, signupId);
+    // Not recorded as done: the customer pays for a workspace that is not there yet.
+    if (!tenantId) throw new Error(`billing: the workspace of signup ${signupId} is not made yet`);
+  } catch (error) {
+    // The failure itself is the one to report; were this to fail too, the next delivery tells staff.
+    await tellUnprovisioned(api, signupId, session, error).catch(() => {});
+    throw error;
+  }
+  await api.billing_unprovisioned(signupId, null);
   await attachPaid(api, deps, tenantId, session, (sub) => signupOf(sub.metadata) === signupId);
 }
 

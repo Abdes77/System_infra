@@ -39,7 +39,8 @@
 //  4. `signup.status` answers `payment: 'processing'` (also for a signup that has its session from
 //     `signup.start`), and the page goes on waiting.
 //  5. The overdue payment is applied as its event would have been: marked paid, provisioned, attached.
-//     When that fails half way the signup is `paid`, and `signup.status` finishes the workspace.
+//     When that fails half way the signup is `paid`, `signup.status` finishes the workspace and then
+//     attaches the subscription (`finishSignupPayment`): no event may ever do it.
 //  9. A session of before, of an old server beside a new one, or paid all the same: its subscription is
 //     the second one of the workspace, cancelled with the trace (`applySignupCheckout`). The subject
 //     of the trace is the workspace, not the signup: it exists by then (a payment provisions first), the
@@ -242,6 +243,27 @@ export async function signupPayment(
   const session = await storedSession(owner, stripe, sessionId);
   if (session?.status !== 'complete') return null;
   return (await afterPayment(owner, stripe, deps, session))?.refused ?? null;
+}
+
+/**
+ * After `signup.status` made the workspace of a paid signup (`resumeProvision`): its paid session is
+ * applied to the end, as its event does, which Stripe may have given up by now. Without this the
+ * workspace has no subscription and could buy a second one.
+ */
+export async function finishSignupPayment(signupId: string, deps: BillingDeps = {}): Promise<void> {
+  const api = deps.platform ?? platformApi();
+  const { sessionId } = await api.signup_checkout_session(signupId);
+  if (sessionId) {
+    const stripe = deps.stripe ?? stripeClient();
+    // The workspace was made a moment ago: nothing is provisioned again.
+    const done: BillingDeps = { ...deps, stripe, onPaid: async () => {} };
+    const session = await storedSession(signupOwner(signupId, api, done), stripe, sessionId);
+    if (session?.status === 'complete' && session.payment_status !== 'unpaid') {
+      await applySignupCheckout(api, done, session);
+      return;
+    }
+  }
+  await api.billing_unprovisioned(signupId, null);
 }
 
 /** `openCheckoutOnce` for either owner. */

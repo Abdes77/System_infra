@@ -20,6 +20,9 @@
 --    (its token, its time), so no lock is held while Stripe is asked. The first also keeps one current
 --    subscription per tenant, for a subscription that has a row too: two unpaid ones paid at the same
 --    moment do not both become current.
+-- 5. `billing_unprovisioned`: a signup that was paid and whose workspace could not be made (another
+--    workspace took its address, say) is an alert staff see, like `billing_unattached` (5980): rule and
+--    code `billing_unprovisioned`, ids and a reason only, one open alert per signup.
 --
 -- Every function: `pg_temp` last in its search_path, every table, function and type named with its
 -- schema; those of platform_api are security definer, executable by `erp_client` and `erp_admin`.
@@ -322,6 +325,54 @@ begin
 end;
 $fn$;
 
+-- 5. The paid signup `p_signup_id` has no workspace: opens the alert, or brings an open one up to date.
+-- With a null `p_reason` the workspace is there: resolves it. True when something was written; an
+-- unknown signup or reason, or a signup that was not paid, writes nothing. The subject is the
+-- platform's: there is no tenant yet.
+create function platform_api.billing_unprovisioned(
+  p_signup_id pg_catalog.uuid,
+  p_subscription_id pg_catalog.text,
+  p_invoice_id pg_catalog.text,
+  p_reason pg_catalog.text
+) returns pg_catalog.bool
+language plpgsql
+security definer
+set search_path = pg_catalog, platform, pg_temp
+as $fn$
+declare
+  v_key pg_catalog.text;
+begin
+  v_key := 'billing_unprovisioned:' || p_signup_id::pg_catalog.text;
+  if p_reason is null then
+    update platform.alerts a
+       set last_seen_at = now(), resolved_at = now()
+     where a.key = v_key and a.rule = 'billing_unprovisioned' and a.resolved_at is null;
+    return found;
+  end if;
+  if p_reason not in ('address_taken', 'failed')
+     or not exists (select 1 from platform.signups s
+                     where s.id = p_signup_id and s.status in ('paid', 'provisioned')) then
+    return false;
+  end if;
+  insert into platform.alerts as a
+    (id, key, rule, severity, code, subject_kind, subject_id, params)
+  values
+    (gen_random_uuid(), v_key, 'billing_unprovisioned', 'critical', 'billing_unprovisioned',
+     'platform', p_signup_id::pg_catalog.text,
+     jsonb_build_object(
+       'signupId', p_signup_id,
+       'subscriptionId', case when p_subscription_id ~ '^[A-Za-z0-9_-]{1,64}$'
+                              then p_subscription_id else 'none' end,
+       'invoiceId', case when p_invoice_id ~ '^[A-Za-z0-9_-]{1,64}$' then p_invoice_id
+                         else 'none' end,
+       'reason', p_reason))
+  on conflict (key) where resolved_at is null do update
+     set params = excluded.params, last_seen_at = now()
+   where a.rule = excluded.rule;
+  return found;
+end;
+$fn$;
+
 revoke all on function platform.billing_clock_written() from public;
 revoke all on function platform.billing_subscription_state(pg_catalog.text) from public;
 revoke all on function platform_api.signup_checkout_session(pg_catalog.uuid) from public;
@@ -341,6 +392,12 @@ revoke all on function platform_api.billing_clock_at(pg_catalog.uuid) from publi
 revoke all on function platform_api.billing_clock_save(
   pg_catalog.uuid, pg_catalog.timestamptz, pg_catalog.timestamptz, pg_catalog.timestamptz
 ) from public;
+revoke all on function platform_api.billing_unprovisioned(
+  pg_catalog.uuid, pg_catalog.text, pg_catalog.text, pg_catalog.text
+) from public;
+grant execute on function platform_api.billing_unprovisioned(
+  pg_catalog.uuid, pg_catalog.text, pg_catalog.text, pg_catalog.text
+) to erp_client, erp_admin;
 grant execute on function platform_api.signup_checkout_session(pg_catalog.uuid)
   to erp_client, erp_admin;
 grant execute on function platform_api.signup_checkout_store(

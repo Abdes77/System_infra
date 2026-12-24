@@ -6,12 +6,14 @@
 // Stripe is the stand-in, no live call. It has no idempotency keys for sessions, so they are added to
 // the clients as Stripe documents them: a key answers its first answer again.
 import { platformApi, type Signup } from '@erp/db';
+import { createTestTenant } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { noteTrialRefused } from '../../src/auth/index.ts';
-import { createCheckout, stripeClient } from '../../src/billing/index.ts';
+import { createCheckout, onBillingEvent, stripeClient } from '../../src/billing/index.ts';
 import { EVENT_OVERDUE_SECONDS } from '../../src/billing/open-checkout.ts';
-import { PAYMENT_CHECK_MS } from '../../src/procedures/signup.ts';
+import { PAYMENT_CHECK_MS, STRIPE_ASKS_PER_MINUTE } from '../../src/procedures/signup.ts';
+import { RESUME_AFTER_MS } from '../../src/provision.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { APP_HOST } from '../request-path/support.ts';
 import { ensureCrmTemplate } from '../signup/support.ts';
@@ -266,6 +268,92 @@ describe('one open session per signup', () => {
     expect(await rig.post(await sessionEvent(rig, mine.id))).toBe(200);
     expect((await platformApi().signup_get(b.id))?.status).toBe('started');
     expect(payable(b.id)).toEqual([theirs.id]);
+  });
+});
+
+describe('how often status asks Stripe', () => {
+  it('a payment that is being processed: not again for three seconds', async () => {
+    const { status } = await visitor();
+    await paySession(rig, idIn(await status()));
+    const asked = vi.spyOn(shared.checkout.sessions, 'retrieve');
+    for (let i = 0; i < 4; i += 1) expect(await status()).toEqual(PROCESSING);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('a user who asks without end: Stripe is not asked above the limit, and no session is made', async () => {
+    const { signup, status } = await visitor();
+    await status();
+    const asked = vi.spyOn(shared.checkout.sessions, 'retrieve');
+    const answers: Record<string, unknown>[] = [];
+    for (let i = 0; i < STRIPE_ASKS_PER_MINUTE + 5; i += 1) answers.push(await status());
+    expect(asked.mock.calls.length).toBeLessThan(STRIPE_ASKS_PER_MINUTE);
+    expect(answers.at(-1)).toEqual(WAITING);
+    expect(sessionsOf(signup.id)).toHaveLength(1);
+    // Another user is not held up.
+    expect(await (await visitor()).status()).toHaveProperty('checkoutUrl');
+  }, 60_000);
+});
+
+describe('a paid signup whose workspace cannot be made', () => {
+  const told = (signupId: string) =>
+    platformSql(
+      `select params, resolved_at is not null as resolved from platform.alerts
+        where key = $1 order by first_seen_at`,
+      [`billing_unprovisioned:${signupId}`],
+    );
+  const forget = (signupId: string) =>
+    platformSql('delete from platform.alerts where subject_id = $1', [signupId]);
+
+  it('another workspace took its address: staff are told, and it is made once that is free', async () => {
+    const { signup, status } = await visitor();
+    const id = idIn(await status());
+    const subscription = await paySession(rig, id);
+    const other = await createTestTenant({ subdomain: signup.subdomain });
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const event = await sessionEvent(rig, id);
+    // However often it fails: one alert.
+    for (let i = 0; i < 2; i += 1) expect(await rig.post(event)).toBeGreaterThanOrEqual(500);
+    const params = {
+      signupId: signup.id,
+      subscriptionId: subscription,
+      invoiceId: sessionAt(rig, id).invoice ?? 'none',
+      reason: 'address_taken',
+    };
+    expect(await told(signup.id)).toEqual([{ params, resolved: false }]);
+    expect(JSON.stringify(quiet.mock.calls)).not.toContain(signup.email);
+    expect(await status()).toEqual({ ...WAITING, status: 'paid' });
+    await platformSql('update platform.tenants set subdomain = $2 where id = $1::uuid', [
+      other.tenantId,
+      `${signup.subdomain}x`,
+    ]);
+    await platformSql('delete from platform.tenant_domains where tenant_id = $1::uuid', [
+      other.tenantId,
+    ]);
+    expect(await rig.post(event)).toBe(200);
+    expect(await currentOf(await tenantOf(signup.id))).toEqual([subscription]);
+    expect(await told(signup.id)).toEqual([{ params, resolved: true }]);
+    await forget(signup.id);
+  });
+
+  it('status makes it, and no event comes any more: the subscription is attached all the same', async () => {
+    const { signup, status } = await visitor();
+    const id = idIn(await status());
+    const subscription = await paySession(rig, id);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failing = { ...rig.deps, onPaid: () => Promise.reject(new Error('no workspace')) };
+    await expect(onBillingEvent(await sessionEvent(rig, id), failing)).rejects.toThrow(
+      'no workspace',
+    );
+    expect(await told(signup.id)).toMatchObject([
+      { params: { reason: 'failed' }, resolved: false },
+    ]);
+    expect(await status()).toEqual({ ...WAITING, status: 'paid' });
+    const real = Date.now.bind(Date);
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + RESUME_AFTER_MS + 1000);
+    expect(await status()).toMatchObject({ status: 'provisioned' });
+    expect(await currentOf(await tenantOf(signup.id))).toEqual([subscription]);
+    expect(await told(signup.id)).toMatchObject([{ resolved: true }]);
+    await forget(signup.id);
   });
 });
 

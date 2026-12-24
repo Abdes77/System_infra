@@ -132,13 +132,15 @@ const SURFACE: Record<string, Surface> = {
   billing_unattached_open: at('CF-7'),
   // CF-7 too: a signup is never charged twice, and a failed payment event is applied again, of step
   // TUI08S12c (migration 5981; pg_temp last): the stored Checkout session of a signup, what is known
-  // of an event, its record, and the clock of an unpaid invoice.
+  // of an event, its record, the clock of an unpaid invoice, and the alert about a paid signup that
+  // has no workspace.
   signup_checkout_session: at('CF-7'),
   signup_checkout_store: at('CF-7'),
   billing_event_state: at('CF-7'),
   billing_event_done: at('CF-7'),
   billing_clock_at: at('CF-7'),
   billing_clock_save: at('CF-7'),
+  billing_unprovisioned: at('CF-7'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),

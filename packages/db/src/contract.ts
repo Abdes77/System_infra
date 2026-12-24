@@ -217,6 +217,13 @@ export interface BillingEventState {
  * `ended`: the row says it ended for good. `refused`: another tenant's row.
  */
 export type SubscriptionSaved = 'saved' | 'changed' | 'second' | 'ended' | 'refused';
+/** A paid signup without a workspace (`platform_api.billing_unprovisioned`, 5981). */
+export interface SignupUnprovisioned {
+  subscriptionId: string | null;
+  invoiceId: string | null;
+  /** `address_taken`: another workspace has its subdomain, so trying again does not help. */
+  reason: 'address_taken' | 'failed';
+}
 /** Why a subscription a tenant pays for could be neither attached nor cancelled (migration 5980). */
 export type BillingUnattachedReason =
   | 'workspace_closed'
@@ -464,6 +471,11 @@ export interface PlatformApi {
     seen: Date | null,
     asOf: Date,
   ): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unprovisioned`) of a paid signup whose workspace could not
+   * be made; null: it is made, the alert is resolved. True when something was written.
+   */
+  billing_unprovisioned(signupId: string, failed: SignupUnprovisioned | null): Promise<boolean>;
   /** The Checkout session stored for the signup (migration 5981), as `billing_checkout_session`. */
   signup_checkout_session(signupId: string): Promise<StoredCheckout>;
   /** As `billing_checkout_store`; a session is stored only while the signup is `started`. */

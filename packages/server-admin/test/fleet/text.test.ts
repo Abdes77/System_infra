@@ -41,6 +41,13 @@ const RULES: Record<string, Record<string, string | number>> = {
     invoiceId: 'in_lost',
     reason: 'other_customer',
   },
+  // The same webhook, for a paid signup (TUI08S12c, migration 5981).
+  billing_unprovisioned: {
+    signupId: TENANT,
+    subscriptionId: 'sub_waiting',
+    invoiceId: 'in_waiting',
+    reason: 'address_taken',
+  },
 };
 
 describe('alertText', () => {

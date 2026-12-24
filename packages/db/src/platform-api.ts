@@ -590,6 +590,18 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return (r as Row).saved as boolean;
     },
+    async billing_unprovisioned(signupId, failed) {
+      const r = await first(
+        'select platform_api.billing_unprovisioned($1::uuid, $2::text, $3::text, $4::text) as written',
+        [
+          signupId,
+          failed?.subscriptionId ?? null,
+          failed?.invoiceId ?? null,
+          failed?.reason ?? null,
+        ],
+      );
+      return (r as Row).written as boolean;
+    },
     async signup_checkout_session(signupId) {
       const r = (await first('select * from platform_api.signup_checkout_session($1::uuid)', [
         signupId,
