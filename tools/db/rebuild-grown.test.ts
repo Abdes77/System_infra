@@ -164,6 +164,10 @@ describe('on a server', () => {
     psql([text].flat().map((part) => part.replaceAll('erp_test', mine)));
   // A lock of this file's own: the run it is part of holds the real one.
   const ownKey = () => 1000 + randomBytes(3).readUIntBE(0, 3);
+  // Where psql comes to the server over the network (PGHOST, as on GitHub) the proof refuses every
+  // change, and the cases below hold that refusal instead.
+  const socket = psql('select inet_server_addr() is null') === 't';
+  const REFUSED = /not a local socket connection/;
   const make = () => psql(`create database ${mine} owner erp_migrator`);
   const databases = () =>
     psql(`select datname from pg_database where datname like '${mine}%' order by 1`)
@@ -201,32 +205,40 @@ describe('on a server', () => {
     // Seen by the rename alone, when the statistics do not show it.
     const blind = (text: string | string[]) =>
       String(text).includes('pg_stat_database') ? '0/0' : sql(text);
-    expect((await claim({ sql: blind })).alone).toBe('in use');
+    const unseen = await claim({ sql: blind });
+    if (socket) expect(unseen.alone).toBe('in use');
+    else expect(String(unseen.failure)).toMatch(REFUSED);
     await session.end();
     expect(databases()).toEqual([mine]);
     expect(psql(`select to_regclass('public.left_over')`, { db: mine })).toBe('left_over');
 
     const rebuilt = await claim();
-    expect([rebuilt.failure, rebuilt.alone]).toEqual([undefined, 'rebuilt']);
+    if (socket) expect([rebuilt.failure, rebuilt.alone]).toEqual([undefined, 'rebuilt']);
+    else expect(String(rebuilt.failure)).toMatch(REFUSED);
     expect(databases()).toEqual([mine]);
-    expect(psql(`select to_regclass('public.left_over')`, { db: mine })).toBe('');
+    expect(psql(`select to_regclass('public.left_over')`, { db: mine })).toBe(
+      socket ? '' : 'left_over',
+    );
   }, 30_000);
 
   it('the proof holds for the backend with the lock alone, and for no other', async () => {
     const key = ownKey();
+    const other = socket ? /does not hold/ : REFUSED;
     let own = 0;
     const run = await useTestDatabases(
       ({ pid }) => {
         own = pid;
-        psql([proof({ pid, key }), 'select 1']);
-        expect(() => psql([proof({ pid: pid + 1, key }), 'select 1'])).toThrow(/does not hold/);
-        expect(() => psql([proof({ pid, key: key + 1 }), 'select 1'])).toThrow(/does not hold/);
+        const right = () => psql([proof({ pid, key }), 'select 1']);
+        if (socket) right();
+        else expect(right).toThrow(REFUSED);
+        expect(() => psql([proof({ pid: pid + 1, key }), 'select 1'])).toThrow(other);
+        expect(() => psql([proof({ pid, key: key + 1 }), 'select 1'])).toThrow(other);
       },
       { key },
     );
     expect(run.failure).toBeUndefined();
     // Shared now: no longer enough.
-    expect(() => psql([proof({ pid: own, key }), 'select 1'])).toThrow(/does not hold/);
+    expect(() => psql([proof({ pid: own, key }), 'select 1'])).toThrow(other);
     await run.end();
   });
 
