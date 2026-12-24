@@ -4326,8 +4326,9 @@
     },
     "node autobuild/steps/tui05-checks.mjs titles e2e/a11y/formulas.spec.ts 35 37 38",
     "node autobuild/steps/tui05-checks.mjs titles packages/server/test/background/records-formula-flow.test.ts 37",
-    "node autobuild/steps/tui05-checks.mjs lines TUI05S11 'Editors load when opened:' 'Scanned once:' 'K6 by hand:' 'Server test:'",
+    "node autobuild/steps/tui05-checks.mjs lines TUI05S11 'Editors load when opened:' 'Scanned once:' 'K6:' 'Server test:'",
     "node autobuild/steps/tui05-checks.mjs budget TUI05S11",
+    "node autobuild/steps/tui05-checks.mjs shell",
     "node autobuild/steps/tui05-checks.mjs pictures TUI05S11",
     "! ls e2e | grep -q pictures",
     {
