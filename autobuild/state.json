@@ -6,11 +6,12 @@
   "lean": true,
   "current": {
     "id": "TUI17S20",
-    "phase": "build",
+    "phase": "rescue",
     "attempt": 1,
     "base": "e2318f1ce2f7953fb00a4a1fe27cad5db5bcc3cf",
-    "issued": true,
-    "issued_at": "2026-12-24T16:49:52Z"
+    "issued": false,
+    "issued_at": "2026-12-24T16:49:52Z",
+    "rescue_reason": "blocked_report"
   },
   "steps": {
     "TUI17S01": {
@@ -200,7 +201,12 @@
     },
     "TUI17S20": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "merge_settled_protected": [
+        "e2e/README.md",
+        "tools/seed/index.mjs"
+      ],
+      "rescued": true
     },
     "TUI17S21": {
       "status": "todo",
@@ -245,5 +251,13 @@
     "TUI17S21"
   ],
   "watchdog": "trig_01RkinAwSuApVnLDa3TqX1TD",
-  "runner_started_at": "2026-12-23T21:15:31Z"
+  "runner_started_at": "2026-12-23T21:15:31Z",
+  "last_failure": {
+    "id": "TUI17S20",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI17S20.md) says:\nWritten by the track session; no builder ran.\n\n## Why\n\nThe first reading of the acceptance, `pnpm kpi:k6 --gate` on the branch with main 1a4435b2d, missed its target: **navigation p95 417.4 ms** (at most 150). Visited pages 76.1 ms over 60; pages only hovered before, 417.4 ms over 20; shell 321.65 kB. Main alone at 1a4435b2d, measured the same way: hovered 54.6 ms, visited 84.7 ms.\n\nIt is a fault of this track. Page by page, Inbox took 412 to 414 ms and Meetings 409 to 452 ms, every other page 26 to 57 ms: the data code of these two and their first read begin only at the click, and React then holds the content back for 300 ms.\n\nThis step may not repair code (`packages` is protected), so the repair is a step of its own, TUI17S19b, with an independent review. This step then runs again.\n\n## Also found\n\n- The limit of 2,400 s for the full verify in this step's check is shorter than the run on this machine (3,023 s at S19). The verify's own limit of 1,000 s counts as missed either way and is said; the step's is raised so that the run can end.\n- Order 407 (main's `e2e/perf/warm-start.spec.ts` red): green here in the machine's normal network, 2 of 2. It is red only where the browser says ",
+    "log": null,
+    "at": "2026-12-24T19:13:00Z"
+  }
 }

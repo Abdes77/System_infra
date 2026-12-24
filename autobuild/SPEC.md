@@ -255,7 +255,7 @@ title as `h1`; the lead's name is an `h2` in the block; day separators are no he
 | --- | --- | --- | --- |
 | K1 | Isolation | 0 leaks, the new procedure covered | `pnpm kpi:k1 --gate` |
 | K2 | Permission matrix | 100 %, the new procedure in it | `pnpm kpi:k2 --gate` |
-| K6 | First load of the client, navigation | at most 350 kB gzip, p95 at most 150 ms; the blocks are lazy chunks, the shell grows by at most 4 kB gzip over the 321.26 kB measured on this branch before the first step | `pnpm bundle:report`, `pnpm kpi:k6` |
+| K6 | First load of the client, navigation | at most 350 kB gzip, p95 at most 150 ms; the blocks are lazy chunks, the shell grows by at most 4 kB gzip over main at the commit the branch holds (319.62 kB at 1a4435b2d); a page that is hovered first is ready as fast as any other, also Inbox and Meetings (S19b) | `pnpm bundle:report`, `pnpm kpi:k6` |
 | KU17.1 | Reads of an open screen, nothing happening, a minute | list: 2 `leads.list` without the feed, 1 with it; conversation: 2 `leads.timeline` without, 1 with it; meetings: 2 and 1 `bookings.upcoming`; nothing else; 0 in a hidden tab; the same with 500 messages loaded | unit test with fake time over the data layer |
 | KU17.2 | One press, one message | 0 doubled in 200 sends with a lost answer | unit test over the data layer, and the server's own test of `commandId` |
 | KU17.3 | A long conversation | 500 messages loaded: typing in the reply box re-renders no message | render-count test |

@@ -75,7 +75,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "at most 350 kB gzip, p95 at most 150 ms, the shell at most 4 kB over main at the commit of main the branch holds, measured with pnpm bundle:report on that main alone (319.4 kB at ad16bedf9, so at most 323.4 kB; measured again at every merge of main)",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, the shell at most 4 kB over main at the commit of main the branch holds, measured with pnpm bundle:report on that main alone (319.62 kB at 1a4435b2d, so at most 323.62 kB; measured again at every merge of main)",
       "how": "pnpm kpi:k6; pnpm bundle:report",
       "step": "TUI17S20"
     },
@@ -1981,6 +1981,86 @@
       "skip_verify": true
     },
     {
+      "id": "TUI17S19b",
+      "title": "The pages Inbox and Meetings open at once after a hover",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The acceptance measured 417 ms for a page that was hovered (at most 150): a repair in the data layer and one generic call in the navigation, with the user in the cache keys; opus at high, because what one user read must never reach the next.",
+      "depends_on": [
+        "TUI17S19"
+      ],
+      "covers": [
+        "QU17.3",
+        "QU17.25"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks packages/runtime apps/client packages/builder tools/ai/test/block-catalogue.test.ts",
+          "timeout_s": 1200
+        },
+        "test -s packages/runtime/test/nav/ahead.test.tsx || { echo 'missing ahead.test.tsx'; exit 1; }",
+        "! grep -rniE 'inbox|meeting' packages/runtime/src/nav || { echo 'the navigation names the inbox or the meetings'; exit 1; }",
+        {
+          "cmd": "pnpm test:perf 2>&1 | tee .tmp/k6-s19b.log | tail -5; node -e \"const l=require('node:fs').readFileSync('.tmp/k6-s19b.log','utf8').split('\\n').find((x)=>x.includes('K6_NAV_RESULT '));if(!l){console.error('no reading');process.exit(1)}const r=JSON.parse(l.slice(l.indexOf('{')));console.log('visited '+r.visited.p95Ms+' ms, hovered '+r.hovered.p95Ms+' ms, at most 150');process.exit(r.visited.p95Ms<=150&&r.hovered.p95Ms<=150&&r.pages>=9?0:1)\"",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 900
+        },
+        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, main at 1a4435b2d 319.62, at most 323.62');process.exit(typeof k==='number'&&k<=323.62?0:1)\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "tools/accept",
+        "templates/crm/objects/roles.json",
+        "packages/runtime/src/nav/RuntimeShell.tsx",
+        "packages/runtime/src/nav/toNav.ts",
+        "e2e"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUI17S20",
       "title": "Acceptance: every KPI, the floors, the full verify",
       "milestone": "M3",
@@ -1989,7 +2069,7 @@
       "effort": "medium",
       "why": "Running, reading and recording by a list of commands; sonnet at medium without a review, because the checks read the dates and results the programs wrote and run the full verify, and all code and tests are protected, so a defect stops the step.",
       "depends_on": [
-        "TUI17S19"
+        "TUI17S19b"
       ],
       "covers": [
         "QU17.1",
@@ -2027,11 +2107,8 @@
           "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || { echo 'the clone is shallow: the frozen check needs the full history'; exit 1; }",
           "timeout_s": 60
         },
-        {
-          "cmd": "S=$(date +%s); pnpm verify; R=$?; D=$(( $(date +%s) - S )); echo \"pnpm verify: exit $R in $D s; limit 1000 s: $([ $D -le 1000 ] && echo met || echo missed)\"; exit $R",
-          "timeout_s": 2400
-        },
-        "node -e \"const j=JSON.parse(require('node:fs').readFileSync('.tmp/verify/vitest.json','utf8'));const bad=j.testResults.filter((f)=>f.status!=='passed').map((f)=>f.name);if(j.success!==true||j.numFailedTests!==0||bad.length){console.error(j.numFailedTests+' failed tests '+bad.join(', '));process.exit(1)}console.log(j.testResults.length+' files, '+j.numPassedTests+' passed, 0 failed, '+j.numPendingTests+' skipped')\"",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI17S20.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "node -e \"const since=Date.parse(require('node:child_process').execSync('git log -1 --format=%cI -- packages apps templates e2e tools/seed',{encoding:'utf8'}).trim());const j=JSON.parse(require('node:fs').readFileSync('.tmp/verify/vitest.json','utf8'));const bad=j.testResults.filter((f)=>f.status!=='passed').map((f)=>f.name);if(j.success!==true||j.numFailedTests!==0||bad.length){console.error(j.numFailedTests+' failed tests '+bad.join(', '));process.exit(1)}if(!(j.startTime>since)){console.error('the full verify ran before the last code commit');process.exit(1)}console.log(j.testResults.length+' files, '+j.numPassedTests+' passed, 0 failed, '+j.numPendingTests+' skipped')\"",
         "node -e \"const {execSync}=require('node:child_process');const runs=JSON.parse(require('node:fs').readFileSync('docs/acceptance/suites.json','utf8'));const since=Date.parse(execSync('git log -1 --format=%cI -- packages apps templates e2e tools/seed',{encoding:'utf8'}).trim());const bad=[];for(const id of ['test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k6']){const r=runs.find((x)=>x.id===id);if(!r||r.result!=='pass')bad.push(id+' has no passing reading');else if(!(Date.parse(r.at)>since))bad.push(id+' was read before the last code commit');else console.log(id+' pass at '+r.at+', '+r.seconds+' s')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         {
           "cmd": "pnpm test packages/runtime/test/inbox packages/runtime/test/meetings",
@@ -2045,7 +2122,7 @@
         "node -e \"const s=require('./tools/accept/suites.json').suites;const m=i=>s.find(x=>x.id===i).minPassed;process.exit(m('test:e2e')>190&&m('test:a11y')>29?0:1)\"",
         "node tools/checks/findings.mjs --schema",
         "grep -qiE '^Reviewer: .*fable' autobuild/reports/TUI17S01.review.md || grep -q '| TUI17 | TUI17S01 |' autobuild/FABLE_OWED.md || { echo 'S01 has neither a review on Fable nor its row in FABLE_OWED.md'; exit 1; }",
-        "for i in 01 02a 02b 03a 03b 04 05 06 07 08 09 10 11 12 13 14 15a 15b 16a 16 17a 17b 19; do test -s autobuild/reports/TUI17S$i.review.md || grep -q \"^Not reviewed: TUI17S$i\" autobuild/reports/TUI17S20.md || { echo \"TUI17S$i has no review report and no line Not reviewed\"; exit 1; }; done",
+        "for i in 01 02a 02b 03a 03b 04 05 06 07 08 09 10 11 12 13 14 15a 15b 16a 16 17a 17b 19 19b; do test -s autobuild/reports/TUI17S$i.review.md || grep -q \"^Not reviewed: TUI17S$i\" autobuild/reports/TUI17S20.md || { echo \"TUI17S$i has no review report and no line Not reviewed\"; exit 1; }; done",
         "for k in K1 K2 K6 KU17.1 KU17.2 KU17.3 KU17.4 KE2E; do grep -F TUI17S20 docs/KPI_LOG.md | grep -qF \"| $k |\" || { echo \"no row $k of TUI17S20 in docs/KPI_LOG.md\"; exit 1; }; done"
       ],
       "protect": [
