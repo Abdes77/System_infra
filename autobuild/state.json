@@ -100,7 +100,7 @@
     },
     "TPO9S10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPO9S08c": {
       "status": "done",
@@ -123,6 +123,7 @@
     "TPO9S07",
     "TPO9S08a",
     "TPO9S08b",
+    "TPO9S08c",
     "TPO9S09",
     "TPO9S10"
   ],
