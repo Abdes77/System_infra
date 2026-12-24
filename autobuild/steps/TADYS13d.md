@@ -22,7 +22,7 @@ Lint refuses a promise nobody awaits, in tests too (docs/HOWTO.md): await `expec
 ## Outcome
 
 Staff can see and correct one tenant's advertising money: `funds.get`, `funds.list`, `funds.adjust`, `funds.refund`, `funds.compare` of Q41.524, as thin handlers over the engine
-functions of `staff.ts`. Tenant rows are read and written through `getTenantDb` one tenant at a time, with the staff actor in the tenant's audit row; reads are
+functions of `staff.ts`. Tenant rows are read and written through `staffTenantDb` (`packages/server-admin/src/tenant-access.ts`; the guard in `tenant-access/logged.test.ts` refuses a bare `getTenantDb` in staff code; `fees.setTenant` is the example) one tenant at a time, with the staff actor in the tenant's audit row; reads are
 listed as read only, each write is in the staff audit log. `get`, `list` and `refund` work for closed tenants and with the key off. A refund is
 refused while spending may still be open or lead finding is still under way (contract 17.6), and tries a failed refund again
 (contract section 11: what a credit note already covers goes out by `refunds.create`). **Money put in makes an unpaid renewal anew** (contract 17.7): else a tenant whose money comes only from staff, such as the owner's own company, stands still after its first unpaid renewal. The comparison takes platform invoices as numbers and says per
