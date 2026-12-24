@@ -771,7 +771,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/detail packages/blocks/test/tabs packages/blocks/test/form/detail.test.tsx packages/blocks/test/layout packages/blocks/test/standard.test.ts packages/builder packages/server/test/ai/builder-help.test.ts tools/ai/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/detail packages/blocks/test/tabs packages/blocks/test/form/detail.test.tsx packages/blocks/test/layout packages/blocks/test/standard.test.ts packages/builder packages/server/test/ai/builder-help.test.ts tools/ai/test & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 1200
         },
         {
@@ -781,10 +781,6 @@
         "l=$(grep -oE '^Field row: packages/blocks/src/blocks/form/Component.tsx:[0-9]+' autobuild/reports/TUI09S04.md | grep -oE '[0-9]+$'); test -n \"$l\" && test \"$l\" -le \"$(wc -l < packages/blocks/src/blocks/form/Component.tsx)\" || { echo 'autobuild/reports/TUI09S04.md lacks the line \"Field row: packages/blocks/src/blocks/form/Component.tsx:<line>\"'; exit 1; }",
         "l=$(grep -oE '^Detail value: packages/blocks/src/blocks/detail/Component.tsx:[0-9]+' autobuild/reports/TUI09S04.md | grep -oE '[0-9]+$'); test -n \"$l\" && test \"$l\" -le \"$(wc -l < packages/blocks/src/blocks/detail/Component.tsx)\" || { echo 'autobuild/reports/TUI09S04.md lacks the line \"Detail value: packages/blocks/src/blocks/detail/Component.tsx:<line>\"'; exit 1; }",
         "grep -hE '^  version: ' packages/blocks/src/blocks/form/definition.ts packages/blocks/src/blocks/detail/definition.ts | sort -u | grep -qx '  version: 1,' && test \"$(grep -hE '^  version: ' packages/blocks/src/blocks/form/definition.ts packages/blocks/src/blocks/detail/definition.ts | sort -u | wc -l)\" = 1 || { echo 'the version of form or detail is not 1'; exit 1; }",
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
-          "timeout_s": 900
-        },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S04",
           "timeout_s": 1200
@@ -988,7 +984,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/calendar packages/blocks/test/standard.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/calendar packages/blocks/test/standard.test.ts & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 900
         },
         {
@@ -996,10 +992,6 @@
           "timeout_s": 900
         },
         "for l in 'Seen:'; do grep -qF \"$l\" autobuild/reports/TUI09S05.md || { echo \"autobuild/reports/TUI09S05.md lacks the line $l\"; exit 1; }; done",
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
-          "timeout_s": 900
-        },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S05",
           "timeout_s": 1200
@@ -1199,11 +1191,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/record-history.test.tsx packages/runtime/test/history.test.tsx packages/runtime/test/timeline.test.tsx packages/runtime/test/device packages/blocks/test/contract",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/record-history.test.tsx packages/runtime/test/history.test.tsx packages/runtime/test/timeline.test.tsx packages/runtime/test/device packages/blocks/test/contract & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 900
         },
         {
@@ -1410,11 +1398,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/timeline packages/blocks/test/standard.test.ts packages/blocks/test/hidden-settings.test.ts packages/server/test/ai/builder-help.test.ts tools/ai/test",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/timeline packages/blocks/test/standard.test.ts packages/blocks/test/hidden-settings.test.ts packages/server/test/ai/builder-help.test.ts tools/ai/test & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 900
         },
         {
@@ -1624,11 +1608,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/timeline packages/blocks/test/standard.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/timeline packages/blocks/test/standard.test.ts & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 900
         },
         {
@@ -1833,11 +1813,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/timeline packages/blocks/test/standard.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/timeline packages/blocks/test/standard.test.ts & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 900
         },
         {
@@ -2042,11 +2018,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/timeline packages/blocks/test/standard.test.ts packages/blocks/test/hidden-settings.test.ts packages/server/test/ai/builder-help.test.ts tools/ai/test",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/timeline packages/blocks/test/standard.test.ts packages/blocks/test/hidden-settings.test.ts packages/server/test/ai/builder-help.test.ts tools/ai/test & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 900
         },
         {
@@ -2257,7 +2229,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/timeline packages/runtime/test/history.test.tsx tools/seed",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/timeline packages/runtime/test/history.test.tsx tools/seed & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 900
         },
         {
@@ -2273,10 +2245,6 @@
           "timeout_s": 900
         },
         "for l in 'Review items:'; do grep -qF \"$l\" autobuild/reports/TUI09S11.md || { echo \"autobuild/reports/TUI09S11.md lacks the line $l\"; exit 1; }; done",
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
-          "timeout_s": 900
-        },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S11",
           "timeout_s": 1200
@@ -2477,14 +2445,10 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/print-button packages/blocks/test/standard.test.ts packages/runtime/test/print packages/server/test/ai/builder-help.test.ts tools/ai/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/print-button packages/blocks/test/standard.test.ts packages/runtime/test/print packages/server/test/ai/builder-help.test.ts tools/ai/test & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 900
         },
         "for l in 'TUI10:'; do grep -qF \"$l\" autobuild/reports/TUI09S12.md || { echo \"autobuild/reports/TUI09S12.md lacks the line $l\"; exit 1; }; done",
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
-          "timeout_s": 900
-        },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S12",
           "timeout_s": 1200
@@ -2695,7 +2659,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/server/test/crm-pages.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/builder/test/puck tools/seed",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/server/test/crm-pages.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/builder/test/puck tools/seed & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 1500
         },
         {
@@ -2711,10 +2675,6 @@
           "timeout_s": 1200
         },
         "for l in 'Seen:'; do grep -qF \"$l\" autobuild/reports/TUI09S13.md || { echo \"autobuild/reports/TUI09S13.md lacks the line $l\"; exit 1; }; done",
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
-          "timeout_s": 900
-        },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S13",
           "timeout_s": 1200
@@ -2917,7 +2877,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/server/test/crm-pages.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/builder/test/puck tools/seed packages/server/test/print/crm-quote.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/server/test/crm-pages.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/builder/test/puck tools/seed packages/server/test/print/crm-quote.test.ts & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 1500
         },
         {
@@ -2933,10 +2893,6 @@
           "timeout_s": 1200
         },
         "for l in 'Seen:'; do grep -qF \"$l\" autobuild/reports/TUI09S14.md || { echo \"autobuild/reports/TUI09S14.md lacks the line $l\"; exit 1; }; done",
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
-          "timeout_s": 900
-        },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S14",
           "timeout_s": 1200
@@ -3137,7 +3093,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/server/test/crm-pages.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/builder/test/puck tools/seed",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/server/test/crm-pages.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/builder/test/puck tools/seed & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 1500
         },
         {
@@ -3151,10 +3107,6 @@
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/blocks-calendar.spec.ts e2e/crm.spec.ts e2e/navigation.spec.ts",
           "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
-          "timeout_s": 900
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S15",
@@ -3359,7 +3311,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/timeline packages/blocks/test/print-button packages/blocks/test/detail packages/blocks/test/form packages/blocks/test/tabs packages/blocks/test/list packages/blocks/test/calendar packages/server/test/crm-pages.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/timeline packages/blocks/test/print-button packages/blocks/test/detail packages/blocks/test/form packages/blocks/test/tabs packages/blocks/test/list packages/blocks/test/calendar packages/server/test/crm-pages.test.ts & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 900
         },
         {
@@ -3375,10 +3327,6 @@
           "timeout_s": 900
         },
         "for l in 'Surfaces:' 'In component tests:' 'Review items:'; do grep -qF \"$l\" autobuild/reports/TUI09S16.md || { echo \"autobuild/reports/TUI09S16.md lacks the line $l\"; exit 1; }; done",
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
-          "timeout_s": 900
-        },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S16",
           "timeout_s": 1200
@@ -3589,7 +3537,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/security packages/blocks/test/timeline packages/blocks/test/print-button packages/blocks/test/detail packages/blocks/test/form packages/runtime/test/history-hardening.test.tsx packages/server/test/crm-pages.test.ts packages/server/test/crm-template-reach.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/security packages/blocks/test/timeline packages/blocks/test/print-button packages/blocks/test/detail packages/blocks/test/form packages/runtime/test/history-hardening.test.tsx packages/server/test/crm-pages.test.ts packages/server/test/crm-template-reach.test.ts & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 1200
         },
         {
@@ -3613,10 +3561,6 @@
           "timeout_s": 120
         },
         "for l in 'Probed:' 'Repaired:' 'Review items:' 'Fable owed:'; do grep -qF \"$l\" autobuild/reports/TUI09S17.md || { echo \"autobuild/reports/TUI09S17.md lacks the line $l\"; exit 1; }; done",
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static",
-          "timeout_s": 900
-        },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S17",
           "timeout_s": 1200
