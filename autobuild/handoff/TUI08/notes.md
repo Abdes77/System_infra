@@ -1,0 +1,138 @@
+# Notes and rulings per step (working notes of the track session; newest state in HANDOVER.md)
+
+## MERGE
+NEXT MERGE OF MAIN (3dc414200 or newer; chain message 24 Dec 03:22, orders 198, 207):
+- audit/schedule procedure tests need the new input calendarBusy; a closed fake gives the shared one back
+- new limit webhooks.deliveries_month -> staff limit names (limit-names.ts, zeroMeaning) and `limits.names` in the catalog; new restore kinds; connectors/uses.ts
+- leadIsTheirs(), afterAnswer() for sign-in mails (signup code mail?)
+- known red on main, not ours: `node tools/checks/report.mjs` line kpi:k1:selftest: record it as main's own; if the gate cannot, tell the chain and wait
+- sql-isolation.test.ts over 5 s with our two new tables (5981): do not touch, tell the chain (PR 174)
+- bundle: chunk group may be in batch 4: measure main's first load again
+After add-s12c and add-s13a at the pause: node protect-check.mjs, before replan (order 213)
+- main 3dc414200: first load 331.47 kB (chain C)
+Next merge (d156b873 or newer): tools/contract-frozen.json and the CONTRACT lines of docs/DECISIONS.md keep both sides.
+CHAIN 24 Dec 06:40: main 6eb2b25d1 (PR 186; 188 to come ~07:10 repairs sso/entry.test.ts, red by chance). Brings: lint rule for unawaited promises for ALL code (repair, never silence); `create index concurrently` needs `if not exists`; test database rebuilt by itself at the start of a run; new chunk groups, first load ~311 kB (measure anew, report, raise nothing). After EVERY merge: (a) order 250: for each file that was in conflict read `git diff origin/main HEAD -- <file>` for lines REMOVED from main's side: explain in the merge note or put back; (b) order 255: `fingerprint` in packages/server/test/isolation/world.ts is main's, whole; kpi:k1 only with --gate. 5982 checked again right before the commit; final content of 5980/5981/5982 in the Deploy line.
+PLAN: land S05 and S11 on the old line, then PAUSE, merge main there, then join staff + customer trees on it and run shared verify 3 (so the closing merge is small).
+JOINED TREE /home/user/tui08-j (24 Dec 06:52): 441bb39b9 = rehearsed merge of main 6eb2b25d1 (conflicts: page-data ours, audit.ts both, matrix.test.ts both lists, DECISIONS both; nothing of main's side removed; world.ts main's), ce08b872b = v2 base (signup.tsx: S14's form plus main's `void`), then staff S06-S09; typecheck ok, lint ok after a format. STILL TO JOIN: s13 tree (S12, S12b, S13, S13a, S15), s12c (after its review), s12d; then S05's review changes.
+At the branch's merge of main: main's limit keys api.calls_month, api.keys_max, webhooks.deliveries_month need their names in admin.limitNames (in tui08-j's catalog; else apps/admin is red). webhooks.endpoints has none yet: S10.
+MAIN now cc4631227: at the pause a real merge commit; fingerprint/world.ts main's whole; findings check; see chain 07:22.
+Orders 284-288 (08:08): at the pause after S05 cherry-pick 6517794421 unchanged (dialog right-to-left, from claude/final-build-tui01) unless main has it (PR 199); S10 needs it (extend dialog in ar-XB). Closing report: one line on MoneyControl (which page saves money, how it waits). stripe-decimals export line: keep one.
+
+## S06
+S06 (offers): trials.offers.end answers the row's current version; an open form must keep the version of the values it started from (S02 review).
+S06 early review: five faults repaired in /home/user/tui08-s06, NOTHING RUN YET. After the shared verify: trials + page-data tests, apps/admin + i18n, typecheck, lint, check; the 4 new cases must fail without the repairs.
+TO DO before landing: an offer past its date or used up shows "Active" with a copy button though signup refuses it: show "Expired" / "Used up", no copy button (from the fields the list already answers; time from the server's answer if it gives one).
+S10: on the local stack the copied link has port 3001, the customers' app is on 3000.
+STAFF TREE: /home/user/tui08-s09 = v2 + S06 + S07a + S08 + S09, all after their early reviews, NOTHING RUN since. Run there: biome check --write on changed files, apps/admin + i18n, typecheck, lint, check. S06 to S09 land from there. A named preset's reach cannot be seen (no staff procedure answers the number): report.
+page-data.test.tsx (S04's report, 24 Dec): one case walks ALL pages inside one 5 s limit and hit 5,021 ms under load; each new page makes it worse. In the staff tree, before the next shared verify: one case per page (`it.each(PAGES)`), every expectation kept word for word, no limit raised; proof that the number of expectations is the same; the formal reviewer of the step it lands with (S06) judges it. Belongs to S06 (first staff step after the present shared verify).
+S10: 30 s for the staff journey may not hold on a cold start (S04's reading 0.44-1.03 s per quick reading; plans-billing.spec 18.2 s cold, then 11.6/10.2/10.8).
+
+## S07
+S07a early review: four faults repaired in /home/user/tui08-s07 (local commit), NOTHING RUN. Sticky result box needs a look at desktop and 390 px. Left: setPlan and single overrides take no version (server); /plans not guarded by the restore check; ?tab=plan asks overrides.get twice.
+TO DO in S07a when a builder is free (a22b0c1b57f5c2a9f): a limit of 0 does not block. packages/config/src/fair-use.ts: 0 = NO limit for limit.records.count, storage, AI tokens per month; 0 = the built-in default for the rate, import and other keys. Staff who type 0 expect "blocked". Say it at the field and in the row, in the plan's drawer (S05's limit-names.ts, plan-limits.tsx) and the customer's plan tab, read from FAIR_USE, never copied. Check that the customer's usage page (S11) shows 0 as "no limit" (limits.usage answers it?).
+S07b reviewed 24 Dec 04:45 (worktree tui08-s07b = STAFF TREE now, S06-S09+S07b). To run: check, e2e overrides.spec. page-data: walk + app load in beforeAll (4.4 s compile). Open: boundary question uses the staff computer's clock; SQL '1 day' in session time zone vs 24 h.
+
+## S08
+S08: early review repaired five faults (local commit in tui08-s08), nothing run. S09 is based on the commit BEFORE the review: join them. Small: usage range over 366 days gives 'Try again' that cannot help; db.concurrent may count twice (HUMAN_TODO 12.T06C-5).
+
+## S09
+STAFF TREE: /home/user/tui08-s09 = v2 + S06 + S07a + S08 + S09, all after their early reviews, NOTHING RUN since. Run there: biome check --write on changed files, apps/admin + i18n, typecheck, lint, check. S06 to S09 land from there. A named preset's reach cannot be seen (no staff procedure answers the number): report.
+From S03's review: a reset by a new key does not call onShapeChange([]): the page must drop that field's held problems itself, else Save stays blocked. Check S09 (value-form.tsx) and S15 (form.tsx) with a test: type a wrong shape, reset, type a right value, Save works.
+STAFF TREE green 24 Dec: 403/403, typecheck, lint, check. Not looked at: any screen in a browser.
+From S04's formal review: every page's save returns its promise and clears the old problem before it starts (a page that starts late can send twice otherwise). Check S05, S06, S07b, S08, S09 in the staff tree before the shared verify.
+
+## S10
+S10 written in tui08-s10 (committed), NOTHING RUN; est. 29 of 30 s. Runs: hand-back list (biome; browser project; journey cold+warm; older staff specs incl. overrides.spec; sticky box look at 1600 and 390; then full suite in three parts). Reviewer judges the new biome-ignore in plans/page.tsx. plan-pages.ts: export part(); a page without main must fail, not pass unchecked (from S16).
+
+## S11
+S11 early review: five faults fixed in /home/user/tui08-pre4 (nothing run). TUI08S11.patch holds them; run pnpm i18n:test-language first.
+Land over the finished S03 (its fixes are newer than this worktree's base commit).
+QU08.8 "not measured is said, never shown as 0": limits.status never sends null although its contract allows it. Default taken:
+ in packages/server/src/procedures/limits.ts only, `used: null` when a quota that is not a month's sum has no measured row.
+ A month's sum without a row stays 0 (nothing was counted). usedOf and checkQuota (what refuses) stay as they are.
+ Needs a server test, a DECISIONS line, and an existing test must not be loosened: if one asserts 0 for this case, stop and say so.
+Links to /settings/modules open "not found" until S15: S11 shows no link to it; S15 adds the link with the page.
+Second pass done: 287/287, typecheck, lint ok. Server change for null NOT made (status.test.ts:217 expects 0); DECISIONS line written. access-problems.ts is also in S14's patch: keep one.
+Landing: bundle:report showed the client's first load at 325.16 kB, over this track's own 320 (limit 350): find what S11/S14 put into the first load. Baseline before: read facts/baseline.md.
+S11 lands with S11-router.tsx, S11-en.json, S11-ar-XB.json (first load 322.65 kB, 29 files, without S14) AND apps/client/test/access-problems.ts. usage.tsx from tui08-v2. S14 lands after S12 and S12c.
+
+## S12a
+S12a: reviewer's repairs in /home/user/tui08-s12a, uncommitted, NOT RUN (list in its hand-back: db:migrate, checkout-once, billing/billing-stage/signup/api-contract/db platform, isolation/fleet/stripe-mock/db, typecheck, lint, check; prove new cases fail on HEAD's sources).
+At landing: a FRESH Opus reviewer (neither abdad7e60e3e6055c nor the builder). Send chain the fields of billing_unattached for TUI19.
+HUMAN_TODO line: enable bank debit at Stripe only after the open point (a) is closed.
+Deploy line: migrations 5980, 5981 before the code.
+ALERT SHAPES (send to the chain session after the runs):
+billing_duplicate: rule billing_duplicate; code billing_duplicate (kind second_checkout) or billing_duplicate_late (kind late_payment); key billing_duplicate:<duplicateSubscriptionId>; subject tenant/tenantId; params tenantId, keptSubscriptionId, duplicateSubscriptionId, invoiceId (id or none; for late_payment from subscription.updated Stripe's latest invoice, may not be the paid one), kind second_checkout|late_payment (fixed at opening), state not_cancelled_yet (critical) | cancelled (warning, stays open) | kept (resolved).
+billing_unattached: rule and code; key billing_unattached:<subscriptionId>; subject tenant; critical; params tenantId, subscriptionId, invoiceId (id or none), reason workspace_closed|other_customer|customer_of_another_workspace; resolves when attached or cancelled by the webhook; if staff cancel in Stripe it stays open, acknowledge only.
+Neither mailed.
+5981 is being folded into 5980. Kept test databases must be rebuilt after any run of S12a.
+
+## S12c
+S12c: written in /home/user/tui08-s12c (local commit), NOTHING RUN; list of runs in the builder's hand-back (a390fffeb47838d20). Migration 5981. Review started.
+SERVER TREE: /home/user/tui08-s12c = e8e712abd + plan + S12a + S12c, both after their early reviews, NOTHING RUN since. Rebuild erp_test and the multi/moved databases first. Test S12a and S12c together there; S12a lands from commit 6ed43ad2d plus fixes the runs find in its files (a repair of cancelDuplicate, S12a's code, is in S12c's commit).
+Runs: db:migrate; typecheck, lint, check; server billing, billing-stage, signup, api-contract, db platform; isolation, auth, db/test, server-admin fleet + restore; e2e signup.spec; new cases fail on old code.
+Third alert for TUI19: billing_unprovisioned (paid signup whose workspace cannot be made; address_taken | failed; resolves once the workspace exists).
+Open: two signups of one person for one address: both paid, the second only an alert. Fresh reviewer at landing (sign-up code).
+RUNS 24 Dec 04:30 green in tui08-s12c (after repairs A: customer read before the look for another subscription; B: cancelDuplicate looks twice in S12a alone). S12a alone: S12a-final.patch on 47c6cd2a7. Weak: `payment_failed` "dies right after" fails on step count, not effect. Three older cases that also fail on eb9382a68: reason not looked at. To be merged into tui08-s13 after S13a's builder is done there.
+CHAIN 04:32, before S12c closes: (a) payment_failed "server dies right after" tests the EFFECT: applied exactly once after the restart, state right (reviewer a8d3437185a346aeb has it as point 7). (b) HUMAN_TODO in plain words: what staff do on billing_unprovisioned / address_taken (refund by hand, whom to tell); owner's list: that refund is not automatic. (c) Deploy line: migrations 5980+5981 first, then the code, no old server left running once applied (an old one can lose a failed event or keep two subscriptions).
+CHAIN 04:32: S04, S05, S11 close on the line of 3113935c6; each report says in one line that page-data.test.tsx changed after it (one case per page, every expectation kept). A page alone near 5 s: tell the chain which.
+FRESH REVIEW done 24 Dec 07:55 (commit in tui08-s12c). Not yet removed parts (resume a8d3437185a346aeb after the verify): audit lock, written-row look, cancelled-trace return; clock and old-event rules in events.ts; recording first; settling as kept; idempotency key parts, 409, 404, race 8, overdue and expiry rules; signup.status limits and finish; 5980 version/current/settle checks; 5981 paid, ended, mark, trigger, seen, foreign-tenant, plan checks. Reordered "dies right after" test not rerun on the old sources.
+HUMAN_TODO: 1.TUI08-3 stands twice (S12c: address_taken steps; S13a: yearly plan): renumber when joined. KNOWN LIMIT to the chain: billing.change saves without the state check: a cancellation in the same instant could be overwritten (older code).
+
+## S12d
+CHAIN 04:47: 5982 accepted (free on origin/main 70fff32f and all branches, checked 24 Dec 04:50; check again before the commit). In DECISIONS the reason: a cancelled Stripe subscription is final, so a billing_duplicate closed by hand never opens as not_cancelled_yet, anew only after kept; test: a late event for the cancelled subscription after the hand-close leaves it closed and WRITES NOTHING ("closed by hand, the event again opens nothing" exists: check it also asserts nothing written). New reason reopens (workspace_closed -> other_customer): test exists. S13a: HUMAN_TODO line "checked against Stripe's pages only, not against a real call" stays until the hosted check. S04/S05/S11 reports: name the hook's default limit (vitest browser default).
+To review after a8d3437185a346aeb is done: merge its changes, rebuild nothing unless 5980/5981 changed; 5982 is applied by the first pnpm test.
+24 Dec 08:0x: S12d newest state = tui08-k (export in server-admin/src/index.ts removed; tui08-s12d is OLD, never land from it). NOT RUN there: typecheck, lint, server-admin/test/fleet, billing/events-again.
+
+## S12
+S12: early review fixed six faults in /home/user/tui08-s12 (430 tests, nonpayment.spec 3/3). NOT TO BE LANDED before the double-charge gap (createTenantCheckout / attachTenantCheckout) is decided by the chain session (asked 24 Dec, 02:10).
+CUSTOMER TREE: /home/user/tui08-s13 = v2 + S15 + S12 + S12-firstload + plan. S12 and S15 land from there.
+24 Dec: S12 newest state = tui08-k: billing.status gets optional portal; one filled button per state; server/test/billing/procedures.test.ts toEqual gained portal:true (reviewer judges). NOT RUN. Open for report: subscription ended without self_service has no way to subscribe again on the page (was so before).
+
+## S12b
+S12b: after its early review in /home/user/tui08-s12b (local commit), based on tui08-s13 BEFORE S13. NOTHING RUN. Join onto the customer tree.
+TO DO with the runs: after an ended trial members read "Ask ... to update the payment details", though none exist: say "to add a payment" for that reason.
+Report: records.chat.error.readOnly (another track) is wrong after an ended trial.
+
+## S13a
+RULINGS of the chain session (24 Dec 03:40) for the S13a builder (a2e5c6464505be2c2), after the review (ad59b548ce890f669):
+1. always_invoice for every change between prices of different intervals, both ways, now. One function builds the parameter sets of preview and change; a test proves them equal. Do not set or change the billing mode. A citation of the reviewer against it wins: tell the chain.
+2. Hosted check as its own numbered line (Claude's work, test mode): month to dearer year, month to cheaper year, year to month; what is invoiced at once and the next date against the preview. One line on the owner's list in plain words: do not publish a yearly plan beside a monthly one before check N has passed. Report whether main has public plans of different intervals in seed or catalog (if yes: tell the chain at once).
+3. Currencies: three-decimal as the page says, else unchanged, never refused. Thirteen two-digit ones converted, page cited per group. Places outside (service credits ...): list with file and line to the chain, change none.
+4. Citations with the date read in the step report.
+S13a second review done 24 Dec 07:35 (41 parts removed, all red). NOT run: apps/client billing-change.test.tsx, typecheck, check, i18n on this state.
+24 Dec 07:52: STRIPE-DEC-6 repaired (other currency refused; billing.plans marks otherCurrency), NOT RUN and not reviewed: to a reviewer after the runs; list in the builder's message = billing, billing-stage, isolation/billing, api-contract, i18n, client billing-change + billing-page, typecheck, lint, check.
+
+## S13bc
+S13b/S13c: briefs in worktrees tui08-s13b, tui08-s13c; plan by scratchpad/add-s13bc.mjs (after add-s13a, build paused). Builders not started (two builders run: S10, S16).
+Chain 08:07: change of the seat-count test APPROVED on conditions (old set-up kept as new test); platform migrations 5980-5989 are TUI08's; Deploy line 5980 to 5983. Review of S13b judges that test change.
+S13b HEAD in tui08-s13b after ruling; tui08-s13c is based on the older e6bda12cf: merge after its builder ends. erp dbs must be rebuilt (5983 changed).
+
+## S13
+S13 after its early review in /home/user/tui08-s13 (local commit), NOTHING RUN. CUSTOMER TREE = tui08-s13; S12b to be joined from tui08-s12b.
+Asked the chain session (24 Dec 03:28): previewChange says "due now 0" for month -> year (stripe.ts); HUF/ISK/UGX decimals at the Stripe border: step TUI08S13a?
+CUSTOMER TREE green 24 Dec: 601/601, first load 323.3 (limit 323.48), typecheck, lint, check. Not run: server, browser. S13 needs one export in packages/blocks/src/fields/index.ts (protected: amend). access-problems.ts names a wrapped button by its label: formal reviewer to judge it is no loosening.
+
+## S14
+S14 early review (read only, nothing run): six faults fixed in /home/user/tui08-pre3; TUI08S14.patch holds them.
+When landing: run signup-offer.test.tsx first, then the list in the brief.
+Still to do by the builder:
+ a) an offer code in the address that reads as JSON (true, null, 1e10, long digits) is lost or altered by the router: read the raw text, with a test
+ b) SignupPending has no role="status"
+ c) back from payment through the browser cache may leave the button disabled (as before this step): check, fix if inside the screen
+Order 160: one test with oRPC's link faked under the real client where the page shows success after a call.
+Second pass done: 55/55, apps/client 303/303, typecheck and lint ok. FOR THE FORMAL REVIEW: router.tsx now has app-wide parseSearch/stringifySearch (only ?offer= differs): every other address must read and write as before (saved views, filters, JSON values); prove it with a test over the existing routes' search values.
+Landing: bundle:report showed the client's first load at 325.16 kB, over this track's own 320 (limit 350): find what S11/S14 put into the first load. Baseline before: read facts/baseline.md.
+
+## S15
+S15 pre-build in /home/user/tui08-s15 (local commit), NOTHING RUN; early review started. After S12 on the branch: navigation/router may conflict; first load to be measured with S12+S14.
+Early review: six faults repaired (local commit), nothing run. Leaving with unsaved changes drops them without a question: the client has no guard anywhere (report as open). A staff preset reads "From your plan".
+SETTINGS: 'sensitive' declared settings are hidden only from the audit; settings.module answers their value to the page (no such setting exists today). Closing report + DECISIONS: a module must not declare a secret as a setting.
+CUSTOMER TREE: /home/user/tui08-s13 = v2 + S15 + S12 + S12-firstload + plan. S12 and S15 land from there.
+From S03's review: a reset by a new key does not call onShapeChange([]): the page must drop that field's held problems itself, else Save stays blocked. Check S09 (value-form.tsx) and S15 (form.tsx) with a test: type a wrong shape, reset, type a right value, Save works.
+
+## S16
+S16 written in tui08-s16 (committed there), NOTHING RUN. Est. 29 s of 30 (at risk). Journey e2e/plan-and-settings.spec.ts.
+Repairs in it: language switch + main on /signup and /done; member search 44 px; names for webhook/API-key quotas on the usage page.
+OPEN: (a) in a trial /billing shows TWO filled buttons and "Open the payment page" can only answer "no payment page yet" -> S12's page: repair there before landing (hide it until there is something to manage). (b) speed table may scroll sideways at 390 px in ar-XB. (c) plan-pages.ts: export part(); warn/fail when a page has no main (sizes would pass unchecked) -> S10.
+To run: list in the builder's hand-back (biome, typecheck, lint, check, 3 component files, browser project, journey alone on fresh db, signup+nonpayment, seats+navigation, a11y/client, bundle:report).

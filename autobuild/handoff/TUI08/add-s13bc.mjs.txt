@@ -1,0 +1,112 @@
+// adds TUI08S13b (older event) and TUI08S13c (change saves blindly) after S13a; run after add-s13a (repository root, build paused)
+import fs from 'node:fs';
+const p=JSON.parse(fs.readFileSync('autobuild/plan.json','utf8')); const get=i=>p.steps.find(x=>x.id===i);
+if(get('TUI08S13b')) throw new Error('already there');
+const c=get('TUI08S12c'), a13=get('TUI08S13a'); if(!c||!a13) throw new Error('S12c and S13a first');
+const old=fs.readFileSync('autobuild/steps/TUI08S12c.md','utf8');
+const note=id=>old.slice(old.indexOf('## Gate note'),old.indexOf('## Outcome')).replaceAll('TUI08S12c',id);
+const B='TUI08S13b',C='TUI08S13c';
+const tb='A state from Stripe is never written over a newer one', tc='A plan change never overwrites what happened meanwhile';
+const fb='packages/server/test/billing/events-order.test.ts', fc='packages/server/test/billing/change-race.test.ts';
+fs.writeFileSync(`autobuild/steps/${B}.md`,`# ${B} · ${tb}
+
+Depends on: TUI08S13a. Ordered by the chain session on 24 December 2026 after the review of TUI08S12a and TUI08S12c. A small repair of server code; it builds no screen. It shares one full verify with ${C}.
+
+${note(B)}## Outcome
+
+Whatever the order in which Stripe's messages arrive, a customer's subscription ends in the newest state Stripe named.
+
+## The fault
+
+An older \`customer.subscription.updated\` that arrives after a subscription was attached is believed until the newer one arrives (known limit of TUI08S12c; its test says so).
+
+## Read
+
+- packages/server/src/billing/{events,store,open-checkout}.ts, the clock and token functions of migrations 5980 and 5981, their tests and DECISIONS lines of TUI08S12c
+- packages/server/test/billing/{webhooks,events-again}.test.ts
+
+## Owns
+
+- packages/server/src/billing/**; ${fb} (new) and tests beside it; tools/stripe-mock additively
+- only if needed ONE additive platform migration, the next free number after 5982, with its functions in packages/db/src and the wiring its tests ask for; docs/DECISIONS.md: lines \`- ${B}: ...\`
+
+## Do not change
+
+- The signature check, permissions, what the step's \`protect\` list holds. An older test changes only if it asserts that an older event IS applied: then the chain session is told its file, title and assertion BEFORE, one DECISIONS line says what it said, why that was wrong and what it says now, and the reviewer judges exactly that. If the repair merely disturbs a test, the code is repaired, not the test.
+
+## Interfaces
+
+- Per subscription the time (\`created\`) and id of the last event applied are kept, in what exists if that holds them. An older event is recorded as received, marked "older, not applied", and answered as well received: never an error to Stripe.
+- Where that cannot decide (equal times, no object in the event, a state that was read at the attach and not from an event), the subscription is read from Stripe once and what Stripe says now is applied. No Stripe call inside a database transaction.
+
+## Done when
+
+- \`pnpm verify\` was run as the gate note says and its line stands in the report
+- \`${fb.split('/').pop()}\` has a named case each for: older after newer; older after the attach, before and after the newer one; equal times; an event without the object; two at the same moment in both orders; the older one marked and not applied again on redelivery; an ended subscription stays ended
+- the new cases fail on the code before this step, or the report says which cannot and why
+- the tests of billing, signup and stage that stood before pass; each changed older test stands in the report with the chain session's word
+
+## Out of scope, only reported
+
+- Changes of plan (${C}), refunds, the pages.
+`);
+fs.writeFileSync(`autobuild/steps/${C}.md`,`# ${C} · ${tc}
+
+Depends on: TUI08S13a, ${B}. Ordered by the chain session on 24 December 2026 after the review of TUI08S12a and TUI08S12c. A small repair of server code and one text on the page. It shares one full verify with ${B}.
+
+${note(C)}## Outcome
+
+When a subscription changes at the same moment as a customer changes plan or seats, nothing is overwritten, Stripe and the platform say the same, and the customer hears "changed meanwhile, look again".
+
+## The fault
+
+\`billing.change\` writes the subscription and the plan without looking whether the row changed since it was read: a cancellation in the same instant can be overwritten.
+
+## Read
+
+- packages/server/src/billing/{change,store,stripe,events}.ts and packages/server/src/procedures/billing.ts; the save under the tenant's lock of migration 5981; the lines of TUI08S13a and ${B} in docs/DECISIONS.md
+- packages/server/test/billing/{self-service,change-preview}.test.ts; apps/client/src/views/billing (the refusals)
+
+## Owns
+
+- packages/server/src/billing/**, the change in packages/server/src/procedures/billing.ts, one additive refusal in packages/api-contract/src/contract/billing.ts; ${fc} (new) and tests beside it; tools/stripe-mock additively
+- the text of the refusal on the page (apps/client/src/views/billing) with its component test and both catalogs; docs/DECISIONS.md: lines \`- ${C}: ...\`
+- only if needed ONE additive platform migration, the next free number
+
+## Do not change
+
+- Who may change a plan, feature keys, the amounts (all by the shared table, nothing rounded anew), what the step's \`protect\` list holds.
+
+## Interfaces
+
+- First describe in the report the order of today: what is read, when Stripe is asked, what is saved when. If the call to Stripe comes before the save, order it so that a refused save cannot leave Stripe changed and the platform not, nor the reverse, also when the server dies in between: what Stripe says decides, and its event brings the platform to it.
+- The save is conditional on the state that was read, in the transaction that writes. The row changed meanwhile: nothing is sent to Stripe a second time and the caller hears a plain conflict (\`changed_meanwhile\`).
+- If this is more than one small step: STOP with the description.
+
+## Done when
+
+- \`pnpm verify\` was run as the gate note says and its line stands in the report
+- \`${fc.split('/').pop()}\` has a named case each for: a cancellation and a change racing, in both orders; two changes at once; the row changed between the reading and the save; Stripe refusing; the server dying between Stripe and the save; no second call to Stripe after a refusal
+- the page shows the refusal and new figures; the new cases fail on the code before this step, or the report says which cannot and why
+- the tests of billing and the page that stood before pass; no expectation is loosened
+
+## Out of scope, only reported
+
+- The customer portal, refunds.
+`);
+const mk=(id,title,dep,test,extra)=>{const s=JSON.parse(JSON.stringify(c).replaceAll('TUI08S12c',id)); s.title=title; s.depends_on=dep;
+ s.why='It decides what a customer pays and holds, so opus at high; an independent opus review that runs the tests and plants faults, and the stronger model reads it before the pull request lands (FABLE_OWED.md).';
+ s.checks[0].cmd='pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/billing-stage packages/server/test/signup packages/api-contract packages/db/test/platform';
+ s.checks[1].cmd=`pg_ctlcluster 16 main start >/dev/null 2>&1; test -s ${test} || { echo "${test} is missing"; exit 1; }; pnpm test ${test}`;
+ s.checks[2]=extra; return s;};
+const b=mk(B,tb,['TUI08S13a'],fb,{cmd:'pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/signup.spec.ts',timeout_s:600});
+const s=mk(C,tc,['TUI08S13a',B],fc,{cmd:'pnpm test --project browser apps/client/test/billing-change.test.tsx packages/i18n',timeout_s:600});
+const kids=['apps/client/src/views','apps/client/src/views/billing'];
+const {execFileSync:x}=await import('node:child_process'); const ls=(d,skip)=>[...new Set(x('git',['ls-files',d]).toString().trim().split('\n').map(f=>d+'/'+f.slice(d.length+1).split('/')[0]))].filter(k=>!skip.includes(k));
+s.protect=[...new Set(s.protect.filter(q=>q!=='apps').concat(['apps/admin','apps/client/src/views/shell.tsx','apps/client/vite.config.ts'].filter(f=>fs.existsSync(f))))];
+p.steps.splice(p.steps.indexOf(a13)+1,0,b,s);
+const s13=get('TUI08S13'); const i13=p.steps.indexOf(s13); // S13 stays after S13a; S16 waits for both repairs
+const s16=get('TUI08S16'); s16.depends_on=[...new Set([...s16.depends_on,B,C])];
+if(p.steps.indexOf(s13)<p.steps.indexOf(s)){} 
+fs.writeFileSync('autobuild/plan.json',JSON.stringify(p,null,2)+'\n');
+let m=fs.readFileSync('autobuild/SPEC.md','utf8'); if(!m.includes(B)){ m=m.replace('TUI08S12d: staff close such an alert by hand;',`TUI08S12d: staff close such an alert by hand; ${B} and ${C}: an older message and a change at the same moment overwrite nothing;`); if(!m.includes(B)) throw new Error('spec'); fs.writeFileSync('autobuild/SPEC.md',m); fs.copyFileSync('autobuild/SPEC.md','autobuild/specs/TUI08/SPEC.md'); }
