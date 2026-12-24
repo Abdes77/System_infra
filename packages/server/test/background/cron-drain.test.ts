@@ -13,7 +13,7 @@ import {
   withConn,
 } from '@erp/db/testing';
 import { type DrainOptions, defineJob, drainOnce, type JobDef, jobEvent } from '@erp/jobs';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CronJob } from '../../src/cron.ts';
 import { CRON_CURSOR, type CronRouteOptions, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
@@ -155,6 +155,12 @@ describe('the cron route drains before the sweep', () => {
     await scratch?.drop();
   }, 30_000);
 
+  // Each call sweeps one tenant and the next goes on after it. Every case starts the walk again,
+  // so its sweep always meets one, also on a new database where this file's tenant is the only one.
+  beforeEach(async () => {
+    await platformApi().job_cursor_set(sweepCursor, '');
+  });
+
   it('drains first when the dispatch URL is set and no worker is alive, then sweeps', async () => {
     const mark = await enqueue();
     const order: string[] = [];
@@ -236,6 +242,70 @@ describe('the cron route drains before the sweep', () => {
       noDispatch.on = false;
     }
   });
+
+  // T09ES01b: the second pass, on the queue `webhooks`, after the sweep.
+  it("runs everybody's jobs before a webhook call that hangs, also while it waits to be tried again", async () => {
+    const steps: string[] = [];
+    const second = defineJob({
+      name: `crondrain.second${suffix}`,
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        // The first round queues the second straight into the queue: the pass dispatches once.
+        if (ctx.event === undefined) {
+          steps.push('second round');
+          return;
+        }
+        steps.push('first round');
+        await scratch.queue.send('interactive', {
+          v: 1,
+          job: second.name,
+          tenantId: t.tenantId,
+          ref: null,
+          n: 0,
+        });
+      },
+    });
+    const hang = defineJob({
+      name: `crondrain.hang${suffix}`,
+      queue: 'webhooks',
+      feature: 'core',
+      async handler(ctx) {
+        steps.push('hanging');
+        await new Promise<void>((resolve) => ctx.signal.addEventListener('abort', () => resolve()));
+        steps.push('cut off');
+      },
+    });
+    const queueOne = (def: JobDef) =>
+      commitChange(getTenantDb(t.tenantId), {
+        actor: actor(),
+        action: 'crondrain.queue',
+        object: { kind: 'test', id: newId() },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async () => null,
+        audit: () => ({}),
+        events: () => [jobEvent(def, {})],
+      });
+    // The route asks for both passes; the second one here has a short time of its own.
+    const passes = {
+      drain: realDrain(),
+      webhookDrain: () => realDrain({ queues: ['webhooks'], minStartMs: 500 })(1_500),
+    };
+
+    await queueOne(hang);
+    await queueOne(second);
+    const first = await call({ jobs: [], ...passes });
+    expect(steps).toEqual(['first round', 'second round', 'hanging', 'cut off']);
+    expect(first.body.drain).toEqual({ ran: true, jobs: 2, failed: 0 });
+
+    // The hanging job is back in its queue; a further job of everybody's still runs before it.
+    steps.length = 0;
+    await queueOne(second);
+    const next = await call({ jobs: [], ...passes });
+    expect(steps).toEqual(['first round', 'second round', 'hanging', 'cut off']);
+    expect(next.body.drain).toEqual({ ran: true, jobs: 2, failed: 0 });
+  }, 30_000);
 
   it('still sweeps when the drain throws, and logs the error scrubbed', async () => {
     const logged: string[] = [];
