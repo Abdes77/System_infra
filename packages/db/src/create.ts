@@ -232,8 +232,13 @@ function localPasswords(): Map<string, string> {
  * Stage 3 on the server of `ownerUrl`: brings it to `roles` and answers, by role name, the
  * passwords whose credentials are to be stored. A stored credential that opens keeps its password.
  * `ready` is the last look before a password is set.
+ *
+ * The host `neon` finds a project by its name, and that can be one of another platform with the
+ * same id, whose database has the same name and owner (no `server_in_use`). A run migrates only
+ * after its credentials are stored, so a migrated database without one is not this registry's.
  */
 async function makeRoles(
+  id: string,
   ownerUrl: string,
   roles: readonly DatabaseRole[],
   stored: ReadonlyMap<string, string | null>,
@@ -244,9 +249,17 @@ async function makeRoles(
   try {
     const [server] = await owner.unsafe(
       `select pg_catalog.current_setting('server_version_num')::integer as version,
-              array(select rolname::text from pg_catalog.pg_roles) as roles`,
+              array(select rolname::text from pg_catalog.pg_roles) as roles,
+              coalesce(pg_catalog.to_regnamespace('tenant'),
+                       pg_catalog.to_regnamespace('hosting')) is not null as migrated`,
     );
     checkServerVersion(Number(server?.version));
+    if (!local && stored.size === 0 && server?.migrated !== false) {
+      throw new CreateDatabaseError(
+        `the database found for ${id} is in use already, and no credential of it is stored here: ` +
+          'it can belong to another platform; no password was changed',
+      );
+    }
     const existing = new Set(server?.roles as string[]);
     const passwords = new Map<string, string>();
     const kept = local ? localPasswords() : new Map<string, string>();
@@ -481,7 +494,7 @@ export async function createDatabase(
       run.doing = `the server of database ${id} could not be prepared`;
       await refuseUsed(made.ownerUrl);
       const local = isLocal(made.ownerUrl);
-      const passwords = await makeRoles(made.ownerUrl, roles, stored, local, holdsLock);
+      const passwords = await makeRoles(id, made.ownerUrl, roles, stored, local, holdsLock);
       await done('roles');
 
       run.doing = `the credentials of database ${id} could not be stored`;

@@ -515,6 +515,43 @@ describe('a server that is not this machine', { timeout: CASE_MS }, () => {
     expect(await s.urls(id)).toEqual({});
     expect(passwordsOf(roles)).toBe(before);
   });
+
+  it('sets no password on a database that is in use under this id elsewhere', async () => {
+    // A Neon project is found by its name: it can be that of another platform with the same id.
+    const id = s.id();
+    const roles = scratchRoles();
+    const [migrator] = roles;
+    const database = s.empty();
+    superuserSql(`create role "${migrator?.name}" login password '${newRolePassword()}'`);
+    superuserSql(`alter database "${database}" owner to "${migrator?.name}"`);
+    const inside = (text: string) => on(superuserUrl(database), (sql) => sql.unsafe(text));
+    const before = passwordsOf(roles);
+    const deps = away(roles, superuserUrl(database, ELSEWHERE));
+    for (const schema of ['tenant', 'hosting']) {
+      await inside(`create schema ${schema}`);
+      // The second run finds the reference stored by the first.
+      for (let run = 0; run < 2; run++) {
+        expect(await sentence(s.create({ id, host: 'neon' }, deps))).toBe(
+          `the database found for ${id} is in use already, and no credential of it is stored ` +
+            'here: it can belong to another platform; no password was changed',
+        );
+      }
+      await inside(`drop schema ${schema}`);
+    }
+    expect(passwordsOf(roles)).toBe(before);
+    expect(await s.urls(id)).toEqual({});
+    expect(await s.row(id)).toMatchObject({ state: 'preparing' });
+
+    // Without them it is this run's own, stopped before its credentials were stored.
+    await expect(
+      s.create({ id, host: 'neon' }, { ...deps, ...stopAfter('credentials') }),
+    ).rejects.toBeInstanceOf(Stop);
+    await inside('create schema tenant');
+    await expect(
+      s.create({ id, host: 'neon' }, { ...deps, ...stopAfter('credentials') }),
+    ).rejects.toBeInstanceOf(Stop);
+    await forget(id);
+  });
 });
 
 describe('refused before the run leaves a trace', { timeout: CASE_MS }, () => {
