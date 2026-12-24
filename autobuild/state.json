@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "01Mqro98ShsW5JcpgVULimLH",
   "lean": true,
-  "current": {
-    "id": "TWS1S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c0d1897655531727bb732b5b74a0172dc729a7dc",
-    "issued": false,
-    "issued_at": "2026-12-24T12:47:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -58,8 +49,12 @@
       "review": "applied"
     },
     "TWS1S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T15:11:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS1S06": {
       "status": "todo",
@@ -131,5 +126,6 @@
     "TWS1S13b"
   ],
   "watchdog": "trig_01J1i1Dav3FfqHP6aX54D4ZC",
-  "runner_started_at": "2026-12-23T16:48:29Z"
+  "runner_started_at": "2026-12-23T16:48:29Z",
+  "reason": "merge of main and of the head of TWS18 between S05 and S06, then the briefs are corrected"
 }

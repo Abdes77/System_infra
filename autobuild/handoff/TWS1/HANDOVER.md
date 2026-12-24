@@ -2,15 +2,14 @@
 
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (24 December 2026, 12:43 UTC)
+## Where it stands (24 December 2026, 15:07 UTC)
 
-Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, 5 of 18. Next: S05. The last full run, of S04's review: exit 0 in 2,764 s, 76,334 tests passed; the run before it, on the same code, was red on KINB9 alone (see Traps). S04's review repaired one problem: a wrong `SITES_DOMAIN` in production could hand out names of the workspaces.
+Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, 6 of 18. Next: the merge below, then S06. The last full run, of S05's review: exit 0 in 2,771 s, 76,374 tests passed. That review repaired a deadlock between a withdrawal of consent and an erasure of the same person.
 
 ## What comes next
 
-1. S05 seams (Opus, high). It does not use TWS7 or TWS18.
-2. After S05, between two steps: merge `origin/main` (holds TWS7) and, ONLY if the steps S06 to S12 need are closed AND reviewed there, the head of `origin/claude/final-build-tws18` (its `autobuild/state.json`). Needed there: TWS18S01 (`makeTicket`, `ticketAnswer`, `doorState`) and TWS18S03 (`safePicture`); the briefs of S06 to S12 name more. Name the steps and the commit in a DECISIONS line. If they are not closed: stop, push, report "S01 to S05 done, waits for TWS18" to the chain session, with what was verified. Chain A, the owner of TWS18, is away until 29 December 2026, 16:00 UTC.
-3. Before S06: every path of the `protect` lists of S06 to S12 must exist (`git ls-files`); nine came only with TWS7 and TWS18.
+1. Now, between S05 and S06 (the run is paused for it: `node autobuild/ab.mjs resume` afterwards; replan the briefs first): merge `origin/main` (holds TWS7) and, ONLY if the steps S06 to S12 need are closed AND reviewed there, the head of `origin/claude/final-build-tws18` (its `autobuild/state.json`). Needed there and closed with a review at 18d94bb5c: TWS18S01, S03, S11b, S12. TWS18 as a whole is not finished (S13c to S16 open, among them the second review of the door). Name the steps and the commit in a DECISIONS line. If they are not closed: stop, push, report "S01 to S05 done, waits for TWS18" to the chain session, with what was verified. Chain A, the owner of TWS18, is away until 29 December 2026, 16:00 UTC.
+2. Before S06: every path of the `protect` lists of S06 to S12 must exist (`git ls-files`); nine came only with TWS7 and TWS18.
 
 ## Rulings of the chain session, not yet built
 
@@ -21,7 +20,7 @@ Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0):
 - One full verify may be shared by steps that own different files, each reviewed (order 159), only where the gate takes it unchanged.
 - Never change a file TWS7 or TWS18 owns; a fault there goes to the chain session in one message.
 
-## Merge of main, still owed (main was 615c860cc on 24 December, 12:45 UTC)
+## Merge of main, still owed (main was 0255113b2 on 24 December, 14:38 UTC)
 
 - Between two steps, a real merge commit. Lists keep both sides; `tools/contract-frozen.json` and the CONTRACT lines too, then `pnpm contract:record`.
 - For each file that was in conflict: `git diff origin/main HEAD -- <file>`; explain or put back every removed line of main (order 250).
@@ -34,6 +33,7 @@ Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0):
 
 - Chain D: "ready" message with `Deploy:` line; the memory of the client app (`siteImages.add` decodes pictures there, about 1 GB), in S13b.
 - TWS9: it asks (tenant, hostname); S03 exports `isActiveSiteAddress`. Whichever track lands second writes the line in `tenant-payments/seams.ts`. Until then payments refuse every return address.
+- T12I, TWS3, TWS8, TWS10, TWS2, TWS17: `autobuild/reports/TWS1S05.md` and `.review.md`, "For the chain session": the order of the erasure's lines and of the locks.
 - Fable review of tenant isolation and permissions: S12 writes the line in `autobuild/FABLE_OWED.md`.
 
 ## Not verified

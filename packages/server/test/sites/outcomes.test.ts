@@ -2,7 +2,7 @@
 // source, changed only where named, each with its events, and no trace of a person in an event, an
 // audit row or an error. The job `sites.forget` for a deleted record is here too. Tenants of this
 // file only.
-import { writeEvent } from '@erp/db';
+import { type TenantWriteTx, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { jobByName, subscribersOf } from '@erp/jobs';
@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import {
   changeSiteOutcome,
+  consentTakenBack,
   eraseSitePerson,
   recordSiteOutcome,
   registerSites,
@@ -18,6 +19,7 @@ import {
   type SiteOutcomeChange,
 } from '../../src/sites/index.ts';
 import { SITES_FORGET_JOB } from '../../src/sites/jobs.ts';
+import { forgetOutcomeRecord } from '../../src/sites/outcomes.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
 import { inChange, outcome, outcomeById, outcomesOf, topicsOf, tracesOf } from './seams-support.ts';
 import { type MadeSite, makeSite, setFeatures } from './support.ts';
@@ -282,6 +284,10 @@ describe('a person who is erased', () => {
     await change(sale.id, { lead });
     // The same record id under another type is another record.
     const other = await record(outcome(site, { ...seen, recordId: lead.recordId }));
+    // This record, whose lead has the same id under another type: only its own pair goes.
+    const kin = await record(outcome(site, { ...lead, kind: 'booking', via: 'booking' }));
+    const kinLead = { typeId: newId(), recordId: lead.recordId };
+    await change(kin.id, { lead: kinLead });
     const [sold, kept] = [await outcomeById(t, sale.id), await outcomeById(t, other.id)];
 
     await inChange(t, (tx) => eraseSitePerson(tx, lead.typeId, lead.recordId));
@@ -300,7 +306,51 @@ describe('a person who is erased', () => {
     });
     expect(await outcomeById(t, sale.id)).toEqual({ ...sold, ...emptied });
     expect(await outcomeById(t, other.id)).toEqual(kept);
+    expect(await outcomeById(t, kin.id)).toMatchObject({
+      type_id: null,
+      record_id: null,
+      lead_type_id: kinLead.typeId,
+      lead_record_id: kinLead.recordId,
+    });
   });
+});
+
+describe('a withdrawal, an erasure and a deleted record', () => {
+  const lead = { typeId: newId(), recordId: newId() };
+  const back = (all: boolean) => (tx: TenantWriteTx) =>
+    consentTakenBack(tx, { siteId: site.siteId, visitorId: visitor, all });
+  it.each<[string, (tx: TenantWriteTx) => Promise<unknown>]>([
+    ['a withdrawal of advertising', back(false)],
+    ['a withdrawal of everything', back(true)],
+    ['an erasure', (tx) => eraseSitePerson(tx, lead.typeId, lead.recordId)],
+    ['a deleted record', (tx) => forgetOutcomeRecord(tx, lead.typeId, lead.recordId)],
+  ])(
+    '%s locks the outcomes in the order of their ids, so none waits for another in a circle',
+    async (_what, clear) => {
+      const booking = () =>
+        record(outcome(site, { kind: 'booking', via: 'booking', visitorId: visitor }));
+      const [first, second] = [await booking(), await booking()];
+      expect(first.id < second.id).toBe(true);
+      // The later one gets its lead first: the table and its indexes hold them the other way round.
+      for (const { id } of [second, first]) await change(id, { lead });
+
+      let clearing: Promise<unknown> = Promise.resolve();
+      const free = await inChange(t, async (tx) => {
+        const lock = (id: string, how: string) =>
+          tx.query(
+            `select 1 from tenant.site_outcomes where tenant_id = $1::uuid and id = $2::uuid
+             for update ${how}`,
+            [tx.tenantId, id],
+          );
+        await lock(first.id, '');
+        clearing = inChange(t, clear);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return lock(second.id, 'skip locked');
+      });
+      await clearing;
+      expect(free).toHaveLength(1);
+    },
+  );
 });
 
 describe('the job sites.forget', () => {

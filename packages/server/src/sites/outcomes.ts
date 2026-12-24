@@ -280,7 +280,8 @@ export async function changeSiteOutcome(
 
 /**
  * The outcomes' line of `onConsentBack`: every outcome of this visitor of this site is `denied`,
- * its landing address cut; with `all` landing and visitor are emptied.
+ * its landing address cut; with `all` landing and visitor are emptied. The rows are locked in the
+ * order of their ids, as `lockOfRecord` does.
  */
 export async function clearOutcomeVisitor(
   tx: TenantWriteTx,
@@ -288,6 +289,12 @@ export async function clearOutcomeVisitor(
 ): Promise<void> {
   const of = [tx.tenantId, uuid(who.siteId, 'siteId'), uuid(who.visitorId, 'visitorId')];
   const mine = 'o.tenant_id = $1::uuid and o.site_id = $2::uuid and o.visitor_id = $3::uuid';
+  const rows = await tx.query<{ id: string; landing: string | null }>(
+    `select o.id::text as id, o.landing from tenant.site_outcomes o
+      where ${mine} order by o.id for update`,
+    of,
+  );
+  if (rows.length === 0) return;
   if (who.all) {
     await tx.query(
       `update tenant.site_outcomes o set consent = 'denied', landing = null, visitor_id = null
@@ -296,12 +303,6 @@ export async function clearOutcomeVisitor(
     );
     return;
   }
-  const rows = await tx.query<{ id: string; landing: string | null }>(
-    `select o.id::text as id, o.landing from tenant.site_outcomes o
-      where ${mine} order by o.id for update`,
-    of,
-  );
-  if (rows.length === 0) return;
   const cut = rows.map(({ id, landing }) => ({ id, landing: cutLanding(landing) }));
   await tx.query(
     `update tenant.site_outcomes o set consent = 'denied', landing = c.landing
@@ -320,6 +321,14 @@ const without = (type: string, record: string): string =>
 const FORGET = `${without('type_id', 'record_id')}, ${without('lead_type_id', 'lead_record_id')}`;
 
 /**
+ * Locks the outcomes that name the record, in the order of their ids. An update locks its rows in
+ * the order it meets them: a withdrawal, an erasure and a deleted record that touch the same
+ * outcomes at the same moment would each hold a row the other waits for, and one of them would fail.
+ */
+const lockOfRecord = (tx: TenantWriteTx, params: readonly unknown[]) =>
+  tx.query(`select 1 from tenant.site_outcomes where ${OF_RECORD} order by id for update`, params);
+
+/**
  * The outcomes' line of `eraseSitePerson`: where the record or the lead is this person, that pair,
  * the visitor and the landing address are emptied and the consent is `denied`. A booking or an
  * order the lead made keeps its own pair: it is another record. Kind, time and sums stay.
@@ -329,11 +338,13 @@ export async function eraseOutcomePerson(
   typeId: string,
   recordId: string,
 ): Promise<void> {
+  const params = [tx.tenantId, uuid(typeId, 'typeId'), uuid(recordId, 'recordId')];
+  await lockOfRecord(tx, params);
   await tx.query(
     `update tenant.site_outcomes
         set ${FORGET}, visitor_id = null, landing = null, consent = 'denied'
       where ${OF_RECORD}`,
-    [tx.tenantId, uuid(typeId, 'typeId'), uuid(recordId, 'recordId')],
+    params,
   );
 }
 
@@ -357,9 +368,11 @@ export async function forgetOutcomeRecord(
   typeId: string,
   recordId: string,
 ): Promise<number> {
+  const params = [tx.tenantId, uuid(typeId, 'typeId'), uuid(recordId, 'recordId')];
+  await lockOfRecord(tx, params);
   const rows = await tx.query(
     `update tenant.site_outcomes set ${FORGET} where ${OF_RECORD} returning id`,
-    [tx.tenantId, uuid(typeId, 'typeId'), uuid(recordId, 'recordId')],
+    params,
   );
   return rows.length;
 }
