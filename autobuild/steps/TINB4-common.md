@@ -169,13 +169,13 @@ change too, so it would say nothing about the step. The gate runs the short form
 
 | What | Where |
 | --- | --- |
-| The proof of an email's sender, one definition | `inbox/email/sender-proof.ts`, migration `3618`, `provenMailSql` of `inbox/leads-resolve.ts`; its readers: `leadProof`, `leadScope`, `unprovenMail` (merges and assessments) and `leadIsTheirs` (the booking tools) of `inbox/lead-scope.ts`, `messageStates` of `inbox/ai/reply/generate.ts` |
+| The proof of an email's sender, one definition | `inbox/email/sender-proof.ts`, migration `3618`, `provenMailSql` of `inbox/leads-resolve.ts`; its readers: `leadProof`, `leadScope`, `unheardMail` (merges and assessments) and `leadIsTheirs` (the booking tools) of `inbox/lead-scope.ts`, `messageStates` of `inbox/ai/reply/generate.ts` |
 | The booking tools of a reply turn | `inbox/ai/tools/{providers,schedule}.ts`: only for a lead whose person is known to write, and never in a turn after hours that is asked for an emergency only |
 | What a turn with those tools is told | `ReplyContext.toldWithTools`: nothing of an unproven sender. A mail that proves nobody gets a turn without them, which is told all of it, so an emergency in it is seen |
 | `decideTurn(tenantId, context, mode, signal, route, reach, run)` | `reach`: `{ db, features }`; `run`: `leads` (the settings when leads are assessed), `lastAttempt`, `asked`, `onEmergency` |
-| A message marked `automated` (a forged From) | no turn while it waits (`gatesHold` of `reply/claim.ts`); staff are told by `inbox.handoff` with the cause `marked`, once an hour and conversation, under the cap of 30 (`reply/handoff.ts`) |
+| A message marked `automated` (a forged From) | no turn while it waits (`gatesHold` of `reply/claim.ts`); staff are told by `inbox.handoff` with the cause `marked`, once an hour and conversation, under a cap of 30 of its own, so that forged mail holds back no other customer's notice (`reply/handoff.ts`). No assessment hears it either (`unheardMail`) |
 | The lead's live booking in a notice | `HandoffNotice.bookingId`, `inbox/ai/reply/meeting.ts`: in `inbox.handoff` and in `inbox.unanswered` |
-| Bookings in a merge | step 2 of `leads/merge.ts` calls `moveCallerHolds` (`schedule/holds.ts`) under the booking lock, which it takes first; `leadMergedAway` (`leads/merged.ts`) refuses a booking for a lead merged meanwhile |
+| Bookings in a merge | step 2 of `leads/merge.ts` calls `moveCallerHolds` (`schedule/holds.ts`) under the booking lock, which it takes first; `leadMergedAway` (`leads/merged.ts`) refuses a booking for a lead merged meanwhile. A lead with several live bookings: the AI cancels none (`schedule_several_bookings`), it names them and hands over |
 
 - `calendarBusy` is a required input of `scheduleSlots`, `scheduleSearch` and `bookSlot`.
 - A fake a test closes gives the shared one back; lint refuses a promise in a test that is neither awaited

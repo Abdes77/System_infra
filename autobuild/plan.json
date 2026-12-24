@@ -1608,6 +1608,10 @@
       "checks": [
         "test \"$(npx tsx -e \"import('./packages/server/test/inbox/leads/labelled.ts').then(({LABELLED:l})=>{const h=require('crypto').createHash('sha256').update(JSON.stringify(l.map(c=>[c.id,c.status,c.routing]).sort((a,b)=>a[0]<b[0]?-1:1))).digest('hex').slice(0,16);console.log(l.length,h)})\")\" = \"35 4492d683a20df7de\"",
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists --force erp_test' && pnpm db:setup && pnpm db:migrate --target test",
+          "timeout_s": 300
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; S=$(date +%s); pnpm verify; R=$?; echo \"pnpm verify exit $R in $(( $(date +%s) - S )) s\"; exit $R",
           "timeout_s": 2400
         },

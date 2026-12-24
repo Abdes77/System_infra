@@ -343,3 +343,4 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-24 (track TINB4, finding F-TINB4-mergeMain-2): `pnpm kpi:k4 --gate`, 1 of 2 runs lost one request at the switch (`update`, build A, 502 "proxy: A failed: read ECONNRESET"); same shape as F-TINB4-S01-3.
 - 2026-12-24 (track TINB4, finding F-TINB4-mergeMain-3): `pnpm kpi:k1 --gate` takes 231 s, and 218 s on a new test database, of the 240 s of its suite (`tools/accept/suites.json`); main stood at 191 s (board order 166).
 - 2026-12-24 (track TINB4, finding F-TINB4-mergeMain-4): the full `pnpm verify` takes 2,239 s; the check of TINB4S10 in `autobuild/plan.json` stops at 2,400 s.
+- 2026-12-24 (track TINB4, finding F-TINB4-mergeMain-review-1): `pnpm kpi:k1 --gate` took 226 s of the 240 s of its suite (as F-TINB4-mergeMain-3); the next isolation cases of any track may pass it.

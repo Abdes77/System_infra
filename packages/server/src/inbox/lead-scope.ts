@@ -27,8 +27,10 @@
 // which nobody reads before it is on the record, hears it only when it proved its sender
 // (`inbox_messages.sender_proven`). A lead nobody on which is verified (`verifiedIdentitySql`) has only
 // its writer's own emails, and hears them all: `leadProof` says which it is, `leadScope` with
-// `provenMail` leaves out the conversations without a proven email, and `unprovenMail` names the others
-// among messages. The scope a reply reads is not narrowed.
+// `provenMail` leaves out the conversations without a proven email, and `unheardMail` names the others
+// among messages. The scope a reply reads is not narrowed. A message its adapter marked `automated` (the
+// receiving server calls its sender forged) is no word of the person on any lead: no reply turn is told
+// of it (`ai/reply/generate.ts`), and `unheardMail` always names it.
 //
 // Read in the caller's tenant only: every statement names `tx.tenantId`.
 import type { TenantDb } from '@erp/db';
@@ -157,8 +159,15 @@ export async function leadProof(db: TenantDb, leadId: string): Promise<LeadProof
   return { verified: row?.verified === true, unprovenMail: row?.unproven === true };
 }
 
-/** Which of the messages `ids` are emails to us that proved no sender. */
-export async function unprovenMail(db: TenantDb, ids: readonly string[]): Promise<Set<string>> {
+/**
+ * Which of the messages `ids` to us an assessment of their lead does not hear: one marked `automated`,
+ * and, on a lead with somebody `verified` (`leadProof`), an email that proved no sender.
+ */
+export async function unheardMail(
+  db: TenantDb,
+  ids: readonly string[],
+  verified: boolean,
+): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const rows = await db.read((tx) =>
     tx.query<{ message_id: string }>(
@@ -167,8 +176,9 @@ export async function unprovenMail(db: TenantDb, ids: readonly string[]): Promis
            on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
          join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
         where m.tenant_id = $1::uuid and m.message_id = any($2::uuid[]) and m.direction = 'in'
-          and ${emailIdentitySql('i')} and not ${provenMailSql('m')}`,
-      [tx.tenantId, ids],
+          and (m.automated is not null
+               or $3::boolean and ${emailIdentitySql('i')} and not ${provenMailSql('m')})`,
+      [tx.tenantId, ids, verified],
     ),
   );
   return new Set(rows.map((row) => row.message_id));

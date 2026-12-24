@@ -11,6 +11,7 @@ import { withConn } from '@erp/db/testing';
 import type { ToolSet } from 'ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { templatesDir } from '../../../../../tools/seed/templates.mjs';
+import { liveMeeting, meetingForCustomer } from '../../../src/inbox/ai/reply/meeting.ts';
 import { providedTools } from '../../../src/inbox/ai/tools/providers.ts';
 import { ingestStaged } from '../../../src/inbox/ingest.ts';
 import { leadIsTheirs } from '../../../src/inbox/lead-scope.ts';
@@ -18,9 +19,10 @@ import { bindLeads, type LeadMap } from '../../../src/inbox/leads/binding.ts';
 import { mergeHooks, mergeLeads, startMerge } from '../../../src/inbox/leads/merge.ts';
 import { leadMergedAway } from '../../../src/inbox/leads/merged.ts';
 import { leadLockKeys, lockAll } from '../../../src/inbox/leads-resolve.ts';
+import { inboxRecords } from '../../../src/inbox/records.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
 import { bindSchedule } from '../../../src/schedule/binding.ts';
-import { bookOffered, offerTimes } from '../../../src/schedule/booking-callers.ts';
+import { bookOffered, cancelBookings, offerTimes } from '../../../src/schedule/booking-callers.ts';
 import { writeHold } from '../../../src/schedule/holds.ts';
 import { asMigrator, BOOKING, holdsOf, setRules, testRules } from '../../schedule/support.ts';
 import {
@@ -92,8 +94,15 @@ async function person(): Promise<Person> {
   return { leadId: row.lead_id, conversationId: row.conversation_id, email };
 }
 
-/** The tools of an AI turn in the conversation of `who`, for the lead `leadId`. */
-async function toolsFor(who: Person, leadId = who.leadId): Promise<ToolSet> {
+/**
+ * The tools of an AI turn in the conversation of `who`, for the lead `leadId`. `onReplyRefused` gets
+ * what the turn does when the guard refuses its reply.
+ */
+async function toolsFor(
+  who: Person,
+  leadId = who.leadId,
+  onReplyRefused: (() => Promise<string | null>)[] = [],
+): Promise<ToolSet> {
   const failures: unknown[] = [];
   const stillTheirs = () => leadIsTheirs(t.db, who.conversationId, leadId);
   const tools = await providedTools({
@@ -104,7 +113,7 @@ async function toolsFor(who: Person, leadId = who.leadId): Promise<ToolSet> {
     lead: { id: leadId, name: 'Vic', email: who.email, phone: null, stillTheirs },
     mode: 'auto',
     now: new Date(),
-    onReplyRefused: [],
+    onReplyRefused,
     failures,
   });
   expect(Object.keys(tools).sort()).toEqual(['book_meeting', 'cancel_meeting', 'offer_times']);
@@ -258,6 +267,84 @@ describe('the bookings of a merged lead', () => {
     await refused();
     await release(two?.id);
     await books(keep);
+  });
+
+  it('when both leads have one: a cancel that cannot say which is meant takes away neither', async () => {
+    const [keep, merge, bystander] = await Promise.all([person(), person(), person()]);
+    await books(merge);
+    await books(keep);
+    await books(bystander);
+    await decide(keep, merge);
+    expect(await runMerge(keep, merge)).toEqual({ state: 'merged' });
+    const both = await bookingsOf(keep);
+    expect(both.map((b) => b.state)).toEqual(['confirmed', 'confirmed']);
+
+    // "Another time instead" is a cancel, then new times: neither meeting may go for the other's sake.
+    const tools = await toolsFor(merge, keep.leadId);
+    const refused = await use(tools, 'cancel_meeting', { reason: 'Another time.' });
+    expect(refused).toMatch(/^status: rejected\n/);
+    expect(refused).toContain('nothing was cancelled');
+    expect(refused).toContain('handoff_to_human');
+    const times = await use(tools, 'offer_times', { preference: null, count: 1 });
+    expect(times).toMatch(/^status: rejected\n/);
+    expect(times).not.toContain('cancel_meeting');
+    // Each names both, so the model does not speak of the first as the only one.
+    const label = /[A-Z][a-z]+, [A-Z][a-z]+ \d+ at \d+:\d\d (?:AM|PM)/g;
+    const named = refused.match(label);
+    expect(new Set(named).size).toBe(2);
+    expect(times.match(label)).toEqual(named);
+    expect(await bookingsOf(keep)).toEqual(both);
+    // So does the handover the model is told to make.
+    const records = await inboxRecords(t.tenantId, { schemaOf: async () => t.schema });
+    const meeting = await liveMeeting(records, {
+      db: t.db,
+      features: FEATURES,
+      conversationId: merge.conversationId,
+      now: new Date(),
+    });
+    expect(meeting?.forCustomer).toBe(true);
+    expect(meeting && meetingForCustomer(meeting).match(label)).toEqual(named);
+
+    // The team cancels one: the other is the one meant from then on.
+    const caller = {
+      kind: 'inbox_lead' as const,
+      db: t.db,
+      features: FEATURES,
+      leadId: keep.leadId,
+      conversationId: keep.conversationId,
+      gone: (tx: TenantWriteTx) => leadMergedAway(tx, keep.leadId),
+    };
+    const [one, two] = both;
+    expect(
+      await cancelBookings(caller, { bookingId: one?.id as string }, new Date()),
+    ).toMatchObject({
+      status: 'cancelled',
+      bookings: [{ bookingId: one?.id }],
+    });
+    expect(await use(tools, 'cancel_meeting', { reason: 'Changed plans.' })).toMatch(
+      /^status: applied\nCancelled: the meeting on /,
+    );
+    expect(await bookingsOf(keep)).toEqual([one, two].map((b) => ({ ...b, state: 'cancelled' })));
+    expect((await bookingsOf(bystander)).map((b) => b.state)).toEqual(['confirmed']);
+  });
+
+  it('a reply refused after its turn booked and the merge moved the meeting: that meeting is still taken back', async () => {
+    const [keep, merge] = await Promise.all([person(), person()]);
+    await books(keep);
+    const [earlier] = await bookingsOf(keep);
+    const takeBack: (() => Promise<string | null>)[] = [];
+    const tools = await toolsFor(merge, merge.leadId, takeBack);
+    const slot_id = slotIn(await use(tools, 'offer_times', { preference: null, count: 1 }));
+    expect(await use(tools, 'book_meeting', { slot_id })).toMatch(/^status: applied\nBooked: /);
+    await decide(keep, merge);
+    expect(await runMerge(keep, merge)).toEqual({ state: 'merged' });
+
+    const said = await Promise.all(takeBack.map((back) => back()));
+    expect(said).toEqual([expect.stringMatching(/ at \d+:\d\d (AM|PM)/)]);
+    const after = await bookingsOf(keep);
+    expect(after).toHaveLength(2);
+    expect(after.find((b) => b.id === earlier?.id)?.state).toBe('confirmed');
+    expect(after.find((b) => b.id !== earlier?.id)?.state).toBe('cancelled');
   });
 
   it('a merge cut off after the bookings moved, and run again, moves each once', async () => {

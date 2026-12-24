@@ -40,12 +40,14 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
   13. the attacks on AI replies with lead assessment on (next paragraph).
   14. a stranger's mail with V's address in Reply-To, or as a forged From, merges nothing without a member, changes nothing of V's assessment
      and record, and gets nothing of V (TINB4S08c built the rule; the reply engine's part is the bundle's), with lead assessment, AI replies and
-     a bound schedule on together: no booking tool, no turn at all for a From its receiving server calls forged, whose notice counts under the cap of 30.
+     a bound schedule on together: no booking tool, no turn at all for a From its receiving server calls forged, whose notice has a cap of 30 of its own (30 such mails hold back no other
+     customer's notice), and which no assessment hears, also on a lead nobody has proven.
      The bundle's own cases (`TSCH2 attack …` of `isolation/schedule.test.ts`, "by email" of `schedule/calendars-flow.test.ts`) stay as they are.
   15. a forged contact form plants facts (budget, need, another phone number) on the lead before V proves to be there, and again after: members see
      them as `unconfirmed`, nothing V or a member said is overwritten, nothing automatic acts on them and nothing is sent to that number (TINB4S08d).
   16. a merge of two of A's leads moves the bookings of the merged one and nothing of B, also when B has a hold whose `caller_key` is the same id; a booking
-     tool of a turn that began before the merge books nothing for the merged lead, and the kept one books no second meeting while one is ahead
+     tool of a turn that began before the merge books nothing for the merged lead, and the kept one books no second meeting while one is ahead,
+     and with two of them `cancel_meeting` cancels neither
      (`leads/merge-bookings.test.ts` has the same within one tenant; here through `inbox.leads.merge` and the job).
   Add cases where you find more; never loosen an existing one.
 - `packages/permissions/test/matrix/part-36.test.ts` and `part-36-oracle.ts`: the qualification

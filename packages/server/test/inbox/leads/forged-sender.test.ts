@@ -732,6 +732,30 @@ describe('a lead with unproven emails only', () => {
     expect(await leadOf(m.leadId)).toMatchObject({ email: v, status: 'qualified', name: 'Vic' });
   });
 
+  it('a mail the server calls forged is no word of theirs: it starts nothing and is not sent to the model', async () => {
+    const v = person('vera');
+    const mine = await mail({ from: v, text: `V-WORDS ${QUALIFYING}` });
+    const { leadId } = mine;
+    scripted(QUALIFYING_FACTS);
+    await assessStored(mine);
+    const before = await leadOf(leadId);
+    expect(before).toMatchObject({ status: 'qualified', service: 'roof repair', phone: null });
+    await aMinuteLater(leadId);
+
+    const forged = await mail({ from: v, text: FORGED, results: [says('fail', domainOf(v))] });
+    expect(forged.leadId).toBe(leadId); // the members see it there
+    const model = scripted(BOTH_FACTS);
+    await assessStored(forged);
+    expect(model.calls()).toBe(0);
+    // The next run of the lead does not hear it either.
+    await assessStored(await mail({ from: v, text: 'V-NEXT and one more thing.' }));
+    expect(model.sent()).toContain('V-WORDS');
+    expect(model.sent()).toContain('V-NEXT');
+    expect(model.sent()).not.toContain('FORGED-WORDS');
+    expect(await leadOf(leadId)).toEqual({ ...before, assessedAt: expect.any(String) });
+    expect(await saidOf(leadId)).toEqual([]);
+  });
+
   it('gives back what they gave once V proves to be there: the mark, the facts, the keys; not what a member wrote', async () => {
     const v = person('vera');
     const forged = await mail({ from: v, text: FORGED });

@@ -268,4 +268,36 @@ describe('a forged message that waits', () => {
     );
     expect(asked).toBe(0);
   });
+
+  it('a flood of forged mails keeps no notice of another customer back, nor the other way round', async () => {
+    const flood = await Promise.all(
+      Array.from({ length: MESSAGE_NOTICES_PER_HOUR + 1 }, () => write(unique('any'), FORGED)),
+    );
+    await Promise.all(flood.map((m) => run(m)));
+    const v = unique('vera');
+    const stop = await write(v, { senderProven: true }, 'STOP');
+    await answered(stop);
+    await run(await write(v, { senderProven: true }, 'My roof leaks.'));
+    const mine = (await told()).filter((n) => n.record_id === stop.conversationId);
+    expect(mine.map((n) => [n.kind, n.subject.cause, n.inbox, n.email_state])).toEqual([
+      ['inbox.unanswered', 'opted_out', true, 'queued'],
+    ]);
+
+    // Other causes have their thirty; a forged mail's notice is not held back for theirs.
+    await moveBack('3 hours');
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `insert into tenant.notifications (tenant_id, id, user_id, kind, type_id, record_id, subject)
+         select $1::uuid, gen_random_uuid(), $2::uuid, 'inbox.unanswered', n.type_id, n.record_id,
+                jsonb_build_object('conversationId', n.record_id, 'cause', 'limit')
+           from (select distinct type_id, record_id from tenant.notifications
+                  where tenant_id = $1::uuid and record_id = any($3::uuid[])) n`,
+        [tx.tenantId, ann, flood.map((m) => m.conversationId)],
+      ),
+    );
+    const forged = await write(unique('vera'), FORGED);
+    await run(forged);
+    expect(await toldOf(forged)).toEqual([MARKED]);
+    expect(asked).toBe(0);
+  });
 });

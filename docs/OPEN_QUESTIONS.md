@@ -95,3 +95,7 @@ Nothing waits for these; the default is built.
 Only one small track waits for this (TPO17); everything else is built.
 
 - **C58-1. Which service makes the AI's pictures for posts?** (A paid service, some US cents a picture.) Wanted: processing in the EU, no training on our requests, commercial use, a mark in the file that says it was made by AI. Default: none; posts use the company's own pictures until a service is chosen.
+
+### Part 36: the inbox and its leads (24 December 2026)
+
+- **C36-1. What counts for a lead when it comes from a website's contact form?** Such a mail cannot prove who wrote it: anybody can fill in a form with somebody else's address. Default: what it says (the wish, the budget, the phone number) stays on the lead, marked as not confirmed, until the customer or a colleague says otherwise. It never merges two leads by itself, never marks a customer as not a fit, and nothing is sent to a phone number or address that only stands in it.

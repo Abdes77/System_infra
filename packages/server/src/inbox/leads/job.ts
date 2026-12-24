@@ -16,7 +16,8 @@
 //     lead binding is stored;
 //   3 whose words count (`wordsThatCount`): what a website visitor writes on the lead of a person whose
 //     address they typed ends the run here, before anything is written or sent to the model, and so does
-//     an email that proved no sender on the lead of a verified person (TINB4S08c);
+//     an email that proved no sender on the lead of a verified person (TINB4S08c), and a message marked
+//     `automated` (its receiving server calls the sender forged) on any lead;
 //   4 the fold (`claimRun`);
 //   5 a record write an earlier run left open is finished (`settleWrite`); a lead that is won, lost or
 //     merged, whose record no assessment may write, ends the run here, without a turn;
@@ -55,7 +56,7 @@ import { turnCost } from '../ai/reply/generate.ts';
 import { activeRuntime, REPLY_MODEL_BUDGET_MS } from '../ai/reply/job.ts';
 import type { ChannelKind } from '../channels/contract.ts';
 import { INBOX_MESSAGE_STORED } from '../ingest.ts';
-import { heardThreadSql, leadPeople, leadProof, leadScope, unprovenMail } from '../lead-scope.ts';
+import { heardThreadSql, leadPeople, leadProof, leadScope, unheardMail } from '../lead-scope.ts';
 import { emailIdentitySql, provenIdentitySql, UNPROVEN_KEY_CHANNELS } from '../leads-resolve.ts';
 import { type InboxRecords, inboxRecords } from '../records.ts';
 import { assessLead } from './assess/assess.ts';
@@ -93,9 +94,11 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
   const about = await leadAskedFor(ctx.db, request);
   if (!about) return;
 
-  // An email that proved no sender asks for nothing on the lead of a verified person.
-  if (request.messageId && (await leadProof(ctx.db, about.leadId)).verified) {
-    if ((await unprovenMail(ctx.db, [request.messageId])).size > 0) return;
+  // An email that proved no sender asks for nothing on the lead of a verified person, and a message
+  // marked `automated` (a forged sender) on no lead.
+  if (request.messageId) {
+    const { verified } = await leadProof(ctx.db, about.leadId);
+    if ((await unheardMail(ctx.db, [request.messageId], verified)).size > 0) return;
   }
   const words = await wordsThatCount(ctx.db, about.leadId, about.conversationId);
   const settle = async (records: InboxRecords, contactFacts: boolean) =>

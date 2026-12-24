@@ -194,7 +194,7 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
  * id of a live booking the AI made for the lead when the handover told the customer nothing
  * (TSCH2S06b): the body names that meeting as the reader's own store gives it. Raised too for a
  * conversation the AI leaves alone because a forged message waits in it (bundle 4; `subject.cause`
- * `marked`), which counts under the cap of `inbox.unanswered` below.
+ * `marked`), which has a cap of its own, of the size of the one of `inbox.unanswered` below.
  */
 export const INBOX_HANDOFF = defineNotificationKind({
   key: 'inbox.handoff',

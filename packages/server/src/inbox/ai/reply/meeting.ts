@@ -27,6 +27,8 @@ import { inboxText } from '../../text.ts';
 /** The lead's live booking, and whether the conversation's customer may be told of it. */
 export interface LiveMeeting extends CallerBooking {
   forCustomer: boolean;
+  /** Their other live bookings (two leads were merged); absent without any. */
+  others?: CallerBooking[];
 }
 
 /** The live future booking the AI made for the lead of `conversationId`; null for none known. */
@@ -53,17 +55,24 @@ export async function liveMeeting(
     );
     if (answer.status !== 'live' || answer.booking === null) return null;
     const scope = await leadScope(db, conversationId, leadId);
-    return { ...answer.booking, forCustomer: scope?.whole === true };
+    const { booking, others } = answer;
+    return { ...booking, forCustomer: scope?.whole === true, ...(others ? { others } : {}) };
   } catch {
     return null;
   }
 }
 
-/** What the customer's text of a handover says of their live meeting. */
-export function meetingForCustomer({ label }: CallerBooking): string {
-  return label === null
-    ? inboxText('ai.handoff.meetingLive')
-    : inboxText('ai.handoff.meetingLiveAt', { when: label });
+/** What the customer's text of a handover says of their live meeting, or of each when they have several. */
+export function meetingForCustomer({
+  label,
+  others = [],
+}: CallerBooking & Pick<LiveMeeting, 'others'>): string {
+  const said = [label, ...others.map((other) => other.label)].map((when) =>
+    when === null
+      ? inboxText('ai.handoff.meetingLive')
+      : inboxText('ai.handoff.meetingLiveAt', { when }),
+  );
+  return [...new Set(said)].join(' ');
 }
 
 /**

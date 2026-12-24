@@ -8,7 +8,10 @@
 // - They are given, and each runs, only while the lead's person is known to write (`leadIsTheirs` of
 //   `../../lead-scope.ts`).
 // - A draft turn gets `offer_times` only: nobody has approved the reply yet, so it changes nothing.
-// - A booking made by a turn whose reply the guard then refuses is cancelled again.
+// - A booking made by a turn whose reply the guard then refuses is cancelled again, also when a merge
+//   gave it to another lead meanwhile.
+// - A customer with several meetings (two leads were merged) cancels none here: the tool cannot say
+//   which one is meant, and a cancel is also the first half of a move. The model hands over.
 // - No answer has a booking's or a lead's id, and none names a time the module did not give.
 //
 // Ported from the owner's Customer-Support repository (https://github.com/Abdes77/customer-support,
@@ -27,11 +30,12 @@ import {
   type BookingCaller,
   type BookingRefusal,
   bookOffered,
+  type CallerBooking,
   cancelBookings,
   offerTimes,
   type Refused,
 } from '../../../schedule/booking-callers.ts';
-import { leadMergedAway } from '../../leads/merged.ts';
+import { leadMergedAway, leadOfWriter } from '../../leads/merged.ts';
 import { inboxText } from '../../text.ts';
 import type { ProvidedTurn, TurnLeadRecord, TurnToolProvider } from './providers.ts';
 
@@ -87,7 +91,7 @@ function resultText(status: 'applied' | 'rejected', message: string, data?: unkn
 }
 
 /** What the model does on each refusal of the module. */
-function refusalText({ code, booking }: Refused, mode: ProvidedTurn['mode']): string {
+function refusalText({ code, booking, others = [] }: Refused, mode: ProvidedTurn['mode']): string {
   const texts: Record<BookingRefusal, string> = {
     schedule_unavailable: `Online booking is not available. ${TEAM_FINDS_A_TIME}`,
     schedule_no_times: `There is no free time to offer. ${TEAM_FINDS_A_TIME}`,
@@ -96,11 +100,29 @@ function refusalText({ code, booking }: Refused, mode: ProvidedTurn['mode']): st
     schedule_slot_taken: `Someone else just took that time. ${NEW_TIMES}`,
     schedule_slot_unavailable: `That time is no longer free. ${NEW_TIMES}`,
     schedule_day_full: `That day is full. ${NEW_TIMES}`,
-    schedule_caller_booked: bookedText(booking?.label ?? null, mode),
+    schedule_caller_booked:
+      booking && others.length > 0
+        ? `${severalText([booking, ...others])} No other meeting can be offered or booked while more than one is ahead. ${TEAM_CHANGES}`
+        : bookedText(booking?.label ?? null, mode),
+    schedule_several_bookings: `${severalText(booking ? [booking, ...others] : others)} It is not known here which one they mean, and nothing was cancelled. ${TEAM_CHANGES}`,
     schedule_nothing_to_cancel:
       'The customer has no booked meeting to cancel, and nothing was cancelled. If they mean a meeting that was arranged another way, tell them the team will take care of it.',
   };
   return resultText('rejected', texts[code]);
+}
+
+/** With several meetings no tool changes one: a cancel or a move is a person's. */
+const TEAM_CHANGES =
+  'If they want to cancel or move a meeting, call handoff_to_human with which one they mean, and tell them the team will take care of it. Do not say that anything was cancelled or moved.';
+
+/** The customer has several meetings; one whose time cannot be told is only mentioned. */
+function severalText(bookings: readonly CallerBooking[]): string {
+  const when = bookings.flatMap(({ label }) => (label === null ? [] : [label]));
+  if (when.length === 0)
+    return 'The customer already has several meetings: state no time for them.';
+  const more =
+    when.length < bookings.length ? ', and one more, whose time is not known here: state none' : '';
+  return `The customer already has a meeting on ${when.join(' and one on ')}${more}.`;
 }
 
 /** The customer has a meeting already; `label` is null when its time cannot be told. */
@@ -197,7 +219,15 @@ function toolsOf(turn: ProvidedTurn, lead: TurnLeadRecord): ToolSet {
   let made: string | null = null;
   turn.onReplyRefused.push(async () => {
     if (made === null) return null;
-    const answer = await cancelBookings(caller, { bookingId: made }, now);
+    const own = { bookingId: made };
+    let answer = await cancelBookings(caller, own, now);
+    if (answer.status === 'refused') {
+      // A merge gave the booking to another lead since: it is still the one this turn made.
+      const leadId = await db.read((tx) => leadOfWriter(tx, conversationId));
+      if (leadId !== null && leadId !== lead.id) {
+        answer = await cancelBookings({ ...caller, leadId }, own, now);
+      }
+    }
     // Refused: it is not live any more (cancelled in this turn, or by a member).
     if (answer.status === 'refused') return null;
     const when = answer.bookings[0]?.label ?? null;

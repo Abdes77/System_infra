@@ -16,12 +16,12 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   per pair and reason; the scope of the AI and how a member's merge widens it,
   `tenant.inbox_identity_confirmations`; whose words an assessment reads, and what an email's sender proves); merging (`startMerge`, `mergeLeads`, its steps and cursor, the job
   `inbox.leads.merge`, automatic only on channel-proven keys and never for won or lost, the sweeper, and the bookings of the merged lead, which
-  move under the booking lock, so that a kept lead may hold two and books no third);
+  move under the booking lock, so that a kept lead may hold two, books no third, and the AI cancels neither of them);
   the assessment (pure rules of `inbox/leads/assess/*`, the extraction through `inboxModelTurn` with
   the forced tool `record_lead_facts` over the last 200 messages, quotes verified, no lead field
   sent to the model, the `update_lead_fields` hook); the job `inbox.leads.assess` (the 60 s fold,
   ids first, member edits from record history against `written_values`, won/lost/merged untouched,
-  the `inbox_ai_turns` row); migrations `3630` to `3635`; the notices to staff (`inbox.unanswered`, the caps, a marked message); the nine procedures in one table (feature,
+  the `inbox_ai_turns` row); migrations `3630` to `3635`; the notices to staff (`inbox.unanswered`, the three caps, a marked message); the nine procedures in one table (feature,
   grant, effect, input → output; the section 10 rows exist since TINB4S08, so this section adds
   prose); and what main had that was reused instead of ported (the `docs/DECISIONS.md` lines that
   start `- TINB4 (`).
@@ -38,7 +38,8 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   `tenant.inbox_identity_keys` hold personal data, so an erasure of one person (T12I) clears them
   too, with the rows of `tenant.inbox_identity_confirmations`; and one under "## Restore one tenant to a past moment": a restore to a time before a merge brings
   both leads back unmerged with their suggestion (both tables are `restore`), and the next run of
-  `inbox.leads.merge` or a member merges them again.
+  `inbox.leads.merge` or a member merges them again. The people (`inbox_identities`, `keep`) stay with the kept lead and the bookings (`schedule_holds`, `restore`) go back
+  to the merged one, so until that second merge the AI neither names nor cancels those meetings; a member does, in the schedule.
 - `docs/BUILD_REPORT.md`: "## Final build, track TINB4" (as the last such section): what was built; what main already had and
   was reused instead of ported (each DECISIONS line); the KPI readings of TINB4S10; what is not
   verified (no live model call: no Anthropic key in the build); the reviews done on Opus with Fable
