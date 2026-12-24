@@ -1,0 +1,44 @@
+# Chain A: hand-over before its pause (draft of 05:34 UTC, 24 December 2026)
+
+The owner's 80 % rule is due at about 08:30 UTC; chain A is then away until Tuesday 29 December 16:00 UTC. Every track pushes, writes its hand-over and parks. This list is written again at the pause.
+
+A track is continued on a copy of its branch by its own session's rules: `node autobuild/ab.mjs takeover`, then carry on. Order for whoever takes over: the screens first (TUI01 part A before all others: TUI02, TUI04, TUI10 wait for it), then tracks nearly finished, then the rest.
+
+| Track | Branch | Head | Steps done | Next step |
+| --- | --- | --- | --- | --- |
+| TUI01 | claude/final-build-tui01 | 8dee68c5a | 3 of 9 | TUI01S04 (todo) The client draws the server's entries: user menu, Settings page, page  |
+| TUI02 | claude/final-build-tui02 | 719b7f094 | 3 of 25 | TUI02S03 (todo) The condition editor: one component for roles, workflows and rules |
+| TUI04 | claude/final-build-tui04 | 0ce36209f | 2 of 22 | TUI04S02b (todo) The page of one workflow: frame, drawer, check and problem texts |
+| TUI10 | claude/final-build-tui10 | ac2fe9042 | 4 of 20 | TUI10S05 (todo) Hooks: files without printing, e-mail preview, start of a period, buil |
+| TUI16 | claude/final-build-tui16 | 95f10a2c8 | 1 of 17 | TUI16S01 (todo)  |
+| TPO9 | claude/final-build-tpo9 | 9655b85e2 | 8 of 13 | TPO9S07 (todo) Slots |
+| TPO10 | claude/final-build-tpo10 | 4e34554ae | see log | - |
+| TSI1-A | claude/final-build-tsi1-a | 13d6d67a6 | 4 of 16 | TSI1S06 (todo) Picking a version, and the record of what it did |
+| TAB2 | claude/final-build-tab2 | 78b6f32bc | 25 of 26 | TAB2S12 (todo) Acceptance and documents |
+| TAB3 | claude/final-build-tab3 | e6cf82b2d | 14 of 23 | TAB3S09b (todo) The watch of a tenant's tests in the hourly job, and a watched winner  |
+| TWS5 | claude/final-build-tws5 | 65cad9f0f | 14 of 16 | TWS5S15 (todo) Acceptance of the track |
+| TWS9 | claude/final-build-tws9 | 85f8906a9 | 19 of 21 | TWS9S10 (todo) Acceptance: the full runs and the readings |
+| TWS18 | claude/final-build-tws18 | 6db7b1225 | 16 of 23 | TWS18S07 (todo)  |
+| T20B | claude/final-build-t20b | e0448dc72 | 13 of 19 | T20BS04 (todo)  |
+| TINB4 | claude/final-build-tinb4 | 219a8b60f | 14 of 17 | TINB4S09 (todo) Hardening: attack cases, permission matrix, independent whole-track re |
+| TAS3 | claude/final-build-tas3 | 7bf7a3090 | 9 of 12 | TAS3S08 (todo) Harden, and the independent review of the track (before its gate: SPEC |
+| TAS5 | claude/final-build-tas5 | 7d536939c | 10 of 29 | TAS5S02 (blocked)  |
+| TAS8 | claude/final-build-tas8 | 826cfceab | 15 of 29 | TAS8S02 (blocked)  |
+| TS6B | claude/final-build-ts6b | c69c29a01 | 15 of 20 | TS6BS13 (todo) Staff procedures databases.list and databases.update |
+| TS6C | claude/final-build-ts6c | 804d8a353 | 15 of 18 | TS6CS14 (todo)  |
+| TS6D | claude/final-build-ts6d | 8a5c4d3fb | 15 of 35 | TS6DS07b (todo) The window, the verification and the switch |
+| TS7B | claude/final-build-ts7b | 7b0436499 | 20 of 23 | TS7BS19 (todo) Documents of track TS7B, added lines only |
+| TS9B | claude/final-build-ts9b | 5e2765441 | see log | - |
+| TS10B | claude/final-build-ts10b | 6c11d6e83 | 13 of 42 | TS10BS06 (todo)  |
+| TVSP2-B-A | claude/final-build-tvsp2-b-a | d3375a3e6 | 13 of 16 | TVSP2S08 (todo) Acceptance: three verify runs on a clean database (run 1 cold), split  |
+| TS7C | claude/final-build-ts7c | 997e97f15 | 9 of 21 | TS7CS02 (todo)  |
+| TEVL2 | claude/final-build-tevl2 | 435fd94de | 7 of 11 | TEVL2S06 (todo) Needs TINB4 in main: the lead assessment in the bot port |
+| TS9C | claude/final-build-ts9c | 16d96f87a | 2 of 14 | TS9CS02 (todo) TS9B merged: the later briefs against the merged code |
+| TS6E | claude/final-build-ts6e | 29b213dee | 2 of 15 | TS6ES03 (todo) After the merge: the contract of a record written back, and its histor |
+| TS10S | claude/final-build-ts10s | e26b078ff | 3 of 8 | TS10SS04 (todo) After TS10A is in main: the store on the two platform tables |
+
+"see log": the run is archived or not planned yet. TPO10: started 05:27 UTC, no plan yet. TS9B: closing.
+
+Ready and in the lane (nobody else lands them, order 36): 182 (design of part 48), 185 (T13B, its merge of main is local only), 180 (T11F), 186 (repairs 4), 187 (TAB1). Being built: repairs 5, `claude/final-build-repairs-6-a` (local until reviewed).
+
+Waiting for something: TS7C (TS6B), TEVL2 (TINB4), TS9C (TS9B), TS6E (TS6B, TS6D), TS10S (TS10B). TINB4's three screens wait for TUI17 and TUI01.
