@@ -262,6 +262,8 @@ export function ChannelActions({
             size="sm"
             data-action="edit"
             aria-label={named(t('list.actions.edit'))}
+            // A form opened now would hold the version from before that action.
+            working={busy !== undefined}
             onClick={onEdit}
           >
             {t('list.actions.edit')}

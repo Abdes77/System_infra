@@ -300,12 +300,13 @@ export function ChannelList({ me }: { me: PageMe }) {
       <QueryState query={query}>
         {({ items }) => (
           <>
-            {settings.data === undefined ? null : settings.data.bound ? (
-              <AddChannel me={me} count={items.length} readOnlyId={readOnlyId} />
-            ) : (
-              <p data-slot="connect-first" className="m-0 text-sm text-muted-foreground">
-                {t('list.connectFirst')}
-              </p>
+            {settings.data === undefined ? null : (
+              <AddChannel
+                me={me}
+                bound={settings.data.bound}
+                count={items.length}
+                readOnlyId={readOnlyId}
+              />
             )}
             {list(items)}
           </>

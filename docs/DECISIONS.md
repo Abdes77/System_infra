@@ -7861,3 +7861,5 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI18S04: a save names the version and starts from the settings the drawer opened with; they move only after a conflict was read, so another's change is not replaced unseen.
 - TUI18S04: the warning about a new proof stands under the IMAP user, beside what causes it; adding a mailbox closes the drawer and the new row shows the state.
 - TUI18S04: `channel-list.test.tsx` now empties `FORMS` before each test: it assumed that no kind has a form, and email has one now.
+- TUI18S04 (review): the row and the drawer show one check of a mailbox, read from the mutation cache by the channel's key (`['inbox', 'verify', id]`): at work in one it is at work in both, and both show the last answer; the answers are dropped once the mailbox is proven.
+- TUI18S04 (review): the add form stays open when the inbox turns out not to be connected (`AddChannel` takes `bound`), so `inbox_not_bound` is read and what was typed is kept; "Edit" is off while another action of the channel is on its way, like its neighbours.

@@ -81,9 +81,16 @@ export function hostChanged(values: MailboxValues, channel: Channel, side: Proto
   return differs(typed, part(channel.settings, side).host);
 }
 
-/** Whether saving sends a proven mailbox back to `unverified`: another IMAP host or user. */
-export function needsNewProof(values: MailboxValues, channel: Channel): boolean {
-  if (channel.status === 'unverified') return false;
+/**
+ * Whether saving sends a proven mailbox back to `unverified`: another IMAP host or user. `status`
+ * is the channel's now: a proof changes it and not the version, so the form's channel may be behind.
+ */
+export function needsNewProof(
+  values: MailboxValues,
+  channel: Channel,
+  status: Channel['status'],
+): boolean {
+  if (status === 'unverified') return false;
   const imap = part(channel.settings, 'imap');
   return differs(values.imapHost, imap.host) || differs(values.imapUser, imap.username);
 }

@@ -1,5 +1,7 @@
 // "Add a channel": the button, the choice of a kind, and the form of the chosen kind. Off with a
-// sentence while the workspace is read-only or already has as many channels as it may.
+// sentence while the workspace is read-only or already has as many channels as it may. While the
+// inbox is not connected a sentence stands in place of the button; a form that is open stays, or
+// the refusal that said so (`inbox_not_bound`) would take what was typed with it.
 import { useTranslation } from '@erp/i18n';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@erp/ui';
 import { useId, useRef, useState } from 'react';
@@ -12,10 +14,13 @@ export const MAX_CHANNELS = 20;
 
 export function AddChannel({
   me,
+  bound,
   count,
   readOnlyId,
 }: {
   me: PageMe;
+  /** Whether the inbox is connected: without that no channel can be added. */
+  bound: boolean;
   count: number;
   /** The id of the read-only sentence, while the workspace is read-only. */
   readOnlyId: string | undefined;
@@ -26,19 +31,25 @@ export function AddChannel({
   const [choosing, setChoosing] = useState(false);
   const [chosen, setChosen] = useState<ChannelKind | null>(null);
   const kinds = offeredKinds(me.features);
-  if (kinds.length === 0) return null;
+  if (bound && kinds.length === 0) return null;
   const full = count >= MAX_CHANNELS;
   const Form = chosen === null ? undefined : form(chosen);
   return (
     <div data-slot="add-channel" className="flex flex-col items-start gap-1">
-      <ActionButton
-        ref={button}
-        offBecause={readOnlyId ?? (full ? limitId : undefined)}
-        onClick={() => setChoosing(true)}
-      >
-        {t('list.add')}
-      </ActionButton>
-      {full ? (
+      {bound ? (
+        <ActionButton
+          ref={button}
+          offBecause={readOnlyId ?? (full ? limitId : undefined)}
+          onClick={() => setChoosing(true)}
+        >
+          {t('list.add')}
+        </ActionButton>
+      ) : (
+        <p data-slot="connect-first" className="m-0 text-sm text-muted-foreground">
+          {t('list.connectFirst')}
+        </p>
+      )}
+      {bound && full ? (
         <p id={limitId} data-slot="channel-limit" className="m-0 text-[13px] text-muted-foreground">
           {t('list.limit', { max: MAX_CHANNELS })}
         </p>

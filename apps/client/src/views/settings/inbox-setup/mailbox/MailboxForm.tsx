@@ -70,6 +70,8 @@ export function MailboxForm({ channel, me, returnFocus, onClose }: ChannelFormPr
   const [base, setBase] = useState(channel);
   const current = channels.data?.items.find((c) => c.id === channel?.id) ?? base;
   const [values, setValues] = useState(() => valuesOf(channel));
+  // The servers that were others than the stored ones when the form was last sent.
+  const [sentMoved, setSentMoved] = useState<Partial<Record<Protocol, boolean>>>({});
   const set = (key: keyof MailboxValues) => (value: string) =>
     setValues((all) => ({ ...all, [key]: value }));
 
@@ -148,8 +150,9 @@ export function MailboxForm({ channel, me, returnFocus, onClose }: ChannelFormPr
     const moved = base !== undefined && hostChanged(values, base, side);
     const secretNames = base === undefined || moved ? [] : base.secretNames;
     const refusal = at(`secrets.${name}`);
-    // "Needed again" is over once the server is the stored one again.
-    const over = refusal?.code === 'secret_required' && !moved && secretNames.includes(name);
+    // "Needed again" is over once the server is the stored one again. Refused without a change of
+    // the server that this form knows of, it stands: else the refusal would show nowhere.
+    const over = refusal?.code === 'secret_required' && sentMoved[side] === true && !moved;
     return (
       <SecretField
         key={moved ? `${name}-moved` : name}
@@ -177,7 +180,15 @@ export function MailboxForm({ channel, me, returnFocus, onClose }: ChannelFormPr
       conflict={conflict}
       returnFocus={returnFocus}
       onClose={onClose}
-      onSubmit={() => saving.send(values, onClose)}
+      onSubmit={() => {
+        if (base !== undefined) {
+          setSentMoved({
+            imap: hostChanged(values, base, 'imap'),
+            smtp: hostChanged(values, base, 'smtp'),
+          });
+        }
+        saving.send(values, onClose);
+      }}
     >
       {current === undefined ? null : (
         <>
@@ -218,7 +229,7 @@ export function MailboxForm({ channel, me, returnFocus, onClose }: ChannelFormPr
         </Field>
         {input('imapUser', t('mailbox.imapUser'), 'settings.imap.username', { required: true })}
         {/* Beside what causes it, so that it is seen before "Save". */}
-        {base !== undefined && needsNewProof(values, base) ? (
+        {base !== undefined && needsNewProof(values, base, (current ?? base).status) ? (
           <Alert data-slot="new-proof">
             <AlertDescription>{t('mailbox.newProof')}</AlertDescription>
           </Alert>

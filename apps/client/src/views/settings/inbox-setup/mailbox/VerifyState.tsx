@@ -1,17 +1,21 @@
 // Whether a mailbox is proven to be the workspace's, in words, and the one button that checks or
 // sends the proof again (`inbox.channels.verify`). Its label follows the last answer. The list is
-// read again after every answer, a refusal too.
+// read again after every answer, a refusal too. The row and the drawer show the same mailbox at the
+// same time, so the check's state is read from the mutation cache by the channel's key: at work in
+// one it is at work in both, and both show the last answer.
 import { useTranslation } from '@erp/i18n';
 import { cn } from '@erp/ui';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutationState, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { api } from '../../../../api';
 import type { Channel } from '../kinds';
 import { ActionButton } from '../parts/action-button';
 import { refusalsOf, useErrorText } from '../parts/error-text';
-import { refreshInbox } from '../parts/queries';
+import { INBOX_KEY, refreshInbox } from '../parts/queries';
 import { useFocusAfter } from '../parts/use-focus-after';
 import { useSend } from '../parts/use-send';
+
+type Answer = Awaited<ReturnType<typeof api.inbox.channels.verify>>;
 
 /** The answers and refusals after which the next press sends a new message. */
 const SENDS_AGAIN = new Set(['suppressed', 'rate_limited', 'send_failed']);
@@ -31,25 +35,36 @@ export function VerifyState({
   const errorText = useErrorText();
   const runtime = useQueryClient();
   const area = useRef<HTMLDivElement>(null);
+  const mutationKey = [...INBOX_KEY, 'verify', channel.id];
   const sending = useSend({
+    mutationKey,
     mutationFn: (id: string) => api.inbox.channels.verify({ id }),
     onSettled: () => refreshInbox(runtime),
   });
   useFocusAfter(sending.working, area);
+  const checks = useMutationState({
+    filters: { mutationKey, exact: true },
+    select: ({ state }) => ({
+      working: state.status === 'pending',
+      error: state.error as unknown,
+      data: state.data as Answer | undefined,
+    }),
+  });
+  const last = checks.at(-1);
 
-  // A proven mailbox that was sent back to `unverified`: the old answer says nothing about it.
+  // Once the mailbox is proven its answers are dropped: they say nothing about a later proof.
   const unproven = channel.status === 'unverified';
-  const was = useRef(unproven);
-  const clear = sending.clear;
   useEffect(() => {
-    if (unproven && !was.current) clear();
-    was.current = unproven;
-  }, [unproven, clear]);
+    if (unproven) return;
+    const cache = runtime.getMutationCache();
+    const key = [...INBOX_KEY, 'verify', channel.id];
+    for (const old of cache.findAll({ mutationKey: key, exact: true })) cache.remove(old);
+  }, [unproven, runtime, channel.id]);
 
-  const refused = refusalsOf(sending.error)[0];
-  const state = sending.data?.state;
-  const last = sending.error ? refused?.code : (state ?? channel.lastErrorCode ?? undefined);
-  const label = t(last !== undefined && SENDS_AGAIN.has(last) ? 'mailbox.send' : 'mailbox.check');
+  const refused = refusalsOf(last?.error)[0];
+  const state = last?.data?.state;
+  const code = last?.error ? refused?.code : (state ?? channel.lastErrorCode ?? undefined);
+  const label = t(code !== undefined && SENDS_AGAIN.has(code) ? 'mailbox.send' : 'mailbox.check');
   const answer = !unproven
     ? null
     : refused !== undefined
@@ -88,7 +103,7 @@ export function VerifyState({
           size="sm"
           data-verify=""
           aria-label={named ? t('list.actionNamed', { action: label, name: channel.name }) : label}
-          working={sending.working}
+          working={last?.working ?? false}
           workingLabel={t('mailbox.checking')}
           offBecause={offBecause}
           onClick={() => sending.send(channel.id)}

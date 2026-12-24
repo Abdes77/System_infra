@@ -292,6 +292,21 @@ describe('the warning before a mailbox goes back to unverified', () => {
     expect(warning()).toBeUndefined();
   });
 
+  it('appears for a mailbox that was proven while its form was open', async () => {
+    channels = [channel({ status: 'unverified' })];
+    fake.answers['inbox.channels.verify'] = () => {
+      // The proof changes the status and not the version.
+      channels = [channel()];
+      return { state: 'verified' };
+    };
+    await open();
+    await openEdit();
+    await pressAndSettle(inDrawer<HTMLButtonElement>('button[data-verify]'));
+    expect(inDrawer('[data-slot="verify-state"]').textContent).toBe(mailbox.proven);
+    await fill({ imapUser: 'other@example.test' });
+    expect(warning()).toBe(mailbox.newProof);
+  });
+
   it('does not appear for a mailbox that is not verified anyway', async () => {
     channels = [channel({ status: 'unverified' })];
     await open();
@@ -410,6 +425,51 @@ describe('refusals', () => {
     );
   });
 
+  it('says that a password is required although the form saw no other server', async () => {
+    fake.answers['inbox.channels.update'] = () => {
+      throw invalid({ path: 'secrets.imapPassword', code: 'secret_required' });
+    };
+    await open();
+    await openEdit();
+    await submit();
+    const asked = passwordOf('imapPassword') as HTMLInputElement;
+    expect(asked).not.toBeNull();
+    expect(describedBy(asked)).toContain(words.errorsAt.secrets_imapPassword.secret_required);
+    expect(document.activeElement).toBe(asked);
+  });
+
+  it('no longer asks for the password of a refused save once the server is put back', async () => {
+    fake.answers['inbox.channels.update'] = () => {
+      throw invalid({ path: 'secrets.imapPassword', code: 'secret_required' });
+    };
+    await open();
+    await openEdit();
+    await fill({ imapHost: 'mail.other.test' });
+    await submit();
+    expect(passwordOf('imapPassword')?.getAttribute('aria-invalid')).toBe('true');
+    await fill({ imapHost: 'imap.example.test' });
+    expect(passwordOf('imapPassword')).toBeNull();
+  });
+
+  it('keeps the form and what was typed when the inbox turns out not to be connected', async () => {
+    channels = [];
+    fake.answers['inbox.channels.create'] = () => {
+      // The list and the settings are read again after a refusal: they now say so too.
+      fake.answers['inbox.settings.get'] = () => ({ bound: false, bindings: null, issues: [] });
+      throw invalid({ path: 'inbox', code: 'inbox_not_bound' });
+    };
+    await open();
+    await openAdd();
+    await fillNew();
+    await submit(mailbox.add);
+    expect(inDrawer('[data-slot="failed-call"]').textContent).toBe(words.errors.inbox_not_bound);
+    await kept();
+    await pressAndSettle(button(en.common.cancel));
+    expect(drawer()).toBeNull();
+    expect(document.querySelector('[data-slot="connect-first"]')).not.toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-slot="setup-title"]'));
+  });
+
   it('keeps what was typed when the channel is gone', async () => {
     fake.answers['inbox.channels.update'] = () => {
       channels = [];
@@ -455,6 +515,26 @@ describe('refusals', () => {
     expect(sent('update')).toHaveLength(1);
     await act(async () => answer.release(channels[0]));
     await settle();
+  });
+});
+
+describe('the way into the edit form', () => {
+  it('is off while another action of the channel is on its way', async () => {
+    const answer = held<unknown>();
+    fake.answers['inbox.channels.update'] = () => answer.promise;
+    await open();
+    await pressAndSettle(button(`${words.list.actions.pause}: Shop mail`));
+    const edit = button(`${words.list.actions.edit}: Shop mail`);
+    expect(edit.getAttribute('aria-disabled')).toBe('true');
+    await pressAndSettle(edit);
+    expect(drawer()).toBeNull();
+    channels = [channel({ status: 'paused', version: 4 })];
+    await act(async () => answer.release(channels[0]));
+    await settle();
+    await openEdit();
+    await fill({ name: 'New name' });
+    await submit();
+    expect(sent('update')[1]).toMatchObject({ expectedVersion: 4, name: 'New name' });
   });
 });
 
@@ -592,6 +672,50 @@ describe('the proof of ownership', () => {
     await act(async () => answer.release({ state: 'pending' }));
     await settle();
     expect(check.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('is one check in the row and the drawer: at work in both, and the same last answer', async () => {
+    fake.answers['inbox.channels.verify'] = () => ({ state: 'suppressed' });
+    await open();
+    await pressAndSettle(verifyButton() as HTMLButtonElement);
+    expect(answerIn()).toBe(mailbox.answer.suppressed);
+    const answer = held<unknown>();
+    fake.answers['inbox.channels.verify'] = () => answer.promise;
+    await pressAndSettle(verifyButton() as HTMLButtonElement);
+    await openEdit();
+    const inside = stateIn(drawer()) as HTMLElement;
+    expect(verifyButton(inside)?.getAttribute('aria-disabled')).toBe('true');
+    await pressAndSettle(verifyButton(inside) as HTMLButtonElement);
+    expect(callsOf('inbox.channels.verify')).toHaveLength(2);
+    await act(async () => answer.release({ state: 'sent' }));
+    await settle();
+    expect(answerIn(inside)).toBe(mailbox.answer.sent);
+    fake.answers['inbox.channels.verify'] = () => ({ state: 'pending' });
+    await pressAndSettle(verifyButton(inside) as HTMLButtonElement);
+    expect(answerIn(inside)).toBe(mailbox.answer.pending);
+    await pressAndSettle(button(en.common.cancel));
+    expect(answerIn()).toBe(mailbox.answer.pending);
+    expect(verifyButton()?.textContent).toBe(mailbox.check);
+  });
+
+  it('forgets the last answer once the mailbox was proven and needs a new proof', async () => {
+    fake.answers['inbox.channels.verify'] = () => {
+      channels = [channel()];
+      return { state: 'verified' };
+    };
+    await open();
+    await pressAndSettle(verifyButton() as HTMLButtonElement);
+    expect(row().textContent).toBe(mailbox.proven);
+    fake.answers['inbox.channels.update'] = () => {
+      channels = [channel({ status: 'unverified', version: 4 })];
+      return channels[0];
+    };
+    await openEdit();
+    await fill({ imapUser: 'other@example.test' });
+    await submit();
+    expect(row().textContent).toContain(mailbox.unproven);
+    expect(answerIn()).toBeUndefined();
+    expect(verifyButton()?.textContent).toBe(mailbox.check);
   });
 
   it('turns the check and the save off in a read-only workspace, and says why', async () => {
