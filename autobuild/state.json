@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T01:22:17Z",
   "runner": "01LiNex1CiUY77xrV3cUjoH1",
   "lean": true,
@@ -156,5 +156,6 @@
     "TADT2S23"
   ],
   "watchdog": "trig_012mVgu81GMGtH6Z5GjA9rQ1",
-  "runner_started_at": "2026-12-23T01:22:19Z"
+  "runner_started_at": "2026-12-23T01:22:19Z",
+  "reason": "free steps done; waits for TADM"
 }
