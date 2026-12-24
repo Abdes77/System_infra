@@ -16,6 +16,7 @@ import { BlockPanel } from './BlockPanel.tsx';
 import { BlockTreeView } from './BlockTreeView.tsx';
 import { draftModes, lookupsOf, useSame } from './lookups.ts';
 import { metaValid, PageMeta } from './PageMeta.tsx';
+import { canonical, raiseNode } from './raise.ts';
 import {
   countNodes,
   depthOf,
@@ -153,13 +154,20 @@ export function PageEditor() {
     change((r) => removeBlock(r, id), { select: at.parent.id });
   }
 
-  /** Settings the block's schema refuses stay on screen and hold the page back (store.ts). */
+  /**
+   * Settings the block's schema refuses stay on screen and hold the page back (store.ts). A block
+   * whose settings changed is stored in its current version (raise.ts).
+   */
   function setSettings(node: BlockNode, value: Record<string, unknown>, valid: boolean) {
-    change((r) => updateBlock(r, node.id, (n) => ({ ...n, settings: value as JsonObject })), {
-      delayMs: 300,
-      source: `settings:${node.id}`,
-      valid,
-    });
+    const def = defOf(node.type);
+    change(
+      (r) =>
+        updateBlock(r, node.id, (n) => {
+          const next = { ...n, settings: value as JsonObject };
+          return def && canonical(value) !== canonical(n.settings) ? raiseNode(def, next) : next;
+        }),
+      { delayMs: 300, source: `settings:${node.id}`, valid },
+    );
   }
 
   function setAction(node: BlockNode, event: string, action: Action | undefined) {
