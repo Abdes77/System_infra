@@ -15,6 +15,10 @@
 // whose answer could pass `maxBytes`, or once the signal is aborted. A page cut off by the end of
 // a slice stays queued and is read again by the next slice, unless it was the slice's first page:
 // that one is recorded `failed` (`timeout`), so every slice moves the run on.
+//
+// With `styles` the start page's style sheets are asked for before the page is recorded: through
+// the same gate wrapper and robots.txt rules, no redirect followed, all in `START_EXTRAS_MS`. What
+// goes wrong with a sheet gives fewer sheets and nothing else.
 // Adapted from `readRobots` and `readPage` of packages/knowledge/src/crawl/job.ts of the owner's
 // repository (THIRD_PARTY.md): the fetch is the gate, the frontier lives in the store.
 import { createHash } from 'node:crypto';
@@ -29,9 +33,11 @@ import {
   ALLOW_ALL,
   extractPage,
   isCrawlable,
+  MAX_BRAND_CSS,
   MAX_DEPTH,
   MAX_LINKS_PER_PAGE,
   MAX_PAGES,
+  MAX_STYLE_SHEETS,
   orderFrontier,
   type PageContent,
   pageKey,
@@ -51,6 +57,12 @@ export const MAX_PAGE_URL = 300;
 export const MIN_PAGE_CHARS = 200;
 /** The code of a robots.txt that answered with a server error. */
 export const ROBOTS_UNAVAILABLE = 'robots_unavailable';
+/**
+ * All that is asked for beside the start page itself takes at most this long together, within the
+ * slice. A call for it waits for what is left of it, `EXTRA_CALL_MS` at most.
+ */
+export const START_EXTRAS_MS = 6000;
+const EXTRA_CALL_MS = 5000;
 /** A call starts only while elapsed + its timeout + this margin fits the slice. */
 const CALL_MARGIN_MS = 1000;
 /** The gate's own default when a policy names no timeout or size. */
@@ -112,6 +124,10 @@ export type PageOutcome =
       content: PageContent;
       /** sha256 (lower-case hex) of the title, the description and the text. */
       contentHash: string;
+      /** The page as it was read. */
+      html: string;
+      /** The texts of its style sheets, in page order: of the start page only, with `styles`. */
+      styles: readonly string[];
     }
   | { state: 'disallowed' }
   | { state: 'off_site' }
@@ -152,6 +168,11 @@ export interface CrawlSliceOptions {
   userAgent: string;
   signal?: AbortSignal;
   limits?: Partial<CrawlLimits>;
+  /**
+   * The addresses of the style sheets of a page read at `url`. When set, those of the start page
+   * are asked for before it is recorded: at most `MAX_STYLE_SHEETS`, of `MAX_BRAND_CSS` together.
+   */
+  styles?: (html: string, url: string) => string[];
 }
 
 export interface CrawlSliceResult {
@@ -193,6 +214,10 @@ function textOf(res: EgressResponse): string {
 function isHtml(type: string | undefined): boolean {
   if (type === undefined || type.trim() === '') return true;
   return /^\s*(?:text\/html|application\/xhtml\+xml)\b/i.test(type);
+}
+
+function isCss(type: string | undefined): boolean {
+  return /^\s*text\/css\s*(?:;|$)/i.test(type ?? '');
 }
 
 /** The next hop of a redirect, as `https:`, without a fragment; null when it does not parse. */
@@ -249,13 +274,16 @@ export async function readPage(url: string, options: ReadPageOptions): Promise<P
     }
     if (res.status < 200 || res.status >= 300) return { state: 'failed', code: 'http_error' };
     if (!isHtml(res.headers['content-type'])) return { state: 'failed', code: 'not_html' };
-    const content = extractPage(textOf(res), current);
+    const html = textOf(res);
+    const content = extractPage(html, current);
     const contentHash = contentHashOf(content);
     return {
       state: options.knownHash === contentHash ? 'unchanged' : 'read',
       finalUrl: current,
       content,
       contentHash,
+      html,
+      styles: [],
     };
   }
 }
@@ -318,14 +346,14 @@ export async function crawlSlice(
   const limits: CrawlLimits = { ...DEFAULT_CRAWL_LIMITS, ...options.limits };
   const { policy, userAgent, signal } = options;
   const started = performance.now();
-  const callMs = (policy.timeoutMs ?? GATE_DEFAULT_TIMEOUT_MS) + CALL_MARGIN_MS;
-  const answerBytes = policy.maxResponseBytes ?? GATE_DEFAULT_MAX_BYTES;
   let bytes = 0;
 
-  // The caller's gate, with the slice's limits checked before every call.
+  // The caller's gate, with the slice's limits checked before every call, by that call's policy.
   const gate: Egress = {
     check: (url, p) => options.gate.check(url, p),
     async request(req: EgressRequest, p: EgressPolicy) {
+      const callMs = (p.timeoutMs ?? GATE_DEFAULT_TIMEOUT_MS) + CALL_MARGIN_MS;
+      const answerBytes = p.maxResponseBytes ?? GATE_DEFAULT_MAX_BYTES;
       if (signal?.aborted) throw new SliceOver();
       if (performance.now() - started + callMs > limits.sliceMs) throw new SliceOver();
       if (bytes + answerBytes > limits.maxBytes) throw new SliceOver();
@@ -348,7 +376,11 @@ export async function crawlSlice(
   const startHost = site.host.toLowerCase();
   const robots = new Map<string, Promise<RobotsVerdict>>();
 
-  async function fetchRobots(host: string, follow: boolean): Promise<RobotsVerdict> {
+  async function fetchRobots(
+    host: string,
+    follow: boolean,
+    p: EgressPolicy,
+  ): Promise<RobotsVerdict> {
     let res: EgressResponse;
     try {
       res = await gate.request(
@@ -357,7 +389,7 @@ export async function crawlSlice(
           url: `https://${host}/robots.txt`,
           headers: { 'user-agent': userAgent, accept: 'text/plain' },
         },
-        policy,
+        p,
       );
     } catch (error) {
       if (error instanceof EgressError) return { failed: error.code };
@@ -370,7 +402,7 @@ export async function crawlSlice(
       const twin = twinOf(host);
       const next = nextHop(res.headers.location ?? '', `https://${host}/robots.txt`);
       if (follow && next !== null && next === `https://${twin}/robots.txt`) {
-        return rulesOf(twin, false);
+        return rulesOf(twin, false, p);
       }
       return ALLOW_ALL;
     }
@@ -378,10 +410,10 @@ export async function crawlSlice(
     return { failed: ROBOTS_UNAVAILABLE };
   }
 
-  function rulesOf(host: string, follow: boolean): Promise<RobotsVerdict> {
+  function rulesOf(host: string, follow: boolean, p = policy): Promise<RobotsVerdict> {
     let verdict = robots.get(host);
     if (verdict === undefined) {
-      verdict = fetchRobots(host, follow);
+      verdict = fetchRobots(host, follow, p);
       robots.set(host, verdict);
       // A slice cut short before the answer asks again in the next slice, never in this one.
       verdict.catch(() => {});
@@ -393,6 +425,70 @@ export async function crawlSlice(
     const verdict = await rulesOf(host, true);
     if ('failed' in verdict && host === startHost) throw new CrawlBlocked(verdict.failed);
     return verdict;
+  }
+
+  /** The policy of an extra call that ends by `until`; null when no time or byte is left. */
+  function extraPolicy(until: number, maxResponseBytes: number): EgressPolicy | null {
+    const most = Math.min(EXTRA_CALL_MS, policy.timeoutMs ?? GATE_DEFAULT_TIMEOUT_MS);
+    const timeoutMs = Math.min(most, Math.floor(until - performance.now()));
+    if (timeoutMs < 1 || maxResponseBytes < 1) return null;
+    return { ...policy, maxRedirects: 0, timeoutMs, maxResponseBytes };
+  }
+
+  /** The rules of a host for an extra call; the robots.txt it may take counts as one. */
+  async function extraRulesFor(host: string, until: number): Promise<RobotsVerdict | null> {
+    const known = robots.get(host);
+    if (known !== undefined) return known;
+    const p = extraPolicy(until, policy.maxResponseBytes ?? GATE_DEFAULT_MAX_BYTES);
+    if (p === null) return null;
+    try {
+      const verdict = await rulesOf(host, true, p);
+      // Its time was shorter than a page's: a page of this host asks once more.
+      if ('failed' in verdict && verdict.failed === 'timeout') robots.delete(host);
+      return verdict;
+    } catch (error) {
+      robots.delete(host);
+      throw error;
+    }
+  }
+
+  /** One style sheet; null when it is not allowed, is none or no time is left for it. */
+  async function readSheet(url: string, until: number, maxBytes: number) {
+    const checked = gate.check(url, policy);
+    if (!checked.ok) return null;
+    const rules = await extraRulesFor(checked.host, until);
+    const { pathname, search } = new URL(url);
+    if (rules === null || 'failed' in rules || !rules.allows(`${pathname}${search}`)) return null;
+    const p = extraPolicy(until, maxBytes);
+    if (p === null) return null;
+    const headers = { 'user-agent': userAgent, accept: 'text/css,*/*;q=0.1' };
+    const res = await gate.request({ method: 'GET', url, headers }, p);
+    // A redirect is no 2xx: nobody follows it.
+    if (res.status < 200 || res.status >= 300 || !isCss(res.headers['content-type'])) return null;
+    return { text: textOf(res), bytes: res.body.byteLength };
+  }
+
+  /** The style sheets of the start page. Whatever goes wrong gives fewer of them. */
+  async function sheetsOf(html: string, url: string): Promise<string[]> {
+    const sheets: string[] = [];
+    try {
+      const until = performance.now() + START_EXTRAS_MS;
+      let left = MAX_BRAND_CSS;
+      for (const address of options.styles?.(html, url).slice(0, MAX_STYLE_SHEETS) ?? []) {
+        try {
+          const sheet = await readSheet(address, until, left);
+          if (sheet === null) continue;
+          sheets.push(sheet.text);
+          left -= sheet.bytes;
+        } catch (error) {
+          // Refused, too large or too slow: the next one may do.
+          if (!(error instanceof EgressError)) throw error;
+        }
+      }
+    } catch {
+      // The slice has no room for more, or was cut off: the page is recorded with what came.
+    }
+    return sheets;
   }
 
   let recorded = 0;
@@ -419,7 +515,7 @@ export async function crawlSlice(
         return { finished: false, fetched: recorded };
       }
       current = page;
-      const outcome = await readPage(page.url, {
+      let outcome = await readPage(page.url, {
         gate,
         policy,
         userAgent,
@@ -430,6 +526,9 @@ export async function crawlSlice(
       if (outcome.state === 'read' || outcome.state === 'unchanged') {
         const room = Math.max(0, MAX_SOURCE_PAGES - seeded - (await store.known()));
         links = linksOf(site, page, outcome.content, limits.maxDepth).slice(0, room);
+        if (page.depth === 0 && options.styles !== undefined) {
+          outcome = { ...outcome, styles: await sheetsOf(outcome.html, outcome.finalUrl) };
+        }
       }
       current = undefined;
       await store.record(page, outcome, links);

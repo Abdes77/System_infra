@@ -28,6 +28,10 @@
       "reason": "The crawl job: moves the source's status and keeps the pages it has read."
     },
     {
+      "file": "packages/server/src/knowledge/brand.ts",
+      "reason": "What the pages of confirmed sources gave for the profile: reads the finds of their rows and hands them to saveProfile."
+    },
+    {
       "file": "packages/server/src/knowledge/extract.ts",
       "reason": "The extraction job: reads the source, its pages and the facts it already holds, and writes website facts."
     },

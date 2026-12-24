@@ -29,6 +29,15 @@ export {
 } from './frontier.ts';
 export type { PageContent } from './html.ts';
 export { extractPage } from './html.ts';
+export type { Brand, LogoCandidate, PictureFound } from './profile/brand.ts';
+export {
+  brandFrom,
+  MAX_BRAND_CSS,
+  MAX_STYLE_SHEETS,
+  picturesOf,
+  styleSheetsOf,
+} from './profile/brand.ts';
+export { contactFrom } from './profile/details.ts';
 export type {
   BusinessProfile,
   ProfileField,
@@ -42,6 +51,30 @@ export {
   PROFILE_ORIGINS,
   parseProfileValue,
 } from './profile/fields.ts';
+export type {
+  Found,
+  FoundAddress,
+  FoundDay,
+  FoundFieldName,
+  FoundFields,
+  FoundHours,
+  PageContact,
+  PageFound,
+  ProfilePage,
+  Sure,
+} from './profile/found.ts';
+export { hoursFrom } from './profile/hours.ts';
+export type {
+  KnownField,
+  KnownProfile,
+  MergedField,
+  MergedProfile,
+  MergedValues,
+  MergeQuestion,
+} from './profile/merge.ts';
+export { mergeProfile } from './profile/merge.ts';
+export { MAX_SITEMAP_FILES, readSitemap, sitemapsToAsk } from './profile/sitemap.ts';
+export { socialFrom } from './profile/social.ts';
 export type { RankRow } from './rank.ts';
 export {
   askedCategories,

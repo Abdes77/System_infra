@@ -1,0 +1,263 @@
+// What a page that was read gives for the business profile, and the joining of all of it into the
+// profile (docs/design/part-45.md section 6; Q45.1101, Q45.1102, Q45.1104). `onPageRead` is pure:
+// the crawl's job writes its answer beside the page's row (`found`, `pictures`), and at the end of
+// a reading `saveFinds` joins what all pages gave and hands it to `saveProfile`, the one writer.
+//
+// What a page says is data. The readers of `@erp/knowledge` give values of a fixed form, each is
+// checked with `parseProfileValue` before it is kept, and neither the page's text nor its links to
+// people stay behind. `saveProfile` would let a public page replace the own website's value; that
+// it does not is a rule of `mergeProfile`, so finds are never saved another way.
+import type { Actor, Json, TenantDb } from '@erp/db';
+import {
+  brandFrom,
+  contactFrom,
+  extractPage,
+  type Found,
+  type FoundFieldName,
+  type FoundFields,
+  hoursFrom,
+  type LogoCandidate,
+  type MergeQuestion,
+  mergeProfile,
+  type PageContact,
+  type PageFound,
+  type ProfilePage,
+  parseProfileValue,
+  picturesOf,
+  sameSite,
+  socialFrom,
+} from '@erp/knowledge';
+import { z } from 'zod';
+import { MAX_PAGE_URL } from './crawl.ts';
+import { type ProfileInput, readProfile, saveProfile } from './profile.ts';
+
+export interface PageRead {
+  /** Where the page was read: addresses on it are resolved against it. */
+  url: string;
+  /** The address that is kept, at most `MAX_PAGE_URL` characters. */
+  address: string;
+  html: string;
+  structured: readonly unknown[];
+  contacts: readonly PageContact[];
+  /** The texts of its style sheets. */
+  styles: readonly string[];
+  /** Steps from the start page; left out: the start page itself, which alone gives colours. */
+  depth?: number;
+}
+export interface PictureCandidate {
+  src: string;
+  alt: string | null;
+  role: 'logo' | 'photo';
+  state: 'new' | 'stored' | 'refused';
+  code: string | null;
+}
+export interface PageFinds {
+  found: PageFound;
+  /** Addresses on other hosts the page names: those of its `sameAs` first, then its links. */
+  outside: string[];
+  pictures: PictureCandidate[];
+}
+
+/** Characters of the page's text the readers get: contact details often stand in the footer. */
+const MAX_TEXT = 200_000;
+/**
+ * Bounds of the second reading that no real page reaches, so that a page made to be slow blocks the
+ * worker for a moment only: the depths of its tags together and its elements (as `brandFrom` has
+ * them) and the lines of its text.
+ */
+const MAX_DEPTHS = 8_000_000;
+const MAX_ELEMENTS = 100_000;
+const MAX_LINES = 20_000;
+const MAX_OUTSIDE = 40;
+const MAX_PICTURES = 20;
+/** The checks `found_size` and `pictures_size` of `tenant.knowledge_crawl_pages`. */
+const MAX_FOUND_BYTES = 65_536;
+const MAX_PICTURES_BYTES = 32_768;
+/** Kept free for each picture: what the loading of the pictures writes as `state` and `code`. */
+const PICTURE_ROOM = 70;
+/** Entries of the JSON-LD, and of one `sameAs`, that are looked at for `outside`. */
+const MAX_NODES = 200;
+const MAX_SAME_AS = 50;
+
+/** The fields a page gives several entries of; the profile keeps them as a list. */
+const LISTS: ReadonlySet<FoundFieldName> = new Set(['names', 'languages', 'colors', 'social']);
+
+/** At most as many bytes as Postgres counts for `<column>::text`, which has a blank after `,` and `:`. */
+function storedBytes(value: unknown): number {
+  const json = JSON.stringify(value);
+  return Buffer.byteLength(json, 'utf8') + (json.match(/[,:]/g)?.length ?? 0);
+}
+
+/** The finds of one field the profile would take, each in the form the profile keeps. */
+function accepted(name: FoundFieldName, finds: readonly Found<unknown>[], address: string) {
+  const out: Found<unknown>[] = [];
+  for (const { value, sure } of finds) {
+    const isList = LISTS.has(name);
+    const parsed = parseProfileValue(name, isList ? [value] : value);
+    if (!parsed.ok) continue;
+    out.push({ value: isList ? (parsed.value as unknown[])[0] : parsed.value, url: address, sure });
+  }
+  return out;
+}
+
+/** What `name` of a JSON-LD node holds, as a list. */
+function valuesOf(node: unknown, name: string): unknown[] {
+  if (typeof node !== 'object' || node === null || !Object.hasOwn(node, name)) return [];
+  const value = (node as Record<string, unknown>)[name];
+  return Array.isArray(value) ? value : [value];
+}
+
+/** The `sameAs` addresses of the page's JSON-LD, those of a person left out. */
+function sameAsOf(structured: readonly unknown[]): unknown[] {
+  const nodes = structured
+    .slice(0, MAX_NODES)
+    .flatMap((node) => [node, ...valuesOf(node, '@graph').slice(0, MAX_NODES)])
+    .slice(0, MAX_NODES);
+  return nodes
+    .filter((node) => !valuesOf(node, '@type').includes('Person'))
+    .flatMap((node) => valuesOf(node, 'sameAs').slice(0, MAX_SAME_AS));
+}
+
+function outsideOf(page: ProfilePage): string[] {
+  const out = new Set<string>();
+  for (const raw of [...sameAsOf(page.structured), ...page.links]) {
+    if (out.size >= MAX_OUTSIDE) break;
+    if (typeof raw !== 'string' || raw.length > MAX_PAGE_URL || !URL.canParse(raw)) continue;
+    const url = new URL(raw);
+    url.hash = '';
+    if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') continue;
+    const address = url.toString();
+    if (address.length <= MAX_PAGE_URL && !sameSite(address, page.url)) out.add(address);
+  }
+  return [...out];
+}
+
+function picturesFrom(page: PageRead, logos: readonly LogoCandidate[]): PictureCandidate[] {
+  const out = new Map<string, PictureCandidate>();
+  const add = (src: string, alt: string | null, role: PictureCandidate['role']) => {
+    if (out.size >= MAX_PICTURES || out.has(src) || !sameSite(src, page.url)) return;
+    out.set(src, { src, alt, role, state: 'new', code: null });
+  };
+  for (const { value, alt } of logos) add(value, alt, 'logo');
+  for (const { src, alt } of picturesOf(page.html, page.url)) add(src, alt, 'photo');
+  const pictures = [...out.values()];
+  const most = MAX_PICTURES_BYTES - MAX_PICTURES * PICTURE_ROOM;
+  while (storedBytes(pictures) > most) pictures.pop();
+  return pictures;
+}
+
+/** Cuts lists from their end until the row takes the finds: first `outside`, then the longest field. */
+function fit(finds: PageFinds): PageFinds {
+  const fields: Partial<Record<FoundFieldName, readonly Found<unknown>[]>> = {
+    ...finds.found.fields,
+  };
+  const outside = [...finds.outside];
+  const found = { ...finds.found, fields: fields as FoundFields };
+  while (storedBytes(storedFound({ found, outside })) > MAX_FOUND_BYTES) {
+    if (outside.pop() !== undefined) continue;
+    const [longest] = (Object.keys(fields) as FoundFieldName[]).sort(
+      (a, b) => (fields[b]?.length ?? 0) - (fields[a]?.length ?? 0),
+    );
+    if (longest === undefined) break;
+    fields[longest] = fields[longest]?.slice(0, -1);
+    if (fields[longest]?.length === 0) delete fields[longest];
+  }
+  return { found, outside, pictures: finds.pictures };
+}
+
+/** The text without what stands after its first `MAX_LINES` lines. */
+function cutLines(text: string): string {
+  let end = -1;
+  for (let lines = 0; lines < MAX_LINES; lines += 1) {
+    end = text.indexOf('\n', end + 1);
+    if (end === -1) return text;
+  }
+  return text.slice(0, end);
+}
+
+/** What stands in the column `found` of a page's row. */
+export function storedFound({ found, outside }: Pick<PageFinds, 'found' | 'outside'>): Json {
+  return { ...found, outside } as unknown as Json;
+}
+
+/**
+ * What a read page gives for the profile: its finds, the addresses elsewhere it names and the
+ * pictures of the site itself. Pure. A public page gives no colours and no pictures: they are
+ * those of the site it stands on, not of the business.
+ */
+export function onPageRead(page: PageRead, from: 'website' | 'public'): PageFinds {
+  const { url, address, html, structured, contacts } = page;
+  const content = extractPage(html, url, {
+    maxChars: MAX_TEXT,
+    maxDepths: MAX_DEPTHS,
+    maxElements: MAX_ELEMENTS,
+  });
+  const { title, siteName, lang, links } = content;
+  const text = cutLines(content.text);
+  const read: ProfilePage = { url, title, siteName, lang, text, links, structured, contacts };
+  const own = from === 'website';
+  const brand = own ? brandFrom({ url, html, css: page.styles }) : { colors: [], logos: [] };
+  const given: FoundFields = {
+    ...contactFrom(read),
+    hours: hoursFrom(read),
+    social: socialFrom(read),
+    colors: (page.depth ?? 0) === 0 ? brand.colors : [],
+  };
+  const fields: Partial<Record<FoundFieldName, readonly Found<unknown>[]>> = {};
+  for (const [name, finds] of Object.entries(given) as [FoundFieldName, Found<unknown>[]][]) {
+    const kept = accepted(name, finds, address);
+    if (kept.length > 0) fields[name] = kept;
+  }
+  return fit({
+    found: { url: address, from, fields: fields as FoundFields },
+    outside: outsideOf(read),
+    pictures: own ? picturesFrom(page, brand.logos) : [],
+  });
+}
+
+/** What `saveProfile` takes as the address of a value. */
+const sourceUrl = z.url({ protocol: /^https?$/, normalize: true }).max(MAX_PAGE_URL);
+
+/** What the pages of the tenant's confirmed sources gave, as their rows hold it. */
+async function readFinds(db: TenantDb): Promise<PageFound[]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ found: PageFound }>(
+      `select p.found - 'outside' as found
+         from tenant.knowledge_crawl_pages p
+         join tenant.knowledge_sources s on s.tenant_id = p.tenant_id and s.id = p.source_id
+        where p.tenant_id = $1::uuid and p.state in ('read', 'unchanged') and p.found is not null
+          and s.confirmed_at is not null`,
+      [tx.tenantId],
+    ),
+  );
+  return rows.map((row) => row.found);
+}
+
+/**
+ * Joins what all read pages of the tenant gave into its profile. Resolves to the names of the
+ * fields that were written and to the questions pages that differ raise. Safe to run twice: the
+ * same finds again write nothing.
+ */
+export async function saveFinds(
+  db: TenantDb,
+  actor: Actor,
+): Promise<{ changed: string[]; questions: readonly MergeQuestion[] }> {
+  const finds = await readFinds(db);
+  const before = await readProfile(db);
+  const { fields, questions } = mergeProfile(before.profile, finds);
+  // One wrong field would make `saveProfile` refuse all, and a joined value was never checked whole.
+  const input = Object.fromEntries(
+    Object.entries(fields).filter(
+      ([name, { value, url }]) =>
+        parseProfileValue(name as FoundFieldName, value).ok && sourceUrl.safeParse(url).success,
+    ),
+  );
+  const names = Object.keys(input);
+  if (names.length === 0) return { changed: [], questions };
+  const { version, kept } = await saveProfile(db, actor, input as ProfileInput);
+  return {
+    changed: version === before.version ? [] : names.filter((name) => !kept.includes(name)),
+    // What a person or an answer said meanwhile, or a person cleared, is not asked again.
+    questions: questions.filter(({ field }) => !kept.includes(field)),
+  };
+}

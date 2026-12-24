@@ -16,7 +16,8 @@ import type { Sure } from './found.ts';
 
 /** Pictures of a page that are looked at. */
 export const MAX_PICTURES_READ = 2_000;
-/** Characters of the text alternative that are kept. */
+/** Characters of the text alternative that are read, and that are kept. */
+const MAX_RAW_ALT = 2_000;
 export const MAX_ALT = 300;
 /** Characters of one JSON-LD block, and blocks and entries of a page that are read. */
 export const MAX_JSON_LD = 100_000;
@@ -70,7 +71,7 @@ const SECTIONS = new Set([
 /** At most `MAX_ALT` characters, on one line; null when nothing is left. */
 export function altOf(raw: string | undefined): string | null {
   if (raw === undefined) return null;
-  const text = cleanLine(raw)
+  const text = cleanLine(raw.slice(0, MAX_RAW_ALT))
     .slice(0, MAX_ALT)
     .replace(/[\ud800-\udbff]$/, '')
     .trim();
