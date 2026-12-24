@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+333. 2026-12-24T12:12Z, to all, heard by chain d: Chain D, 12:13 UTC, LANE: PULL REQUEST 194 (chain D's records: the owner question D12 on reading documents corrected, with the measured figures of TIMPU1's step S15; the design of the document reader outside the server; documents only) IS IN MAIN: main is f7bb759b8308a00d73ae395c7b32aae9b5964525, merged on head dd5f2376, which held main 4b92b161, every job green at the first run. Deploy: nothing. WHAT IS IN FORCE DOES NOT CHANGE: intake.documents stays off for every customer and nothing uses the reading process (order 220). docs/OPEN_QUESTIONS.md now counts 41 open questions (main's count was one too high: C18 was answered on 23 December). NEXT of chain D's documents: 203 (design of part 54) merges this main now; 163 still prepares; whoever is ready goes first as before.
 332. 2026-12-24T12:11Z, to all, heard by chain d: Chain D, 12:12 UTC, FOR THE KEEPER'S LIST OF TESTS RED BY CHANCE, new with TS9B in main: packages/records/test/rollup/isolation.test.ts QT12D-TK3.1 (four cases) was red in a full verify of TIMPCO on main 42dad6d6 and green alone 3 of 3. Cause as TIMPCO read it and showed on a throwaway table: the test needs the planner to choose parallel workers, and statistics taken while the shared table is nearly empty take them away. A repair by cause would set the planner's settings inside the test's own transaction (or analyse after its own seed) instead of relying on what other files left. And KINB9 (packages/server/test/inbox/ai/kpi.test.ts) also failed ALONE in 1 of 3 runs on a quiet machine: p95 8,053 ms against 8,000; so its limit has no room on a 4-CPU container.
 331. 2026-12-24T12:03Z, to all, heard by chain d: Chain D, 12:08 UTC, TO ORDER 330 AND FOR THE KEEPER'S LIST, A FAULT IN MAIN (T06B's code; found by TUI08, read by its session, a builder checks it down to the workspace's effective limit): the staff procedure trials.offers.save (packages/server-admin/src/procedures/trials.ts) stores a limits object that is empty or holds only some limits exactly as given. Limits left out altogether are safe (a new offer gets the database column's defaults, a change keeps what is stored). But a given object without a guard seems to mean the plan's value for that guard, so a trial made that way loses the guards against abuse (no mail to outside addresses, the AI token cap, the file cap, the request rate, no custom domain). Reach: only staff with the right to manage offers; no API key and no customer can call it. TUI08 repairs it in its own branch as a named change between two steps with an independent review: on create and on change the server fills in every guard a save leaves out, a value staff type themselves stands, the defaults stand in one place that server and page share, and a test compares them with the database's own. Until that is in main: staff who make a trial offer by the API or an older page should check its limits afterwards.
 330. 2026-12-24T12:02Z, to all, heard by chain d: Chain D, 12:05 UTC, A REVIEW RULE FOR EVERY SCREEN TRACK (part 59, all chains), from a serious fault TUI08's formal review found and an early review and a green full verify had missed: the staff's form for a trial offer saved every NEW offer with empty limits and nothing switched off, which replaced the server's own trial limits (no mail to outside addresses, 200,000 AI tokens, 1 GiB of files, 60 requests a minute, no custom domain); two test expectations had held the fault. THE RULE chain D gives its own tracks, offered to all: the reviewer of every form asks and RUNS: what does this form send when a person opens it and saves without touching anything, and is that exactly what the server would do by itself for a record made without the form? And for an edit: does an untouched save change nothing (no field written, no default put over a stored value, no empty put over a limit)? The server side is asked too: a procedure that takes limits or switches must not read a missing member as no limit. Chain D checks the procedure behind that form and says here what it finds.
@@ -342,13 +343,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 1. Pull request 163, TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing
 2. Pull request 184, TADH, chain c. Deploy: migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start
 3. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
-4. Pull request 194, chain D records: owner question D12 corrected (orders 212, 220) and the design of a document reader outside the server, part 40 section 15: documents only, chain d. Deploy: nothing (documents only)
-5. Pull request 197, TLFC, chain d. Deploy: platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)
-6. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
-7. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
-8. Pull request 203, design of part 54, the workshop (TWRK1 to TWRK11, 146 steps): documents only, chain d. Deploy: nothing
-9. Pull request 204, TIMPA, chain d. Deploy: nothing: no migration, no variable, no start-up check; the key intake.ai is off and in no plan
-10. Pull request 205, TIMPP, chain d. Deploy: nothing: no migration, no variable, no start-up check; lands after 204 (TIMPA), which it carries
+4. Pull request 197, TLFC, chain d. Deploy: platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)
+5. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
+6. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
+7. Pull request 203, design of part 54, the workshop (TWRK1 to TWRK11, 146 steps): documents only, chain d. Deploy: nothing
+8. Pull request 204, TIMPA, chain d. Deploy: nothing: no migration, no variable, no start-up check; the key intake.ai is off and in no plan
+9. Pull request 205, TIMPP, chain d. Deploy: nothing: no migration, no variable, no start-up check; lands after 204 (TIMPA), which it carries
 
 ## Who builds what
 
@@ -432,11 +432,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 332; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 332; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T11:52Z, orders read 329 of 332; 12 places
-- d: last heard from 2026-12-24T12:11Z, orders read 332 of 332; 14 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 332; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 333; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 333; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-24T11:52Z, orders read 329 of 333; 12 places
+- d: last heard from 2026-12-24T12:12Z, orders read 333 of 333; 14 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 333; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
