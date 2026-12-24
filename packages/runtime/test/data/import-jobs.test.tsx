@@ -511,6 +511,31 @@ describe('cancelling and forgetting', () => {
     jobs().dismiss('task');
     expect(jobs().current('task')).toBeNull();
   });
+
+  it('dismiss while the next start is on its way forgets the old result only', async () => {
+    const fake = importApi();
+    await mount(fake.api);
+    fake.status.mockResolvedValueOnce(progress({ status: 'done', done: 1000 }));
+    await startImport();
+    const answer = deferred<{ importId: string; rows: number }>();
+    fake.start.mockImplementationOnce(() => answer.promise);
+    let starting: Promise<unknown> | undefined;
+    await act(async () => {
+      starting = jobs().start({ typeId: 'task', mode: 'create', csv: 'x' });
+    });
+    expect(jobs().current('task')?.status).toBe('done');
+    jobs().dismiss('task');
+    expect(jobs().current('task')).toBeNull();
+    // The start still blocks a second one, and its import is taken and followed.
+    await expect(jobs().start({ typeId: 'task', mode: 'create', csv: 'y' })).rejects.toMatchObject({
+      code: 'IMPORT_RUNNING',
+    });
+    await act(async () => {
+      answer.resolve({ importId: 'import-next', rows: 5 });
+      await starting;
+    });
+    expect(jobs().current('task')).toMatchObject({ importId: 'import-next', status: 'running' });
+  });
 });
 
 describe('the end', () => {
