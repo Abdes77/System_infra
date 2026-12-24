@@ -10,7 +10,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-twrk6",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK1",
@@ -24,7 +24,7 @@
    ],
    "steps_estimate": 24,
    "branch": "claude/final-build-twrk1",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK2",
@@ -38,7 +38,7 @@
    ],
    "steps_estimate": 17,
    "branch": "claude/final-build-twrk2",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK3",
@@ -49,7 +49,7 @@
    ],
    "steps_estimate": 15,
    "branch": "claude/final-build-twrk3",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK8",
@@ -60,7 +60,7 @@
    ],
    "steps_estimate": 15,
    "branch": "claude/final-build-twrk8",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK4",
@@ -72,7 +72,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-twrk4",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK7",
@@ -85,7 +85,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-twrk7",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK5",
@@ -99,7 +99,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-twrk5",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK11",
@@ -111,7 +111,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-twrk11",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK9",
@@ -123,7 +123,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-twrk9",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK10",
@@ -134,7 +134,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-twrk10",
-   "priority": 4
+   "priority": 6
   }
  ]
 }
