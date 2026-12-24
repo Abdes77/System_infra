@@ -17,9 +17,9 @@ describe('the contract against the fake', () => {
   // One server for all cases, as TWEMS05 has one real server.
   const fake = createFakeWidgetServer();
 
-  it('has the 20 cases in order', () => {
+  it('has the 23 cases in order', () => {
     expect(CONTRACT_CASES.map((c) => c.id)).toEqual(
-      Array.from({ length: 20 }, (_, i) => `W${String(i + 1).padStart(2, '0')}`),
+      Array.from({ length: 23 }, (_, i) => `W${String(i + 1).padStart(2, '0')}`),
     );
   });
 
@@ -130,6 +130,19 @@ const refusing =
 
 const unitsOver = (value: unknown, most: number) =>
   typeof value === 'string' && value.trim().length > most;
+
+const isStart = async (request: Request): Promise<boolean> =>
+  request.method === 'POST' && (await request.clone().text()).startsWith('{"uploadStart"');
+
+/** The same answer to an upload start with a changed body. */
+const onStart =
+  (change: (body: Body) => Body): Mutant =>
+  (inner) =>
+  async (request) => {
+    const start = await isStart(request);
+    const response = await inner(request);
+    return start && response.status === 200 ? rewritten(response, change) : response;
+  };
 
 const MUTANTS: [string, string, Mutant][] = [
   [
@@ -366,6 +379,92 @@ const MUTANTS: [string, string, Mutant][] = [
       }
       return inner(request);
     },
+  ],
+  ['an upload that names its type', 'W21', onStart((body) => ({ ...body, type: 'text/plain' }))],
+  [
+    'a link of an hour',
+    'W21',
+    onStart((body) => ({
+      ...body,
+      expiresAt: new Date(Date.parse(body.expiresAt as string) + 3_000_000).toISOString(),
+    })),
+  ],
+  [
+    'a store that takes a second PUT',
+    'W21',
+    (inner) => {
+      const done = new Set<string>();
+      return async (request) => {
+        const answer = await inner(request);
+        if (request.method !== 'PUT') return answer;
+        if (answer.status === 200) done.add(request.url);
+        return done.has(request.url) ? new Response(null, { status: 200 }) : answer;
+      };
+    },
+  ],
+  [
+    'an upload start that is refused readably',
+    'W21',
+    (inner) => async (request) => {
+      const start = await isStart(request);
+      const answer = await inner(request);
+      if (!start || answer.status !== 401) return answer;
+      return new Response('{"json":{"code":"BAD_REQUEST"}}', { status: 400 });
+    },
+  ],
+  [
+    'four unfinished uploads',
+    'W22',
+    (inner) => {
+      let refusals = 0;
+      return async (request) => {
+        const start = await isStart(request);
+        const answer = await inner(request);
+        if (!start || answer.status !== 401 || refusals++ > 0) return answer;
+        const upload = { url: '/x', method: 'PUT', headers: {} };
+        const expiresAt = new Date().toISOString();
+        return new Response(JSON.stringify({ fileId: crypto.randomUUID(), upload, expiresAt }));
+      };
+    },
+  ],
+  [
+    'a place that is never free again',
+    'W22',
+    (inner) => {
+      let starts = 0;
+      return async (request) =>
+        (await isStart(request)) && ++starts > 5
+          ? new Response('{"json":{"code":"UNAUTHENTICATED"}}', { status: 401 })
+          : inner(request);
+    },
+  ],
+  [
+    'a file that is sent twice',
+    'W23',
+    (inner) => {
+      const answers = new Map<string, string>();
+      return async (request) => {
+        const token = request.headers.get('authorization') ?? '';
+        const text = request.method === 'POST' ? await request.clone().text() : '';
+        const answer = await inner(request);
+        if (!text.includes('"fileId"')) return answer;
+        const before = answers.get(token + text);
+        if (before !== undefined) return new Response(before);
+        if (answer.status === 200) answers.set(token + text, await answer.clone().text());
+        return answer;
+      };
+    },
+  ],
+  [
+    'a list that tells of files',
+    'W23',
+    onSuccess(MESSAGES_PATH, 'GET', (body) => ({
+      ...body,
+      items: (body.items as { body: string }[]).map((item) => ({
+        ...item,
+        body: item.body === '' ? '[file]' : item.body,
+      })),
+    })),
   ],
 ];
 

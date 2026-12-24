@@ -1,11 +1,13 @@
-// The three calls, each answered as one value that says what happened. Nothing is thrown, and
+// The calls of the API, each answered as one value that says what happened. Nothing is thrown, and
 // nothing here holds or logs the token or the visitor's words beyond the call itself.
 //
 // Ported from the owner's repository Abdes77/customer-support, branch claude/autobuild, commit
 // 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/widget-embed/src/browser/main.ts (`call` in
 // `boot`).
 
-import { isToken } from './input.ts';
+import { WidgetClientError, type WidgetErrorCode } from './errors.ts';
+import { isSafeAddress, isToken } from './input.ts';
+import { CALL_TIMEOUT } from './pace.ts';
 import type { ClockPort, FetchPort, WidgetRequestInit, WidgetResponse } from './ports.ts';
 import {
   type ListResponse,
@@ -15,6 +17,8 @@ import {
   SESSION_PATH,
   type SessionRequest,
   type SessionResponse,
+  type UploadRequest,
+  type UploadResponse,
   VISIBLE_AUTHORS,
   type WidgetAuthor,
   type WidgetListItem,
@@ -30,7 +34,15 @@ export type Outcome<T> =
 
 export interface Transport {
   session(body: SessionRequest, signal?: AbortSignal): Promise<Outcome<SessionResponse>>;
-  post(token: string, text: string, signal?: AbortSignal): Promise<Outcome<PostResponse>>;
+  /** A text, a file that was put to its address, or both. */
+  post(
+    token: string,
+    text: string,
+    signal?: AbortSignal,
+    fileId?: string,
+  ): Promise<Outcome<PostResponse>>;
+  /** Announces a file. */
+  start(token: string, file: UploadRequest, signal?: AbortSignal): Promise<Outcome<UploadResponse>>;
   list(token: string, cursor: string, signal?: AbortSignal): Promise<Outcome<ListResponse>>;
 }
 
@@ -38,16 +50,6 @@ export interface TransportOptions {
   origin: string;
   fetch: FetchPort;
   clock: ClockPort;
-}
-
-/** How long a call may take, the body included. */
-const TIMEOUT_MS = 15_000;
-
-interface Request {
-  method: 'GET' | 'POST';
-  path: string;
-  token?: string;
-  body?: unknown;
 }
 
 /** `retry-after` in whole seconds, 1 to 3,600; 60 when missing or unreadable. */
@@ -86,6 +88,29 @@ function postOf(body: unknown): PostResponse | null {
   return serverId(messageId) ? { messageId } : null;
 }
 
+/** Headers of a `PUT` to what may be another server: never a proof of who asks. */
+const harmless = (headers: Record<string, unknown>): headers is Record<string, string> =>
+  Object.entries(headers).every(
+    ([name, value]) => typeof value === 'string' && !/^authorization$/i.test(name),
+  );
+
+function uploadOf(body: unknown, origin: string): UploadResponse | null {
+  const b = record(body);
+  const upload = record(b?.upload);
+  const headers = record(upload?.headers);
+  if (!b || !upload || !headers || !harmless(headers)) return null;
+  const { fileId, expiresAt } = b;
+  if (!serverId(fileId) || !instant(expiresAt) || upload.method !== 'PUT') return null;
+  if (typeof upload.url !== 'string') return null;
+  try {
+    // The local store signs a path of the API's own origin.
+    const url = new URL(upload.url, origin);
+    return isSafeAddress(url) ? { fileId, url: url.href, headers, expiresAt } : null;
+  } catch {
+    return null;
+  }
+}
+
 function itemOf(value: unknown): WidgetListItem | null {
   const item = record(value);
   if (!item) return null;
@@ -102,6 +127,55 @@ function listOf(body: unknown): ListResponse | null {
   return { items, cursor: b.cursor };
 }
 
+/** What becomes an error: a call that failed, or a code of its own. */
+export type Failure =
+  | Exclude<Outcome<unknown>, { kind: 'ok' }>
+  | { kind: Exclude<WidgetErrorCode, 'limited' | 'server'> };
+
+/** The error of a failure, with the id of the message it is about. */
+export function errorOf(failure: Failure, localId?: string): WidgetClientError {
+  const { kind } = failure;
+  return new WidgetClientError(kind === 'aborted' ? 'stopped' : kind, {
+    ...(kind === 'limited' && { retryAfterMs: failure.retryAfterMs }),
+    ...(kind === 'invalid_input' && { field: 'file' }),
+    ...(localId && { localId }),
+  });
+}
+
+/**
+ * Does `work` within `ms`; a failure and the end of the time are both `unreachable`. It settles when
+ * the work is given up, so that a fetch or body that ignores the abort cannot keep the caller waiting.
+ */
+export async function within<T>(
+  clock: ClockPort,
+  ms: number,
+  signal: AbortSignal | undefined,
+  work: (signal: AbortSignal) => Promise<Outcome<T>>,
+): Promise<Outcome<T>> {
+  if (signal?.aborted) return { kind: 'aborted' };
+  const controller = new AbortController();
+  let giveUp: (outcome: Outcome<T>) => void = () => {};
+  const givenUp = new Promise<Outcome<T>>((resolve) => {
+    giveUp = resolve;
+  });
+  const stop = (kind: 'aborted' | 'unreachable') => {
+    giveUp({ kind });
+    controller.abort();
+  };
+  const onAbort = () => stop('aborted');
+  signal?.addEventListener('abort', onAbort);
+  let timer: unknown;
+  try {
+    timer = clock.setTimeout(() => stop('unreachable'), ms);
+    return await Promise.race([givenUp, work(controller.signal)]);
+  } catch {
+    return { kind: 'unreachable' };
+  } finally {
+    clock.clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
 export function createTransport(options: TransportOptions): Transport {
   const { origin, clock } = options;
 
@@ -114,79 +188,61 @@ export function createTransport(options: TransportOptions): Transport {
       return { kind: 'limited', retryAfterMs: retryAfterMs(response.headers.get('retry-after')) };
     }
     if (status === 401) return { kind: 'refused' };
-    if (status !== 200) return { kind: 'server', status };
+    const broken: Outcome<T> = { kind: 'server', status };
+    if (status !== 200) return broken;
     let body: unknown;
     try {
       body = await response.json();
     } catch (error) {
       // Not JSON is the server's fault; anything else is a connection lost under way.
-      return error instanceof SyntaxError ? { kind: 'server', status } : { kind: 'unreachable' };
+      return error instanceof SyntaxError ? broken : { kind: 'unreachable' };
     }
     const value = read(body);
-    return value === null ? { kind: 'server', status } : { kind: 'ok', value };
+    return value === null ? broken : { kind: 'ok', value };
   }
 
-  async function call<T>(
-    request: Request,
+  /** A call with a body is a `POST`, one without it a `GET`. */
+  const call = <T>(
+    path: string,
     read: (body: unknown) => T | null,
     signal: AbortSignal | undefined,
-  ): Promise<Outcome<T>> {
-    if (signal?.aborted) return { kind: 'aborted' };
-    const controller = new AbortController();
-    // Settles when the call is given up, so that a fetch or body that ignores the abort cannot
-    // keep the caller waiting.
-    let giveUp: (outcome: Outcome<T>) => void = () => {};
-    const givenUp = new Promise<Outcome<T>>((resolve) => {
-      giveUp = resolve;
-    });
-    const stop = (kind: 'aborted' | 'unreachable') => {
-      giveUp({ kind });
-      controller.abort();
-    };
-    const onAbort = () => stop('aborted');
-    signal?.addEventListener('abort', onAbort);
-    let timer: unknown;
-
-    const send = async (): Promise<Outcome<T>> => {
-      const headers: Record<string, string> = {};
+    token?: string,
+    body?: object,
+  ): Promise<Outcome<T>> =>
+    within(clock, CALL_TIMEOUT, signal, async (stop) => {
       const init: WidgetRequestInit = {
-        method: request.method,
-        headers,
+        method: body ? 'POST' : 'GET',
+        headers: {
+          ...(token && { authorization: `Bearer ${token}` }),
+          ...(body && { 'content-type': 'application/json' }),
+        },
+        ...(body && { body: JSON.stringify(body) }),
         credentials: 'omit',
         mode: 'cors',
         // A redirect would carry the token elsewhere.
         redirect: 'error',
         cache: 'no-store',
-        signal: controller.signal,
+        signal: stop,
       };
-      if (request.token !== undefined) headers.authorization = `Bearer ${request.token}`;
-      if (request.body !== undefined) {
-        headers['content-type'] = 'application/json';
-        init.body = JSON.stringify(request.body);
-      }
-      return answer(await options.fetch(`${origin}${request.path}`, init), read);
-    };
-
-    try {
-      timer = clock.setTimeout(() => stop('unreachable'), TIMEOUT_MS);
-      return await Promise.race([givenUp, send()]);
-    } catch {
-      return { kind: 'unreachable' };
-    } finally {
-      clock.clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
-    }
-  }
+      return answer(await options.fetch(origin + path, init), read);
+    });
 
   return {
-    session: (body, signal) =>
-      call({ method: 'POST', path: SESSION_PATH, body }, sessionOf, signal),
-    post: (token, text, signal) =>
-      call({ method: 'POST', path: MESSAGES_PATH, token, body: { text } }, postOf, signal),
-    list: (token, cursor, signal) => {
-      // No cursor yet: the list starts from the beginning without the parameter.
-      const query = cursor === '' ? '' : `?${new URLSearchParams({ after: cursor })}`;
-      return call({ method: 'GET', path: `${MESSAGES_PATH}${query}`, token }, listOf, signal);
-    },
+    session: (body, signal) => call(SESSION_PATH, sessionOf, signal, undefined, body),
+    post: (token, text, signal, fileId) =>
+      call(MESSAGES_PATH, postOf, signal, token, {
+        ...(text && { text }),
+        ...(fileId && { fileId }),
+      }),
+    start: (token, uploadStart, signal) =>
+      call(MESSAGES_PATH, (body) => uploadOf(body, origin), signal, token, { uploadStart }),
+    // No cursor yet: the list starts from the beginning without the parameter.
+    list: (token, cursor, signal) =>
+      call(
+        MESSAGES_PATH + (cursor && `?${new URLSearchParams({ after: cursor })}`),
+        listOf,
+        signal,
+        token,
+      ),
   };
 }

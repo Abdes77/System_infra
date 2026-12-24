@@ -25,7 +25,7 @@ export interface WidgetProfile {
 const EMAIL_PATTERN =
   /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
 const PHONE_PATTERN = /^\+?[0-9 ().-]+$/;
-const TOKEN_PATTERN = /^[A-Za-z0-9._-]+$/;
+const TOKEN_PATTERN = /^[\w.-]+$/;
 // With the `u` flag a surrogate pair is one code point, so this finds only lone halves.
 const LONE_SURROGATE = /\p{Surrogate}/u;
 const CONTROL_NOT_SPACE = /(?!\s)\p{Cc}/u;
@@ -74,13 +74,26 @@ function checkPhone(value: unknown): string {
   return out;
 }
 
+const PROFILE_CHECKS = [
+  ['name', checkName],
+  ['email', checkEmail],
+  ['phone', checkPhone],
+] as const;
+
 /** The start form as it is sent: only the three members, trimmed, the absent ones left out. */
 export function checkProfile(p: WidgetProfile | undefined): WidgetProfile {
   const out: WidgetProfile = {};
-  if (p?.name !== undefined) out.name = checkName(p.name);
-  if (p?.email !== undefined) out.email = checkEmail(p.email);
-  if (p?.phone !== undefined) out.phone = checkPhone(p.phone);
+  for (const [field, check] of PROFILE_CHECKS) {
+    const value = p?.[field];
+    if (value !== undefined) out[field] = check(value);
+  }
   return out;
+}
+
+/** Encrypted, or on this very computer. */
+export function isSafeAddress({ protocol, hostname: host }: URL): boolean {
+  const local = /^((.*\.)?localhost|127\.0\.0\.1)$/.test(host);
+  return protocol === 'https:' || (protocol === 'http:' && local);
 }
 
 /** The origin of the API. A wrong address is the programmer's mistake: a TypeError. */
@@ -91,9 +104,7 @@ export function parseBaseUrl(url: string): string {
     throw new TypeError('invalid_base_url');
   }
   const parsed = new URL(url);
-  const host = parsed.hostname;
-  const local = host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1';
-  if (parsed.protocol !== 'https:' && !local) throw new TypeError('invalid_base_url');
+  if (!isSafeAddress(parsed)) throw new TypeError('invalid_base_url');
   return parsed.origin;
 }
 

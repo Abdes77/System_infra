@@ -3,8 +3,21 @@
 
 import type { WidgetClient, WidgetMessage, WidgetStatus } from '../src/index.ts';
 import { type ClockPort, createWidgetClient, type StoragePort } from '../src/index.ts';
-import type { FetchPort, WidgetRequestInit, WidgetResponse } from '../src/ports.ts';
-import { browserFetch, createFakeWidgetServer, type Handle } from '../src/testing/index.ts';
+import type {
+  FetchPort,
+  PutPort,
+  WidgetPutInit,
+  WidgetRequestInit,
+  WidgetResponse,
+} from '../src/ports.ts';
+import {
+  browserFetch,
+  browserPut,
+  createFakeWidgetServer,
+  type FakeWidgetServerOptions,
+  type Handle,
+  sha256Hex,
+} from '../src/testing/index.ts';
 
 export const SECOND = 1000;
 export const HOUR = 60 * 60 * SECOND;
@@ -29,6 +42,14 @@ export interface Call {
   after: string | null;
 }
 
+/** A `PUT` as the client made it. */
+export interface Put {
+  /** Seconds since the world began. */
+  at: number;
+  url: string;
+  init: WidgetPutInit;
+}
+
 export interface PageOptions {
   storage?: StoragePort;
   origin?: string;
@@ -37,6 +58,8 @@ export interface PageOptions {
   key?: string;
   random?: () => number;
   nameRequired?: boolean;
+  /** A page that cannot send files, as one that is not secure. */
+  noUpload?: boolean;
   /** Stands between the page and the server. */
   through?: (handle: Handle) => Handle;
 }
@@ -54,7 +77,7 @@ export const readable =
 export const pathOf = (request: Request): Call['kind'] =>
   request.url.includes('/session') ? 'session' : request.method === 'GET' ? 'list' : 'post';
 
-export function createWorld() {
+export function createWorld(serverOptions: Omit<FakeWidgetServerOptions, 'now'> = {}) {
   const began = Date.UTC(2026, 11, 22, 12);
   /** Time that timers feel, the time slept through, and what the visitor's clock is wrong by. */
   let awake = 0;
@@ -62,6 +85,8 @@ export function createWorld() {
   let wrong = 0;
   let nextId = 1;
   let activity = 0;
+  /** Work of the server and hashes that are not done: they end by themselves. */
+  let busy = 0;
   const timers = new Map<number, { at: number; run: () => void }>();
   const now = () => began + awake + slept;
 
@@ -74,13 +99,23 @@ export function createWorld() {
     clearTimeout: (handle) => void timers.delete(handle as number),
   };
 
+  const working = async <T>(work: () => Promise<T>): Promise<T> => {
+    busy++;
+    try {
+      return await work();
+    } finally {
+      busy--;
+      activity++;
+    }
+  };
+
   /** Until nothing moves any more without time passing. */
   async function settle(): Promise<void> {
     let quiet = 0;
     let seen = activity;
     while (quiet < 4) {
       await new Promise<void>((resolve) => setImmediate(resolve));
-      quiet = seen === activity ? quiet + 1 : 0;
+      quiet = seen === activity && busy === 0 ? quiet + 1 : 0;
       seen = activity;
     }
   }
@@ -101,22 +136,34 @@ export function createWorld() {
     awake = until;
   }
 
-  const server = createFakeWidgetServer({ now });
+  const server = createFakeWidgetServer({ ...serverOptions, now });
+  const serve: Handle = (request) => working(() => server.handle(request));
 
   function page(options: PageOptions = {}) {
     const storage = options.storage ?? memoryStorage();
     const calls: Call[] = [];
     /** Every call as the client made it. */
     const requests: { url: string; init: WidgetRequestInit }[] = [];
-    const handle = (options.through ?? ((h) => h))(server.handle);
-    const net = browserFetch(handle, {
+    const handle = (options.through ?? ((h) => h))(serve);
+    const visitor = {
       origin: options.origin ?? server.site,
       ...(options.address === undefined ? {} : { address: options.address }),
-    });
+    };
+    const net = browserFetch(handle, visitor);
+    const putNet = browserPut(handle, visitor);
+    const puts: Put[] = [];
+    /** What happened in its order: `session`, `list`, `start`, `put`, `post` and `hash`. */
+    const steps: string[] = [];
     const wire: {
-      via: (kind: Call['kind'], go: () => Promise<WidgetResponse>) => Promise<WidgetResponse>;
+      via: (
+        kind: Call['kind'],
+        go: () => Promise<WidgetResponse>,
+        body: Record<string, unknown> | undefined,
+      ) => Promise<WidgetResponse>;
+      put: (go: () => ReturnType<PutPort>, init: WidgetPutInit) => ReturnType<PutPort>;
     } = {
       via: (_kind, go) => go(),
+      put: (go) => go(),
     };
     const fetch: FetchPort = async (url, init) => {
       const kind = url.includes('/session') ? 'session' : init.method === 'GET' ? 'list' : 'post';
@@ -129,12 +176,27 @@ export function createWorld() {
         body,
         after: new URL(url).searchParams.get('after'),
       });
+      steps.push(body && 'uploadStart' in body ? 'start' : kind);
       activity++;
       try {
-        return await wire.via(kind, () => net(url, init));
+        return await wire.via(kind, () => net(url, init), body);
       } finally {
         activity++;
       }
+    };
+    const put: PutPort = async (url, init) => {
+      puts.push({ at: (awake + slept) / SECOND, url, init });
+      steps.push('put');
+      activity++;
+      try {
+        return await wire.put(() => putNet(url, init), init);
+      } finally {
+        activity++;
+      }
+    };
+    const sha256 = (bytes: Uint8Array) => {
+      steps.push('hash');
+      return working(() => sha256Hex(bytes));
     };
     const client: WidgetClient = createWidgetClient({
       baseUrl: options.baseUrl ?? server.base,
@@ -142,6 +204,7 @@ export function createWorld() {
       storage,
       fetch,
       clock,
+      ...(options.noUpload ? {} : { upload: { put, sha256 } }),
       ...(options.random ? { random: options.random } : {}),
       ...(options.nameRequired === undefined ? {} : { nameRequired: options.nameRequired }),
     });
@@ -154,6 +217,8 @@ export function createWorld() {
       storage,
       calls,
       requests,
+      puts,
+      steps,
       told,
       wire,
       of,
@@ -214,8 +279,13 @@ export async function rejection(promise: Promise<unknown>) {
   try {
     await promise;
   } catch (error) {
-    const { code, field, retryAfterMs, localId, message } = error as Record<string, unknown>;
-    return { code, field, retryAfterMs, localId, message };
+    const { code, field, problem, retryAfterMs, localId, message } = error as Record<
+      string,
+      unknown
+    >;
+    // Of a file only, so that the other rejections read as before.
+    const file = problem === undefined ? {} : { problem };
+    return { code, field, ...file, retryAfterMs, localId, message };
   }
   throw new Error('the promise was fulfilled');
 }

@@ -1188,3 +1188,228 @@ describe('a session revoked before it ever worked', () => {
     }
   });
 });
+
+describe('a file and its signed address', () => {
+  const file = (name = 'private-name.txt') => {
+    const bytes = new TextEncoder().encode('private words of a file');
+    return { name, type: 'text/plain', size: bytes.byteLength, bytes: async () => bytes };
+  };
+
+  interface Started {
+    fileId: string;
+    upload: { url: string; method: string; headers: Record<string, unknown> };
+    expiresAt: string;
+  }
+
+  /** Changes the answer to each upload start. */
+  const starting =
+    (change: (body: Started) => unknown) =>
+    (handle: Handle): Handle =>
+    async (request) => {
+      const isPost = request.method === 'POST' && pathOf(request) === 'post';
+      const text = isPost ? await request.clone().text() : '';
+      const answer = await handle(request);
+      if (!text.startsWith('{"uploadStart"') || answer.status !== 200) return answer;
+      const body = change((await answer.json()) as Started);
+      return new Response(JSON.stringify(body), { status: 200, headers: answer.headers });
+    };
+
+  /** A page that sends one file; what came of it. */
+  async function attempt(change: (body: Started) => unknown) {
+    const w = createWorld();
+    const p = w.page({ through: starting(change) });
+    await p.open();
+    const code = await p.client.sendFile(file()).then(
+      () => 'sent',
+      (error) => error.code,
+    );
+    await w.advance(MINUTE);
+    p.client.stop();
+    const messages = p.of('post').filter((c) => c.body && 'fileId' in c.body);
+    return { code, puts: p.puts, messages: messages.length };
+  }
+
+  const withUrl = (url: unknown) => (body: Started) => ({
+    ...body,
+    upload: { ...body.upload, url },
+  });
+
+  it('attack-file: an address of another scheme gets no byte', async () => {
+    const refused = [
+      'http://bucket.files.example/t/1',
+      'http://localhost.evil.example/t/1',
+      'http://evillocalhost/t/1',
+      'http://127.0.0.1.evil.example/t/1',
+      'http://localhost@evil.example/t/1',
+      'HTTP://evil.example/t/1',
+      ' http://evil.example/t/1',
+      'ftp://evil.example/t/1',
+      'ws://evil.example/t/1',
+      'file:///tmp/1',
+      'data:text/plain,1',
+      'javascript:alert(1)',
+      'blob:https://evil.example/1',
+      'about:blank',
+      'https://',
+      7,
+      null,
+      ['https://bucket.files.example/t/1'],
+    ];
+    for (const url of refused) {
+      expect(await attempt(withUrl(url)), JSON.stringify(url)).toEqual({
+        code: 'server',
+        puts: [],
+        messages: 0,
+      });
+    }
+    // On the visitor's own computer, where a developer works, a store without encryption is one.
+    for (const url of ['http://localhost:9000/t/1', 'http://127.0.0.1:9000/t/1']) {
+      expect((await attempt(withUrl(url))).puts.map((put) => put.url)).toEqual([url]);
+    }
+  });
+
+  it('attack-file: a redirect of the PUT is not followed, and no message goes out', async () => {
+    for (const status of [301, 302, 303, 307, 308]) {
+      const w = createWorld();
+      const asked: string[] = [];
+      const p = w.page({
+        through: (handle) => async (request) => {
+          asked.push(request.url);
+          return request.method === 'PUT'
+            ? readableAnswer(request, '', status, { location: `${EVIL}/steal` })
+            : handle(request);
+        },
+      });
+      await p.open();
+      expect(await rejection(p.client.sendFile(file()))).toMatchObject({ code: 'unreachable' });
+      await w.advance(MINUTE);
+      expect(asked.filter((url) => url.startsWith(EVIL))).toEqual([]);
+      expect(p.puts).toHaveLength(1);
+      expect(w.server.messages()).toEqual([]);
+      p.client.stop();
+    }
+  });
+
+  it('attack-file: hostile headers in the answer to a start send nothing', async () => {
+    const withHeaders = (headers: unknown) => (body: Started) => ({
+      ...body,
+      upload: { ...body.upload, headers },
+    });
+    const refused = [
+      { authorization: 'Bearer x.y' },
+      { 'content-type': 'text/plain', Authorization: 'Bearer x.y' },
+      { AUTHORIZATION: '' },
+      { 'content-type': 7 },
+      { 'content-type': ['text/plain'] },
+      { 'content-type': null },
+      'content-type: text/plain',
+      ['content-type'],
+      null,
+      undefined,
+    ];
+    for (const headers of refused) {
+      expect(await attempt(withHeaders(headers)), JSON.stringify(headers)).toEqual({
+        code: 'server',
+        puts: [],
+        messages: 0,
+      });
+    }
+    // The headers of the client's own calls do not come from there, nor go there.
+    const { puts } = await attempt(withHeaders({ 'x-anything': 'a' }));
+    expect(puts.map((put) => put.init.headers)).toEqual([{ 'x-anything': 'a' }]);
+  });
+
+  it('attack-file: a broken answer to a start is a code and sends nothing', async () => {
+    const changes: ((body: Started) => unknown)[] = [
+      () => null,
+      () => [],
+      () => ({}),
+      ({ upload, ...rest }) => rest,
+      (body) => ({ ...body, upload: 'https://bucket.files.example/t/1' }),
+      (body) => ({ ...body, upload: { ...body.upload, method: 'POST' } }),
+      (body) => ({ ...body, upload: { ...body.upload, method: 'DELETE' } }),
+      (body) => ({ ...body, fileId: 7 }),
+      (body) => ({ ...body, fileId: '' }),
+      (body) => ({ ...body, expiresAt: 'soon' }),
+      (body) => ({ ...body, expiresAt: 1e15 }),
+    ];
+    for (const change of changes) {
+      expect(await attempt(change), String(change)).toEqual({
+        code: 'server',
+        puts: [],
+        messages: 0,
+      });
+    }
+  });
+
+  it('attack-file: the address is in no error, listener argument, storage or log line', async () => {
+    const names = ['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'table'] as const;
+    const logs = names.map((name) => vi.spyOn(console, name).mockImplementation(() => {}));
+    const w = createWorld();
+    const storage = memoryStorage();
+    const kept: string[] = [];
+    const p = w.page({
+      storage: {
+        ...storage,
+        setItem: (key, value) => {
+          kept.push(key, value);
+          storage.setItem(key, value);
+        },
+      },
+    });
+    const seen: unknown[] = [];
+    const caught = async (promise: Promise<unknown>) => {
+      try {
+        seen.push(await promise);
+      } catch (error) {
+        const e = error as Error;
+        expect((e as { cause?: unknown }).cause).toBeUndefined();
+        seen.push(
+          String(e),
+          e.stack,
+          ...Object.getOwnPropertyNames(e).map((k) => Reflect.get(e, k)),
+        );
+      }
+    };
+    await p.open();
+    // A fault that names the address, as a browser's extension may word it.
+    p.wire.put = () => {
+      const put = p.puts.at(-1);
+      return Promise.reject(new TypeError(`Failed: ${put?.url} ${JSON.stringify(put?.init)}`));
+    };
+    await caught(p.client.sendFile(file(), 'the text'));
+    p.wire.put = async () => ({ status: 403 });
+    await caught(p.client.retry('local:1'));
+    p.wire.put = (go) => go();
+    w.server.answerWith(500);
+    await caught(p.client.retry('local:1'));
+    w.server.answerWith(null);
+    await w.advance(MINUTE);
+    await caught(p.client.sendFile(file()));
+    p.wire.put = () => new Promise(() => {});
+    const stopped = caught(p.client.sendFile(file()));
+    await w.settle();
+    p.client.stop();
+    await stopped;
+
+    const urls = [...new Set(p.puts.map((put) => put.url))];
+    expect(urls).toHaveLength(3);
+    const visible = JSON.stringify([seen, p.told, kept, Object.keys(p.client)]);
+    for (const { fileId } of w.server.uploads()) expect(visible).not.toContain(fileId);
+    expect(visible).not.toContain('bucket.files.example');
+    // Nor do errors and what is stored tell of the file.
+    const outside = JSON.stringify([seen, kept, p.requests.map((r) => r.url)]);
+    for (const words of ['private-name', 'private words', 'the text']) {
+      expect(outside).not.toContain(words);
+    }
+    // The bytes and the address go to one place, the token to the other.
+    for (const { url, init } of p.requests) {
+      expect(new URL(url).origin).toBe(w.server.base);
+      expect(init.body ?? '').not.toContain('X-Amz-Signature');
+    }
+    for (const put of p.puts) {
+      expect(JSON.stringify([put.url, put.init.headers])).not.toContain(p.token());
+    }
+    for (const log of logs) expect(log).not.toHaveBeenCalled();
+  });
+});

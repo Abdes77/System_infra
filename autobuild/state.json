@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:47:07Z",
   "runner": "01Mqro96RYMy5BxbNMWA2ouj",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI18S14",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3d05c5a51ce4aa84b26223e78e7cbf7d34e0d0dd",
+    "issued": false,
+    "issued_at": "2026-12-24T20:56:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI18S01": {
       "status": "done",
@@ -115,7 +124,7 @@
     },
     "TUI18S14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI18S15": {
       "status": "todo",
@@ -199,6 +208,5 @@
     "TUI18S25"
   ],
   "watchdog": "trig_01FeMPbbYJnvxAbN4YsPQzWF",
-  "runner_started_at": "2026-12-23T21:47:10Z",
-  "reason": "correct the K6 notes by board orders 412 and 419, and add order 396"
+  "runner_started_at": "2026-12-23T21:47:10Z"
 }

@@ -1,12 +1,16 @@
-// The three routes of the website chat as the server has them, held in memory, for tests. The cases
+// The three routes of the website chat as the server has them, and the store its signed addresses
+// lead to, held in memory, for tests. The cases
 // of contract-cases.ts run against it here, and against the real routes in
 // packages/server/test/inbox/widget/client-contract.test.ts. What may be sent is checked by
-// src/input.ts, the client's copy of the server's rules.
+// src/input.ts and src/files.ts, the client's copy of the server's rules.
 
+import { checkFile } from '../files.ts';
 import { checkProfile, checkText, isWidgetKey, lengthOf } from '../input.ts';
 import {
   AFTER_MAX,
+  FILE_NAME_MAX,
   LIST_LIMIT,
+  MAX_FILE_BYTES,
   MESSAGES_PATH,
   MESSAGES_PER_MINUTE,
   NAME_MAX,
@@ -15,6 +19,8 @@ import {
   SESSION_PATH_CALLS_PER_MINUTE,
   TOKEN_MAX_LENGTH,
   TOKEN_TTL_MS,
+  UNFINISHED_FILES_MAX,
+  UPLOAD_TTL_MS,
   type WidgetAuthor,
   type WidgetListItem,
 } from '../wire.ts';
@@ -24,6 +30,18 @@ export interface FakeMessage {
   id: string;
   author: WidgetAuthor;
   body: string;
+  /** The name of the file it came with; the list tells nothing of it. */
+  file?: string;
+}
+
+/** An upload the server started. */
+export interface FakeUpload {
+  fileId: string;
+  name: string;
+  /** `waiting` for its bytes or its message, `sent` with one, or `failed` its checks. */
+  state: 'waiting' | 'sent' | 'failed';
+  /** The bytes are there. */
+  stored: boolean;
 }
 
 export interface FakeWidgetServer extends ContractTarget {
@@ -39,6 +57,10 @@ export interface FakeWidgetServer extends ContractTarget {
   loseNextPostAnswer(): void;
   /** Every call but a preflight is answered with this status and no CORS header; null ends it. */
   answerWith(status: 500 | 502 | 503 | null): void;
+  /** Every upload started, in order. */
+  uploads(): FakeUpload[];
+  /** The next message with a file finds that its bytes are not of the type announced. */
+  failNextContent(): void;
   /** Ends the session of this token, as the server does when it revokes one. */
   revoke(token: string): void;
 }
@@ -46,6 +68,11 @@ export interface FakeWidgetServer extends ContractTarget {
 export interface FakeWidgetServerOptions {
   /** The server's time in milliseconds. `advance` moves tokens and sessions further on. */
   now?: () => number;
+  /**
+   * Where the signed addresses lead: a bucket on an origin of its own, which answers a second `PUT`
+   * with 412, or the API's own host as with the local store, 409 and an address without an origin.
+   */
+  store?: 'bucket' | 'local';
 }
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
@@ -54,6 +81,10 @@ const HOUR_MS = 60 * MINUTE_MS;
 const BEARER = /^Bearer\s+([A-Za-z0-9._-]{1,2000})$/;
 const SESSION_MEMBERS = new Set(['key', 'token', 'name', 'email', 'phone']);
 const GREETING = 'greeting';
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const UPLOAD_MEMBERS = new Set(['name', 'size', 'type', 'sha256']);
+const BUCKET = 'https://bucket.files.example';
+const LOCAL_UPLOAD_PATH = '/api/files/local/upload/';
 
 interface Message extends FakeMessage {
   at: string;
@@ -73,7 +104,16 @@ interface Session {
   revoked: boolean;
   /** Accepted messages of the visitor that are not stored yet. */
   pending: Message[];
+  /** Uploads started and neither sent nor failed. */
+  files: Set<Upload>;
   conversations: Conversation[];
+}
+
+interface Upload extends FakeUpload {
+  size: number;
+  type: string;
+  sha256: string;
+  expiresAt: number;
 }
 
 /** A fixed-window counter per key, like the server's limiters. */
@@ -136,6 +176,15 @@ const limited = (origin: string, retryAfter: number) =>
     'retry-after': String(retryAfter),
   });
 
+const base64 = (hex: string): string =>
+  btoa(String.fromCharCode(...(hex.match(/../g) ?? []).map((byte) => Number.parseInt(byte, 16))));
+
+/** The SHA-256 of the bytes in hex, as a page's `crypto.subtle` gives it. */
+export async function sha256Hex(bytes: Uint8Array | ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes as ArrayBuffer);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** The body, whatever its `content-type` says: the server does not look at that. */
 function jsonObject(bytes: ArrayBuffer): Record<string, unknown> | null {
   try {
@@ -166,6 +215,8 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
   let seq = 0;
   let offline = false;
   let loseAnswer = false;
+  let failContent = false;
+  const uploads: Upload[] = [];
   let fault: number | null = null;
 
   const live = (token: string, origin: string): Session | null => {
@@ -174,7 +225,7 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
     return found.session.origin === origin ? found.session : null;
   };
 
-  const write = (author: WidgetAuthor, body: string): Message => {
+  const write = (author: WidgetAuthor, body: string, file?: string): Message => {
     const message: Message = {
       id: crypto.randomUUID(),
       author,
@@ -182,6 +233,7 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
       at: new Date(time()).toISOString(),
       createdSeq: ++seq,
       visibleSeq: undefined,
+      ...(file === undefined ? {} : { file }),
     };
     all.push(message);
     return message;
@@ -247,7 +299,7 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
         const { count, retryAfter } = newSessions(`${address}|${key}`);
         if (count > NEW_SESSIONS_PER_HOUR) return limited(origin, retryAfter);
       }
-      session = { origin, revoked: false, pending: [], conversations: [] };
+      session = { origin, revoked: false, pending: [], files: new Set(), conversations: [] };
       sessions.push(session);
     }
     const next = `${random(12)}.${random(24)}`;
@@ -261,16 +313,34 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
 
   function post(bytes: ArrayBuffer, session: Session, token: string): Response {
     const body = jsonObject(bytes);
-    if (!body || Object.keys(body).some((member) => member !== 'text')) return refusal();
-    let text: string;
-    try {
-      text = checkText(body.text as string);
-    } catch {
+    if (!body) return refusal();
+    if ('uploadStart' in body) return startUpload(body, session, token);
+    const { text: words, fileId, ...others } = body;
+    if (Object.keys(others).length > 0) return refusal();
+    if (fileId !== undefined && !(typeof fileId === 'string' && UUID.test(fileId))) {
       return refusal();
+    }
+    let text = '';
+    const blank = typeof words === 'string' && words.trim() === '';
+    if (fileId === undefined || !(words === undefined || blank)) {
+      try {
+        text = checkText(words as string);
+      } catch {
+        return refusal();
+      }
     }
     const { count, retryAfter } = sent(tokenId(token));
     if (count > MESSAGES_PER_MINUTE) return limited(session.origin, retryAfter);
-    const message = write('customer', text);
+    const upload = [...session.files].find((file) => file.fileId === fileId);
+    if (fileId !== undefined) {
+      if (!upload) return refusal();
+      session.files.delete(upload);
+      const good = upload.stored && !failContent;
+      failContent = false;
+      upload.state = good ? 'sent' : 'failed';
+      if (!good) return refusal();
+    }
+    const message = write('customer', text, upload?.name);
     session.pending.push(message);
     if (loseAnswer) {
       loseAnswer = false;
@@ -278,6 +348,84 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
       throw new TypeError('the answer was lost');
     }
     return ok({ messageId: message.id }, session.origin);
+  }
+
+  function startUpload(body: Record<string, unknown>, session: Session, token: string): Response {
+    const given = body.uploadStart;
+    if (Object.keys(body).length > 1 || typeof given !== 'object' || given === null) {
+      return refusal();
+    }
+    if (Object.keys(given).some((member) => !UPLOAD_MEMBERS.has(member))) return refusal();
+    const { name, size, type, sha256 } = given as Record<string, unknown>;
+    if (typeof name !== 'string' || name === '' || lengthOf(name) > FILE_NAME_MAX) return refusal();
+    if (!(Number.isInteger(size) && (size as number) >= 1 && (size as number) <= MAX_FILE_BYTES)) {
+      return refusal();
+    }
+    if (typeof type !== 'string' || type === '' || lengthOf(type) > 255) return refusal();
+    if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(sha256)) return refusal();
+    const { count, retryAfter } = sent(tokenId(token));
+    if (count > MESSAGES_PER_MINUTE) return limited(session.origin, retryAfter);
+    let taken: string;
+    try {
+      taken = checkFile({ name, type, size: size as number }).type;
+    } catch {
+      return refusal();
+    }
+    if (session.files.size >= UNFINISHED_FILES_MAX) return refusal();
+    const upload: Upload = {
+      fileId: crypto.randomUUID(),
+      name,
+      state: 'waiting',
+      stored: false,
+      size: size as number,
+      type: taken,
+      sha256: sha256.toLowerCase(),
+      expiresAt: time() + UPLOAD_TTL_MS,
+    };
+    uploads.push(upload);
+    session.files.add(upload);
+    const signed = {
+      url: options.store === 'local' ? `${LOCAL_UPLOAD_PATH}${upload.fileId}` : addressOf(upload),
+      method: 'PUT',
+      headers: headersOf(upload),
+    };
+    const expiresAt = new Date(upload.expiresAt).toISOString();
+    return ok({ fileId: upload.fileId, upload: signed, expiresAt }, session.origin);
+  }
+
+  const addressOf = ({ fileId }: Upload) =>
+    `${BUCKET}/t/${fileId}?X-Amz-Signature=signed-${fileId}`;
+
+  /** What the `PUT` has to carry. */
+  const headersOf = ({ type, sha256 }: Upload): Record<string, string> => ({
+    'content-type': type,
+    ...(options.store === 'local'
+      ? {}
+      : { 'if-none-match': '*', 'x-amz-checksum-sha256': base64(sha256) }),
+  });
+
+  /** The store behind the signed addresses. Like a bucket it lets every site read its answers. */
+  async function putFile(request: Request, bytes: ArrayBuffer): Promise<Response> {
+    const origin = request.headers.get('origin');
+    const cors: Record<string, string> =
+      origin === null ? {} : { 'access-control-allow-origin': origin };
+    const answer = (status: number) => new Response(null, { status, headers: cors });
+    if (request.method === 'OPTIONS') {
+      const names = request.headers.get('access-control-request-headers') ?? '';
+      cors['access-control-allow-methods'] = 'PUT';
+      cors['access-control-allow-headers'] = names;
+      return answer(204);
+    }
+    const upload = uploads.find((u) => request.url.includes(u.fileId));
+    if (request.method !== 'PUT' || !upload || upload.expiresAt <= time()) return answer(403);
+    for (const [name, value] of Object.entries(headersOf(upload))) {
+      if (request.headers.get(name) !== value) return answer(403);
+    }
+    if (upload.stored) return answer(options.store === 'local' ? 409 : 412);
+    if (bytes.byteLength !== upload.size) return answer(400);
+    if ((await sha256Hex(bytes)) !== upload.sha256) return answer(400);
+    upload.stored = true;
+    return answer(200);
   }
 
   /** The counters are per session, whichever of its tokens is used. */
@@ -325,6 +473,10 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
     if (offline) throw new TypeError('offline');
     calls.push(request.clone());
     const bytes = await request.arrayBuffer();
+    const toStore =
+      request.url.startsWith(`${BUCKET}/`) ||
+      (options.store === 'local' && request.url.includes(LOCAL_UPLOAD_PATH));
+    if (toStore) return putFile(request, bytes);
     if (bytes.byteLength > MAX_BODY_BYTES) return plain('PAYLOAD_TOO_LARGE', 413);
     const url = new URL(request.url);
     const { method } = request;
@@ -393,7 +545,18 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
       holding(messageId).conversation.closed = true;
     },
     sessions: async () => sessions.length,
-    messages: () => all.map(({ id, author, body }) => ({ id, author, body })),
+    messages: () =>
+      all.map(({ id, author, body, file }) => ({
+        id,
+        author,
+        body,
+        ...(file === undefined ? {} : { file }),
+      })),
+    uploads: () =>
+      uploads.map(({ fileId, name, state, stored }) => ({ fileId, name, state, stored })),
+    failNextContent() {
+      failContent = true;
+    },
     setOffline(value) {
       offline = value;
     },

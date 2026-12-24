@@ -34,16 +34,15 @@ interface Entry {
   seen: string | null;
 }
 
-const SEEN_PATTERN = new RegExp(`^[A-Za-z0-9_-]{1,${AFTER_MAX}}$`);
+const SEEN_PATTERN = /^[\w-]+$/;
 /** `value` when it can be a cursor; anything else is dropped. */
 const seenOf = (value: unknown): string | null =>
-  typeof value === 'string' && SEEN_PATTERN.test(value) ? value : null;
+  typeof value === 'string' && value.length <= AFTER_MAX && SEEN_PATTERN.test(value) ? value : null;
 
 function entryOf(stored: string): Entry | null {
   try {
-    const value: unknown = JSON.parse(stored);
-    if (typeof value !== 'object' || value === null) return null;
-    const { v, token, seen } = value as { v?: unknown; token?: unknown; seen?: unknown };
+    // Of `null` nothing can be taken: that throws too.
+    const { v, token, seen }: Record<string, unknown> = JSON.parse(stored);
     return v === 1 && isToken(token) ? { token, seen: seenOf(seen) } : null;
   } catch {
     return null;
@@ -56,15 +55,17 @@ export function createTokenStore({ storage, origin, key }: TokenStoreOptions): T
   // Set while the storage could not take the last change: what it holds is then out of date.
   let stale = false;
 
-  const clear = (): void => {
-    memory = null;
+  const change = (entry: Entry | null, store: () => void): void => {
+    memory = entry;
+    stale = false;
     try {
-      storage.removeItem(name);
-      stale = false;
+      store();
     } catch {
       stale = true;
     }
   };
+
+  const clear = (): void => change(null, () => storage.removeItem(name));
 
   const load = (): Entry | null => {
     if (stale) return memory;
@@ -85,13 +86,9 @@ export function createTokenStore({ storage, origin, key }: TokenStoreOptions): T
       return;
     }
     const seen = seenOf(given);
-    memory = { token, seen };
-    try {
-      storage.setItem(name, JSON.stringify({ v: 1, token, ...(seen === null ? {} : { seen }) }));
-      stale = false;
-    } catch {
-      stale = true;
-    }
+    change({ token, seen }, () =>
+      storage.setItem(name, JSON.stringify({ v: 1, token, ...(seen && { seen }) })),
+    );
   };
 
   return {
@@ -100,7 +97,7 @@ export function createTokenStore({ storage, origin, key }: TokenStoreOptions): T
     write,
     see(cursor) {
       const entry = load();
-      if (entry && seenOf(cursor) !== null && entry.seen !== cursor) write(entry.token, cursor);
+      if (entry && seenOf(cursor) && entry.seen !== cursor) write(entry.token, cursor);
     },
     clear,
   };

@@ -65,6 +65,6 @@
   },
   {
     "file": "packages/inbox-widget-client/src/browser.ts",
-    "reason": "the entry of the website chat's script (TWEMS04): it runs in the visitor's browser, never on the server, and calls only the given API through the page's own fetch"
+    "reason": "the entry of the website chat's script (TWEMS04): it runs in the visitor's browser, never on the server, and calls through the page's own fetch only the given API and, with the bytes of a file and without the token, the signed upload address that API answers (TUI18S14)"
   }
 ]

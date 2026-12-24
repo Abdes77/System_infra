@@ -13,6 +13,15 @@ export const EMAIL_MAX = 254;
 export const PHONE_MIN = 5;
 export const PHONE_MAX = 25;
 
+/** The largest file, 25 MiB. */
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+/** Longest file name an upload start takes. */
+export const FILE_NAME_MAX = 1024;
+/** Most uploads of a session that no message has taken. */
+export const UNFINISHED_FILES_MAX = 3;
+/** How long the signed address of an upload works. */
+export const UPLOAD_TTL_MS = 10 * 60 * 1000;
+
 /** Most items in one list answer. */
 export const LIST_LIMIT = 100;
 /** Longest cursor the server takes back as `after`. */
@@ -48,6 +57,26 @@ export interface SessionResponse {
 
 export interface PostResponse {
   messageId: string;
+}
+
+export interface UploadRequest {
+  name: string;
+  /** Bytes. */
+  size: number;
+  type: string;
+  /** 64 hex digits. */
+  sha256: string;
+}
+
+/** A started upload, with the members of the answer's `upload` beside the rest. */
+export interface UploadResponse {
+  fileId: string;
+  /** The signed address, complete. */
+  url: string;
+  /** What the `PUT` has to send, exactly. */
+  headers: Record<string, string>;
+  /** ISO instant: when the address stops working. */
+  expiresAt: string;
 }
 
 export interface WidgetListItem {

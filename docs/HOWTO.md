@@ -2194,6 +2194,22 @@ A failed `start` leaves the status `idle`, or `refused`.
 - `createClient({ baseUrl, key, nameRequired: true })`: where a new session would begin without a name, the status becomes `profile` (a `start` then resolves with `resumed: false`). Nothing is sent, listed or timed until `start({ name, ... })`; then the waiting messages go out in order. `start` without a name is `invalid_input`, field `name`. Such a pair costs two of the 10 new sessions an hour.
 - Code with a bundler takes this `createClient` from `@erp/inbox-widget-client/browser`.
 
+**10. Send a file** (TUI18S14).
+
+```js
+const file = input.files[0];
+await chat.sendFile({ name: file.name, type: file.type, size: file.size, bytes: async () => new Uint8Array(await file.arrayBuffer()) }, text);
+```
+
+- The text is optional; a blank one is none. The promise is fulfilled once the message is sent. Files go one after another, and texts go on beside them. A message with a file has `file: { name, size }` until the page is loaded again; the server tells the visitor nothing of files.
+- Before anything is called the file is checked as the server does. `invalid_input` with the field `file` has `problem`: `type`, `size`, `empty` or `name`. Without `problem` the file could not be read or has changed, or the page cannot send files (it is not secure, so there is no `crypto.subtle`). `FILE_TYPES` (each type with its extensions) and `MAX_FILE_BYTES` are exported from the entry `.` for an `accept` attribute and a hint.
+- An empty `type` is taken from the extension. Some browsers name another type than the server takes (`application/x-zip-compressed`, `application/vnd.ms-excel` for a CSV file, `text/markdown`); passing `type: ''` lets the extension decide.
+- `chat.cancelFile(id)` stops a file on its way; it is then `failed` and can be sent with `retry` or removed with `discard`. Once its message is under way it does nothing.
+- The state `unknown`: the message with the file got no readable answer. It may have arrived, and the list cannot tell. `retry` refuses it; only `discard` ends it. On a customer's site a refused message ends so too, because a refusal cannot be read there.
+- `too_many_files`: three files of this session were begun and not sent. Sending one of them (`retry`) frees a place, `discard` does not. `expired`: the session was replaced while the file was on its way; `retry` uploads it anew.
+- The bytes go straight from the browser to the object store. The bucket needs a CORS rule that allows `PUT` from the site with the headers `content-type`, `if-none-match` and `x-amz-checksum-sha256`. The local store of a development machine answers without CORS headers, so a page on another origin cannot send files to it.
+- `createWidgetClient` takes the ports as `upload: { put, sha256 }`; without them `sendFile` rejects and nothing is called.
+
 **Known limits.**
 
 - While one message is stuck on its way the server repeats the ones after it; the client drops the repeats, but more than 100 newer messages do not show until it is settled.

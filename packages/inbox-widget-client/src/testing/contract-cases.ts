@@ -5,9 +5,12 @@
 // is checked but the refusal's code. Every session comes from an address of its own, unless its
 // case says otherwise, and no case waits or counts on moving the two rate counters.
 
+import type { FileFacts } from '../files.ts';
 import {
   EMAIL_MAX,
+  FILE_NAME_MAX,
   LIST_LIMIT,
+  MAX_FILE_BYTES,
   MESSAGES_PATH,
   MESSAGES_PER_MINUTE,
   NAME_MAX,
@@ -19,6 +22,8 @@ import {
   TEXT_MAX,
   TOKEN_MAX_LENGTH,
   TOKEN_TTL_MS,
+  UNFINISHED_FILES_MAX,
+  UPLOAD_TTL_MS,
   VISIBLE_AUTHORS,
 } from '../wire.ts';
 import type { Handle } from './browser-fetch.ts';
@@ -162,6 +167,92 @@ export const INPUT_SAMPLES: {
     ),
   ],
 };
+
+export interface FileSample extends FileFacts {
+  /** What is wrong with it; absent when it is taken. */
+  problem?: 'type' | 'size' | 'empty' | 'name';
+}
+
+const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const SHEET = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const SLIDES = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const TEXT = 'application/vnd.oasis.opendocument.text';
+const TABLE = 'application/vnd.oasis.opendocument.spreadsheet';
+
+const goodFile = (name: string, type: string, size = 10): FileSample => ({ name, type, size });
+const badFile = (
+  problem: FileSample['problem'] & string,
+  name: string,
+  type: string,
+  size = 10,
+): FileSample => ({ name, type, size, problem });
+
+/**
+ * Files as a page may offer them, each with a type: every type with each of its extensions, and both
+ * sides of every bound.
+ */
+export const FILE_SAMPLES: readonly FileSample[] = [
+  goodFile('a.pdf', 'application/pdf'),
+  goodFile('a.png', 'image/png'),
+  goodFile('a.jpg', 'image/jpeg'),
+  goodFile('a.jpeg', 'image/jpeg'),
+  goodFile('a.gif', 'image/gif'),
+  goodFile('a.webp', 'image/webp'),
+  goodFile('a.txt', 'text/plain'),
+  goodFile('a.text', 'text/plain'),
+  goodFile('a.log', 'text/plain'),
+  goodFile('a.md', 'text/plain'),
+  goodFile('a.csv', 'text/csv'),
+  goodFile('a.docx', WORD),
+  goodFile('a.xlsx', SHEET),
+  goodFile('a.pptx', SLIDES),
+  goodFile('a.odt', TEXT),
+  goodFile('a.ods', TABLE),
+  goodFile('a.zip', 'application/zip'),
+  // The type and the extension are read without regard to case, the type without its parameters.
+  goodFile('A.PDF', 'Application/PDF'),
+  goodFile('a.csv', 'text/csv; charset=utf-8'),
+  goodFile('a.csv', ' text/csv ;a=b;c=d'),
+  // Only the last extension and the last part of a path count, without what the server drops.
+  goodFile('a.exe.pdf', 'application/pdf'),
+  goodFile('C:\\files\\a b.pdf', 'application/pdf'),
+  goodFile('files/a.pdf', 'application/pdf'),
+  goodFile('  a.pdf . ', 'application/pdf'),
+  goodFile('...a.pdf', 'application/pdf'),
+  goodFile('a.p\u202edf', 'application/pdf'),
+  goodFile('a.p\u0000\u009fdf', 'application/pdf'),
+  goodFile('\u00e9\u{1f600}.pdf', 'application/pdf'),
+  goodFile(`${'a'.repeat(300)}.pdf`, 'application/pdf'),
+  goodFile(`${'a'.repeat(FILE_NAME_MAX - 4)}.pdf`, 'application/pdf'),
+  goodFile(`${'\u{1f600}'.repeat(FILE_NAME_MAX - 4)}.pdf`, 'application/pdf'),
+  goodFile('a.pdf', 'application/pdf', 1),
+  goodFile('a.pdf', 'application/pdf', MAX_FILE_BYTES),
+  badFile('name', '', 'application/pdf'),
+  badFile('name', `${'a'.repeat(FILE_NAME_MAX - 3)}.pdf`, 'application/pdf'),
+  badFile('name', ' .. ', 'application/pdf'),
+  badFile('name', 'a.pdf/', 'application/pdf'),
+  badFile('type', 'a.pdf', 'image/png'),
+  badFile('type', 'a.png', 'application/pdf'),
+  badFile('type', 'a.csv', 'text/plain'),
+  badFile('type', 'a.jpg.exe', 'image/jpeg'),
+  badFile('type', 'a.exe', 'application/x-msdownload'),
+  badFile('type', 'a.svg', 'image/svg+xml'),
+  badFile('type', 'a.html', 'text/html'),
+  badFile('type', 'a.zip', 'application/x-zip-compressed'),
+  badFile('type', 'a.pdf', 'constructor'),
+  badFile('type', 'a.pdf', ' '),
+  badFile('type', 'a.pdf', ';application/pdf'),
+  badFile('type', 'a', 'application/pdf'),
+  badFile('type', 'pdf', 'application/pdf'),
+  badFile('type', '.pdf', 'application/pdf'),
+  badFile('type', 'a.pdf\u0301', 'application/pdf'),
+  badFile('type', 'a.', 'application/pdf'),
+  badFile('type', 'a.pdf/b', 'application/pdf'),
+  badFile('empty', 'a.pdf', 'application/pdf', 0),
+  badFile('size', 'a.pdf', 'application/pdf', MAX_FILE_BYTES + 1),
+  badFile('size', 'a.pdf', 'application/pdf', -1),
+  badFile('size', 'a.pdf', 'application/pdf', 1.5),
+];
 
 // ---- expectations ----
 
@@ -859,6 +950,141 @@ async function lookCase(t: ContractTarget): Promise<void> {
   equal(await t.sessions(), before, 'the number of sessions after a refused list');
 }
 
+interface Started {
+  fileId: string;
+  upload: { url: string; method: string; headers: Record<string, string> };
+  expiresAt: string;
+}
+
+const NOTE = new TextEncoder().encode('a note of a visitor\n');
+
+/** The announcement of these bytes as a text file. */
+async function announcement(bytes: Uint8Array, name = 'note.txt') {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>),
+  );
+  const sha256 = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return { name, size: bytes.byteLength, type: 'text/plain', sha256 };
+}
+
+const sendBody = (t: ContractTarget, token: string, body: unknown) =>
+  send(t, { path: MESSAGES_PATH, token, body });
+
+async function startedUpload(t: ContractTarget, token: string): Promise<Started> {
+  const uploadStart = await announcement(NOTE);
+  const response = await sendBody(t, token, { uploadStart });
+  const body = (await ok(response, t.site, 'an upload start')) as Started;
+  equal(keysOf(body), ['expiresAt', 'fileId', 'upload'], 'the members of a started upload');
+  equal(keysOf(body.upload), ['headers', 'method', 'url'], 'the members of its upload');
+  check(UUID.test(body.fileId), 'fileId to be a UUID', body.fileId);
+  equal(body.upload.method, 'PUT', 'the method');
+  check(typeof body.upload.url === 'string', 'the address to be text', body.upload.url);
+  check(isInstant(body.expiresAt), 'expiresAt to be an ISO instant', body.expiresAt);
+  return body;
+}
+
+/** Puts the bytes to the signed address, as the client does: these headers and nothing else. */
+const putTo = (t: ContractTarget, { upload }: Started, bytes: Uint8Array): Promise<Response> =>
+  t.handle(
+    new Request(new URL(upload.url, t.base), {
+      method: 'PUT',
+      headers: upload.headers,
+      body: bytes as Uint8Array<ArrayBuffer>,
+    }),
+  );
+
+async function uploadCase(t: ContractTarget): Promise<void> {
+  const { token } = await session(t);
+  const started = await startedUpload(t, token);
+  const left = Date.parse(started.expiresAt) - Date.now();
+  const near = [left, left - (advanced.get(t.advance) ?? 0)];
+  check(
+    near.some((ms) => Math.abs(ms - UPLOAD_TTL_MS) <= 60_000),
+    'expiresAt ten minutes after now',
+    started.expiresAt,
+  );
+  const { headers } = started.upload;
+  equal(headers['content-type'], 'text/plain', 'the type to be sent');
+  check(!Object.keys(headers).includes('authorization'), 'no authorization header', headers);
+  const wrong = await putTo(t, started, new TextEncoder().encode('another text of 20'));
+  check(wrong.status >= 400, 'other bytes to be refused', wrong.status);
+  equal((await putTo(t, started, NOTE)).status, 200, 'the status of the PUT');
+  const again = await putTo(t, started, NOTE);
+  check([409, 412].includes(again.status), '409 or 412 for a second PUT', again.status);
+  const good = await announcement(NOTE);
+  const refusals: Record<string, unknown> = {
+    'a wrong pair': { uploadStart: { ...good, type: 'image/png' } },
+    'an empty type': { uploadStart: { ...good, type: '' } },
+    'an empty file': { uploadStart: { ...good, size: 0 } },
+    'a file too large': { uploadStart: { ...good, size: MAX_FILE_BYTES + 1 } },
+    'no name': { uploadStart: { ...good, name: '' } },
+    'a name too long': {
+      uploadStart: { ...good, name: `${'a'.repeat(FILE_NAME_MAX - 3)}.txt` },
+    },
+    'a broken hash': { uploadStart: { ...good, sha256: good.sha256.slice(1) } },
+    'another member': { uploadStart: { ...good, extra: 1 } },
+    'a text beside it': { uploadStart: good, text: 'hello' },
+  };
+  for (const [what, body] of Object.entries(refusals)) {
+    await refused(await sendBody(t, token, body), `an upload start with ${what}`);
+  }
+}
+
+async function fourthUploadCase(t: ContractTarget): Promise<void> {
+  const { token } = await session(t);
+  const first = await startedUpload(t, token);
+  for (let i = 1; i < UNFINISHED_FILES_MAX; i++) await startedUpload(t, token);
+  const uploadStart = await announcement(NOTE);
+  const over = () => sendBody(t, token, { uploadStart });
+  await refused(await over(), 'one more unfinished upload');
+  // Bytes that arrived free no place, a sent message does.
+  equal((await putTo(t, first, NOTE)).status, 200, 'the status of the PUT');
+  await refused(await over(), 'one more upload after a PUT');
+  await ok(await sendBody(t, token, { fileId: first.fileId }), t.site, 'a message with a file');
+  const next = await startedUpload(t, token);
+  await refused(await over(), 'one more upload again');
+  // A message without its bytes fails the check for ever, and that frees a place too.
+  for (let i = 0; i < 2; i++) {
+    const response = await sendBody(t, token, { fileId: next.fileId });
+    await refused(response, 'a file that never arrived');
+  }
+  await startedUpload(t, token);
+  // Another session has places of its own.
+  await startedUpload(t, (await session(t)).token);
+}
+
+async function sentFileCase(t: ContractTarget): Promise<void> {
+  const { token } = await session(t);
+  const alone = await startedUpload(t, token);
+  const beside = await startedUpload(t, token);
+  await putTo(t, alone, NOTE);
+  await putTo(t, beside, NOTE);
+  const stranger = await session(t);
+  await refused(
+    await sendBody(t, stranger.token, { fileId: alone.fileId }),
+    'the file of another session',
+  );
+  const ids: string[] = [];
+  for (const body of [{ fileId: alone.fileId }, { fileId: beside.fileId, text: ' see this ' }]) {
+    const answer = await ok(await sendBody(t, token, body), t.site, 'a message with a file');
+    equal(keysOf(answer), ['messageId'], 'the members of a sent message');
+    const { messageId } = answer as { messageId: string };
+    await t.store(messageId);
+    ids.push(messageId);
+    await refused(await sendBody(t, token, body), 'a file that was sent');
+  }
+  const { items } = await list(t, token);
+  // The list has no sign of a file: a message of a file alone is one with an empty body.
+  equal(
+    items.map(({ id, body }) => [id, body]),
+    [
+      [ids[0], ''],
+      [ids[1], 'see this'],
+    ],
+    'the listed messages',
+  );
+}
+
 const contract = (id: string, title: string, run: ContractCase['run']): ContractCase => ({
   id,
   title,
@@ -886,4 +1112,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   contract('W18', 'the limiter in memory', addressLimitCase),
   contract('W19', 'a closed conversation', closedCase),
   contract('W20', 'a list after a cursor makes no session', lookCase),
+  contract('W21', 'an upload start and its PUT', uploadCase),
+  contract('W22', 'a fourth unfinished upload', fourthUploadCase),
+  contract('W23', 'a file is sent once', sentFileCase),
 ];

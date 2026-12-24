@@ -14,6 +14,7 @@ import type {
 } from '../../../packages/inbox-widget-client/src/index.ts';
 import {
   browserFetch,
+  browserPut,
   createFakeWidgetServer,
   type FakeWidgetServer,
 } from '../../../packages/inbox-widget-client/src/testing/index.ts';
@@ -21,6 +22,16 @@ import { bundleWidget } from '../widget.mjs';
 
 interface Script {
   createClient(options: { baseUrl: string; key: string; nameRequired?: boolean }): WidgetClient;
+}
+
+type FetchInit = Parameters<ReturnType<typeof browserFetch>>[1];
+type PutInit = Parameters<ReturnType<typeof browserPut>>[1] & { method: 'PUT' };
+type PageInit = FetchInit | PutInit;
+
+/** A text file as a page offers one. */
+function noteOf(content = 'a note\n') {
+  const bytes = new TextEncoder().encode(content);
+  return { name: 'note.txt', type: '', size: bytes.byteLength, bytes: async () => bytes };
 }
 
 let code: string;
@@ -36,7 +47,12 @@ const settle = async (): Promise<void> => {
  * A page with what the script needs of a browser. Its `fetch` and timers refuse a `this` that is
  * not the page's global object, as a browser's do, and time passes only when a test runs a timer.
  */
-function createPage(server: FakeWidgetServer, storage: 'works' | 'absent' | 'throws' = 'works') {
+function createPage(
+  server: FakeWidgetServer,
+  storage: 'works' | 'absent' | 'throws' = 'works',
+  /** What a page that is not secure lacks. */
+  crypto: object | undefined = { subtle: globalThis.crypto.subtle },
+) {
   const calls: string[] = [];
   const entries = new Map<string, string>();
   const timers = new Map<number, { ms: number; run: () => void }>();
@@ -46,15 +62,21 @@ function createPage(server: FakeWidgetServer, storage: 'works' | 'absent' | 'thr
     if (self !== global) throw new TypeError('Illegal invocation');
   };
   const net = browserFetch(server.handle, { origin: server.site });
+  const putNet = browserPut(server.handle, { origin: server.site });
+  /** What `fetch` was given for a file. */
+  const puts: { url: string; init: PutInit }[] = [];
   const sandbox: Record<string, unknown> = {
     AbortController,
     URL,
     URLSearchParams,
-    fetch: function (this: unknown, url: string, init: Parameters<typeof net>[1]) {
+    fetch: function (this: unknown, url: string, init: PageInit) {
       own(this);
       calls.push(`${init.method} ${new URL(url).pathname}`);
-      return net(url, init);
+      if (init.method !== 'PUT') return net(url, init);
+      puts.push({ url, init });
+      return putNet(url, init);
     },
+    ...(crypto && { crypto }),
     setTimeout: function (this: unknown, run: () => void, ms: number) {
       own(this);
       calls.push('setTimeout');
@@ -97,6 +119,7 @@ function createPage(server: FakeWidgetServer, storage: 'works' | 'absent' | 'thr
   const names = (): string[] => runInContext('Object.getOwnPropertyNames(globalThis)', context);
   return {
     calls,
+    puts,
     entries,
     names,
     /** Runs a line of the page's own code. */
@@ -173,6 +196,68 @@ describe('the script of pnpm build:widget', () => {
     client.stop();
   });
 
+  it('bundle-file: sends a file with the page crypto and fetch, and nothing of the visitor beside it', async () => {
+    const server = createFakeWidgetServer();
+    const page = createPage(server);
+    const { client, texts } = await open(server, page.load());
+    page.calls.length = 0;
+    await client.sendFile(noteOf(), 'see this');
+    await settle();
+    expect(texts()).toEqual(['see this (sent)']);
+    expect(server.messages()).toMatchObject([{ body: 'see this', file: 'note.txt' }]);
+    const [upload] = server.uploads();
+    const path = '/api/inbox/widget/messages';
+    expect(page.calls.filter((c) => c.includes(' /'))).toEqual([
+      `POST ${path}`,
+      `PUT /t/${upload?.fileId}`,
+      `POST ${path}`,
+    ]);
+    expect(page.puts).toHaveLength(1);
+    const [{ init }] = page.puts as [{ init: PutInit }];
+    const { body, headers, signal, ...rest } = init;
+    expect({ ...rest }).toEqual({
+      method: 'PUT',
+      credentials: 'omit',
+      mode: 'cors',
+      redirect: 'error',
+    });
+    expect(Object.keys(headers).sort()).toEqual([
+      'content-type',
+      'if-none-match',
+      'x-amz-checksum-sha256',
+    ]);
+    expect(new TextDecoder().decode(body)).toBe('a note\n');
+    expect(signal.aborted).toBe(false);
+    client.stop();
+  });
+
+  it.each([
+    ['no crypto', null],
+    ['no crypto.subtle', {}],
+  ])(
+    'bundle-not-secure: with %s a file is rejected without a call, and texts go',
+    async (_n, crypto) => {
+      const server = createFakeWidgetServer();
+      const page = createPage(server, 'works', crypto as object);
+      const { client, texts } = await open(server, page.load());
+      page.calls.length = 0;
+      const failure = await client.sendFile(noteOf()).then(
+        () => null,
+        (error) => error,
+      );
+      expect([failure.code, failure.field, failure.problem]).toEqual([
+        'invalid_input',
+        'file',
+        undefined,
+      ]);
+      expect(page.calls).toEqual([]);
+      expect(texts()).toEqual([]);
+      await client.send('hello');
+      expect(texts()).toEqual(['hello (sent)']);
+      client.stop();
+    },
+  );
+
   it('bundle-peek: a look at the stored conversation is one list, and a name can be required', async () => {
     const server = createFakeWidgetServer();
     const page = createPage(server);
@@ -239,7 +324,12 @@ describe('the script of pnpm build:widget', () => {
 
   it('bundle-self-contained: one IIFE that imports nothing and touches no HTML', () => {
     expect(code).toMatch(/^"use strict";var VanyreWidget=\(\(\)=>\{/);
-    expect(code).not.toMatch(/\bimport\b|\brequire\s*\(|\beval\b|innerHTML|\bdocument\b/);
+    // The type of a Word file ends in the word `document`: this one name is no use of the page's.
+    const word = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    expect(code.split(word)).toHaveLength(2);
+    expect(code.replace(word, '')).not.toMatch(
+      /\bimport\b|\brequire\s*\(|\beval\b|innerHTML|\bdocument\b/,
+    );
     expect(code).toContain('credentials:"omit"');
   });
 
@@ -257,7 +347,7 @@ describe('the script and the built-ins of the page', () => {
    * added, removed or changed since. What `createPage` lends from Node is left out.
    */
   const WATCH = `(() => {
-    const lent = ['AbortController', 'URL', 'URLSearchParams', 'fetch', 'setTimeout', 'clearTimeout', 'localStorage'];
+    const lent = ['AbortController', 'URL', 'URLSearchParams', 'fetch', 'setTimeout', 'clearTimeout', 'localStorage', 'crypto'];
     const { ownKeys, getOwnPropertyDescriptor } = Reflect;
     const seen = new Map();
     const walk = (object, path) => {
@@ -306,7 +396,7 @@ describe('the script and the built-ins of the page', () => {
     install(async (answer) => JSON.stringify(await answer.json()));
   }
 
-  /** Start, send, a reply, a lost call and the end, as a visitor lives through them. */
+  /** Start, send, a reply, a file, a lost call and the end, as a visitor lives through them. */
   async function conversation(
     server: FakeWidgetServer,
     page: ReturnType<typeof createPage>,
@@ -317,6 +407,7 @@ describe('the script and the built-ins of the page', () => {
     await server.store(messageId);
     await server.reply(messageId, 'good day', 'member', 'sent');
     await page.pass(3000);
+    await client.sendFile(noteOf(), 'a file');
     server.setOffline(true);
     const failed = await client.send('lost').catch((error: { code: string }) => error.code);
     await settle();
@@ -327,7 +418,7 @@ describe('the script and the built-ins of the page', () => {
   }
   const LIVED = {
     failed: 'unreachable',
-    shown: ['hello (sent)', 'good day (sent)', 'lost (failed)'],
+    shown: ['hello (sent)', 'good day (sent)', 'a file (sent)', 'lost (failed)'],
   };
 
   it('attack-globals: loading and a whole conversation add one name and change no built-in', async () => {
