@@ -569,6 +569,133 @@ exit 0.
 The temporary root is removed. Nothing in the checkout or the database was touched. New scratch files of mine:
 `r3-review-copy.md` and `r3-review-diff.txt` in `/tmp/claude-0/s/054353465782/scratchpad/rv/`.
 
+---
+
+# Fourth round
+
+Reviewed: the merge commit `3f2ac4ea8` (parents `96b12d46c`, ours, and `dcf8366bc`, main; base `0255113b2`), on
+24 December 2026. By reading, as asked: `git show`, `git diff`, `git grep`. No test suite and no database. The one
+thing I ran is the static check `node tools/checks/json-types.mjs`, which only reads files.
+
+## Verdict (fourth round)
+
+The merge lost nothing of either side. Main's new product code opens no connection without `JSON_TYPES` and sends
+no JSON parameter whose stored value changes with our types. The hand-written lines are right as far as reading
+can tell. Nothing blocks.
+
+- MUST: none.
+- SHOULD: none.
+- NOTES: four.
+
+## 1. Was anything lost in the merge
+
+Compared by file lists and by sets of changed lines (`git diff -U0`), not by eye alone.
+
+| Question | Result |
+|---|---|
+| Files only main changed (479): is HEAD the same as main | yes, all of them (no file differs from main unless our side changed it) |
+| Files only our side changed (31): is HEAD the same as ours | yes, except the three with hand-written lines (section 2) |
+| Files both sides changed (8) | for each, the lines our side added or removed are exactly what HEAD differs from main by, and main's lines are exactly what HEAD differs from ours by: 0 lines apart, both ways |
+| `autobuild/FINDINGS.md` (hand) | ours +2, main +28; both whole. Our two entries stand after main's last entry. |
+| `docs/BUILD_REPORT.md` (hand) | ours +40, main +228; both whole. Our section, with the full Deploy text, stands after main's last section (from line 6827). |
+| `docs/DECISIONS.md` (hand) | ours +11, main +328 −1; both whole. Our section stands after main's last line (from line 10911). |
+| `docs/ARCHITECTURE.md`, `package.json`, `packages/db/src/platform-api.ts`, `packages/db/src/testing.ts` (merged by git) | both whole. In `testing.ts` all three `postgres(` calls have `types: JSON_TYPES` (lines 69, 550, 655), also the one main widened to the role `finder_import`. |
+| `autobuild/reports/keeper-repairs-1.json-casts.md` | both sides added the same file; HEAD equals both |
+
+## 2. The hand-written lines
+
+- `packages/db/test/json-encoding.test.ts:44-50, 78`: one more kind, `connect` signed in as `erp_finder_import`.
+  The password is the one of `tools/db/lib.mjs:16` and of main's own helper `packages/db/test/finder-import.ts:9`.
+  The kind goes through the same table of values and forms as every other kind.
+- `packages/db/test/json-table.ts:53-54`: the scratch table is also opened to `erp_finder_import`. The grant lives
+  in the scratch database of this test, which is dropped afterwards. Main's test of the role's rights reads only
+  its own database (`finder-import.ts:86`, `s.dbid in (0, current database)`), so the grant cannot disturb it.
+- `autobuild/reports/keeper-repairs-1b.review.md`: my file through the third round, word for word (`diff` of the
+  first 570 lines: nothing), then six lines "Notes by the builder". Both notes are true. No model name in it.
+- I could not run the new kind. Whether the role may connect to the scratch database and use the table is for the
+  run of the suite to show.
+
+## 3. Main's new product code and the JSON types
+
+`git diff 0255113b2 origin/main` brings 277 files outside `autobuild/` and `docs/`; 80 of them are no test,
+fixture, template or data file, and those I searched.
+
+**Connections.** None of them loads the driver or calls `postgres(`. They reach the database through:
+- `authDb('admin')` (staff procedures, `packages/server-admin/src/finder/*`, `procedures/finder.ts`, `audit.ts`,
+  `fleet/alert-rules.ts`): the platform pool, with the types.
+- `platformApi()` (`packages/server/src/finder/catalogue/reader.ts:193-194`): the platform pool.
+- `connect` of `packages/db/src/migrate.ts` (`tools/finder/places-import.mjs:17`,
+  `tools/kpi/finder-catalogue-child.ts:342`): with the types.
+- The `db.connect()` calls in `tools/finder/measure.mjs` and `release.mjs` are the local analysis database of the
+  import, not PostgreSQL.
+- RAN: the static check on the merged checkout: `json-types ok: 42 files of 2346 read`.
+
+**JSON parameters over the platform pool or `connect`.** Every one is a text sent as `$n::text::jsonb`, which
+stores the same with the old types and with ours:
+
+| Statement | Parameter |
+|---|---|
+| `tools/finder/import.mjs:196-198`, `finder_catalogue_put` (over `connect`, as `erp_finder_import`) | `$5::text::jsonb, $6::text::jsonb` with `JSON.stringify(...)` |
+| `packages/server-admin/src/finder/note.ts:19-20`, insert into `platform.finder_changes` | `$4::text::jsonb, $5::text::jsonb` with `JSON.stringify(...)` or SQL null |
+| `packages/server-admin/src/finder/removals.ts:150-152`, `finder_removal_take_back` | `$2::text::jsonb, $3::text::jsonb` with `JSON.stringify(...)` |
+| `packages/server-admin/src/audit.ts:132-141`, insert into `platform.staff_audit` | `$5::text::jsonb` with `JSON.stringify(...)` |
+| `packages/server-admin/src/finder/changes.ts:65-72`, the undo row | copies `c.after`, `c.before` inside the database; no JSON parameter |
+
+- No statement in these files has a parameter without a cast (searched for `$n` not followed by `::`: only regular
+  expressions match).
+- `platform-api.ts`, main's three functions: no JSON parameter (`finder_removed($1::text[])` is a text array).
+  Two return `jsonb`; reading `jsonb` is the same with both types (first round, script: 0 differences).
+
+**The record owner store** (`packages/records/src/store/owner.ts:134-135`): `JSON.stringify(json)` for
+`$n::jsonb`, inside a tenant transaction. That is the tenant pool, which had these types before the repair (first
+round: its kinds were green on the old code), and it is the same form `write.ts` has always used for an update.
+Our change does not alter what it stores.
+
+## NOTES (fourth round)
+
+- **Main's test helper opens a connection without the types**: `packages/db/test/finder-import.ts:19`,
+  `postgres(url, { max: 1, onnotice })`, signed in as the import role. It is in a `test/` folder, so the check's
+  rule exempts it, and the product's import uses `connect`. But a test that sends a JSON text through this helper
+  would see the driver's old encoding, not the product's. The new kind in the table test covers the product's
+  path. Worth giving the helper the constant when that file is next touched.
+- **The checkout has one uncommitted line**: `packages/db/test/json-encoding.test.ts:44`, the comment above
+  `importUrl` reworded. It is not in `3f2ac4ea8`; I reviewed the committed text.
+- **`docs/DECISIONS.md`, our section**: "`saveState` … now sends `JSON.stringify(state)`" is from before the
+  second round. Since then a null state is sent as SQL NULL. The sentence is not wrong for any state a step
+  passes, only incomplete. Not from the merge.
+- **The count in `autobuild/FINDINGS.md` (39 json columns without a kind check) still holds after the merge, by
+  reading**: main's four new `jsonb` columns all carry a check (`3900_finder_catalogues.sql:30-31`,
+  `3901_finder_changes.sql:22-23`). Not counted again in a database.
+
+## What I ran (fourth round)
+
+- `node tools/checks/json-types.mjs` on the checkout (HEAD plus the one comment line): ok, 42 files of 2,346.
+- `git` comparisons only: file lists of both sides against HEAD, and sets of changed lines for the 8 files both
+  sides changed.
+- `diff` of the review in the repository against my file.
+
+## What I only read (fourth round)
+
+- The two test files' new lines, and main's `packages/db/test/finder-import.ts`.
+- Main's source for the finder: `tools/finder/import.mjs`, `places-import.mjs`, the staff procedures and
+  `packages/server-admin/src/finder/*`, `audit.ts`, `packages/server/src/finder/catalogue/reader.ts`, the three
+  migrations 3900 to 3902 (for the `jsonb` arguments and columns), `tools/kpi/finder-catalogue-child.ts`, and
+  `packages/records/src/store/owner.ts`.
+- Our sections in the four merged documents, at their new places.
+
+## What I could not check (fourth round)
+
+- Any test on the merge: the table test with the new kind, main's finder suites, `pnpm verify`, `pnpm check`,
+  `kpi:k1`. The builder's runs on this head decide those.
+- The whole of main's 277 files line by line: I searched them for connections and JSON parameters and read the
+  statements found; I did not read the 64 template files, the fixtures or the tests.
+- Whether a hosted database has the role `erp_finder_import`; nothing hosted was read.
+
+## State left behind (fourth round)
+
+Nothing in the checkout or the database was touched. New scratch files of mine: `r4-*.txt` and `r4-review-copy.md`
+in `/tmp/claude-0/s/054353465782/scratchpad/rv/`.
+
 ## Notes by the builder
 
 - After the second round, R1: brackets and casts around the driver's name are refused, the other forms stand in the

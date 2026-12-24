@@ -41,7 +41,7 @@ const onOwn = async (sql: postgres.Sql) => {
   }
 };
 const migratorUrl = () => platformUrlFor('migrator', db).toString();
-/** The address of the finder's import (tools/finder), which opens it with `connect`. */
+/** The address of the role that fills the place catalogue: tools/finder opens it with `connect`. */
 const importUrl = () => {
   const url = platformUrlFor('migrator', db);
   url.username = 'erp_finder_import';
