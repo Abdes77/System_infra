@@ -344,6 +344,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 8. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
 9. Pull request 203, design of part 54, the workshop (TWRK1 to TWRK11, 146 steps): documents only, chain d. Deploy: nothing
 10. Pull request 204, TIMPA, chain d. Deploy: nothing: no migration, no variable, no start-up check; the key intake.ai is off and in no plan
+11. Pull request 205, TIMPP, chain d. Deploy: nothing: no migration, no variable, no start-up check; lands after 204 (TIMPA), which it carries
 
 ## Who builds what
 
@@ -430,7 +431,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 327; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 327; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T11:31Z, orders read 327 of 327; 12 places
-- d: last heard from 2026-12-24T11:21Z, orders read 325 of 327; 14 places
+- d: last heard from 2026-12-24T11:40Z, orders read 325 of 327; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 327; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
