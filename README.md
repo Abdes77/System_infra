@@ -502,7 +502,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 3. Pull request 138, T20C, chain e. Deploy: nothing
 4. Pull request 215, TIMPU1: package intake-docs, reading a document into lines and tables in its own process; imported by nothing, document reading stays off (order 220); two security checks allow the one file host.ts (owner, 22 December), chain d. Deploy: nothing: no variable, no start-up check, no migration, no feature key
 5. Pull request 216, keeper's repairs 4: warm start when the browser says offline (order 412), two users in one browser with the shell's part, one lock order in the staff console, currency digits, rollbackUpgrade under the lock, zone cache, chain c. Deploy: nothing: no migration, no variable, no online step
-6. Pull request 128, Chain E bundle 1: TADB (132), TADG (124), TADW (139), TLFR (135) and chain E's records with the catalog entries of TADR and TADQ; it answers the single entries 135, 139, 124, 132, chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -605,7 +604,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 490; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T23:26Z, orders read 483 of 490; 12 places
 - d: last heard from 2026-12-24T23:24Z, orders read 476 of 490; 14 places
-- e: last heard from 2026-12-24T23:30Z, orders read 487 of 490; 26 places
+- e: last heard from 2026-12-24T23:32Z, orders read 487 of 490; 26 places
 - f: last heard from 2026-12-24T23:31Z, orders read 490 of 490; 27 places
 
 ## Held by the owner
