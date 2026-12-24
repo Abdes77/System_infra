@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "3376 cases, 0 failed; tenant tables covered 123 of 123; tenant procedures covered 293 of 293; tenant jobs covered 65 of 65"
+    "detail": "3435 cases, 0 failed; tenant tables covered 126 of 126; tenant procedures covered 302 of 302; tenant jobs covered 65 of 65"
   },
   "K2": {
     "value": 100,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5170 requests (60/s over 86 s; A 1633, B 3537; latency p50 5382 ms, p95 7864 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1199 ms; jobs: 1552 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/0901_api_key_hours.sql, platform/1206_signin_company.sql, platform/3711_knowledge_playbooks.sql, tenant/0900_api_keys.sql, tenant/0902_command_log_principal.sql, tenant/0930_webhooks.sql, tenant/0931_webhook_deliveries_due.sql, tenant/1210_signin_company.sql, tenant/3618_inbox_messages_sender.sql, tenant/3710_knowledge_playbook_overrides.sql, tenant/3730_schedule_calendars.sql, tenant/3731_schedule_holds_caller.sql, tenant/3732_schedule_offers.sql, tenant/3733_schedule_holds_caller_idx.sql, tenant/4630_assistant_files.sql (release before: main at 21abb65dc961)"
+    "detail": "0 failed of 5114 requests (60/s over 85 s; A 1047, B 4067; latency p50 302 ms, p95 4938 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 126 open request(s) in 1069 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: tenant/1500_tax_entity_settings.sql, tenant/1501_tax_registrations.sql, tenant/1502_tax_vat_checks.sql (release before: main at f1fd90d20ada)"
   },
   "K5": {
     "value": 7.86,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 102.9,
-      "shellKb": 331.26
+      "navP95Ms": 75.5,
+      "shellKb": 318.83
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 102.9 ms (visited 102.9 ms over 60, hovered 68.5 ms over 20, 7 pages); shell 331.26 kB gzip (production build)"
+    "detail": "navigation p95 75.5 ms (visited 75.5 ms over 60, hovered 57.9 ms over 20, 7 pages); shell 318.83 kB gzip (production build)"
   },
   "K7": {
     "value": 100,

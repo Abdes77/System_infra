@@ -2295,3 +2295,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T15KS09b | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3558 ms, p95 6546 ms; queue empty after 10 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | T15KS09b | K6 | navigation p95 93.1 ms; shell 321.3 kB gzip | target met; visited p95 93.1 ms, hovered p95 56.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | T15KMAIN | K6 | navigation p95 65.8 ms; shell 318.81 kB gzip | target met; visited p95 65.8 ms, hovered p95 36 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | T15KS09b | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 302 ms, p95 4938 ms; queue empty after 14 s | target met; pnpm rehearse:upgrade |
+| 2026-12-24 | T15KS09b | K6 | navigation p95 75.5 ms; shell 318.83 kB gzip | target met; visited p95 75.5 ms, hovered p95 57.9 ms; browser test e2e/perf/navigation.spec.ts |
