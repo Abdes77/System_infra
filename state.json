@@ -4422,7 +4422,11 @@
   "fourth": {
    "chains": [
     "f"
-   ]
+   ],
+   "reset": {
+    "day": 4,
+    "hour": 13
+   }
   }
  }
 }
