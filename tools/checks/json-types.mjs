@@ -7,7 +7,8 @@
 // driver handed on (`const make = postgres`, `export … from 'postgres'`), another way of loading it
 // by its written name (`require`, `createRequire`, a namespace), options that are not written in the call, a spread after `types`, and a
 // second copy of the two types (an object with `to: 114` or `to: 3802`).
-// Not seen, and so left to a reader: a module name put together at run time (`import(name)`), a call
+// Not seen, and so left to a reader: a module name put together at run time (`import(name)`),
+// `require` or `createRequire` under another name, a json type number that is worked out, a call
 // of the two listed files that are the driver itself, an inner variable that takes the name
 // JSON_TYPES, a change made to the constant after its import, and folders other than these three.
 // Tests are exempt (a `test/` folder; in tools/ also a file `*.test.*`), with their connections.
@@ -51,7 +52,7 @@ const literal = (node) =>
     : node?.type === 'StringLiteral'
       ? node.value
       : undefined;
-const isDriver = (node) => /^postgres(\/|$)/.test(literal(node) ?? '');
+const isDriver = (node) => /^postgres(\/|$)/.test(literal(bare(node)) ?? '');
 /** The bare expression: without brackets, `await`, casts. */
 const bare = (node) =>
   [

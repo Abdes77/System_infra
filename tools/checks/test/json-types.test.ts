@@ -100,6 +100,7 @@ describe('json-types check', () => {
     ["export const a = (await import('postgres')).default('x');", 'loads the driver in a way'],
     ["export const a = require('postgres')('x');", 'loads the driver in a way'],
     ["export const a = (await import(`postgres`)).default('x');", 'loads the driver in a way'],
+    ["export const a = require(('postgres' as string))('x');", 'loads the driver in a way'],
     [
       "import { createRequire } from 'node:module';\nexport const a = createRequire(import.meta.url)('postgres')('x');",
       'loads the driver in a way',

@@ -330,3 +330,152 @@ The mut worktree is clean. The `before` worktree holds only its untracked
 no function and no row of mine; no plan or offer in the old form (the one `self-service.test.ts`
 left during my runs was turned back into an object). My own scratch files are under
 `/tmp/claude-0/s/054353465782/scratchpad/rv/` and the logs `rv-*.log` beside this file.
+
+---
+
+# Second round
+
+Reviewed: commit `5d1a13e4f` (`git diff 999d2bf8c..5d1a13e4f`, 8 files), same branch, same rules. Targeted runs
+only, on 24 December 2026.
+
+## Verdict (second round)
+
+M1 and S1, S2, S3 and S5 are closed. S4 is closed for the two forms that were named (backticks, `createRequire`);
+its header is now honest about most of what the check cannot see, but one cheap form still passes and is not in
+the list. No repair brought in a new fault that I could find. Nothing blocks the merge.
+
+- MUST: none.
+- SHOULD: one, small (R1, the static check).
+- NOTES: three.
+
+## The first-round findings, one by one
+
+| Finding | State | How I know |
+|---|---|---|
+| M1 Deploy query misses ended offers | closed | RAN: rolled-back transaction, a trial on an ENDED offer in the old form. `billing_state` gave `trialing` with the limits as a JSON string; the old query found 0; the new statement lists the offer (status `ended`, limits shown as text, tenants 1), as superuser and as `erp_migrator`. |
+| M1 "lower limits than its plan" | closed | READ: `docs/BUILD_REPORT.md:6618-6621` now says every key of the offer wins, a lower one, a higher one and one the plan lacks. That is what `applyTrial` does. |
+| S1 test leaves an old-form plan | closed | RAN: 0 plans with a non-object description before `self-service.test.ts`, 0 after (the file green). The `finally` (line 190) turns the row back also when an assertion fails. |
+| S2 `saveState` not pinned | closed | RAN: the new test `online.test.ts:61` goes red for `sql.json(state)`, for the bare state, and for `JSON.stringify(state)` without the null branch. |
+| S3 snapshot pool not in the table test | closed | RAN: types off `snapshot.ts:168` turns the new test `json-encoding.test.ts:113` red (`text: 'string'`). |
+| S4 the check passes disguised loads | mostly closed | RAN: see the plant table and R1. |
+| S5 Deploy text leaves things out | closed | READ: all four points are in the text now (side by side per request; "or from 5984 if that runs first"; going back brings the old faults back and the old admin server stores strings again; the ambiguous sentence is rewritten). |
+
+## SHOULD (second round)
+
+**R1. `tools/checks/json-types.mjs:186`: the driver's name in brackets, or with a cast, still passes; the header
+does not say so.**
+
+- RAN: these files under `tools/` pass the check with exit 0:
+  - `import(('postgres'))` and `require(('postgres'))`: the name is written, only in brackets;
+  - `require('postgres' as string)` in a `.ts` file;
+  - `require` or `createRequire` under another name: `import { createRequire as mk }`,
+    `const { createRequire: mk } = require('node:module')`, `const r = require; r('postgres')`,
+    `let load; load = createRequire(…)`, `createRequire(…)` handed over as an argument, and
+    `require.call(null, 'postgres')`.
+- The header (lines 7-8) says a load "by its written name (`require`, `createRequire`, a namespace)" is refused.
+  With brackets or a cast the written name is there and is not refused, so the sentence is not fully true. The
+  list of what is not seen (lines 10-12) has neither of the two groups.
+- Proposed repair (not tried by me): line 186 reads `isDriver(bare(node.arguments[0]?.expression))`; the function
+  `bare` in the same file already strips brackets and casts. Then add to the "Not seen" sentence:
+  "`require` or `createRequire` under another name". From the first round, also not in the list: a copy of the
+  two types with a number that is computed (`to: 100 + 14`); I did not run that one again.
+- Why only SHOULD: no file of the product loads the driver this way (the check reads 38 files and is green), and
+  every connection that sends JSON is also held by a test now.
+
+## NOTES (second round)
+
+- **The new Deploy statement gives an upper bound.** It counts every workspace whose `trial_offer_id` points at
+  the offer. `billing_state` uses the offer's limits only while the state is `trialing`. RAN: with a CLOSED
+  workspace on the planted offer, `billing_state` gave `closed` and no limits, and the statement still showed
+  `tenants = 1`. Nobody is hidden; the number can be too high. The words "the trials this touches" (line 6621)
+  would be exact as "the offers this touches, and how many workspaces started on each".
+- **`saveState(null)` stores SQL NULL again, and that is right for every caller.** READ: all 8 callers pass an
+  object (`logs-switch.ts:431`, `records-split.ts:529`, and six tools). Every reader treats both forms alike:
+  `online.ts:119` (`row?.state ?? null`), `online.ts:147`, and the two rehearsal tools
+  (`coalesce(state::text, 'null')`). RAN: the new test checks `state is null`. It is the behaviour from before
+  the whole repair (first round, script).
+- **The copy of this review in the branch** (`autobuild/reports/keeper-repairs-1b.review.md`) is the same text as
+  the first round, byte for byte (RAN: `diff`). It does not have this section yet. `docs/BUILD_REPORT.md:6603`
+  names a file that now exists.
+
+## Every sentence of the rewritten Deploy text
+
+| Sentence (`docs/BUILD_REPORT.md:6605-6637`) | Judged |
+|---|---|
+| No migration, variable, start-up check, online step | true (READ: diff) |
+| Either order with 5984 is safe; new servers read both forms | true (RAN, first round: trigger run) |
+| An old server reads objects right; only its staff screens read the string form right; 5984 first repairs old servers too | true (READ: old `plans.ts:56`, `trials.ts:66` are tolerant; old `platform-api.ts:444` is not) |
+| Best order; a row saved in between stays a string; the statement has to be sent again | true (reasoned; 5984 itself not seen) |
+| Side by side: the 500 on old client servers only | true (RAN, first round: old code 6 of 17 red with such a row) |
+| Side by side: offer's limits from a new client server, the plan's from an old one | true (reasoned from the code; not staged) |
+| Limits start to hold from the first new client server, or from 5984 | true (reasoned) |
+| Every key of the offer wins; ended offers count too | true (RAN this round) |
+| The statement, "superuser or migrator" | runs as both (RAN); gives an upper bound (note above) |
+| The two counts before the tolerant reads go | true (RAN: both run as `erp_migrator`) |
+| Going back: breaks nothing new; old faults return; strings stored again | true (reasoned; not staged) |
+
+## Planted faults (second round)
+
+All in the mut worktree at `5d1a13e4f`, each reverted before the next.
+
+| Plant | Result |
+|---|---|
+| Types off the snapshot pool (`snapshot.ts`) | 1 of 18 table tests red; the check refuses |
+| `saveState` with `sql.json(state)` | 1 of 10 red (`invalid input syntax for type json`) |
+| `saveState` with the bare state | 1 of 10 red (same error) |
+| `saveState` with `JSON.stringify(state)`, no null branch | 1 of 10 red (`state is null` false) |
+| ``import(`postgres`)`` | refused |
+| `createRequire(import.meta.url)('postgres')` | refused |
+| `const load = createRequire(…); load('postgres')` | refused |
+| ``createRequire(…)(`postgres`)`` | refused |
+| `load('postgres')` in a function above the line that declares `load` | refused |
+| `import * as m from 'node:module'; const load = m.createRequire(…)` | refused |
+| A call with a backtick URL and `types: undefined` | refused |
+| A right call (`types: JSON_TYPES`) | accepted, rightly |
+| `import(('postgres'))`, `require(('postgres'))` | **passed** (R1) |
+| `require('postgres' as string)` | **passed** (R1) |
+| `createRequire` under an import alias or a destructured alias | **passed** (R1) |
+| `const r = require; r('postgres')` | **passed** (R1) |
+| `let load; load = createRequire(…)` | **passed** (R1) |
+| `createRequire(…)` handed over as an argument | **passed** (R1) |
+| `require.call(null, 'postgres')` | **passed** (R1) |
+| ``import(`post${'gres'}`)`` | passed; the header says so |
+
+## What I ran (second round)
+
+| Run | Result |
+|---|---|
+| Head, 5 files: both table tests, `online.test.ts`, the check's test, `self-service.test.ts` | 5 files, 78 tests green |
+| `node tools/checks/json-types.mjs` at head | ok, 38 files of 2,295 |
+| `node tools/checks/selftest.mjs` at head | ok, 215 fixtures of 41 checks |
+| `biome check` on the 6 changed code files | clean |
+| Plans with a non-object description before and after the head run | 0 and 0 |
+| Rolled-back transaction: ended old-form offer, trialing workspace; then a closed workspace | as in the table above; 0 rows left |
+| The plants above | as in the table |
+| `diff` of the branch's copy of the review against my file | same |
+
+## What I only read (second round)
+
+- The whole diff `999d2bf8c..5d1a13e4f` except the copied review (compared by `diff` instead).
+- The 8 callers of `saveState` and the 4 readers of `meta.online_steps.state`.
+- The old readers in the `before` worktree (`plans.ts`, `trials.ts`, `platform-api.ts`).
+- `0641_billing_state.sql:95-172` again, for when the offer's limits are used.
+
+## What I could not check (second round)
+
+- As in the first round: hosted databases, migration 5984, `pnpm verify`, the full `pnpm check`, `kpi:k1`, the
+  browser, slow, replica and split runs, a real side by side or going back.
+- Type check (`tsc`) of the changed tests: not run by me; the tests ran green under vitest.
+- The proposed repair of R1: not tried.
+
+## State left behind (second round)
+
+Main repository clean at `5d1a13e4f`. The mut worktree clean (the scratch folder `tools/zzr2` removed). The
+`before` worktree as found. No process of mine. Database: 0 old-form plans, 0 old-form offers, no planted row.
+New scratch files of mine only in `/tmp/claude-0/s/054353465782/scratchpad/rv/` (`r2-*.log`, `r2-m1.sql`).
+
+## After the second round (by the builder)
+
+R1: brackets and casts around the driver's name are now refused (one more case in the check's test); the forms with
+`require` or `createRequire` under another name, and a worked-out type number, stand in the header as not seen. The
+Deploy text now says what `tenants` counts. These two changes were not reviewed again: a check and a sentence.

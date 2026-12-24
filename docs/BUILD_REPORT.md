@@ -6618,7 +6618,8 @@ Deploy: no migration, no variable, no start-up check, no online step.
 - What changes for customers: the limits staff set on a trial offer start to hold for the trials that run on it,
   from the first new client server on, or from 5984 if that runs first. Every key of the offer wins over the plan:
   a lower limit, a higher one, and one the plan does not have. Ended offers count too, because a running trial
-  keeps its offer. The trials this touches, before 5984 (superuser or migrator, platform database):
+  keeps its offer. The offers this touches, before 5984 (superuser or migrator, platform database; `tenants`
+  counts every workspace that started on the offer, also those no longer in trial):
 
   ```sql
   select o.id, o.scope, o.code, o.plan_key, o.status, o.limits #>> '{}' as limits,
