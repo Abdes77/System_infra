@@ -6,7 +6,7 @@
 # Vercel does not deploy `main` by itself (vercel.json); `deploy` does, after the migration.
 # Every action is pinned to a commit; the comment above it names its version tag. A tag can be moved
 # to other code, which would then run here with the secrets.
-# The database is Docker's official image postgres:16 (16.16) from Amazon's public mirror, pinned by
+# The database is Docker's official image postgres:16 (16.16) from Google's public mirror, pinned by
 # digest: Docker Hub refuses pulls without a login now and then, and the job then ends before checkout.
 # No job before `migrate` has a secret. Check `ci-workflow` guards this shape.
 name: ci
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+        image: mirror.gcr.io/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -89,7 +89,7 @@ jobs:
         shard: [1, 2, 3]
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+        image: mirror.gcr.io/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -162,7 +162,7 @@ jobs:
       cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+        image: mirror.gcr.io/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
         env:
           POSTGRES_PASSWORD: postgres
         ports:
