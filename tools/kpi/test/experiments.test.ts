@@ -1,5 +1,5 @@
 // Tests of the pure parts of tools/kpi/experiments.mjs: the arguments, the readings of KTB1 to KTB4 and of
-// the part `results` of KTB2 (each at its target, past it, and from a measurement too small to mean
+// the parts `results` of KTB2 and `tick` of KTB4 (each at its target, past it, and from a measurement too small to mean
 // anything), what counts as a broken history, the plans of the histories, the questions of KTB4, the room
 // on the disk, what is written down and what is not, the deadlines and the environment of the children.
 // The measurement itself (the database, the processes, the kills) is not run here.
@@ -31,6 +31,7 @@ import {
   ktb2Reading,
   ktb3Reading,
   ktb4Reading,
+  ktb4TickReading,
   lateOf,
   logLine,
   noRoom,
@@ -42,6 +43,7 @@ import {
   refuseOtherDatabases,
   resultsReading,
   saveReading,
+  TICK_COUNTS,
   withDeadline,
 } from '../experiments.mjs';
 import {
@@ -79,10 +81,13 @@ describe('arguments', () => {
     });
   });
 
-  it('says whose the part `tick` is, and exits 1 for it', () => {
-    const tick = () => parseArgs(['--only', 'KTB4', '--part', 'tick']);
-    expect(tick).toThrow(/tick.*TAB2/);
-    expect(tick).toThrow(expect.objectContaining({ exitCode: 1 }));
+  it('takes both parts of KTB4, each at a smaller size too', () => {
+    for (const part of ['ask', 'tick']) {
+      const wanted = { ...MORE, kpis: ['KTB4'], part };
+      const argv = ['--only', 'KTB4', '--part', part];
+      expect(parseArgs([...argv, '--gate'])).toEqual({ ...wanted, gate: true });
+      expect(parseArgs([...argv, '--units', '1000'])).toEqual({ ...wanted, units: 1000 });
+    }
   });
 
   it('takes the part of KTB2 with its own faults, and a number of histories for KTB10', () => {
@@ -393,6 +398,119 @@ describe('KTB4', () => {
   });
 });
 
+describe('KTB4, part tick', () => {
+  /** Ticks that move 250 units each; every tenth works out the verdicts. */
+  const ticksOf = (count: number, longest: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      ms: i === 10 ? longest : 700,
+      steps: {
+        'due-units': { ms: 600, units: 250 },
+        verdicts: { ms: i % 10 === 0 ? 50 : 0, units: i % 10 === 0 ? 200 : 0 },
+      },
+      stopped: i === 10,
+    }));
+  const none = { settled: 0, counted: 0, due: 0, judged: 0 };
+  /** 5,000 runs: one in twenty is longer than the p95. */
+  const runs = (count: number, ms: number) =>
+    Array.from({ length: count }, (_, i) => (i % 20 === 0 ? 4000 : i % 20 === 1 ? ms : 60));
+  const measured = {
+    size: KTB4_SIZE,
+    ticks: ticksOf(60, 2000),
+    passes: 6,
+    platform: { before: none, after: { settled: 15_000, counted: 15_000, due: 3, judged: 200 } },
+    tenant: {
+      before: { ...none, due: 100_000 },
+      after: { settled: 100_000, counted: 100_000, due: 0, judged: 10_000 },
+    },
+    round: { tenants: 5000, ms: runs(5000, 1000), minutes: 15, workers: 2 },
+    revenue: { ms: 38, persons: 500 },
+    seed: '3 GB',
+  };
+  type Measured = typeof measured;
+  const less = (over: Partial<Record<keyof Measured, object | number>>) => ({
+    ...measured,
+    ...over,
+  });
+
+  it('passes at its three targets, and says what the numbers leave out', () => {
+    const reading = ktb4TickReading(measured);
+    expect(reading).toMatchObject({ value: 2000, pass: true, size: KTB4_SIZE });
+    expect(reading.counts).toEqual({
+      platformTicks: 60,
+      verdictPasses: 6,
+      dueUnits: 15_000,
+      tenantTicks: 5000,
+      platformMaxMs: 2000,
+      tenantP95Ms: 1000,
+      roundMinutes: 15,
+      workers: 2,
+    });
+    expect(reading.detail).toMatch(/tick 11 \(due-units 600, verdicts 50\)/);
+    expect(reading.detail).toMatch(/budget stopped: 1; 15,000 units settled .* 3 left due/);
+    expect(reading.detail).toMatch(/answers cost nothing.* revenue takes 38.00 ms for 500 persons/);
+  });
+
+  it('misses just over each of them, and never rounds that away', () => {
+    const { round } = measured;
+    const slow = ktb4TickReading(less({ ticks: ticksOf(60, 2000.001) }));
+    expect(slow).toMatchObject({ value: 2000.01, pass: false });
+    const tenants = ktb4TickReading(less({ round: { ...round, ms: runs(5000, 1000.001) } }));
+    expect(tenants).toMatchObject({ value: 2000, pass: false, counts: { tenantP95Ms: 1000.01 } });
+    const late = ktb4TickReading(less({ round: { ...round, minutes: 15.001 } }));
+    expect(late).toMatchObject({ value: 2000, pass: false, counts: { roundMinutes: 15.01 } });
+    expect(ktb4TickReading(less({ round: { ...round, workers: 3 } })).pass).toBe(false);
+  });
+
+  it('takes the longest of all ticks, whichever it is', () => {
+    const [first, ...others] = ticksOf(60, 900);
+    const ticks = [{ ...first, ms: 18_000 }, ...others];
+    expect(ktb4TickReading(less({ ticks }))).toMatchObject({ value: 18_000, pass: false });
+  });
+
+  const after = (home: 'platform' | 'tenant', over: object) => ({
+    [home]: { ...measured[home], after: { ...measured[home].after, ...over } },
+  });
+  const few = { settled: 14_750, counted: 14_750 };
+  it.each([
+    [{ ticks: ticksOf(59, 2000), ...after('platform', few) }, /platformTicks 59/],
+    [{ passes: 4 }, /verdictPasses/],
+    [{ size: { ...KTB4_SIZE, units: 9_999_999 } }, /units/],
+    [{ size: { ...KTB4_SIZE, tenants: 4999 } }, /tenants/],
+    [{ size: { ...KTB4_SIZE, tenantTests: 9999 } }, /tenantTests/],
+    [{ size: { ...KTB4_SIZE, platformTests: 199 } }, /platformTests/],
+    [{ round: { ...measured.round, tenants: 4999 } }, /tenantTicks/],
+    [after('platform', { judged: 199 }), /judged 199/],
+    [after('tenant', { judged: 9999 }), /judged of tenants/],
+    // A tick that says it moved units on which are not settled, or not in the totals once.
+    [after('platform', { settled: 14_999 }), /14,999 are settled/],
+    [after('platform', { counted: 15_001 }), /15,001 counted/],
+    [after('tenant', { due: 1 }), /due units of the tenants/],
+    [after('tenant', { settled: 99_999, counted: 99_999 }), /due units of the tenants/],
+    [after('tenant', { counted: 100_001 }), /due units of the tenants/],
+  ])('is no reading from too little, or from units that were not settled: %#', (over, why) => {
+    expect(() => ktb4TickReading(less(over))).toThrow(why);
+  });
+
+  it('asks a smaller set for as many less due units, and for nothing else less', () => {
+    const units = 1_000_000;
+    const ticks = ticksOf(60, 900).map((tick) => ({
+      ...tick,
+      steps: { ...tick.steps, 'due-units': { ms: 60, units: 20 } },
+    }));
+    const small = less({
+      ticks,
+      size: { ...KTB4_SIZE, units },
+      ...after('platform', { settled: 1200, counted: 1200 }),
+    });
+    expect(ktb4TickReading(small, { ...KTB4_SIZE, units }).counts.dueUnits).toBe(1200);
+    expect(() => ktb4TickReading(small)).toThrow(/units/);
+    const size = KTB4_SIZE;
+    expect(() => ktb4TickReading({ ...small, size })).toThrow(
+      `dueUnits 1,200, fewer than ${TICK_COUNTS.dueUnits.toLocaleString('en-US')}`,
+    );
+  });
+});
+
 describe('the questions of KTB4', () => {
   const tests = ['t1', 't2', 't3'];
   const known = Array.from({ length: 400 }, (_, i) => ({
@@ -486,6 +604,24 @@ describe('what is written down', () => {
     const { KTB3 } = json(...RECORD_FILE);
     expect(KTB3).toMatchObject({ value: null, pass: false });
     expect(KTB3.reason).toMatch(/deadline/);
+  });
+
+  it('keeps the ticks of KTB4 beside its other part, and neither overwrites the other', async () => {
+    saveReading('KTB4', reading, { seed: 1, step: undefined, root });
+    saveReading('KTB4-tick', { ...reading, value: 3000 }, { seed: 1, step: undefined, root });
+    const { KTB4, 'KTB4-tick': tick } = json(...RECORD_FILE);
+    expect(KTB4).toMatchObject({ step: 'TAB1S12', value: 12.5, target: KPIS.KTB4.target });
+    const { target } = PART_KPIS['KTB4-tick'];
+    expect(tick).toMatchObject({ step: 'TAB2S11', value: 3000, pass: false, target });
+    expect(tick).toMatchObject({ size: reading.size, counts: reading.counts });
+    expect(json('autobuild', 'kpi.json')['KTB4-tick']).toMatchObject({ value: 3000, pass: false });
+
+    const late = await withDeadline(new Promise(() => {}), 5).catch(brokenReading);
+    saveReading('KTB4-tick', late, { seed: 1, step: 'TAB2S11', root });
+    const again = json(...RECORD_FILE);
+    expect(again.KTB4).toEqual(KTB4);
+    expect(again['KTB4-tick']).toMatchObject({ value: null, pass: false });
+    expect(again['KTB4-tick'].reason).toMatch(/deadline/);
   });
 
   it('is nothing for a smaller set, whatever it read', () => {
@@ -874,9 +1010,10 @@ describe('a line of a child', () => {
 
 describe('the run', () => {
   it('has a deadline per database, which can only be shortened', () => {
-    expect(['kept', 'pages', 'ask'].map((run) => deadlineOf(run, undefined))).toEqual([
-      1000, 1500, 5000,
+    expect(['kept', 'pages', 'ask', 'tick'].map((run) => deadlineOf(run, undefined))).toEqual([
+      1000, 1500, 5000, 5400,
     ]);
+    expect(PART_KPIS['KTB4-tick'].run).toBe('tick');
     expect(deadlineOf('ask', '12')).toBe(12);
     expect(deadlineOf('pages', '9999')).toBe(1500);
   });

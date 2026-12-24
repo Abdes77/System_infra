@@ -40,5 +40,28 @@
       "tenantCalls": 1000,
       "tenantP95Ms": 14.57
     }
+  },
+  "KTB4-tick": {
+    "step": "TAB2S11",
+    "at": "2026-12-24T03:43:39.245Z",
+    "value": 18039.65,
+    "target": "platform tick at most 2 s; tenant tick p95 at most 1 s; one hourly round of all tenants at most 15 min with two workers",
+    "pass": false,
+    "size": {
+      "tenants": 5000,
+      "tenantTests": 10000,
+      "platformTests": 200,
+      "units": 10000000
+    },
+    "counts": {
+      "platformTicks": 60,
+      "verdictPasses": 6,
+      "dueUnits": 21013,
+      "tenantTicks": 5000,
+      "platformMaxMs": 18039.65,
+      "tenantP95Ms": 200.13,
+      "roundMinutes": 1.07,
+      "workers": 2
+    }
   }
 }

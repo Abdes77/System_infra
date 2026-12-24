@@ -30,6 +30,9 @@
 //           statement it sends.
 //   plant   KTB 4: the tenants, their tests with the index rows, and the open platform tests.
 //   ask     KTB 4: asks for versions and answers how long each call took.
+//   ticks   KTB 4, tick (TAB2S11): the fleet part `experiments`, tick after tick, each one timed.
+//   revenue KTB 4, tick: how long the real reading of revenue takes for a slice of persons.
+//   work    KTB 4, tick: this process is a client worker from now on, for the hourly job of the tests.
 //
 // The process ends when its input ends, so none outlives a harness that was killed; `even`, which
 // uses no database, first counts to its end.
@@ -47,8 +50,11 @@ import {
   commitChange,
   currentDbRole,
   getTenantDb,
+  platformApi,
   type Row,
   type SqlRunner,
+  setDbRole,
+  setTransactionLimitMs,
   type TenantDb,
 } from '../../packages/db/src/index.ts';
 import { createTestTenant, withConn } from '../../packages/db/src/testing.ts';
@@ -60,7 +66,12 @@ import {
   type TestInput,
   type VersionKey,
 } from '../../packages/experiments/src/index.ts';
-import type { By, PutTotals, TestKind } from '../../packages/server/src/experiments/index.ts';
+import type {
+  By,
+  PutTotals,
+  TestKind,
+  TestRow,
+} from '../../packages/server/src/experiments/index.ts';
 import {
   openSeamForTests,
   openTenantTests,
@@ -780,24 +791,33 @@ const measure: NonNullable<TestKind['measure']> = async (_read, { key }, units) 
   return found;
 };
 
-/**
- * The slices and verdicts of both homes, with the two stand-in kinds whose results the engine measures. Not
- * the whole of `stores()`: 300 processes are killed and replaced, and it would take each of them twice as long.
- */
-async function loadMeasuring() {
-  const [slices, verdicts, tenants, { measuredKinds }, { passGatesForTests }] = await Promise.all([
-    import('../../packages/server-admin/src/experiments/measure.ts'),
-    import('../../packages/server-admin/src/experiments/report.ts'),
+/** Defines the two stand-in kinds whose results the engine measures, with these answers, and opens their gates. */
+async function defineMeasured(answers: NonNullable<TestKind['measure']>) {
+  const [{ defineTestKind }, { measuredKinds }, { passGatesForTests }] = await Promise.all([
     import('../../packages/server/src/experiments/index.ts'),
     import('../../packages/server/test/experiments/measured-kinds.ts'),
     import('../../packages/server/src/experiments/gates.ts'),
   ]);
   const { platform, tenant } = measuredKinds();
   for (const kind of [platform, tenant]) {
-    tenants.defineTestKind({ ...kind, measure });
+    defineTestKind({ ...kind, measure: answers });
     passGatesForTests(kind.key);
   }
-  const kindOf = (tenantId: string | null) => (tenantId === null ? platform : tenant).key;
+  return { platform: platform.key, tenant: tenant.key };
+}
+
+/**
+ * The slices and verdicts of both homes, with the two stand-in kinds whose results the engine measures. Not
+ * the whole of `stores()`: 300 processes are killed and replaced, and it would take each of them twice as long.
+ */
+async function loadMeasuring() {
+  const [slices, verdicts, tenants, kinds] = await Promise.all([
+    import('../../packages/server-admin/src/experiments/measure.ts'),
+    import('../../packages/server-admin/src/experiments/report.ts'),
+    import('../../packages/server/src/experiments/index.ts'),
+    defineMeasured(measure),
+  ]);
+  const kindOf = (tenantId: string | null) => (tenantId === null ? kinds.platform : kinds.tenant);
   return { ...tenants, ...slices, ...verdicts, kindOf };
 }
 let loadingMeasuring: ReturnType<typeof loadMeasuring> | undefined;
@@ -926,7 +946,7 @@ async function loadPages() {
 const JSON_COLUMNS = ['versions', 'stages', 'goals'];
 
 /** `n` running tests as rows of the table, each about a subject of its own. */
-async function runningTests(n: number, over: { kind?: string } = {}) {
+async function runningTests(n: number, over: Partial<TestRow> = {}) {
   const { platformRow, columnsOf } = await loadPages();
   return Array.from({ length: n }, () => {
     const { names, params } = columnsOf(platformRow(over));
@@ -963,11 +983,15 @@ const insertTenantTests = (c: SqlRunner, tenantId: string, rows: TestRows) =>
     ]),
   );
 
-const insertIndexRows = (c: SqlRunner, rows: { tenantId: string; testId: string }[]) =>
+const insertIndexRows = (
+  c: SqlRunner,
+  rows: { tenantId: string; testId: string }[],
+  kind = 'standin.tenant',
+) =>
   c.query(
     `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
-     select r.t, r.e, 'standin.tenant', 'running', 2 from unnest($1::uuid[], $2::uuid[]) r(t, e)`,
-    [rows.map((row) => row.tenantId), rows.map((row) => row.testId)],
+     select r.t, r.e, $3, 'running', 2 from unnest($1::uuid[], $2::uuid[]) r(t, e)`,
+    [rows.map((row) => row.tenantId), rows.map((row) => row.testId), kind],
   );
 
 function mustBeClient(): void {
@@ -1315,15 +1339,71 @@ async function pages(o: {
 // ---------------------------------------------------------------------------------------------
 // KTB 4.
 
+/** Since when the tests of the ticks have run: longer than their first units, and than `minDays`. */
+const RAN_DAYS = 15;
+/** How many units each test of a tenant has: of one tenant in ten some are due, of the others none. */
+const TENANT_UNITS = { due: 100, waiting: 400, elsewhere: 100 } as const;
+const isDueTenant = (i: number) => i % 10 === 0;
+
+/** Units of a tenant's tests: `due` of each fell due in the hour before `start`, `waiting` do later. */
+const insertTenantUnits = (
+  c: SqlRunner,
+  o: { tenantId: string; testIds: string[]; start: string; due: number; waiting: number },
+) =>
+  forTenant(c, o.tenantId, () =>
+    c.query(
+      `insert into tenant.experiment_units
+         (tenant_id, test_id, unit, version, stage, share, seen_at, due_at)
+       select $1::uuid, u.test_id, 'case:' || gen_random_uuid(),
+              case when u.first then 'a' else 'b' end, 1, 5000, u.seen_at,
+              u.seen_at + interval '336 hours'
+         from (select t.id as test_id, random() < 0.5 as first,
+                      $3::timestamptz - case when i <= $4::int
+                        then interval '336 hours' + random() * interval '1 hour'
+                        else random() * interval '300 hours' end as seen_at
+                 from unnest($2::uuid[]) t(id)
+                cross join generate_series(1, $4::int + $5::int) i) u`,
+      [o.tenantId, o.testIds, o.start, o.due, o.waiting],
+    ),
+  );
+
 /**
  * `tenants` tenants with `perTenant` running tests each and their index rows, and `platformTests`
- * running tests of the platform. The units are written by the harness.
+ * running tests of the platform, whose units are written by the harness. With `start`, the moment
+ * the ticks begin at: the tests are of the measured kinds and have run for `RAN_DAYS` days, the
+ * tenants have the feature, and their tests have units.
  */
-async function plant(o: { tenants: number; perTenant: number; platformTests: number }) {
-  const tests = await runningTests(o.platformTests);
+async function plant(o: {
+  tenants: number;
+  perTenant: number;
+  platformTests: number;
+  start?: string;
+}) {
+  const { start } = o;
+  const from = start ? iso(Date.parse(start) - RAN_DAYS * DAY) : null;
+  const ran: Partial<TestRow> = from
+    ? {
+        startedAt: from,
+        createdAt: from,
+        updatedAt: from,
+        stages: [{ no: 1, from, shares: { a: 5000, b: 5000 } }],
+      }
+    : {};
+  const kinds = start
+    ? await costless()
+    : { platform: 'standin.platform', tenant: 'standin.tenant' };
+  const tests = await runningTests(o.platformTests, { ...ran, kind: kinds.platform });
   const tenants = Array.from({ length: o.tenants }, () => newId());
   await withConn('migrator', 'platform', async (c) => {
     await c.query(`insert into platform.plans (key, name) values ('ktb', 'Measurement')`);
+    if (start) {
+      await c.query(
+        `insert into platform.features (key) values ('experiments.core') on conflict do nothing`,
+      );
+      await c.query(
+        `insert into platform.plan_features (plan_key, feature_key) values ('ktb', 'experiments.core')`,
+      );
+    }
     await c.query(
       `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
        select t.id, 'Tenant ' || t.n, 'ktb-' || t.n, 'active', d.region, d.id, 'ktb'
@@ -1333,13 +1413,23 @@ async function plant(o: { tenants: number; perTenant: number; platformTests: num
     );
     await insertPlatformTests(c, tests);
     await withConn('migrator', 'tenant', async (t) => {
-      for (const tenantId of tenants) {
-        const rows = await runningTests(o.perTenant, { kind: 'standin.tenant' });
+      for (const [i, tenantId] of tenants.entries()) {
+        const rows = await runningTests(o.perTenant, { ...ran, kind: kinds.tenant });
         await insertTenantTests(t, tenantId, rows);
         await insertIndexRows(
           c,
           rows.map((row) => ({ tenantId, testId: row.id })),
+          kinds.tenant,
         );
+        if (!start) continue;
+        const { due, waiting, elsewhere } = TENANT_UNITS;
+        const units = isDueTenant(i) ? { due, waiting } : { due: 0, waiting: elsewhere };
+        await insertTenantUnits(t, {
+          tenantId,
+          testIds: rows.map((row) => row.id),
+          start,
+          ...units,
+        });
       }
     });
   });
@@ -1467,6 +1557,143 @@ async function ask(o: {
 }
 
 // ---------------------------------------------------------------------------------------------
+// KTB 4, the ticks (TAB2S11).
+
+/** Answers at once for every unit, one in eight with 1: what a real kind reads comes on top (`revenue`). */
+const answerAtOnce: NonNullable<TestKind['measure']> = async (_read, _goal, units) =>
+  new Map(units.map(({ unit }) => [unit, /[01]$/.test(unit) ? 1 : 0]));
+
+let definingCostless: ReturnType<typeof defineMeasured> | undefined;
+/** The measured stand-in kinds with answers that cost nothing. */
+const costless = () => {
+  definingCostless ??= defineMeasured(answerAtOnce);
+  return definingCostless;
+};
+
+/** One tick: its time, and each step's time and units. */
+interface TimedTick {
+  ms: number;
+  steps: Record<string, { ms: number; units: number }>;
+  /** It left due work for the next one, because its budget ran out. */
+  stopped: boolean;
+}
+
+/**
+ * The staff worker's fleet tick with the part `experiments` alone, `count` times one after the other. The
+ * first is at `start` and 30 seconds, each next one 30 seconds later. The steps are those of the product;
+ * only a clock stands around each. `passes`: the passes of verdicts that began and came to their end.
+ */
+async function ticks({ start, count }: { start: string; count: number }) {
+  // As apps/admin/server/worker.ts does.
+  setTransactionLimitMs(30_000);
+  setDbRole('admin');
+  const [fleet, part, cursors] = await Promise.all([
+    import('../../packages/server-admin/src/fleet/tick.ts'),
+    import('../../packages/server-admin/src/experiments/tick.ts'),
+    import('../../packages/server-admin/src/fleet/cursors.ts'),
+    costless(),
+  ]);
+  let steps: TimedTick['steps'] = {};
+  const parts = [
+    part.experimentsPart({
+      steps: part.PLATFORM_TICK_STEPS.map((step) => ({
+        name: step.name,
+        run: async (ctx) => {
+          const { ms, value } = await timed(() => step.run(ctx));
+          steps[step.name] = { ms, units: value.units };
+          return value;
+        },
+      })),
+    }),
+  ];
+  const all: TimedTick[] = [];
+  const passes = new Set<unknown>();
+  for (let i = 1; i <= count; i += 1) {
+    const now = new Date(Date.parse(start) + i * fleet.FLEET_WORKER_EVERY_MS);
+    steps = {};
+    const { ms, value } = await timed(() =>
+      fleet.runFleetTick({ budgetMs: fleet.FLEET_WORKER_BUDGET_MS, now, parts }),
+    );
+    const report = value.parts.experiments;
+    if (!report?.ran || report.detail?.error || value.errors.length > 0) {
+      throw new Error(`tick ${i} failed: ${JSON.stringify(value)}`);
+    }
+    all.push({ ms, steps, stopped: value.stoppedEarly });
+    const pass = await cursors.readCursor('fleet.experiments.verdicts');
+    if (pass?.done === true) passes.add(pass.start);
+    const did = Object.entries(steps).map(
+      ([name, step]) => `${name} ${step.ms.toFixed(0)} ms ${step.units}`,
+    );
+    console.log(`tick ${i}: ${ms.toFixed(0)} ms (${did.join(', ')})`);
+  }
+  return { ticks: all, passes: passes.size };
+}
+
+/**
+ * What a real kind's reading comes to: `measureRevenue` once for `persons` persons, among the entries of
+ * `companies` companies that each paid three months.
+ */
+async function revenue({ persons, companies }: { persons: number; companies: number }) {
+  const { measureRevenue, revenueGoal } = await import(
+    '../../packages/server/src/experiments/index.ts'
+  );
+  const seen = iso(Date.now() - 90 * DAY);
+  const people = Array.from({ length: companies }, () => newId());
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      `insert into platform.revenue_entries
+         (source, source_id, line, tenant_id, user_id, signed_up_at, amount_minor, currency,
+          paid_at, period_from, period_to)
+       select 'invoice', 'in_' || p.n || '_' || m, 'il_1', gen_random_uuid(), p.id, t.at, 4900, 'EUR',
+              t.at + m * interval '30 days', t.at + m * interval '30 days',
+              t.at + (m + 1) * interval '30 days'
+         from unnest($1::uuid[]) with ordinality p(id, n)
+        cross join generate_series(0, 2) m
+        cross join (select $2::timestamptz + interval '1 hour' as at) t`,
+      [people, seen],
+    );
+    await c.query('analyze platform.revenue_entries');
+  });
+  const goal = revenueGoal({
+    ...{ days: 60, longestTrialDays: 0, currency: 'EUR', baseline: 5000 },
+    ...{ capMinor: 10_000, uncutCapMinor: 50_000, uncutBaseline: 8000 },
+  });
+  const units = people
+    .slice(0, persons)
+    .map((userId) => ({ unit: `user:${userId}`, seenAt: seen, userId, version: 'a' as const }));
+  const platform = platformApi('admin');
+  const { ms, value } = await timed(() => measureRevenue(platform, goal, units));
+  const paid = [...value.values()].filter((amount) => (amount ?? 0) > 0).length;
+  if (paid !== persons) throw new Error(`revenue of ${paid} persons, not of ${persons}`);
+  return { ms, persons };
+}
+
+/**
+ * This process as `pnpm worker` runs (apps/worker/src/main.ts), but of the schedules only the hourly job of
+ * the tests: it claims it when it is due, sends a job for each tenant, and runs the jobs until it is killed.
+ */
+async function work() {
+  mustBeClient();
+  const [{ registerServerJobs }, { startWorker }, { EXPERIMENTS_TENANT_TICK_JOB }] =
+    await Promise.all([
+      import('../../packages/server/src/jobs/index.ts'),
+      import('../../packages/jobs/src/index.ts'),
+      import('../../packages/server/src/experiments/index.ts'),
+      costless(),
+    ]);
+  setTransactionLimitMs(30_000);
+  registerServerJobs();
+  await startWorker({
+    role: 'client',
+    kind: 'worker',
+    queues: ['interactive', 'automation', 'bulk', 'pdf'],
+    dispatch: true,
+    scheduleNames: [EXPERIMENTS_TENANT_TICK_JOB],
+  });
+  return { schedule: EXPERIMENTS_TENANT_TICK_JOB };
+}
+
+// ---------------------------------------------------------------------------------------------
 
 /**
  * Writes a whole line before it returns. The output does not block (tsx makes it so), and a plan is up to
@@ -1510,6 +1737,9 @@ const OPS: Record<string, (input: never, no: number) => unknown> = {
   pages,
   plant,
   ask,
+  ticks,
+  revenue,
+  work,
 };
 
 function main(): void {

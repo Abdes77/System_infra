@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB2S11",
+    "phase": "review",
+    "attempt": 1,
+    "base": "4d5f72dd172665e7b716c427a839d717461972d7",
+    "issued": false,
+    "issued_at": "2026-12-24T03:19:31Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB2S01a": {
       "status": "done",
@@ -192,7 +201,7 @@
     },
     "TAB2S11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAB2S12": {
       "status": "todo",
@@ -237,5 +246,5 @@
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
   "runner_started_at": "2026-12-23T07:34:35Z",
-  "reason": "after Review F of TAB2S09"
+  "reason": "KTB 4 tick: missed, repair plan"
 }
