@@ -28,7 +28,7 @@
 //     `{ typeId, version, changes }`), or hidden fields are not cut for a reader of the log;
 //   - pass a `ValidationError` that goes to a person through `forCaller` of system-fields.ts: these
 //     functions know no person and name a field even when it is hidden from them.
-import { type Actor, InvalidChangeError, type TenantWriteTx } from '@erp/db';
+import { type Actor, InvalidChangeError, type TenantWriteTx, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   ConflictError,
@@ -409,6 +409,27 @@ export async function readChildren(
   return sorted.map((raw) => answer(type, raw));
 }
 
+/**
+ * Refuses new lines of a deleted document, as `checkParents` does for a person: the guard takes a
+ * deleted draft for a parent, so that its lines can be deleted with it. Asked after the documents
+ * `ids` were locked; an id that names none is left to the guard.
+ */
+async function refuseDeletedParents(
+  c: SystemCtx,
+  table: string,
+  ids: readonly string[],
+): Promise<void> {
+  const document = documentTypeOf(c.schema, table);
+  if (document === null || ids.length === 0) return;
+  const gone = await c.tx.query(
+    `select 1 from ${tableOf(document)} r
+      where r.tenant_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is not null
+      limit 1`,
+    [c.tx.tenantId, [...new Set(ids)]],
+  );
+  if (gone.length > 0) throw new ValidationError([{ path: 'id', code: 'document_parent' }]);
+}
+
 /** True for a field `fillEmpty` never takes: the number of the document was taken for these. */
 function neverFilled(table: TypedTableDef, field: FieldDef): boolean {
   const { document, parent } = table;
@@ -422,8 +443,9 @@ function neverFilled(table: TypedTableDef, field: FieldDef): boolean {
  * null for none), the stored formulas of a row that is not fixed yet, `version` + 1 and the actor, in
  * one statement and one history row; answers the row as it is then. Nothing changed: nothing is
  * written, and the row comes back with the version it had. No live row: `NotFoundError`. Another
- * version than `expectedVersion`: `ConflictError`. A field of a person: `InvalidChangeError`. What the
- * guards refuse (a posted document, a closed period, a number that is taken): `ValidationError`.
+ * version than `expectedVersion`: `ConflictError`. A field of a person, and another document for a
+ * system row: `InvalidChangeError`. What the guards refuse (a posted document, a closed period, a
+ * number that is taken): `ValidationError`.
  *
  * `fillEmpty` is the one exception, for the posting: `values` may then name fields of a person too,
  * as long as the row is a draft, or a line of one, and each such field is empty. Never the document's
@@ -455,6 +477,11 @@ export async function writeSystemColumns(
     if (opts.expectedVersion !== undefined && Number(before.version) !== opts.expectedVersion) {
       throw new ConflictError(answer(type, before));
     }
+    // The document of a system row is a system column too; another one would be locked too late.
+    const parent = table.parent ? fieldOfColumn(type, table.parent.column) : null;
+    if (parent && Object.hasOwn(given, parent.id) && given[parent.id] !== before.doc_parent) {
+      throw invalid(`a row of ${type.key} stays with its document`);
+    }
     const status = table.parent ? parents.get(before.doc_parent ?? '') : before.doc_status;
     for (const field of filled) {
       const was = before.vals?.[field.id] ?? '';
@@ -478,9 +505,9 @@ export async function writeSystemColumns(
 
 /**
  * Inserts rows as the system and answers their ids, in the order of `rows`: rows only the system
- * makes, drafts of a document, lines of a draft. `values` are by field id, in stored form; a field
- * without one takes the default of its table. The stored formulas are computed, and each row has its
- * history row. The actor owns the rows.
+ * makes, drafts of a document, lines of a live draft. `values` are by field id, in stored form; a
+ * field without one takes the default of its table. The stored formulas are computed, and each row
+ * has its history row. The actor owns the rows.
  *
  * It is no `create` of the store: the caller gives every value the row needs. Required fields, rules,
  * default formulas, the default company and the numbers of a tenant's own numbered fields are not
@@ -506,6 +533,7 @@ export async function insertSystemRows(
       const parent = fieldOfColumn(type, table.parent.column)?.id ?? '';
       const ids = given.map((v) => v[parent]).filter((v) => typeof v === 'string');
       await lockParents(c.tx, type, ids);
+      await refuseDeletedParents(c, table.parent.table, ids);
     }
     const at = timeOf(c);
     const made = await newRows(c, type, given, at);

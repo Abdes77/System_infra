@@ -501,6 +501,17 @@ describe('system columns', () => {
     expect(await rowOf(other, other.invoice, foreign)).toMatchObject({ total: null, version: 1 });
   });
 
+  it('system write: a tax row stays with its document', async () => {
+    const w = await world();
+    const [invoice, other] = [await w.draft(), await w.draft()];
+    await replaceTax(w, invoice, [S25]);
+    const tax = (await taxRows(w, invoice))[0]?.id as string;
+    for (const to of [other, null]) {
+      await invalid(w, w.tax, tax, () => write(w, w.tax, tax, { invoice: to, rate: 12 }));
+    }
+    expect((await write(w, w.tax, tax, { invoice, rate: 12 })).version).toBe(2);
+  });
+
   it('system write: a key or a value that does not fit the type is refused', async () => {
     const w = await world();
     const invoice = await w.draft();
@@ -763,7 +774,9 @@ describe('system inserts', () => {
   it('system insert: refused whole when one row does not fit', async () => {
     const [w, other] = [await world(), await world()];
     const [draft, posted, foreign] = [await w.draft(), await w.draft(), await other.draft()];
+    const gone = await w.draft();
     await w.post(posted);
+    await w.store.remove(w.invoice.id, gone, { expectedVersion: 1 });
     const insert = (type: RecordTypeDef, ...rows: Sent[]) =>
       asSystem(w, (c) =>
         insertSystemRows(
@@ -781,6 +794,10 @@ describe('system inserts', () => {
       await expect(insert(w.line, fine, { invoice })).rejects.toMatchObject(parent);
     }
     await expect(insert(w.line, fine, {})).rejects.toMatchObject(parent);
+    // The guard alone takes a deleted draft for a document.
+    for (const type of [w.line, w.tax]) {
+      await expect(insert(type, { invoice: gone })).rejects.toMatchObject(parent);
+    }
     for (const bad of [
       () => insert(w.invoice, { status: 'posted' }),
       () => insert(w.line, fine, { ...fine, quantity: 'many' }),
