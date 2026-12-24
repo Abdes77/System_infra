@@ -567,6 +567,8 @@ describe('a refusal', () => {
     s.invalidNext(SEND, 'text', 'inbox_window_closed');
     await press(sendButton());
     expect(alertOf()).toContain('The customer wrote too long ago');
+    // The approved messages stand there now.
+    expect(box()).toBe(null);
     await goTo(null);
     await goTo(lead);
     expect(box().value).toBe('Hello');
@@ -606,7 +608,9 @@ describe('a refusal', () => {
     expect(attempts()).toEqual([]);
     expect(bodies()).toEqual(['on whatsapp', 'Lost']);
     expect(alertOf()).toBe('');
-    expect(box().value).toBe('');
+    // The window is closed: the approved messages stand there, and no text is kept for later.
+    expect(box()).toBe(null);
+    expect(wordsOf(reply())).not.toContain('The text you typed is kept for later.');
   });
 
   it('of "Try again" with the window closed: not sent, and it names the conversation', async () => {
@@ -742,11 +746,13 @@ describe('"Send again"', () => {
       expect(wordsOf(itemOf(id as string))).toContain(
         'Not sent The customer has to write first. Then you can answer.',
       );
+      expect(button('Send again', itemOf(id as string))).toBe(undefined);
     }
+    // On WhatsApp it leads to the approved messages (conversation-templates.test.tsx).
     expect(wordsOf(itemOf(whatsapp as string))).toContain(
       'Not sent The customer wrote too long ago for a free message.',
     );
-    expect(button('Send again')).toBe(undefined);
+    expect(button('Send again', itemOf(whatsapp as string))).toBeDefined();
   });
 
   it('follows the conversation of the message, not the chosen one', async () => {
@@ -790,10 +796,10 @@ it('"Send again" is not offered while only the customer can open the window', as
 describe('the messaging window', () => {
   const FIRST = 'The customer has to write first. Then you can answer.';
 
+  // On WhatsApp the approved messages take the box's place (conversation-templates.test.tsx).
   it.each([
     ['messenger', FIRST],
     ['instagram', FIRST],
-    ['whatsapp', 'The customer wrote too long ago for a free message.'],
   ] as const)('that is closed on %s closes the box and keeps the text', async (kind, text) => {
     const { s, lead, first } = withLead(kind);
     await show(s, lead);

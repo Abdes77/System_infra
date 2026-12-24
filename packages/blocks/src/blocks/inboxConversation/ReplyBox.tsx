@@ -1,10 +1,12 @@
 // The reply (TUI17, QU17.9): where the answer goes, the text, and "Send". What is typed and what is
 // chosen live in the hook's draft, so they outlast the block; only this component reads the draft,
-// so typing draws no message. A right that is missing is said here and never tried.
+// so typing draws no message. A right that is missing is said here and never tried. Where the
+// window of WhatsApp is closed, the approved messages stand in the box's place (QU17.14).
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, AlertTitle, Button, cn, Textarea } from '@erp/ui';
 import {
   type ComponentProps,
+  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -12,6 +14,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
 } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { refusalKey } from '../../inbox/refusals.ts';
@@ -19,7 +22,9 @@ import { RightNote } from '../../inbox/rights.tsx';
 import { LoadError } from '../../inbox/States.tsx';
 import type {
   InboxConversationsState,
+  InboxReplyOptions,
   InboxReplyOptionsState,
+  InboxTemplate,
   InboxTimelineState,
 } from '../../inbox.ts';
 import { AnswerOn, ChoiceText } from './AnswerOn.tsx';
@@ -32,6 +37,7 @@ import {
   windowView,
 } from './reply-model.ts';
 import { replyNoticeKey } from './reply-notice.ts';
+import { TemplatePicker } from './TemplatePicker.tsx';
 import { type ConversationFields, channelsOf } from './timeline-model.ts';
 
 const CHOOSE = 'reply.choose';
@@ -81,9 +87,25 @@ export interface ReplyBoxProps {
   emit: BlockProps<unknown>['emit'];
 }
 
+/**
+ * On a phone the box stays at the bottom of the screen while the block is on it, above the bar of
+ * the navigation where the shell has one there (its height is that of `BottomNav` in `@erp/ui`).
+ * The approved messages do not: a list and a form at the bottom would hide the messages.
+ */
+const STUCK =
+  'max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:-mb-4 max-md:rounded-b-[12px] max-md:border-t max-md:border-border max-md:bg-card max-md:p-4 max-md:in-[[data-navigation]:not([data-navigation=side])]:bottom-[calc(3.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]';
+
+function Place({ stuck = true, children }: { stuck?: boolean; children: ReactNode }) {
+  return (
+    <div data-slot="inbox-reply" className={cn('flex min-w-0 flex-col gap-3', stuck && STUCK)}>
+      {children}
+    </div>
+  );
+}
+
 function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
   const { t, i18n } = useTranslation('inbox');
-  const { inbox, leadId, setProblem, learn, box, ...reply } = useReply();
+  const { inbox, leadId, setProblem, learn, box, search, pick, ...reply } = useReply();
   const [draft, patch] = inbox.useDraft(leadId);
   const { items, status, refetch } = conversations;
   const kinds = useMemo(() => channelsOf(items, fields.conversation), [items, fields]);
@@ -115,7 +137,26 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
   }, [chosen, kind, emit]);
 
   const replyOptions = inbox.useReplyOptions(chosen);
-  const { closed, closesSoon } = useWindow(replyOptions);
+  const view = useWindow(replyOptions);
+  const { closesSoon } = view;
+  // A send refused for the window closes it too, until the options say something new about it.
+  const seen = replyOptions.options?.window;
+  const [shut, setShut] = useState<{
+    nth: number;
+    conversationId: string;
+    seen: InboxReplyOptions['window'] | undefined;
+    // One from before the lead was opened closes nothing: the options are read anew.
+  } | null>(() => problem && { nth: problem.nth, conversationId: '', seen: undefined });
+  if (
+    problem?.text === refusalKey('inbox_window_closed') &&
+    problem.conversationId === chosen &&
+    chosen !== null &&
+    shut?.nth !== problem.nth
+  ) {
+    setShut({ nth: problem.nth, conversationId: chosen, seen });
+  }
+  const isShut = shut?.conversationId === chosen && shut?.seen === seen;
+  const closed = view.closed || (kind === 'whatsapp' && isShut);
   const maySend = replyOptions.options?.maySend;
   // While only the customer can open the window, "Send again" would fail as well. The window is
   // known for the chosen conversation alone; with another choice it may open unseen.
@@ -126,19 +167,48 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
     return () => learn(chosen, maySend);
   }, [chosen, maySend, isUseless, learn]);
 
-  // The box went away under the member's hands: on to where another conversation is chosen.
+  // The box, or the approved messages, went away under the member's hands: on to what stands in
+  // its place, else to where another conversation is chosen.
   const answerOn = useRef<HTMLButtonElement>(null);
   const isLost = useRef(false);
+  const lose = () => {
+    isLost.current = true;
+  };
+  const goOn = () => (box.current ?? search.current ?? answerOn.current)?.focus();
   useLayoutEffect(() => {
     if (!isLost.current) return;
     isLost.current = false;
-    answerOn.current?.focus();
+    goOn();
   });
 
+  // "Send again" of a message leads here. `picked` counts, so that the focus moves once drawn.
+  const [picked, setPicked] = useState(0);
+  useEffect(() => {
+    pick.current = (conversationId) => {
+      isDecided.current = true;
+      patch({ conversationId });
+      setProblem(null);
+      setPicked((n) => n + 1);
+    };
+  });
+  useEffect(() => {
+    if (picked > 0) (box.current ?? search.current ?? answerOn.current)?.focus();
+  }, [picked, box, search]);
+
   const id = useId();
-  if (status === 'error') return <LoadError onRetry={refetch} />;
+  if (status === 'error') {
+    return (
+      <Place>
+        <LoadError onRetry={refetch} />
+      </Place>
+    );
+  }
   if (status === 'success' && items.length === 0) {
-    return <RightNote>{t('reply.noConversation')}</RightNote>;
+    return (
+      <Place>
+        <RightNote>{t('reply.noConversation')}</RightNote>
+      </Place>
+    );
   }
 
   const { text } = draft;
@@ -163,10 +233,26 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
     if (answer.result !== 'refused') return;
     setProblem({ text: refusalKey(answer.error, { channel: kind }), conversationId: chosen });
   };
+  const sendTemplate = async (template: InboxTemplate) => {
+    if (chosen === null) return;
+    // The form goes with the press; the focus stays where the next one is found.
+    search.current?.focus();
+    setProblem(null);
+    const answer = await inbox.send(leadId, { conversationId: chosen, template });
+    if (answer.result !== 'refused') return;
+    setProblem({ text: refusalKey(answer.error, { channel: kind }), conversationId: chosen });
+  };
+  const options = replyOptions.options;
+  const showsTemplates = closed && kind === 'whatsapp' && maySend === true;
 
   const noticeKey = replyNoticeKey(kind);
+  const closedKey = customerWritesFirst(kind)
+    ? 'reply.windowClosedChat'
+    : kind === 'whatsapp'
+      ? 'templates.closed'
+      : 'notSent.inbox_window_closed';
   const windowText = closed
-    ? t(customerWritesFirst(kind) ? 'reply.windowClosedChat' : 'notSent.inbox_window_closed')
+    ? t(closedKey)
     : closesSoon === null
       ? null
       : t('reply.windowSoon', {
@@ -183,7 +269,7 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
   const keysId = `${id}keys`;
   const isAsked = problem?.text === CHOOSE;
   return (
-    <>
+    <Place stuck={!showsTemplates}>
       <AnswerOn
         choices={choices}
         chosen={chosen}
@@ -214,13 +300,23 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
       ) : null}
       {maySend === false ? (
         <RightNote>{t('reply.cannotAnswer')}</RightNote>
+      ) : showsTemplates && options ? (
+        <TemplatePicker
+          key={chosen}
+          options={options}
+          kept={draft.template}
+          keep={(template) => patch({ template })}
+          onSend={(template) => void sendTemplate(template)}
+          hasText={!isBlank}
+          search={search}
+          describedBy={[windowId, ...(problem ? [problemId] : [])].join(' ')}
+          onLost={lose}
+        />
       ) : (
         <>
           <Box
             field={box}
-            onLost={() => {
-              isLost.current = true;
-            }}
+            onLost={lose}
             rows={3}
             dir="auto"
             value={text}
@@ -259,23 +355,18 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
           </div>
         </>
       )}
-    </>
+    </Place>
   );
 }
-
-/**
- * On a phone it stays at the bottom of the screen while the block is on it, above the bar of the
- * navigation where the shell has one there (its height is that of `BottomNav` in `@erp/ui`).
- */
-const PLACE =
-  'flex min-w-0 flex-col gap-3 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:-mb-4 max-md:rounded-b-[12px] max-md:border-t max-md:border-border max-md:bg-card max-md:p-4 max-md:in-[[data-navigation]:not([data-navigation=side])]:bottom-[calc(3.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]';
 
 export function ReplyBox(props: ReplyBoxProps) {
   const { t } = useTranslation('inbox');
   const { mayAnswer } = useReply();
-  return (
-    <div data-slot="inbox-reply" className={PLACE}>
-      {mayAnswer ? <Answer {...props} /> : <RightNote>{t('reply.noRight')}</RightNote>}
-    </div>
+  return mayAnswer ? (
+    <Answer {...props} />
+  ) : (
+    <Place>
+      <RightNote>{t('reply.noRight')}</RightNote>
+    </Place>
   );
 }

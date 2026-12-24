@@ -169,7 +169,7 @@ function Delivery({
     );
   }
   if (NOT_SENT.includes(delivery)) {
-    // Sending it again changes nothing then. (The approved messages of WhatsApp are TUI17S11.)
+    // Sending it again changes nothing then; on WhatsApp the way leads to the approved messages.
     const isTooLate = errorCode === 'inbox_window_closed';
     const reason =
       isTooLate && customerWritesFirst(channel) ? 'reply.windowClosedChat' : notSentKey(errorCode);
@@ -186,7 +186,9 @@ function Delivery({
           </span>{' '}
           {t(isUndelivered ? 'notSent.undelivered' : reason)}
         </p>
-        {delivery === 'failed' && !isTooLate ? <RetryButton item={item} channel={channel} /> : null}
+        {delivery === 'failed' && (!isTooLate || channel === 'whatsapp') ? (
+          <RetryButton item={item} channel={channel} isTooLate={isTooLate} />
+        ) : null}
       </>
     );
   }

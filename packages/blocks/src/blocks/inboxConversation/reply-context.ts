@@ -1,5 +1,6 @@
 // What the reply box shares with the buttons in the timeline ("Try again", "Send again"), which
-// stand inside memoized messages: whether the member may answer, and the sentence at the box.
+// stand inside memoized messages: whether the member may answer, the sentence at the box, and the
+// way to answer in a message's conversation.
 // Nothing that is typed goes through here, so typing draws none of them.
 import {
   createContext,
@@ -36,6 +37,10 @@ export interface Reply {
   setProblem(problem: ReplyProblem | null): void;
   /** The text field, while there is one. */
   box: RefObject<HTMLTextAreaElement | null>;
+  /** The search of the approved messages, while it stands in the box's place. */
+  search: RefObject<HTMLInputElement | null>;
+  /** Moves "Answer on" to a conversation and goes there; set by the reply box. */
+  pick: RefObject<((conversationId: string) => void) | null>;
 }
 
 /**
@@ -70,9 +75,11 @@ export function useReplyState(inbox: InboxAccess, leadId: string, mayAnswer: boo
     [],
   );
   const box = useRef<HTMLTextAreaElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const pick = useRef<Reply['pick']['current']>(null);
   return useMemo(
     () => ({
-      ...{ inbox, leadId, mayAnswer, learn, problem, box },
+      ...{ inbox, leadId, mayAnswer, learn, problem, box, search, pick },
       maySend: (id) => mayAnswer && (known.get(id) ?? true),
       setProblem(next) {
         const kept = problems.get(inbox) ?? new Map();
@@ -88,8 +95,8 @@ export function useReplyState(inbox: InboxAccess, leadId: string, mayAnswer: boo
 }
 
 /**
- * Calls `onLost` when the element is taken away while it has the focus, just before it goes: the
- * browser would leave a keyboard at the top of the page.
+ * Calls `onLost` when the element is taken away while the focus is on it or in it, just before it
+ * goes: the browser would leave a keyboard at the top of the page.
  */
 export function useFocusLost<T extends HTMLElement>(
   element: RefObject<T | null>,
@@ -100,7 +107,7 @@ export function useFocusLost<T extends HTMLElement>(
   useLayoutEffect(() => {
     const el = element.current;
     return () => {
-      if (el && document.activeElement === el) lost.current(el);
+      if (el?.contains(document.activeElement)) lost.current(el);
     };
   }, [element]);
 }

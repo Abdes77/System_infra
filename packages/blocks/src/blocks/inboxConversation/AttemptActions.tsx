@@ -15,7 +15,7 @@ export function AttemptActions({
   channel: string | null;
 }) {
   const { t } = useTranslation('inbox');
-  const { inbox, leadId, mayAnswer, setProblem, box } = useReply();
+  const { inbox, leadId, mayAnswer, setProblem, box, search } = useReply();
   // It goes while the message is under way.
   const button = useRef<HTMLButtonElement>(null);
   useFocusLost(button, focusLog);
@@ -32,7 +32,7 @@ export function AttemptActions({
       conversationId: attempt.input.conversationId,
     });
     // To the text that came back, unless the member went elsewhere meanwhile.
-    if (log && document.activeElement === log) box.current?.focus();
+    if (log && document.activeElement === log) (box.current ?? search.current)?.focus();
   };
   return (
     <Button
