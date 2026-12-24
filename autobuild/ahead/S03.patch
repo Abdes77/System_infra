@@ -89,10 +89,10 @@ index d43d9a7b3..92f37f1a2 100644
  builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
  server        -> db, records, permissions, config, api-contract, workflow, print
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 325cea62f..481fd8ed4 100644
+index 325cea62f..6cd3f493f 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -7840,3 +7840,8 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
+@@ -7840,3 +7840,9 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
  - TUI05 plan: a full `pnpm verify` that ends with exit 1 counts for a step only when `node autobuild/steps/tui05-checks.mjs verified <step>` says so: only `pnpm test` failed, at least 60,000 tests ran without an unhandled error, every failed test is on the list in that script by file and title, none is in a package whose product code the step changed, and each red file passes alone. The list: `inbox/send/window.test.ts` (KINB5, "through the job"), `inbox/ai/kpi.test.ts` (KINB9), `csv/csv-reporting.test.ts`, `ads-wire-tiktok` (`createAdGroup reads … damaged answers`, `harden/files.test.ts` with its 1 s bounds), `runtime/test/feed.test.ts` ("the poller: timing"), `permissions/test/matrix/scopes.test.ts` and `db/test/contract/sql-isolation.test.ts`. The last two only when a time limit was reached, and never in S03, S06, S12, S12b, S23, S24, S27 and S28. Why: these go red under load on this machine without a change of theirs; no test, limit or check is changed.
  - TUI05 plan: `views.core`, `records.formulas` and `ai.builder` are on in the seeded workspace globex and off in acme, where "without the function" is tested; they stay in no plan. The recalculation of 3,000 records is proven by a server test, not in the browser (QU05.37), because the browser suite has room for 100 s from this track.
  - TUI05 plan: a starting value in a new record is, first that applies: typed, copied (`copyFrom`), the block's own `defaults`, the formula default (ruling of the chain session, 23 December 2026).
@@ -101,12 +101,13 @@ index 325cea62f..481fd8ed4 100644
 +- TUI05S03: running out of time in the browser (20 ms, the store has 50) is no error of the formula: the value is left out and the rule is `undecided`. A plan that cannot be evaluated at all counts as an error result, as SPEC A3.1 says, with the code `bad_number`.
 +- TUI05S03: a condition (`showWhen`) over a `read` or `job` field is evaluated only when `row.values` holds a value for that field; S05 puts the entry of `useComputed` there in edit mode. Without one the field is drawn.
 +- TUI05S03: `packages/blocks/test/standard.test.ts` holds a second list of the modules a block may import. It now allows `@erp/formula`, `@erp/formula/eval` and `@erp/records/formula`, the imports SPEC A3.1 and A6 ask for, in `form/formula.ts` only; the list for every other block file is unchanged.
++- TUI05S03 review: a default the browser has no time for (20 ms, the store has 50) puts its field into `open`, so a rule over it is `undecided`; a condition over a `save` field the browser had no time for hides nothing. The value of a computed field in the row is read as it stands, never normalized: the store keeps it as the formula gave it (a `job` text may begin or end with a space).
 diff --git a/packages/blocks/src/blocks/form/formula.ts b/packages/blocks/src/blocks/form/formula.ts
 new file mode 100644
-index 000000000..837f7a8e5
+index 000000000..d0de87842
 --- /dev/null
 +++ b/packages/blocks/src/blocks/form/formula.ts
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,357 @@
 +// The formulas of a form, worked out in the browser as the record store works them out at the save
 +// (docs/design/part-07.md 4.7): defaults, `save` fields, show-when conditions and rules. Pure, no
 +// React and no parser: the plans come from `useFormulaPlans`. Only a form whose type has plans
@@ -181,14 +182,18 @@ index 000000000..837f7a8e5
 +  }
 +}
 +
-+/** The values as the store keeps them; one it would refuse stays as it is. */
++/**
++ * The values as the store keeps them; one it would refuse stays as it is, and so does the value of
++ * a computed field, which the store keeps as the formula gave it.
++ */
 +function normalized(type: ResolvedRecordType, values: Readonly<ValuesPatch>): Values {
 +  const fields = new Map(type.fields.map((f) => [f.id, f]));
 +  const out: Values = {};
 +  for (const [id, value] of Object.entries(values)) {
 +    if (value === null || value === undefined) continue;
 +    const field = fields.get(id);
-+    const result = field === undefined ? undefined : normalizeValue(field, value);
++    const typed = field !== undefined && field.computed === undefined;
++    const result = typed ? normalizeValue(field, value) : undefined;
 +    if (result?.ok !== true) out[id] = value;
 +    else if (result.value !== null) out[id] = result.value;
 +  }
@@ -309,13 +314,17 @@ index 000000000..837f7a8e5
 +  };
 +}
 +
-+/** The default of each field of `fields` that `sent` does not name, evaluated on `sent`. */
++/**
++ * The default of each field of `fields` that `sent` does not name, evaluated on `sent`. `late`
++ * collects the fields whose default the browser had no time for: the store may still fill them.
++ */
 +function defaultsOn(
 +  plans: TypePlans,
 +  type: ResolvedRecordType,
 +  fields: readonly ResolvedField[],
 +  sent: ValuesPatch,
 +  base: FormBase,
++  late?: Set<string>,
 +): Values {
 +  const row = newRow(type, sent, base);
 +  const out: Values = {};
@@ -326,6 +335,7 @@ index 000000000..837f7a8e5
 +    if (plan.deps.includes('id')) continue;
 +    if (isComputed(plans, field) || field.autoNumber !== undefined) continue;
 +    const result = evaluate(plan, type, row, base);
++    if (result.error === 'limit_time') late?.add(field.id);
 +    const value = result.error === undefined ? fromFValue(field, result.value) : undefined;
 +    if (value !== undefined) out[field.id] = value;
 +  }
@@ -348,7 +358,8 @@ index 000000000..837f7a8e5
 +  const given = accepted(plans, type, sent);
 +  const shown = type.fields.filter((f) => drawn.has(f.id) && !f.readonly);
 +  const asSent: ValuesPatch = { ...given, ...defaultsOn(plans, type, shown, given, base) };
-+  const filled = { ...asSent, ...defaultsOn(plans, type, type.fields, asSent, base) };
++  const late = new Set<string>();
++  const filled = { ...asSent, ...defaultsOn(plans, type, type.fields, asSent, base, late) };
 +  const row = newRow(type, {}, base);
 +  row.values = normalized(type, filled);
 +
@@ -356,10 +367,12 @@ index 000000000..837f7a8e5
 +  for (const field of type.fields) {
 +    if (Object.hasOwn(row.values, field.id) || isSave(plans, field.id)) continue;
 +    const plan = plans.defaults[field.id];
-+    // A default the browser cannot evaluate: without a plan, or over the record's id.
++    // A default the browser cannot evaluate: without a plan, over the record's id, or too slow.
 +    const storeDefault =
 +      !Object.hasOwn(asSent, field.id) &&
-+      (plan === undefined ? field.defaultValue !== undefined : plan.deps.includes('id'));
++      (plan === undefined
++        ? field.defaultValue !== undefined
++        : plan.deps.includes('id') || late.has(field.id));
 +    if (
 +      isLater(plans, field) ||
 +      field.autoNumber !== undefined ||
@@ -408,7 +421,7 @@ index 000000000..837f7a8e5
 +
 +/**
 + * Ids of the fields whose condition is not true; a plan error hides nothing. Nor does a condition
-+ * over a `read` or `job` field, unless `row.values` holds a value for it (in edit mode the caller
++ * over a `save` field the browser had no time for, or over a `read` or `job` field, unless `row.values` holds a value for it (in edit mode the caller
 + * puts the entry of `useComputed` there).
 + */
 +export function hiddenFields(
@@ -418,10 +431,11 @@ index 000000000..837f7a8e5
 +  base: FormBase,
 +): ReadonlySet<string> {
 +  // The row as it stands, not as a save would leave it: nothing is open and nobody changed it yet.
-+  const { row: whole } = compute(plans, type, row, base, new Set());
++  const { row: whole, unknown } = compute(plans, type, row, base, new Set());
 +  const hidden = new Set<string>();
 +  for (const [id, plan] of Object.entries(plans.showWhen)) {
 +    if (!isDecidable(plans, type, plan, (dep) => Object.hasOwn(row.values, dep))) continue;
++    if (plan.deps.some((dep) => unknown.has(dep))) continue;
 +    const result = evaluate(plan, type, whole, base);
 +    if (result.error === undefined && result.value !== true) hidden.add(id);
 +  }
@@ -503,10 +517,10 @@ index 60337f7f9..6243fbc7c 100644
      typeId: string,
 diff --git a/packages/blocks/test/form-formula.test.tsx b/packages/blocks/test/form-formula.test.tsx
 new file mode 100644
-index 000000000..22ab49f5e
+index 000000000..ea6eccd70
 --- /dev/null
 +++ b/packages/blocks/test/form-formula.test.tsx
-@@ -0,0 +1,661 @@
+@@ -0,0 +1,711 @@
 +// `form/formula.ts`: what a form works out in the browser before a save, against the record store's
 +// own functions (`applyDefaults`, `validateValues`, `computeStored`). The store's side is fed with
 +// what the form would send, never with the row the form built.
@@ -890,6 +904,18 @@ index 000000000..22ab49f5e
 +      mine: { value: true },
 +    });
 +  });
++
++  it('reads the stored value of a job field as the formula gave it, spaces included', () => {
++    const t = world({
++      company: { type: 'reference', targetTypeId: OTHER, indexed: true },
++      name: { type: 'text', computed: { formula: '" " & company.name & " "', stored: true } },
++      shout: { type: 'text', computed: formula('name & "!"') },
++    });
++    const row = newRow({ [t.at('name')]: ' Acme ' });
++    const store = computeStored(context(t), t.def, row);
++    expect(t.keys(store)).toEqual({ shout: ' Acme !' });
++    expect(t.keys(liveValues(t.plans, t.type, row, base))).toEqual({ shout: { value: ' Acme !' } });
++  });
 +});
 +
 +describe('QU05.2: an evaluation error of a `save` field', () => {
@@ -943,9 +969,54 @@ index 000000000..22ab49f5e
 +});
 +
 +describe('QU05.2, QU05.6: a formula the browser has no time for', () => {
++  const wide = (n: number): string =>
++    n === 1 ? 'a' : `(${wide(Math.floor(n / 2))} + ${wide(Math.ceil(n / 2))})`;
++  /** `run` with a clock that has passed every limit at its second reading. */
++  const withoutTime = (run: () => void) => {
++    let clock = 0;
++    const now = vi.spyOn(performance, 'now').mockImplementation(() => {
++      clock += 1000;
++      return clock;
++    });
++    try {
++      run();
++    } finally {
++      now.mockRestore();
++    }
++  };
++
++  it('a default it has no time for leaves the field open: the store may fill it', () => {
++    const w = world(
++      { a: { type: 'number' }, b: { type: 'number', defaultValue: formula(wide(200)) } },
++      { 'b > 0': 'filled' },
++    );
++    const drawn = w.set('a', 'b');
++    const sent = w.values({ a: 1 }) as ValuesPatch;
++    expect(w.keys(createRow(w.plans, w.type, sent, drawn, base).row.values)).toMatchObject({
++      b: 200,
++    });
++    withoutTime(() => {
++      const made = createRow(w.plans, w.type, sent, drawn, base);
++      expect(w.keys(made.row.values)).toEqual({ a: 1 });
++      expect(made.open.has(w.at('b'))).toBe(true);
++      expect(rulesOf(w, made.row, made.open)).toEqual({ failed: [], undecided: ['filled'] });
++    });
++  });
++
++  it('a condition over a value it has no time for hides nothing', () => {
++    const w = world({
++      a: { type: 'number' },
++      slow: { type: 'number', computed: formula(wide(200)) },
++      extra: { type: 'text', showWhen: formula('slow > 100') },
++    });
++    const row = newRow(w.values({ a: 1 }) as Values);
++    const less = newRow(w.values({ a: 0 }) as Values);
++    expect([...hiddenFields(w.plans, w.type, row, base)]).toEqual([]);
++    expect([...hiddenFields(w.plans, w.type, less, base)]).toEqual([w.at('extra')]);
++    withoutTime(() => expect([...hiddenFields(w.plans, w.type, row, base)]).toEqual([]));
++  });
++
 +  it('gives no error and stops no save: the store has more time', () => {
-+    const wide = (n: number): string =>
-+      n === 1 ? 'a' : `(${wide(Math.floor(n / 2))} + ${wide(Math.ceil(n / 2))})`;
 +    const w = world(
 +      {
 +        a: { type: 'number' },
@@ -956,20 +1027,13 @@ index 000000000..22ab49f5e
 +    );
 +    const row = newRow(w.values({ a: 1 }) as Values);
 +    expect(w.keys(liveValues(w.plans, w.type, row, base)).after).toEqual({ value: 201 });
-+    let clock = 0;
-+    const now = vi.spyOn(performance, 'now').mockImplementation(() => {
-+      clock += 1000;
-+      return clock;
-+    });
-+    try {
++    withoutTime(() => {
 +      expect(liveValues(w.plans, w.type, row, base)).toEqual({});
 +      expect(rulesOf(w, row)).toEqual({
 +        failed: [['quick', 'rule_failed']],
 +        undecided: ['slow rule', 'after'],
 +      });
-+    } finally {
-+      now.mockRestore();
-+    }
++    });
 +  });
 +});
 +

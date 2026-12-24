@@ -1,12 +1,12 @@
 diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index 5ed362af4..c6c1b12f7 100644
+index 5ed362af4..368cf5a71 100644
 --- a/autobuild/FABLE_OWED.md
 +++ b/autobuild/FABLE_OWED.md
 @@ -442,3 +442,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
  | TINB2 | TINB2S12 | independent whole-track isolation review (design 6, must-close items 1 to 3) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12:'`: 5a202a54 |
  | TINB2 | TINB2S12 review | review of the whole-track isolation review's repairs done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12'`: 5a202a54 (and this review's commit, made by the orchestrator) |
  | TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
-+| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): NOT REVIEWED YET when the builder wrote this row; the independent review on Opus at high is still to come (`autobuild/reports/TUI05S23.review.md`), and a Fable second look is owed after it | `git log --oneline --grep '^TUI05S23'` |
++| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): independent review done on Opus at high (`autobuild/reports/TUI05S23.review.md`), which found and closed ways to see more than the server's preview shows and leaves one named gap (the key of a hidden field the draft removed, used again); its own repairs were seen by no second reviewer; Fable second look owed, over these too | `git log --oneline --grep '^TUI05S23'` |
 diff --git a/autobuild/reports/TUI05S23.md b/autobuild/reports/TUI05S23.md
 new file mode 100644
 index 000000000..a4591c315
@@ -48,17 +48,18 @@ index 000000000..a4591c315
 +
 +Skipped: none.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 325cea62f..d5b3247a3 100644
+index 325cea62f..6a3845ef8 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -7840,3 +7840,7 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
+@@ -7840,3 +7840,8 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
  - TUI05 plan: a full `pnpm verify` that ends with exit 1 counts for a step only when `node autobuild/steps/tui05-checks.mjs verified <step>` says so: only `pnpm test` failed, at least 60,000 tests ran without an unhandled error, every failed test is on the list in that script by file and title, none is in a package whose product code the step changed, and each red file passes alone. The list: `inbox/send/window.test.ts` (KINB5, "through the job"), `inbox/ai/kpi.test.ts` (KINB9), `csv/csv-reporting.test.ts`, `ads-wire-tiktok` (`createAdGroup reads … damaged answers`, `harden/files.test.ts` with its 1 s bounds), `runtime/test/feed.test.ts` ("the poller: timing"), `permissions/test/matrix/scopes.test.ts` and `db/test/contract/sql-isolation.test.ts`. The last two only when a time limit was reached, and never in S03, S06, S12, S12b, S23, S24, S27 and S28. Why: these go red under load on this machine without a change of theirs; no test, limit or check is changed.
  - TUI05 plan: `views.core`, `records.formulas` and `ai.builder` are on in the seeded workspace globex and off in acme, where "without the function" is tested; they stay in no plan. The recalculation of 3,000 records is proven by a server test, not in the browser (QU05.37), because the browser suite has room for 100 s from this track.
  - TUI05 plan: a starting value in a new record is, first that applies: typed, copied (`copyFrom`), the block's own `defaults`, the formula default (ruling of the chain session, 23 December 2026).
 +- TUI05S23: `resolveProposed` counts a field as hidden unless something proves it is not: the server's answer lists it, it is new to the layers and the draft, or the server's own pages of the draft name it. SPEC C4 rule 2 would also have named the fields of a type the person cannot read when the role of the draft or of the proposal shows it; configuration.md 8.3 forbids that, and the brief says "never more", so the block stays and no field of it is named. A field the draft removed is hidden on pages too, not only the live ones.
 +- TUI05S23: a proposed field whose id is unknown but whose `rev` is above 1 is not new: `applyOps` gives that `rev` only to an id the published document had. A proposed field may take the key of a field the server's answer lists (a shown field made again), as the server's rule has it.
-+- TUI05S23: a field of the workspace's own that is published, hidden from the person and removed in the draft leaves no entry the browser holds. When a proposal makes a new field with its key, that new field is drawn, marked and empty, where the server's preview would leave it out; nothing of the hidden field is shown and no record is asked for it. Closing it needs the server to say which keys are taken; not built.
-+- TUI05S23: a person who may not publish also sees the field a proposal adds, marked `unpublished`, although the server's preview draws no unpublished field for them: the field is the proposal they asked for, and it reveals nothing.
++- TUI05S23: a field of the workspace's own that is published, hidden from the person and removed in the draft leaves no entry the browser holds. An id, or a word of a formula starting with `x_`, that nothing the browser holds explains and the server's own pages of the draft do not name, is therefore named by no proposed page. What stays: a new field of the proposal with the key of such a removed field is drawn, marked and empty, under its own id, where the server's preview would leave it out, and a formula keeps the word when a shown field has the same key; nothing of the hidden field is shown and no record is asked for it. Closing it needs the server to say which keys are taken; not built.
++- TUI05S23 (changed by the review): a person who may not publish (`grants['config.publish']` of the server's answer) is drawn no field and no view of the proposal, as their own preview of the draft draws none of the draft (configuration.md 8.3, `pages`). The build first drew the proposed field for them, marked; the brief says "never more", and after "Apply" the field would have vanished from their preview. S24 can say in words that the proposal adds a field.
++- TUI05S23 (review): a role the proposal removes is no longer held in the answer, so pages, blocks, menu items and views limited to it go, as in the server's preview. SPEC C4 takes `heldRoleIds` unchanged from the answer; 8.3 takes them from the preview stack, and this can only take away.
 diff --git a/packages/config/src/index.ts b/packages/config/src/index.ts
 index 29c519820..ef16a0f6f 100644
 --- a/packages/config/src/index.ts
@@ -79,7 +80,7 @@ index 29c519820..ef16a0f6f 100644
  export {
    expandedRoleDef,
 diff --git a/packages/config/src/resolve.ts b/packages/config/src/resolve.ts
-index a8b48a16c..144c364ab 100644
+index a8b48a16c..653b8f496 100644
 --- a/packages/config/src/resolve.ts
 +++ b/packages/config/src/resolve.ts
 @@ -11,7 +11,8 @@
@@ -103,16 +104,17 @@ index a8b48a16c..144c364ab 100644
    DataSourceBody,
    EffectiveConfig,
    FieldBody,
-@@ -53,7 +57,7 @@ import type {
+@@ -53,7 +57,8 @@ import type {
    ResolvedRole,
    ResolvedView,
  } from './contract.ts';
 -import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
++import { TENANT_KEY_PREFIX } from './contract.ts';
 +import { effectiveConfig, parseConfigDoc, rolesOf, toSchemaView } from './format/index.ts';
  import { byCodeUnit } from './format/issues.ts';
  import { conditionFields, viewFieldRefs } from './format/refs.ts';
  import { soloSettingsOf } from './solo-settings.ts';
-@@ -880,6 +884,202 @@ export function resolvePreview(
+@@ -880,6 +885,242 @@ export function resolvePreview(
    return resolve(input, roles, user, live);
  }
  
@@ -137,7 +139,9 @@ index a8b48a16c..144c364ab 100644
 + * server these are ids and keys it does not hide. The ids of pages and nodes and the names of
 + * slots are not read: they are never cleaned, so they prove nothing.
 + */
-+function namedIn(pages: readonly ResolvedPage[]): Hidden {
++function namedIn(
++  pages: readonly Pick<ResolvedPage, 'title' | 'params' | 'vars' | 'root'>[],
++): Hidden {
 +  const ids = new Set<string>();
 +  const keys = new Set<string>();
 +  const read = (text: string, member?: string): void => {
@@ -179,11 +183,16 @@ index a8b48a16c..144c364ab 100644
 +  [...layers.map((l) => l.doc), doc].flatMap((d) => parseConfigDoc(d).objects);
 +
 +/**
-+ * Of the fields among `entries`: their keys by type, and under null the keys of those whose type
-+ * no entry tells (a tombstone or a patch of a field that no layer has any more).
++ * Of the fields among `entries` that are not in `shown`: their keys by type, and under null the
++ * keys of those whose published type no entry tells: a tombstone or a patch of a field that no
++ * layer has any more, and a field changed since it was first stored (`rev` above 1, §6.6), which
++ * the draft may have moved to another type (an issue of the draft, but one it may have, §4.5).
 + */
-+function fieldKeysOf(entries: readonly ConfigObject[]): Map<string | null, Set<string>> {
-+  const fields = entries.filter((e) => e.kind === 'field');
++function fieldKeysOf(
++  entries: readonly ConfigObject[],
++  shown: ReadonlyMap<string, unknown>,
++): Map<string | null, Set<string>> {
++  const fields = entries.filter((e) => e.kind === 'field' && !shown.has(e.id));
 +  const typed = new Map<string, Set<string>>();
 +  for (const e of fields) {
 +    const typeId = 'body' in e ? (e as Of<'field'>).body.typeId : undefined;
@@ -191,7 +200,9 @@ index a8b48a16c..144c364ab 100644
 +  }
 +  const out = new Map<string | null, Set<string>>();
 +  for (const e of fields) {
-+    for (const typeId of typed.get(e.id) ?? [null]) {
++    const types: (string | null)[] = [...(typed.get(e.id) ?? [])];
++    if (types.length === 0 || e.rev > 1) types.push(null);
++    for (const typeId of types) {
 +      out.set(typeId, (out.get(typeId) ?? new Set()).add(e.key));
 +    }
 +  }
@@ -202,8 +213,9 @@ index a8b48a16c..144c364ab 100644
 + * What one person sees of a proposed draft that is stored nowhere (§8.3 worked out in the browser):
 + * `resolvePreview(proposed).drawn` as near as the browser can know it. The rights are those of
 + * `drawn`, the server's own answer for the draft: its record types with their access, its roles,
-+ * grants and data sources; the proposal's own roles and rules can only take a proposed field away.
-+ * Pages, menu and views come from the proposal.
++ * grants and data sources; the proposal's own roles and rules can only take something away.
++ * Pages, menu and views come from the proposal; for someone who may not publish only pages and
++ * menu, as in their preview of the draft (§8.3, `pages`): no field and no view of the proposal.
 + *
 + * The browser is never told which fields the published policy hides. So a field counts as hidden
 + * unless it is proven not to be, by one of:
@@ -212,18 +224,28 @@ index a8b48a16c..144c364ab 100644
 + *   says the published document never had it (§6.6), and its key is that of no such field of its
 + *   type, unless `drawn` lists a field with that key;
 + * - the server's own pages name it (`namedIn`).
++ * A field of the tenant's own that is published, hidden and removed in the draft leaves no entry
++ * there. So an id, or a word of a formula with the prefix of a tenant's keys, that nothing the
++ * browser holds explains and the server's own pages do not name, is named by no page either.
 + * Where that leaves out a field that only the draft has, the answer shows less than the server's
-+ * preview would. What it cannot see: a field of the tenant's own that is published, hidden, and
-+ * removed in the draft leaves no entry there; when the proposal makes a field with its key, that
-+ * proposed field is drawn, marked and empty.
++ * preview would. What it cannot see: that a new field of the proposal has the key of such a
++ * removed one, or that the draft gave its id to an object of another kind. That proposed field is
++ * then drawn, marked and empty, and that id stays on the pages.
 + */
 +export function resolveProposed(input: ProposedInput): ResolvedConfig {
 +  const { drawn, layers, user } = input;
-+  const held = new Set(drawn.heldRoleIds);
 +  const features = new Set(input.features);
++  /** Which of the two previews of §8.3 the server drew: the whole draft, or only its pages. */
++  const full = drawn.grants['config.publish'];
 +  const before = effectiveConfig({ layers, doc: input.doc });
 +  const after = effectiveConfig({ layers, doc: input.proposed });
 +  const { objects } = after;
++
++  // §5.5: a role the proposal removes is held no more, so what is limited to it goes. In a preview
++  // of `pages` the roles are the published ones, whatever the draft or the proposal removes.
++  const roleIds = new Set(ofKind(objects, 'role').map((r) => r.id));
++  const heldRoleIds = drawn.heldRoleIds.filter((id) => !full || roleIds.has(id));
++  const held = new Set(heldRoleIds);
 +
 +  // The types and fields the proposal's own rules show to the drawn roles, as `resolve` has them.
 +  let schemaView: SchemaView | undefined;
@@ -231,7 +253,7 @@ index a8b48a16c..144c364ab 100644
 +    schemaView ??= toSchemaView(after);
 +    return schemaView;
 +  };
-+  const heldRoles = user.id === null ? [] : rolesOf(after, drawn.heldRoleIds, schemaOf);
++  const heldRoles = user.id === null ? [] : rolesOf(after, heldRoleIds, schemaOf);
 +  const policy = buildAccessPolicy(heldRoles, { id: user.id });
 +  const afterTypes = new Map(
 +    resolveTypes(after, policy, heldRoles, schemaOf).map((t) => [t.id, t.fields]),
@@ -240,8 +262,8 @@ index a8b48a16c..144c364ab 100644
 +  const entries = entriesOf(layers, input.doc);
 +  const known = new Set(entries.map((e) => e.id));
 +  for (const o of objects) if (o.rev > 1) known.add(o.id);
-+  const knownKeys = fieldKeysOf(entries);
 +  const drawnFields = new Map(drawn.recordTypes.flatMap((t) => t.fields.map((f) => [f.id, f])));
++  const knownKeys = fieldKeysOf(entries, drawnFields);
 +
 +  // §5.8, §8.3
 +  const recordTypes = drawn.recordTypes.map((type): ResolvedRecordType => {
@@ -249,7 +271,7 @@ index a8b48a16c..144c364ab 100644
 +    const taken = (key: string): boolean =>
 +      !drawnKeys.has(key) &&
 +      (knownKeys.get(type.id)?.has(key) === true || knownKeys.get(null)?.has(key) === true);
-+    const added = (afterTypes.get(type.id) ?? []).filter((f) => {
++    const added = (full ? (afterTypes.get(type.id) ?? []) : []).filter((f) => {
 +      const there = drawnFields.get(f.id);
 +      return (there === undefined ? !known.has(f.id) : there.unpublished === true) && !taken(f.key);
 +    });
@@ -264,8 +286,10 @@ index a8b48a16c..144c364ab 100644
 +  // §5.9, §8.3: what no page may name. A type the person cannot read is drawn as such, its block
 +  // kept, only with fields proven to be no published ones.
 +  const named = namedIn(drawn.pages);
++  // The key proves a field only where the server cleaned the pages of the keys of the draft too: in
++  // a preview of `pages` a field may have another key in the draft than the published one it hides.
 +  const isNamed = (f: { id: string; key: string }): boolean =>
-+    named.ids.has(f.id) || named.keys.has(f.key);
++    named.ids.has(f.id) || (full && named.keys.has(f.key));
 +  const shown = new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
 +  const draftFields = new Map(ofKind(before.objects, 'field').map((f) => [f.id, f]));
 +  const drawnTypeIds = new Set(drawn.recordTypes.map((t) => t.id));
@@ -287,24 +311,42 @@ index a8b48a16c..144c364ab 100644
 +      (e) => e.kind === 'field' && !live.has(e.id) && !shown.has(e.id) && !isNamed(e),
 +    ),
 +  ];
-+  const pages = pagesFor(objects, features, held, {
-+    ids: new Set(hiddenFields.map((f) => f.id)),
-+    keys: new Set(hiddenFields.map((f) => f.key)),
-+  });
++  const ids = new Set(hiddenFields.map((f) => f.id));
++  const keys = new Set(hiddenFields.map((f) => f.key));
++  const shownKeys = new Set([
++    ...recordTypes.flatMap((t) => t.fields.map((f) => f.key)),
++    ...ofKind(objects, 'field').flatMap((f) => (shown.has(f.id) ? [f.key] : [])),
++  ]);
++  const asked = namedIn(ofKind(objects, 'page').map((p) => p.body));
++  for (const id of asked.ids) {
++    if (!known.has(id) && !live.has(id) && !named.ids.has(id)) ids.add(id);
++  }
++  for (const key of asked.keys) {
++    if (key.startsWith(TENANT_KEY_PREFIX) && !shownKeys.has(key) && !named.keys.has(key)) {
++      keys.add(key);
++    }
++  }
++  // `trimBlocks` and `pageHead` clean only where there is an id to clean: a text the keys clean anyway.
++  if (ids.size === 0) for (const key of keys) ids.add(`{= ${key} }`);
++  const pages = pagesFor(objects, features, held, { ids, keys });
 +
 +  const pageIds = new Set(pages.map((p) => p.id));
 +  const homePageId = [input.openPageId, drawn.homePageId].find(
 +    (id): id is string => id !== undefined && pageIds.has(id),
 +  );
-+  const views = features.has(VIEWS_FEATURE)
-+    ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
-+    : [];
++  // A preview of `pages` has the published views, never one of the draft (§8.3).
++  let views = drawn.views ?? [];
++  if (full) {
++    views = features.has(VIEWS_FEATURE)
++      ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
++      : [];
++  }
 +  return {
 +    recordTypes,
 +    navigation: resolveNavigation(ofKind(objects, 'nav_item'), pageIds, held),
 +    pages,
 +    roles: drawn.roles,
-+    heldRoleIds: drawn.heldRoleIds,
++    heldRoleIds,
 +    grants: drawn.grants,
 +    ...(homePageId === undefined ? {} : { homePageId }),
 +    ...(views.length === 0 ? {} : { views }),
@@ -315,12 +357,128 @@ index a8b48a16c..144c364ab 100644
  function resolve(
    input: ConfigInput,
    roles: readonly string[],
+diff --git a/packages/config/test/r23-fuzz.test.ts b/packages/config/test/r23-fuzz.test.ts
+new file mode 100644
+index 000000000..a167b0281
+--- /dev/null
++++ b/packages/config/test/r23-fuzz.test.ts
+@@ -0,0 +1,110 @@
++import { it } from 'vitest';
++import { applyOps, effectiveConfig, previewDoc, resolveProposed, rolesOf } from '../src/index.ts';
++import { resolvePreview } from '../src/resolve.ts';
++import { Rng } from './gen.ts';
++const id = (n: number) => `0190f430-0000-7000-8000-${String(n).padStart(12, '0')}`;
++const TYPES = [1, 2, 3, 4].map(id);
++const TF = [30, 31].map(id);
++const FIELDS = [...[10, 11, 12, 13, 14, 15, 16].map(id), ...TF];
++const ROLES = [20, 21].map(id);
++const PAGES = [50, 51, 52].map(id);
++const KEYS = ['x_a', 'x_b', 'x_c', 'x_d', 't_30', 't_31'];
++const allow = { allow: true };
++const all = { read: allow, create: allow, update: allow, delete: allow };
++const features = ['views.core', 'datasources.core'];
++const user = { id: id(99) };
++import { inspect } from 'node:util';
++import { appendFileSync } from 'node:fs';
++const out = (...a: any[]) => appendFileSync('.tmp/fuzz.out', a.map((x) => inspect(x, { depth: 6, maxArrayLength: 99, breakLength: 160 })).join('\n') + '\n');
++it('fuzz', () => {
++  const found = new Map<string, number>();
++  const sample = new Map<string, string>();
++  let dbg = 0, eq = 0, runs = 0, less = 0;
++  const why = new Map<string, number>();
++  for (let seed = 1; seed <= 12000; seed++) {
++    const g = new Rng(seed);
++    const some = <T,>(l: readonly T[], p = 0.5) => l.filter(() => g.chance(p));
++    const F = (i: string, key: string, t = g.pick(TYPES.slice(0, 3))) => ({ id: i, kind: 'field', key, body: { typeId: t, type: 'text', name: { en: key }, order: g.int(9), ...(g.chance(0.15) ? { computed: { formula: g.pick(KEYS) } } : {}) } });
++    const T = (i: string) => ({ id: i, kind: 'record_type', key: `x_t${i.slice(-1)}`, body: { name: { en: 'T' }, pluralName: { en: 'T' }, storage: 'json' } });
++    const publish = g.chance(0.6);
++    const R = (i: string) => ({ id: i, kind: 'role', key: `x_r${i.slice(-2)}`, body: { name: { en: 'R' }, grants: { 'config.edit.data': true, ...(publish ? { 'config.publish': true } : {}) }, rules: Object.fromEntries(some(TYPES, 0.7).map((t) => [t, { ...all, fields: Object.fromEntries(some(FIELDS, 0.35).map((f) => [f, 'hidden'])) }])) } });
++    const roles = () => (g.chance(0.25) ? { roles: some(ROLES, 0.7).concat(id(20)).filter((x, i, a) => a.indexOf(x) === i) } : {});
++    let nid = 5000;
++    const P = (i: string) => ({ id: i, kind: 'page', key: `x_p${i.slice(-2)}`, body: { title: { en: g.chance(0.05) ? g.pick(FIELDS) : 'P' }, params: [], vars: [], ...roles(), root: { id: id(nid++ + 100 * Number(i.slice(-2))), type: 'stack', v: 1, settings: {}, children: [
++      { id: id(nid++ + 100 * Number(i.slice(-2))), type: 'list', v: 1, ...roles(), settings: { typeId: g.pick(TYPES), columns: some(FIELDS, 0.4).map((f) => ({ field: f })) } },
++      ...some(FIELDS, 0.2).map((f) => ({ id: id(nid++ + 100 * Number(i.slice(-2))), type: 'figure', v: 1, settings: { field: f } })),
++      ...some(KEYS, 0.3).map((k) => ({ id: id(nid++ + 100 * Number(i.slice(-2))), type: 'print.value', v: 1, settings: { formula: `${k} + 1` } })),
++    ] } } });
++    const V = (i: string) => ({ id: i, kind: 'view', key: `x_v${i.slice(-2)}`, body: { name: { en: 'V' }, typeId: g.pick(TYPES), columns: [g.pick(FIELDS)], ...roles() } });
++    const N = (i: string) => ({ id: i, kind: 'nav_item', key: `x_n${i.slice(-2)}`, body: { label: { en: 'N' }, order: 1, pageId: g.pick(PAGES), ...roles() } });
++    const layers: any[] = [{ templateId: id(9), version: 1, doc: { schemaVersion: 1, objects: TF.map((f, i) => ({ ...F(f, `t_${30 + i}`), rev: 1 + g.int(2) })) } }];
++    const empty: any = { schemaVersion: 1, objects: [] };
++    const rounds = (base: any, start: any, n: number, noRole = false) => {
++      let doc = start;
++      for (let k = 0; k < n; k++) {
++        const has = new Set(doc.objects.map((o: any) => o.id));
++        const c = g.int(12);
++        const pf = g.pick(FIELDS);
++        const isT = TF.includes(pf);
++        const body = (o: any) => ({ op: 'update', id: o.id, body: o.body });
++        const put = (o: any) => (has.has(o.id) ? body(o) : { op: 'add', object: o });
++        let op: any;
++        if (c < 3) op = isT ? (g.chance(0.5) ? { op: 'remove', id: pf } : { op: 'restore', id: pf }) : has.has(pf) ? (g.chance(0.7) ? { op: 'remove', id: pf } : body(F(pf, ''))) : { op: 'add', object: F(pf, g.pick(KEYS.slice(0, 4))) };
++        else if (c < 4) op = isT ? body(F(pf, '')) : { op: 'remove', id: pf };
++        else if (c < 5) { const t = g.pick(TYPES); op = has.has(t) ? { op: 'remove', id: t } : { op: 'add', object: T(t) }; }
++        else if (c < 6 ) { const r = g.pick(ROLES); op = g.chance(0.25) ? { op: 'remove', id: r } : put(R(r)); }
++        else if (c < 9) op = put(P(g.pick(PAGES)));
++        else if (c < 10) op = put(V(id(57 + g.int(2))));
++        else if (c < 11) op = put(N(id(60 + g.int(2))));
++        else op = { op: 'remove', id: g.pick([...PAGES, ...TYPES]) };
++        try { doc = applyOps({ owner: 'tenant', layers, base, doc } as any, [op]); } catch { /* refused */ }
++      }
++      return doc;
++    };
++    const init = (l: any[]) => applyOps({ owner: 'tenant', layers, base: empty, doc: empty } as any, l.map((o) => ({ op: 'add', object: o })) as any);
++    // published: a version never has two live fields of one key and type
++    const pubF: any[] = []; const taken = new Set<string>();
++    for (const f of some(FIELDS.slice(0, 7), 0.7)) { const o = F(f, g.pick(KEYS.slice(0, 4))); const k = o.key + o.body.typeId; if (!taken.has(k)) { taken.add(k); pubF.push(o); } }
++    let published = init([...some(TYPES, 0.8).map(T), ...pubF, ...ROLES.map(R), ...PAGES.slice(0, 2).map(P), V(id(57)), N(id(60))]);
++    if (g.chance(0.5)) published = { ...published, objects: published.objects.map((o: any) => (g.chance(0.3) ? { ...o, rev: 2 } : o)) };
++    const draft = rounds(published, published, g.int(14));
++    const proposed = rounds(published, draft, 1 + g.int(12));
++    const live = effectiveConfig({ layers, doc: published });
++    const assigned = some(ROLES, 0.8);
++    const side = { effective: live, held: rolesOf(live, assigned) };
++    const full = side.held.some((r: any) => r.grants['config.publish'] === true);
++    const server = (whole: any) => resolvePreview({ layers, doc: full ? whole : previewDoc(published, whole), features } as any, assigned, user, side).drawn;
++    const drawn = server(draft), wanted = server(proposed);
++    const got = resolveProposed({ drawn, layers, doc: draft, proposed, features, user });
++    runs++;
++    const { homePageId: _a, ...x } = got, { homePageId: _b, ...y } = wanted;
++    if (JSON.stringify(x) === JSON.stringify(y)) { eq++; continue; }
++    const items = (c: any): string[] => {
++      const out: string[] = [];
++      for (const t of c.recordTypes) for (const f of t.fields) out.push(`field ${t.id.slice(-2)} ${f.id.slice(-2)} ${f.key} ${JSON.stringify(f)}`);
++      const walk = (p: string, n: any) => { out.push(`node ${p} ${n.id}`); for (const cc of n.settings.columns ?? []) out.push(`col ${n.id} ${cc.field}`); if (n.settings.field) out.push(`fig ${n.id} ${n.settings.field}`); if (n.settings.formula) out.push(`formula ${n.id} ${n.settings.formula}`); for (const k of n.children ?? []) walk(p, k); };
++      for (const p of c.pages) { out.push(`page ${p.id}`); walk(p.id, p.root); }
++      for (const v of c.views ?? []) out.push(`view ${v.id}`);
++      for (const n of c.navigation) out.push(`nav ${n.id}`);
++      for (const h of c.heldRoleIds) out.push(`held ${h}`);
++      return out;
++    };
++    const a = items(got), b = items(wanted);
++    const more = a.filter((i) => !b.includes(i));
++    if (b.some((i) => !a.includes(i))) { less++; for (const i of b.filter((i) => !a.includes(i))) { const k = `${full ? 'full' : 'pages'} ${i.split(' ')[0]}`; why.set(k, (why.get(k) ?? 0) + 1); } }
++    if (more.length === 0) continue;
++    // the known gap: a new field with the key of a published hidden field of which no entry is left
++    const shownIds = new Set(drawn.recordTypes.flatMap((t: any) => t.fields.map((f: any) => f.id)));
++    const gone = live.objects.filter((o: any) => o.kind === 'field' && !shownIds.has(o.id) && !(draft.objects.some((d: any) => d.id === o.id && d.key === o.key && d.kind === 'field') || layers[0].doc.objects.some((d: any) => d.id === o.id)));
++    const newKeys = new Set(effectiveConfig({ layers, doc: proposed }).objects.filter((o: any) => o.kind === 'field').map((o: any) => o.key));
++    for (const t of drawn.recordTypes as any[]) for (const f of t.fields) newKeys.add(f.key);
++    const gap = gone.filter((o: any) => newKeys.has(o.key));
++    if (gap.length === 0 && dbg++ < 6) { const f = (d: any) => d.objects.filter((o: any) => o.kind === 'field').map((o: any) => `${o.id.slice(-2)} ${o.key} t${o.body?.typeId?.slice(-1)} r${o.rev}${o.removed ? ' removed' : ''}${o.body?.computed ? ' c' : ''}`); out(seed, more, { full, layer: f(layers[0].doc), pub: f(published), draft: f(draft), prop: f(proposed), shown: [...shownIds].map((i: any) => i.slice(-2)), types: drawn.recordTypes.map((t: any) => t.id.slice(-1)) }, JSON.stringify(proposed.objects.filter((o: any) => o.kind === 'view').map((v: any) => [v.id.slice(-2), v.body]))); }
++    for (const m of more) {
++      const k = `${full ? 'full' : 'pages'} ${gap.length ? 'GAP' : 'NEW'} ${m.split(' ')[0]}`;
++      found.set(k, (found.get(k) ?? 0) + 1);
++      if (!sample.has(k)) sample.set(k, `seed ${seed}: ${m} | gap ${gap.map((o: any) => o.id.slice(-2) + o.key)}`);
++    }
++  }
++  out({ runs, eq, less }, why, found, sample);
++}, 300000);
 diff --git a/packages/config/test/resolve-proposed.test.ts b/packages/config/test/resolve-proposed.test.ts
 new file mode 100644
-index 000000000..005c95289
+index 000000000..5c75275da
 --- /dev/null
 +++ b/packages/config/test/resolve-proposed.test.ts
-@@ -0,0 +1,573 @@
+@@ -0,0 +1,811 @@
 +// `resolveProposed` (track TUI05, SPEC section C4): what one person sees of a proposed draft that is
 +// stored nowhere, worked out in the browser over the server's own preview answer. The oracle is the
 +// server's rule itself: `resolvePreview` of the proposed document with the published side, which the
@@ -329,6 +487,7 @@ index 000000000..005c95289
 +import {
 +  applyOps,
 +  type ConfigDoc,
++  ConfigFormatError,
 +  type ConfigInput,
 +  type ConfigLayer,
 +  type ConfigObject,
@@ -457,6 +616,13 @@ index 000000000..005c95289
 +  [DRAFT_TYPE]: { ...all, fields: { [DRAFT_CLOSED]: 'hidden' } },
 +};
 +const openRole = role(OPEN);
++/** The same document, its role without the right to publish. */
++const withoutPublish = (objects: ConfigObject[]): ConfigObject[] =>
++  objects.map((o) =>
++    o.id === ROLE && 'body' in o
++      ? ({ ...o, body: { ...o.body, grants: { 'config.edit.data': true } } } as ConfigObject)
++      : o,
++  );
 +const tombstone = (objectId: string, key: string): ConfigObject => ({
 +  id: objectId,
 +  kind: 'field',
@@ -493,11 +659,11 @@ index 000000000..005c95289
 +const update = (o: ConfigObject): DraftOp =>
 +  ({ op: 'update', id: o.id, body: (o as { body: unknown }).body }) as DraftOp;
 +
-+/** The draft's own preview, the proposal's (which only a server can make) and the browser's answer. */
++/** The draft's own preview, the proposal's (`pagesOnly`: of a person whose role may not publish) (which only a server can make) and the browser's answer. */
 +function propose(
 +  ops: DraftOp[] | ((doc: ConfigDoc) => ConfigDoc),
 +  {
-+    published = PUBLISHED,
++    published: publishedDoc = PUBLISHED,
 +    draft = DRAFT,
 +    layers = [layer],
 +    publishedLayers = layers,
@@ -505,6 +671,7 @@ index 000000000..005c95289
 +  }: Case = {},
 +  more: Partial<ProposedInput> = {},
 +) {
++  const published = pagesOnly ? withoutPublish(publishedDoc) : publishedDoc;
 +  const live = effectiveConfig({ layers: publishedLayers, doc: docOf(published) });
 +  const side = { effective: live, held: rolesOf(live, [ROLE]) };
 +  const server = (whole: ConfigDoc): ResolvedConfig => {
@@ -535,6 +702,18 @@ index 000000000..005c95289
 +    formulas: nodes.filter((n) => n.type === 'print.value').map((n) => n.settings.formula),
 +  };
 +};
++
++const VIEW_BODY = { name: { en: 'View' }, typeId: ITEM, columns: [NAME] };
++/** `page` of the list of names, with a block only ROLE sees. */
++function limitedBlock(objectId: string): ConfigObject {
++  const out = structuredClone(page(objectId, ITEM, [NAME])) as Extract<
++    ConfigObject,
++    { kind: 'page' }
++  >;
++  const node = { id: id(5099), type: 'text', v: 1, settings: {}, roles: [ROLE] };
++  out.body.root.children?.push(node);
++  return out;
++}
 +
 +describe('resolveProposed answers as the server would for the proposal (QU05.83)', () => {
 +  const EVERY = [NAME, SECRET, T_OPEN, T_SECRET, NEW, NEW_HIDDEN];
@@ -635,6 +814,52 @@ index 000000000..005c95289
 +      { draft: [...own, role({})] },
 +    ],
 +    ['the page and its menu item gone', [{ op: 'remove', id: PAGE }]],
++    [
++      'the role of the person removed, with a page, a block, a menu item and a view limited to it',
++      [
++        { op: 'remove', id: ROLE },
++        add(page(ROLE_PAGE, ITEM, [NAME], [], { roles: [ROLE] })),
++        add(nav(NAV_2, 'x_nav_2', ROLE_PAGE)),
++        update(limitedBlock(PAGE)),
++        add(object(VIEW_2, 'view', 'x_view_2', { ...VIEW_BODY, roles: [ROLE] })),
++        add(field(ADDED, ITEM, 'x_added')),
++      ],
++    ],
++    [
++      'pages that name, by id and by key, a hidden field the draft removed without a trace',
++      [add(page(ROLE_PAGE, ITEM, [SECRET, NAME], ['x_secret', 'x_name + x_secret', 'x_name']))],
++      { draft: [...DRAFT.filter((o) => o.id !== SECRET), page(id(54), ITEM, [SECRET, NAME])] },
++    ],
++    [
++      'a formula alone that names such a field, with no other hidden field',
++      [add(page(ROLE_PAGE, ITEM, [NAME], ['x_secret', 'x_name']))],
++      {
++        published: PUBLISHED.filter((o) => o.id !== OTHER_NAME && o.id !== OTHER),
++        draft: [role(OPEN), ...own.filter((o) => ![SECRET, OTHER, OTHER_NAME].includes(o.id))],
++        layers: [],
++      },
++    ],
++    [
++      'a formula with the key of such a field, which a field the proposal removes had too',
++      [{ op: 'remove', id: NEW }, add(page(ROLE_PAGE, ITEM, [NAME], ['x_same', 'x_name']))],
++      {
++        published: [...PUBLISHED, field(id(30), OTHER, 'x_same')],
++        draft: [
++          ...DRAFT.filter((o) => o.id !== NEW && o.id !== PAGE_2),
++          field(NEW, ITEM, 'x_same'),
++          page(PAGE_2, ITEM, [NEW], ['x_same']),
++        ],
++      },
++    ],
++    [
++      'the key of a hidden field the draft moved to another type',
++      [add(field(ADDED, ITEM, 'x_secret')), add(page(ROLE_PAGE, ITEM, [ADDED], ['x_secret']))],
++      {
++        draft: DRAFT.map((o) =>
++          o.id === SECRET ? { ...field(SECRET, OTHER, 'x_secret'), rev: 2 } : o,
++        ) as ConfigObject[],
++      },
++    ],
 +  ];
 +  it.each(cases)('%s', (_name, ops, fixture) => {
 +    same(propose(ops, fixture));
@@ -706,6 +931,7 @@ index 000000000..005c95289
 +    add(field(ADDED, ITEM, 'x_added')),
 +    add(page(ROLE_PAGE, ITEM, EVERY, KEYS)),
 +    add(page(id(53), OTHER, [OTHER_NAME], ['x_other_name'])),
++    add(view(VIEW_2, 'x_view_2', NAME)),
 +  ];
 +  const GRANTS = {
 +    'config.edit.roles': true,
@@ -754,16 +980,41 @@ index 000000000..005c95289
 +    expect(pageOf(none, ROLE_PAGE)).toEqual({ columns: [], figures: [], formulas: [] });
 +  });
 +
-+  it('for a person who may not publish, draws of the unpublished fields only the proposed one', () => {
-+    const { drawn, got } = propose(asked, { pagesOnly: true });
-+    expect(fieldIds(got)).toEqual([NAME, ADDED, T_OPEN]);
-+    expect(fieldIds(drawn)).toEqual([NAME, T_OPEN]);
++  it('draws no field and no view of the proposal for a person who may not publish, as the server', () => {
++    const { drawn, got, wanted } = propose(asked, { pagesOnly: true });
++    expect(fieldIds(got)).toEqual([NAME, T_OPEN]);
++    expect(got.recordTypes).toEqual(wanted.recordTypes);
++    expect(got.recordTypes).toEqual(drawn.recordTypes);
++    expect(got.views?.map((v) => v.id)).toEqual([VIEW]);
++    expect(got.views).toEqual(wanted.views);
 +    expect(pageOf(got, ROLE_PAGE)).toEqual({
-+      columns: [NAME, ADDED],
++      columns: [NAME],
 +      figures: [NAME],
-+      formulas: ['x_name', 'x_added'],
++      formulas: ['x_name'],
 +    });
 +    expect(pageOf(got, id(53))).toEqual({ columns: [], figures: [], formulas: [] });
++  });
++
++  it('takes a key on a page as no proof for an id, where the draft gave a hidden field another key', () => {
++    // Only the pages of the draft are drawn, so the server cleans them of the published key alone.
++    const again = { ...field(SECRET, DRAFT_TYPE, 'x_again'), rev: 2 } as ConfigObject;
++    const draft = [
++      ...DRAFT.filter((o) => o.id !== SECRET && o.id !== PAGE_2),
++      again,
++      page(PAGE_2, ITEM, [NAME], ['x_again']),
++    ];
++    for (const removed of [false, true]) {
++      const r = propose(
++        [
++          ...(removed ? [{ op: 'remove', id: SECRET } as const] : []),
++          add(page(ROLE_PAGE, DRAFT_TYPE, [SECRET])),
++        ],
++        { draft, pagesOnly: true },
++      );
++      expect(JSON.stringify(r.drawn.pages)).toContain('x_again');
++      expect(JSON.stringify(r.wanted)).not.toContain(SECRET);
++      expect(JSON.stringify(r.got)).not.toContain(SECRET);
++    }
 +  });
 +
 +  it('counts the id of a block as no proof that the server shows a field', () => {
@@ -892,5 +1143,150 @@ index 000000000..005c95289
 +    }
 +    // Not empty: the two answers are often the same.
 +    expect(equal).toBeGreaterThan(30);
++  });
++
++  // Drafts and proposals as `applyOps` makes them, so a field of the workspace's own goes without a
++  // trace, comes back under its id, takes another key or type; for both previews of §8.3.
++  it.each([1, 2, 3, 4])('random operations (seed %i): only the named gap shows more', (seed) => {
++    const rng = new Rng(seed * 7919);
++    const some = <T>(list: readonly T[], p = 0.5): T[] => list.filter(() => rng.chance(p));
++    const TYPES = [ITEM, OTHER, DRAFT_TYPE];
++    const OWN = [NAME, SECRET, OTHER_NAME, NEW, ADDED];
++    const FIELDS = [...OWN, T_OPEN, T_SECRET];
++    const PAGES = [PAGE, PAGE_2];
++    const VIEWS = [VIEW, VIEW_2];
++    const OWN_KEYS = ['x_a', 'x_b', 'x_c'];
++    const anyField = (f: string) =>
++      field(f, rng.pick(TYPES), rng.pick(OWN_KEYS), { order: rng.int(9) });
++    const limited = () => (rng.chance(0.2) ? { roles: [rng.pick([ROLE, OTHER_ROLE])] } : {});
++    const anyPage = (p: string) =>
++      page(p, rng.pick(TYPES), some(FIELDS, 0.4), some([...OWN_KEYS, 't_open']), limited());
++    const anyView = (v: string) =>
++      object(v, 'view', v === VIEW ? 'x_view' : 'x_view_2', {
++        name: { en: 'View' },
++        typeId: rng.pick(TYPES),
++        columns: [rng.pick(FIELDS)],
++        ...limited(),
++      });
++    const anyRole = (r: string) => {
++      const rules = some(TYPES, 0.8).map((t) => [
++        t,
++        { ...all, fields: Object.fromEntries(some(FIELDS, 0.3).map((f) => [f, 'hidden'])) },
++      ]);
++      return object(r, 'role', r === ROLE ? 'x_role' : 'x_other_role', {
++        ...roleBody(Object.fromEntries(rules)),
++      });
++    };
++    /** `doc` after some operations; one `applyOps` refuses is left out. */
++    const edited = (base: ConfigDoc, start: ConfigDoc, times: number): ConfigDoc => {
++      let doc = start;
++      for (let k = 0; k < times; k++) {
++        const target = rng.pick([
++          ...FIELDS,
++          ...FIELDS,
++          ...TYPES,
++          ...PAGES,
++          ...PAGES,
++          ...VIEWS,
++          ROLE,
++        ]);
++        const made = PAGES.includes(target)
++          ? anyPage(target)
++          : VIEWS.includes(target)
++            ? anyView(target)
++            : target === ROLE
++              ? anyRole(target)
++              : TYPES.includes(target)
++                ? type(target, `x_type_${target.slice(-1)}`)
++                : anyField(target);
++        const there = doc.objects.some((o) => o.id === target);
++        const ops: DraftOp[] = rng.chance(0.4)
++          ? [{ op: 'remove', id: target }]
++          : [there || target === T_OPEN || target === T_SECRET ? update(made) : add(made)];
++        if (there && rng.chance(0.2)) ops[0] = { op: 'restore', id: target };
++        try {
++          doc = applyOps({ owner: 'tenant', layers: [layer], base, doc }, ops);
++        } catch (error) {
++          if (!(error instanceof ConfigFormatError)) throw error;
++        }
++      }
++      return doc;
++    };
++    let gaps = 0;
++    let checked = 0;
++    for (let i = 0; i < 300; i++) {
++      // Published: one live field per key and type, as every version has it.
++      const own = new Map(some(OWN, 0.7).map((f) => [f, anyField(f)] as const));
++      const byKey = new Map(
++        [...own.values()].map((f) => [`${f.key} ${(f as { body: Body }).body.typeId}`, f]),
++      );
++      const published = [
++        ...some(TYPES, 0.8).map((t) => type(t, `x_type_${t.slice(-1)}`)),
++        ...byKey.values(),
++        anyRole(ROLE),
++        anyPage(PAGE),
++        anyView(VIEW),
++      ];
++      const draft = edited(docOf(published), docOf(published), rng.int(10));
++      const next = edited(docOf(published), draft, 1 + rng.int(8));
++      const pagesOnly = rng.chance(0.4);
++      const { drawn, got, wanted } = propose(() => next, {
++        published,
++        draft: draft.objects,
++        pagesOnly,
++      });
++      // The gap: keys of published fields the server hides, of which the draft holds no entry.
++      const listed = new Set(drawn.recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
++      const gone = published.filter(
++        (o) =>
++          o.kind === 'field' &&
++          !listed.has(o.id) &&
++          !draft.objects.some((d) => d.id === o.id && d.key === o.key),
++      );
++      const goneKeys = new Set(gone.map((o) => o.key));
++      // Shown all the same: a new field with such a key, by its own id, and the word of a formula
++      // that is the key of a shown field too.
++      const reused = next.objects.filter(
++        (o) =>
++          o.kind === 'field' && goneKeys.has(o.key) && !published.some((was) => was.id === o.id),
++      );
++      const shownKeys = new Set(
++        [...got.recordTypes.flatMap((t) => t.fields), ...reused].map((f) => f.key),
++      );
++      const isGap = (x: string): boolean => {
++        const word = / formulas (\w+)$/.exec(x)?.[1];
++        if (word !== undefined) return goneKeys.has(word) && shownKeys.has(word);
++        return reused.some((f) => x.includes(f.id));
++      };
++      const parts = (c: ResolvedConfig): string[] => [
++        ...c.recordTypes.flatMap((t) => t.fields.map((f) => `field ${t.id} ${JSON.stringify(f)}`)),
++        ...c.pages.flatMap(({ id: p }) => [
++          `page ${p}`,
++          ...Object.entries(pageOf(c, p)).flatMap(([part, list]) =>
++            (list ?? []).map((x) => `${p} ${part} ${String(x)}`),
++          ),
++        ]),
++        ...(c.views ?? []).map((v) => `view ${JSON.stringify(v)}`),
++        ...c.heldRoleIds.map((r) => `role ${r}`),
++      ];
++      const right = new Set(parts(wanted));
++      const more = parts(got).filter((x) => !right.has(x));
++      const named = more.filter(isGap);
++      expect(
++        more.filter((x) => !named.includes(x)),
++        `run ${i}, pages only ${pagesOnly}`,
++      ).toEqual([]);
++      // Never a hidden field itself, by its id: only the proposal's own.
++      const pagesText = JSON.stringify(got.pages);
++      for (const f of gone) {
++        if (JSON.stringify(wanted.pages).includes(f.id)) continue;
++        expect(pagesText, `run ${i}, id of a hidden field`).not.toContain(f.id);
++      }
++      gaps += named.length > 0 ? 1 : 0;
++      checked += more.length === 0 ? 1 : 0;
++    }
++    // Not empty: the gap is met, and most answers show nothing more.
++    expect(gaps).toBeGreaterThan(0);
++    expect(checked).toBeGreaterThan(200);
 +  });
 +});

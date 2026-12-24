@@ -194,6 +194,93 @@ index 000000000..4113907ab
 +## Skipped
 +
 +None.
+diff --git a/autobuild/reports/TUI05S06.md b/autobuild/reports/TUI05S06.md
+new file mode 100644
+index 000000000..ed05431d4
+--- /dev/null
++++ b/autobuild/reports/TUI05S06.md
+@@ -0,0 +1,81 @@
++STATUS: DONE
++
++# TUI05S06: the formula tools of the builder
++
++Built ahead in the worktree. New: `packages/records/src/formula/modes.ts`,
++`packages/builder/src/formulas/{tools.tsx,names.ts,LazyFormulaEditor.tsx}`, `packages/records/test/formula/modes.test.ts`,
++`packages/builder/test/formulas/{names.test.ts,tools.test.tsx}`. Changed: `packages/records/src/model/index.ts` (exports
++`computedModes`, `formatPattern`, `parsePattern`), `packages/builder/src/source.ts` (`formulas` in `BuilderApi`),
++`packages/builder/src/Builder.tsx` (the provider; the rest of its diff is indentation, see `git diff -w`), `docs/DECISIONS.md` (four lines).
++No text was missing, so the catalogs are unchanged. `packages/ui` is unchanged: the scan found nothing to mend.
++
++Verify: exit 0 in 7257 s
++
++That time includes about 90 minutes of waiting for both heavy places; the run itself says `verify: ok in 1858.7 s`, `pnpm check ok in 100.4 s`,
++`Tests 72743 passed | 50 skipped`. Its three files (`TUI05S06-verify.log`, `-tree.json`, `-vitest.json`) are in `/tmp/tui05-iso-S06/dottmp/`, copied into the worktree's `.tmp/`.
++No file under `packages/`, `apps/`, `tools/` or `e2e/` changed after its start: `verified TUI05S06`, run before this report existed, stopped only at the missing line above.
++
++Scanned once: 5 states, 0 findings
++
++- States: empty with its hint, suggestions open, an error with its place, correct, check failed. Each in English at 1280 x 800 and in `ar-XB` at 390 x 844: 10 scans.
++- No finding of any impact, not only none that is serious or critical. `scrollWidth <= clientWidth` in all ten (1280 and 390). Playwright: `10 passed (41.8s)`.
++- The three temporary files were deleted before the full verify: `! ls apps/client | grep -q editor-scan && ! ls e2e | grep -q editor-scan` holds.
++
++## Done when
++
++- **Null in three cases, not otherwise; modes equal `plansOf`.** `tools.test.tsx`: null without the feature, without `config.edit.data`, without the API, and outside the builder; given otherwise.
++  `modes.test.ts`: a table of 15 fields (save, read, job, stored, refused, broken, circular, unknown type), and equality with `plansOf` over every type.
++- **Names.** `names.test.ts` compares the offered names with `formulaEnv` in both directions, on a type with one field of every type in `FIELD_TYPE_KEYS`, with collisions, two references to one type, and behind relations.
++  It also runs every offered path through `planFormula`. A field type this build does not know is left out and breaks nothing.
++- **One import.** `tools.test.tsx` reads the sources: only `LazyFormulaEditor.tsx` names `@erp/ui/formula-editor`, by types and one `import()`.
++- **`pnpm bundle:report`: exit 0.** `The formula parser is not in the shell.` Shell 321.45 kB before and after; builder chunk 36.16 to 36.42 kB; all lazy chunks 1,045.93 to 1,046.19 kB.
++  Nothing uses the editor yet, so in this build it is in no file at all. To see that the lazy import works, a throwaway build used the editor and `computedModes` in the builder:
++  the editor got a chunk of its own (`formula-editor-*.js`, 4.27 kB), the parser went into the builder's chunk (85.55 kB), neither into the shell, and the shell was 322.76 kB (+1.3 kB). S08 will see about these numbers.
++- **Nothing using the tools.** `tools.test.tsx` walks through the builder's sections with the feature on: no `formulas.*` call, and the same HTML as without the feature.
++- **Commands.** The step's narrow command, run twice at the end: `15 passed` files, `297 passed` tests, exit 0 both times. `keys TUI05S01`: `30 keys`. `titles ... 28`: ok. `asserts TUI05S06`: ok.
++  `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- **Board order on success after an API call.** This step draws no success message, but `retry` and `check` answer callers that will. One test runs the tools through the real oRPC client with only its link faked: the paths and inputs sent, and a refused `retry` that reaches the caller as an error.
++  No procedure named `bind`, `valueOf`, `toString` or `toJSON` is called.
++
++## To know for the gate
++
++`apps/client/test/page-data-builder.test.tsx`, which the step's command runs, has a first case near its limit of 5 s when this machine is busy. When that case times out, the ten after it fail too.
++It went red in 5 of my runs, all while other steps' runs were busy. I compared it with and without this step's product changes, four times each, in turn, at a load of 7 to 9:
++4.5 to 5.2 s without, 4.1 to 5.3 s with. So it is not caused by this step. It passed in the full verify (4.6 s for the whole file) and in both last runs (load about 4). The file was not changed. If it is red in the gate, look at the load first.
++
++For the pull request:
++
++- In the builder: `import { LazyFormulaEditor } from '../formulas/LazyFormulaEditor.tsx'` (its types come from there too). Elsewhere: `import { FormulaEditor } from '@erp/ui/formula-editor'`. Both take the same props; the lazy one loads the editor's code when it is first drawn.
++- Props: `label`, `value`, `onChange`, `names`, `functions`; then either `check(formula)` (called 300 ms after the last edit) or `issues` (problems the caller already has). Optional: `id`, `hint`, `checkKey` (another value checks the same text again), `onResult` (null while unchecked), `debounceMs`, `maxLength` (4,000), `disabled`.
++- `useFormulaTools()` gives `{ check, functions, status, retry }`, or null without the feature `records.formulas`, the API or the right `config.edit.data`: then draw no formula control. The function list is loaded when the first control uses the tools.
++- `formulaNames(types, typeId, { cross, lang, systemLabel? })` gives the names a formula on that record type may use. `cross` is true for a computed field and a rule, false for a default and a show-when condition.
++- `computedModes(schema)` of `@erp/records/model` says for each computed field whether it is `save`, `read` or `job`; lists cannot sort, filter or total by a `read` field.
++
++With names of one's own:
++
++```tsx
++const names: FormulaName[] = [
++  { name: 'trigger', label: 'Trigger', kind: 'variable', children: () => [
++    { name: 'amount', label: 'Amount', kind: 'field' },
++  ] },
++];
++const tools = useFormulaTools();
++if (!tools) return null;
++return (
++  <LazyFormulaEditor label={label} value={text} onChange={setText}
++    names={names} functions={tools.functions} issues={issues} />
++);
++```
++
++## Deviations
++
++- `formulaNames` with `cross: false` offers a reference as a plain field, not as a way to its record. A3.4 has relations in both cases, but the check refuses `customer.name` in a default and a show-when condition (`not_allowed_here`); a test shows it.
++- `formulaNames` has one optional option more than A3.4: `systemLabel`, for the catalog labels of the system names (`records:list.system.*`).
++- The usable field types are read from `FIELD_TYPES` (all but `attachment`), not listed by hand. Main's `legalEntity` stands in that table and in main's `formulaEnv`, so it should be offered after the merge without a change here; that could not be tested on this tree.
++- `autobuild/steps/tui05-checks.mjs` differs from HEAD in this worktree. The orchestrator changed it (the full verify takes both heavy places); I did not.
++- The loading text is `builder:loading`, as A4 says. It reads "Loading the draft…", which is not quite right beside a formula; `common:loading` ("Loading…") would fit better.
++- Existing code (rule 14): nothing generic to build, no search.
++
++## Skipped
++
++None.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index 325cea62f..f37591305 100644
 --- a/docs/DECISIONS.md
@@ -703,10 +790,10 @@ index 3e1de83c1..eaa91bd59 100644
  
 diff --git a/packages/builder/test/formulas/names.test.ts b/packages/builder/test/formulas/names.test.ts
 new file mode 100644
-index 000000000..a375d93a2
+index 000000000..9fc228cff
 --- /dev/null
 +++ b/packages/builder/test/formulas/names.test.ts
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,231 @@
 +// `formulaNames` offers exactly the names the formula language resolves (`formulaEnv` of
 +// `@erp/records/formula`, which the server's check uses), on a schema with every field type.
 +import {
@@ -891,7 +978,9 @@ index 000000000..a375d93a2
 +      return r.ok ? [] : r.issues.map((i) => i.code);
 +    };
 +    for (const [purpose, cross] of [
++      ['default', false],
 +      ['showWhen', false],
++      ['computed', true],
 +      ['rule', true],
 +    ] as const) {
 +      const paths = offered(DEAL, cross).flatMap((n) =>
@@ -905,7 +994,9 @@ index 000000000..a375d93a2
 +      for (const src of paths) expect([src, ...codes(purpose, src)]).toEqual([src]);
 +    }
 +    // The way over a relation, which `cross: false` leaves out, is refused there.
-+    expect(codes('showWhen', 'ISBLANK(x_reference.name)')).toEqual(['not_allowed_here']);
++    for (const purpose of ['default', 'showWhen'] as const) {
++      expect(codes(purpose, 'ISBLANK(x_reference.name)')).toEqual(['not_allowed_here']);
++    }
 +  });
 +
 +  it('draws a type it does not know, and one with odd fields, without breaking', () => {
@@ -2258,10 +2349,10 @@ index a3440d571..c7400446c 100644
    it('ar-XB is up to date (run pnpm i18n:test-language)', () => {
 diff --git a/packages/records/src/formula/modes.ts b/packages/records/src/formula/modes.ts
 new file mode 100644
-index 000000000..2750d43a1
+index 000000000..07b401fd6
 --- /dev/null
 +++ b/packages/records/src/formula/modes.ts
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,20 @@
 +// `computedModes`: the mode of every computed field of a schema (docs/design/part-07.md 2.21), for
 +// a screen that must know which fields a list can sort, filter and total by. The mode is derived
 +// from the formula, never stored in the field. Safe for the browser; it loads the parser, as
@@ -2272,7 +2363,8 @@ index 000000000..2750d43a1
 +/**
 + * By field id: `save` (stored when its record is saved), `read` (calculated when shown: it does not
 + * exist for sorting, filtering, grouping and totals) or `job` (stored, calculated by a job). A field
-+ * that is not computed, or whose formula is not correct, has none. Cached like `plansOf`.
++ * that is not computed, or whose formula is not correct, has none. The plans are
++ * cached per schema object (`plansOf`); the map is a new one at every call.
 + */
 +export function computedModes(schema: SchemaView): ReadonlyMap<string, 'save' | 'read' | 'job'> {
 +  const modes = new Map<string, 'save' | 'read' | 'job'>();

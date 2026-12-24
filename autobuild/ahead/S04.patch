@@ -195,10 +195,10 @@ index 000000000..4113907ab
 +
 +None.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 325cea62f..69ae82a00 100644
+index 325cea62f..69b77807f 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -7840,3 +7840,9 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
+@@ -7840,3 +7840,11 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
  - TUI05 plan: a full `pnpm verify` that ends with exit 1 counts for a step only when `node autobuild/steps/tui05-checks.mjs verified <step>` says so: only `pnpm test` failed, at least 60,000 tests ran without an unhandled error, every failed test is on the list in that script by file and title, none is in a package whose product code the step changed, and each red file passes alone. The list: `inbox/send/window.test.ts` (KINB5, "through the job"), `inbox/ai/kpi.test.ts` (KINB9), `csv/csv-reporting.test.ts`, `ads-wire-tiktok` (`createAdGroup reads … damaged answers`, `harden/files.test.ts` with its 1 s bounds), `runtime/test/feed.test.ts` ("the poller: timing"), `permissions/test/matrix/scopes.test.ts` and `db/test/contract/sql-isolation.test.ts`. The last two only when a time limit was reached, and never in S03, S06, S12, S12b, S23, S24, S27 and S28. Why: these go red under load on this machine without a change of theirs; no test, limit or check is changed.
  - TUI05 plan: `views.core`, `records.formulas` and `ai.builder` are on in the seeded workspace globex and off in acme, where "without the function" is tested; they stay in no plan. The recalculation of 3,000 records is proven by a server test, not in the browser (QU05.37), because the browser suite has room for 100 s from this track.
  - TUI05 plan: a starting value in a new record is, first that applies: typed, copied (`copyFrom`), the block's own `defaults`, the formula default (ruling of the chain session, 23 December 2026).
@@ -208,6 +208,8 @@ index 325cea62f..69ae82a00 100644
 +- TUI05S04: a dot is added after a relation only while another reference may be walked (two at most; one field after a reverse relation or the last variable of a path, and a variable may hold variables, as `trigger.record.amount`), so a suggestion does not lead to `relation_too_deep`.
 +- TUI05S04: a text of white space only counts as empty and is not checked; when both `check` and `issues` are given, `check` wins.
 +- TUI05S04: the place of an error counts characters (an emoji is one), while `setSelectionRange` uses the UTF-16 offsets of the issue.
++- TUI05S04 review: the list follows an input-method composition too, as phone keyboards compose every word (Android never opened it); the keys of a composition are still left alone. A paste, a drop and an undo do not open it.
++- TUI05S04 review: names, ids and functions match without the capitals of the language (Turkish), labels with them; the number of suggestions is also visible when more match than the 8 drawn.
 diff --git a/e2e/README.md b/e2e/README.md
 index c1eff853f..01d44ce51 100644
 --- a/e2e/README.md
@@ -1267,10 +1269,10 @@ index 4077b5baf..d7e69f26c 100644
      "cmdk": "catalog:",
 diff --git a/packages/ui/src/formula-editor/FormulaEditor.tsx b/packages/ui/src/formula-editor/FormulaEditor.tsx
 new file mode 100644
-index 000000000..2061cd560
+index 000000000..9d2d1fa51
 --- /dev/null
 +++ b/packages/ui/src/formula-editor/FormulaEditor.tsx
-@@ -0,0 +1,381 @@
+@@ -0,0 +1,399 @@
 +// The formula editor (docs: A3.3 and A4 of track TUI05): a text area with suggestions, the call's
 +// signature and the first error with its place. The caller gives the names, the functions and
 +// the check; nothing here knows the builder or a server.
@@ -1353,6 +1355,10 @@ index 000000000..2061cd560
 +  };
 +}
 +
++/** The key belongs to an input method. Safari ends the composition first: only 229 tells it then. */
++const inComposition = (event: globalThis.KeyboardEvent) =>
++  event.isComposing || event.keyCode === 229;
++
 +/** Line and character (counted in characters, not UTF-16 units) and the marked piece of a line. */
 +function placeOf(text: string, issue: FormulaIssueView) {
 +  if (issue.from === undefined) return null;
@@ -1414,7 +1420,7 @@ index 000000000..2061cd560
 +  useEffect(() => {
 +    if (!shown) return;
 +    const stop = (event: globalThis.KeyboardEvent) => {
-+      if (event.key !== 'Escape' || event.isComposing || event.target !== area.current) return;
++      if (event.key !== 'Escape' || inComposition(event) || event.target !== area.current) return;
 +      event.preventDefault();
 +      event.stopPropagation();
 +      close();
@@ -1450,7 +1456,7 @@ index 000000000..2061cd560
 +  };
 +
 +  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-+    if (composing.current || event.nativeEvent.isComposing || disabled) return;
++    if (composing.current || inComposition(event.nativeEvent) || disabled) return;
 +    if (event.ctrlKey && (event.key === ' ' || event.code === 'Space')) {
 +      event.preventDefault();
 +      setCaret(event.currentTarget.selectionStart);
@@ -1525,15 +1531,16 @@ index 000000000..2061cd560
 +          setCaret(selectionStart);
 +          onChange(next);
 +          const kind = (event.nativeEvent as InputEvent).inputType ?? '';
-+          if (!composing.current) follow(next, selectionStart, !kind.startsWith('delete'));
++          // Phone keyboards compose every word, so the list follows a composition too; only the keys
++          // are left to it. A paste, a drop, an undo or a deletion is not typing.
++          follow(next, selectionStart, !/^(delete|history|insertFrom)/.test(kind));
 +        }}
 +        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
 +        onCompositionStart={() => {
 +          composing.current = true;
 +        }}
-+        onCompositionEnd={(event) => {
++        onCompositionEnd={() => {
 +          composing.current = false;
-+          follow(event.currentTarget.value, event.currentTarget.selectionStart, true);
 +        }}
 +        onKeyDown={onKeyDown}
 +        onClick={close}
@@ -1577,7 +1584,11 @@ index 000000000..2061cd560
 +          </div>
 +        ))}
 +      </div>
-+      <p role="status" className="sr-only">
++      {/* Seen too when more match than are drawn: by touch or mouse, typing on is the way to them. */}
++      <p
++        role="status"
++        className={items.length > SHOWN ? 'text-[13px] text-muted-foreground' : 'sr-only'}
++      >
 +        {shown ? t('formula:editor.count', { count: items.length }) : ''}
 +      </p>
 +      {fn && (
@@ -1645,7 +1656,16 @@ index 000000000..2061cd560
 +        </Button>
 +      )}
 +      {failed && (
-+        <Button type="button" variant="outline" className="self-start" onClick={retry}>
++        <Button
++          type="button"
++          variant="outline"
++          className="self-start"
++          onClick={() => {
++            // The button goes away with the message; the focus must not go with it.
++            area.current?.focus();
++            retry();
++          }}
++        >
 +          {t('formula:editor.retry')}
 +        </Button>
 +      )}
@@ -1668,10 +1688,10 @@ index 000000000..df50985cb
 +} from './types.ts';
 diff --git a/packages/ui/src/formula-editor/suggest.ts b/packages/ui/src/formula-editor/suggest.ts
 new file mode 100644
-index 000000000..37dfecd04
+index 000000000..12b388575
 --- /dev/null
 +++ b/packages/ui/src/formula-editor/suggest.ts
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,224 @@
 +// What can be written at the cursor. Pure text work: the editor imports no parser, so this reads
 +// only what it needs (words, text literals, brackets). The check of the caller decides what is right.
 +import type { FormulaFunction, FormulaName } from './types.ts';
@@ -1705,6 +1725,7 @@ index 000000000..37dfecd04
 +const WORD = /[\p{L}\p{M}\p{N}_]/u;
 +const DOTTED_END = /[\p{L}\p{M}\p{N}_.]*$/u;
 +const DOTTED_START = /^\s*([\p{L}\p{M}\p{N}_.]+)/u;
++const SIGN = /[(),=<>&+*/]/;
 +
 +interface Literal {
 +  from: number;
@@ -1737,13 +1758,15 @@ index 000000000..37dfecd04
 +}
 +
 +export function wordAt(text: string, caret: number): WordAt {
-+  const literal = literals(text).find(
-+    (l) => caret > l.from && (l.close === -1 || caret <= l.close),
-+  );
++  const all = literals(text);
++  const literal = all.find((l) => caret > l.from && (l.close === -1 || caret <= l.close));
 +  if (literal) {
++    // A quote just typed before other literals takes the next one's opening quote for its end; the
++    // last literal is then open. What follows the cursor is formula and stays.
++    const stray = all.at(-1)?.close === -1 && SIGN.test(text.slice(caret, literal.close));
 +    return {
 +      from: literal.from,
-+      to: literal.close === -1 ? caret : literal.close + 1,
++      to: literal.close === -1 || stray ? caret : literal.close + 1,
 +      word: text.slice(literal.from + 1, caret),
 +      path: [],
 +      literal: true,
@@ -1840,8 +1863,13 @@ index 000000000..37dfecd04
 +  lang: string,
 +): Suggestion[] {
 +  const at = wordAt(text, caret);
-+  const lower = (s: string) => s.toLocaleLowerCase(lang);
-+  const word = lower(at.word);
++  // Names and ids are written the same in every language (in Turkish `IF` is no capital of `if`);
++  // a label is compared as its reader writes it.
++  const name = at.word.toLowerCase();
++  const label = at.word.toLocaleLowerCase(lang);
++  const starts = (s: string) => s.toLowerCase().startsWith(name);
++  const has = (s: { name: string; label: string }) =>
++    s.name.toLowerCase().includes(name) || s.label.toLocaleLowerCase(lang).includes(label);
 +  const scope = namesAt(text, at.literal ? at.from : caret, names);
 +  const { from, to } = at;
 +
@@ -1849,16 +1877,14 @@ index 000000000..37dfecd04
 +    const compared = choiceAt(text, from)?.split('.');
 +    const last = compared?.pop();
 +    const field = compared && walk(compared, scope).list.find((n) => n.name === last);
-+    const options = field?.options ?? [];
-+    const starts = (o: { id: string; label: string }) =>
-+      lower(o.id).startsWith(word) || lower(o.label).startsWith(word);
-+    const has = (o: { id: string; label: string }) =>
-+      lower(o.id).includes(word) || lower(o.label).includes(word);
-+    return [...options.filter(starts), ...options.filter((o) => !starts(o) && has(o))].map((o) => {
++    const options = (field?.options ?? []).map((o): Suggestion => {
 +      const insert = `"${o.id.replaceAll('"', '""')}"`;
 +      const cursor = insert.length;
 +      return { kind: 'option', label: o.label, name: o.id, from, to, insert, cursor, again: false };
 +    });
++    const begins = (o: Suggestion) =>
++      starts(o.name) || o.label.toLocaleLowerCase(lang).startsWith(label);
++    return [...options.filter(begins), ...options.filter((o) => !begins(o) && has(o))];
 +  }
 +
 +  if (/^\p{N}/u.test(at.word)) return [];
@@ -1886,11 +1912,8 @@ index 000000000..37dfecd04
 +      again: false,
 +    };
 +  });
-+  const starts = (s: Suggestion) => lower(s.name).startsWith(word);
-+  const first = [...named.filter(starts), ...called.filter(starts)];
-+  const rest = [...named, ...called].filter(
-+    (s) => !starts(s) && (lower(s.name).includes(word) || lower(s.label).includes(word)),
-+  );
++  const first = [...named, ...called].filter((s) => starts(s.name));
++  const rest = [...named, ...called].filter((s) => !starts(s.name) && has(s));
 +  return [...first, ...rest];
 +}
 diff --git a/packages/ui/src/formula-editor/types.ts b/packages/ui/src/formula-editor/types.ts
@@ -1951,10 +1974,10 @@ index 000000000..f32430cd9
 +}
 diff --git a/packages/ui/test/formula-editor/formula-editor.test.tsx b/packages/ui/test/formula-editor/formula-editor.test.tsx
 new file mode 100644
-index 000000000..1188df7e7
+index 000000000..ce8a4a7ef
 --- /dev/null
 +++ b/packages/ui/test/formula-editor/formula-editor.test.tsx
-@@ -0,0 +1,439 @@
+@@ -0,0 +1,473 @@
 +import { I18nextProvider, initI18n } from '@erp/i18n';
 +import { act, type ReactNode, useState } from 'react';
 +import { createRoot, type Root } from 'react-dom/client';
@@ -2075,6 +2098,14 @@ index 000000000..1188df7e7
 +    expect(options()).toHaveLength(8);
 +    expect(selected()?.getAttribute('aria-posinset')).toBe('1');
 +    expect(selected()?.getAttribute('aria-setsize')).toBe(String(all));
++    // More than drawn: the number is there for the eye too.
++    const count = document.querySelector('[role="status"]');
++    expect(count?.textContent).toBe(`${all} suggestions`);
++    expect(count?.classList.contains('sr-only')).toBe(false);
++    type('gro');
++    expect(count?.classList.contains('sr-only')).toBe(true);
++    type('', 0, 'deleteContentBackward');
++    press(' ', { ctrlKey: true });
 +    press('PageDown');
 +    expect(selected()?.getAttribute('aria-posinset')).toBe('9');
 +    expect(options()).toHaveLength(8);
@@ -2209,7 +2240,13 @@ index 000000000..1188df7e7
 +    expect(stateLine().textContent).toBe('The formula could not be checked.');
 +    expect(area().getAttribute('aria-invalid')).toBe('false');
 +    expect(onResult.mock.calls.every(([r]) => r === null)).toBe(true);
-+    act(() => button('Check again')?.click());
++    // The button goes away; the focus goes to the text area, not to the page.
++    act(() => {
++      button('Check again')?.focus();
++      button('Check again')?.click();
++    });
++    expect(button('Check again')).toBeUndefined();
++    expect(document.activeElement).toBe(area());
 +    await wait(300);
 +    expect(stateLine().textContent).toBe('Correct. Result: Number');
 +  });
@@ -2248,27 +2285,47 @@ index 000000000..1188df7e7
 +    expect(options()).toHaveLength(0);
 +  });
 +
-+  it('QU05.21 opens on a letter, a dot and a quote only, and not during a composition', () => {
++  it('QU05.21 opens on a letter, a dot and a quote only', () => {
 +    mount();
 +    for (const text of ['1', '1 ', 'total(', '1.', '"a"']) {
 +      type(text);
 +      expect(options(), text).toHaveLength(0);
 +    }
++    type('total', 5, 'insertFromPaste');
++    expect(options()).toHaveLength(0);
 +    type('tot');
 +    type('to', 2, 'deleteContentBackward');
 +    expect(labels()).toEqual(['Gross total', 'Customer']);
 +    type('', 0, 'deleteContentBackward');
 +    expect(options()).toHaveLength(0);
-+    act(() => {
-+      area().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
-+    });
++  });
++
++  it('QU05.21 suggests during a composition, as phone keyboards type, and leaves it its keys', () => {
++    mount();
++    const compose = (name: string) =>
++      act(() => {
++        area().dispatchEvent(new CompositionEvent(name, { bubbles: true }));
++      });
++    compose('compositionstart');
 +    type('s', 1, 'insertCompositionText');
++    expect(labels()?.[0]).toBe('Status');
++    for (const key of ['Enter', 'Tab', 'ArrowDown', 'ArrowLeft'])
++      expect(press(key).defaultPrevented, key).toBe(false);
++    expect(press('Escape', { isComposing: true }).defaultPrevented).toBe(false);
++    expect(selected()?.textContent).toContain('Status');
++    expect(area().value).toBe('s');
++    compose('compositionend');
++    // Safari sends the key that ended the composition after its end, as 229.
++    expect(press('Enter', { keyCode: 229 }).defaultPrevented).toBe(false);
++    expect(area().value).toBe('s');
++
++    // A touch on a suggestion ends the composition; the list does not open again.
++    compose('compositionstart');
++    type('st', 2, 'insertCompositionText');
++    act(() => options()[0]?.click());
++    compose('compositionend');
++    expect(area().value).toBe('status');
 +    expect(options()).toHaveLength(0);
-+    expect(press('Enter').defaultPrevented).toBe(false);
-+    act(() => {
-+      area().dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
-+    });
-+    expect(options().length).toBeGreaterThan(0);
 +  });
 +
 +  it('QU05.21 Escape closes the list only, so a dialog around it stays open', () => {
@@ -2453,10 +2510,10 @@ index 000000000..3d91a485e
 +];
 diff --git a/packages/ui/test/formula-editor/suggest.test.ts b/packages/ui/test/formula-editor/suggest.test.ts
 new file mode 100644
-index 000000000..1274a5bb8
+index 000000000..4aacc410d
 --- /dev/null
 +++ b/packages/ui/test/formula-editor/suggest.test.ts
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,154 @@
 +import { describe, expect, it } from 'vitest';
 +import { callAt, choiceAt, suggestionsAt, wordAt } from '../../src/formula-editor/suggest.ts';
 +import { functions, names } from './names.ts';
@@ -2488,6 +2545,9 @@ index 000000000..1274a5bb8
 +    ['status = "in|', { from: 9, to: 12, word: 'in', literal: true }],
 +    ['"a""b|"', { from: 0, to: 6, word: 'a""b', literal: true }],
 +    ['"a" & na|', { word: 'na', literal: false }],
++    // A quote just typed before other literals: the formula after the cursor is not its text.
++    ['IF(status = "in|, "a", "b")', { from: 12, to: 15, word: 'in', literal: true }],
++    ['IN(status, "Open, wai|ting")', { from: 11, to: 26, word: 'Open, wai', literal: true }],
 +  ])('%s', (marked, expected) => {
 +    expect(wordAt(...at(marked))).toMatchObject(expected);
 +  });
@@ -2540,6 +2600,13 @@ index 000000000..1274a5bb8
 +    expect(offered('ROU|')).toEqual(['ROUND']);
 +  });
 +
++  it('finds names and functions whatever the capitals of the language', () => {
++    const turkish = (word: string) =>
++      suggestionsAt(word, word.length, names, functions, 'tr').map((s) => s.name);
++    expect(turkish('if')).toEqual(['IF']);
++    expect(turkish('SWI')).toEqual(['SWITCH']);
++  });
++
 +  it('offers every name and function on an empty word, and nothing for a number', () => {
 +    expect(offered('1 + |')).toEqual([
 +      ...names.map((n) => n.name),
@@ -2584,6 +2651,7 @@ index 000000000..1274a5bb8
 +    ['IN(status, "o1", "Do|', 'o2', 'IN(status, "o1", "o2"|'],
 +    ['SWITCH(status, "op|', 'o1', 'SWITCH(status, "o1"|'],
 +    ['COUNT(task WHERE assignee = "An|', 'a1', 'COUNT(task WHERE assignee = "a1"|'],
++    ['IF(status = "|, "a", "b")', 'o1', 'IF(status = "o1"|, "a", "b")'],
 +  ])('option ids in a literal: %s', (marked, id, expected) => {
 +    expect(accepted(marked, id)).toBe(expected);
 +  });

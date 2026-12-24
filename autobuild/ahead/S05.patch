@@ -656,10 +656,10 @@ index 000000000..837f7a8e5
 +}
 diff --git a/packages/blocks/src/blocks/form/live.tsx b/packages/blocks/src/blocks/form/live.tsx
 new file mode 100644
-index 000000000..275a42d21
+index 000000000..13c50c668
 --- /dev/null
 +++ b/packages/blocks/src/blocks/form/live.tsx
-@@ -0,0 +1,546 @@
+@@ -0,0 +1,549 @@
 +// What a form does with the formulas of its record type (docs/design/part-07.md 4.7): live values
 +// of computed fields, formula defaults, show-when fields and rules. The form block calls
 +// `useFormLogic` and draws `LiveField`, `FieldMessages` and `FormMessages`. The evaluation
@@ -887,16 +887,17 @@ index 000000000..275a42d21
 +    if (!code || !plans) return null;
 +    if (!editing) return code.createRow(plans, type, joined(draft, starting, {}), drawn, at);
 +    if (!base) return null;
-+    const values: Record<string, StoredValue> = { ...base.values };
++    // An empty answer of the server stays as `null`: a condition may read it, unlike a missing one.
++    const values: ValuesPatch = { ...base.values };
 +    for (const [id, value] of Object.entries(draft)) {
 +      if (value === null) delete values[id];
 +      else values[id] = value;
 +    }
 +    for (const [id, entry] of Object.entries(entries ?? {})) {
-+      if (entry.value === null) delete values[id];
++      if (entry.error !== undefined) delete values[id];
 +      else values[id] = entry.value;
 +    }
-+    return { row: { ...base, values } };
++    return { row: { ...base, values: values as Values } };
 +  };
 +
 +  // ---------- which fields are drawn ----------
@@ -1011,7 +1012,9 @@ index 000000000..275a42d21
 +  useEffect(() => {
 +    if (focusRequest === 0) return;
 +    const { order, messages: now } = target.current;
-+    const field = order.find((id) => now.has(id));
++    // Only what stops the save asks for the focus; a value that cannot be calculated does not.
++    const stops = (id: string) => now.get(id)?.find((m) => m.alert);
++    const field = order.find(stops);
 +    if (field === undefined) {
 +      topRef.current?.focus();
 +      return;
@@ -1023,7 +1026,7 @@ index 000000000..275a42d21
 +      ? element
 +      : element?.querySelector<HTMLElement>(focusable);
 +    // A field without a control (read-only) takes the focus at its message.
-+    (control ?? document.getElementById(now.get(field)?.[0]?.id ?? ''))?.focus();
++    (control ?? document.getElementById(stops(field)?.id ?? ''))?.focus();
 +  }, [focusRequest, controls]);
 +
 +  const [announce, setAnnounce] = useState('');
@@ -1269,7 +1272,7 @@ index 000000000..6f47c03c0
 +  );
 +}
 diff --git a/packages/blocks/src/fields/FieldInput.tsx b/packages/blocks/src/fields/FieldInput.tsx
-index a8caf0512..e6394f5f0 100644
+index a8caf0512..4a12d8f76 100644
 --- a/packages/blocks/src/fields/FieldInput.tsx
 +++ b/packages/blocks/src/fields/FieldInput.tsx
 @@ -34,6 +34,8 @@ export interface FieldInputProps {
@@ -1281,7 +1284,18 @@ index a8caf0512..e6394f5f0 100644
  }
  
  export const DEFAULT_CURRENCY = 'USD';
-@@ -90,7 +92,7 @@ function DraftControl(
+@@ -67,8 +69,9 @@ function DraftControl(
+       last.current = value;
+       setDraft(format(value));
+       setIssue(null);
++      onIssue?.(null);
+     }
+-  }, [value, format]);
++  }, [value, format, onIssue]);
+ 
+   const edit = (next: string) => {
+     setDraft(next);
+@@ -90,7 +93,7 @@ function DraftControl(
      dir: props.dir,
      className: CONTROL,
      'aria-invalid': issue ? true : undefined,
@@ -1290,7 +1304,7 @@ index a8caf0512..e6394f5f0 100644
      required: field.required,
    };
    return (
-@@ -146,8 +148,18 @@ function MoneyControl(props: FieldInputProps) {
+@@ -146,8 +149,18 @@ function MoneyControl(props: FieldInputProps) {
    );
  }
  
@@ -1310,7 +1324,7 @@ index a8caf0512..e6394f5f0 100644
    const { t, i18n } = useTranslation('records');
    const auto = useId();
    const id = props.id ?? auto;
-@@ -161,16 +173,11 @@ function ChoiceControl(props: FieldInputProps) {
+@@ -161,16 +174,11 @@ function ChoiceControl(props: FieldInputProps) {
          data-slot="field-input"
          data-type="choice"
          className={CONTROL}
@@ -1329,7 +1343,7 @@ index a8caf0512..e6394f5f0 100644
        >
          <option value="">{t('field.noChoice')}</option>
          {options.map((o) => (
-@@ -188,6 +195,7 @@ function ChoiceControl(props: FieldInputProps) {
+@@ -188,6 +196,7 @@ function ChoiceControl(props: FieldInputProps) {
        data-slot="field-input"
        data-type="multiChoice"
        className="flex flex-col gap-1"
@@ -1337,7 +1351,7 @@ index a8caf0512..e6394f5f0 100644
        disabled={props.disabled}
      >
        {options.map((o) => (
-@@ -198,11 +206,7 @@ function ChoiceControl(props: FieldInputProps) {
+@@ -198,11 +207,7 @@ function ChoiceControl(props: FieldInputProps) {
              checked={chosen.includes(o.id)}
              onChange={(e) => {
                const next = e.target.checked ? [...chosen, o.id] : chosen.filter((x) => x !== o.id);
@@ -1350,7 +1364,7 @@ index a8caf0512..e6394f5f0 100644
              }}
            />
            {label(o)}
-@@ -215,7 +219,7 @@ function ChoiceControl(props: FieldInputProps) {
+@@ -215,7 +220,7 @@ function ChoiceControl(props: FieldInputProps) {
  const PICKER_LIMIT = 20;
  
  function ReferenceControl(props: FieldInputProps) {
@@ -1359,7 +1373,7 @@ index a8caf0512..e6394f5f0 100644
    const { t } = useTranslation('records');
    const auto = useId();
    const id = props.id ?? auto;
-@@ -245,13 +249,10 @@ function ReferenceControl(props: FieldInputProps) {
+@@ -245,13 +250,10 @@ function ReferenceControl(props: FieldInputProps) {
    const ids = [...(selected ? [selected] : []), ...records.rows.map((r) => r.id)];
    const { labels } = useLabels(typeId, ids);
    const pick = (next: string | null) => {
@@ -1375,7 +1389,7 @@ index a8caf0512..e6394f5f0 100644
    };
    return (
      <span className="relative flex flex-col gap-1" data-slot="field-input" data-type="reference">
-@@ -262,6 +263,7 @@ function ReferenceControl(props: FieldInputProps) {
+@@ -262,6 +264,7 @@ function ReferenceControl(props: FieldInputProps) {
            role="combobox"
            aria-expanded={open}
            aria-controls={`${id}-list`}
@@ -1383,7 +1397,7 @@ index a8caf0512..e6394f5f0 100644
            className={CONTROL}
            disabled={props.disabled}
            placeholder={selected ? (labels[selected] ?? selected) : t('field.search')}
-@@ -409,6 +411,7 @@ export function FieldInput(props: FieldInputProps) {
+@@ -409,6 +412,7 @@ export function FieldInput(props: FieldInputProps) {
            type="checkbox"
            data-slot="field-input"
            data-type="boolean"
@@ -1466,10 +1480,10 @@ index 60337f7f9..6243fbc7c 100644
      typeId: string,
 diff --git a/packages/blocks/test/form-formula.test.tsx b/packages/blocks/test/form-formula.test.tsx
 new file mode 100644
-index 000000000..531680d95
+index 000000000..83b0a3bc5
 --- /dev/null
 +++ b/packages/blocks/test/form-formula.test.tsx
-@@ -0,0 +1,1329 @@
+@@ -0,0 +1,1412 @@
 +// `form/formula.ts`: what a form works out in the browser before a save, against the record store's
 +// own functions (`applyDefaults`, `validateValues`, `computeStored`). The store's side is fed with
 +// what the form would send, never with the row the form built. Then the parts of `form/live.tsx` on
@@ -2187,6 +2201,7 @@ index 000000000..531680d95
 +  const [draft, setDraft] = useState<ValuesPatch>({});
 +  const [submitted, setSubmitted] = useState(false);
 +  const [failed, setFailed] = useState(false);
++  const [invalid, setInvalid] = useState<readonly string[]>([]);
 +  const logic = useFormLogic({
 +    type: w.type,
 +    sections,
@@ -2200,7 +2215,7 @@ index 000000000..531680d95
 +    e.preventDefault();
 +    setSubmitted(true);
 +    setFailed(false);
-+    if (!logic.check()) return;
++    if (invalid.length > 0 || !logic.check()) return;
 +    const fields = sections.flatMap((s) => s.fields);
 +    if (missingRequired(fields, logic.valueFor).length > 0) return;
 +    try {
@@ -2235,6 +2250,12 @@ index 000000000..531680d95
 +                      value={logic.valueFor(ref)}
 +                      describedBy={describedBy}
 +                      onChange={(value) => setDraft((d) => ({ ...d, [ref]: value }))}
++                      onIssue={(issue) =>
++                        setInvalid((cur) => {
++                          if (cur.includes(ref) === (issue !== null)) return cur;
++                          return issue === null ? cur.filter((x) => x !== ref) : [...cur, ref];
++                        })
++                      }
 +                    />
 +                  )}
 +                </LiveField>
@@ -2573,6 +2594,32 @@ index 000000000..531680d95
 +  });
 +});
 +
++describe('QU05.4: a condition over a `read` field, in edit mode', () => {
++  const w = world({
++    company: { type: 'reference', targetTypeId: OTHER, indexed: true },
++    remote: { type: 'text', computed: formula('company.name') },
++    detail: { type: 'text', showWhen: formula('remote = "Acme"') },
++  });
++  const answer = (value: string | null, error?: string) => ({
++    [RECORD]: { [w.at('remote')]: { value, partial: false, ...(error ? { error } : {}) } },
++  });
++
++  it('follows the answer of the server, an empty one too; without one the field is drawn', async () => {
++    const rt = await show(w, { editing: true, sections: [['detail']] }, { detail: 'kept' });
++    expect(rt.input('detail')).not.toBeNull();
++    for (const [computed, drawn] of [
++      [answer('Other'), false],
++      [answer('Acme'), true],
++      [answer(null), false],
++      [answer(null, 'div_zero'), true],
++    ] as const) {
++      rt.ref.computed = computed;
++      await rt.render();
++      expect(rt.input('detail') !== null).toBe(drawn);
++    }
++  });
++});
++
 +describe('QU05.5: a required field without a value', () => {
 +  const w = world({
 +    kind: { type: 'text' },
@@ -2633,6 +2680,30 @@ index 000000000..531680d95
 +    expect(rt.top()).toEqual([]);
 +    await rt.save();
 +    expect(rt.sent()).toEqual({ title: 'ok', quantity: 2 });
++  });
++
++  it('moves the focus to what stops the save, not to a value that cannot be calculated', async () => {
++    const t = world(
++      {
++        ratio: { type: 'number', computed: formula('1 / a') },
++        a: { type: 'number' },
++        b: { type: 'number' },
++      },
++      { 'b > 0': 'at b', 'a + b > 5': 'top' },
++    );
++    const [atB] = t.plans.rules;
++    if (atB) atB.fieldId = t.at('b');
++    const rt = await show(t);
++    await rt.type('a', '0');
++    await rt.type('b', '0');
++    expect(rt.messages('ratio', 'field-computed-error')).toHaveLength(1);
++    await rt.save();
++    expect(document.activeElement).toBe(rt.input('b'));
++    await rt.type('b', '1');
++    await rt.save();
++    expect(rt.top()).toEqual(['top']);
++    expect(document.activeElement).toBe(rt.q('[data-slot="form-rules"]'));
++    expect(rt.rt.creates).toEqual([]);
 +  });
 +
 +  it('puts a rule of a field that is not drawn at the top', async () => {
@@ -2749,6 +2820,22 @@ index 000000000..531680d95
 +    expect(rt.sent()).toEqual({ source: 'web', note: 'formula web' });
 +  });
 +
++  it('a new default takes the place of a refused input, which then stops no save', async () => {
++    const n = world({
++      quantity: { type: 'number' },
++      twice: { type: 'number', defaultValue: formula('quantity * 2') },
++    });
++    const rt = await show(n);
++    await rt.type('quantity', '1');
++    await rt.type('twice', 'abc');
++    await rt.save();
++    expect(rt.rt.creates).toEqual([]);
++    await rt.type('quantity', '2');
++    expect(rt.input('twice').value).toBe('4');
++    await rt.save();
++    expect(rt.sent()).toEqual({ quantity: 2, twice: 4 });
++  });
++
 +  it('a cleared default stays cleared and is sent as null', async () => {
 +    const rt = await show(w);
 +    await rt.type('note', '');
@@ -2780,9 +2867,19 @@ index 000000000..531680d95
 +      name: { en: 'odd' },
 +    };
 +    w.type = { ...w.type, fields: [...w.type.fields, odd as unknown as ResolvedField] };
-+    const rt = await show(w, { sections: [['a', 'twice']] });
++    const names = w.values;
++    w.values = (byKey) => {
++      const { odd: value, ...rest } = byKey;
++      return value === undefined ? names(rest) : { ...names(rest), [odd.id]: value };
++    };
++    const at = w.at;
++    w.at = (key) => (key === 'odd' ? odd.id : at(key));
++    const rt = await show(w, { editing: true, sections: [['odd', 'a', 'twice']] }, { odd: 'x' });
++    expect(rt.q(`[data-field="${odd.id}"] label`)?.textContent).toBe('odd');
 +    await rt.type('a', '2');
 +    expect(rt.output('twice')).toBe('4');
++    await rt.save();
++    expect(rt.rt.updates.at(-1)?.values).toEqual({ [at('a')]: 2 });
 +    await act(async () => {
 +      view.unmount();
 +    });
