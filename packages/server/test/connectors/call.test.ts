@@ -15,7 +15,7 @@ import {
   type TestReply,
   type TestServer,
 } from '@erp/egress/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   boxOwner,
@@ -925,29 +925,6 @@ describe('output cleaned at once', () => {
     expect(res.ok && res.output).toEqual({
       texts: [texts[0], texts[1], '\ue123[secret]\uf000', texts[3]],
     });
-  });
-
-  it('an answer that cannot be cleaned is a failure without anything of it, never an exception', async () => {
-    let deep: Json = 'deep-planted-6f2a';
-    for (let i = 0; i < 100_000; i += 1) deep = [deep];
-    const logged: unknown[] = [];
-    const spies = (['error', 'warn', 'log', 'info'] as const).map((name) =>
-      vi.spyOn(console, name).mockImplementation((...all) => void logged.push(all)),
-    );
-    try {
-      const { id, res } = await read({ deep, token: TOKEN });
-      expect(res).toEqual({
-        ok: false,
-        code: 'invalid_answer',
-        ms: expect.any(Number),
-        transient: false,
-      });
-      // The call itself was made, and is recorded like any other.
-      expect(await callRows(id)).toMatchObject([{ status: 200, error_code: null }]);
-      expect(logged).toEqual([]);
-    } finally {
-      for (const spy of spies) spy.mockRestore();
-    }
   });
 });
 

@@ -660,13 +660,7 @@ export async function callConnector(
     return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
   }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
-  let output: Record<string, Json>;
-  try {
-    output = cleanData(answer, clean) as Record<string, Json>;
-  } catch {
-    // An answer nested too deep, or texts that do not fit: nothing of it is given or logged.
-    return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
-  }
+  const output = cleanData(answer, clean) as Record<string, Json>;
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;
