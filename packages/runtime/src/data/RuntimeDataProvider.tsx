@@ -1195,6 +1195,16 @@ function useTenure(
 }
 
 /**
+ * Draws the caller anew in the tick in which `client` becomes another user's (`followOwner`), before
+ * the browser paints. TanStack Query tells its own observers a task later, so a component that
+ * shows who is signed in would name the user of before for one more frame.
+ */
+export function useOwnerOf(client: QueryClient): void {
+  const subscribe = useCallback((listener: () => void) => onOwner(client, listener), [client]);
+  useSyncExternalStore(subscribe, () => tenureOf(client));
+}
+
+/**
  * Supplies `BlockRuntimeContext`. It reads `me.get` first (every 30 s, and on focus): the tenant
  * and user it names key the cache, the feature keys it lists go to the blocks, and a new
  * `permissionsVersion` empties the cache. Another user or tenant empties it in the tick in which

@@ -5,7 +5,7 @@
 // part-21.md 2.16).
 import type { TenantContract } from '@erp/api-contract';
 import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
-import { followOwner, wipeOnSignOut, wipeOnUnauthenticated } from '@erp/runtime';
+import { followOwner, onOtherUser, wipeOnSignOut, wipeOnUnauthenticated } from '@erp/runtime';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -222,6 +222,17 @@ followOwner(queryClient, {
     client.removeQueries({ type: 'inactive', predicate: isUsers });
     void client.resetQueries({ type: 'active', predicate: isUsers });
   },
+});
+
+// The page's runtime may learn it first, by its own reading of `me.get` (the window's focus): the
+// shell takes that answer in the same tick, so no name, menu or list of the user before stands
+// beside the records of the next. It is read again as well, which drops an answer still under way.
+onOtherUser((now) => {
+  const { queryKey } = meQuery();
+  const held = queryClient.getQueryData(queryKey);
+  if (!held || held.user.id === now.user.id) return;
+  queryClient.setQueryData(queryKey, now as typeof held);
+  void queryClient.refetchQueries({ queryKey, exact: true });
 });
 
 // A chunk that fails to load means the build changed under the open page.

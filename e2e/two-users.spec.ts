@@ -6,8 +6,8 @@
 // What makes the tab learn: the 30 s polls of `me.get` (the shell's and the runtime's own), the
 // window's focus (the runtime's only, without the change feed), a page that opens (the runtime's;
 // the shell's too when it is older than 30 s), and with the change feed an answer that carries
-// another `permissionsVersion`, or else the 300 s poll. The tab's clock is Playwright's, so the
-// waits are short.
+// another `permissionsVersion`, or else the 300 s poll. Whichever of the two learns it first tells
+// the other in the same tick. The tab's clock is Playwright's, so the waits are short.
 //
 // - Another role: the second person's role reads their own deals only and hides the amount.
 // - The same role: `permissionsVersion` is equal, so nothing but the user id tells the two apart.
@@ -15,7 +15,7 @@
 // A browser paints between two tasks, never inside one. So the witness also notes what the tab is
 // at the start of the task after each change (`painted`): in every such state in which the tab
 // knows the second person, whoever of its two query clients learnt it, nothing of the first person
-// is on screen or held.
+// is on screen or held, their name in the user menu included.
 import { randomUUID } from 'node:crypto';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { ADMIN, STAFF, signInStaff } from './admin/helpers';
@@ -357,18 +357,32 @@ async function watch(page: Page, words: string[], where: typeof SHELL): Promise<
 
 const seenNow = (page: Page): Promise<Seen> =>
   page.evaluate(() => (window as unknown as Witness).witness.now());
-/** The states noted since the last call. */
-const noted = (page: Page): Promise<Seen[]> =>
-  page.evaluate(() => (window as unknown as Witness).witness.log.splice(0));
+/**
+ * The states noted since the last call, the one the tab was in at that call first: a state is noted
+ * when it differs from the one before, so the last one lasts and belongs to the next call too.
+ */
+const taken = (page: Page, which: 'log' | 'painted'): Promise<Seen[]> =>
+  page.evaluate((which) => {
+    const list = (window as unknown as Witness).witness[which];
+    const states = [...list];
+    list.splice(0, list.length - 1);
+    return states;
+  }, which);
+const noted = (page: Page) => taken(page, 'log');
 
-/** In no frame since the last call in which the tab knew `second` was anything of the first person. */
-async function neverPainted(page: Page, second = people.sales2.email): Promise<void> {
-  const frames = await page.evaluate(() =>
-    (window as unknown as Witness).witness.painted.splice(0),
-  );
+/** In no frame since the last call (and in the one then on screen) in which the tab knew `second` was anything of the first person. */
+async function neverPainted(
+  page: Page,
+  second = people.sales2.email,
+  label = people.sales2.label,
+): Promise<void> {
+  const frames = await taken(page, 'painted');
   const known = frames.filter((s) => s.runtime === second || s.shell === second);
   expect(known.length, 'frames in which the tab knew the second person').toBeGreaterThan(0);
   expect(known.filter(hasAny)).toEqual([]);
+  // Nor one with the first person's name: the shell is the second's in that frame, or not drawn.
+  const named = known.filter((s) => s.menu !== null && !s.menu.includes(label));
+  expect(named, 'frames under the first person’s name').toEqual([]);
 }
 
 /** Lets the tab's clock run until the shell knows sales2, at most `limit` milliseconds. */
@@ -389,14 +403,22 @@ const focusWindow = (page: Page) =>
     window.dispatchEvent(new Event('visibilitychange'));
   });
 
-/** The watched runtime has read sales2's `me` and holds and shows nothing of the first person. */
+/**
+ * The watched runtime has read sales2's `me` and holds and shows nothing of the first person; the
+ * shell has it from the runtime, long before its own poll.
+ */
 async function runtimeEmptied(page: Page): Promise<void> {
   await expect
     .poll(async () => {
-      const { runtime, shown, held } = await seenNow(page);
-      return { runtime, shown, held };
+      const { shell, runtime, shown, held } = await seenNow(page);
+      return { shell, runtime, shown, held };
     })
-    .toEqual({ runtime: people.sales2.email, shown: [], held: [] });
+    .toEqual({
+      shell: people.sales2.email,
+      runtime: people.sales2.email,
+      shown: [],
+      held: [],
+    });
   await neverPainted(page);
   await noted(page);
 }
@@ -502,7 +524,7 @@ test('another role: the first person’s list stays until the poll of 30 s, then
   await tabIsSales2s(page, answers);
 });
 
-test('another role: the focus of the window empties the tab before the shell knows', async ({
+test('another role: the focus of the window gives the tab, shell and all, to the second person', async ({
   context,
 }) => {
   test.setTimeout(120_000);
@@ -511,16 +533,15 @@ test('another role: the focus of the window empties the tab before the shell kno
   // The runtime's own `me` is read at once, and its other permissionsVersion empties the cache.
   await focusWindow(page);
   await runtimeEmptied(page);
-  // A navigation now, whoever the shell names: never an entry of the admin's.
+  // A navigation now: never an entry of the admin's.
   await go(page, 'second');
   await expect(row(page, 'sales2')).toBeVisible();
   await expect(dealRows(page)).toHaveCount(1);
   await nothingOfTheFirst(page);
-  await shellLearns(page, 31_000);
   await tabIsSales2s(page, answers);
 });
 
-test('the same role: the focus of the window empties the tab before the shell knows', async ({
+test('the same role: the focus of the window gives the tab, shell and all, to the second person', async ({
   context,
 }) => {
   test.setTimeout(120_000);
@@ -529,12 +550,11 @@ test('the same role: the focus of the window empties the tab before the shell kn
   // The runtime's own `me` is read at once; only its user id differs.
   await focusWindow(page);
   await runtimeEmptied(page);
-  // A navigation now, whoever the shell names: never an entry of the first person's.
+  // A navigation now: never an entry of the first person's.
   await go(page, 'second');
   await expect(row(page, 'sales2')).toBeVisible();
   await expect(dealRows(page)).toHaveCount(1);
   await nothingOfTheFirst(page);
-  await shellLearns(page, 31_000);
   await tabIsSales2s(page, answers);
 });
 
@@ -575,16 +595,14 @@ test('the preview of the builder: another role, then a preview of the second per
   const before = await seenNow(page);
   expect(before.shown).toContain(AMOUNT_SHOWN);
   expect(before.held).toContain(dealOf('admin'));
-  // The runtimes learn by their own `me`: both are emptied, and the builder of the first person,
-  // which stands in the shell's, closes with its preview.
+  // The runtimes learn by their own `me`: both are emptied, the shell has it from them, and the
+  // builder of the first person, which stands in the shell's, closes with its preview.
   await focusWindow(page);
   await runtimeEmptied(page);
   await expect(preview).toHaveCount(0);
   await nothingOfTheFirst(page);
 
-  // The shell learns: sales2, whose role edits pages only (no row of sections), opens a preview of
-  // their own.
-  await shellLearns(page, 31_000);
+  // sales2, whose role edits pages only (no row of sections), opens a preview of their own.
   await expect(menu(page)).toContainText(people.sales2.label);
   await expect(preview).toHaveCount(0);
   await openPreview();
@@ -668,6 +686,6 @@ test('the staff console: another staff member signs in, and nothing of the first
   await expect.poll(async () => (await seenNow(page)).shell).toBe('support');
   await expect(page.getByRole('heading', { name: 'Tenants' })).toBeVisible();
   await expect(page.locator('[data-slot="sidebar"]').first()).toBeVisible();
-  await neverPainted(page, 'support');
+  await neverPainted(page, 'support', 'Support');
   expect(await seenNow(page)).toMatchObject({ shown: [], held: [] });
 });

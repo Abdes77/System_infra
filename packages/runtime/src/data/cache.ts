@@ -414,10 +414,10 @@ const otherUserListeners = new Set<(now: Me) => void>();
 
 /**
  * Calls `listener` in the tick in which ANY client of the page learns from its `me` that somebody
- * else is signed in than before (`now`), after that client was emptied; answers the way to stop it.
- * A page has more than one client, and each learns it by its own reading of `me`: whoever owns the
- * others (the shell) reads theirs again on this, so that all of them change at one moment. Reading
- * `me` from the listener is safe: a client that knows `now` already is not emptied twice.
+ * else is signed in than before, after that client was emptied; answers the way to stop it. `now`
+ * is that answer of `me.get`, whole. A page has more than one client, and each reads `me` itself:
+ * whoever owns the others (the shell) gives theirs this answer, so that all change at one moment.
+ * Writing `me` from the listener is safe: a client that knows `now` already is not emptied twice.
  */
 export function onOtherUser(listener: (now: Me) => void): () => void {
   otherUserListeners.add(listener);
