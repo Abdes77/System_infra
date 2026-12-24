@@ -11317,6 +11317,7 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TPO9S09: a finished file has at least 1 byte (`Shape.minBytes` was 0 where no page names a number), a video of 0 seconds is `too_short` at every network, and a blank answer to a choice is `choice_missing` also where none is asked for: an answer that is there is sent.
 - TPO9S09: review, definition 1: a port has one to five digits (both sides), so `ours.example.com:0812345678` is an address and a phone number behind it; the check took all ten digits for a port, let somebody else's number out and counted fewer than the pretended network. X's library reads any number of digits as a port: there we count more, never fewer.
 - TPO9S09: review, definitions 1 and 2 (both sides): an address that begins in the path of another, also of one without `http(s)://`, is a part of that one (`a.se/?to=https://b.se` counts 23), as `twitter-text` 3.1.0 answers. The check read so already; the pretended network counted the inner one apart and refused a post that X takes.
+- TPO9S09b: the slots test judges its 10,000 plans (seeds 1 to 5, 2,000 each, unchanged) in 25 sets of 400; each set draws its seed's 2,000 plans itself (13 to 32 ms beside about 2,000 to 2,600 ms to judge them), so nothing is shared between tests; 400 rather than 500 for more room on a busy machine.
 
 ## Final build, track TPO12
 
@@ -11332,3 +11333,4 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TPO12 plan: a quota of 0 is `refused`, `not_approved`, as 403 (the spec) and as 429 (the status Google's pages name for an exceeded quota), read from the error's details only; no page says what a project that is not approved gets.
 - TPO12 plan: `packages/server/src/posts/wires.ts` belongs to TPO1 and does not exist here; TPO12S08 enters the line if it is there by then, else hands it to TPO1 (design part 58, section 12: whichever merges second). `connectors/types/google-ads.ts` exists and is not touched; the sign-in `google_business` is TPO1's.
 - TPO12 plan: the run over recorded answers and the small helpers are taken over from our own packages/posts-wire-meta (TPO10, commit 3911d6f87) and changed there; a shared package for them waits until a third wire needs the same.
+- TPO12 merged TPO9S09b at its reviewed head 8520dbc13 (the slots test in smaller sets), without TPO9's run files.
