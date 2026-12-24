@@ -9681,3 +9681,7 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - T13BS10: the store's merge rule stays for a confirmed update, so only a change of the same fields since the proposal is `conflict` (design part-13 §2.28; records.md §6.9).
 - T13BS10: the state `expired` is allowed by the check and never written (design part-13 §4.5; it is worked out from `expires_at` when read).
 - T13BS10: `proposalHeld` is named in the documents as a function of `proposals.ts` that is not exported, reached through `scopeOf` (the documents are written from the code).
+
+## Final build, track TUI16
+
+- TUI16S01: the core limits added up to 12,640 s of 12,600. `rehearse:split` took 283.9 s on 24 December (pass; the run before it took 293.5 s and failed 1 of 10,878 requests with a 502 "socket hang up" during the build switch), so its limit goes from 600 to 560 s; no other limit, cap or `minPassed` changed.

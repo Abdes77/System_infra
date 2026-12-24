@@ -3,11 +3,82 @@
   "status": "running",
   "started_at": "2026-12-24T03:32:33Z",
   "runner": "016VpDmkz6fioEmw4xHQ6mxv",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "TUI16S01": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TUI16S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI16S01a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    }
+  },
   "known": [
-    "TUI16S01",
+    "TUI16S01a",
     "TUI16S02",
     "TUI16S03",
     "TUI16S04",
@@ -25,5 +96,13 @@
     "TUI16S16"
   ],
   "watchdog": "trig_01DZNHwFvDJNYBeUj8bKxkwm",
-  "runner_started_at": "2026-12-24T03:32:36Z"
+  "runner_started_at": "2026-12-24T03:32:36Z",
+  "last_failure": {
+    "id": "TUI16S01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI16S01.md) says:\nTUI16S01: the limit fix is done and its two checks pass. `pnpm verify` is still red on one test outside this step (`ai/actions.test.ts` lacks a cleanup line), which the brief forbids repairing here.\n\n## What blocks\n\n`packages/server/test/support/staff-member.test.ts` > \"every test file that makes one removes them at its end\" fails in the full run and when run alone:\n\n    AssertionError: expected [ 'ai/actions.test.ts' ] to deeply equal []\n\n`packages/server/test/ai/actions.test.ts` calls `supportSession(app, ...)` (line 1687), which makes a staff member, but the file never registers the cleanup. The file and the check were last touched by T13B commits and the TUI16 merge e3bdd5f62, not by this step.\n\nFix (not applied, outside \"Owns\"), in `packages/server/test/ai/actions.test.ts`, next to the other imports and top-level hooks:\n\n    import { removeSupportStaff } from '../support/staff-member.ts';\n    afterAll(removeSupportStaff);\n\nThe check's pattern wants the second line exactly, at the start of a line. `afterAll` is already imported (line 31). The brief or plan needs to let a step make this edit.\n\n## Done when\n\n- `pnpm verify` exits 0: NOT MET.\n\n      Verify: exit 1 in 2237 s\n\n  It ",
+    "log": null,
+    "at": "2026-12-24T04:21:13Z"
+  }
 }

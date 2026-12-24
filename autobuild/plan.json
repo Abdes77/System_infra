@@ -120,19 +120,19 @@
   ],
   "steps": [
     {
-      "id": "TUI16S01",
-      "title": "A green verify: the limits of the acceptance list fit again",
+      "id": "TUI16S01a",
+      "title": "A green verify: the limits fit again, and the AI action tests remove their staff member",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One number in one file, decided by a measurement and proven by a comparison with the start of the track and a full verify, so no review.",
+      "why": "Replaces TUI16S01, whose brief did not allow the second repair. One number decided by a measurement and two lines a test asks for, proven by that test, by a comparison with the start of the track and by a full verify, so no review.",
       "depends_on": [],
       "covers": [
         "QU16.15"
       ],
       "checks": [
-        "node autobuild/steps/tui16-checks.mjs report TUI16S01",
+        "node autobuild/steps/tui16-checks.mjs report TUI16S01a",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -147,6 +147,10 @@
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/accept/test",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/support/staff-member.test.ts packages/server/test/ai/actions.test.ts",
           "timeout_s": 600
         },
         "node autobuild/steps/tui16-checks.mjs limits 4dc8235d3",
@@ -214,13 +218,18 @@
         "e2e/a11y/scan.ts",
         "e2e/a11y/client.spec.ts",
         "e2e/helpers.ts",
-        "packages",
         "apps",
         "e2e",
         "tools/seed",
         "tools/dev",
         ".env.e2e",
-        ".env.example"
+        ".env.example",
+        "packages/server/src",
+        "packages/server/test/support",
+        "packages/server/test/isolation",
+        "packages/blocks/src",
+        "packages/runtime/src",
+        "packages/server-admin/src"
       ],
       "review": null,
       "skip_verify": true
@@ -234,7 +243,7 @@
       "effort": "high",
       "why": "Touches the server adapter, the seed, the local stack and the browser suite, and must never act in production, so opus at high; its review checks exactly that boundary.",
       "depends_on": [
-        "TUI16S01"
+        "TUI16S01a"
       ],
       "covers": [
         "QU16.14"
