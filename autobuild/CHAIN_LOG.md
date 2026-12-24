@@ -421,3 +421,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 00:47 UTC: 168 LANDED (main a72ccf2f3); part 58's hold lifted; TPO9 started (session_016VpDmowL4gkDZHE2bNcUpj) in the place the design of part 48 leaves; part 48 repaired (f009c5a60: 14 tracks, 170 steps), changed answers on the board, second look running.
 - 2026-12-24 00:53 UTC: part 48: second look good, last repairs in (77c5aca0b), pull request 182 in the lane; changed answers on the board.
 - 2026-12-24 01:05 UTC: bundle 4 on main a72ccf2f3 (9003eedf1): K1 0 leaks of 3,349, K2 full, K4 0 failed, K6 met; but K4's latency p50 5.4 s (record 132 ms) is unexplained: compared with main alone before landing. Whole verify running.
+- 2026-12-24 01:05 UTC: K4's latency explained: main alone shows the same (TS6C, five rounds); it does not hold bundle 4; a short comparison at a steady load follows the verify.
