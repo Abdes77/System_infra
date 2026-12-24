@@ -1590,7 +1590,8 @@
       "nextPage": "Next page",
       "healthColumn": "Health",
       "healthFilter": "Health",
-      "healthAll": "Every state"
+      "healthAll": "Every state",
+      "failed": "The tenants could not be loaded."
     },
     "create": {
       "open": "Create tenant",

@@ -71,6 +71,7 @@ async function open(address: string, permissions = ALL, answers: Answers = {}) {
   await vi.waitFor(async () => {
     await settle(1);
     expect(page?.host.querySelector('[data-tenant], tbody td')).not.toBeNull();
+    expect(page?.host.querySelector('tbody [role="status"]')).toBeNull();
     // The strip is a chunk of its own.
     expect(page?.host.textContent).not.toContain(tx('figures.loading'));
   });
@@ -183,6 +184,28 @@ describe('the figures above the list', () => {
     expect(value(host, 'bad')).toBe('2');
   });
 
+  it('leaves the list alone when the code of the figures cannot be loaded', async () => {
+    // As after a deployment: the chunk that the open page asks for is gone.
+    vi.doMock('../src/views/care/figures/figures', () => {
+      throw new Error('the chunk is gone');
+    });
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+    try {
+      const { staff, host } = await open('/tenants?health=bad');
+      expect(host.querySelectorAll('tr[data-tenant]')).toHaveLength(ROWS.length);
+      expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(tx('figures.failed'));
+      expect(staff.count('fleet.overview')).toBe(0);
+      // Only the page as a whole can ask for the new code; its filters stand in the address.
+      await click(button(host, tx('pageParts.retry')));
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(address()).toBe('/tenants?health=bad');
+    } finally {
+      vi.doUnmock('../src/views/care/figures/figures');
+      reload.mockRestore();
+    }
+  });
+
   it('says it when there is no customer yet', async () => {
     const { host } = await open('/tenants', ALL, {
       'tenants.list': { tenants: [], total: 0, nextCursor: null },
@@ -256,5 +279,55 @@ describe('health in the list', () => {
     const second = await open('/tenants?health=unknown');
     expect(healthFilter(second.host).value).toBe('');
     expect(lastInput(second.staff)).not.toHaveProperty('health');
+  });
+});
+
+describe('the states of the list', () => {
+  const list = { tenants: ROWS, total: ROWS.length, nextCursor: null };
+  const count = (n: number) => tx('tenantsList.total', { count: n });
+
+  it('says that it loads, and counts nothing before the answer', async () => {
+    const held = gate();
+    staffApi({ 'tenants.list': after(held, list), 'tenants.plans': { plans: [] } }, [
+      'tenants.read',
+    ]);
+    page = await renderStaff('/tenants');
+    const { host } = page;
+    await settle();
+    expect(host.querySelector('tbody [role="status"]')?.textContent).toBe(i18n.t('common:loading'));
+    expect(host.textContent).not.toContain(count(0));
+    await held.open();
+    expect(host.querySelector('tbody [role="status"]')).toBeNull();
+    expect(host.textContent).toContain(count(ROWS.length));
+  });
+
+  it('never tells a failed read as no customer in trouble, and asks again', async () => {
+    const { staff, host } = await open('/tenants?health=bad', ALL, {
+      'tenants.list': refusal('INTERNAL_SERVER_ERROR'),
+    });
+    expect(host.querySelector('tbody [role="alert"]')?.textContent).toContain(
+      tx('tenantsList.failed'),
+    );
+    expect(host.textContent).not.toContain(count(0));
+    expect(host.textContent).not.toContain(tx('tenantsList.none'));
+    // The figures stand without the list, as the list without them.
+    expect(value(host, 'bad')).toBe('2');
+    staff.answers['tenants.list'] = list;
+    await click(button(host, tx('pageParts.retry')));
+    expect(host.querySelectorAll('tr[data-tenant]')).toHaveLength(ROWS.length);
+    expect(host.querySelector('tbody [role="alert"]')).toBeNull();
+    expect(document.activeElement?.contains(host.querySelector('tbody'))).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('says that the role may not see the list, without a way to ask again', async () => {
+    const { host } = await open('/tenants', ['fleet.read'], {
+      'tenants.list': refusal('FORBIDDEN'),
+    });
+    expect(host.querySelector('tbody [role="alert"]')?.textContent).toBe(
+      tx('pageParts.notAllowed'),
+    );
+    expect(host.textContent).not.toContain(tx('pageParts.retry'));
+    expect(host.textContent).not.toContain(count(0));
   });
 });

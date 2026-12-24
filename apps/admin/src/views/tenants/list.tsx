@@ -21,12 +21,29 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { meQuery, plansQuery, type TenantsFilter, tenantsQuery } from '../../api';
+import { errorCode, meQuery, plansQuery, type TenantsFilter, tenantsQuery } from '../../api';
 import { TOUCH } from '../touch';
 import { CreateTenant } from './create';
 
+/** One line in place of the figures when their code cannot be loaded; the list stands as it is. */
+function FiguresMissing() {
+  const { t } = useTranslation('admin');
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-3">
+      <p className="m-0 text-sm text-destructive">{t('figures.failed')}</p>
+      {/* After a deployment only a new page knows the new code; the filters stand in the address. */}
+      <Button type="button" variant="outline" onClick={() => window.location.reload()}>
+        {t('pageParts.retry')}
+      </Button>
+    </div>
+  );
+}
+
 const FleetFigures = lazy(() =>
-  import('../care/figures/figures').then((m) => ({ default: m.FleetFigures })),
+  import('../care/figures/figures').then(
+    (m) => ({ default: m.FleetFigures }),
+    () => ({ default: FiguresMissing }),
+  ),
 );
 
 const HEALTH_STATES: readonly HealthStateValue[] = ['ok', 'watch', 'bad'];
@@ -143,7 +160,7 @@ export function TenantsPage() {
     ...tenantsQuery(filterOf(address)),
     placeholderData: keepPreviousData,
   });
-  const total = list.data?.total ?? 0;
+  const page = useRef<HTMLDivElement>(null);
   const nextCursor = list.data?.nextCursor ?? null;
   const canCreate = me.data?.permissions.includes('tenants.write') === true;
   const seesFleet = me.data?.permissions.includes('fleet.read') === true;
@@ -167,7 +184,7 @@ export function TenantsPage() {
   const planUnknown = address.plan !== undefined && !planKeys.some((p) => p.key === address.plan);
 
   return (
-    <div className={cn('flex min-w-0 flex-col gap-4', TOUCH)}>
+    <div ref={page} tabIndex={-1} className={cn('flex min-w-0 flex-col gap-4 outline-none', TOUCH)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">{t('tenants')}</h1>
         {canCreate ? <CreateTenant /> : null}
@@ -327,10 +344,41 @@ export function TenantsPage() {
               </TableCell>
             </TableRow>
           ) : null}
+          {/* A list that was not read is never drawn as an empty one. */}
+          {list.data ? null : (
+            <TableRow>
+              <TableCell colSpan={7} className="whitespace-normal">
+                {errorCode(list.error) === 'FORBIDDEN' ? (
+                  <p role="alert" className="m-0">
+                    {t('pageParts.notAllowed')}
+                  </p>
+                ) : list.isError ? (
+                  <div role="alert" className="flex flex-wrap items-center gap-3">
+                    <p className="m-0 text-destructive">{t('tenantsList.failed')}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        // The button goes away while the page asks again; the focus stays here.
+                        page.current?.focus();
+                        void list.refetch();
+                      }}
+                    >
+                      {t('pageParts.retry')}
+                    </Button>
+                  </div>
+                ) : (
+                  <span role="status" className="text-muted-foreground">
+                    {t('common:loading')}
+                  </span>
+                )}
+              </TableCell>
+            </TableRow>
+          )}
         </TableBody>
       </Table>
       <div className="flex items-center justify-between gap-2 text-sm">
-        <span>{t('tenantsList.total', { count: total })}</span>
+        <span>{list.data ? t('tenantsList.total', { count: list.data.total }) : null}</span>
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
