@@ -2064,3 +2064,19 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S081 | K6 | navigation p95 46.7 ms; shell 319.71 kB gzip | target met; visited p95 46.7 ms, hovered p95 26 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | S081 | K6 | navigation p95 54.8 ms; shell 319.71 kB gzip | target met; visited p95 54.8 ms, hovered p95 33.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | TIMPRS13 | KIMP10 | fixed 144 of 144; hostile 200 of 200; 2,000 damaged: 0 exceptions, 0 over 5 s, 0 over 512 MB (slowest 35 ms, peak 119 MB) | target met; `pnpm test packages/intake-files` |
+| 2026-12-24 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 311.1 s) |
+| 2026-12-24 | T02AS18 | KJ2 | p95 1.31 s | target met; pnpm kpi:jobs (whole run 311.1 s) |
+| 2026-12-24 | T02AS18 | KJ3 | p95 1.35 s | target met; pnpm kpi:jobs (whole run 311.1 s) |
+| 2026-12-24 | T06BS12 | KB1 | 30.65 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 191.6 s) |
+| 2026-12-24 | T06BS12 | KB2 | 100 % (473 of 473 cases pass) | target met; pnpm kpi:billing (whole run 191.6 s) |
+| 2026-12-24 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 191.6 s) |
+| 2026-12-24 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-24 | TS7BS18 | KS1 | 0 failed of 10867, 9778 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1102 records differ; longest lock 15 ms | target met; pnpm rehearse:split |
+| 2026-12-24 | TS7BS18 | KL1 | 0 failed of 7574 (6477 during the switch); audit 0 lost, 0 doubled (2271 rows of 2271 writes, 875 rows before the switch); events 0 lost of 2272; mismatched 0; copied 2201, deleted 2201 | target met; pnpm rehearse:logs |
+| 2026-12-24 | TS7BS18 | KL2 | p95 v2 11.1 ms against legacy 10.7 ms (+3.7 %); p50 v2 8.7 ms, legacy 8.4 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-24 | TS7BS18 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 456 ms, p95 4495 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-24 | TS7BS18 | K3 | list p95 50.6 ms; total 670.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-24 | TS7BS18 | K5 | signup 6.58 s; provisioning 1.28 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-24 | TS7BS18 | K6 | navigation p95 70.9 ms; shell 321.48 kB gzip | target met; visited p95 70.9 ms, hovered p95 43.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | TS7BS18 | KRG2 | 100 % (18 of 18 cases pass) | target met; `pnpm test packages/server/test/isolation/regions.test.ts`; suite regions-guard (25 files, 351 tests, with North America closed) passed |
+| 2026-12-24 | TS7BS18 | KRG3 | passed; signup 774 ms, provisioning 252 ms, database na1 | target met; `ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts` (1 of 1) |

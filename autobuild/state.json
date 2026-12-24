@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
   "lean": true,
@@ -151,8 +151,12 @@
       "review": "applied"
     },
     "TS7BS18": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T05:21:43Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TS7BS19": {
       "status": "todo",
@@ -200,6 +204,5 @@
     "TS7BS19"
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
-  "runner_started_at": "2026-12-22T23:48:11Z",
-  "reason": "stop 3, do autobuild/steps/ORCHESTRATOR_NOTES.md stop 3 before resume: Fable on the repairs"
+  "runner_started_at": "2026-12-22T23:48:11Z"
 }
