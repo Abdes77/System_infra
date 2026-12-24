@@ -1,3 +1,15 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index a7c49df6b..227741f2d 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -8640,3 +8640,7 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TIMPU1S15: the caller ends the process at a mark under `maxMemory` (471 of 512 MB) and looks sooner near it. No true bound was found: about 4 MB more for each millisecond that the caller is held. Highest measured 492 MB while nothing held it on purpose, 645 MB while it was held for 50 ms at a time (558 and 591 MB before the step). The test holds the peak to 471 MB plus 8 MB for each millisecond that the caller was held, twice what was measured. `maxMemory` and `DOC_LIMITS` did not change.
+ - TIMPU1S15: the entry closes the functions of the canvas that open files by path, and the loading of native code other than the canvas. This is JavaScript only and no "no": before it, a compiler that lay on the disk (`@swc/core`) quoted a made-up key out of the environment of the caller, and the canvas read and overwrote files by path; four ways to get the closed functions back were tried and give nothing any more. Code that gets around it, or that takes over the native code of the canvas, has the rights of the user of the server, its files and keys included. Open and stated by tests: UDP and DNS questions (a made-up secret of 32 bytes went out by each), listening, raw handles (they reached the database's port and socket), `node:vm`, and a link that already lies in a folder the process may read.
+ - TIMPU1S15: the question for the owner is not added to `docs/OPEN_QUESTIONS.md` and nothing to `docs/HUMAN_TODO.md` (the chain session, 24 December 2026: it is asked anew on another branch); its text stands in `autobuild/reports/TIMPU1S15.md` under `For the owner's question:`.
++- TIMPU1S15 (review): the process's own clock had three faults, each repaired with a case that failed before. A PDF whose pages together took longer than one page may was ended although each page was in time, because the time of a script that runs cannot be lengthened: a page now starts in a script of its own. A loop after `WebAssembly.instantiate`, which pdf.js waits for, was not reached, because Node calls no hook there. `setImmediate(work, a)` lost its first value, and `util.promisify` did not know the timers.
++- TIMPU1S15 (review): the entry takes `fetch`, `WebSocket` and `EventSource` away before it puts functions that throw in their place. Putting them there at once made Node load its whole HTTP client at each start (text: about 45 ms of 190). Nothing more is open by it.
++- TIMPU1S15 (review), time of the tests: `exact.test.ts` still reads each of the 60 documents once through the public `readDocument`, but a process that has answered whole takes the next document (`test/kept-runner.ts`; the rule "fixtures of one test file go to one reading process"); the first document of each format keeps a process of its own. The parts of `damaged.test.ts` share processes in the same way, and it runs up to four side by side while cores are free, else two as before. `pdf-tables.test.ts` no longer decodes the scans, which `pdf-runs.test.ts` reads: it gives their pages as that test finds them, without text.
++- TIMPU1S15 (review), two cases near their 5 s: beside the other test files `pictures.test.ts` ("made smaller and are no JPEG") and `pdf-runs.test.ts` ("picture pages when they are scans") failed in 2 of 6 runs with default workers before this review's changes to the time, and in 3 of 6 after them. Each scan is now a case of its own, and each of the three long pictures a page of its own; the same pictures, pixels and expectations, no longer limit. What is no longer shown: that one page with all three is drawn within the 5 s of a page (alone about 1.5 s with the start). 11 of 11 such runs passed after it.
 diff --git a/packages/intake-docs/src/process/clock.ts b/packages/intake-docs/src/process/clock.ts
 index fbde8fbc5..27bdf2088 100644
 --- a/packages/intake-docs/src/process/clock.ts
@@ -138,7 +150,7 @@ index 845e28229..6ec0ad46b 100644
          outcome = await answer(head, job.bytes);
        } catch {
 diff --git a/packages/intake-docs/test/damaged.test.ts b/packages/intake-docs/test/damaged.test.ts
-index 7d9be08b0..5803e6e2b 100644
+index 7d9be08b0..85fe1e402 100644
 --- a/packages/intake-docs/test/damaged.test.ts
 +++ b/packages/intake-docs/test/damaged.test.ts
 @@ -2,6 +2,7 @@
@@ -162,8 +174,8 @@ index 7d9be08b0..5803e6e2b 100644
 +/** While cores have nothing to do, as when no other test file runs. */
 +const MOST_LANES = 4;
  const TICK_MS = 20;
-+/** The time over which it is seen how busy the machine is. */
-+const LOOK_MS = 200;
++/** The time over which it is seen how busy the machine is: longer than another file takes to begin. */
++const LOOK_MS = 300;
  /** What takes longer is read again alone. */
  const SLOW_MS = 2_000;
  const CHOSEN = 40;
@@ -205,7 +217,7 @@ index 7d9be08b0..5803e6e2b 100644
    } finally {
 -    const next = waiting.shift();
 +    // One more than LANES goes on only while the machine is not full.
-+    const next = running <= LANES || free > 0.25 ? waiting.shift() : undefined;
++    const next = running <= LANES || free > 0.4 ? waiting.shift() : undefined;
      if (next) next();
      else running--;
    }
@@ -622,6 +634,44 @@ index 000000000..5c0f9c8f4
 +    },
 +  };
 +}
+diff --git a/packages/intake-docs/test/pdf-runs.test.ts b/packages/intake-docs/test/pdf-runs.test.ts
+index 6715cd346..9bd106a93 100644
+--- a/packages/intake-docs/test/pdf-runs.test.ts
++++ b/packages/intake-docs/test/pdf-runs.test.ts
+@@ -643,15 +643,25 @@ describe('the made-up PDFs', () => {
+     expect(values).toBeGreaterThan(1_500);
+   });
+ 
+-  it('are picture pages when they are scans, with none of the words under them', async () => {
++  // A case for each: read in one they took near its 5 s when other test files ran beside this one.
++  describe('are picture pages when they are scans, with none of the words under them', () => {
+     let hidden = 0;
+-    for (const document of pdfs.filter(({ group }) => group === 'scan' || group === 'hand')) {
+-      for (const page of await readAll(document)) {
+-        expect(page, document.id).toMatchObject({ kind: 'picture', runs: [], pictures: 1 });
+-        hidden += page.hidden;
+-      }
+-    }
+-    expect(hidden).toBeGreaterThan(100); // one of them has the layer of a scanner
++    const scans = pdfs.filter(({ group }) => group === 'scan' || group === 'hand');
++    it.each(scans.map((document) => [document.id, document] as const))(
++      '%s',
++      async (id, document) => {
++        const pages = await readAll(document);
++        expect(pages.length, id).toBeGreaterThan(0);
++        for (const page of pages) {
++          expect(page, id).toMatchObject({ kind: 'picture', runs: [], pictures: 1 });
++          hidden += page.hidden;
++        }
++      },
++    );
++
++    it('one of them has the layer of a scanner', () => {
++      expect(hidden).toBeGreaterThan(100);
++    });
+   });
+ });
+ 
 diff --git a/packages/intake-docs/test/pdf-tables.test.ts b/packages/intake-docs/test/pdf-tables.test.ts
 index 2553b8250..1d746dd6f 100644
 --- a/packages/intake-docs/test/pdf-tables.test.ts
@@ -652,6 +702,55 @@ index 2553b8250..1d746dd6f 100644
        await pdf.close();
        known.push({ document, pages });
      }
+diff --git a/packages/intake-docs/test/pictures.test.ts b/packages/intake-docs/test/pictures.test.ts
+index ae7489c03..baccdf096 100644
+--- a/packages/intake-docs/test/pictures.test.ts
++++ b/packages/intake-docs/test/pictures.test.ts
+@@ -321,7 +321,8 @@ const small = encode(300, 200, [[30, 20, 60, 40, RED]]);
+ // would make red blue: it stays red only when they are taken as plain ones, at once.
+ const CALIBRATED = '[ /CalRGB << /WhitePoint [1 1 1] /Matrix [0 0 1 0 1 0 1 0 0] >> ]';
+ drawn.add('calibrated', { bytes: scan(small, sized(300, 200, JPEG, CALIBRATED)), page: 1 });
+-/** Three pictures beside each other that pdf.js makes smaller, as it does with one over 32,768 pixels
++/** Three pictures, each on a page of its own (one page with all took near 5 s, its clock, when other
++ * test files ran beside this one), that pdf.js makes smaller, as it does with one over 32,768 pixels
+  * a side or 12.5 megapixels, and that are no JPEG: of one bit, a mask that is painted red, and of
+  * three colours. Each has a box from about 1/10 to 2/10 of its sides. */
+ function longPictures(): Uint8Array {
+@@ -339,15 +340,16 @@ function longPictures(): Uint8Array {
+     ['/BitsPerComponent 1 /ImageMask true', pixels(1 / 8, [0])],
+     ['/BitsPerComponent 8 /ColorSpace /DeviceRGB', pixels(3, [...BLUE])],
+   ];
+-  const names = kinds.map(([kind, data], i) => {
++  kinds.forEach(([kind, data], i) => {
+     const entries = `/Type /XObject /Subtype /Image /Width ${across} /Height ${down}`;
+-    return `/P${i} ${writer.stream(`${entries} ${kind} ${FLATE}`, data)}`;
++    const resources = `/XObject << /P ${writer.stream(`${entries} ${kind} ${FLATE}`, data)} >>`;
++    const content = `q .9 .08 .08 rg 100 0 0 52 ${100 * i} 0 cm /P Do Q\n`;
++    writer.page(content, { box: [0, 0, 300, 52], resources });
+   });
+-  const content = names.map((_, i) => `q .9 .08 .08 rg 100 0 0 52 ${100 * i} 0 cm /P${i} Do Q\n`);
+-  const resources = `/XObject << ${names.join(' ')} >>`;
+-  return writer.page(content.join(''), { box: [0, 0, 300, 52], resources }).bytes();
++  return writer.bytes();
+ }
+-drawn.add('long pictures', { bytes: longPictures(), page: 1 });
++const long = longPictures();
++for (const page of [1, 2, 3]) drawn.add(`long picture ${page}`, { bytes: long, page });
+ drawn.add('60 megapixels', {
+   bytes: scan(deflateSync(new Uint8Array(100)), sized(10_000, 6_000, FLATE)),
+   page: 1,
+@@ -679,9 +681,9 @@ describe('pictures in a PDF', () => {
+   });
+ 
+   it('that are made smaller and are no JPEG keep their place and colour', () => {
+-    const pixels = look(image(drawn.get('long pictures')).jpeg);
+-    expect(size(pixels)).toEqual([1_344, 233]);
+     [BLACK, RED, BLUE].forEach((color, i) => {
++      const pixels = look(image(drawn.get(`long picture ${i + 1}`)).jpeg);
++      expect(size(pixels)).toEqual([1_344, 233]);
+       const box = find(pixels, color) as number[];
+       [448 * i + 45, 23, 448 * i + 90, 47].forEach((side, j) => {
+         expect(Math.abs((box[j] as number) - side), `${i}`).toBeLessThanOrEqual(2);
 diff --git a/packages/intake-docs/test/process-tasks.ts b/packages/intake-docs/test/process-tasks.ts
 index 6a4f85b89..3270ae14f 100644
 --- a/packages/intake-docs/test/process-tasks.ts
@@ -714,10 +813,10 @@ index 6a4f85b89..3270ae14f 100644
      case 'loop in a callback of Node':
        await emit.format('text');
 diff --git a/packages/intake-docs/test/process.test.ts b/packages/intake-docs/test/process.test.ts
-index be9cdee98..40b23aae2 100644
+index be9cdee98..4610d1300 100644
 --- a/packages/intake-docs/test/process.test.ts
 +++ b/packages/intake-docs/test/process.test.ts
-@@ -36,13 +36,103 @@ function madeUp(id: string): Uint8Array {
+@@ -36,13 +36,104 @@ function madeUp(id: string): Uint8Array {
    return documentBytes(document);
  }
  
@@ -727,7 +826,8 @@ index be9cdee98..40b23aae2 100644
 +
 +describe('no process stays', SIDE_BY_SIDE, () => {
 +  /** A caller in a process of its own that starts one reading process and then ends. `ms`: the
-+   * clocks, which the reading process counts too; long, so that they are not what ends it. */
++   * clock of a page, which the reading process counts too; long, so that it is not what ends it.
++   * The clock of the call is always long: it also counts the start, which takes a second under load. */
 +  async function caller(job: string, end: string, ms = 60_000): Promise<number> {
 +    const runner = fileURLToPath(new URL('./node-runner.ts', import.meta.url));
 +    const parent = fileURLToPath(new URL('../src/process/parent.ts', import.meta.url));
@@ -750,7 +850,7 @@ index be9cdee98..40b23aae2 100644
 +          return { ...child, onData };
 +        },
 +      };
-+      const reader = openReader(telling, { ...DOC_LIMITS, maxPageMs: ${ms}, maxMs: ${ms} });
++      const reader = openReader(telling, { ...DOC_LIMITS, maxPageMs: ${ms}, maxMs: 60_000 });
 +      const input = (name) => ({ task: 'read', input: { bytes: new TextEncoder().encode(name) } });
 +      ${job}
 +      process.stdout.write(String(runner.pids[0]), () => { ${end} });`;
@@ -822,7 +922,7 @@ index be9cdee98..40b23aae2 100644
    it('at maxMemory for typed arrays, and at the heap limit, with the reason memory', async () => {
      const small = { ...PATIENT, maxMemory: 160 * MB };
      // With a heap of 40 MB and the default maxMemory it is V8 that ends the process.
-@@ -67,7 +157,7 @@ describe('the reading process is ended', { timeout: SPAWN_TIMEOUT }, () => {
+@@ -67,7 +158,7 @@ describe('the reading process is ended', { timeout: SPAWN_TIMEOUT }, () => {
    });
  });
  
@@ -831,7 +931,7 @@ index be9cdee98..40b23aae2 100644
    it('nothing can be written, started or fetched, and the parsers and the canvas work', async () => {
      const [probes, environment, pdf, word] = await readMany(
        [
-@@ -125,6 +215,7 @@ describe('inside the reading process', { timeout: SPAWN_TIMEOUT }, () => {
+@@ -125,6 +216,7 @@ describe('inside the reading process', { timeout: SPAWN_TIMEOUT }, () => {
    });
  });
  
@@ -839,7 +939,7 @@ index be9cdee98..40b23aae2 100644
  describe('the entry of the package', { timeout: SPAWN_TIMEOUT }, () => {
    it('starts with plain node and says first that it is ready', async () => {
      const runner = nodeRunner();
-@@ -155,77 +246,8 @@ describe('the entry of the package', { timeout: SPAWN_TIMEOUT }, () => {
+@@ -155,77 +247,8 @@ describe('the entry of the package', { timeout: SPAWN_TIMEOUT }, () => {
    });
  });
  
