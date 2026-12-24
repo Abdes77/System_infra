@@ -7,12 +7,12 @@ You built none of this. Read the whole track as someone who wants to break it, h
 ## Read
 
 - autobuild/SPEC.md whole; the Deviations and `For the chain session:` lines of autobuild/reports/TAS3S0*.md
-- the track's code: packages/server/src/adapters/speech.ts, speech-fixtures.ts, vendor-http.ts; packages/server/src/voice/*.ts; packages/server/src/procedures/voice.ts; packages/server/src/jobs/voice-recordings-sweep.ts; packages/server-admin/src/restore/voice.ts and the exception in procedures/export.ts; packages/server/src/ai-limit.ts; packages/api-contract/src/contract/voice.ts; packages/runtime/src/assistant/recorder.ts; packages/db/migrations/tenant/4620_voice_recordings.sql
-- its tests in packages/server/test/voice; docs/HOWTO.md "Close a security finding"
+- the track's code: packages/server/src/adapters/speech.ts, speech-fixtures.ts, vendor-http.ts; packages/server/src/voice/*.ts; packages/server/src/procedures/voice.ts; packages/server/src/jobs/voice-recordings-sweep.ts; packages/server-admin/src/restore/voice.ts and the exception in procedures/export.ts; packages/server/src/ai-limit.ts; packages/api-contract/src/contract/voice.ts; packages/runtime/src/assistant/recorder.ts; packages/db/migrations/tenant/4620_voice_recordings.sql; the page: apps/client/src/views/settings/voice.tsx (or its file in apps/client/src/screens/), its texts `assistant:voice.page`, e2e/a11y/voice.spec.ts
+- its tests in packages/server/test/voice, apps/client/test/voice-settings.test.tsx; docs/HOWTO.md "Close a security finding"
 
 ## Owns
 
-- packages/server/test/voice/harden-{sound,bill,markup,provider,recordings,traces,timing}.test.ts, packages/runtime/test/assistant/recorder-harden.test.ts; `ERP_VOICE_FUZZ=` in .env.example; repairs in the track's own files. A mistake outside them goes into the report, line `For the chain session:`; docs/security/findings.json only for a finding of this track (next free number)
+- packages/server/test/voice/harden-{sound,bill,markup,provider,recordings,traces,timing}.test.ts, packages/runtime/test/assistant/recorder-harden.test.ts, apps/client/test/voice-settings-harden.test.tsx; `ERP_VOICE_FUZZ=` in .env.example; packages/server/src/procedures/settings.ts for the one refusal named under "The page"; repairs in the track's own files. A mistake outside them goes into the report, line `For the chain session:`; docs/security/findings.json only for a finding of this track (next free number)
 
 ## The attacks to try, at least (one file per group, in this order)
 
@@ -25,6 +25,12 @@ You built none of this. Read the whole track as someone who wants to break it, h
 - **Traces:** the marker looked for again, in every form of `formsOf` (packages/server/test/connectors/needles.ts), in tables, audit, outbox, events, usage, logs, error reports, answers with 5xx, with keeping on (then only in the object store) and off.
 - **Timing:** nothing of the provider's call inside a database transaction; a cancelled request stops the provider call and leaves the counters right; twenty people speaking at once hold no database place and no open transaction while the provider works (`tenantWorkInUse`). **Measure and report only:** the front door (packages/server/src/limits/front-door.ts) counts whole requests, `db.concurrent` 4 at once, so four people whose calls take 20 s make the workspace's other requests in that process wait 2 s and then get `TENANT_BUSY`. Write the figure under `For the chain session:`; front-door.ts is not changed.
 - **The recorder:** every way to leave without the microphone being released.
+- **What administrators see since main was merged:** `audit.list` and the audit export (main's) show workspace administrators the rows `voice.recording.*`. Default: the rows stay (who, when, kept or removed: accountability), but their seconds and language go (new rows are written without them); a decision line, the tests that pin the row's content follow, and the setting's help text, the page and ARCHITECTURE say that administrators see that somebody was recorded, never the sound. No change to main's audit code.
+- **No promise of immediate erasure:** the planned bucket keeps old versions for 30 days (decision line of TAS3S05's review): no text of the setting, the page or a document may say otherwise.
+- **Memory:** a WAV with 800 small compressed tags took about 270 MB for 2 s in `readSound` (review of TAS3S03a): bound it, with a test.
+- **The page** (`voice-settings-harden.test.tsx`; what the server must refuse goes into `harden-recordings.test.ts`): the switch set through the API by a member without `customize`, for another workspace, with an old version, and **by staff in a support session**. Q46.77 says that only the workspace itself sets it, and TAS3S02 closed the staff's presets, yet `settings.module.set` asks nothing about a support session:
+  when it passes, refuse `set` and `reset` of `assistant` / `voice.keep_recordings` there with `FORBIDDEN`, for this one key and nothing else, with a decision line. Then in the browser: two people one after another in the same tab (does the second see one row of the first, also when his list fails to load?); answers that arrive after leaving the page or signing out; recordings in the device copy (IndexedDB), the address, the title or the console;
+  an answer with a hostile or senseless `lang`, date or id; the same recording removed in two tabs; the switch pressed ten times fast; the feature or the right taken away while the page is open (the next call is refused: said in words, no loop of requests).
 
 ## Interfaces
 
@@ -40,7 +46,7 @@ You built none of this. Read the whole track as someone who wants to break it, h
 
 ## Commands
 
-`pg_ctlcluster 16 main start` first. While you work, the step's own checks: `pnpm test packages/server/test/voice packages/runtime/test/assistant packages/server/test/adapters`, the same voice folder once with `ERP_VOICE_FUZZ=1`, and once `pnpm kpi:k1 --gate` (about 220 s, in the background).
+`pg_ctlcluster 16 main start` first. While you work, the step's own checks: `pnpm test packages/server/test/voice packages/runtime/test/assistant packages/server/test/adapters`, the same voice folder once with `ERP_VOICE_FUZZ=1`, `node autobuild/steps/tas3-checks.mjs browser` when you changed the page, and once `pnpm kpi:k1 --gate` to its end (about 6 minutes since main was merged, in the background, with its seconds).
 Then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (44 s, 4 s, 76 s; the gate runs them again). Last, when
 every other file is final, one full verify to its end, in the background, nothing edited and nothing else running meanwhile. Expect
 about 30 minutes (1,820 to 1,910 s measured by the neighbour tracks); over 1,000 s is no failure of this step.
@@ -63,7 +69,8 @@ has nothing to do with the track and is red twice is `STATUS: BLOCKED` with its 
 
 - the report has a table: attack, what happened before, what was changed, the test that holds it now; every group above has rows, the ones that held too
 - `pnpm test packages/server/test/voice` passes with the seven named files, also with `ERP_VOICE_FUZZ=1`; no existing test was loosened
-- `pnpm kpi:k1 --gate` exits 0 within 240 s; `node tools/checks/findings.mjs --closed TAS3S08` and `--schema` exit 0
+- `apps/client/test/voice-settings-harden.test.tsx` passes; a support session cannot switch keeping on
+- `pnpm kpi:k1 --gate` exits 0 with 0 leaks and everything covered; the report has the line `K1: 0 leaks in <n> s (240 s: met | not met)`. Over 240 s it does not stop the step; a leak, a failed case or something uncovered does; `node tools/checks/findings.mjs --closed TAS3S08` and `--schema` exit 0
 - the whole folder packages/server/test/voice takes at most 20 seconds from its first test to its last in the normal suite (it is part of every `pnpm verify`): share one seeded workspace per file, put long rounds behind `ERP_VOICE_FUZZ`, repair what is slow, whichever step wrote it
 - the report has the line `Verify: exit 0 in <n> s`
 
@@ -73,7 +80,7 @@ The track session follows `autobuild/SPEC.md`, "Independent review", before it r
 
 You are the one independent review of what this track changes about who may see and hear what (`autobuild/COORDINATION.md` section 13, point 1). You saw none of the work. Read the whole track, not only this step's diff: migration 4620 and its grants, `voice/recordings.ts`, `voice/transcribe.ts`,
 the four procedures, the sweep, the restore hook, the exception in the staff export, and the amount in `ai-limit.ts`, which uses the counters of the sign-in. The questions: can anybody but the speaker, with any input, learn that a recording exists, hear it or keep it alive; does the statement on the shared counters let one caller
-read, block or raise a counter that is not its own (lock, key, other tenant, sign-in codes); does anything heard or said stay where the setting is off. Repair with a test for each finding and name its severity.
+read, block or raise a counter that is not its own (lock, key, other tenant, sign-in codes); does anything heard or said stay where the setting is off; can anybody but the workspace itself switch keeping on, and does the page promise only what the server holds. Repair with a test for each finding and name its severity.
 If `autobuild/plan.json` names `opus` as the reviewer of TAS3S08, add this row at the end of `autobuild/FABLE_OWED.md`, with the commits (this brief allows that file):
 `| TAS3 | TAS3S08 (review) | independent review of the new tenant table, the speaker-only rule and the amount on the shared sign-in counters (tenant isolation, permissions), done on Opus at high | <commits> |`
 Run the step's own checks and the three `node tools/verify.mjs --only …` phases. Run the full `pnpm verify` **only if you changed product code**, with `bash .tmp/tas3/verify.sh TAS3S08` as under "Commands" (about 30 minutes); the gate asks for it then. This replaces "keep pnpm verify passing" of your prompt and rule 4.

@@ -42,7 +42,7 @@ once when it ends. It is loaded only when used, so the start of the app stays as
 
 ## Commands
 
-`pg_ctlcluster 16 main start` first. While you work, the step's own checks: `pnpm test packages/runtime/test/assistant packages/server/test/security/F-07-headers.test.ts`, `pnpm test packages/runtime`, `pnpm check:selftest` (the acceptance stops it at 60 s, 49 s today: keep the two new fixtures small), `pnpm bundle:report` (builds the client in seconds).
+`pg_ctlcluster 16 main start` first. While you work, the step's own checks: `pnpm test packages/runtime/test/assistant packages/server/test/security/F-07-headers.test.ts`, `pnpm test packages/runtime`, `pnpm check:selftest` (the acceptance stops it at 60 s, 49 s today: keep the two new fixtures small), `node autobuild/steps/tas3-checks.mjs shell 500` (builds main's client at the merge base and yours, prints both).
 Then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (44 s, 4 s, 76 s; the gate runs them again). Last, when
 every other file is final, one full verify to its end, in the background, nothing edited and nothing else running meanwhile. Expect
 about 30 minutes (1,820 to 1,910 s measured by the neighbour tracks); over 1,000 s is no failure of this step.
@@ -66,7 +66,7 @@ has nothing to do with the track and is red twice is `STATUS: BLOCKED` with its 
 - `pnpm test packages/runtime` passes; `recorder.test.ts` with a fake `MediaRecorder`, fake media devices and fake timers proves each line above: both types, each error code, 120 s, the byte limit, and `track.stop()` called for every way it can end
 - `pnpm test packages/server/test/security/F-07-headers.test.ts` passes with the client's new values and the admin's old ones
 - `node tools/checks/deploy-config.mjs` exits 0; `pnpm check:selftest` exits 0 in under 60 s; its seconds stand in the report
-- `pnpm bundle:report`: `shellBytesGzip` at most 320,211 (319,711 before the track; TAS3S03b already used up to 300 for its feature text and proved it; run the report once before you start and give both numbers), `recorder` in a file of its own or in none
+- `node autobuild/steps/tas3-checks.mjs shell 500` exits 0: the whole track adds at most 500 bytes to main's first load at the merge base (14 before this step; the page of TAS3S06b needs about 250 of them, so stay under 150 here); run it before you start and at the end and give both lines; `recorder` in a file of its own or in none
 - one decision line says why the header test's expected values changed; the report has the line `Verify: exit 0 in <n> s`
 
 ## For the reviewer

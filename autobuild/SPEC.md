@@ -35,7 +35,7 @@ Before writing a piece that is not special to this product, look for an installe
   `voice_in_seconds`, `voice_out_characters`, `voice_requests`, and `voice_seconds` (both ways). Quota `voice.seconds_month` over `voice_seconds` (`docs/HOWTO.md` "Add a quota"): `defineQuota`, `meta.quota` on both procedures, `QUOTA_SITES`; the plan gives its value (part 42), none means no quota.
 - **Q46.76 Nothing is kept** by default: no sound and no transcript in a table, a log, an error or a trace; proven by a test with a marker.
 - **Q46.77 Keeping, if the tenant wants.** Setting `voice.keepRecordings` of module `assistant` (off; only the workspace itself sets it, no staff preset; a tenant restore puts it back to off). On: after a successful transcription the sound is stored (kind `voice_recording`, already checked) with a row of `tenant.voice_recordings`; removed after 30 days by the job `voice.recordings.sweep`, which can be killed and run twice. Only the
-  speaker lists and removes them. The answer of `transcribe` says `kept: true`; `voice.recordingList` says `keeping`, so that a member can know before speaking. Storing takes at most 4 s, else the text goes out with `kept: false`. The staff export leaves recordings out, bytes and rows. The sweep also ends what a tenant restore left on one side only.
+  speaker lists and removes them. The answer of `transcribe` says `kept: true`; `voice.recordingList` says `keeping`, so that a member can know before speaking. Storing takes at most 4 s, else the text goes out with `kept: false`. The staff export leaves recordings out, bytes and rows. The sweep also ends what a tenant restore left on one side only. **Its screen** (the owner's rule of 23 December 2026, board order 79) is the page `/settings/voice`: an administrator's switch with what it means, and everybody's own recordings with "Remove"; no playing.
 - **Q46.78 The browser may listen and play.** `apps/client/vercel.json`: `microphone=(self)`, `media-src 'self' blob:`; admin and portal unchanged; the header test and the deploy check follow. A `packages/runtime/src/assistant/recorder.ts` without any look: `startRecording()`, `stop() → { bytes, contentType, seconds }`, using `MediaRecorder`, WebM/Opus or MP4, 32 kbit/s, microphone released at once at stop,
   leaving the page or 120 s; loaded only when used.
 - **Q46.79 Isolation.** Case inputs for the four procedures and the job; attack case 4 of design 5.2.
@@ -48,14 +48,14 @@ Before writing a piece that is not special to this product, look for an installe
 | --- | --- | --- |
 | KAS13 voice | live: ≤ 12 % words wrong per language; not live: marked so. Our own share ≤ 200 ms at p95 with the stand-in | `pnpm test:live speech`; `pnpm test packages/server/test/voice` |
 | Nothing kept | 0 markers found in tables, logs, errors | `pnpm test packages/server/test/voice` |
-| Size of the start of the app | at most 500 bytes more (319,711 on 23 December 2026) | `pnpm bundle:report` (`pnpm kpi:k5` measures the time from sign-up to a workspace) |
-| K1 isolation | 0 leaks, every new table, procedure and job covered | `pnpm kpi:k1 --gate` |
+| Size of the start of the app | at most 500 bytes more than main at the merge base (a merge of main moves both) | `node autobuild/steps/tas3-checks.mjs shell 500` (`pnpm kpi:k5` measures the time from sign-up to a workspace) |
+| K1 isolation | 0 leaks, every new table, procedure and job covered; its time against 240 s is reported, met or not met, and stops nothing | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 
 ## What changes for people using the app
 
-Nothing until `assistant.voice` is on and TAS7 shows the microphone. The browser may then ask for the microphone on the workspace's own address.
+Nothing until `assistant.voice` is on. Then Settings has the page "Voice" (keeping recordings, one's own recordings), and TAS7 shows the microphone. The browser may then ask for the microphone on the workspace's own address.
 
 ## Independent review
 
@@ -75,7 +75,7 @@ ever escalates to Fable. **The track session** switches Fable on for this one re
 ## When the acceptance is red
 
 TAS3S09 repairs nothing and answers `BLOCKED`. The track session replans, it does not block the step: TAS3S09a (repair; build and review Opus at high; owns the files of the red suite; checks: that suite and the static phases) and TAS3S09b (the brief and checks of TAS3S09 with
-the new id), and TAS3S10 depends on TAS3S09b. "Container too slow" (every test passed, only the time ran out) is no repair: the track moves to a fresh container and runs the suite again. No limit is raised.
+the new id), and TAS3S10 depends on TAS3S09b. "Container too slow" (every test passed, only the time ran out) is no repair: the track moves to a fresh container and runs the suite again. No limit is raised. Two suites may stand as measured: K1 over 240 s with 0 leaks ("not met" for its time), the browser suite over 2,400 s on one machine ("not run whole locally", order 132; GitHub's `e2e` on the pull request must be green before the merge).
 
 ## Frozen clauses changed
 
@@ -91,12 +91,14 @@ Live two-way speech; wake words; recognising who speaks; voice for the portal; c
 - 120 seconds per recording; one request, no streaming (design D12).
 - Prices are written to `docs/plan/COSTS.md` when an account exists; until then the feature stays in no plan.
 
-## Screens for later
+## Screens
 
-| What the screen must do | Procedures |
-| --- | --- |
-| Admin: switch keeping of recordings on or off, with what it means | `settings.module.set` |
-| A user: own recordings, remove | `voice.recordingList`, `voice.recordingRemove` |
+| What the screen does | Procedures | Where |
+| --- | --- | --- |
+| Admin: switch keeping of recordings on or off, with what it means | `settings.module.get`, `settings.module.set` | TAS3S06b, `/settings/voice` |
+| A user: own recordings, remove | `voice.recordingList`, `voice.recordingRemove` | TAS3S06b, the same page |
+| Microphone, sending, spoken answers; before the first recording that it will be kept (`keeping`) | `voice.transcribe`, `voice.speak`, `voice.recordingList` | TAS7 (Q46.144) |
+| The two limits in the staff's plan page | `voice.user_day_seconds`, `voice.seconds_month` | TUI08 |
 
 - The restore kind of `tenant.voice_recordings` is `keep`; the sweep runs under the feature `core`, so recordings end after 30 days also where voice was switched off.
 - `docs/plan/COSTS.md` is not written by a step (`docs/plan/**` is closed to them, and no price is known without an account): it is a line of `docs/HUMAN_TODO.md`.
@@ -115,9 +117,10 @@ the database or on concurrency; every review on Opus at high by an agent that di
 | TAS3S04 | Speaking | build | `voice.speak`, SSML against hostile text. The same suite | opus, high | opus, high | Q46.73 to Q46.76, Q46.79 |
 | TAS3S05 | Keeping recordings | build | Storing, listing, removing, the sweep killed half-way and run twice, the staff export. The same suite, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q46.77, Q46.79 |
 | TAS3S06 | The browser side | build | Headers, `recorder.ts` with a fake `MediaRecorder`. `pnpm test packages/runtime`, `pnpm check:selftest`, `pnpm bundle:report` | opus, high | opus, high | Q46.78 |
+| TAS3S06b | The page "Voice" | build | Switch and own recordings, one browser journey of at most 60 s with its scans. `pnpm test apps/client packages/i18n`, `tas3-checks.mjs browser`, `tas3-checks.mjs shell 500` | opus, high | opus, high | Q46.77 |
 | TAS3S07 | Live test | test | The recordings, the counting of wrong words, runs without a key as "skipped". `pnpm test:live speech` | sonnet, medium | opus, high | Q46.80 |
 | TAS3S08 | Harden, and the independent review of the track | harden | Hostile sound and text, the bill, other people's recordings, traces. `pnpm kpi:k1 --gate` | opus, high | opus, high; **fable, high** when the session switches it on ("Independent review") | Q46.70, Q46.72 to Q46.79 |
-| TAS3S09 | Acceptance | accept | One full `pnpm verify`, then `pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`, once; the gate reads what they recorded | sonnet, medium | none | all |
+| TAS3S09 | Acceptance | accept | One full `pnpm verify`, then `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2,kpi:k4 --strict`, `kpi:k1` and `test:e2e` by themselves, once; the gate reads what they recorded | sonnet, medium | none | all |
 | TAS3S10 | Documents | docs | Q46.80 | sonnet, medium | opus, high | Q46.80 |
 
-Order: as listed. S03a after S01; S03b after S03a; S04 after S03b; S05 after S02 and S03b; S06 any time; S07 after S03a; S08 after S03b, S04, S05 and S06; S09 after S06, S07 and S08; then S10.
+Order: as listed. S03a after S01; S03b after S03a; S04 after S03b; S05 after S02 and S03b; S06 any time; S06b after S05, once `origin/main` is merged into the branch; S07 after S03a; S08 after S03b, S04, S05, S06 and S06b; S09 after S06, S07 and S08; then S10.

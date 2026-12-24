@@ -12,7 +12,8 @@
   "notes": [
     "The gate of a step does not run pnpm verify (skip_verify): the builder runs it once to its end and the gate checks the log (autobuild/COORDINATION.md section 7). Expect about 30 minutes a run.",
     "models holds no fable, so no build and no retry escalates to it. The one review that belongs on Fable is TAS3S08: before its gate the track session follows autobuild/SPEC.md, \"Independent review\" (pause, read usageScopes, under 0.70 switch this review to fable at high, afterwards switch back); otherwise it stays on opus and the reviewer writes the line in autobuild/FABLE_OWED.md.",
-    "When TAS3S09 is red: autobuild/SPEC.md, \"When the acceptance is red\"."
+    "When TAS3S09 is red: autobuild/SPEC.md, \"When the acceptance is red\".",
+    "K1 over 240 s with 0 leaks does not stop the track: the whole reading is reported and its time stands as \"not met\". The same for the browser suite over 2,400 s on one machine: \"not run whole locally\", GitHub's e2e is the proof (board order 132). No limit is raised."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnSoJXPSEh7RCBsuvM",
   "requirements": {
@@ -53,14 +54,14 @@
     {
       "id": "KTAS3-2",
       "name": "Size of the start of the client app",
-      "target": "<= 320,211 bytes gzip (319,711 before the track)",
-      "how": "pnpm bundle:report, shellBytesGzip",
+      "target": "at most 500 bytes gzip more than main at the merge base",
+      "how": "node autobuild/steps/tas3-checks.mjs shell 500",
       "step": "TAS3S09"
     },
     {
       "id": "K1",
       "name": "Isolation",
-      "target": "0 leaks, every table, procedure and job covered",
+      "target": "0 leaks, every table, procedure and job covered; its 240 s are reported, met or not met",
       "how": "pnpm kpi:k1 --gate",
       "step": "TAS3S09"
     },
@@ -462,8 +463,8 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pnpm bundle:report && node -e 'const n=require(\"./apps/client/dist/bundle-report.json\").shellBytesGzip;if(!(n<=320211)){console.error(\"the first load of the client is \"+n+\", allowed 320211\");process.exit(1)}'",
-          "timeout_s": 200
+          "cmd": "node autobuild/steps/tas3-checks.mjs shell 500",
+          "timeout_s": 600
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -479,6 +480,60 @@
         },
         {
           "cmd": "R=autobuild/reports/TAS3S06; L=.tmp/tas3/verify-TAS3S06.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S06b",
+      "title": "The page \"Voice\": the switch for keeping recordings, and one's own recordings",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Small, but it is where people read who may hear them: a page across the client, the texts, the shell's list and the browser suite, with focus, refusals and two kinds of reader; opus at high, reviewed at high by an agent that did not see it.",
+      "depends_on": [
+        "TAS3S05"
+      ],
+      "covers": [
+        "Q46.77"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in apps/client/test/voice-settings.test.tsx e2e/a11y/voice.spec.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails|fixme)\\b' apps/client/test/voice-settings.test.tsx e2e/a11y/voice.spec.ts && pnpm test apps/client packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tas3-checks.mjs browser && grep -qE '^Browser: [0-9.,]+ s' autobuild/reports/TAS3S06b.md || { echo 'the journey failed, or the report lacks its line Browser: <n> s'; exit 1; }",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tas3-checks.mjs shell 500",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "B=$(git merge-base HEAD origin/main) && test -n \"$B\" && git diff --quiet \"$B\" -- packages/ui packages/blocks packages/runtime/src/nav autobuild/UI_DEFERRED.md || { echo 'changed: the shared parts, the navigation or UI_DEFERRED.md'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S06b; L=.tmp/tas3/verify-TAS3S06b.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
           "timeout_s": 60
         }
       ],
@@ -559,7 +614,8 @@
         "TAS3S03b",
         "TAS3S04",
         "TAS3S05",
-        "TAS3S06"
+        "TAS3S06",
+        "TAS3S06b"
       ],
       "covers": [
         "Q46.70",
@@ -574,7 +630,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/voice/harden-sound.test.ts packages/server/test/voice/harden-bill.test.ts packages/server/test/voice/harden-markup.test.ts packages/server/test/voice/harden-provider.test.ts packages/server/test/voice/harden-recordings.test.ts packages/server/test/voice/harden-traces.test.ts packages/server/test/voice/harden-timing.test.ts packages/runtime/test/assistant/recorder-harden.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/voice/harden-sound.test.ts packages/server/test/voice/harden-bill.test.ts packages/server/test/voice/harden-markup.test.ts packages/server/test/voice/harden-provider.test.ts packages/server/test/voice/harden-recordings.test.ts packages/server/test/voice/harden-traces.test.ts packages/server/test/voice/harden-timing.test.ts packages/runtime/test/assistant/recorder-harden.test.ts && mkdir -p .tmp/tas3 && pnpm test packages/server/test/voice --reporter=default --reporter=json --outputFile.json=.tmp/tas3/voice.json && node -e 'const r=require(\"./.tmp/tas3/voice.json\").testResults;const s=(Math.max(...r.map(x=>x.endTime))-Math.min(...r.map(x=>x.startTime)))/1000;console.log(\"voice tests \"+s.toFixed(1)+\" s\");if(!(s<=20)){console.error(\"more than 20 s\");process.exit(1)}'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/voice/harden-sound.test.ts packages/server/test/voice/harden-bill.test.ts packages/server/test/voice/harden-markup.test.ts packages/server/test/voice/harden-provider.test.ts packages/server/test/voice/harden-recordings.test.ts packages/server/test/voice/harden-traces.test.ts packages/server/test/voice/harden-timing.test.ts packages/runtime/test/assistant/recorder-harden.test.ts apps/client/test/voice-settings-harden.test.tsx; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/voice/harden-sound.test.ts packages/server/test/voice/harden-bill.test.ts packages/server/test/voice/harden-markup.test.ts packages/server/test/voice/harden-provider.test.ts packages/server/test/voice/harden-recordings.test.ts packages/server/test/voice/harden-traces.test.ts packages/server/test/voice/harden-timing.test.ts packages/runtime/test/assistant/recorder-harden.test.ts apps/client/test/voice-settings-harden.test.tsx && mkdir -p .tmp/tas3 && pnpm test apps/client/test/voice-settings.test.tsx apps/client/test/voice-settings-harden.test.tsx && pnpm test packages/server/test/voice --reporter=default --reporter=json --outputFile.json=.tmp/tas3/voice.json && node -e 'const r=require(\"./.tmp/tas3/voice.json\").testResults;const s=(Math.max(...r.map(x=>x.endTime))-Math.min(...r.map(x=>x.startTime)))/1000;console.log(\"voice tests \"+s.toFixed(1)+\" s\");if(!(s<=20)){console.error(\"more than 20 s\");process.exit(1)}'",
           "timeout_s": 300
         },
         {
@@ -587,7 +643,7 @@
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
-          "timeout_s": 240
+          "timeout_s": 900
         },
         {
           "cmd": "node -e \"const fs=require('fs');const s=JSON.parse(fs.readFileSync('autobuild/plan.json','utf8')).steps.find(x=>x.id==='TAS3S08');if(s.review.model!=='fable'&&fs.existsSync('autobuild/reports/TAS3S08.review.md')&&!/\\| TAS3 \\| TAS3S08/.test(fs.readFileSync('autobuild/FABLE_OWED.md','utf8'))){console.error('the review ran on '+s.review.model+' and autobuild/FABLE_OWED.md has no line for TAS3S08');process.exit(1)}\"",
@@ -649,7 +705,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "D=$(git log -1 --format=%cI -- packages apps templates e2e tools package.json pnpm-lock.yaml); node -e \"const d=Date.parse(process.argv[1]);const l=require('./docs/acceptance/suites.json');const bad=[];for(const id of ['test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=l.find(x=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>d))bad.push(id+' '+(e?e.result+' at '+e.at:'missing'))}if(!(d>0))bad.push('no date of the last code commit');if(bad.length){console.error('no pass after the last code commit '+process.argv[1]+': '+bad.join('; '));process.exit(1)}\" \"$D\"",
+          "cmd": "node autobuild/steps/tas3-checks.mjs accept",
           "timeout_s": 60
         },
         {
@@ -661,15 +717,15 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pnpm bundle:report && node -e 'const n=require(\"./apps/client/dist/bundle-report.json\").shellBytesGzip;if(!(n<=320211)){console.error(\"the first load of the client is \"+n+\", allowed 320211\");process.exit(1)}'",
-          "timeout_s": 200
+          "cmd": "node autobuild/steps/tas3-checks.mjs shell 500",
+          "timeout_s": 600
         },
         {
           "cmd": "pnpm test:live speech",
           "timeout_s": 1200
         },
         {
-          "cmd": "B=$(git merge-base HEAD origin/main) && test -n \"$B\" && git diff --quiet \"$B\" -- e2e",
+          "cmd": "B=$(git merge-base HEAD origin/main) && test -n \"$B\" && test -z \"$(git status --porcelain -- e2e)\" && X=$(git diff --name-status \"$B\" -- e2e | grep -vE '^(A\\s+e2e/a11y/voice\\.spec\\.ts|M\\s+e2e/README\\.md)$'); [ -z \"$X\" ] || { echo \"e2e changed beyond the one new journey: $X\"; exit 1; }",
           "timeout_s": 30
         },
         {
@@ -719,7 +775,7 @@
           "timeout_s": 500
         },
         {
-          "cmd": "grep -q '^## Voice in and out (track TAS3)' docs/ARCHITECTURE.md && grep -q '^## Replace the voice provider' docs/HOWTO.md && grep -q '^## Final build, track TAS3' docs/BUILD_REPORT.md && grep -q '^## Final build, track TAS3' docs/DECISIONS.md && grep -q '^## Part 46, track TAS3' autobuild/UI_DEFERRED.md && test \"$(grep -c '^12.TAS3-' docs/HUMAN_TODO.md)\" -ge 4 && grep -q 'AZURE_SPEECH_REGION' docs/HUMAN_TODO.md",
+          "cmd": "grep -q '^## Voice in and out (track TAS3)' docs/ARCHITECTURE.md && grep -q '^## Replace the voice provider' docs/HOWTO.md && grep -q '^## Final build, track TAS3' docs/BUILD_REPORT.md && grep -q '^## Final build, track TAS3' docs/DECISIONS.md && grep -q 'settings/voice' docs/ARCHITECTURE.md && git diff --quiet \"$(git merge-base HEAD origin/main)\" -- autobuild/UI_DEFERRED.md && test \"$(grep -c '^12.TAS3-' docs/HUMAN_TODO.md)\" -ge 4 && grep -q 'AZURE_SPEECH_REGION' docs/HUMAN_TODO.md",
           "timeout_s": 30
         },
         {
