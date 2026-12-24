@@ -144,6 +144,22 @@ async function schemaIsOk(tx: SqlRunner, id: string): Promise<boolean> {
   return row?.status === 'ok';
 }
 
+/**
+ * Whether the last state staff gave `id` was `disabled` from `preparing`: a creation that was given
+ * up. Its schema can be `ok` (the migrations come before the look at the login roles), but no one
+ * ever looked at it whole, so only `pnpm db:databases set`, which does, may open it. The staff log
+ * is what remembers it: `erp_admin` can only add rows there.
+ */
+async function wasGivenUp(tx: SqlRunner, id: string): Promise<boolean> {
+  const [last] = await tx.query<{ was: string | null }>(
+    `select detail->'before'->>'state' as was from platform.staff_audit
+      where action = 'databases.update' and target = $1 and detail->'after' ? 'state'
+      order by at desc, id desc limit 1`,
+    [`database:${id}`],
+  );
+  return last?.was === 'preparing';
+}
+
 export const databasesUpdate = impl.databases.update.handler(async ({ input, errors, context }) => {
   const { id: givenId, note, ...rest } = input;
   // Text the database cannot hold is no id of a row; in a note it is replaced, as in an audit row.
@@ -173,6 +189,9 @@ export const databasesUpdate = impl.databases.update.handler(async ({ input, err
       // `pnpm db:migrate --all` leaves disabled databases out, so one may lack the newest files.
       if (newState !== undefined && now.state === 'disabled' && !(await schemaIsOk(tx, id))) {
         conflict(errors, 'DATABASE_BEHIND');
+      }
+      if (opens && now.state === 'disabled' && (await wasGivenUp(tx, id))) {
+        conflict(errors, 'DATABASE_NOT_READY');
       }
 
       if (changed.length > 0) {

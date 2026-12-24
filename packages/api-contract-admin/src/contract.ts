@@ -1475,8 +1475,9 @@ const databases = {
    * Changes the given settings of one row, with a staff audit row of what they were and are. An id
    * that is not there is `VALIDATION` `unknown_database`. `CONFLICT` with `DATABASE_IN_USE` (disabling
    * a database that has tenants), `DATABASE_NOT_READY` (a change of state, or accepting tenants, of
-   * a database that is `preparing` or `retired`; `preparing` to `disabled` is allowed) or
-   * `DATABASE_BEHIND` (taking a `disabled` one back into use while its schema is not `ok`).
+   * a database that is `preparing` or `retired`, or that staff took from `preparing` to `disabled`,
+   * which is allowed) or `DATABASE_BEHIND` (taking a `disabled` one back into use while its schema
+   * is not `ok`).
    */
   update: adminProcedure('databases.manage')
     .input(databaseUpdateInputSchema)

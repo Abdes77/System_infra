@@ -303,6 +303,23 @@ describe('databases.update', () => {
     await refused('broke', { state: 'active' }, 'DATABASE_BEHIND');
   });
 
+  it('a creation given up is not opened in two steps, also when its schema is ok', async () => {
+    // It broke off after the migrations: at the look at its login roles, which staff cannot repeat.
+    await addDatabase('twice', { state: 'preparing' });
+    await addVersion('twice', MOST, `${run}-most`);
+    await accepted('twice', { state: 'disabled' });
+    // A later change that is not one of the state does not hide it.
+    await accepted('twice', { note: 'Broke off' });
+    for (const change of [{ state: 'active' }, { state: 'draining' }, { acceptsNew: true }]) {
+      await refused('twice', change, 'DATABASE_NOT_READY');
+    }
+    // The operator's command has looked at it and opened it: from then on it is like any other.
+    await sql(`update platform.databases set state = 'active' where id = $1`, [id('twice')]);
+    await accepted('twice', { state: 'disabled' });
+    await accepted('twice', { state: 'active', acceptsNew: false });
+    expect((await stored('twice'))?.state).toBe('active');
+  });
+
   it('refuses every change of state of a retired database, also when its removal has begun', async () => {
     await addDatabase('retired', { state: 'retired' });
     await addDatabase('removing', { state: 'retired', provider_ref: { removing: 'true' } });
