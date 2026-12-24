@@ -494,7 +494,13 @@ describe('the totals memory through record stores', () => {
       expect(key2(await b.totals(by('month')))).toEqual(['2026-05-01']);
       expect(memory.size).toBe(2);
     } finally {
-      await a.remove(type.id, id, { expectedVersion: 1 });
+      // The other cases count every record. A counting handle does not write, so a store without.
+      await createRecordStore({
+        db: getTenantDb(tenant.tenantId),
+        schema: sampleSchema(),
+        policy: policyOf(),
+        actor: { userId: USER_A, staffId: null, requestId: 'test.totals-memory' },
+      }).remove(type.id, id, { expectedVersion: 1 });
     }
   });
 

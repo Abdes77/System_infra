@@ -1112,7 +1112,7 @@ describe('part 14: the online step of the default entity', () => {
   it('part 14 case 9: the online step writes one entity per tenant, each with its own tenant id; a second run writes nothing', async () => {
     for (let i = 0; i < 2; i++) made.push((await createTestTenant()).tenantId);
     const [a, b] = [...made].sort() as [string, string];
-    const step = (await loadSteps()).find((s) => s.id === '1415_money_default_entity');
+    const step = (await loadSteps(undefined, '1415_money_default_entity'))[0];
     if (!step) throw new Error('the step 1415_money_default_entity is missing');
     const states: unknown[] = [];
     const context = (): OnlineStepContext => ({
