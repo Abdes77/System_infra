@@ -1,0 +1,22 @@
+{
+ "step": "TADMS12a",
+ "at": "2026-12-24T04:51:05.595Z",
+ "exit": 0,
+ "seconds": 1502,
+ "files": 1570,
+ "tests": 60023,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "ac0afbaf18d80a45f5506ac944374a7d01471e533d01d606e5c3d1d3e16709de",
+ "code": {
+  "packages/server-admin/src/fleet/ads-task-rules.ts": "0cab22e4456ae161199f5ed014607428c72a5223c9cf54359a6b556ecc64c7bc",
+  "packages/server-admin/src/fleet/alert-rules.ts": "d9bd4cf34f39c63e6d54c17df3a4ebd14ce7890eca7d878e9461bac2dad1078f",
+  "packages/server-admin/src/fleet/locales/en.json": "cd00b733e9e65bc8dec0257c9f8de5a857a19ec4296d0dc34f49d996d15b5ec6",
+  "packages/server-admin/test/fleet/ads-task-rules.test.ts": "74c0fc6a9b4409101cff0a8e2efb65c65dd517aed7236812087a69444641a47b",
+  "packages/server-admin/test/fleet/alert-rules.test.ts": "8ecef86523dd4bd673c251a52832d602a01652d0df2e86f1b5aaed55eff2003b",
+  "packages/server/src/advertising/managed/locales/en.json": "44c358bf4b4bfad7b86cf2689b9573b0b02289a190c54583921f97a7e2553f41",
+  "packages/server/src/advertising/managed/tasks.ts": "6c0931956f021643b621d76557020f0aec9577b61973d6755098960bbfafe439",
+  "packages/server/src/advertising/managed/text.ts": "130bb449e704b0e361c93447644b53109167e87cd656fb9ddabd4d785fd86ee0",
+  "packages/server/test/advertising/managed/tasks.test.ts": "7883e6bee1bff007fa4466b34ac5f92fd899bb776f0984de0352253d3b5c4d5d"
+ }
+}

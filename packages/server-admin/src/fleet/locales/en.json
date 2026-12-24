@@ -27,6 +27,18 @@
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
       "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."
+    },
+    "ads_task_old": {
+      "title": "Advertising tasks have waited for more than 3 days",
+      "body": "Staff tasks about managed advertising accounts that have been open for more than 3 days: {{count}}. Customers may be waiting for their account, or money may lie where nobody watches it. Open the list of advertising tasks in the admin app, start with the oldest, and settle each one."
+    },
+    "ads_deposit_unclear": {
+      "title": "Nobody knows whether an advertising deposit arrived",
+      "body": "We moved money at TikTok for a customer's advertising account and could not find out whether it arrived (task {{taskId}}). Until somebody settles it, we count the money as sent, and the account may get no new money. Open the task in the admin app, look for the transfer in TikTok's Business Center, and settle the deposit: as done when the transfer is there, as failed when it is not. Never send the money again by hand."
+    },
+    "ads_account_twice": {
+      "title": "A platform made two advertising accounts for one request",
+      "body": "One customer's request led to two accounts at an advertising platform (task {{taskId}}). The second one uses up a place and nobody advertises in it. Open the task in the admin app, make sure that no campaign runs in the second account, and close it at the platform if that is possible."
     }
   },
   "reasons": {

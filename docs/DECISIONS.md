@@ -6054,3 +6054,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADMS06a (review): `heldTrades` may not be empty; an empty list reads as broken and holds the default trades.
 - TADMS06a (review): `trades.json` has no "online shop": it is a way of selling, and a held trade could hide behind it. Free trades near a held one say in their label what is not meant.
 - TADMS06a (review): a closed TikTok account keeps counting (`reusable` false) although TikTok's page says that disabling frees its place: stricter, as Q41.1203 and 4121 have it.
+- TADMS12a: a param of an advertising task passes only when `tasks.ts` declares its name and form for that code (our uuids, a closed list of codes or member names, a whole number); the error repeats neither the name nor the value, because it may be logged.
+- TADMS12a: `deposit_unclear` and `deposit_loss` cannot be ended from the task list, only by `deposits.settle` and `deposits.writeOff`, because what staff say there changes how much money counts as paid in.
+- TADMS12a: `attach_billing` takes done, `again` and `give_up`: Q41.1260 names no answer for it, Q41.1220 names both for the reason `billing`.
+- TADMS12a: `ads_deposit_unclear` and `ads_account_twice` make one alert per open task (`<code>:<task id>`), so that a second one is mailed too; the alert holds the ids of the task and the tenant, never the platform's id of the account.
+- TADMS12a (review): `center_empty` holds a figure of money (Q41.1244), so it is refused with a tenant and with any of our ids in its params: the number is all customers' together and is never written beside one.
+- TADMS12a (review): the code in `alarm_<code>` has letters and underscores only, no digit, so that no amount, phone number or id passes for one; no track has an alarm code with a digit.

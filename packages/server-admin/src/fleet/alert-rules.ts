@@ -7,6 +7,8 @@
 //   isolation_defect  critical, database  300 s   the newest isolation check names a defect
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
 //
+// `FLEET_RULES` also holds the rules of managed advertising (ads-task-rules.ts).
+//
 // The rules read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`) and, through the staff process's queue opener (as
 // `erp_dispatch`), the heartbeats (`liveWorker`) and the grouped count of open failures
@@ -21,6 +23,7 @@ import { authDb } from '@erp/db';
 import { dispatchConfigured, type Queue, type WorkerKind } from '@erp/db/queue';
 import { pendingCreditMonths } from '../credits/run.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
+import { ADS_TASK_RULES } from './ads-task-rules.ts';
 import {
   type AlertCondition,
   type AlertDeps,
@@ -271,12 +274,13 @@ export const CREDITS_PENDING_RULE: AlertRule = defineAlertRule({
   },
 });
 
-/** The rules of this track, in the order the part evaluates them. */
+/** The rules, in the order the part evaluates them; those of other tracks have a file of their own. */
 export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   TENANT_BAD_RULE,
   WORKER_DOWN_RULE,
   JOBS_FAILING_RULE,
   ISOLATION_DEFECT_RULE,
+  ...ADS_TASK_RULES,
   CREDITS_PENDING_RULE,
 ]);
 

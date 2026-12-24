@@ -1,4 +1,5 @@
-// T11DS03b: the five alert rules of track T11D (design 2.21, Q11.44, contract section 6). Each
+// T11DS03b: the list of the alert rules and the five of track T11D (design 2.21, Q11.44, contract
+// section 6; those of managed advertising: ads-task-rules.test.ts). Each
 // rule's `evaluate` on planted platform rows and a scratch queue: its condition at the threshold
 // and none below it, with the key and params of the contract. Everything is the file's own: three
 // tenants (one closed), database ids `t11d_<suffix>...`, worker ids through `workerIds`, failures
@@ -196,6 +197,9 @@ describe('the rules', () => {
         300,
         { databaseId: 'databaseId', defects: 'count', checkId: 'uuid' },
       ],
+      ['ads_task_old', 'warning', 'platform', 3600, { count: 'count' }],
+      ['ads_deposit_unclear', 'critical', 'tenant', 300, { taskId: 'uuid', tenantId: 'uuid' }],
+      ['ads_account_twice', 'warning', 'tenant', 300, { taskId: 'uuid', tenantId: 'uuid' }],
       ['credits_pending', 'info', 'platform', 3600, { month: 'month' }],
     ]);
   });
@@ -342,7 +346,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 5 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 8 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts
