@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T08:18:28Z",
-  "runner": "016VpDmo65Pg571vPSkojFDs",
-  "lean": true,
+  "runner": "016RdqYjSegVZKqwGKqACn5K",
+  "lean": false,
   "current": null,
   "steps": {
     "TAS5S01": {
@@ -205,7 +205,7 @@
     "TAS5S16r",
     "TAS5S17r"
   ],
-  "watchdog": "trig_01WNx1yjAFd5Son71rAPSeqK",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T08:18:41Z",
   "last_failure": {
     "id": "TAS5S02",
@@ -215,5 +215,6 @@
     "log": null,
     "at": "2026-12-23T11:02:38Z"
   },
-  "reason": "account of chain A rests until 29 December 2026 16:00 UTC (chain A, 24 December)"
+  "reason": "account of chain A rests until 29 December 2026 16:00 UTC (chain A, 24 December)",
+  "taken_over_at": "2026-12-24T23:14:42Z"
 }

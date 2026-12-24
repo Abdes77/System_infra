@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TAS5",
-  "branch": "claude/final-build-tas5",
+  "branch": "claude/final-build-tas5-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmo65Pg571vPSkojFDs",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYjSegVZKqwGKqACn5K",
   "requirements": {
     "Q46.100": "Table and key: migration tenant/4640 (shared_screens, and shared_screen_opens for \"once a day\"), feature assistant.share (off), the group screens gains share, sharedGet, sharedList, sharedRevoke",
     "Q46.101": "screens.share stores only a screen checked for the sender against the published configuration; title is what the sender typed; a repeated commandId answers the first share; 50 a user and day (share_day), 5 addresses each",
