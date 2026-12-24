@@ -2,7 +2,7 @@
 
 Prepared 7 December 2026, after an audit of the built MVP and of every plan document. This file says **in what order** the work of `docs/plan/ROADMAP.md` is done, cut into parts that each leave a working app. The roadmap stays the home of **what** each work group (S1 to S10, F1 to F18, L1, L2, M1 to M5, V1, V2) contains and how large it is. When this file disagrees with `docs/REQUIREMENTS.md`, the requirements win and this file is fixed (`docs/README.md`).
 
-**Status: adopted.** On 7 December 2026 the owner chose to have all of it built in this order, without further questions, and to have each finished part merged into `main` by the build itself. The build runs on the branch `claude/final-build`; how it runs is written in `autobuild/CHAIN.md`. Two owner questions stay open and do not hold the build back (`docs/OPEN_QUESTIONS.md`): C10, the price, typed into Stripe at checklist item 5.3, and D10, where the standby region lives, which is decided when the owner switches the standby on.
+**Status: adopted.** On 7 December 2026 the owner chose to have all of it built in this order, without further questions, and to have each finished part merged into `main` by the build itself. The build runs on the branch `claude/final-build`; how it runs is written in `autobuild/CHAIN.md`. Open owner questions do not hold the build back (`docs/OPEN_QUESTIONS.md`), among them C10, the price, typed into Stripe at checklist item 5.3, and D10, where the standby region lives, which is decided when the owner switches the standby on.
 
 ## Summary in plain language
 

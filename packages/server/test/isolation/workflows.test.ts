@@ -50,6 +50,7 @@ import {
   createWorld,
   fingerprint,
   leaksOf,
+  partOf,
   refresh,
   type Tenant,
   type World,
@@ -224,11 +225,7 @@ describe('K1 case 4: a record trigger of A never starts for a record event of B'
     const runsA = await recordRuns(a);
     const runsB = await recordRuns(b);
     const workflowRows = async (t: Tenant) =>
-      Object.fromEntries(
-        Object.entries(await fingerprint(t)).filter(([table]) =>
-          table.startsWith('tenant.workflow_'),
-        ),
-      );
+      partOf(await fingerprint(t), (table) => table.startsWith('tenant.workflow_'));
     const beforeA = await workflowRows(a);
     const beforeB = await workflowRows(b);
     // In B, A's record id and version (the type id is the same in both by construction).
