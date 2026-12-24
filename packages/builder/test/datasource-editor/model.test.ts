@@ -90,6 +90,18 @@ describe('a body as a form and back', () => {
     expect(withOperation(other, 'request', ordersBody).input).toEqual(ordersBody.input);
   });
 
+  it('keeps the stored inputs another operation had no field for, there and back', () => {
+    const only = (name: string) => fields?.filter((f) => f.name === name) ?? [];
+    const form = formOf('x_orders', ordersBody, 'x_');
+    const other = withFields(withOperation(form, 'other', ordersBody), only('query'), {
+      query: '{"a":1}',
+    });
+    expect(readInput(other, only('query')).input).toEqual({ query: { a: 1 } });
+    const back = withOperation(other, 'request', ordersBody);
+    expect(readForm(back)).toMatchObject({ method: 'GET', path: ordersBody.input.path });
+    expect(readInput(back, fields).input).toEqual({ ...ordersBody.input, query: { a: 1 } });
+  });
+
   it('offers only operations whose output is declared', () => {
     expect(rowOperations(http).map((o) => o.key)).toEqual(['request']);
   });

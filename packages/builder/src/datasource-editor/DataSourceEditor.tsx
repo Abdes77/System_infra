@@ -185,17 +185,23 @@ export function DataSourceEditor() {
   const dirty = judged?.dirty === true;
 
   // The stored source changed under the form (restored, or the draft discarded or loaded again):
-  // an untouched form follows it, a touched one keeps what was typed; without it the form closes.
+  // an untouched form follows it, a touched one keeps what was typed. Without it an untouched form
+  // closes; a touched one is a new source from then on (somebody else deleted it), except for a
+  // template's, which only "Restore" brings back.
   useEffect(() => {
     if (!open?.stored) return;
     if (!live) {
-      setOpen(() => null);
+      const keeps = dirty && !sources.some((s) => s.id === open.id);
+      setOpen((o) => (o && keeps ? { ...o, stored: null } : null));
+      // Said in the list, since the form is gone; a delete made here says its own after this.
+      if (dirty && !keeps)
+        setTold({ key: refusalKey({ code: 'not_found' }), name: '', failed: true });
       return;
     }
     if (live.key === open.stored.key && sameBody(live.body, open.stored.body)) return;
     const stored = { key: live.key, body: live.body };
     setOpen((o) => o && (dirty ? { ...o, stored } : { ...o, ...opened(o.id, stored, prefix) }));
-  }, [open, live, dirty, prefix, setOpen]);
+  }, [open, live, sources, dirty, prefix, setOpen]);
 
   // While the form cannot be saved the builder says so and does not publish, in every section.
   const held = dirty && (judged?.found.length ?? 0) > 0;
@@ -231,7 +237,9 @@ export function DataSourceEditor() {
   const shown = (judged?.found ?? []).filter((m) => {
     if (open?.attempted || open?.touched.has(m.place)) return true;
     // What two places say to each other shows at both, once the field being typed in was left.
-    const between = isRule(m.code) || m.code === 'duplicate_param';
+    // An empty head of a CSV column is a field not filled in yet, as every other empty one.
+    const empty = m.code === 'pointer_invalid' && open?.form.format === 'csv';
+    const between = (isRule(m.code) && !empty) || m.code === 'duplicate_param';
     return between && (!fresh || settled.current.has(mark(m)));
   });
 

@@ -88,6 +88,13 @@ describe('inputOf and inputValues', () => {
     ).toEqual({ path: 'too_long', method: 'choice', headers: 'invalid_json', limit: 'too_big' });
   });
 
+  it('take a web address only as the server does', () => {
+    for (const home of ['http://a.example', 'https://u:p@a.example', 'https://a.example/?q=1']) {
+      expect(inputOf(fields, { home }).errors, home).toEqual({ home: 'invalid_url' });
+    }
+    expect(inputOf(fields, { home: 'https://a.example/x' }).errors).toEqual({});
+  });
+
   it('judge the form of a text with a parameter only where there are parameters', () => {
     const values = { path: 'x{{param:a}}' };
     expect(inputOf(fields, values).errors).toEqual({ path: 'pattern' });

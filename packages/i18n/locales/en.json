@@ -3542,7 +3542,7 @@
           "too_long": "At most {{max}} characters.",
           "too_big": "At most {{max}}.",
           "choice": "Choose one of the options.",
-          "invalid_url": "This is not a web address.",
+          "invalid_url": "Give a web address that starts with https://, without ? or #.",
           "pattern": "This text does not have the form that is asked for.",
           "input": "The inputs are too large: together at most 16 kB.",
           "param_unknown": "There is no parameter \"{{names}}\". Add it below or correct its name."
@@ -3605,7 +3605,7 @@
         "input": "The inputs are too large: together at most 16 kB.",
         "columns_count": "A source has 1 to {{max}} columns.",
         "param_unknown": "The inputs name a parameter \"{{names}}\" that does not exist.",
-        "pointer_invalid": "A place starts with a slash, for example /data/items.",
+        "pointer_invalid": "A place starts with a slash, for example /data/items. In a name, ~ is written as ~0 and / as ~1.",
         "head_missing": "Give the head of the column in the file.",
         "duplicate_column": "Two columns have this short key.",
         "other": "This source holds something that is not valid and that cannot be changed here."

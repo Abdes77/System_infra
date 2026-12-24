@@ -301,6 +301,19 @@ describe('mistakes at their field', () => {
     expect(mistake(b.host, 'columns.from', 1)).toBe('Give the head of the column in the file.');
   });
 
+  it('does not name the empty head of a CSV column before the person was there', async () => {
+    await open();
+    await fillNew();
+    const format = control(b.host, 'format');
+    await act(async () => format.focus());
+    await setValue(format, 'csv');
+    await act(async () => format.blur());
+    expect(mistake(b.host, 'columns.from')).toBe('');
+    await save();
+    expect(mistake(b.host, 'columns.from')).toBe('Give the head of the column in the file.');
+    expect(b.source.calls).toHaveLength(0);
+  });
+
   it('duplicate_column: at both columns', async () => {
     await open({ own: [orders()] });
     await pressed('Edit Orders');
@@ -388,6 +401,52 @@ describe('a refusal of the server', () => {
     b.view.unmount();
     await saveRefused({ code: 'CONFLICT', message: 'Input validation failed' });
     expect(refusal()).toContain('changed somewhere else');
+  });
+
+  it('keeps what was typed as a new source when somebody else deleted it meanwhile', async () => {
+    await open({ own: [orders()] });
+    await pressed('Edit Orders');
+    await fill(control(b.host, 'rows.pointer'), '/list');
+    await b.source.apply(b.source.state(), [{ op: 'remove', id: ORDERS }]);
+    b.source.calls.length = 0;
+    await save();
+    expect(b.source.calls).toHaveLength(0);
+    expect(card(b.host, 'x_orders')).toBeNull();
+    expect(refusal()).toBe('The change could not be saved. Try again.');
+    expect(control(b.host, 'rows.pointer').value).toBe('/list');
+    expect(control(b.host, 'key').value).toBe('orders');
+    await save();
+    expect(b.source.calls[0]?.[0]?.op).toBe('add');
+    const live = b.source.live(ORDERS);
+    expect(live?.key).toBe('x_orders');
+    expect(live?.body).toEqual({ ...ordersBody, rows: { format: 'json', pointer: '/list' } });
+  });
+
+  it('closes an untouched form whose source is gone, and any form of a template source gone', async () => {
+    await open();
+    await fillNew();
+    await save();
+    expect(form(b.host)).not.toBeNull();
+    await pressed('Discard draft');
+    expect(form(b.host)).toBeNull();
+    await pressed('Edit Rates');
+    await fill(control(b.host, 'rows.pointer'), '/list');
+    await b.source.apply(b.source.state(), [{ op: 'remove', id: RATES }]);
+    await save();
+    // Only "Restore" brings it back: a new source under its id would be refused.
+    expect(form(b.host)).toBeNull();
+    expect(press('Restore Rates')).toBeDefined();
+    expect(b.host.textContent).toContain('This data source is not in the draft any more.');
+  });
+
+  it('closes a form with typed changes when its source is deleted here', async () => {
+    await open({ own: [orders()] });
+    await pressed('Edit Orders');
+    await fill(control(b.host, 'rows.pointer'), '/list');
+    await pressed('Delete Orders');
+    await pressed('Delete', dialog() as HTMLElement);
+    expect(form(b.host)).toBeNull();
+    expect(b.host.textContent).toContain('Orders is deleted from the draft.');
   });
 
   it('keeps the question of a refused delete open, with the reason', async () => {
@@ -550,6 +609,22 @@ describe('"Insert parameter"', () => {
     // A text or JSON input has it, a choice does not.
     expect(press('Insert parameter: Headers')).toBeDefined();
     expect(press('Insert parameter: Method')).toBeUndefined();
+  });
+
+  it('leaves the cursor alone after the same placeholder was put over itself', async () => {
+    const path = '/{{param:customer}}/z';
+    await open({ own: [orders({ input: { method: 'GET', path } })] });
+    await pressed('Edit Orders');
+    const box = control(b.host, 'input.path');
+    await act(async () => box.focus());
+    box.setSelectionRange(1, path.length - 2);
+    await pressed('Insert parameter: Path');
+    await click(place(b.host, 'input.path').querySelector('[data-param="customer"]'));
+    expect(box.value).toBe(path);
+    expect([box.selectionStart, box.selectionEnd]).toEqual([path.length - 2, path.length - 2]);
+    // The next key moves the cursor as the browser does, not back to the placeholder.
+    await setValue(box, `${path}z`);
+    expect(box.selectionStart).toBe(path.length + 1);
   });
 
   it('writes at the end of a box nobody was in', async () => {

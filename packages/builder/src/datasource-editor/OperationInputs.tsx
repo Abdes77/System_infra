@@ -120,6 +120,13 @@ export interface InputOptions {
   params?: boolean;
 }
 
+/** The server's rule for a `url`: https, without a name or password, a query or a fragment. */
+function isAddress(value: string): boolean {
+  if (!URL.canParse(value) || /[?#]/.test(value)) return false;
+  const url = new URL(value);
+  return url.protocol === 'https:' && url.username === '' && url.password === '';
+}
+
 /** The code of what the server would refuse in a value, or undefined. */
 function valueIssue(f: InputField, value: Json, params: boolean): string | undefined {
   if (typeof value === 'number') {
@@ -129,7 +136,7 @@ function valueIssue(f: InputField, value: Json, params: boolean): string | undef
   if (f.type === 'choice') return f.options?.includes(value) ? undefined : 'choice';
   if (f.max !== undefined && value.length > f.max) return 'too_long';
   if (params && value.search(PARAM_PLACEHOLDER) !== -1) return undefined;
-  if (f.type === 'url' && !URL.canParse(value)) return 'invalid_url';
+  if (f.type === 'url' && !isAddress(value)) return 'invalid_url';
   if (f.pattern === undefined) return undefined;
   return new RegExp(`^(?:${f.pattern})$`).test(value) ? undefined : 'pattern';
 }
@@ -267,9 +274,14 @@ function OperationInput({
     cursor.current = at + placeholder.length;
     used.current = true;
     const next = text.slice(0, at) + placeholder + text.slice(end);
-    // The same text again draws nothing: the box gets the focus here.
-    if (next === text) box.current?.focus();
-    onChange(next);
+    if (next !== text) {
+      onChange(next);
+      return;
+    }
+    // The same text again draws nothing: the cursor is moved here, not by the next key.
+    box.current?.focus();
+    box.current?.setSelectionRange(cursor.current, cursor.current);
+    cursor.current = null;
   };
 
   const errorLine =

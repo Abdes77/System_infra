@@ -166,6 +166,13 @@ export interface ReadInput {
   text?: 'invalid_json' | 'not_object';
 }
 
+/** What was typed; a field another operation did not have still shows its stored value. */
+const typedValues = (
+  form: SourceForm,
+  fields: readonly InputField[],
+  values: FormValues,
+): FormValues => ({ ...inputValues(fields, form.input), ...values });
+
 /** The input the form stands for; `fields` are those of its operation, when they are known. */
 export function readInput(form: SourceForm, fields: readonly InputField[] | undefined): ReadInput {
   const { typed, input: stored } = form;
@@ -176,7 +183,10 @@ export function readInput(form: SourceForm, fields: readonly InputField[] | unde
       ? inputOf(fields, inputValues(fields, input), { stored: input, params: true })
       : { input, errors: {} };
   }
-  if (typed) return inputOf(fields ?? typed.fields, typed.values, { stored, params: true });
+  if (typed) {
+    const known = fields ?? typed.fields;
+    return inputOf(known, typedValues(form, known, typed.values), { stored, params: true });
+  }
   return fields
     ? inputOf(fields, inputValues(fields, stored), { stored, params: true })
     : { input: stored, errors: {} };
@@ -195,7 +205,9 @@ export function drawnInput(
     if (form.typed?.as === 'json') return form.typed;
     return { as: 'json', text: JSON.stringify(read.input, null, 2) };
   }
-  if (form.typed?.as === 'fields') return { as: 'fields', fields, values: form.typed.values };
+  if (form.typed?.as === 'fields') {
+    return { as: 'fields', fields, values: typedValues(form, fields, form.typed.values) };
+  }
   return { as: 'fields', fields, values: inputValues(fields, read.input) };
 }
 
