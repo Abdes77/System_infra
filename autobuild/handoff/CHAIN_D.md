@@ -245,3 +245,13 @@ by cause, no limit raised blindly.
   stop PostgreSQL and remove the worktree after.
 - **Working, 14**: TIMPS1, TIMPU1, TIMPVG, TWS1, TWS11, TUI05, TUI08, TUI09, TUI19, TUP5, TUI04, TUI10, repairs 1,
   TLFC (lane turn).
+
+### Added 18:15 UTC, from TWS1 (for the briefs of TWS2, TWS4, TWS10)
+
+- TWS2, TWS10: Q45.115 wants the site's mode in `base`, but `SiteBase` in packages/site has no place for it. Until
+  TWS7's part has one, TWS1's S08a1 passes it as `data[sectionId]['site.mode']`.
+- TWS4: pages with `contact` or `hours` need the loader `profile.current`, which nobody registers before TWS4. Until
+  then those pages are never kept (no-store), the front pages of all three examples among them: TWS4's brief must
+  register it and show the pages are kept again.
+- TWS1's step S13b cannot pass before `node tools/checks/report.mjs --extras` is green on main (the keeper's
+  repairs 2 hold it); TWS1 does not change the check.
