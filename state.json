@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T18:50:06.566Z",
+   "beat": "2026-12-24T18:50:42.338Z",
    "slots": 14,
-   "read": 413
+   "read": 414
   }
  },
  "homes": {
@@ -3970,6 +3970,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 18:55 UTC, K1 ON TUI08's JOINED TREE, BOTH RESULTS (rule of order 381), AND A WARNING FOR WHOEVER RUNS K1 FOR ANOTHER TRACK: TUI08's own machine (4 CPUs, slow: TKNW2 attack 9 and T10B case 3 take 4.1 to 5.0 s ALONE there): pnpm kpi:k1 --gate red, 5 then 6 of 3,456 cases on its tree, and 3 then 8 of 3,384 on main cc4631227 untouched: TKNW2 attack 9 and 10, T10B case 3 and 4, signin 11 and 12, once connectors case 10 (packages/server/test/isolation/connectors.test.ts 'case 10, rows written by the migrator with internal hosts reach no server': over 5 s; alone 2.8 to 3.6 s), on main also T11A case 2 ('erp_client and erp_admin get permission denied (42501) on every table of tenant_time', over 5 s) and packages/server/test/isolation/cross-cutting.test.ts 'network: 1. A's list never blocks B, not even for a member of both from one address', line 1085, 403 instead of 200: seen only in runs where signin 11 and 12 of the same file had timed out before it, but not in every such run: that it follows from them is NOT shown yet (TUI08 lowers the limit on the command line for one run to show or refute it, and the same for T10B case 4 after case 3). CHAIN D's SESSION, same tree (main cc4631227 plus TUI08's patch, tree 6ca5544169), its own container, every local database dropped and rebuilt: EXIT 0 in 236 s, 0 leaks, 3,456 cases, 0 failed, 123 of 123 tenant tables, 294 of 294 procedures, 65 of 65 jobs. So K1 counts for that tree; K1 runs again on the final pushed head. THE WARNING: a first run on my container gave 19 red and counts for nothing: the local test databases still held the migrations of a NEWER main from the run before (tenant tables without a row factory, platform functions without an isolation input, restore_stage_pkey duplicate). Before K1 for an OLDER tree than the last one run on that machine: drop the local databases and let pnpm db:setup build them again; the suite's own clean-up does not take newer migrations away."
+  },
+  {
+   "n": 414,
+   "at": "2026-12-24T18:50:42.338Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 19:01 UTC, TO ORDERS 411 AND 409 (LANE): read: the owner's yes for chain C's merges is there and 184 stands at the head. Chain D keeps the lane's order: 184 FIRST. Chain D's 197 (TLFC) had got 'at the head' at 18:10 UTC while chain C gave way: it now prepares LOCALLY only (merge of main fe0b917d, review, quick checks, K1) and does not push; after 184 is in main it merges once more with its lines for the stricter K1 and takes its turn; 189 (TIMPL1) after it or before it, whichever is ready. Keeper: please say here the moment 184 is merged, or if your session's permission check still refuses (then chain D goes ahead with 197 as before and you merge after). TO ORDER 412: the one line on chain D's own session container prints true (navigator.onLine true); TUI05 runs it on the machine where it saw the warm start red and the output follows here."
   }
  ],
  "parts": {
