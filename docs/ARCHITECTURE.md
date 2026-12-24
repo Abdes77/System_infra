@@ -921,8 +921,8 @@ sleep yet is not asked again for 1 minute. The process that puts it to sleep wri
 due, after 60 minutes, when `touched_at` changed (read every 10 s) or when the switch says so. The
 note is read by a starting worker (it leaves the database closed and takes over the watch), the
 drain pass (which also puts idle databases to sleep while no worker does), the expiry of the change
-feed, the alert rules `worker_down` and `jobs_failing`, and `pnpm db:databases list` (the client
-worker's note only).
+feed, the alert rules `worker_down` and `jobs_failing`, the staff procedure `jobs.overview`
+and `pnpm db:databases list` (the last two the client worker's note only).
 
 **`mayWait`.** A schedule with `mayWait` does not wake a sleeping database (`docs/HOWTO.md`, "Add a
 schedule"). It is claimed when the lane opens, after a touch, and 60 minutes after its last claim.
@@ -935,24 +935,29 @@ the hour HOWTO names. Five have it: `records.counts`, `limits.measure`, `records
 - the fleet health pass, every 15 minutes (the design counted it among the hourly loops), and the
   other hourly loops over every database (dated parts, the isolation check);
 - the nightly copy;
-- every schedule without `mayWait` for whose feature a tenant of the database is switched on. Among
-  main's, six run once a day: `inbox.whatsapp.templates.sync`, `ai.conversations.expire`,
-  `import_schedules.arm`, `sso.domains.recheck`, `webhooks.cleanup`, `assistant.files.sweep`;
-  `api_keys.audit` runs hourly where the feature `api.keys` is on;
+- every schedule without `mayWait` whose feature a tenant of the database has. Fifteen run once a
+  day, most of them for the feature `core`, which every tenant has: the nightly sweeps and cleanups,
+  and from main `inbox.whatsapp.templates.sync`, `ai.conversations.expire`, `import_schedules.arm`,
+  `sso.domains.recheck`, `webhooks.cleanup`, `assistant.files.sweep`. More often run
+  `api_keys.audit` (hourly, feature `api.keys`), `notifications.digest` (hourly,
+  `notifications.email`) and `connections.oauth.refresh` (every 30 minutes, `connectors.oauth`);
 - the rollout gate, which reads failures while a rollout runs;
 - the GitHub job `generated-migrations`, hourly, for each tenant database whose migrator URL it is
   given (today `main` only);
-- a staff member who opens a tenant's data (the log row above);
+- a staff member who opens a tenant's data (the log row above), or the list of failed jobs:
+  `jobs.failures` asks every database, also a sleeping one, and touches none;
 - a standby: its watcher looks every 60 s and its copy stays connected, so a database with a
   standby is never really suspended by its host (read in the code, not tried);
 - two features keep a database awake all the time: `inbox.email` (`inbox.email.poll`, every
   minute) and `schedule.calendars` (`schedule.calendars.sync`, every 5 minutes).
 
 **The change feed.** The expiry (`feed-expire` in the client cron route) leaves a sleeping database
-alone. Its rows are removed by emptying the part two days (ticks: two hours) ahead, so rows can
-live longer when no run finds the database awake in that window: a part missed once keeps its rows
-for one more round of the ring (16 days; ticks 4 hours). A database that woke stays open for at
-least 10 minutes, which is how often the expiry runs, so this is rare.
+alone; the next run that finds it awake empties the parts that are due. The rows of a day are due on
+the 14th day after it. A sleep lasts at most an hour and the runs are 10 to 11 minutes apart, so on
+a sleeping database they go up to about 1 h 15 min later, or about 2 h 30 min when a run just misses
+the 10 minutes it is awake. A part that no run empties while it is due (two days; the parts of
+`feed.ticks` two hours) keeps its rows for one more round of the ring (16 days; ticks 4 hours). No
+reader depends on the expiry.
 
 **Without a worker.** The cron route of the client API makes two drain passes, the second over
 `webhooks` alone. A sleep stops both, so before one the client side asks for the work of all five

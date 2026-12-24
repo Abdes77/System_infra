@@ -2600,15 +2600,16 @@ Sleeping is meant: an idle dedicated database is left alone so that its host can
    it awake.
 3. A feature or plan changed by staff is not a write to the tenant's database, so it can take an
    hour to be noticed there.
-4. When it is a fault: the alert `worker_down`. It is also raised for a listed database without a
-   usable `dispatch` credential (log lines `db.credential_unusable`, `queue.database_unlisted`):
-   store it again with `set-credential`. A dead worker of a sleeping database that nobody writes
-   to is reported after about 65 minutes at the latest; one that is written to, about 5 minutes
-   after the first write.
+4. When it is a fault: the alert `worker_down`. It is also raised for a database of the registry
+   without a usable `dispatch` credential (log line `db.credential_unusable` with a code): store it
+   again with `set-credential --role dispatch`. A dead worker of a sleeping database that nobody
+   writes to is reported after about 65 minutes at the latest; one that is written to, about 5
+   minutes after the first write.
 5. A variable that names a retired database or a restored copy (`DISPATCH_TENANT_DATABASE_URL_<ID>`):
-   no worker serves it, but `/api/health/ready` still reads its queue figures, so remove the
-   variable. The same call also queries a sleeping database that a variable names, so its host
-   wakes it.
+   no worker serves it and no alert says so (for a retired one, or an id the registry does not hold,
+   the log line is `queue.database_unlisted`), but `/api/health/ready` still reads its queue
+   figures, so remove the variable. The same call also queries a sleeping database that a variable
+   names, so its host wakes it.
 6. Run a worker before many databases are registered. Without one the cron route's first pass can
    use its whole time every minute when many databases are awake, and the pass over `webhooks` is
    not reached (finding TS6C-M2-1).
@@ -2660,8 +2661,9 @@ needs no change of the job, only its `backup` credential.
    `PlatformSecretArn` and `DatabaseKeysSecretArn` are given. These are secrets of the copy job:
    the credential of `erp_backup` never goes into a hosting project.
 2. The names of the copies in the store: `platform` for the platform database, else the database
-   id with `_` written as `-`. Restore with `pnpm backup:restore --name <name>`. While the
-   platform and `main` are one database it is copied twice.
+   id with `_` written as `-`. Restore with `pnpm backup:restore --name <name> --to
+   "<DIRECT_URL>"` ("Come back at another host from the nightly copy", step 4). While the platform
+   and `main` are one database it is copied twice.
 3. `pnpm backup:verify --registry` (the template's daily task at 12:00 UTC) names every database
    without a copy younger than 26 hours. It restores nothing, needs `BACKUP_STORE` and
    `BACKUP_PLATFORM_URL`, and requests `BACKUP_HEARTBEAT_URL` only when all are fresh.

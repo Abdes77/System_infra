@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T21:52:07Z",
   "runner": "016VpDmjoQDKJWxhD1cWgXez",
   "lean": true,
-  "current": {
-    "id": "TS6CS15",
-    "phase": "review",
-    "attempt": 2,
-    "base": "58c83e7aeafcc729eddbc88652c23325fa430dd2",
-    "issued": false,
-    "issued_at": "2026-12-24T07:35:37Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6CS01": {
       "status": "done",
@@ -138,8 +129,12 @@
       "rescued": true
     },
     "TS6CS15": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T07:53:34Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6CS14a": {
       "status": "done",
@@ -180,13 +175,5 @@
     "TS6CS15"
   ],
   "watchdog": "trig_01CFe8HFNUtnHDUBGNzLMcfW",
-  "runner_started_at": "2026-12-22T21:52:09Z",
-  "last_failure": {
-    "id": "TS6CS15",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/ts6c-checks.mjs report TS6CS15\" exited with code 1 (twice in a row). Last output:\nts6c-checks report TS6CS15 failed:\n  autobuild/reports/TS6CS15.md has no filled line \"Shared documents:\" (write \"none\")\n  autobuild/reports/TS6CS15.md has no filled line \"For the chain session:\" (write \"none\")",
-    "log": "autobuild/logs/TS6CS15.build.1.log",
-    "at": "2026-12-24T07:35:37Z"
-  }
+  "runner_started_at": "2026-12-22T21:52:09Z"
 }
