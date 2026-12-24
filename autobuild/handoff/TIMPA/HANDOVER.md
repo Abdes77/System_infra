@@ -12,6 +12,9 @@ Written 24 December 2026, at "ready", on `claude/final-build-timpa`. The rules a
   37ff45fe9, which differs by the hand-over file; K6 79 ms, 318.85 kB; K1 0 leaks.
 - On 46f31a052: typecheck, lint, check, both `--reviewed` checks, the test folders the merge touches (38,180 passed, 52
   skipped) and `pnpm kpi:k1 --gate` (0 leaks, 3,490 cases). The full verify and the browser tests were not run on it.
+- Pull request 204 is open and in the lane. Main ad16bedf9 is merged LOCALLY (3a9d3ab50) and NOT PUSHED, by the lane's rule.
+  On it: `pnpm verify` exit 0 (91,124 passed, 63 skipped, 3,290 s), K1 0 leaks (3,614 cases), `pnpm test:e2e` exit 0.
+  `node tools/checks/report.mjs` fails with 8 lines, the same on main alone: main's own.
 - The findings are in `autobuild/FINDINGS.md`, TIMPA-F1 to F5.
 
 ## What comes next, in order
