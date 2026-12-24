@@ -70,8 +70,10 @@ export {
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export {
   dataSourceKept,
+  type ProposedInput,
   previewsDraftSources,
   resolveConfig,
+  resolveProposed,
   resolveRecordTypes,
 } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
