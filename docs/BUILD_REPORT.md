@@ -91,7 +91,10 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI measurement of track T13C (reading of `docs/acceptance/suites.json` of 2026-12-22; row added by T12G) |
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | reading of `docs/acceptance/suites.json` of 22 December 2026, another track's suite (row added by TS9B) |
+| test:rollups | `pnpm test:rollups` | pass | 105.9 | track TS9B: stored totals in both record layouts |
 | test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
+| test:legacy | `pnpm test:legacy` | fail | 250 | track TS9B (TS9BS18): stopped at its limit of 250 s in `pnpm accept:run`; run to its end it exits 0 after 321 s and 306 s (finding TS9B-13-2) |
 | test:replica | `pnpm test:replica` | pass | 22.5 | the reporting copy on a real local hot standby, KR1 (track TS9A; reading of `docs/acceptance/suites.json` of 23 December 2026) |
 | records:slow | `ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts` | pass | 73.1 | KS3, the guard's timing and the index fill at volume (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
 | rehearse:split | `pnpm rehearse:split` | pass | 277.8 | KS1, the split of the records layout under load in the upgrade rehearsal (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
@@ -167,6 +170,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | portal:domains | `pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts` | pass | 8.5 | T20E: one hostname in one table also under concurrency, the custom path of the portal host and its 30 s cache, `portalDomains.*` with the hosting mock's two projects, the 7-day expiry and the 48-hour deactivation of the portal path with their session removal |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 (track T13E; reading of `docs/acceptance/suites.json` of 22 December 2026, row added by track T09E because the report check reads every entry) |
 | webhooks | `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` | pass | 50.3 | T09E (KC2, KC3, KC4, a save gains no statement) |
+| portal:matrix | `pnpm test packages/permissions/test/matrix/portal.test.ts packages/config/test/portal-audience.test.ts packages/config/test/portal-resolve.test.ts packages/config/test/server/portal-access.test.ts packages/server/test/portal/access.test.ts packages/server/test/portal/records.test.ts packages/server/test/portal/writes.test.ts packages/server/test/portal/files.test.ts packages/server/test/procedures/portal-users-roles.test.ts` | pass | 16.9 | T20B: the policy of portal roles against a second model, what each audience is given, the portal procedures and the roles of portal users |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
@@ -6197,6 +6201,204 @@ Deploy: nothing
 
 Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
 recorded run here, and none on `main` either.
+
+## Final build, track TS9B
+
+Track TS9B made the record store answer `totals` from stored totals, small rows kept up to date in
+the background, when that answer is provably the one computed over the records
+(`docs/ARCHITECTURE.md`, "Stored totals in the record store"). It adds three tenant tables, the jobs
+`totals.plan`, `totals.sync` and `totals.check`, the staff procedures `totalsRollups.*`, the result
+members `computedAt` and `advice`, and the feature `totals.rollups`, off and in no plan.
+
+**What people notice.** Nothing while the key is off. With it, a figure or chart over a large record
+type answers faster and can be up to two minutes behind. Until the mock-ups are built the screen does
+not say so. After a person's own save the figure is computed live and, on a very large type, can
+answer "too slow" for that moment, as it does today. Printed files, jobs and formulas always count
+live; the chat's totals tool can answer from stored totals. The preview of a print or e-mail template
+asks for no totals. A preview of the configuration can say why a total was computed live.
+
+Deploy: migration `tenant/3200_totals_rollups.sql` (additive: three tables, three functions and the
+aggregate `tenant.totals_sum`); no new variable; nothing runs until `totals.rollups` is on for a
+tenant, except one daily read per tenant.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TS9BS01 | Tables, exact arithmetic, feature key and result members | done |
+| TS9BS02 | Which definitions stored totals may have | done |
+| TS9BS03 | Applying records, building and deleting stored totals | done |
+| TS9BS04 | Upkeep from the change log, rebuild and the daily comparison | done |
+| TS9BS05 | Answering from stored rows | done |
+| TS9BS06 | The record store answers from stored totals | done |
+| TS9BS07 | Proof: every totals case and generated queries, stored against live | done |
+| TS9BS08 | The upkeep job and the daily check | done |
+| TS9BS09 | The plan job: which stored totals a tenant keeps | done |
+| TS9BS10 | The request path and the block hook | done |
+| TS9BS11 | Staff procedures | done |
+| TS9BS12 | Stored totals end with their records | done |
+| TS9BS13 | Isolation cases and the permission matrix of part 32 | done |
+| TS9BS14 | The measuring tool, and room for the new suite | done |
+| TS9BS15 | Measured at 2,000,000 records, and tuned | done |
+| TS9BS16 | Independent review of the whole track | done |
+| TS9BS17 | Acceptance: the readings | done |
+| TS9BS18 | Acceptance: the suites and the full verify | done |
+| TS9BS19 | Documents | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TS9BS18) | exit 0 in 1567.8 s: 1,516 test files passed and 26 skipped, 58,939 tests passed and 48 skipped, 0 failed (first run). It takes longer than the 1,000 s limit of the `verify` suite |
+| `pnpm test:rollups` | pass, 105.9 s |
+| `pnpm test:e2e` | pass, 2073.1 s, 190 passed (the track added no browser test) |
+| `pnpm test:legacy` | **over its limit** of 250 s in `pnpm accept:run`; run to its end exit 0 in 321 s and 306 s (TS9B-13-2) |
+| `pnpm check:selftest` | pass, 43 s of 60 s |
+
+| Measure | Target | Reading (TS9BS17 unless said) | Verdict |
+| --- | --- | --- | --- |
+| TS9B-KT1 answer time at 2,000,000 records | p95 at most 150 ms for each of 3 questions | worst p95 44.47 ms (count by month 26.23 ms, sum by status 10.63 ms, own records by month 44.47 ms) | met |
+| TS9B-KT2 exactness | 0 differences in at least 5,000 comparisons | 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live) | met |
+| TS9B-KT3 save to inclusion | p95 at most 30 s | worst p95 16.185 s (300 saves; during a build; after a burst of 10,000) | met |
+| TS9B-KT4 build time | at most 1,200 s for each rollup | slowest 416.6 s (A 299.7 s, B 289.4 s, C 416.6 s); three at once 971.6 s (TS9BS15, no target) | met |
+| Daily check (no target) | no slice over 4 s | 26.6 s for 4 rollups, longest slice 2.8 s | no finding |
+| K1 isolation | 0 leaks | 0 leaks in 2,538 cases (TS9BS18) | met |
+| K2 permission matrix | 100 % | 13,948 of 13,948 (TS9BS18) | met |
+| K3, feature off | list p95 at most 300 ms, total at most 1,000 ms | list 42.9 ms, total 605.8 ms; against the start of the track, 3 rounds each, not worse (837.6 ms against 993.7 ms; runs of one tree differ by 100 ms or more, so no speed-up is claimed) | met |
+| K4 upgrade rehearsal | 0 failed, no job lost or run twice | 0 failed of 5,117 requests, 1,536 job events, 0 lost, 0 run twice (TS9BS18) | met |
+| K5 signup and provisioning | at most 60 s and 5 s | 7.04 s and 1.23 s; at the start of the track 6.11 s and 1.3 s | targets met; signup is 0.93 s slower than at the start, one run each, cause not looked for |
+| K6 navigation and shell | at most 150 ms and 350 kB | 64.9 ms, 319.8 kB; at the start 98.9 ms, 319.71 kB | met |
+| K7 fixtures | 100 % | 69 of 69 | met |
+
+**Reviews.** The review of tenant isolation and permissions of the whole track (TS9BS16) was done by
+an agent that did not see the work, on the stronger model that the rule of 22 December 2026 asks for
+(`autobuild/COORDINATION.md` on `main`, section 13), at high effort. The plan file names the model
+that was planned before that rule. It found no MUST. Its repairs were reviewed by a second agent,
+which repaired two of them.
+
+**Known limits.** The findings are in `autobuild/FINDINGS.md`.
+
+- TS9B-16-2: after the adoption or revert of a workspace that had no state row, a stored total can be
+  too low until the daily comparison reaches the records, or staff rebuild (`docs/RUNBOOK.md`).
+- TS9B-16-1: a long open write transaction in a database makes totals of its tenants live, never wrong.
+- TS9B-16-3: the average of a number can differ from the live one in the last digit after values with
+  13 or more decimals were changed or deleted.
+- TS9B-16-5: after a publish that changes what pages need, a tenant can keep more than 8 rollups per
+  type and 24 in all for up to 7 days.
+- TS9B-16-4 (a publish during a plan is planned at the next run), TS9B-16-6 (one rollup that fails in
+  every run holds back the others), TS9B-16-7 (a restore nobody follows with a raised epoch).
+- TS9B-13-1: the suite `kpi:k1` was over its 240 s limit in TS9BS13 and inside it in TS9BS18 (210.4 s).
+- TS9B-13-2: `test:legacy`, above.
+
+Licences: no new dependency and no copied file.
+
+Not verified:
+
+- Nothing ran on the hosted database (`docs/HUMAN_TODO.md`, TS9B-2).
+- `checkMembers` and `checkRows` on a rollup without statistics at 2,000,000 members, after the repair
+  of TS9BS16.
+- Three builds at once after that repair; many unneeded rollups at once.
+- The K5 signup difference above.
+- The slow oracle group by group in the old records layout; that the repaired unstable tests stay
+  stable; `memory-separate:` and `fresh-pending-live:` still wait on the shared horizon.
+- A filter value with a NUL character on a dimension; that a publish refuses a changed `column` of a
+  field (read, not run); the open page with stored totals in a browser.
+- The merge with the current `main`: the last full run is of the branch as it is, and K4 used an older
+  `main` as the release before.
+
+## Final build, track T20B
+
+Track T20B gives the people of a tenant's customer portal roles of their own and lets them read and write through the portal API what those roles show: `audience` on a role, the role variable `user.portalRecord`, `loadPortalAccess`, the procedures `portal.config`, `portal.records.*` and `portal.files.*`, roles of portal users in `portalUsers.invite` and `.update`, which blocks a portal may draw, and the guards of a portal write. "Portal roles and data (track T20B)" in `docs/ARCHITECTURE.md` describes the code, `docs/THREAT_MODEL.md` (PR-1 to PR-12) the risks. Readings are from the acceptance run of T20BS10a (`docs/acceptance/`, `autobuild/kpi.json`); "start" is `autobuild/kpi.json` of the parent of the plan commit (`2fb316171`).
+
+| KPI | Target | Reading (start to now) | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks; the eleven new portal procedures covered; the T20B cases; inside 240 s | 2519 to 2854 cases, 0 failed; tenant tables 105 of 105, procedures 257 of 257, jobs 54 of 54; suite 151.2 s | pass |
+| K2 | 100 %, the portal matrix included; inside 100 s | 18774 to 20985 cases, all pass; suite 52.2 s | pass |
+| K3 | not worse than on `main` b97228fc (list p95 <= 300 ms, total <= 1000 ms) | 21 rounds each: branch median grouped total 412.6 ms against 411 ms (ratio 1.004), list p95 median 25.7 ms against 25.9 ms (`docs/acceptance/k3-vs-base.json`); the KPI's own reading went from list p95 47.7 ms and total 553.3 ms to 27 ms and 420.4 ms. Two earlier 3-round runs said worse (ratios 1.117, 1.121) and could not tell the 5 % judged, a first run of 21 rounds said 1.002; all are in `docs/KPI_LOG.md` | pass |
+| K5 | not worse (signup <= 60 s, provisioning <= 5 s) | signup 6.11 s to 4.35 s; provisioning 1.3 s to 0.8 s | pass |
+| K6 | not worse (shell <= 350 kB, navigation p95 <= 150 ms) | shell 320.01 kB to 321.33 kB, of which `main` b97228fc has 321.25 kB; navigation p95 81.3 ms to 51 ms | pass |
+| K7 | not worse (100 % of fixtures) | 100 % (69 of 69) to 100 % (70 of 70) | pass |
+| KP3 | 100 % of at least 300 cases | `packages/permissions/test/matrix/portal.test.ts`: 1234 of 1234 tests pass, its guard cases included (run at the documents step); part of `pnpm kpi:k2 --gate` | pass |
+| KP5 | portal shell at most 250 kB gzip; no builder or staff file | not measured: `apps/portal` has no screen and so no bundle until the owner's mockups; its function was built by `pnpm check:deploy-build` in T20BS05c | not measured |
+| KP7 | p95 at most 300 ms (report only) | p95 256.1 ms (page 1 224.6 ms, late page 256.1 ms), the last T20BS08 row of `docs/KPI_LOG.md` (the two before read 231.9 and 243.6 ms); 2,000,000 records, one of 50 customers | pass |
+| Browser suite | 100 % pass, none skipped | `pnpm test:e2e`: 190 passed, 0 skipped, 2037.2 s | pass |
+| Accessibility | 0 serious or critical findings | 29 of 29 cases of `e2e/a11y` passed, read from the browser run; the suite `test:a11y` was not run a second time and its entry stays `main`'s | pass |
+
+The suite `portal:matrix` is in the table under "Suites". The last known state of `test:split` is `fail` (track T12G, 22 December 2026: timed out at its 960 s limit, 10 failures when run to its end); its row there is unchanged and `docs/acceptance/suites.json` holds that run (T20B-F23, closed at the closing merge of `main`). T20B did not run the suite.
+
+Suite verify: pnpm accept:run did not run it for this track; T20B's full pnpm verify: exit 0 in 1293 s, 1835 test files, code 50520b61750c
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, rows T20B; UI_DEFERRED): the portal's pages, navigation, lists, record views, totals, forms and files; the role chips of portal users; the builder's audience choice, portal roles in the role pickers and the notes; the texts of the new refusals; the warnings of the field and role editors; the portal browser and accessibility tests.
+
+Deploy: nothing (no variable is needed to start, no start-up check, no migration). The file variables of the portal project are an owner item before a tenant shows files there (`docs/HUMAN_TODO.md`, "Portals", item 7).
+
+**Not verified:** no screen and no bundle of the portal; nothing on a hosting project or a real bucket; `pnpm test:split` on the final code; the spec's "0 extra statements for a member request of a tenant without portal roles" has no reading of its own in the track's reports; hidden and missing records were compared by statements, not by time.
+
+## Final build, track TIMPV1
+
+The interface by which the app reads from a platform a customer connected, the runner that drives it through the
+connector gate, the kit that proves any source against a made-up vendor, and Pipedrive as the first one
+(`docs/ARCHITECTURE.md`, "Reading from a connected platform (track TIMPV1)"). Nothing changes for people using the
+app: `intake.pipedrive` is off and nothing starts a read. No migration, no procedure, no job, no new screen. No file
+was copied and no dependency added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPV1S01 | Facts of Pipedrive and of the code; one list in `registry.test.ts` | done | not run, one test file and decisions |
+| TIMPV1S02 | Types, cells, waiting | done | exit 0, 1845 s |
+| TIMPV1S03 | The kit first | done | not run, its cases waited for the runner |
+| TIMPV1S04 | The runner | done | exit 0, 2363 s |
+| TIMPV1S05 | The Pipedrive fake and connector | blocked (three shared key lists were closed to it), replaced by TIMPV1S05a | exit 1, 1874 s |
+| TIMPV1S05a | The same, with the three lists | done | exit 0, 2178 s |
+| TIMPV1S06 | The Pipedrive source | done | exit 0, 2154 s |
+| TIMPV1S06b | The kit takes an object with a fixed field list (added) | done | not run, test files only |
+| TIMPV1S07a | Large and long: 25,000 rows, 100 stops (S07) | done | not run, test files only |
+| TIMPV1S08 | Harden | done, one finding open at medium | exit 0, 1816 s |
+| TIMPV1S09a | Acceptance and the live test file (S09) | done | exit 0, 1846 s |
+| TIMPV1S10a | Documents (S10) | this section | not run, documents only |
+
+Replaced steps: S05, S07, S09 and S10 by S05a, S07a, S09a and S10a, with S06b added: S05's plan closed three shared key lists to it, S07 was issued again when S06b (the kit takes a fixed field list, asked for by TIMPVG) was put before the hardening, S09 had not started when `main` had to be merged, and S10's check of files outside the track did not allow those three lists.
+
+| Command (TIMPV1S09a) | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 1846 s: 1,612 test files (1,585 passed, 0 failed, 27 skipped), 63,014 tests (62,965 passed, 0 failed, 49 skipped) |
+| `pnpm test packages/server/test/intake/sources` | exit 0: 10 files, 713 tests |
+| `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/sources/long.slow.test.ts` | exit 0: 4 tests; 25,000 rows, 0 missing, 0 repeated |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `pnpm kpi:k6 --gate` | exit 0: navigation p95 74.7 ms, shell 319.77 kB gzip |
+| `pnpm test:live intake-pipedrive` | exit 0, the test skipped: no token |
+| `pnpm test:e2e` | run at the track's closing, see "Closing" |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 2,682 rows, 0 missing, 0 repeated; 18 pages, 18 stops | target met |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (885 requests) | target met |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 1 planted | target met (see "Not verified") |
+| K6 bundle | not worse than at the start | start (merge base 869ea4c4): p95 80.3 ms, shell 319.71 kB; end: 74.7 ms, 319.77 kB | limits (150 ms, 350 kB) met; as worded, the shell is 0.06 kB larger (the track adds catalog texts and a feature key; whether the difference is theirs was not measured) |
+| K1: tenant isolation | 0 leaks | 0 (2,510 cases) | target met |
+| K2: permissions | 100 % | 100 % (13,003 of 13,003) | target met |
+
+Closing (23 December 2026, on a branch that holds `main` 869ea4c4):
+
+- The first `pnpm test:e2e` failed one of 190 tests, `e2e/admin/connectors.spec.ts`: Pipedrive's operations made the
+  table of the staff page "Connectors" wider than the window, and nothing in it took the keyboard focus. Repaired on
+  the page (`apps/admin/src/routes/connectors.tsx`: long lists wrap, the table takes the focus) with unit tests, and
+  reviewed independently (`autobuild/archive/TIMPV1/reports/closing-e2e-repair.review.md`). This is the one change of
+  a screen: staff see Pipedrive in that list, with its operations on several lines.
+- After it: `pnpm verify` exit 0 in 1616 s (62,968 passed, 0 failed, 49 skipped), `pnpm test:e2e` exit 0 (190 passed),
+  `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0, `pnpm kpi:k6 --gate` exit 0 (navigation p95 49.7 ms,
+  shell 319.76 kB gzip), KIMP20 to KIMP22 unchanged.
+
+Not verified:
+
+- **No live answer of Pipedrive was ever seen.** Everything is proven against a made-up vendor built from the
+  vendor's documentation and npm package. The facts to check are `docs/HUMAN_TODO.md`, TIMPV1-4.
+- The daily budget of Pipedrive cannot be read (no header shows it), so a read cannot stop at half of it.
+- The large read used pages of 100 rows, not 500; no page near 4 MB, no token refresh and no runner work on the
+  injected clock was measured (TIMPV1S07a).
+- A token sent back split, in base64 or in `\u` escapes reaches a page (TIMPV1S08, open at medium;
+  `docs/THREAT_MODEL.md`).
+- Nothing calls `readSlice` from the app; TIMPVW does.
+
+Frozen clauses changed: none.
+
+Deploy: nothing.
 
 ## Final build, track TIMPP
 

@@ -3,7 +3,8 @@
 // the catalog, so a table added later is included at once, except the tables of `DERIVED_TABLES`:
 // the index tables are rebuilt from the records by the fill and the copy bookkeeping of the split
 // table is no tenant content, so an archive holds none of their rows; nor the `TRANSIENT_TABLES`
-// of `@erp/db`, the restore stage: a run's working rows that the admin role may not read; of the
+// of `@erp/db`: the working rows of a restore run, and the stored totals, which are derived from the
+// records and which the admin role may well read; of the
 // two record tables it holds the one of the tenant's storage state only, `records_v2` for `split`
 // and `records` otherwise, so a split tenant's archive never holds the stale old rows), the
 // tenant's platform rows, its

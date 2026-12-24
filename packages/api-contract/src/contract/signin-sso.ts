@@ -150,7 +150,7 @@ export const signinCompany = {
    * on a new connection, or on a change that moves the issuer to another host), `saml_sso_url_https`,
    * `saml_entity_id`, `saml_certificate_invalid`, `too_many_certificates` (more than ten), `claim_map_key`, `secret_key_missing`,
    * `oidc_discovery_failed` (saved `active` only), and those of `members.setRoles` for the
-   * default roles (path `roleIds`: `unknown_role`, `out_of_range`; path `roleIds.<role id>`:
+   * default roles (path `roleIds`: `unknown_role`, `portal_role`, `out_of_range`; path `roleIds.<role id>`:
    * `exceeds_own_rights`, a role the caller does not cover). A change of the issuer, the
    * client id or any SAML setting unlinks everybody from the connection; that, and every way out
    * of `active`, ends the workspace's sessions made through single sign-on.
@@ -232,7 +232,7 @@ export const signinCompany = {
    * issue codes `too_many` (path `entries`, more than 500), `unknown_group`
    * (`entries.<i>.groupId`), `unknown_target` (`entries.<i>.targetId`: a role the workspace does not
    * define, an org unit or user group it does not have or has archived), and those of
-   * `members.setRoles` for the roles of one directory group (path `roleIds`: `out_of_range`) and for
+   * `members.setRoles` for the roles of one directory group (path `roleIds`: `portal_role`, `out_of_range`) and for
    * each role the new map gives or takes (path `roleIds.<role id>`: `exceeds_own_rights`; the first
    * map that names a role takes every role the managed members hold);
    * `SIGNIN_REQUIRED` as for `scimTokenCreate`.

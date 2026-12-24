@@ -131,8 +131,8 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    `packages/permissions/test/policy-vars.test.ts`, and a role set that uses it in the scope matrix
    (`packages/permissions/test/matrix/scopes-oracle.ts`, run by `scopes.test.ts` and
    `scopes-table.test.ts`, read by `pnpm kpi:k2 --gate`), with its two-tenant case in `packages/server/test/isolation/access-scopes.test.ts`.
-5. The list of five names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
-   name changes that clause. Change it with its record line in `docs/DECISIONS.md` (the form of
+5. The list of six names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
+   name changes that clause, and a new variable that is null for members needs the rule of permissions.md §2.14. Change it with its record line in `docs/DECISIONS.md` (the form of
    `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
    section 12 of `docs/REQUIREMENTS.md` asks for a change of permissions. Run `pnpm verify`.
 
@@ -460,9 +460,9 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
    follows "Add a connector with OAuth" below.
 2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
 3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
-4. Add its texts to `packages/server/src/connectors/locales/en.json` in namespace `connectors`
-   (every label key the file names).
-5. Test it against `startTestServer` of `@erp/server/testing` with the gate's test egress, as
+4. Add its texts to `packages/i18n/locales/en.json` in namespace `connectors` (every label key the file
+   names), then run `pnpm i18n:test-language`.
+5. Test it against `startTestServer` and `createTestEgress` of `@erp/egress/testing`, as
    `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
    check that no secret appears in the answer. Then run `pnpm verify`.
 
@@ -558,6 +558,40 @@ server code: check `egress-only` fails on them. A new vendor adapter at a fixed 
 platform itself chooses is an entry with a reason in `tools/checks/egress-allow.json`. Test with the
 fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 
+## Add a source to read from
+
+A source reads one platform a customer connected, for an import (`docs/ARCHITECTURE.md`, "Reading from a connected
+platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedrive.ts` and
+`intake/sources/pipedrive.ts` under `packages/server/src/`.
+
+1. **The terms question first.** Read the vendor's API terms on whether a competing product may read a customer's
+   data at that customer's request, and write the answer or the open question into `docs/HUMAN_TODO.md`
+   (`docs/design/part-40-sources.md` section 7.1). Without a yes: build against the fake only, register no app, run
+   no live check, keep the key off.
+2. **The connector file** ("Add a connector"), feature `intake.<source>`, with read operations named `import_*`
+   (`import_account`, `import_fields`, `import_page`, ...). Each has `output: []`; is a GET, or a POST whose path and
+   query document are constants; checks every input with `ConnectorInputError` and takes no URL; sets
+   `policy: { timeoutMs, maxResponseBytes: 4_194_304 }`; reads the answer with `readAnswer` and returns rows, the
+   next place and, when little is left of a limit, `waitMs`. The `test` operation is a separate one.
+3. **The source** `packages/server/src/intake/sources/<source>.ts`, registered with `defineIntakeSource`: key,
+   feature, connectors, kind, operations, params, pace, `account`, `objects`, `fields`, `read` and, where the
+   vendor has them, `pipelines`, `users`, `files`. It reaches the vendor through `ctx.call` only and imports nothing
+   that reaches a database or the gate. Cells are made with `cells.ts`; what it leaves out it counts in a notice; a
+   list read by offset asks its last row again and answers `cursor_expired` when the id differs.
+4. **The fake and the tests**, in `packages/server/test/intake/sources`: `fakes/<source>.ts` (a `SourceFake` with
+   made-up data, at least three pages of the largest object, every column written, lists read by offset in
+   `offsetLists`) and `<source>.test.ts`, which calls `sourceCases(source, fake)` and adds the vendor's own cases:
+   the kit does not compare the types, options and labels of fields. An object whose field list cannot grow sets
+   `FakeObject.fixedFields` with a reason. The figures of KIMP20 to KIMP22 land in `.tmp/intake-sources/`.
+5. **The lines in the shared lists**, one each: `connectors/types/index.ts`; `intake/sources/index.ts`;
+   `packages/config/src/features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
+   plans already leave out `intake.*`); `KEYS` in `packages/server/test/connectors/registry.test.ts`, also
+   `KEYS_WITH_OAUTH` for a connector with `oauth`, and `SAMPLE_SETTINGS` for one without a fixed host; the labels in
+   `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`; `KEYS` in
+   `packages/server/test/intake/sources/registry.test.ts`.
+6. **A live check** `packages/server/test/live/intake-<source>.live.test.ts` that prints counts only and is skipped
+   without its token, the token's name in `.env.example`, and one row in "Commands". Then run `pnpm verify`.
+
 ## Commands
 
 | Command | Does |
@@ -605,6 +639,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
 | `pnpm test:live schedule-google` | **the owner's** (needs a Google account): lists the calendars and reads a week of busy times with `GOOGLE_CALENDAR_LIVE_TOKEN`, writes nothing; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-1) |
 | `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
+| `pnpm test:live intake-pipedrive` | reads the account, one page of each list, the users, pipelines and files of a Pipedrive account with `INTAKE_PIPEDRIVE_TOKEN` and prints counts only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`) |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -1153,6 +1188,9 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.
    - `transient`: the restore's own working rows. Only `restore_stage` has it.
+     That was so when this was written. Since then the kind also covers `records_copy_dirty` (working
+     rows of the records switch) and the derived copies of record data `totals_rollup_rows` and
+     `totals_rollup_members` (track TS9B), which are built again from the restored records.
    When the writers of a tenant serialize on the rows of a table (as every writer of a schedule
    hold locks the row of `schedule_settings` first), also add `lockBeforeSwap: true` to that
    table's entry: the restore swap then locks the tenant's rows of it before it replaces any row.
@@ -1675,6 +1713,21 @@ member procedure). Do all of this in one change:
 5. **The contract export.** `pnpm contract:export` and commit the `-portal.json` file; the check
    `contract` compares it with the current contract for 30 days.
 6. Add a row for it to the procedure table of `docs/ARCHITECTURE.md` and a test of the handler.
+
+## Make a block available in the portal
+
+A portal user sees only what the portal API gives, so a block may be shown to them only when all of this holds:
+
+1. **Only data of the hooks.** The block reads and writes through the hooks of `@erp/blocks` and nothing else.
+2. **No member names.** It shows no name of a member (a portal user is shown none).
+3. **No member-only procedure.** It calls nothing that exists only for members; the portal has `portal.config`,
+   `portal.me`, `portal.records.*` and `portal.files.*`.
+4. Set `audiences: ['members', 'portal']` in its definition.
+5. Put its feature into `PORTAL_BLOCK_FEATURES` (`packages/config/src/portal.ts`) when it is not there, and run
+   `packages/blocks/test/audiences.test.ts`, which compares the two.
+
+A page for the portal: the page, the navigation item **and each view its blocks name** must name a portal role,
+or the block finds no view. Whatever gets a portal role is then hidden from members whose role is not named too.
 
 ## Add an AI task
 
@@ -2481,6 +2534,50 @@ The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 an
 7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
    Read a file near the limits in a process of its own and write down time and peak.
 
+
+## Let a new block type use stored totals
+
+A block that asks for totals reads them through `useTotals` of `@erp/blocks` and works without this:
+its totals are then computed live, or come from a rollup that another block's shape already asked
+for. To have the plan job store totals for it, register its shape with `defineTotalsShapes(blockType,
+extract)` in `packages/server/src/totals/shapes.ts`, beside the calls for `figure` and `chart` (no
+other file imports that function today).
+
+- `extract(settings, type)` returns an array of shapes (`TotalsShape[]`), one for each question the
+  block asks: `{ typeId, dateField, dims, measures }`, or `{ typeId, unplannable: <reason> }`.
+  Settings come from published configuration: read them defensively and do not throw. A publish
+  never fails because of a block.
+- The settings must have a text `typeId`.
+- Never name a computed field (`storedTypeIn` reads it as unknown).
+- Add cases to `packages/server/test/totals/shapes.test.ts`.
+
+## Change record values without a version or a change-log row
+
+Stored totals follow the change log. Code that changes record values without a new version and a
+change-log row (a direct redaction, a bulk repair) must call `rebuildRollups` in the same change.
+Writes through the record store need nothing.
+
+1. In the `apply` of the `commitChange`, take `lockTotals(tx)`.
+2. Read `storedRollups(tx, { typeId })`.
+3. Call `rebuildRollups(tx, ids, reason, schema)` with the ids of the `building` and `live` ones only
+   (`isActive`). It takes rollup ids, not type ids. An id that is already off gets a new active rollup,
+   which would undo a staff "off". A `TotalsBusy` means that a rollup was switched off meanwhile: let
+   it out of `apply`, so that nothing is written, and make the whole change again.
+4. The old members still hold the old values until they are deleted. `totals.sync` does that soon
+   after. When the values must be gone at once (an erasure), call `purgeBatch(tx, rollupId)` for every
+   switched-off and failed rollup of the type until `more` is false, one batch per change.
+5. Import from `@erp/records/rollup-maintenance` and add your file, with a reason, to
+   `tools/checks/rollup-importers.json`. The check `rollup-importers` fails without it.
+
+`writeComputed` uses `switchOffRollupsOf` inside the record store instead; do not copy that outside it.
+
+## Test and measure stored totals
+
+- `pnpm test:rollups`: the suite of stored totals in both record layouts, the slow cases included.
+- `pnpm kpi:totals`: the readings TS9B-KT1 to TS9B-KT4 and the timing of the daily check on the volume
+  data set `erp_perf` (seed it first, as for `pnpm kpi:k3`; this command neither seeds nor migrates
+  it). Parts can run alone: `--answers`, `--build`, `--lag`, `--check`, `--exactness`. `--together`
+  builds three at once. `--gate` exits 1 on a missed target. `--clean` removes what it made.
 
 ## Add a profile of a system's export
 

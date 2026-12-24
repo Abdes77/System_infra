@@ -198,6 +198,17 @@ describe('no record data in a staff answer', () => {
       'audit.list': { tenantId },
       'connectorTypes.list': undefined,
       'recordStorage.tenant': { tenantId },
+      // Writes refused without a write: no record type of that id, no rollup of those ids.
+      'totalsRollups.tenant': { tenantId },
+      'totalsRollups.create': {
+        tenantId,
+        typeId: newId(),
+        dateField: null,
+        dims: [],
+        measures: [],
+      },
+      'totalsRollups.rebuild': { tenantId, rollupId: newId() },
+      'totalsRollups.setEnabled': { tenantId, rollupId: newId(), enabled: false },
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'emailOps.domains': {},
       'emailOps.paused': {},
