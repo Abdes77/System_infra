@@ -120,6 +120,7 @@ function standIn() {
     print: {
       templates: answer('print.templates', { templates: [] }),
       render: answer('print.render', { outputId: 'o1' }),
+      outputGet: answer('print.outputGet', null),
     },
     reports: { export: answer('reports.export', { outputId: 'o1' }) },
     ai: { ask: answer('ai.ask', { answer: '', stopped: 'done' }) },

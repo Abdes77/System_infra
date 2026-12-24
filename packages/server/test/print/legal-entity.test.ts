@@ -286,11 +286,18 @@ describe('a report grouped by the company', () => {
   }
 
   it('gives a person the field is hidden from no name', async () => {
-    for (const pageId of [GROUPED, BOTH, THEN]) {
-      const html = await htmlOf(blind, pageId, { root: 'report' });
-      for (const absent of ['Acme Holding', 'Globex Trading', 'Unknown company', acme, globex]) {
-        expect(html).not.toContain(absent);
-      }
+    // Every block of these two pages is made of the hidden field, so the page is not there for them
+    // (TUI10S04), as one that never held a report: the API answers this code `NOT_FOUND`.
+    for (const pageId of [GROUPED, THEN]) {
+      await expect(htmlOf(blind, pageId, { root: 'report' })).rejects.toMatchObject({
+        code: 'print_template_missing',
+      });
+    }
+    // The list beside the table stays, with the deals' names and without the company's column.
+    const html = await htmlOf(blind, BOTH, { root: 'report' });
+    expect(html).toContain('Grouped acme one');
+    for (const absent of ['Acme Holding', 'Globex Trading', 'Unknown company', acme, globex]) {
+      expect(html).not.toContain(absent);
     }
     expect(askedIds()).toEqual([]);
   }, 60_000);

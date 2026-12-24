@@ -644,7 +644,6 @@
       ],
       "protect": [
         "packages/blocks/test/contract",
-        "packages/config/test/contract",
         "packages/db/test/contract",
         "packages/permissions/test/contract",
         "packages/records/test/contract",
@@ -689,7 +688,14 @@
         "packages/print/src",
         "packages/server/src",
         "apps",
-        "e2e"
+        "e2e",
+        "packages/config/test/contract/fixtures.test.ts",
+        "packages/config/test/contract/format.test.ts",
+        "packages/config/test/contract/helpers.ts",
+        "packages/config/test/contract/lifecycle.test.ts",
+        "packages/config/test/contract/resolve.test.ts",
+        "packages/config/test/contract/upgrade-cases.json",
+        "packages/config/test/contract/upgrade.test.ts"
       ],
       "review": {
         "model": "fable",
