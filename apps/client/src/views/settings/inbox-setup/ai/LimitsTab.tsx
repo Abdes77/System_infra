@@ -10,8 +10,8 @@ import { useErrorText } from '../parts/error-text';
 import { ChoiceField, KeptNote, type TabProps, TextField, useFocusSoon } from './fields';
 import type { EditedKey } from './form';
 
-/** The address of the knowledge page in the table of the setup pages. */
-const KNOWLEDGE_PAGE = '/settings/knowledge';
+/** The knowledge page in the table of the setup pages, which alone names the addresses. */
+const KNOWLEDGE_PAGE = 'channels:menu.knowledge';
 
 /**
  * A list of short texts, typed one at a time (Enter, "Add" or leaving the input) or pasted as
@@ -195,7 +195,7 @@ export function ListField({
 export function LimitsTab(props: TabProps) {
   const { t } = useTranslation('channels');
   const knowledge = props.me.features.includes('knowledge.core');
-  const page = props.pages.find(({ path }) => path === KNOWLEDGE_PAGE);
+  const page = props.pages.find(({ labelKey }) => labelKey === KNOWLEDGE_PAGE);
   const choice = (key: string, values: readonly string[]) => ({
     of: props,
     label: t(`limits.${key}.label`),

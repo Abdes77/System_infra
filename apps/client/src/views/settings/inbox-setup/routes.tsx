@@ -52,6 +52,16 @@ export const SETUP_PAGES = [
       (m) => m.AiPage,
     ),
   },
+  {
+    path: '/settings/knowledge',
+    labelKey: 'channels:menu.knowledge',
+    feature: 'knowledge.core',
+    right: 'customize',
+    page: pageChunk(
+      () => import('./knowledge/knowledge-page'),
+      (m) => m.KnowledgePage,
+    ),
+  },
 ] as const satisfies readonly SetupPageEntry[];
 
 /** The pages' loading state as their routes' pending view: `parts/loading.tsx`, drawn alike. */

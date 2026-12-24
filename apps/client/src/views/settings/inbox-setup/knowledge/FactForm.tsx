@@ -1,0 +1,228 @@
+// The form of one fact (TUI18S11), and what the knowledge page reads: the categories with their
+// words, what the AI always has, and the list query. A new fact sends what was entered; a change
+// sends only the fields that were changed, so a save with nothing touched sends nothing (an update
+// marks a website fact as edited). After a `CONFLICT` the fields nobody touched take what was just
+// read, and the next save names that version.
+import { useTranslation } from '@erp/i18n';
+import { Checkbox, Input, Textarea } from '@erp/ui';
+import { useState } from 'react';
+import { api, errorCode, queryClient } from '../../../../api';
+import { SELECT } from '../ai/fields';
+import { useConflict } from '../parts/conflict';
+import { refusalAt } from '../parts/error-text';
+import { Field } from '../parts/field';
+import { FormDrawer } from '../parts/form-drawer';
+import { useSend } from '../parts/use-send';
+
+export type Fact = Awaited<ReturnType<typeof api.knowledge.items.list>>['items'][number];
+export type Category = Fact['category'];
+
+/** Every category with its word, in the server's order (`KNOWLEDGE_CATEGORIES`). */
+export const CATEGORY_WORDS = {
+  services: 'knowledge.category.services',
+  service_area: 'knowledge.category.service_area',
+  hours: 'knowledge.category.hours',
+  licenses: 'knowledge.category.licenses',
+  warranties: 'knowledge.category.warranties',
+  financing: 'knowledge.category.financing',
+  team: 'knowledge.category.team',
+  brands: 'knowledge.category.brands',
+  reviews: 'knowledge.category.reviews',
+  differentiators: 'knowledge.category.differentiators',
+  pricing: 'knowledge.category.pricing',
+  policies: 'knowledge.category.policies',
+  faq: 'knowledge.category.faq',
+  other: 'knowledge.category.other',
+} as const satisfies Record<Category, string>;
+
+export const CATEGORIES = Object.keys(CATEGORY_WORDS) as Category[];
+
+/** The categories the AI always has (the server's `CORE_CATEGORIES`). */
+export const BASIC: readonly Category[] = [
+  'services',
+  'service_area',
+  'hours',
+  'licenses',
+  'warranties',
+  'financing',
+];
+/** The most facts the AI always has (the server's `MAX_CORE_FACTS`). */
+export const MAX_ALWAYS = 60;
+
+export const FACTS_KEY = ['knowledge', 'items'] as const;
+
+/** Every fact, the archived ones included. */
+export const factsQuery = () => ({
+  queryKey: FACTS_KEY,
+  queryFn: () => api.knowledge.items.list({ includeArchived: true }),
+});
+
+/** Puts a fact the server just answered into the list. */
+export const putFact = (fact: Fact) =>
+  queryClient.setQueryData<{ items: Fact[] }>(FACTS_KEY, (list) =>
+    list === undefined ? list : { items: [...list.items.filter((f) => f.id !== fact.id), fact] },
+  );
+
+interface Values {
+  category: Category;
+  title: string;
+  content: string;
+}
+
+const valuesOf = (fact: Fact | undefined): Values => ({
+  category: fact?.category ?? 'services',
+  title: fact?.title ?? '',
+  content: fact?.content ?? '',
+});
+
+const PATHS: ReadonlySet<string> = new Set(['category', 'title', 'content', 'pinned']);
+
+export function FactForm({
+  fact,
+  readOnly,
+  onSaved,
+  onClose,
+}: {
+  /** The fact as it was when the form opened; absent for a new one. */
+  fact?: Fact | undefined;
+  readOnly: boolean;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('channels');
+  const [base, setBase] = useState(() => valuesOf(fact));
+  const [values, setValues] = useState(base);
+  const [version, setVersion] = useState(fact?.version ?? 0);
+  const [pinned, setPinned] = useState(false);
+  const set = (change: Partial<Values>) => setValues((v) => ({ ...v, ...change }));
+  const changes = (): Partial<Values> =>
+    Object.fromEntries(
+      (['category', 'title', 'content'] as const)
+        .filter((key) => values[key] !== base[key])
+        .map((key) => [key, values[key]]),
+    );
+  const save = useSend({
+    mutationFn: () =>
+      fact === undefined
+        ? api.knowledge.items.create({ ...values, ...(pinned ? { pinned } : {}) })
+        : api.knowledge.items.update({ id: fact.id, expectedVersion: version, ...changes() }),
+    onSuccess: (saved) => {
+      putFact(saved);
+    },
+    // Gone in the meantime: the list behind the form is read again.
+    onError: (error) => {
+      if (errorCode(error) === 'NOT_FOUND') {
+        void queryClient.invalidateQueries({ queryKey: FACTS_KEY });
+      }
+    },
+  });
+  const conflict = useConflict(save.error, async () => {
+    await queryClient.refetchQueries({ queryKey: FACTS_KEY }, { throwOnError: true });
+    const now = queryClient
+      .getQueryData<{ items: Fact[] }>(FACTS_KEY)
+      ?.items.find((f) => f.id === fact?.id);
+    if (now === undefined) return;
+    const read = valuesOf(now);
+    setValues((v) => ({
+      category: v.category === base.category ? read.category : v.category,
+      title: v.title === base.title ? read.title : v.title,
+      content: v.content === base.content ? read.content : v.content,
+    }));
+    setBase(read);
+    setVersion(now.version);
+  });
+
+  return (
+    <FormDrawer
+      title={t(fact === undefined ? 'knowledge.form.addTitle' : 'knowledge.form.editTitle')}
+      description={t(
+        fact?.origin === 'website' ? 'knowledge.form.websiteHelp' : 'knowledge.form.help',
+      )}
+      submitLabel={t(fact === undefined ? 'knowledge.form.add' : 'knowledge.form.save')}
+      working={save.working}
+      readOnly={readOnly}
+      error={save.error}
+      shown={PATHS}
+      conflict={conflict}
+      // A change of category draws the fact elsewhere: its button is looked up when needed.
+      returnFocus={
+        fact === undefined
+          ? undefined
+          : {
+              get current() {
+                return document.querySelector<HTMLElement>(
+                  `[data-fact="${fact.id}"] [data-action="edit"]`,
+                );
+              },
+            }
+      }
+      onSubmit={() => {
+        if (fact !== undefined && Object.keys(changes()).length === 0) onClose();
+        else
+          save.send(undefined, () => {
+            onSaved();
+            onClose();
+          });
+      }}
+      onClose={onClose}
+    >
+      <Field label={t('knowledge.form.category')} refusal={refusalAt(save.error, 'category')}>
+        {(control) => (
+          <select
+            {...control}
+            className={SELECT}
+            value={values.category}
+            onChange={(event) => set({ category: event.target.value as Category })}
+          >
+            {CATEGORIES.map((category) => (
+              <option key={category} value={category}>
+                {t(CATEGORY_WORDS[category])}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label={t('knowledge.form.title')} required refusal={refusalAt(save.error, 'title')}>
+        {(control) => (
+          <Input
+            {...control}
+            dir="auto"
+            className="max-md:h-11"
+            value={values.title}
+            onChange={(event) => set({ title: event.target.value })}
+          />
+        )}
+      </Field>
+      <Field
+        label={t('knowledge.form.content')}
+        required
+        refusal={refusalAt(save.error, 'content')}
+      >
+        {(control) => (
+          <Textarea
+            {...control}
+            dir="auto"
+            rows={6}
+            value={values.content}
+            onChange={(event) => set({ content: event.target.value })}
+          />
+        )}
+      </Field>
+      {fact === undefined ? (
+        <Field
+          label={t('knowledge.form.pinned')}
+          help={t('knowledge.form.pinnedHelp')}
+          refusal={refusalAt(save.error, 'pinned')}
+        >
+          {(control) => (
+            <Checkbox
+              {...control}
+              checked={pinned}
+              onCheckedChange={(checked) => setPinned(checked === true)}
+            />
+          )}
+        </Field>
+      ) : null}
+    </FormDrawer>
+  );
+}

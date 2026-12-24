@@ -70,6 +70,7 @@ async function visit(path: string, me: unknown = meOf()) {
     'tenants.mine': () => [],
     'inbox.settings.get': () => ({ bound: true, bindings: {}, issues: [] }),
     'inbox.channels.list': () => ({ items: [] }),
+    'knowledge.items.list': () => ({ items: [] }),
     'inbox.ai.settings.get': () => ({ settings: { enabled: false }, version: 0, issues: [] }),
   };
   visiting = true;
@@ -121,6 +122,12 @@ describe('the table', () => {
         path: '/settings/ai-replies',
         labelKey: 'channels:menu.ai',
         feature: 'inbox.ai.reply',
+        right: 'customize',
+      },
+      {
+        path: '/settings/knowledge',
+        labelKey: 'channels:menu.knowledge',
+        feature: 'knowledge.core',
         right: 'customize',
       },
     ]);

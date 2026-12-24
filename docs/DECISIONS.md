@@ -9682,3 +9682,8 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S10: a whole number that is none is kept in the form as its text and holds "Save" back with `whole_number`; an amount of high value that is empty means none.
 - TUI18S10: the link from *Limits* to the knowledge page is drawn when the table of setup pages has `/settings/knowledge` and the member may open it, so it appears with TUI18S11's page and never leads nowhere.
 - TUI18S10: (review) a list input turns its half typed text into an entry when the person moves to another part of the page, not when they go to another window.
+- TUI18S11: "reorder" is up and down inside a category and kind (hand-written and imported, or website), not drag and drop: the server shows a category's website facts after all others, and `position` counts inside a category.
+- TUI18S11: a move makes the fewest writes there are, proven against a search over all choices, so where one fact can take the other side of its neighbour (a gap, or the id as tie-break) it is one write and not the swap of two that the brief names; two neighbours with different positions swap them only where two writes are the fewest.
+- TUI18S11: the dialog that says how many website facts a move marks counts those not yet marked as edited, and is not shown when there are none.
+- TUI18S11: the edit form sends only the fields that were changed and nothing for an untouched save, since any update marks a website fact as edited; after a `CONFLICT` the fields nobody touched take what was just read.
+- TUI18S11: `LimitsTab` finds the knowledge page in the table of setup pages by its label, not its address, so that `routes.tsx` stays the one file that names the addresses.

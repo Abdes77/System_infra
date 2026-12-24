@@ -3270,7 +3270,8 @@
     "menu": {
       "label": "Inbox settings",
       "channels": "Channels",
-      "ai": "AI replies"
+      "ai": "AI replies",
+      "knowledge": "Knowledge"
     },
     "intro": "Where your customers write to you: mailboxes, messaging accounts and the chat on your website.",
     "loading": "Loading…",
@@ -3334,7 +3335,13 @@
       "date_missing": "Enter a date.",
       "time_missing": "Enter a time.",
       "amount_invalid": "Enter an amount as a number, with no more decimals than the currency has.",
-      "whole_number": "Enter a whole number."
+      "whole_number": "Enter a whole number.",
+      "knowledge_invalid_title": "A title needs 1 to 200 characters.",
+      "knowledge_invalid_content": "A fact needs 1 to 4,000 characters of text.",
+      "knowledge_invalid_category": "Choose one of the categories.",
+      "knowledge_invalid_position": "This place in the list was not accepted.",
+      "knowledge_invalid_flag": "Choose yes or no.",
+      "knowledge_item_limit": "The knowledge base holds its most active facts (500). Archive some first."
     },
     "conflict": {
       "reading": "Someone else changed this in the meantime. Reading the current version…",
@@ -4420,6 +4427,87 @@
         "label": "Start words",
         "help": "A customer who sends one of these after stopping gets answers again. From 1 to 40 words.",
         "add": "Add a start word"
+      }
+    },
+    "knowledge": {
+      "intro": "What the AI knows about your company, by category.",
+      "always": "With AI replies on, the AI always has the pinned facts and the facts about {{basics}}, at most {{max}} of them, pinned ones first. Every other fact it looks up when a customer’s question matches it. Pinning a fact means the AI always has it.",
+      "overAlways": "{{total}} facts are pinned or in a basic category. The AI always has only {{max}} of them; the rest are only looked up.",
+      "basic": "The AI always has these.",
+      "lookedUp": "The AI looks these up when a question matches. A pinned one it always has.",
+      "add": "Add a fact",
+      "empty": "No facts yet. Add what the AI should know.",
+      "noneHere": "Nothing here yet.",
+      "category": {
+        "services": "Services",
+        "service_area": "Service area",
+        "hours": "Opening hours",
+        "licenses": "Licences",
+        "warranties": "Warranties",
+        "financing": "Financing",
+        "team": "Team",
+        "brands": "Brands",
+        "reviews": "Reviews",
+        "differentiators": "What sets you apart",
+        "pricing": "Prices",
+        "policies": "Policies",
+        "faq": "Common questions",
+        "other": "Other"
+      },
+      "origin": {
+        "manual": "Written by hand",
+        "website": "From your website",
+        "import": "Imported"
+      },
+      "edited": "Edited by a person",
+      "pinned": "Pinned",
+      "up": "Up",
+      "down": "Down",
+      "edit": "Edit",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "archive": "Archive",
+      "restore": "Restore",
+      "named": {
+        "up": "Move {{title}} up",
+        "down": "Move {{title}} down",
+        "edit": "Edit {{title}}",
+        "pin": "Pin {{title}}",
+        "archive": "Archive {{title}}",
+        "restore": "Restore {{title}}",
+        "unpin": "Unpin {{title}}"
+      },
+      "pinnedSaid": "{{title}} is pinned.",
+      "unpinnedSaid": "{{title}} is no longer pinned.",
+      "archivedSaid": "{{title}} is archived.",
+      "restoredSaid": "{{title}} is restored.",
+      "addedSaid": "The fact is added.",
+      "savedSaid": "The fact is saved.",
+      "movedSaid": "{{title}} is now {{place}} of {{total}} in {{category}}.",
+      "moveStopped": "Moving {{title}} did not finish. {{reason}} The list was read again.",
+      "moveFailed": "Moving {{title}} did not finish. {{reason}} The list could not be read again.",
+      "conflictRead": "Someone else changed this fact in the meantime. The list was read again; try once more.",
+      "archivedTitle": "Archived facts",
+      "showArchived": "Show archived facts ({{total}})",
+      "hideArchived": "Hide archived facts ({{total}})",
+      "mark": {
+        "title": "Move {{title}}?",
+        "move": "Move",
+        "text_one": "This move changes {{count}} fact read from your website. It counts as edited by a person, so the next reading of the website leaves it alone.",
+        "text_other": "This move changes {{count}} facts read from your website. They count as edited by a person, so the next reading of the website leaves them alone."
+      },
+      "form": {
+        "addTitle": "Add a fact",
+        "editTitle": "Edit the fact",
+        "help": "The AI may tell customers what you write here.",
+        "websiteHelp": "Saving marks this fact as edited by a person, so the next reading of the website leaves it alone.",
+        "category": "Category",
+        "title": "Title",
+        "content": "Fact",
+        "pinned": "Pinned",
+        "pinnedHelp": "The AI always has this fact",
+        "add": "Add",
+        "save": "Save"
       }
     }
   }

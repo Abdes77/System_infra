@@ -38,12 +38,9 @@ const { AiPage, loadData } = await import('../../src/views/settings/inbox-setup/
 
 const words = en.channels;
 const ENTRY = SETUP_PAGES[1];
-const KNOWLEDGE = {
-  path: '/settings/knowledge',
-  labelKey: 'channels:menu.ai',
-  feature: 'knowledge.core',
-  right: 'customize',
-} as const satisfies SetupPage;
+const KNOWLEDGE = SETUP_PAGES[2];
+/** The table as it was before the knowledge page: the link must not lead nowhere. */
+const WITHOUT = SETUP_PAGES.filter((page) => page !== KNOWLEDGE);
 const FEATURES = ['core', 'inbox.core', 'inbox.ai.reply'];
 
 type Settings = ReturnType<typeof defaultAiSettings>;
@@ -406,14 +403,13 @@ describe('Limits', () => {
 
   it('links to the knowledge page only when the page exists and is open to the member', async () => {
     const link = () => all<HTMLAnchorElement>('[data-slot="knowledge-link"]');
-    const pages = [...SETUP_PAGES, KNOWLEDGE];
     const features = [...FEATURES, 'knowledge.core'];
-    await open({ features }, pages);
+    await open({ features });
     expect(link().map((a) => a.getAttribute('href'))).toEqual(['/settings/knowledge']);
     for (const [me, table] of [
-      [{ features }, SETUP_PAGES],
-      [{ features: FEATURES }, pages],
-      [{ features }, [...SETUP_PAGES, { ...KNOWLEDGE, feature: 'knowledge.other' }]],
+      [{ features }, WITHOUT],
+      [{ features: FEATURES }, SETUP_PAGES],
+      [{ features }, [...WITHOUT, { ...KNOWLEDGE, feature: 'knowledge.other' }]],
     ] as const) {
       await unmount();
       serve();
