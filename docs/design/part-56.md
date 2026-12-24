@@ -48,7 +48,7 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 ### 2.2 The customer's answers, bookings and partners
 
-**D14. An offer is answered on a page opened by a link, or by the signed-in customer; both write the same evidence.** The link is part 50's (`defineLinkAction`), not T20D's, which only reads. The answer names the version and the hash of the document the customer saw. When the company has made a newer version, the answer is refused and the page shows the current one. The row of evidence (`tenant.offer_answers`) is only ever added. The offer's state belongs to part 52.
+**D14. An offer is answered by a link or by the signed-in customer; part 52 owns the answer, this part the signed-in customer's pages.** The link, its page and the evidence (`tenant.offer_answers`, only ever added) are part 52's (TSAL17, TSAL2), because its reminders must know whether the link was opened; two links for one offer would say two things. TSHO4 makes the pages in the customer portal. Both ways go through `answerOffer`: the answer names the version and the hash of the document the customer saw; when there is a newer version it is refused and the page shows the current one.
 
 **D15. Booking a service uses the plan of the workers, not the company's appointment calendar.** The appointment calendar (TSCH) knows one calendar and one length. A bookable service names a ready-made job of part 54 (`work_job`), its minutes, its price as shown, its places (branches) and who may book it. Free times are the free times of the people who work at that place (TWRK3); the visitor sees start times, never names or how many people are free. A booking makes the work order and its slot in one change, or neither.
 
@@ -64,7 +64,7 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 **D20. The terms are frozen at the press.** What the buyer saw (unit, price, extras, delivery, right of withdrawal, the text) is one document with a hash in the order; a price changed a second later changes nothing for him. Orders use the withdrawal function of part 45's shop.
 
-**D21. Who the buyer is.** An e-mail address is confirmed always. A check of identity by an outside service is an adapter with a stand-in and part 52's customer check (TSAL5): until a contract exists the company checks by hand before it approves. No national identity number is asked for on the page.
+**D21. Who the buyer is.** An e-mail address is confirmed always. A check of identity by an outside service is an adapter with a stand-in and part 52's customer check (TSAL13): until a contract exists the company checks by hand before it approves. No national identity number is asked for on the page.
 
 **D22. Delivery by distance in zones the company draws.** A zone is a list of countries and beginnings of postal codes with a price, or "ask us". A price per kilometre needs a supplier of distances: an adapter with a stand-in, off. *Rejected:* distances from an open list of places: its licence is none of those `CLAUDE.md` allows.
 
@@ -153,10 +153,9 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | platform 5651 | `platform.market_days` | `listing_id`, `day`, `views`, `enquiries` | keep | TSHO6 |
 | platform 5657 | `platform.market_requests`, `market_request_pictures`, `market_request_offers` | a private person's unit, his contact details apart from the facts, the companies' offers | keep | TSHO16 |
 | tenant 5663 | `tenant.showroom_days`, `tenant.showroom_searches`, `tenant.showroom_chat_days` | sums per day: views, opened pictures, favourites, enquiries per unit; filters, count, without a hit; questions of the chat by subject, answered or handed over | keep | TSHO10 |
-| tenant 5667 | `tenant.offer_answers` | `id`, `offer_id`, `version`, `terms_sha256`, `file_sha256`, `decision`, `name`, `reason`, `comment`, `via`, `link_id`, `portal_user_id`, `language`, `at`; insert only | keep | TSHO4 |
 | tenant 5670 | `tenant.work_bookings` | `id`, `service_id`, `order_id`, `token_hash`, `starts_at`, `ends_at`, `branch_id`, `entry_id`, `state` | keep | TSHO11 |
 
-`bookable_service` (TSHO11) and `job_request` (TSHO12) are ordinary record types (`json`) in the layer `work` of part 54, so that a company without units has them. Blocks: TSHO1 5600 to 5603, TSHO2 5604 to 5606, TSHO3 5607 to 5609, TSHO13 5610 and 5611, TSHO5 5612 to 5617, TSHO9 5618 and 5619, TSHO7 5620 to 5629, TSHO14 5630 to 5635, TSHO15 5636 to 5641, TSHO17 5642 to 5649, TSHO6 5650 to 5656, TSHO16 5657 to 5662, TSHO10 5663 to 5666, TSHO4 5667 to 5669, TSHO11 5670 to 5673, TSHO12 5674 to 5676; 5677 to 5699 are spare.
+`bookable_service` (TSHO11) and `job_request` (TSHO12) are ordinary record types (`json`) in the layer `work` of part 54, so that a company without units has them. Blocks: TSHO1 5600 to 5603, TSHO2 5604 to 5606, TSHO3 5607 to 5609, TSHO13 5610 and 5611, TSHO5 5612 to 5617, TSHO9 5618 and 5619, TSHO7 5620 to 5629, TSHO14 5630 to 5635, TSHO15 5636 to 5641, TSHO17 5642 to 5649, TSHO6 5650 to 5656, TSHO16 5657 to 5662, TSHO10 5663 to 5666, TSHO11 5670 to 5673, TSHO12 5674 to 5676; 5667 to 5669 and 5677 to 5699 are spare.
 
 **D42. The same unit offered by two companies.** At publishing the server sends `unit_mark`, a keyed hash (HMAC with `MARKET_MARK_KEY`) of the normalised main identifier. The publisher is told so. It is compared at publishing; a second live listing with the same mark by another member is *held* until staff have looked. The mark is never in an answer to a company, and only "same unit" is shown to staff, not the identifier.
 
@@ -203,7 +202,7 @@ Part `offer_unit`: what (class, the fields of the pack's section `buying`), usag
 
 ### 4.4 Offers, bookings, partners (TSHO4, TSHO11, TSHO12)
 
-- **TSHO4.** Action `sales.offer_answer` (`maxDays` 90, `maxUses` 20): `view` gives the current version's lines for the customer, the file and `current`; `run` gives `{ version, termsHash, decision, name, reason?, comment? }` to part 52's `answerOffer` and writes `offer_answers` in the same change. `sales.offers.link { offerId }` makes the link (write). Signed in: `portal.offers.get`, `.answer` for offers whose customer is the portal user's record. A declined offer offers reasons from a list; "I want something changed" is a comment and leaves the offer open.
+- **TSHO4.** Signed in, for offers whose customer is the portal user's record: `portal.offers.list`, `.get` (`offerForCustomer` of part 52, never a cost, a margin or an approval), `.answer` (`answerOffer` with `how: 'portal'`; refusals `offer_replaced`, `offer_over`, `offer_answered`, `unit_taken`), `.file`. A declined offer offers reasons from a list; "I want something changed" is a comment and leaves the offer open.
 - **TSHO11.** `bookable_service`: name, text, picture, `work_job`, minutes, price as shown (`fixed`, `from`, `on request`), branches, who (`everybody`, `customers`, `partners`), earliest and latest booking, questions. `packages/server/src/work/outside.ts`: `freeWorkTimes(db, { minutes, branchId, from, to }): Promise<string[]>` (starts only, at most 60), `bookWork(c, { serviceId, branchId, startsAt, customer, unit?, answers, key }): Promise<{ orderId, bookingId } | { refused: 'taken' | 'not_offered' }>` under a lock per place and day. The order gets the lines of the ready-made job and the price shown; the customer a mail with a link to cancel until the service's limit.
 - **TSHO12.** `job_request`: partner (company), service or free text, unit described, wanted day, files, state (`new`, `accepted`, `refused`, `withdrawn`), reason, order. Accepting: `work.requests.accept` opens the order with the member's own rights. The partner's page has the company's name and logo, as the portal has.
 
@@ -309,7 +308,7 @@ What changes: for the first time a company sees something of another one, on pur
 | 10 | TSHO6 | a public page shows a listing without `public`, of a company with `public_on` off, held or withdrawn; an enquiry names another tenant | never; written to the listing's seller only |
 | 11 | TSHO16 | a company reads others' offers or the person's details before the pick, or after not being picked | never |
 | 12 | TSHO1 | a visitor asks for a unit by id, slug, filter, sort or chat that is not for sale, on hold, a customer's, hidden, or of another tenant; names a hidden field as a filter | nothing, no sign (count, facet, order, time) |
-| 13 | TSHO4 | an answer with another offer's version, an older version, another tenant's link, a portal user of another customer | refused |
+| 13 | TSHO4 | an answer with another offer's version, an older version, another tenant's offer, a portal user of another customer | refused |
 | 14 | TSHO5 | an order for another tenant's unit; a price in the request; `refundWhole` for a payment of another purpose or state | refused |
 | 15 | TSHO9 | the frame on an address that is not named; a key of another tenant | refused by the header; 404 |
 | 16 | TSHO11, TSHO12 | names or numbers of free workers in the answer; a partner reads another partner's request | none; refused |
@@ -385,8 +384,8 @@ registerUnitChannel({ key, title, close(c: JobContext, i: { unitId; ref }): Prom
 freeWorkTimes, bookWork;                                                   // packages/server/src/work/outside.ts
 ```
 
-- Events in the own tenant: `showroom.unit.shown`, `showroom.unit.left` `{ unitId }`; `unit.channel.changed { unitId, channel }`; `online_order.changed { orderId, from, to }`; `offer.answered { offerId, version }`; `work.booking.made { bookingId, orderId }`; `job_request.changed { requestId }`; `market.deal.agreed { dealId }`, `market.deal.changed { dealId }` (jobs of the platform only). None holds an amount, a name or an identifier.
-- Panel places used: `unit` (*Showroom* 45, *Where it is offered* 47, *Market* 48), `offer` (*Answer* 30), `purchase` and `sale` (*Deal* 60).
+- Events in the own tenant: `showroom.unit.shown`, `showroom.unit.left` `{ unitId }`; `unit.channel.changed { unitId, channel }`; `online_order.changed { orderId, from, to }`; `work.booking.made { bookingId, orderId }`; `job_request.changed { requestId }`; `market.deal.agreed { dealId }`, `market.deal.changed { dealId }` (jobs of the platform only). None holds an amount, a name or an identifier.
+- Panel places used: `unit` (*Showroom* 45, *Where it is offered* 47, *Market* 48), `purchase` and `sale` (*Deal* 60).
 - **Part 57** may count online orders and own deals as it counts sales. **It may not read the market.** The same holds for TBUY2's values.
 - **Part 58**: `showroomAddress` for the link of a post about a unit.
 
@@ -404,19 +403,19 @@ freeWorkTimes, bookWork;                                                   // pa
 | TSHO9 | The showroom in a website built elsewhere | TSHO1 | 8 |
 | TSHO3 | Visitors offer their unit with photos, and a range of its value | TWS8, TBUY2 | 14 |
 | TSHO10 | The chat knows the stock; figures per unit and search | TSHO1, TWS13, TWS17 | 13 |
-| TSHO4 | Offers accepted or declined online | TSAL2, TPREP4, TUI23 | 9 |
+| TSHO4 | Offers accepted or declined by the signed-in customer | TSAL17, TUI23 | 6 |
 | TSHO11 | Services booked online with price, place and time | TWRK2, TWRK3, TWS8 | 13 |
 | TSHO12 | Partner companies ask for jobs | TWRK1, TUI23 | 9 |
-| TSHO5 | One unit ordered online, held until approved or paid back | TSHO1, TSHO13, TSAL5, TFIN10, TWS10 | 18 |
+| TSHO5 | One unit ordered online, held until approved or paid back | TSHO1, TSHO13, TSAL10, TSAL13, TFIN10, TWS10 | 18 |
 | TSHO7 | Trade between companies: consent, published copies, offers, wanted lists | TSHO18, TSHO13, TIP3, TIP8, TBUY6, TWS18 | 20 |
 | TSHO14 | Auctions | TSHO7 | 14 |
-| TSHO15 | One settlement per deal | TSHO7, TSAL2, TBUY1 | 13 |
+| TSHO15 | One settlement per deal | TSHO7, TSAL10, TBUY1 | 13 |
 | TSHO17 | Reports, stops, appeals, yearly figures | TSHO7 | 13 |
 | TSHO6 | The public marketplace | TSHO7, TSHO17, TWS1, TWS8 | 15 |
 | TSHO16 | Private sellers get offers from several companies | TSHO6, TBUY1 | 13 |
 
 2. **What can start today**: TSHO18. Then, with `--early`: the pure package `@erp/showroom` (TSHO1S01), the designs (TSHO2S01), the layouts of signs (TSHO8S01).
-3. **TSHO1 does not need TLST5** (D7). **TSHO4 does not need T20D** (its links only read) but TPREP4. **TSHO7 needs neither TSHO1 nor TSAL4**: it is not about the website, and a deal is confirmed by a document both have, not by a signature; TSAL1 comes with TSHO13. **TSHO5 needs TFIN10** (part 53, section 11), and TLST6 is no need: it registers as a channel. **TSHO6 does not need TSHO5**: nothing is bought there. **TSHO3 does not need the visitors' figures** (TSHO10 does).
+3. **TSHO1 does not need TLST5** (D7). **TSHO4 needs neither T20D nor TPREP4**: the link is part 52's (TSAL17). **TSHO7 needs neither TSHO1 nor TSAL4**: it is not about the website, and a deal is confirmed by a document both have, not by a signature; TSAL1 comes with TSHO13. **TSHO5 needs TFIN10** (part 53, section 11), and TLST6 is no need: it registers as a channel. **TSHO6 does not need TSHO5**: nothing is bought there. **TSHO3 does not need the visitors' figures** (TSHO10 does).
 4. 01.04 (live updates, two edits of one record) is in `main` (T06A, T03) and in no track here.
 5. The inventory's rows "moderation" and "settlement" are tracks of their own because nothing between companies may be switched on without the first (D41).
 
@@ -426,11 +425,12 @@ freeWorkTimes, bookWork;                                                   // pa
 
 | Id | Of | Assumed | Until then |
 | --- | --- | --- | --- |
-| A56-52-1 | TSAL1 | `holdUnit`, `changeHold`, `releaseUnit` in the caller's change, also from a job, with the purposes `online_order` and `auction`; `unitAvailability(ctx, unitIds)` | the tracks wait (it is their need) |
-| A56-52-2 | TSAL1 | event `unit.hold.changed { unitId }` | the channels listen to `unit.state.changed` only |
-| A56-52-3 | TSAL2 | `offerForCustomer`, `answerOffer` with version and hash | TSHO4 waits |
-| A56-52-4 | TSAL2 | `openSaleInChange`, `cancelSaleInChange` with an origin, one sale per origin | TSHO5 and TSHO15 wait |
-| A56-52-5 | TSAL5 | a customer check started by a module, an event when it is decided | the company ticks "checked by hand" |
+| A56-52-1 | TSAL1 | `holdUnit`, `changeHold`, `releaseUnit` in the caller's change, also from a job, with the purposes `online_order` and `auction`, the end as `expiresAt`, and `replaces`; `availabilityOf` | agreed (part 52, 4.1, 5.3) |
+| A56-52-2 | TSAL1 | event `unit.hold.changed { unitId, purpose, source, how }` | agreed |
+| A56-52-3 | TSAL2, TSAL17 | `offerForCustomer`, `answerOffer` with version and hash; one link, theirs | agreed (part 52, 5.4) |
+| A56-52-4 | TSAL2, TSAL10 | `openSaleInChange`, `cancelSaleInChange` with an origin, one sale per origin, `holdOf`; the draft invoice comes from a follower | agreed |
+| A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` | agreed; the company may still tick "checked by hand" |
+| A56-52-6 | TSAL20 | enquiries from marketplaces and from the public marketplace get the channel `marketplace` in the inbox | agreed; until then an enquiry is a lead without that word |
 | A56-49-1 | TBUY1 | `openCase` with `unitsJobChange`-like context, sources `website` and `partner` | TSHO3's first step adds it |
 | A56-49-2 | TBUY1 | a case that begins `agreed`, with seller company, price, terms' hash and origin | TSHO15's first step adds it |
 | A56-51-1 | TLST6 | registers each outside marketplace with `registerUnitChannel` | channels: website, market |
@@ -464,13 +464,11 @@ A screen is built with its feature (rule 16 of `autobuild/RULES.md`); none is le
 
 **P8. The frame in another website** (TSHO9): P1 and P2 without head and foot; *Order* and *Ask* open the company's own site. `e2e/showroom-embed.spec.ts`.
 
-### 13.2 Pages behind a link, and the customer portal
+### 13.2 The customer portal
 
-**L1. Your offer** (TSHO4; the frame of part 50's link pages). The lines, the total, valid until, the file; *Accept* with name and tick, *Decline* with a reason, *I want something changed*. *A newer version exists*: the page shows it and says so. *Too late*: whom to call. `e2e/offer-answer.spec.ts`.
+**L1. Offers in the portal** (TSHO4; `LeadsMobile`, `BlockDetail`): the list; one offer with its lines, total, valid until, file; *Accept* with name and tick, *Decline* with a reason, *I want something changed*. *A newer version exists*: the page shows it and says so. *Too late* or *no longer free*: whom to call. `e2e/portal-offers.spec.ts`.
 
-**L2. Offers in the portal** (TSHO4): the list, and L1's content. `e2e/portal-offers.spec.ts`.
-
-**L3. Requests of a partner** (TSHO12; `LeadsMobile`, `BlockForm`): list with state and reason, *New request*, *Withdraw*. `e2e/portal-requests.spec.ts`.
+**L2. Requests of a partner** (TSHO12; `LeadsMobile`, `BlockForm`): list with state and reason, *New request*, *Withdraw*. `e2e/portal-requests.spec.ts`.
 
 ### 13.3 In the app: showroom, orders, bookings
 
@@ -494,7 +492,7 @@ A screen is built with its feature (rule 16 of `autobuild/RULES.md`); none is le
 
 **10. Figures of the website** (TSHO10; `BlockOverview`), block `showroom_figures`: units, searches, searches without a hit, questions of the chat. *Empty*: since when it counts. `e2e/showroom-figures.spec.ts`.
 
-**11. Answers to an offer** (TSHO4; `BlockDetail`), panel `offer_answers` (order 30) on `offer`: *Send the link*, opened or not, the answer with name, time, version. `e2e/offer-answers-panel.spec.ts`.
+**11.** Left empty: the answers stand on part 52's page of an offer.
 
 **12. Services to book** (TSHO11; `LeadsDesktop`, `BlockForm`), on *Settings: work orders*: the services with price, minutes, places; "This service has no ready-made job yet". `e2e/bookable-services.spec.ts`.
 
