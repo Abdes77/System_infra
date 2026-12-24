@@ -124,6 +124,42 @@ describe('sections by grant', () => {
   });
 });
 
+describe('the section Workflows', () => {
+  const withFeatures = async (grants: Grants, features: string[]) => {
+    view = mount();
+    const api = { me: { get: vi.fn(async () => ({ features })) }, builder: {} };
+    await view.render(
+      <Builder
+        api={api as unknown as BuilderApi}
+        registry={registry}
+        source={memorySource(grants)}
+      />,
+    );
+    await settle();
+    return [...view.host.querySelectorAll('nav[aria-label="Sections"] button')].map(
+      (b) => b.textContent,
+    );
+  };
+
+  it('shows only with the grant config.edit.workflows and the feature workflows.core', async () => {
+    const on = ['core', 'builder', 'workflows.core'];
+    expect(await withFeatures(allGrants(), on)).toEqual([
+      'Pages',
+      'Navigation',
+      'Data',
+      'Roles',
+      'Workflows',
+      'Versions',
+    ]);
+    view?.unmount();
+    expect(await withFeatures(allGrants(), ['core', 'builder'])).not.toContain('Workflows');
+    view?.unmount();
+    expect(await withFeatures(only('config.edit.pages', 'config.edit.data'), on)).not.toContain(
+      'Workflows',
+    );
+  });
+});
+
 describe('tenantSource', () => {
   const draft = {
     open: false,

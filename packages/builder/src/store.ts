@@ -13,7 +13,7 @@ import {
   type PageBody,
 } from '@erp/config';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DraftSource, DraftState } from './source.ts';
+import type { DraftIssue, DraftSource, DraftState } from './source.ts';
 
 export interface PageObject {
   id: string;
@@ -35,6 +35,16 @@ export interface DraftStore {
   state: DraftState | null;
   /** The last problem, as text; cleared by the next successful call. */
   error: string | null;
+  /**
+   * The issues of the last publish or change the server refused; kept after the reload, emptied
+   * by the next success.
+   */
+  refused: readonly DraftIssue[];
+  /**
+   * The code of that refusal (for `CONFLICT` its `reason`), set and emptied with `refused`;
+   * `NETWORK` when no answer came, `UNKNOWN` without a code.
+   */
+  refusedCode: string | null;
   /** Every live object of the stack under the draft (the pages carry the unsent edits). */
   objects: LiveObject[];
   pages: PageObject[];
@@ -75,6 +85,32 @@ export function describeError(error: unknown): string {
     : '';
   const reason = typeof e?.data?.reason === 'string' ? e.data.reason : '';
   return [message, reason, issues].filter(Boolean).join(' (') + (reason || issues ? ')' : '');
+}
+
+interface Refusal {
+  code: string | null;
+  issues: readonly DraftIssue[];
+}
+
+const NOT_REFUSED: Refusal = { code: null, issues: [] };
+
+/** What a refused call says: its code (a `CONFLICT`'s reason) and the issues it named. */
+function refusalOf(error: unknown): Refusal {
+  const e = error as {
+    code?: unknown;
+    name?: unknown;
+    data?: { issues?: unknown; reason?: unknown };
+  } | null;
+  const reason = typeof e?.data?.reason === 'string' ? e.data.reason : undefined;
+  const code =
+    typeof e?.code === 'string'
+      ? e.code === 'CONFLICT' && reason
+        ? reason
+        : e.code
+      : e?.name === 'TypeError'
+        ? 'NETWORK'
+        : 'UNKNOWN';
+  return { code, issues: Array.isArray(e?.data?.issues) ? (e.data.issues as DraftIssue[]) : [] };
 }
 
 /** The live objects of each state, worked out once: `adopt` and the render both need them. */
@@ -127,6 +163,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
   const [state, setState] = useState<DraftState | null>(start.state);
   const [error, setError] = useState<string | null>(start.error);
   const [saving, setSaving] = useState(false);
+  const [refusal, setRefusal] = useState<Refusal>(NOT_REFUSED);
   const [working, setWorking] = useState<ReadonlyMap<string, PageBody>>(new Map());
   const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
@@ -207,6 +244,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
         try {
           adopt(await sourceRef.current.apply(stateRef.current, ops));
           setError(null);
+          setRefusal(NOT_REFUSED);
           for (const [id, body] of sent) {
             if (!pendingRef.current.has(id) && workingRef.current.get(id) === body) {
               workingRef.current.delete(id);
@@ -217,6 +255,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
           // What the server refused is not kept: the draft is shown as it is.
           dropEdits();
           setError(describeError(e));
+          setRefusal(refusalOf(e));
           try {
             adopt(await sourceRef.current.load());
           } catch {
@@ -242,9 +281,11 @@ export function useDraftStore(source: DraftSource): DraftStore {
         try {
           adopt(await sourceRef.current.apply(now, ops));
           setError(null);
+          setRefusal(NOT_REFUSED);
           return true;
         } catch (e) {
           setError(describeError(e));
+          setRefusal(refusalOf(e));
           try {
             adopt(await sourceRef.current.load());
           } catch {
@@ -312,8 +353,10 @@ export function useDraftStore(source: DraftSource): DraftStore {
       } catch (e) {
         await reload();
         setError(describeError(e));
+        setRefusal(refusalOf(e));
         return false;
       }
+      setRefusal(NOT_REFUSED);
       await reload();
       return true;
     },
@@ -328,9 +371,11 @@ export function useDraftStore(source: DraftSource): DraftStore {
     try {
       adopt(await sourceRef.current.discard(now));
       setError(null);
+      setRefusal(NOT_REFUSED);
       return true;
     } catch (e) {
       setError(describeError(e));
+      setRefusal(refusalOf(e));
       await reload();
       return false;
     }
@@ -356,6 +401,8 @@ export function useDraftStore(source: DraftSource): DraftStore {
     status,
     state,
     error,
+    refused: refusal.issues,
+    refusedCode: refusal.code,
     objects,
     pages,
     dirty: working.size > 0,

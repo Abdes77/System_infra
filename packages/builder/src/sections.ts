@@ -11,6 +11,7 @@ import { SchemaEditor } from './schema-editor/SchemaEditor.tsx';
 import { THEME_FEATURE } from './theme-editor/model.ts';
 import { ThemeEditor } from './theme-editor/ThemeEditor.tsx';
 import { VersionsSection } from './versions/VersionsSection.tsx';
+import { WorkflowsSection } from './workflow-editor/Section.tsx';
 
 export interface BuilderSection {
   /** Unique; also the end of the catalog key of its label, `builder:sections.<key>`. */
@@ -28,5 +29,11 @@ export const defaultSections: readonly BuilderSection[] = [
   { key: 'theme', Component: ThemeEditor, grant: 'config.edit.pages', feature: THEME_FEATURE },
   { key: 'data', Component: SchemaEditor, grant: 'config.edit.data' },
   { key: 'roles', Component: RolesEditor, grant: 'config.edit.roles' },
+  {
+    key: 'workflows',
+    Component: WorkflowsSection,
+    grant: 'config.edit.workflows',
+    feature: 'workflows.core',
+  },
   { key: 'versions', Component: VersionsSection, grant: CONFIG_GRANT_KEYS },
 ];

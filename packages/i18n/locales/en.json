@@ -1009,7 +1009,8 @@
       "data": "Data",
       "roles": "Roles",
       "versions": "Versions",
-      "theme": "Theme"
+      "theme": "Theme",
+      "workflows": "Workflows"
     },
     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
     "previewLoading": "Loading the preview…",
@@ -3166,6 +3167,115 @@
       "old": "Too old to send safely. Send it again or discard it.",
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
+    }
+  },
+  "workflowEditor": {
+    "list": {
+      "title": "Workflows",
+      "help": "Changes are kept in the draft. Nothing runs before you publish.",
+      "readOnly": "This workspace can only be read now, so workflows cannot be changed.",
+      "empty": "There is no workflow yet. A workflow does a task by itself when something happens.",
+      "name": "Name",
+      "starts": "Starts",
+      "steps": "Steps",
+      "state": "State",
+      "problems": "Problems",
+      "actions": "Actions",
+      "unnamed": "Workflow without a name",
+      "on": "On",
+      "off": "Off",
+      "noProblems": "None",
+      "problemCount_one": "{{count}} problem",
+      "problemCount_other": "{{count}} problems",
+      "openProblems_one": "{{count}} problem in {{name}}: open it",
+      "openProblems_other": "{{count}} problems in {{name}}: open it",
+      "stepCount_one": "{{count}} step",
+      "stepCount_other": "{{count}} steps",
+      "menu": "Actions for {{name}}",
+      "open": "Open",
+      "duplicate": "Duplicate",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "remove": "Remove",
+      "copyName": "{{name}} (copy)",
+      "duplicated": "{{name}} was copied. The copy is off.",
+      "turnedOn": "{{name}} is on.",
+      "turnedOff": "{{name}} is off.",
+      "removed": "{{name}} was removed.",
+      "removeTitle": "Remove {{name}}?",
+      "removeText": "It leaves the draft. A published workflow keeps running until you publish.",
+      "trigger": {
+        "record": "When any {{type}} is {{events}}",
+        "recordFields": "{{sentence}} ({{fields}})",
+        "on": {
+          "created": "created",
+          "updated": "changed",
+          "deleted": "deleted"
+        },
+        "unknownType": "record of a removed type",
+        "unknownField": "a removed field",
+        "hour": "Every hour at minute {{minute}}, {{zone}}",
+        "day": "Every day at {{time}}, {{zone}}",
+        "week": "Every {{weekday}} at {{time}}, {{zone}}",
+        "month": "Every month on day {{day}} at {{time}}, {{zone}}",
+        "button": "Button",
+        "buttonOn": "Button on {{type}}",
+        "webhook": "Incoming call"
+      }
+    },
+    "new": {
+      "button": "New workflow",
+      "title": "New workflow",
+      "help": "It starts switched off and without steps.",
+      "close": "Close",
+      "cancel": "Cancel",
+      "create": "Create workflow",
+      "kindLabel": "What starts it",
+      "kind": {
+        "recordCreated": {
+          "name": "A record is created",
+          "help": "Runs each time somebody adds a record of one type."
+        },
+        "fieldChanged": {
+          "name": "A field is changed",
+          "help": "Runs when the fields you choose get a new value."
+        },
+        "schedule": {
+          "name": "On a schedule",
+          "help": "Runs at set times, such as every morning."
+        },
+        "button": {
+          "name": "A button",
+          "help": "Runs when somebody presses a button on a page."
+        },
+        "outsideCall": {
+          "name": "An incoming call",
+          "help": "Runs when another system calls its address."
+        }
+      },
+      "name": "Name",
+      "type": "Record type",
+      "typeOptional": "Record type (optional)",
+      "fields": "Fields to watch",
+      "zone": "Time zone",
+      "role": "Runs with the rights of the role",
+      "chooseRole": "Choose a role",
+      "problem": {
+        "name": "Give it a name in English of at most 200 characters.",
+        "type": "Choose a record type.",
+        "fields": "Choose at least one field.",
+        "zone": "This is not a time zone. An example is Europe/Stockholm.",
+        "role": "Choose a role."
+      }
+    },
+    "refused": {
+      "featureOff": "This needs a function that is switched off for this workspace, so it was not saved.",
+      "draftRev": "Somebody changed the draft; this is how it is now.",
+      "forbidden": "You may not make this change.",
+      "readOnly": "This workspace can only be read now, so the change was not saved.",
+      "connection": "The connection was lost. Check it and try again.",
+      "format": "The change was not saved: something in it has a form that is not allowed.",
+      "general": "That was refused and nothing was changed. Try again."
     }
   }
 }

@@ -157,7 +157,7 @@ export function Builder({
         </header>
 
         {section && shown.length > 1 ? (
-          <nav aria-label={t('sections.label')} className="flex gap-1">
+          <nav aria-label={t('sections.label')} className="flex flex-wrap gap-1">
             {shown.map((s) => (
               <Button
                 key={s.key}
@@ -173,7 +173,7 @@ export function Builder({
           </nav>
         ) : null}
 
-        {store.error ? (
+        {store.error && (previewing || section?.key !== 'workflows') ? (
           <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
             {store.error}
           </p>
