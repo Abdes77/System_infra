@@ -20,9 +20,12 @@ is the legal entity's. *Admin* means a member holding the grant `customize`.
 
 ## Where the track starts
 
+State on 24 December 2026: T15DS01 to T15DS07 and T12D are in this branch. `documents.ts` (T15DS08),
+`takePostingNumber` and `autoNumber.at` (T15DS09) are not built; T15I is not merged. `autobuild/steps/WAITS.md` says which step waits for what.
+
 - From T15D: `TYPED_TABLES` and `typedTable`, `documentTypeOf`, `fieldOfColumn`, `isSystemField`
   (`packages/records/src/model/typed-tables.ts`); `tenant_fn.document_guard`,
-  `document_line_guard`, `period_open`; `lockDocument`, `readChildren`, `writeSystemColumns`,
+  `document_line_guard`, `period_guard` and the table `tenant.period_locks`; `lockDocument`, `readChildren`, `writeSystemColumns`,
   `insertSystemRows`, `takePostingNumber` in `packages/records/src/store/documents.ts`
   (`@erp/records/system`); `autoNumber.at: 'post'`; `assertPeriodOpen` and the `finance.periods`
   page listing the area `inventory`; the error mapping of the store.
@@ -49,12 +52,14 @@ is the legal entity's. *Admin* means a member holding the grant `customize`.
 - **Q16.9 Registry members.** `TypedTableDef` gains `history?: boolean` (default `true`) and
   `keys?` (design 4.2); T03's history writer skips the `record_versions` row for a table registered
   `history: false` and `store.history` returns no entry for its types; every other table keeps its
-  history. records.md §1.5 and §6.13 (T03's history clause, under the number T03 gave it) with
+  history. Such a table's rows are written once and never changed, so background writes leave them alone.
+  records.md §1.5 and §6.13 (T03's history clause, under the number T03 gave it) with
   record lines (design section 6).
 - **Q16.10 System rows by key.** `lockSystemRowByKey` and `readSystemRows` in `documents.ts`,
   exported from `@erp/records/system` (design 4.2): an undeclared key is `InvalidChangeError`;
   two transactions inserting the same key end with one row and both holding it in turn; index
-  entries, history (when kept) and the event `record.created` as `insertSystemRows` writes them;
+  entries and history (when kept) as `insertSystemRows` writes them; no event of its own, as T15D's
+  system functions have none: it answers `created`, and the caller's change emits `record.created`;
   everything inside the given tenant transaction.
 - **Q16.11 Tables.** `1600` to `1603` exactly as design 3.1 (columns, checks, indexes, triggers,
   grants, `tenant_fn.protect`); Drizzle descriptions, row factories, extras lines;
@@ -110,16 +115,15 @@ is the legal entity's. *Admin* means a member holding the grant `customize`.
 - **Q16.24 Hook and blocks.** The optional hook member `inventory`
   (`packages/blocks/src/hooks.ts`, the runtime provider); catalog namespace `inventory`; no CRM
   word. The blocks `inventory.lines`, `inventory.summary` of design 4.7 (registration in
-  `standard.ts` with feature `inventory.core`, lazy loading, `docs/BLOCKS.md`) are deferred to
-  UI_DEFERRED.md (owner, 9 December 2026).
-- **Q16.25 Settings page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
-  screens built later: `apps/client/src/views/settings/inventory.tsx` at `/settings/inventory`
+  `standard.ts` with feature `inventory.core`, lazy loading, `docs/BLOCKS.md`) are built by track
+  TUI13 ("Screens" below).
+- **Q16.25 Settings page.** Built by track TUI13, not here: `apps/client/src/views/settings/inventory.tsx` at `/settings/inventory`
   with a menu line (design 4.7).
 - **Q16.26 Template pages and roles.** `roles.json` with the `warehouse` role and the rules of
   design 4.6. `inventory_pages.json`, the navigation section and the Product page's stock node
-  are deferred to UI_DEFERRED.md (owner, 9 December 2026).
+  are built by track TUI13. The rules of the role `finance` follow T15IS14, which makes the role.
 - **Q16.27 Upgrade.** A test that a tenant on the previous CRM template version, with its own
-  changes (including one to `product`), takes the upgrade and keeps its data and changes; the new types and roles arrive (the inventory pages, deferred with the screens, will appear only with the key).
+  changes (including one to `product`), takes the upgrade and keeps its data and changes; the new types and roles arrive (the inventory pages of TUI13 will appear only with the key).
 - **Q16.28 Speed.** KS1 and KS4 (design section 9) at target; `tools/perf/stock-ledger.ts` and the
   script `perf:stock` in `package.json`.
 - **Q16.29 Consistency and concurrency.** KS2 and KS3 (design section 9) at target.
@@ -142,11 +146,11 @@ is the legal entity's. *Admin* means a member holding the grant `customize`.
 | K3 list speed | not worse than at the start | `pnpm kpi:k3` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; the stock screens and their suite are track TUI13) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
-At the release: nothing, until staff apply the CRM upgrade and `inventory.core` is on. Then: an
+At the release: nothing, until staff apply the CRM upgrade, `inventory.core` is on and track TUI13 has built the screens. Then: an
 "Inventory" section with Stock moves, Stock levels, Stock ledger and Reorder rules; a stock list on
 each product; Settings, Inventory to set up warehouses. A draft move shows what will be on hand
 after it; "Post" gives the next number and locks the move; "Reverse" undoes it with a new move;
@@ -156,7 +160,7 @@ a count is filled from the books with one click.
 
 | File | Clause | Step |
 | --- | --- | --- |
-| `docs/contracts/records.md` | §1.5 (`history`, `keys`), §6.13 (the history exception) | T16CS01 |
+| `docs/contracts/records.md` | §1.5 (`history`, `keys`), §6.13 (the history exception) | T16CS01a |
 | `docs/contracts/tenancy.md` | §1.4 (the six tables' grants) | T16CS02 |
 | `docs/contracts/permissions.md` | §6.1, §6.2 and `system-importers.allow.json` | T16CS07 (`post.ts`), T16CS08 (`reverse.ts`), T16CS09 (`reorder.ts`) |
 
@@ -180,12 +184,14 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
   warehouse (D13).
 - `post` is a named action; the `warehouse` role holds it for its own units (D15).
 
-## Screens for later
+## Screens: built by track TUI13
 
-Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
-until the owner sends the mockups. The screens below were taken out of this track and are listed in
-`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
-Existing screens keep working and their tests stay as they are.
+Rule 16 of `autobuild/RULES.md` (owner, 23 December 2026) builds screens with their feature and ended the
+rule of 9 December 2026. The board gives the stock screens to track **TUI13** (part 59, chain C;
+`autobuild/tracks/part-59.json`), which waits for this track. So T16C builds none and adds no row to
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs the screens call stay in the steps above,
+and T16CS22 writes down what TUI13 needs. Existing screens keep working and their tests stay as they are.
+The table is what TUI13 builds.
 
 | Old step | What the screen must do | API procedures |
 | --- | --- | --- |
@@ -197,6 +203,9 @@ Existing screens keep working and their tests stay as they are.
 Step ids were renumbered when the screens were taken out (the design may still name the old ones): T16CS17 → T16CS15, T16CS18 → T16CS16, T16CS20 → T16CS17, T16CS21 → T16CS18, T16CS22 → T16CS19, T16CS23 → T16CS20, T16CS24 → T16CS21, T16CS25 → T16CS22; removed: T16CS15, T16CS16, T16CS19.
 
 ## Step outline
+
+The plan (`autobuild/plan.json`) split and reordered these steps; `autobuild/steps/WAITS.md` maps them. Reviews named
+Fable run on Opus at high and are owed.
 
 Tier and effort are suggestions. T16CS01, T16CS02, T16CS07, T16CS08, T16CS09, T16CS12 and T16CS13
 change what the store or the database allows, write records as the system, or prove isolation and

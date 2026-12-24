@@ -12,8 +12,8 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro97PYaRb1cbhuSYupgT",
   "requirements": {
-    "Q16.9": "Registry members history and keys; no record_versions row and no history entry for a table registered history: false; every other table keeps its history; records.md with record lines",
-    "Q16.10": "lockSystemRowByKey and readSystemRows inside the given tenant transaction; an undeclared key refused; two inserts of one key end with one row",
+    "Q16.9": "Registry members history and keys; no record_versions row and no history entry for a table registered history: false (its rows are written once and never changed); every other table keeps its history; records.md with record lines",
+    "Q16.10": "lockSystemRowByKey and readSystemRows inside the given tenant transaction; an undeclared key refused; two inserts of one key end with one row; no event of their own, the caller emits record.created",
     "Q16.11": "Migrations 1600 to 1603 as design 3.1 with descriptions, factories, extras, registry and trigger-argument test; posted moves, lines and entries unchangeable for the client role; tenancy.md 1.4",
     "Q16.12": "Feature key inventory.core in no plan; server and blocks may import @erp/stock",
     "Q16.13": "Five template types and standard_cost, every column mapped, STK-{FY}-{seq:6} at post, financial tags; the template is sound and seeds",
@@ -27,9 +27,9 @@
     "Q16.21": "fillCount adds lines for readable non-zero balances not yet on the count, at most 1,000, in one change",
     "Q16.22": "Three system importers (post, reverse, reorder) in permissions.md 6.1, 6.2 and the allow list with record lines",
     "Q16.23": "K1 cases 1 to 8 and K2 cases 1 to 6 of design section 5, independently reviewed",
-    "Q16.24": "The optional hook member inventory and its provider; the blocks are deferred",
-    "Q16.25": "Settings page: deferred to UI_DEFERRED.md (owner, 9 December 2026); the entry is checked",
-    "Q16.26": "roles.json with the warehouse role and the rules of design 4.6; the pages are deferred",
+    "Q16.24": "The optional hook member inventory and its provider; the blocks are built by track TUI13",
+    "Q16.25": "Settings page: built by track TUI13 (chain C); what it needs from here is written down for it",
+    "Q16.26": "roles.json with the warehouse role and the rules of design 4.6, finance after T15IS14; the pages are built by track TUI13",
     "Q16.27": "A tenant on the previous template version takes the upgrade and keeps its data and changes",
     "Q16.28": "KS1 and KS4 at target; tools/perf/stock-ledger.ts and pnpm perf:stock (ids T16C-KS1, T16C-KS4)",
     "Q16.29": "KS2 and KS3 at target",
@@ -102,7 +102,7 @@
     {
       "id": "KA",
       "name": "Browser suite",
-      "target": "100 % pass (existing files; no new screen)",
+      "target": "100 % pass (existing files; the stock screens and their browser suite are track TUI13)",
       "how": "pnpm test:e2e through accept:run --strict",
       "step": "T16CS21"
     }
@@ -110,15 +110,15 @@
   "milestones": [
     {
       "id": "M1",
-      "title": "Buildable now: tables without guards, amounts, warehouses, feature key"
+      "title": "Tables without guards, amounts, warehouses, feature key (done)"
     },
     {
       "id": "M2",
-      "title": "After T15D and T15I: registry, move tables, template types, roles, stock card speed"
+      "title": "Registry and move tables (now); template types, stock card speed, preview, roles (after the merge of T15I with T15IS01a)"
     },
     {
       "id": "M3",
-      "title": "Preview, posting, reversal, reorder, counts, hook, proofs and integration"
+      "title": "After T15DS08 and T15DS09: rows by key, posting, creating, reversal, reorder, counts, hook, proofs, finance role, integration"
     },
     {
       "id": "M4",
@@ -127,22 +127,41 @@
   ],
   "waits_for_needs": {
     "now": [
-      "T16CS02a",
-      "T16CS06a",
-      "T16CS05",
-      "T16CS04b"
+      "T16CS01a",
+      "T16CS02b"
     ],
-    "waits": "every other step: T15D and T15I (with T12D, T15K, T14F, T14N) merged into this branch by the orchestrator, with an independent review of the merge",
+    "after_merge_of_T15I_with_T15IS01a": [
+      "T16CS03",
+      "T16CS17",
+      "T16CS06b",
+      "T16CS15"
+    ],
+    "after_T15DS08": [
+      "T16CS01b"
+    ],
+    "after_T15DS09": [
+      "T16CS07a",
+      "T16CS07b",
+      "T16CS08",
+      "T16CS09",
+      "T16CS10",
+      "T16CS14",
+      "T16CS11",
+      "T16CS12",
+      "T16CS13"
+    ],
+    "after_T15IS14": [
+      "T16CS16",
+      "T16CS18",
+      "T16CS19"
+    ],
+    "after_main_merged_here": [
+      "T16CS21",
+      "T16CS22"
+    ],
     "table": "autobuild/steps/WAITS.md"
   },
   "side_by_side": [
-    {
-      "steps": [
-        "T16CS02a",
-        "T16CS06a"
-      ],
-      "then": "T16CS06a may also run beside T16CS05 or T16CS04b"
-    },
     {
       "steps": [
         "T16CS06b",
@@ -151,10 +170,10 @@
     },
     {
       "steps": [
-        "T16CS16",
-        "T16CS07b"
+        "T16CS01b",
+        "T16CS15"
       ],
-      "then": "or beside T16CS08"
+      "then": "or T16CS01b beside T16CS06b"
     },
     {
       "steps": [
@@ -170,10 +189,18 @@
       "then": "T16CS14 beside either"
     },
     {
+      "steps": [
+        "T16CS16",
+        "T16CS12"
+      ],
+      "then": "or beside T16CS14, once T15IS14 is merged"
+    },
+    {
       "how": "the second step in a worktree with a PostgreSQL cluster of its own; docs/DECISIONS.md is appended, never patched; autobuild/steps/WAITS.md lists the owned files",
       "full_verify": "one at a time, in turn, the other builder idle",
       "never_meanwhile": [
         "a KPI run",
+        "the drop and rebuild of the test database of the same cluster",
         "T16CS11, T16CS17 and T16CS21 (they measure time)"
       ]
     }
@@ -599,37 +626,35 @@
       }
     },
     {
-      "id": "T16CS01",
-      "title": "Registry members history and keys, and system rows by key",
+      "id": "T16CS01a",
+      "title": "Registry members history and keys, and a rule asked inside a change",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Changes what the record store writes as the system and which tables keep history: database, races and isolation, so opus at high.",
+      "why": "Changes which tables keep history and answers permission questions inside a change: permissions and the record store, so opus at high.",
       "depends_on": [
         "T16CS02a"
       ],
       "covers": [
         "Q16.9",
-        "Q16.10"
+        "Q16.17"
       ],
       "checks": [
-        "git grep -qF 'typedTable' -- packages/records/src/model/typed-tables.ts && git grep -qF 'insertSystemRows' -- packages/records/src/store || { echo 'T15D (T15DS03, T15DS05) is not merged into this branch (autobuild/steps/WAITS.md)'; exit 1; }",
-        "git grep -qF actionRule -- packages/records/src/store/actions.ts || { echo 'T12D is not merged into this branch (autobuild/steps/WAITS.md)'; exit 1; }",
-        "for f in lockSystemRowByKey readSystemRows; do grep -qE \"export (async )?function $f\" packages/records/src/store/documents.ts || { echo \"$f is missing in documents.ts\"; exit 1; }; done; grep -qE 'export (async )?function allowsInChange' packages/records/src/store/actions.ts || { echo 'allowsInChange is missing'; exit 1; }",
-        "for f in packages/records/test/documents/stock-keys.test.ts packages/records/test/documents/allows-in-change.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
-        "grep -qE '^- CONTRACT .*records.md.*reports/T16CS01\\.review\\.md' docs/DECISIONS.md || { echo 'a - CONTRACT line of T16CS01 is missing'; exit 1; }",
+        "for m in 'history' 'keys'; do grep -qE \"^  $m\\?: \" packages/records/src/model/typed-tables.ts || { echo \"TypedTableDef has no member $m\"; exit 1; }; done; grep -qE 'export (async )?function allowsInChange' packages/records/src/store/actions.ts && grep -qF allowsInChange packages/records/src/system.ts || { echo 'allowsInChange is missing'; exit 1; }",
+        "for f in packages/records/test/documents/no-history.test.ts packages/records/test/documents/allows-in-change.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+        "grep -qE '^- CONTRACT .*records.md.*reports/T16CS01a\\.review\\.md' docs/DECISIONS.md || { echo 'a - CONTRACT line of T16CS01a is missing'; exit 1; }",
         "node tools/checks/frozen.mjs",
         {
-          "cmd": "pnpm test packages/records",
+          "cmd": "pnpm test packages/records packages/server/test/procedures/members-delegation.test.ts",
           "timeout_s": 1800
         },
         {
-          "cmd": "ERP_CONTRACT=1 pnpm test packages/records/test/contract",
+          "cmd": "ERP_CONTRACT=1 pnpm test packages/records/test/contract packages/permissions/test/contract",
           "timeout_s": 900
         },
-        "grep -q '^- T16CS01:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS01:'; exit 1; }",
-        "grep -q '^Verify: exit 0' autobuild/reports/T16CS01.md || { echo 'autobuild/reports/T16CS01.md lacks the line Verify: exit 0'; exit 1; }",
+        "grep -q '^- T16CS01a:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS01a:'; exit 1; }",
+        "grep -q '^Verify: exit 0' autobuild/reports/T16CS01a.md || { echo 'autobuild/reports/T16CS01a.md lacks the line Verify: exit 0'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -703,15 +728,15 @@
       "effort": "high",
       "why": "Document guards, grants and a frozen clause are tenant isolation: opus builds, an independent opus review.",
       "depends_on": [
-        "T16CS01",
+        "T16CS01a",
         "T16CS02a"
       ],
       "covers": [
         "Q16.11"
       ],
       "checks": [
-        "git grep -qF 'typedTable' -- packages/records/src/model/typed-tables.ts && git grep -qF 'document_guard' -- packages/db/migrations/tenant || { echo 'T15D (T15DS01, T15DS03) is not merged into this branch (autobuild/steps/WAITS.md)'; exit 1; }",
         "test -f packages/db/migrations/tenant/1601_inventory_moves.sql && test -f packages/records/src/model/typed-tables/inventory.ts && test -f packages/db/test/documents/stock-guards.test.ts",
+        "! grep -n NOT_YET_REGISTERED packages/records/test/documents/triggers.test.ts && test -f packages/records/test/documents/stock-support.ts",
         "git diff --quiet HEAD -- packages/db/migrations/tenant/1600_inventory_warehouses.sql packages/db/migrations/tenant/1602_inventory_ledger.sql packages/db/migrations/tenant/1603_inventory_reorder.sql || { echo '1600, 1602 or 1603 was edited'; exit 1; }",
         "grep -qE '^- CONTRACT .*tenancy.md.*reports/T16CS02b\\.review\\.md' docs/DECISIONS.md || { echo 'a - CONTRACT line of T16CS02b is missing'; exit 1; }",
         "node tools/checks/frozen.mjs",
@@ -794,9 +819,9 @@
       "title": "Template types of stock and the product's standard cost",
       "milestone": "M2",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Five files written after tables that fix every column, key, tag and delete rule, with the exact set of tagged fields asserted, so sonnet at medium; the opus review reads each field.",
+      "model": "opus",
+      "effort": "high",
+      "why": "Five files after tables that fix every column, but the step also gives the admin role its read rule on the new types: permissions, so opus at high.",
       "depends_on": [
         "T16CS02b"
       ],
@@ -804,10 +829,10 @@
         "Q16.13"
       ],
       "checks": [
-        "test -f templates/crm/objects/product.json || { echo 'T15I (T15IS01) is not merged into this branch (autobuild/steps/WAITS.md)'; exit 1; }",
+        "grep -q '\"service\"' templates/crm/objects/product.json || { echo 'T15I (T15IS01a) is not merged into this branch (autobuild/steps/WAITS.md)'; exit 1; }",
         "for t in stock_move stock_move_line stock_entry stock_balance stock_reorder; do test -f templates/crm/objects/$t.json || { echo \"$t.json is missing\"; exit 1; }; done; grep -q 'standard_cost' templates/crm/objects/product.json",
         {
-          "cmd": "pnpm test packages/server/test/crm-template.test.ts packages/config/test/templates",
+          "cmd": "pnpm test packages/server/test/crm-template.test.ts packages/server/test/procedures/audit.test.ts packages/config/test",
           "timeout_s": 900
         },
         {
@@ -871,96 +896,22 @@
         "packages/config/test/contract",
         "packages/permissions/test/contract",
         "packages/server-admin/test/contract",
-        "packages/server/test/contract"
-      ],
-      "skip_verify": true,
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      }
-    },
-    {
-      "id": "T16CS15",
-      "title": "Roles for stock in the CRM template",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Role rules with unit conditions and hidden costs are permissions, so opus at high.",
-      "depends_on": [
-        "T16CS03"
-      ],
-      "covers": [
-        "Q16.26"
-      ],
-      "checks": [
-        "grep -q '\"key\": \"warehouse\"' templates/crm/objects/roles.json && grep -q '\"key\": \"finance\"' templates/crm/objects/roles.json",
-        {
-          "cmd": "pnpm test packages/server/test/crm-template.test.ts packages/config/test/templates",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm seed:templates",
-          "timeout_s": 300
-        },
-        "grep -q '^- T16CS15:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS15:'; exit 1; }",
-        "grep -q '^Verify: exit 0' autobuild/reports/T16CS15.md || { echo 'autobuild/reports/T16CS15.md lacks the line Verify: exit 0'; exit 1; }",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 600
-        }
-      ],
-      "protect": [
-        "apps",
-        "e2e",
-        "pnpm-workspace.yaml",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tsconfig.base.json",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts",
-        ".env.example",
-        ".env.test",
-        ".env.test.split",
-        ".env.e2e",
-        ".github",
-        "CLAUDE.md",
-        "THIRD_PARTY.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/SPEC.md",
-        "docs/design",
-        "docs/plan",
-        "docs/acceptance",
-        "packages/stock",
-        "packages/money",
-        "autobuild/steps",
-        ".dependency-cruiser.cjs",
-        "package.json",
-        "pnpm-lock.yaml",
-        "docs/contracts",
-        "tools/checks",
-        "tools/kpi",
-        "packages/db",
-        "packages/records",
-        "packages/permissions/src",
-        "packages/blocks",
-        "packages/runtime",
-        "packages/api-contract",
-        "packages/config/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/test/contract"
+        "packages/server/test/contract",
+        "templates/crm/objects/company.json",
+        "templates/crm/objects/contact.json",
+        "templates/crm/objects/deal.json",
+        "templates/crm/objects/inbox_conversation.json",
+        "templates/crm/objects/inbox_message.json",
+        "templates/crm/objects/interaction.json",
+        "templates/crm/objects/lead.json",
+        "templates/crm/objects/navigation.json",
+        "templates/crm/objects/note.json",
+        "templates/crm/objects/pages.json",
+        "templates/crm/objects/print_templates.json",
+        "templates/crm/objects/quote.json",
+        "templates/crm/objects/schedule_booking.json",
+        "templates/crm/objects/task.json",
+        "templates/crm/intake"
       ],
       "skip_verify": true,
       "review": {
@@ -1061,7 +1012,7 @@
     {
       "id": "T16CS06b",
       "title": "Inventory types of a schema and the preview of a move",
-      "milestone": "M3",
+      "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
@@ -1076,7 +1027,6 @@
         "Q16.16"
       ],
       "checks": [
-        "git grep -qF 'fieldOfColumn' -- packages/records/src || { echo 'T15D (T15DS03) is not merged into this branch (autobuild/steps/WAITS.md)'; exit 1; }",
         "for f in packages/server/src/inventory/context.ts packages/server/src/inventory/preview.ts packages/server/test/inventory/preview.test.ts packages/server/test/inventory/support.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
         "grep -qE '^ +preview: procedure' packages/api-contract/src/contract/inventory.ts && grep -qF 'inventory.moves.preview' packages/server/test/isolation-inputs/inventory.ts || { echo 'inventory.*.preview is not in the contract or has no isolation input'; exit 1; }",
         "! grep -rn '@erp/records/system' packages/server/src/inventory/preview.ts packages/server/src/inventory/context.ts",
@@ -1154,6 +1104,205 @@
       }
     },
     {
+      "id": "T16CS15",
+      "title": "Roles for stock in the CRM template: admin, warehouse, sales, viewer",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Role rules with unit conditions and hidden costs are permissions, so opus at high.",
+      "depends_on": [
+        "T16CS03"
+      ],
+      "covers": [
+        "Q16.26"
+      ],
+      "checks": [
+        "grep -q '\"key\": \"warehouse\"' templates/crm/objects/roles.json",
+        {
+          "cmd": "pnpm test packages/server/test/crm-template.test.ts packages/config/test packages/permissions/test/matrix/actions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm seed:templates",
+          "timeout_s": 300
+        },
+        "grep -q '^- T16CS15:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS15:'; exit 1; }",
+        "grep -q '^Verify: exit 0' autobuild/reports/T16CS15.md || { echo 'autobuild/reports/T16CS15.md lacks the line Verify: exit 0'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "packages/stock",
+        "packages/money",
+        "autobuild/steps",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/checks",
+        "tools/kpi",
+        "packages/db",
+        "packages/records",
+        "packages/permissions/src",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/api-contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "templates/crm/objects/company.json",
+        "templates/crm/objects/contact.json",
+        "templates/crm/objects/deal.json",
+        "templates/crm/objects/inbox_conversation.json",
+        "templates/crm/objects/inbox_message.json",
+        "templates/crm/objects/interaction.json",
+        "templates/crm/objects/lead.json",
+        "templates/crm/objects/navigation.json",
+        "templates/crm/objects/note.json",
+        "templates/crm/objects/pages.json",
+        "templates/crm/objects/print_templates.json",
+        "templates/crm/objects/quote.json",
+        "templates/crm/objects/schedule_booking.json",
+        "templates/crm/objects/task.json",
+        "templates/crm/intake"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T16CS01b",
+      "title": "System rows by key",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writes rows as the system under a race of two inserts: concurrency and isolation on the database, so opus at high.",
+      "depends_on": [
+        "T16CS01a",
+        "T16CS02b"
+      ],
+      "covers": [
+        "Q16.10"
+      ],
+      "checks": [
+        "git grep -qF 'insertSystemRows' -- packages/records/src/store || { echo 'T15DS08 is not merged into this branch (autobuild/steps/WAITS.md)'; exit 1; }",
+        "for f in lockSystemRowByKey readSystemRows; do grep -qE \"export (async )?function $f\" packages/records/src/store/documents.ts || { echo \"$f is missing in documents.ts\"; exit 1; }; done",
+        "test -f packages/records/test/documents/stock-keys.test.ts",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "pnpm test packages/records",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "ERP_CONTRACT=1 pnpm test packages/records/test/contract",
+          "timeout_s": 900
+        },
+        "grep -q '^- T16CS01b:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS01b:'; exit 1; }",
+        "grep -q '^Verify: exit 0' autobuild/reports/T16CS01b.md || { echo 'autobuild/reports/T16CS01b.md lacks the line Verify: exit 0'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        ".dependency-cruiser.cjs",
+        ".env.e2e",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".github",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "apps",
+        "autobuild/steps",
+        "biome.json",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/acceptance",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "e2e",
+        "package.json",
+        "packages/api-contract",
+        "packages/blocks",
+        "packages/config/test/contract",
+        "packages/db",
+        "packages/money",
+        "packages/permissions/src",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/runtime",
+        "packages/server-admin/test/contract",
+        "packages/server/src",
+        "packages/server/test/contract",
+        "packages/stock",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "templates",
+        "tools/checks",
+        "tools/kpi",
+        "tsconfig.base.json",
+        "turbo.json",
+        "vitest.config.ts"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "T16CS07a",
       "title": "Posting a stock move",
       "milestone": "M3",
@@ -1162,26 +1311,32 @@
       "effort": "high",
       "why": "One transaction with ordered locks, a gap-free number and system writes for a person: concurrency and permissions, so opus at high.",
       "depends_on": [
-        "T16CS01",
+        "T16CS01b",
         "T16CS06b"
       ],
       "covers": [
+        "Q16.13",
         "Q16.14",
         "Q16.17",
         "Q16.18",
         "Q16.22"
       ],
       "checks": [
-        "git grep -qF 'lockDocument' -- packages/records/src && git grep -qF 'takePostingNumber' -- packages/records/src && git grep -qF 'assertPeriodOpen' -- packages/server/src && git grep -qF 'allows(' -- packages/records/src/contract.ts || { echo 'T15D (T15DS05 to T15DS07) or T12D is not merged into this branch (autobuild/steps/WAITS.md)'; exit 1; }",
+        "git grep -qF 'lockDocument' -- packages/records/src && git grep -qF 'takePostingNumber' -- packages/records/src && git grep -qF 'assertPeriodOpen' -- packages/server/src && git grep -qF 'allows(' -- packages/records/src/contract.ts || { echo 'T15D (T15DS08, T15DS09) is not merged into this branch (autobuild/steps/WAITS.md)'; exit 1; }",
         "for f in packages/server/src/inventory/post.ts packages/server/test/inventory/post.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
         "grep -qE '^ +post: procedure' packages/api-contract/src/contract/inventory.ts && grep -qF 'inventory.moves.post' packages/server/test/isolation-inputs/inventory.ts || { echo 'inventory.*.post is not in the contract or has no isolation input'; exit 1; }",
+        "grep -q '\"at\": \"post\"' templates/crm/objects/stock_move.json && grep -qF 'STK-{FY}-{seq:6}' templates/crm/objects/stock_move.json || { echo 'stock_move.json has no number pattern at post'; exit 1; }",
         "grep -qF expectConsistent packages/server/test/inventory/support.ts",
         "grep -qF 'packages/server/src/inventory/post.ts' packages/permissions/test/contract/system-importers.allow.json",
         "grep -qE '^- CONTRACT .*permissions.md.*reports/T16CS07a\\.review\\.md' docs/DECISIONS.md && grep -qE '^- CONTRACT .*system-importers.allow.json.*reports/T16CS07a\\.review\\.md' docs/DECISIONS.md || { echo 'a - CONTRACT line of T16CS07a is missing'; exit 1; }",
         "node tools/checks/frozen.mjs",
         {
-          "cmd": "pnpm test packages/server/test/inventory packages/server/test/isolation/procedures.test.ts packages/api-contract",
+          "cmd": "pnpm test packages/server/test/inventory packages/server/test/crm-template.test.ts packages/server/test/isolation/procedures.test.ts packages/api-contract",
           "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm seed:templates",
+          "timeout_s": 300
         },
         {
           "cmd": "ERP_CONTRACT=1 pnpm test packages/permissions/test/contract",
@@ -1232,7 +1387,6 @@
         ".dependency-cruiser.cjs",
         "package.json",
         "pnpm-lock.yaml",
-        "templates",
         "tools/checks",
         "tools/kpi",
         "packages/db",
@@ -1242,7 +1396,23 @@
         "packages/runtime",
         "packages/config/test/contract",
         "packages/server-admin/test/contract",
-        "packages/server/test/contract"
+        "packages/server/test/contract",
+        "templates/crm/objects/company.json",
+        "templates/crm/objects/contact.json",
+        "templates/crm/objects/deal.json",
+        "templates/crm/objects/inbox_conversation.json",
+        "templates/crm/objects/inbox_message.json",
+        "templates/crm/objects/interaction.json",
+        "templates/crm/objects/lead.json",
+        "templates/crm/objects/navigation.json",
+        "templates/crm/objects/note.json",
+        "templates/crm/objects/pages.json",
+        "templates/crm/objects/print_templates.json",
+        "templates/crm/objects/quote.json",
+        "templates/crm/objects/schedule_booking.json",
+        "templates/crm/objects/task.json",
+        "templates/crm/intake",
+        "templates/crm/objects/roles.json"
       ],
       "skip_verify": true,
       "review": {
@@ -1702,95 +1872,6 @@
       }
     },
     {
-      "id": "T16CS16",
-      "title": "Upgrade test: a tenant takes the template with stock",
-      "milestone": "M3",
-      "kind": "test",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One test file after a named model with the list of facts written out, so sonnet at medium.",
-      "depends_on": [
-        "T16CS07a",
-        "T16CS15"
-      ],
-      "covers": [
-        "Q16.27"
-      ],
-      "checks": [
-        "test -f packages/server-admin/test/inventory-upgrade.test.ts",
-        {
-          "cmd": "pnpm test packages/server-admin/test/inventory-upgrade.test.ts packages/server-admin/test/crm-upgrade.test.ts",
-          "timeout_s": 900
-        },
-        "grep -q '^- T16CS16:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS16:'; exit 1; }",
-        "grep -q '^Verify: exit 0' autobuild/reports/T16CS16.md || { echo 'autobuild/reports/T16CS16.md lacks the line Verify: exit 0'; exit 1; }",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 600
-        }
-      ],
-      "protect": [
-        "apps",
-        "e2e",
-        "pnpm-workspace.yaml",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tsconfig.base.json",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts",
-        ".env.example",
-        ".env.test",
-        ".env.test.split",
-        ".env.e2e",
-        ".github",
-        "CLAUDE.md",
-        "THIRD_PARTY.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/SPEC.md",
-        "docs/design",
-        "docs/plan",
-        "docs/acceptance",
-        "packages/stock",
-        "packages/money",
-        "autobuild/steps",
-        ".dependency-cruiser.cjs",
-        "package.json",
-        "pnpm-lock.yaml",
-        "docs/contracts",
-        "templates",
-        "tools/checks",
-        "tools/kpi",
-        "packages/db",
-        "packages/records",
-        "packages/permissions/src",
-        "packages/blocks",
-        "packages/runtime",
-        "packages/api-contract",
-        "packages/config/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/test/contract",
-        "packages/server/src",
-        "packages/server-admin/src"
-      ],
-      "skip_verify": true,
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      }
-    },
-    {
       "id": "T16CS11",
       "title": "Consistency, concurrency and latency of posting (T16C-KS1 to KS3)",
       "milestone": "M3",
@@ -2060,13 +2141,126 @@
       }
     },
     {
+      "id": "T16CS16",
+      "title": "Stock rights of the finance role, and the upgrade to the template with stock",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Gives a role the right to post a legal record: permissions, so opus at high; the upgrade test follows a named model.",
+      "depends_on": [
+        "T16CS07a",
+        "T16CS15"
+      ],
+      "covers": [
+        "Q16.26",
+        "Q16.27"
+      ],
+      "checks": [
+        "grep -q '\"key\": \"finance\"' templates/crm/objects/roles.json || { echo 'T15I (T15IS14) is not merged into this branch (autobuild/steps/WAITS.md)'; exit 1; }",
+        "test -f packages/server-admin/test/inventory-upgrade.test.ts",
+        {
+          "cmd": "pnpm test packages/server-admin/test/inventory-upgrade.test.ts packages/server-admin/test/crm-upgrade.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/crm-template.test.ts packages/config/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm seed:templates",
+          "timeout_s": 300
+        },
+        "grep -q '^- T16CS16:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS16:'; exit 1; }",
+        "grep -q '^Verify: exit 0' autobuild/reports/T16CS16.md || { echo 'autobuild/reports/T16CS16.md lacks the line Verify: exit 0'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "packages/stock",
+        "packages/money",
+        "autobuild/steps",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/checks",
+        "tools/kpi",
+        "packages/db",
+        "packages/records",
+        "packages/permissions/src",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/api-contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "templates/crm/objects/company.json",
+        "templates/crm/objects/contact.json",
+        "templates/crm/objects/deal.json",
+        "templates/crm/objects/inbox_conversation.json",
+        "templates/crm/objects/inbox_message.json",
+        "templates/crm/objects/interaction.json",
+        "templates/crm/objects/lead.json",
+        "templates/crm/objects/navigation.json",
+        "templates/crm/objects/note.json",
+        "templates/crm/objects/pages.json",
+        "templates/crm/objects/print_templates.json",
+        "templates/crm/objects/quote.json",
+        "templates/crm/objects/schedule_booking.json",
+        "templates/crm/objects/task.json",
+        "templates/crm/intake"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "T16CS18",
       "title": "Integration: the whole stock flow through the API",
       "milestone": "M3",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Finds and repairs what does not fit between fifteen steps across packages, so opus at high.",
+      "why": "Finds and repairs what does not fit between sixteen steps across packages, so opus at high.",
       "depends_on": [
         "T16CS11",
         "T16CS12",
@@ -2377,7 +2571,7 @@
       ],
       "checks": [
         "has() { grep -qF \"$1\" \"$2\" || { echo \"$2 lacks: $1\"; exit 1; }; }; has 'Inventory (track T16C)' docs/ARCHITECTURE.md; has 'history: false' docs/HOWTO.md; has 'Stock (inventory.core)' docs/RUNBOOK.md; has 'lockSystemRowByKey' docs/THREAT_MODEL.md; has 'moving average cost per warehouse' docs/HUMAN_TODO.md; has 'T16C-KS4' docs/BUILD_REPORT.md",
-        "grep -qF '/settings/inventory' autobuild/UI_DEFERRED.md",
+        "grep -q '^#* *For TUI13:' autobuild/reports/T16CS22.md || { echo 'autobuild/reports/T16CS22.md lacks the section For TUI13:'; exit 1; }",
         "grep -q '^- T16CS22:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS22:'; exit 1; }",
         "grep -q '^Verify: exit 0' autobuild/reports/T16CS22.md || { echo 'autobuild/reports/T16CS22.md lacks the line Verify: exit 0'; exit 1; }",
         "node tools/checks/owner-docs.mjs",
@@ -2431,7 +2625,8 @@
         "packages/server-admin/test/contract",
         "packages/server/test/contract",
         "packages",
-        "tools"
+        "tools",
+        "autobuild/UI_DEFERRED.md"
       ],
       "skip_verify": true,
       "review": {
