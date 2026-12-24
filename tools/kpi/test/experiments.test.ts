@@ -38,6 +38,7 @@ import {
   overlappedOf,
   PART_KPIS,
   parseArgs,
+  passesOf,
   RECORD_FILE,
   RESULTS_SIZE,
   refuseOtherDatabases,
@@ -413,10 +414,20 @@ describe('KTB4, part tick', () => {
   /** 5,000 runs: one in twenty is longer than the p95. */
   const runs = (count: number, ms: number) =>
     Array.from({ length: count }, (_, i) => (i % 20 === 0 ? 4000 : i % 20 === 1 ? ms : 60));
+  const START = '2026-12-24T00:00:00.000Z';
+  const NEXT = '2026-12-24T00:05:00.000Z';
   const measured = {
     size: KTB4_SIZE,
     ticks: ticksOf(60, 2000),
     passes: 6,
+    // The first pass took two ticks, the second one.
+    looks: [
+      { start: START, after: 't1', done: false },
+      ...Array.from({ length: 9 }, () => ({ start: START, after: 't3', done: true })),
+      { start: NEXT, after: 't3', done: true },
+    ],
+    tests: ['t1', 't2', 't3'],
+    count: 'one vacuum',
     platform: { before: none, after: { settled: 15_000, counted: 15_000, due: 3, judged: 200 } },
     tenant: {
       before: { ...none, due: 100_000 },
@@ -447,6 +458,9 @@ describe('KTB4, part tick', () => {
     });
     expect(reading.detail).toMatch(/tick 11 \(due-units 600, verdicts 50\)/);
     expect(reading.detail).toMatch(/budget stopped: 1; 15,000 units settled .* 3 left due/);
+    expect(reading.detail).toContain(
+      'first over 2 ticks, the longest over 2, at most 300 s between two looks at the same test; one vacuum;',
+    );
     expect(reading.detail).toMatch(/answers cost nothing.* revenue takes 38.00 ms for 500 persons/);
   });
 
@@ -459,6 +473,19 @@ describe('KTB4, part tick', () => {
     const late = ktb4TickReading(less({ round: { ...round, minutes: 15.001 } }));
     expect(late).toMatchObject({ value: 2000, pass: false, counts: { roundMinutes: 15.01 } });
     expect(ktb4TickReading(less({ round: { ...round, workers: 3 } })).pass).toBe(false);
+  });
+
+  it('counts the ticks of a pass and the time between two looks at one test by the cursor', () => {
+    const tests = ['b', 'c', 'a'];
+    const at = (start: string, after: string | null, done = false) => ({ start, after, done });
+    // The first pass ends in its first tick. The second one, ten ticks later, reaches `a` at once, stands still
+    // for a tick, and needs a third and a fourth for `b` and `c`.
+    const one = Array.from({ length: 10 }, () => at(START, 'c', true));
+    const two = [at(NEXT, 'a'), at(NEXT, 'a'), at(NEXT, 'b'), at(NEXT, 'c', true)];
+    expect(passesOf([...one, ...two], tests)).toEqual({ lengths: [1, 4], gap: 13 });
+    // A pass that has not ended has no length, and one that found no time looked at nothing.
+    expect(passesOf([null, ...one, at(NEXT, null)], tests)).toEqual({ lengths: [1], gap: 0 });
+    expect(passesOf([...one, ...two.slice(0, 3)], tests)).toEqual({ lengths: [1], gap: 12 });
   });
 
   it('takes the longest of all ticks, whichever it is', () => {

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB2S11b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "38fb888a75e7f88ea072284d65351c938790b6b9",
+    "issued": false,
+    "issued_at": "2026-12-24T04:43:48Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB2S01a": {
       "status": "done",
@@ -209,6 +218,13 @@
       "model": "sonnet",
       "effort": "medium",
       "review": "none"
+    },
+    "TAB2S11b": {
+      "status": "todo",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server-admin/test/fleet packages/db/test/experiments-tables.test.ts packages/db/test/experiments-functions.test.ts"
+      ]
     }
   },
   "known": [
@@ -241,6 +257,5 @@
     "TAB2S12"
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
-  "runner_started_at": "2026-12-23T07:34:35Z",
-  "reason": "KTB 4 repair step TAB2S11b"
+  "runner_started_at": "2026-12-23T07:34:35Z"
 }

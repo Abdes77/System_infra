@@ -118,18 +118,26 @@ export async function openForVerdict(now: Date, opts: { db?: AuthDb } = {}): Pro
   return rows.map(({ id }) => id);
 }
 
-/** The split counts that are not kept yet (F11): each stage that has one is read once, for all its sizes. */
+/**
+ * The split counts that are not kept yet (F11): each stage that has one is read once, for all its sizes. Each unit
+ * is counted once, under the number of sizes it is too late for; a size holds what stands under fewer than its own
+ * place in the list. `sizes` rise (`sizesToKeep`).
+ */
 async function newCounts(tx: SqlRunner, stored: StoredFigures): Promise<SplitCounts[]> {
   const counts: SplitCounts[] = [];
   for (const { stage, sizes } of countsToKeep(stored)) {
     const rows = await tx.query<{ size: number; version: VersionKey; n: number }>(
-      `select s.size, u.version, count(*)::int as n
-         from (select version, row_number() over (order by seen_at, unit) as place
-                 from platform.experiment_units
-                where test_id = $1::uuid and stage = $2::int and counted
-                order by seen_at, unit limit $3::int) u
-         join unnest($4::int[]) as s(size) on u.place <= s.size
-        group by s.size, u.version`,
+      `with counted as (
+         select u.version, width_bucket(u.place - 1, $4::bigint[]) as bucket, count(*) as n
+           from (select version, row_number() over (order by seen_at, unit) as place
+                   from platform.experiment_units
+                  where test_id = $1::uuid and stage = $2::int and counted
+                  order by seen_at, unit limit $3::int) u
+          group by u.version, bucket)
+       select s.size::int as size, c.version, sum(c.n)::int as n
+         from unnest($4::bigint[]) with ordinality as s(size, no)
+         join counted c on s.no > c.bucket
+        group by s.size, c.version`,
       [stored.input.test.id, stage, Math.max(...sizes), sizes],
     );
     counts.push(...splitCountsOf(stored, stage, sizes, rows));

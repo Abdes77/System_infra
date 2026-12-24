@@ -122,6 +122,7 @@ export const KTB4_MAX_MS = 10;
 export const TICK_COUNTS = { platformTicks: 60, verdictPasses: 5, dueUnits: 10_000 };
 export const TICK_MAX = { platformMs: 2000, tenantP95Ms: 1000, roundMinutes: 15 };
 const TICK_WORKERS = 2;
+const TICK_EVERY_S = 30;
 const TICK_PERSONS = 500;
 const HOUR_S = 3600;
 const DAY_S = 24 * HOUR_S;
@@ -441,13 +442,43 @@ const stepsText = (steps) =>
     .join(', ');
 
 /**
+ * How the passes of verdicts went over the ticks. `looks`: where the cursor of the step stood after each tick
+ * (null: nowhere yet); `tests`: the ids of the open tests. A pass looks at the tests in the order of their ids up
+ * to its position, and at all that are left when it is done. `lengths`: the ticks from the first to the last of
+ * each pass that came to its end; `gap`: the most ticks from one look at a test to the next one at the same test.
+ */
+export function passesOf(looks, tests) {
+  const ids = [...tests].sort();
+  const seen = new Map();
+  const lengths = [];
+  let gap = 0;
+  let from = 0;
+  let was = null;
+  for (const [tick, at] of looks.entries()) {
+    const goesOn = at?.start === was?.start;
+    if (!at || (goesOn && was.done)) continue;
+    if (!goesOn) from = tick;
+    const after = goesOn ? was.after : null;
+    for (const id of ids) {
+      if (after !== null && id <= after) continue;
+      if (!at.done && (at.after === null || id > at.after)) break;
+      gap = Math.max(gap, tick - (seen.get(id) ?? tick));
+      seen.set(id, tick);
+    }
+    if (at.done) lengths.push(tick - from + 1);
+    was = at;
+  }
+  return { lengths, gap };
+}
+
+/**
  * KTB4-tick. The value is the longest of all timed ticks of the platform. `platform` and `tenant`: what the
  * tables of each home say `before` and `after`. Every unit a tick says it moved on must stand as settled
  * and be in the totals exactly once, and the round must have settled what was due and judged every test:
  * else something else was timed.
  */
 export function ktb4TickReading(
-  { size, ticks, passes, platform, tenant, round, revenue, seed },
+  { size, ticks, passes, looks, tests, platform, tenant, round, revenue, seed, count },
   wanted = KTB4_SIZE,
 ) {
   const moved = ticks.reduce((sum, { steps }) => sum + (steps['due-units']?.units ?? 0), 0);
@@ -494,6 +525,7 @@ export function ktb4TickReading(
   const at = times.indexOf(Math.max(...times));
   const others = times.filter((_, i) => i !== at);
   const stopped = ticks.filter((tick) => tick.stopped).length;
+  const { lengths, gap } = passesOf(looks, tests);
   const { platformMs, tenantP95Ms, roundMinutes } = TICK_MAX;
   return {
     value,
@@ -510,7 +542,9 @@ export function ktb4TickReading(
       `${inMs(Math.max(...others))}; ` +
       `longest of each step in ms: ${stepsText(longestSteps(ticks))}; ticks their budget stopped: ` +
       `${stopped}; ${n(settled)} units settled and in the totals once, ${n(platform.after.due)} left due; ` +
-      `${passes} passes of verdicts; a tenant's tick ${of(round.ms)}, longest ${inMs(Math.max(...round.ms))}, ` +
+      `${passes} passes of verdicts, the first over ${lengths[0]} ticks, the longest over ` +
+      `${Math.max(...lengths)}, at most ${gap * TICK_EVERY_S} s between two looks at the same test; ` +
+      `${count}; a tenant's tick ${of(round.ms)}, longest ${inMs(Math.max(...round.ms))}, ` +
       `${n(round.ms.length)} runs for ${n(round.tenants)} tenants, ${n(ofTenants)} units settled; the ` +
       `round ${counts.roundMinutes} min with ${round.workers} workers; ${n(size.tenants)} tenants, ` +
       `${n(size.tenantTests)} tenant tests, ${size.platformTests} open platform tests, ${n(size.units)} ` +
@@ -1133,15 +1167,37 @@ function countSet() {
   };
 }
 
+/** How the database read the units, by the answer of an `explain (analyze, buffers, format json)`. */
+function scanOf([row]) {
+  const [{ Plan: plan, 'Execution Time': ms }] = row['QUERY PLAN'];
+  let scan = plan;
+  while (scan.Plans) scan = scan.Plans[0];
+  const pages = plan['Shared Hit Blocks'] + plan['Shared Read Blocks'];
+  const by = `${scan['Node Type']} on ${scan['Index Name'] ?? 'no index'}`;
+  return { by, pages, ms, fetches: scan['Heap Fetches'] };
+}
+
 /** How the database looks a unit up. */
 async function planOf(sql, { testId, unit }) {
-  const [row] = await sql`
-    explain (analyze, buffers, format json)
-    select version, stage from platform.experiment_units
-     where test_id = ${testId} and unit = ${unit}`;
-  const [{ Plan: plan, 'Execution Time': ms }] = row['QUERY PLAN'];
-  const pages = plan['Shared Hit Blocks'] + plan['Shared Read Blocks'];
-  return `one unit is found by ${plan['Node Type']} on ${plan['Index Name'] ?? 'no index'}, ${pages} pages, ${ms} ms`;
+  const { by, pages, ms } = scanOf(
+    await sql`
+      explain (analyze, buffers, format json)
+      select version, stage from platform.experiment_units
+       where test_id = ${testId} and unit = ${unit}`,
+  );
+  return `one unit is found by ${by}, ${pages} pages, ${ms} ms`;
+}
+
+/** How the database counts the units of a test as a verdict needs them, and how many rows it read in the table. */
+async function countPlanOf(sql, testId) {
+  const { by, pages, ms, fetches } = scanOf(
+    await sql`
+      explain (analyze, buffers, format json)
+      select stage, goals_done, count(*), count(due_at), min(seen_at), max(seen_at)
+        from platform.experiment_units
+       where test_id = ${testId} and counted group by stage, goals_done`,
+  );
+  return `${by} (${n(pages)} pages, ${n(fetches ?? 0)} heap fetches, ${ms} ms)`;
 }
 
 /**
@@ -1246,12 +1302,27 @@ async function tenantRound(sql, tenants) {
 
 async function measureKtb4Ticks({ units }) {
   const start = new Date();
-  return onSeededSet({ units, start }, async ({ sql, wanted, size, seeded }) => {
+  return onSeededSet({ units, start }, async ({ sql, wanted, tests, size, seeded }) => {
+    // The rows of the seed are minutes old, those of a real set are not: the daemon that vacuums by itself has
+    // been there, or comes in the middle of the ticks, as it likes. So it is done once here, and never between
+    // two ticks.
+    const counted = [`right after the seed by ${await countPlanOf(sql, tests[0])}`];
+    const from = performance.now();
+    await sql`vacuum (analyze) platform.experiment_units`;
+    const vacuumed = `${((performance.now() - from) / 1000).toFixed(1)} s`;
+    counted.push(`after the vacuum by ${await countPlanOf(sql, tests[0])}`);
+    log(
+      `KTB4: the units of one test are counted ${counted.join(', ')}; the vacuum took ${vacuumed}`,
+    );
     const tenant = { before: figuresIn('tenant', start) };
     const platform = { before: figuresIn('platform', start) };
     const child = new Child();
     const count = TICK_COUNTS.platformTicks;
-    const { ticks, passes } = await child.get('ticks', { start: start.toISOString(), count });
+    const { ticks, passes, looks } = await child.get('ticks', {
+      start: start.toISOString(),
+      count,
+    });
+    counted.push(`after the ticks by ${await countPlanOf(sql, tests[0])}`);
     platform.after = figuresIn('platform', new Date(start.getTime() + count * 30_000));
     const revenue = await child.get('revenue', {
       persons: TICK_PERSONS,
@@ -1261,8 +1332,24 @@ async function measureKtb4Ticks({ units }) {
     log(`KTB4: ${count} platform ticks measured, the round of the tenants begins`);
     const round = await tenantRound(sql, wanted.tenants);
     tenant.after = figuresIn('tenant', start);
-    const measured = { size, ticks, passes, platform, tenant, round, revenue, seed: seeded };
-    return ktb4TickReading(measured, wanted);
+    return ktb4TickReading(
+      {
+        size,
+        ticks,
+        passes,
+        looks,
+        tests,
+        platform,
+        tenant,
+        round,
+        revenue,
+        seed: seeded,
+        count:
+          `one vacuum (analyze) of the units by the harness between the seed and the ticks (${vacuumed}), ` +
+          `none between ticks; the units of one test are counted ${counted.join(', ')}`,
+      },
+      wanted,
+    );
   });
 }
 

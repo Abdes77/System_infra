@@ -22,6 +22,7 @@ import { type AlertRule, defineAlertRule } from '../fleet/alerts.ts';
 import { FLEET_STOP_MARGIN_MS, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
 import { duePass, type PageState, readCursor, updateCursor } from '../fleet/cursors.ts';
 import { dueTests, measurePlatformSlice } from './measure.ts';
+import { leftOf, paced } from './pace.ts';
 import { keepVerdict, openForVerdict } from './report.ts';
 import type { PlatformTickStep } from './tick.ts';
 import { reportFailure } from './walk.ts';
@@ -63,7 +64,9 @@ function reportSlice(error: unknown, testId: string): void {
 /** Units: those that moved on to their next goal or are asked again later. */
 export const dueUnitsStep: PlatformTickStep = {
   name: 'due-units',
-  async run({ now, left, cursorPrefix }) {
+  async run(ctx) {
+    const { now, cursorPrefix } = ctx;
+    const left = () => leftOf(ctx);
     const cursor = `${cursorPrefix}.experiments.due-units`;
     const resting = restingOf(await readCursor(cursor), now);
     const except = new Set(resting.keys());
@@ -105,6 +108,8 @@ export const dueUnitsStep: PlatformTickStep = {
 const VERDICTS_EVERY_SECONDS = 300;
 /** So many verdicts are worked out at most before the position is written. */
 const SAVE_EVERY = 25;
+/** What the verdicts have in each tick, however long the due units took: a pass needs about two seconds. */
+const VERDICTS_LEAST_MS = 400;
 
 /** The cursor of the pass: beside its position, what each open test looked like at its last verdict. */
 interface VerdictsState extends PageState {
@@ -142,7 +147,9 @@ async function testsWithLook(now: Date): Promise<{ test: TestRow; look: string }
 /** Units: the tests whose verdict was worked out, and those whose figures were closed. */
 export const verdictsStep: PlatformTickStep = {
   name: 'verdicts',
-  async run({ now, left, cursorPrefix }) {
+  async run(ctx) {
+    const { now, cursorPrefix } = ctx;
+    const goesOn = paced(ctx, VERDICTS_LEAST_MS);
     const cursor = `${cursorPrefix}.experiments.verdicts`;
     const old = await readCursor(cursor);
     const pass = duePass(old, now, VERDICTS_EVERY_SECONDS);
@@ -171,7 +178,7 @@ export const verdictsStep: PlatformTickStep = {
       if (!testKind(test.kind)) {
         if (isOpen(test.state)) unknown.add(test.kind);
       } else if (seen[test.id] !== look) {
-        if (left() < FLEET_STOP_MARGIN_MS) {
+        if (!goesOn()) {
           await save(false);
           return { units, stopped: STOPPED_FOR_BUDGET };
         }
