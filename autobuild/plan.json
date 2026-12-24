@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TS9C",
-  "branch": "claude/final-build-ts9c",
+  "branch": "claude/final-build-ts9c-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmm7AaKKh4xNvH4m5vT",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYmDy139R2AT6WUSycZ",
   "notes": [
     "1. Order after the replan of 23 December 2026: TS9CS01 (done), TS9CS05a (needs TS9A only, which is merged), then the merge of TS9B, TS9CS02, and TS9CS03, TS9CS04, TS9CS05b, TS9CS06 to TS9CS12. These notes are for the running session; ab.mjs never prints them, the reports of TS9CS05a and TS9CS02 point here.",
     "2. After TS9CS05a (the gate prints milestone_closed and issues nothing) at once, also when TS9B is ready already: node autobuild/ab.mjs pause \"waiting for TS9B\"; git add autobuild/state.json; git commit -m \"TS9C: paused, waiting for TS9B\"; git push; then check that git show origin/claude/final-build-ts9c:autobuild/state.json says \"status\": \"paused\". pause itself pushes nothing, and a fresh container would go on without the hold. Never run next before the merge: TS9CS02 would report BLOCKED and use up its one rescue. If TS9CS05a itself has to be blocked, pause first: block issues the next step, which is TS9CS02.",

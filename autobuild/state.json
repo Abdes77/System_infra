@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-22T21:41:51Z",
-  "runner": "016VpDmm7AaKKh4xNvH4m5vT",
-  "lean": true,
+  "runner": "016RdqYmDy139R2AT6WUSycZ",
+  "lean": false,
   "current": null,
   "steps": {
     "TS9CS01": {
@@ -86,7 +86,8 @@
     "TS9CS11",
     "TS9CS12"
   ],
-  "watchdog": "trig_01NnR5sMWMT3sFvqNJuQWqG4",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T21:41:53Z",
-  "reason": "waiting for TS9B in the lane or in main"
+  "reason": "waiting for TS9B in the lane or in main",
+  "taken_over_at": "2026-12-24T23:14:39Z"
 }
