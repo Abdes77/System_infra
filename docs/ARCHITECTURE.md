@@ -3454,6 +3454,24 @@ limit it is rolled back, the stage stays and the state is `needs_command`: staff
 `pnpm tenant:restore resume --run <id> --staff <email>`, which sets `TENANT_TX_LIMIT_MS=0` for its
 own process.
 
+**The order of the swap's locks** (docs/DECISIONS.md KR3-13; also at the head of `swap.ts`). Whoever
+adds a lock to the swap gives it a place here; nothing takes a row lock before the fourth.
+
+1. As every write of an app role, `commitChange` takes the hosting lock and the tenant's records lock
+   (`erp.records:<tenant>`) shared.
+2. The run's own lock, only tried.
+3. The place of part 54's lock `erp.restore:<tenant>`, taken whole (it comes with that part).
+4. The tenant's records lock exclusively, 500 ms at a time.
+5. The rows of the tables marked `lockBeforeSwap`, and any other rows a step locks before the swap.
+6. The replaced rows, then the lock of the stored totals with the events set aside.
+
+Every write of an app role (`client`, `admin`: the API, jobs, imports, event handlers, staff) takes
+the records lock before its first row, so none holds a row when the swap has the lock, and no two of
+them and the swap can wait for each other in a circle, in whatever order they change their rows. A
+write of the migrator takes no records lock (the online steps and tools that fill or convert tenant
+rows): it can meet the swap in a deadlock. PostgreSQL then ends one of the two; the swap is rolled
+back whole and tried again (KR3-20).
+
 **`RestoreSource`** (`source.ts`; chosen by `RESTORE_SOURCE`): `window()` (the earliest moment the
 host can restore to), `open({ runId, at, databaseIds })` (makes the snapshot; answers a `ref` of
 host ids and database names only, and per database the connection overrides `{ host?, database? }`),

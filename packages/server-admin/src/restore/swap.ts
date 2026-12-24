@@ -54,6 +54,7 @@
 //   4. the tenant's records lock, exclusively (`LOCK_WRITERS`), 500 ms at a time;
 //   5. the rows of the tables marked `lockBeforeSwap`;
 //   6. the replaced rows, then the lock of the stored totals with the events set aside.
+// A write of the migrator takes no records lock, so it can meet the swap in a deadlock (KR3-20).
 import { setTimeout as pause } from 'node:timers/promises';
 import {
   AUDIT_LOG_SOURCE,
@@ -575,7 +576,10 @@ const WRITERS_TRIES = 20;
 /**
  * The swap's change, tried again while a write of the tenant stays under way: the writes that came
  * behind it go on between two tries, also one the first write itself waits for (an event handler
- * that saves). A lock not granted later on, in a hook say, is an error as any other. After the last try the run stays in its phase (`swap_busy`) and is resumed.
+ * that saves). It is tried again too when PostgreSQL ended it to break a deadlock (40P01), which
+ * rolls all of it back: no write of the app can be the other side (it takes the records lock before
+ * a row), a tool of the migrator can. A lock not granted later on, in a hook say, is an error as any
+ * other. After the last try the run stays in its phase (`swap_busy`) and is resumed.
  */
 async function swapOnce(
   db: TenantDb,
@@ -590,7 +594,8 @@ async function swapOnce(
     try {
       return await commitChange(db, change);
     } catch (error) {
-      if (held || (error as { code?: unknown } | null)?.code !== '55P03') throw error;
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code !== '40P01' && (held || code !== '55P03')) throw error;
       if (n >= WRITERS_TRIES) throw new SwapUnsettled('swap_busy');
       await pause(WRITERS_PAUSE_MS);
     }

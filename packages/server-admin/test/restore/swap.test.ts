@@ -1671,6 +1671,116 @@ describe('a write of the tenant under way when the swap wants the records lock',
   );
 });
 
+describe('a transaction that changes two records, one before and one after the swap comes', () => {
+  /** Two new live records of R, by id, in the table its layout reads. */
+  const pairOf = async () => {
+    const db = getTenantDb(r.tenantId, 'admin');
+    const split = await db.read(async (tx) => tx.storage.records === 'split');
+    const table = split ? 'tenant.records_v2' : 'tenant.records';
+    const ids = [newId(), newId()] as const;
+    await onTenant(r.tenantId, async (q) => {
+      for (const id of ids) {
+        await q(
+          `insert into ${table} (tenant_id, id, type_id, data, version)
+           values ($1::uuid, $2::uuid, $3::uuid, '{}'::jsonb, 1)`,
+          [r.tenantId, id, A.type],
+        );
+      }
+    });
+    return { table, ids };
+  };
+  const change = (table: string) =>
+    `update ${table} set updated_at = now() where tenant_id = $1::uuid and id = $2::uuid`;
+
+  it.each([
+    ['in the order of their ids', false],
+    ['in the opposite order', true],
+  ])(
+    'a save, %s: the swap waits before it touches a row, both succeed',
+    async (_order, turned) => {
+      const runId = await realRun(r);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const { table, ids } = await pairOf();
+      const [one, two] = turned ? [ids[1], ids[0]] : ids;
+      let ready = (_pid: number) => {};
+      const pid = new Promise<number>((resolve) => {
+        ready = resolve;
+      });
+      let go = () => {};
+      const waited = new Promise<void>((resolve) => {
+        go = resolve;
+      });
+      const save = commitChange(getTenantDb(r.tenantId), {
+        actor: actorOf(r),
+        action: 'swaptest.two',
+        object: { kind: 'test', id: runId },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          const first = await tx.query(`${change(table)} returning id`, [r.tenantId, one]);
+          ready(await backendOf((text, params) => tx.query(text, params ?? [])));
+          await waited;
+          const second = await tx.query(`${change(table)} returning id`, [r.tenantId, two]);
+          return first.length + second.length;
+        },
+        audit: () => ({}),
+        events: () => [{ topic: 'swaptest.two', payload: {} }],
+      });
+      save.catch(() => {});
+      const holder = await Promise.race([pid, save.then(() => 0)]);
+      const swap = runToEnd(runId);
+      swap.catch(() => {});
+      let waiting: Awaited<ReturnType<typeof waiterOf>> | undefined;
+      try {
+        waiting = await waiterOf(r.tenantId, holder);
+      } finally {
+        go();
+      }
+      expect(await save).toBe(2);
+      const done = await swap;
+      expect([done.state, done.errorCode]).toEqual(['done', null]);
+      // It waited for the records lock, not for a row: it had replaced nothing.
+      expect(waiting?.written).toEqual([]);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'a tool of the migrator, which takes no records lock: a deadlock ends one try of the swap, not the run',
+    async () => {
+      const runId = await realRun(r);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const { table, ids } = await pairOf();
+      // The swap's tries, seen by a hook that runs under its lock before a row is replaced.
+      let tries = 0;
+      const off = registerRestoreReplay({
+        name: 'swaptest.tries',
+        before: async (_tx, ctx) => {
+          if (ctx.tenantId === r.tenantId) tries += 1;
+        },
+        run: async () => {},
+      });
+      try {
+        let swap: Promise<RestoreRun> | undefined;
+        // It holds the later record; the swap has deleted the earlier one when it meets it.
+        await onTenant(r.tenantId, async (q) => {
+          await q(change(table), [r.tenantId, ids[1]]);
+          swap = runToEnd(runId);
+          swap.catch(() => {});
+          await waiterOf(r.tenantId, await backendOf(q));
+          await q(change(table), [r.tenantId, ids[0]]);
+        });
+        const done = await swap;
+        expect([done?.state, done?.errorCode, tries]).toEqual(['done', null, 2]);
+      } finally {
+        off();
+      }
+      expect(await appliedEntries(r.tenantId, runId)).toHaveLength(1);
+    },
+    RUN_CASE_MS,
+  );
+});
+
 describe('B, never run', () => {
   it('keeps every row of every tenant table: key, xmin and hash', async () => {
     const diff = stateDiff(bBefore, await tenantState(b.tenantId));

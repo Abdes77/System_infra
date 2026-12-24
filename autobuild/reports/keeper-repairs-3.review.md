@@ -321,3 +321,25 @@ At 900f240ed:
 - By search: every taker of an advisory lock in `packages/*/src`; every `delete from` of a raised
   table in `packages`, `tools`, `templates`, `apps` and the tenant migrations; every use of the
   code 55P03, `nowait` and `lock_timeout`.
+
+## Closing: 900f240ed..d4e1ee35b (read only)
+
+Verdict: **approved at d4e1ee35b.** This step was reviewed by reading. I ran nothing, because the
+final checks were running on the checkout.
+
+- The only product change is in `packages/server-admin/src/restore/swap.ts`: the parameter `db` of
+  `swapOnce` is typed `TenantDb` instead of `ReturnType<typeof getTenantDb>`, with a type import.
+  `getTenantDb` is declared to return `TenantDb`, so the type is the same. Nothing changes at run
+  time.
+- It satisfies the source guard `packages/server-admin/test/tenant-access/logged.test.ts` and does
+  not slip past it. The guard protects that no file of `src/` opens a tenant database outside the
+  named entries. A parameter type opens nothing. The opener is still called once in the file, at
+  line 628 (`const db = getTenantDb(run.tenantId, 'admin');`), which is the entry "swappingPhase".
+  `swapOnce` is not exported and gets its database only from there.
+- The guard was red from dd74233f3 on, where that line came in. So it was red at ed9a3937e and at
+  900f240ed, which this review approved. I had not run that file, nor `pnpm verify`. The approval
+  of those heads did not cover it.
+- That the guard is green at d4e1ee35b is from reading its rule, not from a run.
+- The new line in `autobuild/FINDINGS.md` about two test processes agrees with N11. I cannot
+  confirm its detail that a third process closed 10 tenants in the failing run; in my outputs that
+  count belongs to a later run that passed.
