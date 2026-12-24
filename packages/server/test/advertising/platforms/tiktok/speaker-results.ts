@@ -19,6 +19,15 @@ export interface ResultTraits {
 const MAX_EVENTS = 650;
 const MAX_BYTES = 262_144;
 
+/** The currencies an event may name (doc 1771101303285761). */
+const CURRENCIES = (
+  'AED ARS AUD BDT BHD BIF BOB BRL CAD CHF CLP CNY COP CRC CZK DKK DZD EGP EUR GBP GTQ HKD HNL ' +
+  'HUF IDR ILS INR ISK JPY KES KHR KRW KWD KZT MAD MOP MXN MYR NGN NIO NOK NZD OMR PEN PHP PKR ' +
+  'PLN PYG QAR RON RUB SAR SEK SGD THB TRY TWD UAH USD VES VND ZAR'
+).split(' ');
+/** The longest name of an event set, without outer spaces (doc 1861366342223874). */
+const MAX_NAME = 40;
+
 const paths: Record<string, PathRule> = {
   'GET /crm/list/': { advertiser_id: need('id') },
   'GET /offline/get/': { advertiser_id: need('id') },
@@ -37,7 +46,7 @@ const paths: Record<string, PathRule> = {
           event_id: need('text'),
           user: may({ object: { email: may('text'), phone: may('text') } }),
           properties: may({
-            object: { currency: need('text'), value: need('number') },
+            object: { currency: need({ one: CURRENCIES }), value: need('number') },
           }),
           lead: may({
             object: {
@@ -69,9 +78,11 @@ interface Event {
 /** Fails on a text that looks like an e-mail address or a phone number, wherever it stands. */
 function onlyHashes(value: Json, where: string): void {
   if (typeof value === 'string') {
-    const digits = value.replace(/\D/g, '').length;
-    const phone = /^[+(]?[\d ().-]+$/.test(value) && digits >= 7 && digits <= 15;
-    if (value.includes('@') || phone || /\+\d{7}/.test(value)) {
+    const digits = (text: string) => text.replace(/\D/g, '').length;
+    const phone = /^[+(]?[\d ().-]+$/.test(value) && digits(value) >= 7 && digits(value) <= 15;
+    // One that stands inside a longer text, as in a link too.
+    const inside = value.replace(/%2B/gi, '+').match(/\+[\d ().-]+/g) ?? [];
+    if (/@|%40/.test(value) || phone || inside.some((text) => digits(text) >= 7)) {
       fail(where, 'a plain e-mail address or phone number');
     }
   } else if (value !== null && typeof value === 'object') {
@@ -83,7 +94,9 @@ function onlyHashes(value: Json, where: string): void {
 
 function resultOf(source: string, event: Event): Json {
   const where = `event ${event.event_id}`;
-  const kind = KINDS[source]![event.event] ?? fail(where, `${event.event} from ${source}`);
+  const kinds = KINDS[source]!;
+  if (!Object.hasOwn(kinds, event.event)) fail(where, `${event.event} from ${source}`);
+  const kind = kinds[event.event]!;
   const { email = null, phone = null } = event.user ?? {};
   for (const hash of [email, phone]) {
     if (hash !== null && !/^[0-9a-f]{64}$/.test(hash)) fail(where, 'an identifier not hashed');
@@ -93,7 +106,6 @@ function resultOf(source: string, event: Event): Json {
   const money = event.properties;
   let valueMinor: number | null = null;
   if (money) {
-    if (!/^[A-Z]{3}$/.test(money.currency)) fail(where, `the currency ${money.currency}`);
     const format = new Intl.NumberFormat('en', {
       style: 'currency',
       currency: money.currency,
@@ -138,8 +150,11 @@ export function resultsPart(traits: ResultTraits = {}): SpeakerPart {
     if (path === '/crm/list/') return heard('listConversions', { cursor: null });
     if (path === '/offline/get/') return heard('listConversions', { cursor: 'offline' });
     if (path === '/crm/create/') {
+      const name = fields.name as string;
+      const { length } = name.trim();
+      if (length === 0 || length > MAX_NAME) fail(path, `a name of ${length} characters`);
       // An event set of CRM events takes both kinds.
-      return heard('createConversion', { name: fields.name!, kind: 'won' });
+      return heard('createConversion', { name, kind: 'won' });
     }
     if (asked.bytes > MAX_BYTES) fail(path, `more than ${MAX_BYTES} bytes`);
     onlyHashes(fields as Json, path);
@@ -177,14 +192,28 @@ export function resultsPart(traits: ResultTraits = {}): SpeakerPart {
         body: new TextEncoder().encode(JSON.stringify({ code, message, request_id, data: {} })),
       };
     };
-    // What the platform answers with a code of TikTok; the wire's own codes are not TikTok's.
-    const said = (value as { error: { code: string } | null }[])
-      .map((one) => one.error?.code ?? '')
-      .find((code) => /^\d+$/.test(code));
-    const rejected = results.filter((r) => traits.rejectsEvent?.includes(r.key));
-    let code = Number(said ?? 0);
-    if (rejected.length > 0) code = traits.partlyRejected ? 20001 : 40002;
-    else if (traits.partlyRejected && results.length > 0) code = 20001;
+    // What the platform says of each event TikTok heard; of those the wire left out it says nothing.
+    const said = new Map(
+      (value as { key: string; error: { code: string } | null }[]).map((one) => [
+        one.key,
+        one.error?.code ?? '0',
+      ]),
+    );
+    const codes = results.map(({ key }) => {
+      const one = said.get(key);
+      if (one === undefined) throw new Error(`the platform says nothing of the event ${key}`);
+      // Else the event would be missing at the platform and taken for the wire.
+      if (!/^\d+$/.test(one)) throw new Error(`TikTok has no error ${one} for an event`);
+      return Number(one);
+    });
+    const refused = codes.filter((one) => one !== 0 && one !== 20001);
+    const unwanted = results.filter((r) => traits.rejectsEvent?.includes(r.key));
+    const rejected = results.filter((r, i) => unwanted.includes(r) || refused.includes(codes[i]!));
+    let code = 0;
+    if (unwanted.length > 0) code = traits.partlyRejected ? 20001 : 40002;
+    // TikTok names no event: what holds for some of them is `partially successful`.
+    else if (refused.length > 0) code = refused.length === results.length ? refused[0]! : 20001;
+    else if (codes.includes(20001) || (traits.partlyRejected && results.length > 0)) code = 20001;
     if (code !== 0 && code !== 20001) return answer(code, 'The events were not accepted');
     const now = Date.parse(world.now());
     for (const result of results) {

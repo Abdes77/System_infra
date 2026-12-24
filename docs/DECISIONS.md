@@ -6135,3 +6135,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADT2S04: a key the stand-in rejects refuses the whole request (40002), or gives 20001 with `partlyRejected`, because no page of TikTok shows an answer that names an event.
 - TADT2S04: the stand-in hears `from` of a lead list as 1970 and requires the whole form in one list, because TikTok's file holds every lead.
 - TADT2S04: the stand-in's check compares a CSV answer by TikTok's ten own columns, and a part may give the state a recorded request presumes (`recorded`).
+- TADT2S04 (review): the 10 minutes of the TikTok stand-in's file run from the earliest moment it may have been written (the task made, or its last `RUNNING`), because TikTok counts from when the file was generated (doc 1739052936772610) and does not say when that was.
+- TADT2S04 (review): when the simulated platform refuses some events of a request, the stand-in answers 20001 and counts the others; when it refuses all, it answers their code; an error that is no code of TikTok stops the test.

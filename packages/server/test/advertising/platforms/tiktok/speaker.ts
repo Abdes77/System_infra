@@ -1,5 +1,5 @@
 // The stand-in of TikTok (Q41.1504): the frame and the list of its parts. A part knows its paths,
-// what a request on them asks and how TikTok answers. A later step adds a file and a line in PARTS.
+// what a request on them asks and how TikTok answers. A later step adds a file and a part in newParts.
 import type { WireRequest, WireResponse } from '../../../../../ads-wire-tiktok/src/wire.ts';
 import { changeParts } from './speaker-change.ts';
 import { leadParts, type Recorded } from './speaker-leads.ts';
@@ -57,7 +57,11 @@ export interface Seen {
   events: number;
 }
 
-export const PARTS: readonly SpeakerPart[] = [readPart, ...changeParts(), ...leadParts()];
+/** Parts of their own for one simulated platform: they keep its videos, tasks, events and counts. */
+export const newParts = (): readonly SpeakerPart[] => [readPart, ...changeParts(), ...leadParts()];
+
+/** What the parts are, for a check that walks over them. */
+export const PARTS = newParts();
 
 const ID_OF_KIND: Readonly<Record<string, string>> = {
   campaign: 'campaign_id',
@@ -67,7 +71,7 @@ const ID_OF_KIND: Readonly<Record<string, string>> = {
 
 export function createTiktokSpeaker(
   world: SpeakerWorld,
-  parts: readonly SpeakerPart[] = PARTS,
+  parts: readonly SpeakerPart[] = newParts(),
 ): Speaker & { seen(): Seen } {
   const saying = new Map<string, SpeakerPart['says'][string]>();
   for (const part of parts) {

@@ -13,7 +13,7 @@ export type Region = 'us' | 'eu' | 'other';
 export interface LeadOptions extends ResultTraits {
   /** A task answers `RUNNING` this many times. */
   running?: number;
-  /** A file asked for later than this after its task was made is gone. */
+  /** A file asked for later than this after TikTok wrote it is gone (doc 1739052936772610). */
   keepsMinutes?: number;
   /** No lead belongs to this region. */
   emptyRegion?: Region;
@@ -31,6 +31,11 @@ interface Task {
   formId: string;
   region: Region;
   madeAt: number;
+  /**
+   * The earliest moment its file may have been written: when it was made, or last said `RUNNING`.
+   * TikTok does not say when; a file that is gone too early is found, one kept too long is not.
+   */
+  writtenFrom: number;
   done: boolean;
   /** How often it still answers `RUNNING`. */
   running: number;
@@ -94,6 +99,8 @@ function formsAndLeads(options: LeadOptions, seeded: readonly Task[] = []): Spea
   /** `<account> <form>` -> the region asked first. */
   const first = new Map(seeded.map((t) => [`${t.accountId} ${t.formId}`, t.region]));
   const asking = new WeakMap<Heard, Asking>();
+  /** The page size a request for forms asks for. */
+  const sizes = new WeakMap<Heard, number>();
   const counts = { forms: 0, tasks: 0, files: 0 };
   const keeps = (options.keepsMinutes ?? 10) * 60_000;
   const creativeOf =
@@ -119,7 +126,9 @@ function formsAndLeads(options: LeadOptions, seeded: readonly Task[] = []): Spea
     });
     if (path === '/page/get/') {
       const page = fields.page as number;
-      return heard('listLeadForms', { cursor: page > 1 ? String(page) : null });
+      const forms = heard('listLeadForms', { cursor: page > 1 ? String(page) : null });
+      sizes.set(forms, fields.page_size as number);
+      return forms;
     }
 
     const header = headers['x-lead-region'];
@@ -160,7 +169,7 @@ function formsAndLeads(options: LeadOptions, seeded: readonly Task[] = []): Spea
     };
     const { cursor } = heard.input as { cursor: string | null };
     const rows = items.map((form) => formRow(form.id, form.name, form.active));
-    const at = { page: cursor ? Number(cursor) : 1, size: 100 };
+    const at = { page: cursor ? Number(cursor) : 1, size: sizes.get(heard)! };
     counts.forms += 1;
     return {
       data: pageOf('list', rows, at, nextCursor !== null, world.shortPages),
@@ -181,6 +190,7 @@ function formsAndLeads(options: LeadOptions, seeded: readonly Task[] = []): Spea
         formId,
         region,
         madeAt: at,
+        writtenFrom: at,
         done: false,
         running,
       });
@@ -196,6 +206,7 @@ function formsAndLeads(options: LeadOptions, seeded: readonly Task[] = []): Spea
       });
       if (task.running > 0) {
         task.running -= 1;
+        task.writtenFrom = at;
         return answer('RUNNING');
       }
       if (task.region === options.failedRegion) return answer('FAILED');
@@ -211,7 +222,7 @@ function formsAndLeads(options: LeadOptions, seeded: readonly Task[] = []): Spea
       };
     }
     // The form of the fixture `listLeads/error-expired.json`.
-    if (at - task.madeAt > keeps) {
+    if (at - task.writtenFrom > keeps) {
       return json({ message: 'file not exist', code: 40000, data: {} });
     }
     const { items, nextCursor } = value as unknown as {
@@ -219,6 +230,9 @@ function formsAndLeads(options: LeadOptions, seeded: readonly Task[] = []): Spea
       nextCursor: string | null;
     };
     if (nextCursor !== null) throw new Error('a file of TikTok holds every lead: list them all');
+    // The wire gives every row the form it asked for, so a lead of another form would pass as ours.
+    if (items.some((lead) => lead.formId !== task.formId))
+      throw new Error('a lead of another form');
     const rows = items.filter((lead) => regionOf(lead, task) === task.region);
     counts.files += 1;
     return {
@@ -242,6 +256,7 @@ function formsAndLeads(options: LeadOptions, seeded: readonly Task[] = []): Spea
         formId: input.formId as string,
         region: regions!.split('-').at(-1) as Region,
         madeAt: Date.parse(ctx.now),
+        writtenFrom: Date.parse(ctx.now),
         done,
         running: done ? 0 : 1,
       },

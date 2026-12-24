@@ -40,7 +40,6 @@ const LEADS: WireLead[] = Array.from({ length: 30 }, (_, i) => ({
   clickId: null,
   test: false,
 }));
-const spread = (lead: WireLead): Region => REGIONS[Number(lead.id) % 3 === 0 ? 0 : 1]!;
 const thirds = (lead: WireLead): Region => REGIONS[LEADS.findIndex((l) => l.id === lead.id) % 3]!;
 
 function world(clock = { now: Date.parse(CTX.now) }): SpeakerWorld {
@@ -172,6 +171,30 @@ describe('leads through the real wire', () => {
     expect(read(speaker, () => (clock.now += 9 * 60_000)).error).toBeNull();
   });
 
+  it('counts that time from when the file was written, not from when the task was made', () => {
+    const clock = { now: Date.parse(CTX.now) };
+    const long = standard({ running: 3 }, createTiktokSpeaker, world(clock));
+    // Each task runs for 16 minutes, and its file is brought 4 minutes after it was done.
+    expect(read(long, () => (clock.now += 4 * 60_000)).error).toBeNull();
+    // It may have been written right after the task last said that it runs.
+    const late = standard({ running: 1 }, createTiktokSpeaker, world(clock));
+    expect(read(late, () => (clock.now += 6 * 60_000)).error).toMatchObject({ code: '40000' });
+  });
+
+  it('keeps both answers of a form that asks two questions with one name', () => {
+    const fields = [
+      { name: 'Comment', value: 'first' },
+      { name: 'Comment', value: 'second' },
+    ];
+    const lead = { ...LEADS[0]!, fields };
+    expect(read(standard(), undefined, [lead]).items).toMatchObject([{ id: lead.id, fields }]);
+  });
+
+  it('writes no lead of another form', () => {
+    const lead = { ...LEADS[0]!, formId: '7400000000000000002' };
+    expect(() => read(standard(), undefined, [lead])).toThrow('another form');
+  });
+
   it.each(REGIONS)('ends with an error when the region %s fails', (failedRegion) => {
     const { error } = read(standard({ regionOf: thirds, failedRegion }));
     expect(error).toMatchObject({ code: 'task_failed' });
@@ -219,6 +242,28 @@ describe('leads through the real wire', () => {
     };
     speaker.say(speaker.hear(request, { asPage: null }), { ok: true, value });
     expect(speaker.seen()).toEqual({ forms: 1, tasks: 0, files: 0, events: 0 });
+  });
+
+  it('gives forms in pages of the size that was asked for', () => {
+    const speaker = standard();
+    const request = wire.operations.listLeadForms!.build(CTX, { cursor: null });
+    const url = request.url.replace('page_size=100', 'page_size=1');
+    const heard = speaker.hear({ ...request, url }, { asPage: null });
+    const form = { id: FORM, name: 'Free quote', active: true };
+    const say = (items: Json[]) =>
+      speaker.say(heard, { ok: true, value: { items, nextCursor: '2' } });
+    expect(() => say([form, form])).toThrow('at most 1 rows');
+    const { data } = JSON.parse(new TextDecoder().decode(say([form]).body as Uint8Array));
+    expect(data.page_info).toMatchObject({ page: 1, page_size: 1, total_page: 2 });
+  });
+
+  it('keeps the tasks and counts of two simulated platforms apart', () => {
+    const [one, other] = [createTiktokSpeaker(world()), createTiktokSpeaker(world())];
+    expect(read(one).error).toBeNull();
+    send(one, batch([result(1)]));
+    expect(other.seen()).toEqual({ forms: 0, tasks: 0, files: 0, events: 0 });
+    send(other, batch([result(1)]));
+    expect(other.seen().events).toBe(1);
   });
 });
 
@@ -328,6 +373,53 @@ describe('results through the real wire', () => {
     expect(speaker.seen().events).toBe(events);
   });
 
+  it('never takes an event that the platform did not take', () => {
+    const input = batch([result(1), result(2)]);
+    const answered = (first: string | null, second: string | null | undefined) => {
+      const speaker = standard();
+      const request = wire.operations.sendResults!.build(RESULTS_CTX, input);
+      const said = [first, second].flatMap((code, i) =>
+        code === undefined ? [] : [{ key: key(i + 1), error: code === null ? null : { code } }],
+      );
+      const response = speaker.say(speaker.hear(request, { asPage: null }), {
+        ok: true,
+        value: said,
+      });
+      const parsed = wire.operations.sendResults!.parse(RESULTS_CTX, input, response);
+      return { parsed, events: speaker.seen().events };
+    };
+    const some = answered(null, '40002');
+    expect(some.events).toBe(1);
+    const doubt = { error: { code: '20001', outcome: 'unknown' } };
+    expect(some.parsed).toMatchObject({ ok: true, value: [doubt, doubt] });
+    const none = answered('40002', '40002');
+    expect(none.events).toBe(0);
+    expect(none.parsed).toMatchObject({ ok: false, error: { code: '40002' } });
+    expect(() => answered(null, 'too_old')).toThrow('TikTok has no error too_old');
+    expect(() => answered(null, undefined)).toThrow('says nothing of the event');
+  });
+
+  it.each<[string, string, string, string]>([
+    ['a currency TikTok does not take', '"currency":"USD"', '"currency":"BGN"', 'currency'],
+    ['an event with the name of a member of every object', '"won"', '"constructor"', 'from crm'],
+  ])('refuses %s', (_, from, to, why) => {
+    const { request } = send(standard(), batch([result(1)]));
+    const body = (request.body as string).replace(from, to);
+    expect(body).not.toBe(request.body);
+    expect(() => standard().hear({ ...request, body }, { asPage: null })).toThrow(why);
+  });
+
+  it('refuses an event set whose name is longer than 40 characters or empty', () => {
+    const request = wire.operations.createConversion!.build(CTX, { name: 'Shop', kind: 'won' });
+    const hear = (name: string) => () => {
+      const body = (request.body as string).replace('"Shop"', JSON.stringify(name));
+      return standard().hear({ ...request, body }, { asPage: null });
+    };
+    expect(hear('a'.repeat(40))().operation).toBe('createConversion');
+    expect(hear('a'.repeat(41))).toThrow('41 characters');
+    expect(hear('  ')).toThrow('0 characters');
+  });
+
   it.each<[number | undefined, number]>([
     [undefined, 48],
     [2, 2],
@@ -349,6 +441,8 @@ describe('results through the real wire', () => {
     ['a plain e-mail as the hash', /"email":"[0-9a-f]{64}"/, '"email":"a@example.com"'],
     ['a plain phone as the hash', /"phone":"[0-9a-f]{64}"/, '"phone":"+46701234567"'],
     ['an e-mail as the key', /"event_id":"evt\d+"/, '"event_id":"a@example.com"'],
+    ['an e-mail in a link', /"event_id":"evt\d+"/, '"event_id":"to=a%40example.com"'],
+    ['a spaced phone in the key', /"event_id":"evt\d+"/, '"event_id":"won +46 70 123 45 67"'],
     ['a phone as the lead id', /"lead_id":"\d+"/, '"lead_id":"46701234567"'],
   ])('refuses %s', (_, from, to) => {
     const { request } = send(standard(), batch([result(1)]));
