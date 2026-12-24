@@ -12,7 +12,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { asked, type Refusal } from '../live/attempts.ts';
-import { QUIET, useFeedChange, useNewestPage } from '../live/newest-page.ts';
+import { orForget, QUIET, useFeedChange, useNewestPage } from '../live/newest-page.ts';
 
 /** How many pages one opening or one press reads while they hold no row. */
 export const EMPTY_PAGES_MAX = 3;
@@ -164,32 +164,6 @@ export interface PagesState<T> {
 }
 
 const NONE: never[] = [];
-
-/** The refusals that take away what is shown. */
-export const takesAway = (error: Refusal | null): boolean =>
-  error?.code === 'NOT_FOUND' || error?.code === 'FORBIDDEN';
-
-/**
- * Makes a read; a refusal that takes away what is shown empties the entries `keys` as well, so that
- * a next read that only fails does not bring it back. Their age stays: they were read.
- */
-export async function orForget<T>(
-  client: QueryClient,
-  keys: readonly QueryKey[],
-  signal: AbortSignal,
-  read: () => Promise<T>,
-): Promise<T> {
-  try {
-    return await read();
-  } catch (error) {
-    if (!signal.aborted && takesAway(error as Refusal)) {
-      for (const queryKey of keys) {
-        client.getQueryCache().find({ queryKey })?.setState({ data: undefined });
-      }
-    }
-    throw error;
-  }
-}
 
 /** For an entry that is only filled from outside: nothing here fetches it. */
 const FILLED = { queryFn: skipToken, enabled: false, ...QUIET } as const;

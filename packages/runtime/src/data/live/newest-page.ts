@@ -3,6 +3,7 @@
 // feed names its rows (`useFeedChange`) or the layer says so. A hidden tab reads nothing.
 import {
   focusManager,
+  type QueryClient,
   type QueryKey,
   type UseQueryResult,
   useQuery,
@@ -11,6 +12,7 @@ import {
 import { useEffect, useRef } from 'react';
 import { feedPolling, POLL_MS } from '../cache.ts';
 import { type FeedAnswer, onFeed } from '../feed.ts';
+import type { Refusal } from './attempts.ts';
 
 /** Period while the change feed runs: delivery and unread counts are not in the feed. */
 export const NEWEST_FEED_MS = 60_000;
@@ -22,6 +24,32 @@ export const UNDER_WAY_MAX_MS = 60_000;
 
 /** For every query that is not the newest page: the client's defaults would poll it. */
 export const QUIET = { refetchInterval: false, refetchOnWindowFocus: false } as const;
+
+/** The refusals that take away what is shown. */
+export const takesAway = (error: Refusal | null): boolean =>
+  error?.code === 'NOT_FOUND' || error?.code === 'FORBIDDEN';
+
+/**
+ * Makes a read; a refusal that takes away what is shown empties the entries `keys` as well, so that
+ * a next read that only fails does not bring it back. Their age stays: they were read.
+ */
+export async function orForget<T>(
+  client: QueryClient,
+  keys: readonly QueryKey[],
+  signal: AbortSignal,
+  read: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!signal.aborted && takesAway(error as Refusal)) {
+      for (const queryKey of keys) {
+        client.getQueryCache().find({ queryKey })?.setState({ data: undefined });
+      }
+    }
+    throw error;
+  }
+}
 
 /**
  * True when `answer` names a change of the type: of any row, or with `ids` of one of these (a

@@ -157,6 +157,23 @@ describe('the coming meetings', () => {
     expect(m.now().upcoming.error?.refusal).toBe('FORBIDDEN');
   });
 
+  it('what a refusal took away does not come back with a read that only fails', async () => {
+    const { s, booking } = withBooking();
+    const m = await page(s, booking.id);
+    s.refuseNext('schedule.bookings.upcoming', 'FORBIDDEN');
+    s.refuseNext('records.get', 'FORBIDDEN');
+    await feed(s, m, BOOKING_TYPE, booking.id);
+    expect(m.now().upcoming).toMatchObject({ status: 'error', rows: [] });
+    expect(m.now().booking).toMatchObject({ status: 'error', row: null });
+    s.refuseNext('schedule.bookings.upcoming', 'INTERNAL_SERVER_ERROR');
+    s.refuseNext('records.get', 'INTERNAL_SERVER_ERROR');
+    await feed(s, m, BOOKING_TYPE, booking.id);
+    await tick(5_000);
+    expect(m.now().upcoming.error?.refusal).toBe('INTERNAL_SERVER_ERROR');
+    expect(m.now().upcoming).toMatchObject({ status: 'error', rows: [] });
+    expect(m.now().booking).toMatchObject({ status: 'error', row: null });
+  });
+
   it('not set up is said by its code', async () => {
     const s = createStandIn();
     s.unbind();

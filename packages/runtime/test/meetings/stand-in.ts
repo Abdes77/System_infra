@@ -5,7 +5,7 @@
 // covers, the codes of a refusal, what a cancel gives back. The levers make it lose answers, refuse,
 // or change under the member's hands. `mountMeetings` draws the hooks without a block.
 import { type MeetingsAccess, type PageScope, useMeetings } from '@erp/blocks';
-import { addDays, fromLocal, localDate } from '@erp/formula/dates';
+import { addDays, fromLocal, localDate, localParts } from '@erp/formula/dates';
 import type { FieldValue, RecordRow } from '@erp/records/model';
 import { focusManager, type QueryClient } from '@tanstack/react-query';
 import { act, createElement, Suspense } from 'react';
@@ -106,7 +106,7 @@ const text = (value: string | { error: unknown }): string => {
 
 export function createStandIn(options: StandInOptions = {}) {
   const features = [...(options.features ?? ALL_FEATURES)];
-  const me = { version: 1, grants: options.grants ?? {} };
+  const me = { version: 1, user: MEMBER, grants: options.grants ?? {} };
   let timeZone = options.timeZone ?? 'UTC';
   const times = options.times ?? ['09:00', '10:00', '15:00'];
   const maxDaysAhead = options.maxDaysAhead ?? 400;
@@ -176,6 +176,9 @@ export function createStandIn(options: StandInOptions = {}) {
         const [hour, minute] = time.split(':').map(Number) as [number, number];
         const startsAt = text(fromLocal(day, hour, minute, timeZone));
         const start = Date.parse(startsAt);
+        // A time the clocks skip that day is not offered.
+        const local = localParts(startsAt, timeZone);
+        if ('error' in local || local.hour !== hour || local.minute !== minute) continue;
         const end = start + MINUTES * 60_000;
         if (start < from || start < Date.now()) continue;
         const busy = [...bookings.values()].some(
@@ -236,7 +239,8 @@ export function createStandIn(options: StandInOptions = {}) {
   const book = (input: BookInput): RecordRow => {
     boundOnly();
     const first = commands.get(input.commandId);
-    if (first !== undefined) return bookings.get(first) ?? refuse('NOT_FOUND');
+    // Through the caller's rights, as it is now: also cancelled since.
+    if (first !== undefined) return readable(first) ?? refuse('NOT_FOUND');
     const start = input.slotId.slice('slot-'.length);
     // Only the day of the time is looked at.
     const free =
@@ -249,8 +253,9 @@ export function createStandIn(options: StandInOptions = {}) {
       return refuse('CONFLICT', { reason: 'schedule_slot_taken' });
     }
     if (!rights.book) return refuse('FORBIDDEN');
-    if (input.title.trim() === '') return invalid('title', 'required');
-    if (input.customer.name.trim() === '') return invalid('customer.name', 'required');
+    if (input.title.trim() === '') return invalid(bookingField('title'), 'required');
+    if (input.customer.name.trim() === '')
+      return invalid(bookingField('customer_name'), 'required');
     const { email, phone } = input.customer;
     const row = add({
       startsAt: start,
@@ -291,13 +296,18 @@ export function createStandIn(options: StandInOptions = {}) {
       .filter((b) => !hidden.has(b.id) && isBusy(b))
       .filter((b) => Date.parse(value(b, 'starts_at')) >= Date.now())
       .sort((a, b) => Date.parse(value(a, 'starts_at')) - Date.parse(value(b, 'starts_at')))
-      .slice(0, Math.min(input.limit ?? 50, 100));
+      .slice(0, Math.min(input.limit ?? 20, 100));
     return { rows };
   };
 
   const api = {
     me: {
-      get: async () => ({ ...meOf(), features, grants: me.grants, permissionsVersion: me.version }),
+      get: async () => ({
+        ...meOf({ user: me.user }),
+        features,
+        grants: me.grants,
+        permissionsVersion: me.version,
+      }),
     },
     records: {
       get: procedure('records.get', (input: { typeId: string; id: string }) =>
@@ -409,6 +419,11 @@ export function createStandIn(options: StandInOptions = {}) {
     /** The member's rights changed: `me` answers another `permissionsVersion`. */
     newRights(): void {
       me.version += 1;
+    },
+
+    /** Another member is signed in, with the same `permissionsVersion`: `me` names them next. */
+    signIn(userId: string): void {
+      me.user = userId;
     },
 
     /**

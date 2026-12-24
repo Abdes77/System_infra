@@ -1,7 +1,7 @@
 // The free times: 31 local days of the business's zone at a time, each following span from local
 // midnight, so no morning is lost whatever the time of day, the change of the clocks, or where the
 // member is.
-import { focusManager } from '@tanstack/react-query';
+import { focusManager, onlineManager } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, tick } from '../data/helpers.tsx';
@@ -16,6 +16,7 @@ afterEach(async () => {
   await mounted?.unmount();
   mounted = undefined;
   focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
@@ -130,6 +131,38 @@ describe('the spans', () => {
       86_400_000,
     );
     expect(all.length).toBeGreaterThanOrEqual(123);
+  });
+
+  it.each([
+    // The day the clocks go forward at midnight has no 00:00: 5 September 2027.
+    ['America/Santiago', '2027-08-05T15:00:00.000Z', '2027-09-05T04:00:00.000Z'],
+    // And back at midnight, which then comes twice: 1 November 2026 in Havana.
+    ['America/Havana', '2026-10-01T15:00:00.000Z', '2026-11-01T04:00:00.000Z'],
+  ])('a span that starts on a midnight the clocks change (%s)', async (timeZone, now, start) => {
+    vi.setSystemTime(Date.parse(now));
+    const s = createStandIn({ times: ['01:30', '23:30'], timeZone });
+    const m = await open(s);
+    await show(m, start.slice(0, 10));
+    expect(from(s)[1]).toBe(start);
+    const nights = m.free().slots.filter((x) => new Date(x.startsAt).getUTCHours() < 12);
+    const days = nights.map((x) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(x.startsAt)),
+    );
+    // 01:30 and 23:30 of each of the 62 days, none twice: today's 01:30 is past.
+    expect(new Set(days).size).toBe(62);
+    expect(m.ids()).toHaveLength(123);
+  });
+
+  it('midnight passes while the drawer is open: no day is lost and no time comes twice', async () => {
+    vi.setSystemTime(Date.parse('2027-01-04T23:59:00.000Z'));
+    const s = createStandIn({ times: ['00:00', '23:30'] });
+    const m = await open(s);
+    await tick(2 * 60_000);
+    await show(m, '2027-02-20');
+    expect(from(s)[1]).toBe('2027-02-04T00:00:00.000Z');
+    expect(m.ids()).toHaveLength(new Set(m.ids()).size);
+    // 5 January to 6 March.
+    expect(m.days()).toHaveLength(61);
   });
 
   it('a month further ahead loads every span up to its end, and a loaded one nothing', async () => {
@@ -295,5 +328,39 @@ describe('closed, taken, read again', () => {
     await show(m, '2027-04-01');
     expect(m.free()).toMatchObject({ status: 'error', slots: [], spanEnd: null });
     expect(m.free().error?.refusal).toBe('FORBIDDEN');
+    // Nor does the search give one of them, or a read that only fails.
+    s.refuseNext('schedule.slots', 'INTERNAL_SERVER_ERROR');
+    expect(await next(m)).toBeNull();
+    await flush();
+    expect(m.free()).toMatchObject({ status: 'error', slots: [], spanEnd: null });
+    // The right is back.
+    expect(await next(m)).not.toBeNull();
+    expect(m.free()).toMatchObject({ status: 'success', error: null });
+  });
+
+  it('the error of a further span is over when all were read again', async () => {
+    const s = createStandIn();
+    const m = await open(s);
+    s.refuseNext('schedule.slots', 'INTERNAL_SERVER_ERROR');
+    await show(m, '2027-04-01');
+    expect(m.free().error?.refusal).toBe('INTERNAL_SERVER_ERROR');
+    await m.setOpen(false);
+    await tick(1_000);
+    await m.setOpen(true);
+    await flush();
+    expect(m.free()).toMatchObject({ status: 'success', error: null });
+  });
+
+  it('the search ends without a connection, and says why', async () => {
+    const s = createStandIn({ times: ['09:00'] });
+    s.closeDays('2027-01-04', '2027-02-03');
+    const m = await open(s);
+    onlineManager.setOnline(false);
+    s.loseNext('schedule.slots');
+    expect(await next(m)).toBeNull();
+    expect(m.free()).toMatchObject({ status: 'success', ended: false, loading: false });
+    expect(m.free().error).not.toBeNull();
+    onlineManager.setOnline(true);
+    expect((await next(m))?.startsAt).toBe('2027-02-04T09:00:00.000Z');
   });
 });

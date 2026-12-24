@@ -47,8 +47,9 @@ export interface MeetingForm {
 }
 
 /**
- * `unknown`: no answer came, also to the two repeats, so it may be booked. Booking the same input
- * again is safe: it books once.
+ * `unknown`: no answer came, also to the two repeats, or a repeat was refused in a way that says
+ * nothing of the call before, so it may be booked. Booking the same input again is safe, also when
+ * something else was booked meanwhile: it books once.
  */
 export type MeetingBookResult =
   | { result: 'booked'; row: RecordRow }
@@ -122,7 +123,8 @@ export interface MeetingsAccess {
     key: string,
   ): [form: MeetingForm, patch: (patch: Partial<MeetingForm>) => void, clear: () => void];
   /**
-   * Books once: the same input again after no answer books the same meeting. After
+   * Books once and never rejects: the same input again after no answer books the same meeting, or
+   * a new one when that was cancelled since. After
    * `schedule_slot_taken`, `schedule_slot_unavailable` and `schedule_day_full` the free times are
    * read again before it answers.
    */

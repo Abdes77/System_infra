@@ -1,7 +1,7 @@
 // The meetings in the data layer (TUI17): the member `meetings` of the runtime, over `schedule.*`.
 // This file is in the shell of the app and says which members there are; what they do is
 // `meetings/access.ts`, loaded when a block first uses one.
-import type { MeetingsAccess } from '@erp/blocks';
+import type { MeetingRefusal, MeetingsAccess } from '@erp/blocks';
 import type { QueryClient } from '@tanstack/react-query';
 import { later } from './live/later.ts';
 import { browserTimeZone } from './print.ts';
@@ -22,6 +22,8 @@ export interface MeetingsAccessInput {
 }
 
 const layer = later(() => import('./meetings/access.ts'));
+/** The answer of `book` when its layer could not be loaded: nothing was sent. */
+const refused = (error: MeetingRefusal) => ({ result: 'refused' as const, error });
 
 /** The meetings; undefined without the feature `schedule.core` or the client's `schedule`. */
 export function createMeetingsAccess(input: MeetingsAccessInput): MeetingsAccess | undefined {
@@ -36,7 +38,7 @@ export function createMeetingsAccess(input: MeetingsAccessInput): MeetingsAccess
     useBooking: hook('useBooking'),
     useFreeTimes: hook('useFreeTimes'),
     useForm: hook('useForm'),
-    book: call('book'),
+    book: call('book', refused),
     cancel: call('cancel'),
   };
 }

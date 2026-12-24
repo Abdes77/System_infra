@@ -117,6 +117,36 @@ describe('cancelling', () => {
     expect(s.counts()).toEqual({ 'schedule.cancel': 1 });
   });
 
+  it('two presses at once are one call', async () => {
+    const s = createStandIn();
+    const booking = s.add({ startsAt: START });
+    const m = await open(s, booking.id);
+    const release = s.holdNext('schedule.cancel');
+    const statuses: unknown[] = [];
+    await act(async () => {
+      for (let i = 0; i < 2; i += 1) {
+        void m
+          .now()
+          .meetings.cancel(booking.id)
+          .then((row) => statuses.push(row.values[bookingField('status')]));
+      }
+    });
+    release();
+    await flush();
+    await flush();
+    expect(statuses).toEqual(['cancelled', 'cancelled']);
+    expect(s.count('schedule.cancel')).toBe(1);
+  });
+
+  it('one that somebody changed meanwhile is read again', async () => {
+    const s = createStandIn();
+    const booking = s.add({ startsAt: START });
+    const m = await open(s, booking.id);
+    s.refuseNext('schedule.cancel', 'CONFLICT');
+    expect((await cancel(m, booking.id)).error).toMatchObject({ code: 'CONFLICT' });
+    expect(s.counts()).toMatchObject({ 'schedule.bookings.upcoming': 1, 'records.get': 1 });
+  });
+
   it('a lost answer is not repeated; the list shows what stands', async () => {
     const s = createStandIn();
     const booking = s.add({ startsAt: START });
@@ -127,5 +157,7 @@ describe('cancelling', () => {
     expect(s.count('schedule.cancel')).toBe(1);
     expect(s.count('schedule.bookings.upcoming')).toBe(1);
     expect(m.now().upcoming.rows).toEqual([]);
+    // Its time may be free again.
+    expect(m.now().free.slots.map((x) => x.startsAt)).toContain(START);
   });
 });

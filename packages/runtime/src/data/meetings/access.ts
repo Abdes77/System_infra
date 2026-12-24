@@ -2,11 +2,11 @@
 // and what is kept in memory are those of `../live/`; only the coming meetings are polled. The
 // cache keys are not under `records`: the device copy never stores what is read here.
 import {
+  type KeyedType,
   keyedType,
   type MeetingBookResult,
   type MeetingForm,
   type MeetingInput,
-  type MeetingRefusal,
   type MeetingSlot,
   type MeetingsAccess,
   usePageScope,
@@ -17,9 +17,16 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { markFresh } from '../cache.ts';
 import { meetingsBookingKey, meetingsFreeKey, meetingsUpcomingKey, typeKey } from '../keys.ts';
-import { type Attempt, asked, attemptFor, toRefusal } from '../live/attempts.ts';
+import { type Attempt, asked, attemptFor, once, type Refusal, repeated } from '../live/attempts.ts';
 import { memoryOf, useMemory } from '../live/memory.ts';
-import { feedNames, QUIET, useFeedChange, useNewestPage } from '../live/newest-page.ts';
+import {
+  feedNames,
+  orForget,
+  QUIET,
+  takesAway,
+  useFeedChange,
+  useNewestPage,
+} from '../live/newest-page.ts';
 import type { MeetingsAccessInput, ScheduleApi } from '../meetings.ts';
 
 type MeetingsMembers = Omit<MeetingsAccess, 'timeZoneOfMember' | 'mayCustomize'>;
@@ -30,9 +37,6 @@ export const MEETINGS_UPCOMING_LIMIT = 100;
 export const MEETINGS_SPAN_DAYS = 31;
 /** After this many days in a row without a free time no further span is asked for. */
 export const MEETINGS_ENDED_DAYS = 180;
-/** How often `book` repeats by itself after no answer. */
-export const MEETINGS_REPEATS = 2;
-const REPEAT_MS = 500;
 
 /** After one of these what the member saw as free is not: the free times are read again. */
 const STALE_TIMES: ReadonlySet<string> = new Set([
@@ -40,6 +44,17 @@ const STALE_TIMES: ReadonlySet<string> = new Set([
   'schedule_slot_unavailable',
   'schedule_day_full',
 ]);
+const NOT_SET_UP: ReadonlySet<string> = new Set(['schedule_not_bound', 'schedule_binding_stale']);
+
+/**
+ * Whether a refusal of a repeat says that the call before booked nothing either. The server answers
+ * these after it has looked for the `commandId`; every other one (not set up, `RATE_LIMITED`, a
+ * session that ended, `NOT_FOUND` for a booking the member may not read) says nothing about it.
+ */
+const saysNotBooked = ({ code, refusal }: Refusal): boolean =>
+  STALE_TIMES.has(refusal) ||
+  code === 'FORBIDDEN' ||
+  (code === 'VALIDATION' && !NOT_SET_UP.has(refusal));
 
 /** The answer of one `schedule.slots`, with the first local day it was asked for. */
 interface Span {
@@ -52,7 +67,8 @@ interface Zone {
   timeZone: string | null | undefined;
 }
 const ZONE = 'meetings.zone';
-const ATTEMPT = 'meetings.attempt';
+/** The bookings that are under way or got no answer. */
+const PRESSED = 'meetings.pressed';
 const EMPTY_FORM: MeetingForm = {
   day: null,
   slotId: null,
@@ -65,9 +81,6 @@ const EMPTY_FORM: MeetingForm = {
 };
 const NO_ROWS: RecordRow[] = [];
 const NO_SPANS: Span[] = [];
-
-const gone = (error: MeetingRefusal | null): boolean =>
-  error?.code === 'NOT_FOUND' || error?.code === 'FORBIDDEN';
 
 /**
  * Local midnight, in the business's zone, of the day after the last one of `span`: the next span
@@ -99,17 +112,25 @@ function inTimeOrder(spans: readonly Span[]): MeetingSlot[] {
   return [...byId.values()].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 }
 
-/** The booking type as the open page has it; undefined when the member may not see it. */
-function useTypeId(): string | undefined {
-  const { recordTypes } = usePageScope();
-  return keyedType(recordTypes, 'schedule_booking', [], [])?.typeId;
-}
+/** For the free times: without a connection a read fails at once instead of waiting for one. */
+const AT_ONCE = { networkMode: 'always', refetchOnReconnect: true, ...QUIET } as const;
 
 export function createMeetingsMembers(
   input: MeetingsAccessInput & { schedule: ScheduleApi },
 ): MeetingsMembers {
   const { api, client, tenantId, userId, schedule } = input;
   const memory = memoryOf(client, tenantId, userId);
+
+  /** As the hook drawn last found it: a write is no hook and cannot ask the page. */
+  let type: KeyedType | null = null;
+  /** The id of the booking type; undefined when the member may not see it. */
+  const useTypeId = (): string | undefined => {
+    const { recordTypes } = usePageScope();
+    type = keyedType(recordTypes, 'schedule_booking', [], ['status']);
+    return type?.typeId;
+  };
+  const isCancelled = (row: RecordRow): boolean =>
+    row.values[type?.field('status') ?? ''] === 'cancelled';
 
   // ---------- the business's zone ----------
 
@@ -136,13 +157,16 @@ export function createMeetingsMembers(
 
   // ---------- after a write ----------
 
+  const upcomingKey = meetingsUpcomingKey(tenantId, userId);
+  const bookingKey = meetingsBookingKey(tenantId, userId);
+  const freeKey = meetingsFreeKey(tenantId, userId);
   const rereadBookings = () =>
     Promise.all([
-      client.invalidateQueries({ queryKey: meetingsUpcomingKey(tenantId) }),
-      client.invalidateQueries({ queryKey: meetingsBookingKey(tenantId) }),
+      client.invalidateQueries({ queryKey: upcomingKey }),
+      client.invalidateQueries({ queryKey: bookingKey }),
     ]);
   /** Only a drawer that is open reads now; a closed one when it is opened. */
-  const rereadFree = () => client.invalidateQueries({ queryKey: meetingsFreeKey(tenantId) });
+  const rereadFree = () => client.invalidateQueries({ queryKey: freeKey });
   /** A booking was made or cancelled: also the calendar over the records shows it. */
   const changed = (typeId: string): void => {
     void rereadBookings();
@@ -166,13 +190,13 @@ export function createMeetingsMembers(
 
   // The spans are one entry, read anew as a whole, and grown by one span behind it. An infinite
   // query would do the same, but its hook in this chunk costs the shell of the app 0.4 kB.
-  const freeKey = meetingsFreeKey(tenantId);
   const moreKey = [...freeKey, 'more'];
   const loadedSpans = (): Span[] => client.getQueryData<Span[]>(freeKey) ?? NO_SPANS;
   /** As many spans as are loaded, also one grown meanwhile, and at least one; from now on. */
-  const readSpans = async (): Promise<Span[]> => {
+  const readSpans = async (signal: AbortSignal): Promise<Span[]> => {
     const spans = [await readSpan(null)];
-    for (let from = nextFrom(spans[0] as Span); from && spans.length < loadedSpans().length; ) {
+    let from = nextFrom(spans[0] as Span);
+    while (from && spans.length < loadedSpans().length && !signal.aborted) {
       const span = await readSpan(from);
       spans.push(span);
       from = nextFrom(span);
@@ -182,12 +206,13 @@ export function createMeetingsMembers(
   /** One span more, read once for all who ask at once; false when no further day exists. */
   const oneMore = {
     queryKey: moreKey,
-    queryFn: async (): Promise<boolean> => {
+    ...AT_ONCE,
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<boolean> => {
       const before = loadedSpans();
       const last = before.at(-1);
       const from = last && nextFrom(last);
       if (!from) return false;
-      const span = await readSpan(from);
+      const span = await orForget(client, [freeKey], signal, () => readSpan(from));
       // Not when the spans were read anew meanwhile: the caller asks again.
       if (loadedSpans() === before) client.setQueryData<Span[]>(freeKey, [...before, span]);
       return true;
@@ -195,23 +220,82 @@ export function createMeetingsMembers(
   };
   const readMore = () => client.fetchQuery(oneMore);
 
+  // ---------- booking ----------
+
+  const pressed = () => memory.get<Attempt<MeetingInput>[]>(PRESSED) ?? [];
+  const setPressed = (attempts: Attempt<MeetingInput>[]): void =>
+    memory.set(PRESSED, attempts.length > 0 ? attempts : undefined);
+  const isKept = (commandId: string): boolean => pressed().some((a) => a.commandId === commandId);
+  const forget = (commandId: string): void => {
+    if (isKept(commandId)) setPressed(pressed().filter((a) => a.commandId !== commandId));
+  };
+
+  /** `earlier`: a press before this one got no answer. */
+  const send = async (
+    { commandId, input: meeting }: Attempt<MeetingInput>,
+    earlier: boolean,
+  ): Promise<MeetingBookResult> => {
+    // Whether a call before may have booked.
+    let unsure = earlier;
+    for (let again = false; ; again = true) {
+      try {
+        const row = await repeated(
+          () => schedule.book({ ...meeting, commandId }) as Promise<RecordRow>,
+          () => {
+            unsure = true;
+            // Signed out meanwhile: nothing of the member before is booked under the next one.
+            return isKept(commandId);
+          },
+        );
+        forget(commandId);
+        changed(row.typeId);
+        // Booked by the press before and cancelled since: this press is for a new one.
+        if (earlier && isCancelled(row)) return book(meeting);
+        return { result: 'booked', row };
+      } catch (error) {
+        const refusal = error as Refusal;
+        // The time may be taken by this very booking, stored by the call before while this one
+        // looked: asked once more, the server finds it.
+        const maybeOwn = unsure && refusal.refusal === 'schedule_slot_unavailable';
+        if (maybeOwn && !again && isKept(commandId)) continue;
+        if (refusal.noAnswer || (unsure && !saysNotBooked(refusal))) {
+          // The member sees in the list whether it was booked.
+          void rereadBookings();
+          return { result: 'unknown' };
+        }
+        forget(commandId);
+        if (STALE_TIMES.has(refusal.refusal)) await rereadFree();
+        return { result: 'refused', error: refusal };
+      }
+    }
+  };
+  /** An unchanged input without an answer is the same booking, whatever was booked meanwhile. */
+  const book = (meeting: MeetingInput): Promise<MeetingBookResult> => {
+    const kept = pressed();
+    const earlier = kept.find((a) => attemptFor(a, meeting) === a);
+    const attempt = earlier ?? attemptFor(undefined, meeting);
+    // Kept before it is sent: a second press meanwhile is the same one.
+    if (!earlier) setPressed([...kept, attempt]);
+    return once(client, `book ${attempt.commandId}`, () => send(attempt, earlier !== undefined));
+  };
+
   return {
     useUpcoming() {
       const typeId = useTypeId();
       const zone = useZone();
       const query = useNewestPage<RecordRow[]>({
         tenantId,
-        queryKey: meetingsUpcomingKey(tenantId),
-        read: async () => {
-          const answer = await asked(() =>
-            schedule.bookings.upcoming({ limit: MEETINGS_UPCOMING_LIMIT }),
+        queryKey: upcomingKey,
+        read: async (signal) => {
+          const answer = await orForget(client, [upcomingKey], signal, () =>
+            asked(() => schedule.bookings.upcoming({ limit: MEETINGS_UPCOMING_LIMIT })),
           );
           return answer.rows as RecordRow[];
         },
         typeIds: [typeId],
       });
-      const error = query.error as MeetingRefusal | null;
-      const data = gone(error) ? undefined : query.data;
+      const error = query.error as Refusal | null;
+      const data = takesAway(error) ? undefined : query.data;
       // Not before the zone is known or has failed: the times would be shown in another first.
       const status = data && zone !== undefined ? 'success' : error && !data ? 'error' : 'pending';
       const rows = status === 'success' && data ? data : NO_ROWS;
@@ -229,15 +313,18 @@ export function createMeetingsMembers(
       const typeId = useTypeId();
       const zone = useZone();
       const reads = bookingId !== null && typeId !== undefined;
+      const queryKey = [...bookingKey, bookingId];
       const query = useQuery<RecordRow | null>({
-        queryKey: [...meetingsBookingKey(tenantId), bookingId],
-        queryFn: () =>
-          asked(
-            () =>
-              api.records.get({
-                typeId: typeId as string,
-                id: bookingId as string,
-              }) as Promise<RecordRow | null>,
+        queryKey,
+        queryFn: ({ signal }) =>
+          orForget(client, [queryKey], signal, () =>
+            asked(
+              () =>
+                api.records.get({
+                  typeId: typeId as string,
+                  id: bookingId as string,
+                }) as Promise<RecordRow | null>,
+            ),
           ),
         enabled: reads,
         ...QUIET,
@@ -247,8 +334,8 @@ export function createMeetingsMembers(
         (answer) => reads && feedNames(answer, typeId, [bookingId]),
         () => void query.refetch(),
       );
-      const error = query.error as MeetingRefusal | null;
-      const data = reads && !gone(error) ? query.data : undefined;
+      const error = query.error as Refusal | null;
+      const data = reads && !takesAway(error) ? query.data : undefined;
       const status = !reads
         ? 'success'
         : data !== undefined && zone !== undefined
@@ -270,14 +357,17 @@ export function createMeetingsMembers(
     useFreeTimes(open) {
       const query = useQuery<Span[]>({
         queryKey: freeKey,
-        queryFn: readSpans,
+        queryFn: ({ signal }) => orForget(client, [freeKey], signal, () => readSpans(signal)),
         enabled: open,
-        ...QUIET,
+        ...AT_ONCE,
       });
       // Never read by itself: it says whether a further span is being read, or why one was not.
-      const more = useQuery({ ...oneMore, enabled: false, ...QUIET });
-      const error = (query.error ?? more.error) as MeetingRefusal | null;
-      const spans = (gone(error) ? undefined : query.data) ?? NO_SPANS;
+      const more = useQuery({ ...oneMore, enabled: false });
+      // What went wrong with a further span is over when all were read anew since.
+      const failed = more.errorUpdatedAt >= query.dataUpdatedAt ? more.error : null;
+      const error = (query.error ?? failed) as Refusal | null;
+      const data = takesAway(error) ? undefined : query.data;
+      const spans = data ?? NO_SPANS;
       const slots = useMemo(() => inTimeOrder(spans), [spans]);
       const last = spans.at(-1);
 
@@ -303,7 +393,7 @@ export function createMeetingsMembers(
       };
 
       return {
-        status: gone(error) ? 'error' : query.data ? 'success' : query.status,
+        status: data ? 'success' : error ? 'error' : 'pending',
         timeZone: last?.timeZone ?? null,
         slots,
         error,
@@ -337,57 +427,29 @@ export function createMeetingsMembers(
             }),
           () => memory.set(name, undefined),
         ],
-        [name],
+        [name, memory],
       );
       return [form, patch, clear];
     },
 
-    async book(booking): Promise<MeetingBookResult> {
-      const attempt = attemptFor(memory.get<Attempt<MeetingInput>>(ATTEMPT), booking);
-      // Kept before it is sent: a second press meanwhile sends the same id.
-      memory.set(ATTEMPT, attempt);
-      const answered = (): void => {
-        if (memory.get<Attempt<MeetingInput>>(ATTEMPT)?.commandId === attempt.commandId) {
-          memory.set(ATTEMPT, undefined);
-        }
-      };
-      for (let repeats = 0; ; repeats += 1) {
-        try {
-          const row = (await schedule.book({
-            ...attempt.input,
-            commandId: attempt.commandId,
-          })) as RecordRow;
-          answered();
-          changed(row.typeId);
-          return { result: 'booked', row };
-        } catch (error) {
-          const refusal = toRefusal(error);
-          if (!refusal.noAnswer) {
-            answered();
-            if (STALE_TIMES.has(refusal.refusal)) await rereadFree();
-            return { result: 'refused', error: refusal };
-          }
-          if (repeats === MEETINGS_REPEATS) {
-            // The member sees in the list whether it was booked.
-            void rereadBookings();
-            return { result: 'unknown' };
-          }
-          await new Promise((done) => setTimeout(done, REPEAT_MS * 2 ** repeats));
-        }
-      }
-    },
+    book,
 
-    async cancel(bookingId) {
-      try {
-        const row = (await asked(() => schedule.cancel({ bookingId }))) as RecordRow;
-        changed(row.typeId);
-        return row;
-      } catch (error) {
-        const refusal = error as MeetingRefusal;
-        if (refusal.code === 'NOT_FOUND') await rereadBookings();
-        else if (refusal.noAnswer) void rereadBookings();
-        throw refusal;
-      }
-    },
+    cancel: (bookingId) =>
+      once(client, `cancel ${tenantId} ${userId} ${bookingId}`, async () => {
+        try {
+          const row = (await asked(() => schedule.cancel({ bookingId }))) as RecordRow;
+          changed(row.typeId);
+          return row;
+        } catch (error) {
+          const refusal = error as Refusal;
+          if (refusal.code === 'NOT_FOUND') await rereadBookings();
+          // It may be cancelled, or somebody else changed it.
+          else if (refusal.noAnswer || refusal.code === 'CONFLICT') {
+            void rereadBookings();
+            void rereadFree();
+          }
+          throw refusal;
+        }
+      }),
   };
 }

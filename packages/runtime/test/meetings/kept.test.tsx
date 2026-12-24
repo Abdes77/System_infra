@@ -76,6 +76,46 @@ describe('the form', () => {
     expect(second.now().lead[0].notes).toBe('typed');
   });
 
+  it('is not another member’s, also when they sign in while it is open', async () => {
+    const s = createStandIn();
+    const m = await forms(s);
+    await act(async () => m.now().page[1]({ name: 'Of the first' }));
+    s.signIn('u2');
+    await tick(30_100);
+    expect(m.now().page[0]).toEqual(EMPTY);
+    await act(async () => m.now().page[1]({ name: 'Of the second' }));
+    expect(m.now().page[0].name).toBe('Of the second');
+    s.signIn('u1');
+    await tick(30_100);
+    expect(m.now().page[0].name).toBe('Of the first');
+  });
+
+  it('nor are the meetings and the free times that were read for a member', async () => {
+    const s = createStandIn();
+    const made = s.add({ startsAt: '2027-01-05T10:00:00.000Z' });
+    const m = await mountMeetings(s, (meetings) => ({
+      upcoming: meetings.useUpcoming(),
+      booking: meetings.useBooking(made.id),
+      free: meetings.useFreeTimes(true),
+    }));
+    mounted = m;
+    expect(m.now().upcoming.rows).toHaveLength(1);
+    const releases = (['schedule.bookings.upcoming', 'records.get'] as const).map((name) => {
+      // The poll that is due at the same time, then the read of the next member.
+      if (name === 'schedule.bookings.upcoming') s.refuseNext(name, 'INTERNAL_SERVER_ERROR');
+      return s.holdNext(name);
+    });
+    s.signIn('u2');
+    await tick(30_100);
+    expect(m.now().upcoming.rows).toEqual([]);
+    expect(m.now().booking.row).toBeNull();
+    for (const release of releases) release();
+    await flush();
+    await flush();
+    expect(m.now().upcoming.rows).toHaveLength(1);
+    expect(m.now().booking.row?.id).toBe(made.id);
+  });
+
   it('clear empties that form only', async () => {
     const m = await forms(createStandIn());
     await act(async () => {
