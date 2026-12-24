@@ -491,6 +491,47 @@ then these.
    `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server
    behind the gate's test egress. See `oauth.test.ts` in the same folder for the flow, refresh and revoke.
 
+## Say that your module uses a connection
+
+A module that keeps the id of a connection registers itself, so that `connectionUses` can say
+what would be cut off. The registry is `packages/server/src/connectors/uses.ts`; its kinds are
+registered at the end of that file.
+
+1. A tenant table with a column `connection_id`: add one line there with `tableUse` (your kind and
+   your table), like this one:
+
+   ```ts
+   defineConnectionUse(tableUse('inbox', 'inbox_channels'));
+   ```
+
+2. Anything else: call `defineConnectionUse` with your own `count(ctx, connectionId)`. A
+   configuration object goes through `configUse(kind, names)`, which reads the published version and
+   the open draft; `names` gets the body and the connection's id and key (null when it has none).
+   For what the loader cannot apply or read, `names` gets the stored patch (`{ set: { '/member': … } }`)
+   or the whole stored entry instead of a body: judge a form that is no valid body by its text, as
+   `workflowNames` does, or by its members wherever they stand, as `dataSourceNames` does for a
+   connection named by its key, or such a use is left out without an error. `configUse`,
+   `connectionUses`, `defineConnectionUse` and `tableUse` come from
+   `packages/server/src/connectors/index.ts`. Where to register: at the end of `uses.ts`, when your
+   `count` needs only `@erp/*` packages and SQL. The registry is complete only when every registration
+   is loaded, and that file is loaded with `connectionUses` itself. A `count` that needs other code of
+   the server registers in a module of its own, and every module that asks `connectionUses` must
+   import that one: nothing fails when it is forgotten, the use is just missing from the answer.
+3. A `count` counts only this workspace (`ctx.db`, with `tenant_id` in the query) and answers a
+   whole number of 0 or more, else `connectionUses` throws: no name, id or text of what uses the connection. `connectionUses` judges no person: a
+   procedure that answers it asks for `config.edit.workflows` first. The same kind twice stops the start.
+   `removeConnectionUseForTests` is for tests only: it stays in `uses.ts`, beside the private map it
+   changes and because `uses.test.ts` imports it there, and `index.ts` does not export it.
+
+The catalog test in `packages/server/test/connectors/uses.test.ts` reads the tenant databases and
+fails for a table with a `connection_id` that is neither registered nor an exception, until this is
+done; the test itself needs no change. A table is an exception instead
+(`CONNECTION_USE_EXCEPTIONS` in `uses.ts`) when its rows are no use of the connection, so nothing is
+cut off when it goes: `integration_oauth` is the connection's own sign-in state and is deleted with
+it; `connector_calls` is the record of its calls and stays until the cleanup job. The test does not see
+a use held by key, inside JSON or in a table of schema `platform`: each of those needs its own
+`count`, and nothing fails when it is missing.
+
 ## Call an outside system
 
 Server code reaches another host only through `egress()` of `packages/server/src/adapters/egress.ts`

@@ -4384,6 +4384,102 @@ shell 319.67 kB, target met; higher than main's last recorded reading, but nothi
 Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
 were used.
 
+## Final build, track TIMPDW
+
+Two small pieces of the platform that TIMPD needs (part 40, `docs/design/part-40-changes.md`, D10
+and D17), with no migration, feature key, procedure, job, screen or new dependency.
+
+- **The version on an import line.** A stored line of `records.import` may carry `version`, the
+  version of its record the row was decided on. The job passes it to the store as
+  `expectedVersion`: the write is merged, or refused with the row error `conflict`; a record that
+  is gone or not readable is `not_found`, and nothing is ever created with it. In an import with a
+  match field (T09F) such a line is `invalid_row`: the record the field finds need not be the one
+  the row was decided on. `importStart` writes
+  no version and its input knows none. A line without `version` takes the path it had.
+- **Who uses a connection.** `connectionUses` (`packages/server/src/connectors/uses.ts`) answers
+  kinds and numbers for one workspace: `workflow` (published and draft, enabled or not, and open
+  runs), `data_source` (by the key of its connection, a template's own too), `import_schedule`
+  (paused ones too), `schedule` (the scheduling link) and `inbox` (channels). A catalog test fails for a tenant
+  table with a `connection_id` that nobody registered. Nothing calls it yet. How to register:
+  `docs/HOWTO.md`, "Say that your module uses a connection".
+
+What changes for people using the app: nothing.
+
+Deploy: nothing but code.
+
+Readings of TIMPDWS05 (22 December 2026, on 8c61a6bdb, which holds `main` at 1071cf86f):
+
+| KPI | Target | At the start | Now | Command |
+| --- | --- | --- | --- | --- |
+| No lost edit | 500 seeded cases: 0 edits lost, 0 records created | the writer overwrote the edit | 500 cases, seed 20261222: 0 edits lost, 0 records created | `pnpm test packages/server/test/csv/import-version.test.ts` |
+| K1 isolation | 0 leaks | 2,375 cases | 0 leaks, 2,517 cases; 96 of 96 tables, 225 of 225 procedures, 49 of 49 jobs | `pnpm kpi:k1 --gate` |
+| K2 permissions | 100 % | 12,974 cases | 100 % of 13,003 | `pnpm kpi:k2 --gate` |
+| K3 list and total | p95 300 ms, grouped 1,000 ms | 47.7 ms, 553.3 ms | 55.8 ms, 753.9 ms, index ready | `K3_STEP=TIMPDWS05 pnpm kpi:k3 --gate` |
+
+K1 and K2 are whole and have more cases than at the start (also from what `main` brought in). K3 is
+at target. Its single readings are higher than at the start, so "not worse" is not claimed from them;
+the track changes no file of the list path, and the chain's comparison at the TIMPDWS04 gate, both
+sides on one machine, read "not worse" (`docs/KPI_LOG.md`, "K3 vs base": 686.2 ms against 726.4 ms).
+One full `pnpm verify` exited 0 in 1,674 s: 1,472 test files and 55,660 tests passed, 48 skipped.
+
+- **`connections.remove` still removes a connection that is in use.** Its behaviour and answer are
+  unchanged. Refusing it, or warning first, is the owner's choice.
+- **An open run counts its workflow.** Beyond "published and draft" of the spec: a run that is
+  `running`, `waiting` or `paused` works from its own stored definition and fails when the
+  connection is removed, so a workflow whose open run names the connection is counted, each
+  workflow once.
+- **A doubtful entry counts as a use.** A patch that applies no more, and a stored entry of no
+  known kind where the loader refuses the configuration, are counted when their text holds the
+  connection's id, or for a data source hold its key as `connectionKey`.
+- **Not counted:** `platform.script_versions.connections`, which names connections by key and
+  which no server code writes yet; and any use held only by key, inside JSON or in schema
+  `platform` that no `count` of its own reads.
+- **Landed after T09F.** Both tracks change the same two import files; the merge keeps T09F's lines
+  as they are. The merged writer and the two registrations had an independent review of their own
+  (`autobuild/archive/TIMPDW/reports/TIMPDW-merge-review.md`), then one on the stronger model
+  (`TIMPDW.fable-review.md` there: no must-finding; its repairs are made).
+
+**Steps and reviews.** TIMPDWS01 (tests first), TIMPDWS02a (the version; TIMPDWS02 was stopped by
+a test limit that `main` has since repaired), TIMPDWS03 (`uses.ts`), TIMPDWS04 (independent
+review on Opus at high instead of Fable, whose look followed on 23 December: two kinds of stored use that
+`connectionUses` missed, repaired), TIMPDWS05 (acceptance and these documents). No frozen contract
+file changed and no file was copied.
+
+Closing on main 6befe96f (22 December 2026): `pnpm verify` exit 0 in 1,466 s (57,649 tests passed),
+`pnpm test:e2e` 190 passed, K1 0 leaks in 2,517 cases, K2 13,003 of 13,003, K3 list p95 50.5 ms and
+grouped total 600 ms.
+
+Closing with T09F, on main 7e474636 (23 December 2026, b8ab9ea5c): `pnpm verify` exit 0 in 1,427 s
+(72,486 tests passed, 50 skipped), `pnpm test:e2e` 190 passed, K1 0 leaks in 2,806 cases, K2 19,008 of
+19,008, K3 list p95 32.9 ms and grouped total 674.7 ms, the slow import test 3 of 3. T09F's own tests
+pass unedited.
+
+After the repairs of the second review (23 December 2026, c8cc43b56, `main` still 7e474636): `pnpm
+verify` exit 0 in 1,796 s (72,507 tests passed, 50 skipped), K1 0 leaks in 2,806 cases, K2 19,008 of
+19,008, the slow import test 3 of 3. K3 and the browser tests were not run again: the repairs touch
+neither the list path nor a screen.
+
+Screens this track owes: none. Whether removing a connection in use warns first is the owner's
+choice (above); `connectionUses` gives such a warning its numbers.
+
+**What the next track must know.**
+
+- The import keeps only the first 100 row errors. A writer of changes reads what became of its lines
+  from `tenant.command_log`, so it keeps its own command ids.
+- Two lines of one import that change the same field of one record at the same version to different
+  values conflict: the first is written, the second refused.
+- The person in `created_by` of an import can cancel it, a batch of changes too.
+- A stored line with a member other than `commandId`, `cells` and `version` is `invalid_row`.
+- `connectionUses` is a snapshot outside any lock. "Remove unless used" needs a guard of its own.
+- One answer of it takes some 30 to 100 ms (readings of two reviews on test workspaces): it is not
+  asked once per row of a list.
+- It judges no person: the caller checks `config.edit.workflows` first.
+- It throws for a configuration it cannot read, one of a later format too, and for an id that is no
+  UUID. The caller must not turn that into "no use".
+
+Not verified: GitHub's checks; no caller of `connectionUses` and no writer of a line with `version`
+exists yet, so both are proven by tests only.
+
 ## Final build, track T12G
 
 Track T12G makes every staff request that opens a tenant database write a row in that tenant's own audit log, and re-checks the staff member when a support link is started and redeemed. It lets the tenant's admins (feature `audit.log`, grant `manageMembers`) read and export that log through `audit.list` and `GET /api/audit/export`, masked to what each reader may see (`docs/ARCHITECTURE.md` sections 11 and 13; `docs/THREAT_MODEL.md`).

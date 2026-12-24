@@ -336,9 +336,14 @@ function holdsValues(
 
 export type Cell = { field: string | null; message: string };
 export type Values = Record<string, string | number | boolean | Money | string[] | null>;
-/** One data row read into values, keyed by field id, or what is wrong with its cells. */
+/**
+ * One data row read into values, keyed by field id, or what is wrong with its cells. `version` is
+ * the version of the record the row was decided on: never read from a cell, only set by the job
+ * `records.import` from a stored line that carries one.
+ */
 export interface ParsedRow {
   id: string | undefined;
+  version?: number | undefined;
   values: Values;
   errors: Cell[];
 }
@@ -593,17 +598,25 @@ async function storedBefore(
  * is left alone: `'unchanged'`, no write and no claim of `commandId`; so is one a later row was
  * written to (`overtaken`), once the row is checked as `dry` does. Answers what the row did or
  * would do; a refusal of the store is thrown (`rowErrors` reads it).
+ *
+ * A row with a `version` is updated at that version instead (the store merges it or refuses it,
+ * records.md §6.9) and never creates: without a readable record it is a `NotFoundError`, in a dry
+ * run too; a dry run does not judge the version itself. With a match as well it is refused
+ * (`invalid_row`): the record the field finds need not be the one the version belongs to.
  */
 export async function writeRow(
   store: RecordStore,
   type: RecordTypeDef,
   mode: ImportMode,
-  row: { id: string | undefined; values: Values },
+  row: { id: string | undefined; version?: number | undefined; values: Values },
   options: { commandId?: string | undefined; dry?: DryRow | undefined } & RowMatch = {},
 ): Promise<'created' | 'updated' | 'unchanged'> {
   const { id, values } = row;
   const command = options.commandId !== undefined ? { commandId: options.commandId } : {};
   const match = mode === 'upsert' ? options.match : undefined;
+  if (match && row.version !== undefined) {
+    throw new ValidationError([{ path: '', code: 'invalid_row' }]);
+  }
   let existing: RecordRow | null = null;
   const check = (
     { rule, locked, entities, defaults }: DryRow,
@@ -629,11 +642,12 @@ export async function writeRow(
   } else if (mode === 'upsert' && id !== undefined) {
     existing = await store.get(type.id, id);
   }
+  if (row.version !== undefined && !existing) throw new NotFoundError();
   if (options.dry) {
     check(options.dry, existing?.values);
   } else if (existing) {
     await store.update(type.id, existing.id, {
-      expectedVersion: existing.version,
+      expectedVersion: row.version ?? existing.version,
       values,
       ...command,
     });
@@ -644,18 +658,21 @@ export async function writeRow(
 }
 
 /**
- * Writes one row of a started import with the command id `importStart` gave it (records.md §6.14),
- * as `writeRow` does. A row whose command was carried out before is answered `'written'`, never
- * refused: the `ValidationError` `key_reused` (an `upsert` row that was first created, then seen
- * as an existing record after a crash, claims its id for an update), and a `NotFoundError` when
- * `claimed(commandId)` says the id is in the command log (the replay found the record, but the
- * importer cannot read it now). Any other refusal of the store is thrown as `writeRow` throws it.
+ * Writes one row of a started import with the command id stored with it (records.md §6.14), as
+ * `writeRow` does, at the row's `version` when its stored line carries one (`importStart` writes
+ * none; a later module of the server may). The store claims the command id before it judges the
+ * version, so a replay is never refused as `conflict`. A row whose command was carried out before
+ * is answered `'written'`, never refused: the `ValidationError` `key_reused` (an `upsert` row that
+ * was first created, then seen as an existing record after a crash, claims its id for an update),
+ * and a `NotFoundError` when `claimed(commandId)` says the id is in the command log (the replay
+ * found the record, but the importer cannot read it now). Any other refusal of the store is thrown
+ * as `writeRow` throws it.
  */
 export async function writeCommandRow(
   store: RecordStore,
   type: RecordTypeDef,
   mode: ImportMode,
-  row: { id: string | undefined; values: Values },
+  row: { id: string | undefined; version?: number | undefined; values: Values },
   commandId: string,
   claimed: (commandId: string) => Promise<boolean>,
   found: RowMatch = {},
