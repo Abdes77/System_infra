@@ -122,15 +122,13 @@ const tenantRoute = createRoute({
   validateSearch: validateTenantSearch as (raw: Record<string, unknown>) => object,
   // The plan and billing tabs draw `overrides.get` and the plans; they load with the tenant.
   gcTime: 0,
-  // On entry only: a tab that is chosen on the page asks for its own data.
-  loader: ({ cause, params }) =>
-    cause === 'stay'
-      ? undefined
-      : loadAll([
-          loadFresh(tenantQuery(params.tenantId)),
-          loadFresh(overridesQuery(params.tenantId)),
-          loadFresh(plansListQuery()),
-        ]),
+  // A tab chosen on the page changes only the search, which runs no loader: it asks for its own data.
+  loader: ({ params }) =>
+    loadAll([
+      loadFresh(tenantQuery(params.tenantId)),
+      loadFresh(overridesQuery(params.tenantId)),
+      loadFresh(plansListQuery()),
+    ]),
   component: function Tenant() {
     const { tenantId } = tenantRoute.useParams();
     const { tab } = validateTenantSearch(tenantRoute.useSearch() as Record<string, unknown>);

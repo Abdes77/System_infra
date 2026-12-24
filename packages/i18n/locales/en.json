@@ -2125,6 +2125,7 @@
         "limit": "{{name}}: from {{from}} to {{to}}",
         "noValue": "no value",
         "nothing": "No feature and no limit changes.",
+        "policy": "The billing policy changes from “{{from}}” to “{{to}}” at once: the days until the workspace is read-only or shut then follow the new one.",
         "overrides": "The overrides of this customer stay as they are."
       },
       "restore": {
@@ -2136,6 +2137,7 @@
       "issue": {
         "stale": "Someone else changed the plan while you had this open, so nothing was changed. The page shows the plan as it is now.",
         "unknown_plan": "Nothing was saved: this plan no longer exists.",
+        "unchecked": "It could not be checked whether this was saved. Load the page again before you repeat it.",
         "unknown_feature": "Nothing was saved: this feature no longer exists.",
         "key": {
           "required": "Type the name of the limit.",

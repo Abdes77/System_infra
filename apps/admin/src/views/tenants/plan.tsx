@@ -20,6 +20,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { api, errorCode } from '../../api';
+import { policiesQuery } from '../../routes/billing-policies/queries';
 import {
   limitDefault,
   limitName,
@@ -39,6 +40,7 @@ import {
 } from '../page-parts';
 import { overridesQuery } from './overrides-query';
 import { PresetSection } from './preset';
+import { REFUSALS, useReadNow } from './stage-form';
 
 type Feature = Overrides['features'][number];
 type Limit = Overrides['limits'][number];
@@ -91,11 +93,14 @@ type PlanChanges = {
   on: string[];
   off: string[];
   limits: { key: string; from: InForce; to: InForce }[];
+  /** The billing policies, by key, where the customer follows another one with the plan. */
+  policy: { from: string; to: string } | null;
 };
 
 function planChanges(data: Overrides, target: Plan): PlanChanges {
   const byPlan = data.features.filter((f) => f.override === null);
   const has = (key: string) => target.features.includes(key);
+  const policy = { from: data.billing.effectivePolicy, to: target.billingPolicy ?? 'default' };
   const now = new Map(data.limits.map((l) => [l.key, l]));
   /** The value in force without an override; null: no limit, or no value that is known. */
   const inForce = (key: string, set: number | null): InForce => {
@@ -119,6 +124,7 @@ function planChanges(data: Overrides, target: Plan): PlanChanges {
         to: inForce(key, target.limits[key] ?? null),
       }))
       .filter((l) => l.from.value !== l.to.value),
+    policy: data.billing.policy === null && policy.from !== policy.to ? policy : null,
   };
 }
 
@@ -234,9 +240,21 @@ function PlanView({
     sending.current = false;
     setBusy(false);
   };
+  const readNow = useReadNow(tenantId);
+  /**
+   * The problem after an answer that says nothing of the change, which may have arrived all the
+   * same: the customer is read again; null when the change is there.
+   */
+  const unanswered = async (landed: (now: Overrides) => boolean): Promise<string[] | null> => {
+    const now = await readNow();
+    if (!now) return issueKeys(NS, 'unchecked');
+    return landed(now) ? null : issueKeys(NS, 'unknown');
+  };
+  const isRefusal = (error: unknown) => REFUSALS.has(errorCode(error) ?? '');
   /** One change: said when it is saved, else the refusal, which is also answered. */
   const write = async (
     call: () => Promise<unknown>,
+    landed: (now: Overrides) => boolean,
     drawn: readonly string[] = [],
   ): Promise<IssueText | null> => {
     begin();
@@ -244,7 +262,11 @@ function PlanView({
     try {
       await call();
     } catch (error) {
-      refused = issueText(NS, error, drawn);
+      if (isRefusal(error)) refused = issueText(NS, error, drawn);
+      else {
+        const problem = await unanswered(landed);
+        if (problem) refused = { fields: {}, problem };
+      }
     }
     await reread();
     if (refused) setFailure(refused);
@@ -265,7 +287,13 @@ function PlanView({
   };
 
   const sendFeature = (key: string, enabled: boolean | null) =>
-    write(() => api.overrides.setFeature({ tenantId, key, enabled }));
+    write(
+      () => api.overrides.setFeature({ tenantId, key, enabled }),
+      (now) => now.features.find((f) => f.key === key)?.override === enabled,
+    );
+  /** Whether the override of a limit is `value`; null: there is none. */
+  const hasLimit = (key: string, value: number | null) => (now: Overrides) =>
+    (now.limits.find((l) => l.key === key)?.override ?? null) === value;
 
   const switchFeature = async (f: Feature, enabled: boolean | null) => {
     if (sending.current || f.override === enabled) return;
@@ -339,21 +367,31 @@ function PlanView({
     if (!q || sending.current) return;
     setQuestion({ ...q, problem: undefined });
     begin();
+    let sent = false;
+    let problem: string[] | null = null;
+    let stale = false;
     try {
       // The server keeps no version of this: the plan is read again, so that a change somebody
       // else made since the question was asked is not written over.
       const now = await api.overrides.get({ tenantId });
-      const stale = now.planKey !== q.from;
-      if (!stale) await api.overrides.setPlan({ tenantId, planKey: q.to });
-      await reread();
+      stale = now.planKey !== q.from;
+      if (!stale) {
+        sent = true;
+        await api.overrides.setPlan({ tenantId, planKey: q.to });
+      }
+    } catch (error) {
+      problem =
+        sent && !isRefusal(error)
+          ? await unanswered((now) => now.planKey === q.to)
+          : issueText(NS, error, []).problem;
+    }
+    await reread();
+    if (problem) setQuestion({ ...q, problem: t(problem) });
+    else {
       setQuestion({ ...q, open: false });
       setChosen(null);
       if (stale) setFailure({ fields: {}, problem: issueKeys(NS, 'stale') });
       else setSaid(t('planTab.saved'));
-    } catch (error) {
-      const { problem } = issueText(NS, error, []);
-      await reread();
-      setQuestion({ ...q, problem: problem ? t(problem) : undefined });
     }
     end();
   };
@@ -374,6 +412,7 @@ function PlanView({
     }
     const refused = await write(
       () => api.overrides.setLimit({ tenantId, key, value }),
+      hasLimit(key, value),
       ['key', 'value'],
     );
     if (refused) return;
@@ -383,7 +422,10 @@ function PlanView({
 
   const removeLimit = async (l: Limit) => {
     if (sending.current || l.override === null) return;
-    await write(() => api.overrides.setLimit({ tenantId, key: l.key, value: null }));
+    await write(
+      () => api.overrides.setLimit({ tenantId, key: l.key, value: null }),
+      hasLimit(l.key, null),
+    );
   };
 
   const fieldError = (name: string) => {
@@ -413,6 +455,9 @@ function PlanView({
     return (set === 0 ? zeroValue(t, l.key, number) : null) ?? cell(l.effective);
   };
   const changes = question?.changes;
+  const policies = useQuery({ ...policiesQuery(), enabled: Boolean(changes?.policy) });
+  const policyName = (key: string) =>
+    policies.data?.policies.find((p) => p.key === key)?.name || key;
 
   return (
     <div className="flex min-w-0 flex-col gap-8" data-slot="plan-tab">
@@ -730,6 +775,14 @@ function PlanView({
             ) : null}
             {changes.off.length + changes.on.length + changes.limits.length === 0 ? (
               <p className="m-0">{t('planTab.ask.nothing')}</p>
+            ) : null}
+            {changes.policy ? (
+              <p className="m-0" data-slot="plan-policy">
+                {t('planTab.ask.policy', {
+                  from: policyName(changes.policy.from),
+                  to: policyName(changes.policy.to),
+                })}
+              </p>
             ) : null}
             <p className="m-0">{t('planTab.ask.overrides')}</p>
           </div>
