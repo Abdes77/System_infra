@@ -130,3 +130,31 @@ From `DESCRIBE` on the first file; the columns that are used were found in all 1
   `geographic_entities` (lakes, beaches, rivers, mountains, bridges and the like), which are not businesses.
   Of that group only botanical gardens and nature reserves are mapped, to `park_trail`, as national parks are.
 - A mapped place may have a wide category: where no narrower one is mapped, it takes that of the nearest member of its hierarchy.
+
+## Packed
+
+- Kind: release
+- Release 2026-12-16.0, all 16 files, read from the public bucket and packed for all eight countries on 24 December 2026. Every file was thrown away.
+- Command: `node --max-old-space-size=3072 --import tsx tools/finder/probe.mjs --release 2026-12-16.0 --out <file>`. It ran once, on a
+  machine with 4 processors and 15 GB of memory that other programs used too, so the times are on the high side.
+
+| Country | Places | Square files | Region parts | Postal parts | City parts | Files | Largest file unpacked, MiB | Index unpacked, MiB | Packed, MB | Estimate, MB | City, no region | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SE | 440,638 | 296 | 1 | 1 | 1 | 300 | 2.0 | 0.0 | 32.8 | 36.9 | 296,748 | 11.9 |
+| FI | 214,747 | 203 | 1 | 1 | 1 | 207 | 1.6 | 0.0 | 16.5 | 18.3 | 173,733 | 6.6 |
+| NO | 235,666 | 232 | 1 | 1 | 1 | 236 | 1.6 | 0.0 | 18.2 | 20.4 | 73,433 | 7.5 |
+| FR | 2,462,644 | 1,413 | 1 | 1 | 6 | 1,422 | 4.0 | 0.2 | 202.3 | 236.5 | 1,136,861 | 68.7 |
+| IE | 120,935 | 86 | 1 | 1 | 1 | 90 | 1.6 | 0.0 | 10.0 | 10.6 | 78,733 | 3.3 |
+| GB | 3,353,171 | 1,781 | 1 | 1 | 4 | 1,788 | 4.0 | 0.2 | 273.7 | 325.8 | 835,215 | 83.6 |
+| US | 16,733,769 | 9,573 | 1 | 1 | 7 | 9,583 | 4.0 | 1.2 | 1303.0 | 1660.8 | 68,883 | 412 |
+| CA | 1,623,218 | 2,512 | 1 | 1 | 2 | 2,517 | 4.0 | 0.3 | 128.7 | 152.4 | 33,731 | 48.6 |
+| All | 25,184,788 | 16,096 | 8 | 8 | 23 | 16,143 | 4.0 | | 1985.1 | 2461.7 | 2,697,317 | |
+
+- **Within every bound.** Peak memory of the whole process, DuckDB included: 3.2 GiB (bound 6). Work folder: 3.8 GiB at most, looked at twice a
+  second (bound 12). Largest file unpacked: 4,194,294 bytes (bound 4,194,304; lists are filled up to it on purpose). Reading took 13 minutes, all of it 24.
+- The packed files are 19% smaller than the estimate under `## Per country`, as expected there.
+- The rows of each country are those of `## Per country`. Of the places kept by the three rules 67 have no name and were dropped (GB 35, US 28,
+  FR 3, CA 1). No place was without a position or an id, no id came twice in a country, and no dataset was new.
+- "City, no region" are kept places that name a city and no region, as the index folds the names. It is most places of FI (80.9%), SE (67.3%) and IE (65.1%), and 46.2% in FR,
+  31.2% in NO, 24.9% in GB, 2.1% in CA, 0.4% in US. A search in a region does not find them.
+- Seconds are for packing one country. Not run: a second time, and any other release.

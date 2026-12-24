@@ -62,7 +62,8 @@ const REQUIRED = [
 
 export const readDatasets = () => JSON.parse(readFileSync(join(here, 'datasets.json'), 'utf8'));
 
-const text = (value) => `'${String(value).replaceAll("'", "''")}'`;
+/** A text as SQL. */
+export const text = (value) => `'${String(value).replaceAll("'", "''")}'`;
 const list = (values) => `[${values.map(text).join(', ')}]::VARCHAR[]`;
 
 /** The Parquet files of a release, from the bucket's own list. */
@@ -78,7 +79,8 @@ export async function releaseFiles(release, get = fetch) {
   return files.sort();
 }
 
-function folderFiles(folder) {
+/** The Parquet files of a folder, by name. */
+export function folderFiles(folder) {
   const files = readdirSync(folder)
     .filter((n) => n.endsWith('.parquet'))
     .sort()
