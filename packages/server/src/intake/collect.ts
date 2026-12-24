@@ -353,9 +353,9 @@ registerCollector('files', collectFiles);
  */
 export const READ_MAX_CELLS = 1_500_000;
 /**
- * The most bytes a file unpacks to, and the most characters its cells give out. The memory of a read
- * follows them: about 3.6 bytes for each byte of text in a zip, so at most some 360 MB of the 2 GB a
- * worker has. A workbook of `READ_MAX_CELLS` ordinary cells unpacks to 70 to 95 MB.
+ * The most bytes a file unpacks to, and the most characters its cells give out: a workbook of
+ * `READ_MAX_CELLS` ordinary cells unpacks to 70 to 95 MB. The text files of a zip may unpack to
+ * `maxBytes` together only, which the reader sees to.
  */
 export const READ_MAX_UNPACKED_BYTES = 100_000_000;
 /**

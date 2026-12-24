@@ -9,6 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
+import { INTAKE_LIMITS } from '@erp/config';
 import { commitChange, getTenantDb, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -316,8 +317,13 @@ it.each<[shape: string, file: () => File]>([
     ],
   ],
   [
-    '99 MB of text in a zip',
-    () => ['text.zip', zipped([['a.csv', `A,B\n${`${LONG},b\n`.repeat(124_000)}`]])],
+    // The text files of a zip may unpack to `maxBytes` together, the most bytes of any one file.
+    'text in a zip',
+    () => {
+      const line = `${LONG},b\n`;
+      const lines = Math.floor(INTAKE_LIMITS.fileBytes.default / line.length) - 1;
+      return ['text.zip', zipped([['a.csv', `A,B\n${line.repeat(lines)}`]])];
+    },
   ],
 ])(
   'the largest file of its shape, %s: every slice under 18 s',
