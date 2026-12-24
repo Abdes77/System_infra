@@ -1,22 +1,55 @@
 // The billing user's choice of plan and seats on `/billing` (TUI08, QU08.9), only with
 // `billing.self_service`. What is offered follows the answer of `billing.plans`: with a current
 // subscription "See what changes" and a confirm step; without one "Continue to payment", which the
-// page sends the same way as "Add payment". Nothing is changed before the confirm step, and after
-// an answer that got lost the state is read again before a new try is offered.
+// page sends the same way as "Add payment". Nothing is changed before the confirm step; "Confirm"
+// first reads whether the workspace and the price are still those of the preview, and gets new
+// figures when they are not. After an answer that got lost the state is read again before a new try
+// is offered.
 import { useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
 import { type UseQueryResult, useMutation } from '@tanstack/react-query';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
-import { api, errorCode, queryClient } from '../../api';
+import { api, errorCode, meQuery, queryClient } from '../../api';
 import { billingStatusQuery } from './billing';
-import { ConfirmChange, type Step, type Terms } from './confirm-change';
-import { mayChoose, PlanCards, type Plans, planNameOf } from './plan-cards';
+import { ConfirmChange, type Preview, type Step, type Terms } from './confirm-change';
+import { lacksFeatures, mayChoose, PlanCards, type Plans, planNameOf } from './plan-cards';
 import { type BillingProblem, billingProblem } from './problems';
+
+const askPlans = async (): Promise<Plans> => {
+  try {
+    return await api.billing.plans();
+  } catch (error) {
+    // `billing.self_service` was switched off meanwhile: the page then says how to change the plan.
+    if (errorCode(error) === 'NOT_FOUND') {
+      void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+    }
+    throw error;
+  }
+};
 
 export const billingPlansQuery = () => ({
   queryKey: ['billing-plans'] as const,
-  queryFn: () => api.billing.plans(),
+  queryFn: askPlans,
 });
+
+/** The plans asked for now: never the answer of a question that was already on its way. */
+const readPlans = async (): Promise<Plans> => {
+  const now = await askPlans();
+  queryClient.setQueryData<Plans>(billingPlansQuery().queryKey, now);
+  return now;
+};
+
+/** What the figures of a preview rest on: plan and seats before it, the price of the plan after. */
+const basisOf = (plans: Plans, planKey: string): string =>
+  JSON.stringify([
+    plans.current.planKey,
+    plans.current.seats,
+    plans.plans.find((plan) => plan.key === planKey)?.price ?? null,
+  ]);
+
+/** The workspace has exactly this plan and these seats. */
+const has = (plans: Plans, terms: Terms | undefined): boolean =>
+  plans.current.planKey === terms?.planKey && plans.current.seats === terms.seats;
 
 const SEATS_MAX = 100_000;
 /** The refusals that are about the number typed in the seats field. */
@@ -28,6 +61,7 @@ type Outcome = 'done' | 'checking' | 'notShown' | 'unknown';
 
 export function ChangePlan({
   plans,
+  features,
   usedSeats,
   paysNow,
   paying,
@@ -38,6 +72,8 @@ export function ChangePlan({
   heading,
 }: {
   plans: UseQueryResult<Plans>;
+  /** What the workspace can use now, for a plan that is not in the list. */
+  features: readonly string[];
   usedSeats: number;
   /** A running trial ends with the payment. */
   paysNow: boolean;
@@ -55,9 +91,11 @@ export function ChangePlan({
   const [picked, setPicked] = useState<string>();
   const [typed, setTyped] = useState<string>();
   const [problem, setProblem] = useState<BillingProblem>();
-  const [note, setNote] = useState<'choose' | 'unchanged'>();
+  const [note, setNote] = useState<'choose' | 'empty' | 'unchanged'>();
   const [step, setStep] = useState<Step>();
   const [outcome, setOutcome] = useState<Outcome>();
+  /** From "Confirm" until its answer, or the state after a lost one, is known. */
+  const [working, setWorking] = useState(false);
   const seeButton = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<'see' | 'seats'>('see');
   /** One call at a time: set in the same moment as the call, before the page is drawn again. */
@@ -66,6 +104,14 @@ export function ChangePlan({
   const version = useRef(0);
   const sent = useRef<Terms>(undefined);
   const retried = useRef(false);
+  /** False once the user has left: nothing more is sent. */
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const preview = useMutation({ mutationFn: (terms: Terms) => api.billing.preview(terms) });
   const change = useMutation({
@@ -89,6 +135,14 @@ export function ChangePlan({
     const active = document.activeElement;
     if (!active?.isConnected || active === document.body) heading.current?.focus();
   }, [loaded, heading]);
+  // A change that did not show at first shows now.
+  useEffect(() => {
+    if (outcome !== 'notShown' && outcome !== 'unknown') return;
+    if (!data || !has(data, sent.current)) return;
+    setPicked(undefined);
+    setTyped(undefined);
+    setOutcome('done');
+  }, [outcome, data]);
 
   const title = (
     <h2 ref={heading} id="billing-change-title" tabIndex={-1} className="m-0 text-base font-bold">
@@ -132,15 +186,12 @@ export function ChangePlan({
 
   const { current } = data;
   const subscribed = current.seats !== null;
-  const chosen =
-    picked && mayChoose(data, picked)
-      ? picked
-      : mayChoose(data, current.planKey)
-        ? current.planKey
-        : undefined;
+  // A picked plan that left the list is not replaced by another one: the user chooses again.
+  const wanted = picked ?? current.planKey;
+  const chosen = mayChoose(data, wanted) ? wanted : undefined;
   const seats = typed ?? String(current.seats ?? Math.max(usedSeats, 1));
   const unsure = outcome === 'checking' || outcome === 'unknown';
-  const busy = paying || preview.isPending || change.isPending || outcome === 'checking';
+  const busy = paying || working || preview.isPending || outcome === 'checking';
   const said = problem ?? (subscribed ? undefined : payProblem);
   const seatsWrong = said !== undefined && SEAT_PROBLEMS.has(said.key);
 
@@ -169,18 +220,30 @@ export function ChangePlan({
   const readAgain = async () => {
     sending.current = true;
     setOutcome('checking');
-    const answer = await plans.refetch();
-    sending.current = false;
-    if (answer.isError || !answer.data) return setOutcome('unknown');
-    const now = answer.data.current;
-    const arrived = now.planKey === sent.current?.planKey && now.seats === sent.current.seats;
-    if (arrived) {
-      setPicked(undefined);
-      setTyped(undefined);
+    try {
+      const arrived = has(await readPlans(), sent.current);
+      if (arrived) {
+        setPicked(undefined);
+        setTyped(undefined);
+      }
+      setOutcome(arrived ? 'done' : 'notShown');
+      void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+    } catch {
+      setOutcome('unknown');
+    } finally {
+      sending.current = false;
     }
-    setOutcome(arrived ? 'done' : 'notShown');
-    void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
   };
+
+  const stepOf = (terms: Terms, from: Plans, answer: Preview, renewed: boolean): Step => ({
+    terms,
+    preview: answer,
+    before: { plan: planNameOf(from, from.current.planKey), seats: from.current.seats ?? 0 },
+    after: { plan: planNameOf(from, terms.planKey) },
+    basis: basisOf(from, terms.planKey),
+    lacks: lacksFeatures(from, terms.planKey, features),
+    renewed,
+  });
 
   const see = (terms: Terms) => {
     const asked = version.current;
@@ -190,13 +253,7 @@ export function ChangePlan({
         if (asked !== version.current) return;
         sending.current = false;
         returnTo.current = 'see';
-        setStep({
-          terms,
-          preview: answer,
-          before: { plan: planNameOf(data, current.planKey), seats: current.seats ?? 0 },
-          after: { plan: planNameOf(data, terms.planKey) },
-          renewed: false,
-        });
+        setStep(stepOf(terms, data, answer, false));
       },
       onError: (error) => {
         if (asked !== version.current) return;
@@ -207,47 +264,66 @@ export function ChangePlan({
     });
   };
 
-  const confirm = () => {
+  /** New figures for the same terms, from the workspace as it is now; the user confirms again. */
+  const renew = async (terms: Terms, now: Plans) => {
+    if (!alive.current) return;
+    returnTo.current = 'see';
+    if (has(now, terms)) {
+      setNote('unchanged');
+      return setStep(undefined);
+    }
+    if (now.current.seats === null || !mayChoose(now, terms.planKey)) {
+      const gone = now.current.seats === null ? 'noSubscription' : 'planNotAvailable';
+      setProblem({ key: `problems.${gone}` });
+      return setStep(undefined);
+    }
+    const answer = await preview.mutateAsync(terms);
+    if (alive.current) setStep(stepOf(terms, now, answer, true));
+  };
+
+  /** Sends the change of `shown`. It throws only what says that nothing was changed. */
+  const send = async (shown: Step) => {
+    const { terms } = shown;
+    // The figures hold only for the workspace and the price they were made for: another tab, or
+    // staff, may have changed them since.
+    const now = await readPlans();
+    if (!alive.current) return;
+    if (basisOf(now, terms.planKey) !== shown.basis) return renew(terms, now);
+    sent.current = terms;
+    try {
+      await change.mutateAsync({ ...terms, prorationDate: shown.preview.prorationDate });
+    } catch (error) {
+      if (!alive.current) return;
+      if (billingProblem(error).key === 'problems.previewExpired') {
+        return renew(terms, await readPlans());
+      }
+      if (REFUSED.has(errorCode(error) ?? '')) throw error;
+      returnTo.current = 'see';
+      setStep(undefined);
+      return readAgain();
+    }
+    setPicked(undefined);
+    setTyped(undefined);
+    setStep(undefined);
+    setOutcome('done');
+  };
+
+  const confirm = async () => {
     if (!step || sending.current) return;
     sending.current = true;
-    sent.current = step.terms;
+    setWorking(true);
     setStep({ ...step, renewed: false });
-    change.mutate(
-      { ...step.terms, prorationDate: step.preview.prorationDate },
-      {
-        onSuccess: () => {
-          sending.current = false;
-          setPicked(undefined);
-          setTyped(undefined);
-          setStep(undefined);
-          setOutcome('done');
-        },
-        onError: (error) => {
-          if (billingProblem(error).key === 'problems.previewExpired') {
-            preview.mutate(step.terms, {
-              onSuccess: (answer) => {
-                sending.current = false;
-                setStep({ ...step, preview: answer, renewed: true });
-              },
-              onError: (again) => {
-                sending.current = false;
-                refuse(again);
-                setStep(undefined);
-              },
-            });
-            return;
-          }
-          setStep(undefined);
-          if (REFUSED.has(errorCode(error) ?? '')) {
-            sending.current = false;
-            refuse(error);
-          } else {
-            returnTo.current = 'see';
-            void readAgain();
-          }
-        },
-      },
-    );
+    try {
+      await send(step);
+    } catch (error) {
+      if (alive.current) {
+        refuse(error);
+        setStep(undefined);
+      }
+    } finally {
+      sending.current = false;
+      setWorking(false);
+    }
   };
 
   const submit = (event: FormEvent) => {
@@ -257,7 +333,7 @@ export function ChangePlan({
     setProblem(undefined);
     setNote(undefined);
     setOutcome(undefined);
-    if (!chosen) return setNote('choose');
+    if (!chosen) return setNote(data.plans.some((plan) => plan.price) ? 'choose' : 'empty');
     const count = Number(seats);
     if (!Number.isInteger(count) || count < 1 || count > SEATS_MAX) {
       setProblem({ key: 'problems.seatsOutOfRange' });
@@ -287,6 +363,7 @@ export function ChangePlan({
             plans={data}
             chosen={chosen}
             onChoose={(planKey) => {
+              if (paying) return;
               setPicked(planKey);
               edit();
             }}
@@ -302,9 +379,12 @@ export function ChangePlan({
               max={SEATS_MAX}
               className="w-32"
               value={seats}
+              // The payment page that is being asked for has the number as it was sent.
+              readOnly={paying}
               aria-invalid={seatsWrong || undefined}
               aria-describedby={said ? 'billing-seats-problem' : undefined}
               onChange={(event) => {
+                if (paying) return;
                 setTyped(event.target.value);
                 edit();
               }}
@@ -318,6 +398,11 @@ export function ChangePlan({
           {!subscribed && paysNow ? (
             <p id="billing-pays-now" className="m-0 text-sm">
               {t('page.paysNow')}
+            </p>
+          ) : null}
+          {!subscribed && chosen && lacksFeatures(data, chosen, features) ? (
+            <p data-slot="plan-lacks" className="m-0 text-sm">
+              {t('change.lacks')}
             </p>
           ) : null}
           <Button
@@ -347,8 +432,8 @@ export function ChangePlan({
       ) : null}
       <ConfirmChange
         step={step}
-        busy={change.isPending || (step !== undefined && preview.isPending)}
-        onConfirm={confirm}
+        busy={working}
+        onConfirm={() => void confirm()}
         onClose={() => {
           returnTo.current = 'see';
           setStep(undefined);

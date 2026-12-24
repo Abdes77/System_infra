@@ -261,6 +261,21 @@ describe('which case the page offers', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it('"Check again" finds the subscription: its cards, and nothing more to pay', async () => {
+    stub['billing.status'].mockResolvedValue(trial());
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    stub['billing.checkout'].mockRejectedValueOnce(invalid('payment_processing'));
+    await open();
+    await click(button(en.billing.page.continue));
+    stub['billing.checkout'].mockRejectedValue(invalid('has_subscription'));
+    stub['billing.plans'].mockResolvedValue(plansOf(5));
+    await click(button(en.billing.page.checkAgain));
+    expect(alerts()).toContain(problems.hasSubscription);
+    expect(see()).toBeDefined();
+    expect(button(en.billing.page.continue)).toBeUndefined();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+  });
+
   it('back from the payment page with no status yet: no cards', async () => {
     stub['billing.status'].mockResolvedValue(trial());
     stub['billing.plans'].mockResolvedValue(plansOf(null));
@@ -342,8 +357,10 @@ describe('the confirm step', () => {
     expect(calls('billing.change')).toEqual([]);
     expect(accessProblems(document.body)).toEqual([]);
 
-    stub['billing.change'].mockResolvedValue({ planKey: 'team', seats: 8 });
-    stub['billing.plans'].mockResolvedValue(plansOf(8, 'team'));
+    stub['billing.change'].mockImplementation(async () => {
+      stub['billing.plans'].mockResolvedValue(plansOf(8, 'team'));
+      return { planKey: 'team', seats: 8 };
+    });
     const asked = { plans: calls('billing.plans').length, status: calls('billing.status').length };
     await act(async () => {
       confirm()?.click();
@@ -528,16 +545,19 @@ describe('refusals', () => {
 });
 
 describe('a lost answer', () => {
-  const lose = async () => {
-    stub['billing.change'].mockRejectedValue(new TypeError('Failed to fetch'));
+  /** `then`: what is so from the moment the change was sent. */
+  const lose = async (then: () => void = () => {}) => {
+    stub['billing.change'].mockImplementation(async () => {
+      then();
+      throw new TypeError('Failed to fetch');
+    });
     await open();
     await toConfirm();
   };
 
   it('reads the state before anything else and says done when the change arrived', async () => {
-    await lose();
     const state = later<ReturnType<typeof plansOf>>();
-    stub['billing.plans'].mockReturnValue(state.promise);
+    await lose(() => stub['billing.plans'].mockReturnValue(state.promise));
     await click(confirm());
     expect(dialog()).toBeNull();
     expect(statuses()).toContain(words.checking);
@@ -562,8 +582,7 @@ describe('a lost answer', () => {
   });
 
   it('when the state cannot be read: no new try, "Check again" reads', async () => {
-    await lose();
-    stub['billing.plans'].mockRejectedValue(new TypeError('Failed to fetch'));
+    await lose(() => stub['billing.plans'].mockRejectedValue(new TypeError('Failed to fetch')));
     await click(confirm());
     expect(alerts()).toContain(words.unknown);
     expect(see()).toBeUndefined();
@@ -575,9 +594,198 @@ describe('a lost answer', () => {
     expect(statuses()).toContain(words.done);
     expect(calls('billing.preview')).toHaveLength(1);
   });
+
+  it('a change that shows later is said as done by itself, and never sent twice', async () => {
+    await lose();
+    await click(confirm());
+    expect(alerts()).toContain(words.notShown);
+    stub['billing.plans'].mockResolvedValue(plansOf(7));
+    await act(async () => queryClient.invalidateQueries({ queryKey: ['billing-plans'] }));
+    await settle();
+    expect(statuses()).toContain(words.done);
+    expect(alerts()).toEqual([]);
+    expect(calls('billing.change')).toHaveLength(1);
+  });
+});
+
+describe('the workspace, the plans or the feature change meanwhile', () => {
+  it('another tab changed the seats: nothing is sent, new figures are confirmed again', async () => {
+    const renewed = {
+      ...PREVIEW,
+      dueNow: { amount: 0, currency: 'eur' },
+      prorationDate: PREVIEW.prorationDate + 60,
+    };
+    stub['billing.preview'].mockResolvedValueOnce(PREVIEW).mockResolvedValueOnce(renewed);
+    await open();
+    await toConfirm();
+    stub['billing.plans'].mockResolvedValue(plansOf(9));
+    await click(confirm());
+    expect(calls('billing.change')).toEqual([]);
+    expect(dialog()?.textContent).toContain(words.newFigures);
+    expect(row('seatsBefore')).toBe('9');
+    expect(row('seatsAfter')).toBe('7');
+    expect(row('dueNow')).toBe(money(0));
+    await click(confirm());
+    expect(calls('billing.change')).toEqual([
+      { planKey: 'standard', seats: 7, prorationDate: renewed.prorationDate },
+    ]);
+    expect(statuses()).toContain(words.done);
+  });
+
+  it('another price of the chosen plan: nothing is sent, new figures', async () => {
+    await open();
+    await toConfirm();
+    const dearer = plan('standard', {
+      price: { unitAmount: 1500, currency: 'eur', interval: 'month' },
+    });
+    stub['billing.plans'].mockResolvedValue(plansOf(5, 'standard', [dearer]));
+    await click(confirm());
+    expect(calls('billing.change')).toEqual([]);
+    expect(calls('billing.preview')).toHaveLength(2);
+    expect(dialog()?.textContent).toContain(words.newFigures);
+  });
+
+  it('another tab made the same change: nothing is sent, says that this is what there is', async () => {
+    await open();
+    await toConfirm();
+    stub['billing.plans'].mockResolvedValue(plansOf(7));
+    await click(confirm());
+    expect(calls('billing.change')).toEqual([]);
+    expect(dialog()).toBeNull();
+    expect(statuses()).toContain(words.unchanged);
+    expect(document.activeElement).toBe(see());
+  });
+
+  it('the subscription ended: nothing is sent, and "Continue to payment" is the way on', async () => {
+    await open();
+    await toConfirm();
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    await click(confirm());
+    expect(calls('billing.change')).toEqual([]);
+    expect(alerts()).toContain(problems.noSubscription);
+    expect(button(en.billing.page.continue)).toBeDefined();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+  });
+
+  it('what the workspace has cannot be read before the change: nothing is sent', async () => {
+    await open();
+    await toConfirm();
+    stub['billing.plans'].mockRejectedValue(new TypeError('Failed to fetch'));
+    await click(confirm());
+    expect(calls('billing.change')).toEqual([]);
+    expect(dialog()).toBeNull();
+    expect(alerts()).toContain(problems.other);
+    expect(statuses()).not.toContain(words.done);
+  });
+
+  it('the user leaves before the change was sent: it is not sent', async () => {
+    const state = later<ReturnType<typeof plansOf>>();
+    await open();
+    await toConfirm();
+    stub['billing.plans'].mockReturnValue(state.promise);
+    await click(confirm());
+    page?.unmount();
+    page = undefined;
+    await act(async () => state.answer(plansOf()));
+    await settle();
+    expect(calls('billing.change')).toEqual([]);
+  });
+
+  it('a chosen plan that leaves the list is not replaced by another one', async () => {
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    await open();
+    await click(radio('team'));
+    stub['billing.plans'].mockResolvedValue(plansOf(null, 'standard', [plan('standard')]));
+    await act(async () => queryClient.invalidateQueries({ queryKey: ['billing-plans'] }));
+    await settle();
+    expect(radio('standard')?.checked).toBe(false);
+    await click(button(en.billing.page.continue));
+    expect(statuses()).toContain(words.choose);
+    expect(calls('billing.checkout')).toEqual([]);
+  });
+
+  it('self service switched off: the page says how to change the plan', async () => {
+    await open();
+    await type('7');
+    features = ['core'];
+    stub['billing.preview'].mockRejectedValue(refusal('NOT_FOUND'));
+    stub['billing.plans'].mockRejectedValue(refusal('NOT_FOUND'));
+    await click(see());
+    await settle();
+    expect(host().querySelector('[data-slot="billing-change"]')).toBeNull();
+    expect(text()).toContain(en.billing.page.changeWrite);
+  });
+
+  it('the form stands still while a payment page is asked for', async () => {
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    stub['billing.checkout'].mockReturnValue(new Promise(() => {}));
+    await open();
+    await type('8');
+    await click(button(en.billing.page.continue));
+    await type('9');
+    await click(radio('team'));
+    expect(seatsField()?.value).toBe('8');
+    expect(radio('standard')?.checked).toBe(true);
+    expect(calls('billing.checkout')).toEqual([{ planKey: 'standard', seats: 8 }]);
+  });
+
+  it('back from a payment that arrived: the cards of the new subscription, nothing to pay', async () => {
+    await open(<BillingPage checkoutDone />);
+    expect(text()).toContain(en.billing.page.received);
+    expect(see()).toBeDefined();
+    expect(button(en.billing.page.continue)).toBeUndefined();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+  });
+});
+
+describe('a plan with less than there is now', () => {
+  const full = plan('standard', { features: ['core', 'records.csv'] });
+  const small = plan('small');
+
+  it('is said in the confirm step, and not for more seats of the same plan', async () => {
+    stub['billing.plans'].mockResolvedValue(plansOf(5, 'standard', [full, small]));
+    await open();
+    await toConfirm();
+    expect(dialog()?.textContent).not.toContain(words.lacks);
+    await click(cancel());
+    await click(radio('small'));
+    await click(see());
+    expect(dialog()?.textContent).toContain(words.lacks);
+    expect(accessProblems(document.body)).toEqual([]);
+  });
+
+  it('is said before "Continue to payment", which has no confirm step', async () => {
+    stub['billing.plans'].mockResolvedValue(plansOf(null, 'standard', [full, small]));
+    await open();
+    expect(text()).not.toContain(words.lacks);
+    await click(radio('small'));
+    expect(text()).toContain(words.lacks);
+  });
+
+  it('for a plan that is not listed, what the workspace can use is compared', async () => {
+    features = ['core', 'billing.self_service', 'records.csv'];
+    stub['billing.plans'].mockResolvedValue(plansOf(5, 'partner-7', [small]));
+    await open();
+    await click(radio('small'));
+    await click(see());
+    expect(dialog()?.textContent).toContain(words.lacks);
+  });
 });
 
 describe('amounts', () => {
+  it('says that tax may come on top, and names an amount below zero a credit', async () => {
+    stub['billing.preview'].mockResolvedValue({
+      ...PREVIEW,
+      dueNow: { amount: -250, currency: 'eur' },
+    });
+    await open();
+    await toConfirm('4');
+    expect(row('dueNow')).toBe(money(-250));
+    expect(dialog()?.textContent).toContain(words.dueNowCredit);
+    expect(dialog()?.textContent).not.toContain(words.nextCredit);
+    expect(dialog()?.textContent).toContain(words.tax);
+  });
+
   it('a credit and zero are shown as the server sent them', async () => {
     stub['billing.preview'].mockResolvedValue({
       ...PREVIEW,
@@ -624,6 +832,8 @@ describe('amounts', () => {
           preview: { dueNow, next, prorationDate: 1 },
           before: { plan: 'Standard', seats: 5 },
           after: { plan: 'Team' },
+          basis: '',
+          lacks: false,
           renewed: false,
         }),
       );
@@ -681,6 +891,15 @@ describe('the states', () => {
     await open();
     expect(text()).toContain(words.empty);
     expect(see()).toBeUndefined();
+  });
+
+  it('only plans without a price: says that there is none to choose, not "choose one"', async () => {
+    const list = [plan('standard', { price: null })];
+    stub['billing.plans'].mockResolvedValue(plansOf(null, 'standard', list));
+    await open();
+    await click(button(en.billing.page.continue));
+    expect(statuses()).toContain(words.empty);
+    expect(calls('billing.checkout')).toEqual([]);
   });
 
   it('error: said with "Try again", which loads the plans; "Add payment" stays meanwhile', async () => {

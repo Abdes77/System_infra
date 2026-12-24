@@ -16,6 +16,17 @@ export const planNameOf = (plans: Plans, key: string): string =>
 export const mayChoose = (plans: Plans, key: string): boolean =>
   plans.plans.some((plan) => plan.key === key && plan.price !== null);
 
+/**
+ * The plan `key` does not include everything the workspace's plan has now (for a plan that is not
+ * listed: everything the workspace can use). Only said; the server decides what works.
+ */
+export const lacksFeatures = (plans: Plans, key: string, usable: readonly string[]): boolean => {
+  const featuresOf = (planKey: string) =>
+    plans.plans.find((plan) => plan.key === planKey)?.features;
+  const after = featuresOf(key) ?? [];
+  return (featuresOf(plans.current.planKey) ?? usable).some((name) => !after.includes(name));
+};
+
 function Card({
   plan,
   planKey,

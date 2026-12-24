@@ -182,6 +182,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
         checkout.reset();
         portal.reset();
         void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+        void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
       }
       focusNext.current = has ? 'portal' : 'check';
     },
@@ -239,7 +240,8 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
     !processing && !held && !paid && !subscribed && (unpaid || portalMissing || notProcessed);
   // With the plan cards, "Continue to payment" stands there; without their answer, the button.
   const canAdd = mayPay && (!selfService || plansFailed);
-  const choosing = selfService && !processing && !held && !(paid && !subscribed);
+  // While a payment may be under way only a known subscription can be changed, nothing new paid.
+  const choosing = selfService && !processing && (subscribed || (!held && !paid));
   const problem = invalid ?? (paid ? undefined : refusal);
   const seatsWrong = problem !== undefined && SEAT_PROBLEMS.has(problem.key);
   // While a payment page is on its way, "Cancel" could not stop it.
@@ -413,6 +415,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
       {choosing ? (
         <ChangePlan
           plans={plans}
+          features={me?.features ?? []}
           usedSeats={status.seats.used}
           paysNow={status.state === 'trialing'}
           paying={leaving}

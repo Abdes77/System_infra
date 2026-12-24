@@ -27,7 +27,11 @@ export interface Step {
   preview: Preview;
   before: { plan: string; seats: number };
   after: { plan: string };
-  /** These figures replaced older ones that had expired. */
+  /** What the figures rest on (`basisOf`): when it moved, they are fetched again. */
+  basis: string;
+  /** The plan after the change does not include everything there is now. */
+  lacks: boolean;
+  /** These figures replaced older ones that had expired or no longer held. */
   renewed: boolean;
 }
 
@@ -54,7 +58,11 @@ export function ConfirmChange({
         ['planAfter', t('change.planAfter'), step.after.plan],
         ['seatsBefore', t('change.seatsBefore'), String(step.before.seats)],
         ['seatsAfter', t('change.seatsAfter'), String(step.terms.seats)],
-        ['dueNow', t('change.dueNow'), money(step.preview.dueNow)],
+        [
+          'dueNow',
+          t(step.preview.dueNow.amount < 0 ? 'change.dueNowCredit' : 'change.dueNow'),
+          money(step.preview.dueNow),
+        ],
         [
           'next',
           t(step.preview.next.amount < 0 ? 'change.nextCredit' : 'change.next'),
@@ -91,6 +99,12 @@ export function ConfirmChange({
             </div>
           ))}
         </dl>
+        <p className="m-0 text-sm text-muted-foreground">{t('change.tax')}</p>
+        {step?.lacks ? (
+          <p data-slot="plan-lacks" className="m-0 text-sm">
+            {t('change.lacks')}
+          </p>
+        ) : null}
         <p role="status" className="m-0 text-sm">
           {busy ? t('change.changing') : step?.renewed ? t('change.newFigures') : ''}
         </p>
