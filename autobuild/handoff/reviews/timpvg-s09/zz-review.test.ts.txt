@@ -1,0 +1,853 @@
+// Both Google sources read as an attacker would (TIMPVGS09): by someone with a Google account and with
+// links, tab names, cells and contact texts of their own choosing, and by a Google whose answers are
+// wrong. The rows H1 to H13 are those of the step's report. What the runner itself holds is shown in
+// harden.test.ts, and what an ordinary read must give in the tests beside this file.
+//
+// Two ways to ask. `quick` puts the connector's own `build` and `read` behind the real runner and the
+// real source, with no gate and no database between them, so thousands of wrong answers can be tried.
+// `startSource` of the kit sends everything through `callConnector` and the gate, where that matters.
+import type { Json, JsonObject } from '@erp/config';
+import type { EgressRequest, EgressResponse } from '@erp/egress';
+import { isValidTimeZone } from '@erp/scheduling';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConnectorInputError } from '../../../src/connectors/index.ts';
+import type { ConnectorDef } from '../../../src/connectors/registry.ts';
+import {
+  googleContacts as contactsConnector,
+  isTab,
+  type SheetCell,
+  googleSheets as sheetsConnector,
+} from '../../../src/connectors/types/google.ts';
+import {
+  currencyOf,
+  headerText,
+  readLink,
+  type SheetRow,
+  sheetCell,
+  sheetFields,
+} from '../../../src/intake/sources/google-sheets-cells.ts';
+import {
+  type CallOutcome,
+  getIntakeSource,
+  type IntakeSource,
+  joinFields,
+  type OpenSource,
+  type Outcome,
+  openSource,
+  type Paged,
+  type PageQuery,
+  type ReadQuery,
+  type ReadState,
+  readPage,
+  readSlice,
+  SOURCE_LIMITS,
+  type SourceContext,
+  type SourceErrorCode,
+  type SourceField,
+  type SourceNotice,
+  type SourceObject,
+  type SourcePage,
+} from '../../../src/intake/sources/index.ts';
+import { askSource } from '../../../src/intake/sources/run.ts';
+import { formsOf, foundIn } from '../../connectors/needles.ts';
+import { googleError, json } from './fakes/google.ts';
+import { googleContactsFake } from './fakes/google-contacts.ts';
+import { googleSheetsFake, MASKS, SPREADSHEET_A, SPREADSHEET_B } from './fakes/google-sheets.ts';
+import {
+  badRequest,
+  type Fault,
+  faults,
+  kitClock,
+  prepareKit,
+  type SourceFake,
+  type StartedSource,
+  startSource,
+} from './kit.ts';
+
+/** The connections of `quick`: their token is never sent, so it is not looked after either. */
+const unsigned = vi.hoisted(() => new Set<string>());
+vi.mock('../../../src/connectors/oauth/refresh.ts', async (original) => {
+  const real = await original<typeof import('../../../src/connectors/oauth/refresh.ts')>();
+  const refreshConnection: typeof real.refreshConnection = async (db, actor, id, options) =>
+    unsigned.has(id)
+      ? { ok: true, refreshed: false }
+      : real.refreshConnection(db, actor, id, options);
+  return { ...real, refreshConnection };
+});
+
+const sourceOf = (key: string): IntakeSource => {
+  const found = getIntakeSource(key);
+  if (found === undefined) throw new Error(`the source ${key} is not registered`);
+  return found;
+};
+const sheets = sourceOf('google_sheets');
+const contacts = sourceOf('google_contacts');
+
+// Some of the answers here are as large as one may be.
+vi.setConfig({ testTimeout: 60_000 });
+
+const PEOPLE = 'contacts';
+const GROUPS = 'contact_groups';
+const ID = 'erpHardenSheet-000000001';
+const OTHER = 'erpHardenSheet-000000002';
+const KEY = `${ID}:1`;
+const SHEET_PARAMS = { spreadsheets: [ID, OTHER] };
+const OFFICIAL = `https://docs.google.com/spreadsheets/d/${ID}`;
+
+// ---------- the started sources, one of each for the file ----------
+
+let logged: string[] = [];
+let started: { sheets: StartedSource; contacts: StartedSource };
+/** The one started last: the gate is one for the process, so a test of the gate starts its own. */
+let s: StartedSource | null = null;
+beforeAll(prepareKit, 60_000);
+beforeAll(async () => {
+  started = {
+    sheets: await startSource(sheets, googleSheetsFake),
+    contacts: await startSource(contacts, googleContactsFake),
+  };
+  for (const { connectionId } of Object.values(started)) unsigned.add(connectionId);
+  return async () => {
+    await started.sheets.close();
+    await started.contacts.close();
+  };
+}, 60_000);
+beforeEach(() => {
+  logged = [];
+  vi.spyOn(console, 'error').mockImplementation((...args) => {
+    logged.push(args.map(String).join(' '));
+  });
+});
+afterEach(async () => {
+  await s?.close();
+  s = null;
+  vi.restoreAllMocks();
+});
+const start = async (source: IntakeSource, fake: SourceFake): Promise<StartedSource> => {
+  s = await startSource(source, fake);
+  return s;
+};
+
+// ---------- the quick way ----------
+
+/** JSON, or the text and status of an answer. */
+type Reply = { text: string; status?: number };
+type Answer = (url: URL) => object;
+const isReply = (value: object): value is Reply => 'text' in value;
+const raw = (text: string, status = 200): Reply => ({ text, status });
+
+/** The codes the runner gives a source for a status (run.ts). */
+const CODES: Record<number, SourceErrorCode> = {
+  401: 'signed_out',
+  403: 'not_allowed',
+  404: 'not_found',
+  429: 'rate_limited',
+  503: 'unavailable',
+};
+
+/** A `ctx` that asks nobody: the connector's `build`, `answer`, the connector's `read`. */
+function ctxOf(def: ConnectorDef, answer: Answer, sent: string[] = []): SourceContext {
+  return {
+    connector: def.key,
+    now: new Date(0),
+    async call(key, input): Promise<CallOutcome> {
+      const operation = def.operations.find((one) => one.key === key);
+      if (operation === undefined) return { ok: false, code: 'refused' };
+      let request: EgressRequest;
+      try {
+        request = operation.build({ host: '', settings: {} }, input);
+      } catch (error) {
+        if (error instanceof ConnectorInputError) return { ok: false, code: 'refused' };
+        throw error;
+      }
+      sent.push(request.url);
+      const said = answer(new URL(request.url));
+      const { text, status = 200 } = isReply(said) ? said : raw(JSON.stringify(said));
+      if (text.length > SOURCE_LIMITS.answerBytes) return { ok: false, code: 'too_large' };
+      if (status >= 400) return { ok: false, code: CODES[status] ?? 'refused', status };
+      const value = operation.read({
+        status,
+        headers: {},
+        body: new TextEncoder().encode(text),
+      } as unknown as EgressResponse);
+      return Object.hasOwn(value, 'error')
+        ? { ok: false, code: value.error as SourceErrorCode, status }
+        : { ok: true, value };
+    },
+  };
+}
+
+interface Quick {
+  open: OpenSource;
+  /** Every address asked for. */
+  sent: string[];
+  params: ReadQuery['params'];
+}
+
+/** The real source behind the real runner, answered by `answer`. */
+async function quick(
+  source: IntakeSource,
+  answer: Answer,
+  params: unknown = source === sheets ? SHEET_PARAMS : {},
+): Promise<Quick> {
+  const sent: string[] = [];
+  const def = source === sheets ? sheetsConnector : contactsConnector;
+  const ctx = ctxOf(def, answer, sent);
+  const { db, actor, connectionId, features } =
+    source === sheets ? started.sheets : started.contacts;
+  const open = await openSource(db, actor, {
+    connectionId,
+    features,
+    source: {
+      ...source,
+      account: () => source.account(ctx),
+      objects: (_ctx, q) => source.objects(ctx, q),
+      fields: (_ctx, q) => source.fields(ctx, q),
+      read: (_ctx, q) => source.read(ctx, q),
+    },
+  });
+  if (!open.ok) throw new Error(`openSource answers ${open.code}`);
+  return { open: open.value, sent, params: params as ReadQuery['params'] };
+}
+
+const objectsOf = (q: Quick, cursor: string | null = null): Promise<Outcome<Paged<SourceObject>>> =>
+  askSource(q.open, 'objects', { cursor, params: q.params });
+const fieldsAt = (q: Quick, object: string, cursor: string | null = null) =>
+  askSource(q.open, 'fields', { cursor, params: q.params, object } as PageQuery & {
+    object: string;
+  });
+
+/** Every page of the fields as the saved list, or the code that ended it. */
+async function allFields(q: Quick, object: string): Promise<SourceField[] | string> {
+  const pages: Paged<SourceField>[] = [];
+  let cursor: string | null = null;
+  for (let n = 0; n < 60; n += 1) {
+    const page: Awaited<ReturnType<typeof fieldsAt>> = await fieldsAt(q, object, cursor);
+    if (!page.ok) return page.code;
+    pages.push(page.value);
+    cursor = page.value.cursor;
+    if (cursor === null) return joinFields(pages).fields;
+  }
+  throw new Error('the list of fields does not end');
+}
+const savedFields = async (q: Quick, object: string): Promise<SourceField[]> => {
+  const fields = await allFields(q, object);
+  if (typeof fields === 'string') throw new Error(`the fields answer ${fields}`);
+  return fields;
+};
+
+const pageAt = async (
+  q: Quick,
+  fields: SourceField[],
+  over: Partial<ReadQuery> = {},
+): Promise<Outcome<SourcePage>> => {
+  const page = await readPage(q.open, {
+    object: KEY,
+    fields,
+    params: q.params,
+    since: null,
+    cursor: null,
+    size: 1_000,
+    ...over,
+  });
+  return page.ok ? { ok: true, value: page.value.page } : page;
+};
+const goodPage = async (...args: Parameters<typeof pageAt>): Promise<SourcePage> => {
+  const page = await pageAt(...args);
+  if (!page.ok) throw new Error(`the page answers ${page.code}`);
+  return page.value;
+};
+const codeOf = async (...args: Parameters<typeof pageAt>): Promise<string> => {
+  const page = await pageAt(...args);
+  return page.ok ? 'ok' : page.code;
+};
+
+const FIRST: ReadState = {
+  cursor: null,
+  done: false,
+  mark: null,
+  notBefore: null,
+  size: 1_000,
+  rows: 0,
+  bytes: 0,
+  cutCells: 0,
+  emptyPages: 0,
+  refusals: null,
+};
+
+/** A whole read as a job makes it: slices until it ends, by a clock that does not wait. */
+async function wholeRead(
+  q: Quick,
+  fields: SourceField[],
+  over: { object?: string; size?: number; since?: ReadQuery['since'] } = {},
+) {
+  const { object = KEY, size = 1_000, since = null } = over;
+  const clock = kitClock();
+  const pages: SourcePage[] = [];
+  let state: ReadState = { ...FIRST, size };
+  for (let n = 0; n < 200; n += 1) {
+    const end = await readSlice(
+      q.open,
+      { object, fields, params: q.params, since, state },
+      { clock, onPage: async (page) => void pages.push(page) },
+    );
+    if (end.state !== 'again') {
+      const code = end.state === 'done' ? 'done' : end.code;
+      return { code, end, pages, ids: pages.flatMap((page) => page.ids) };
+    }
+    state = JSON.parse(JSON.stringify(end.read));
+    clock.advance(end.afterSeconds * 1_000);
+  }
+  throw new Error('the read does not end');
+}
+
+// ---------- a made-up spreadsheet of a test's own ----------
+
+type Value = string | number | JsonObject | null;
+interface Tab {
+  id: number;
+  title: string;
+  rows: Value[][];
+  rowCount?: number;
+  columnCount?: number;
+}
+type Book = { title?: string; zone?: string; tabs: Tab[] };
+
+const cellJson = (value: Value | undefined): JsonObject => {
+  if (value === undefined || value === null) return {};
+  if (typeof value === 'object') return value;
+  const effectiveValue: JsonObject =
+    typeof value === 'number' ? { numberValue: value } : { stringValue: value };
+  return { effectiveValue, formattedValue: String(value) };
+};
+const dated = (serial: number, type: string): JsonObject => ({
+  effectiveValue: { numberValue: serial },
+  effectiveFormat: { numberFormat: { type, pattern: '0' } },
+});
+const RANGE = /^'(.*)'!A(\d+):([A-Z]+)(\d+)$/s;
+const rangesOf = (url: URL) =>
+  url.searchParams.getAll('ranges').map((range) => {
+    const [, title = '', from = '', , to = ''] = RANGE.exec(range) ?? [];
+    return { title: title.replaceAll("''", "'"), from: Number(from), to: Number(to) };
+  });
+const maskOf = (url: URL): string | undefined =>
+  Object.entries(MASKS).find(([, mask]) => mask === url.searchParams.get('fields'))?.[0];
+const gridOf = (tab: Tab): JsonObject => ({
+  rowCount: tab.rowCount ?? tab.rows.length,
+  columnCount: tab.columnCount ?? Math.max(1, ...tab.rows.map((row) => row.length)),
+});
+
+/** What Google answers about these spreadsheets; the book may be changed between two calls. */
+const answersOf =
+  (books: Record<string, Book>): Answer =>
+  (url) => {
+    const book = books[url.pathname.split('/').at(-1) ?? ''];
+    if (book === undefined) return raw('{}', 404);
+    if (maskOf(url) === 'spreadsheet') {
+      return {
+        properties: { title: book.title ?? 'Book', timeZone: book.zone ?? 'Europe/Stockholm' },
+        sheets: book.tabs.map((tab) => ({
+          properties: { sheetId: tab.id, title: tab.title, gridProperties: gridOf(tab) },
+        })),
+      };
+    }
+    const blocks = new Map<Tab, JsonObject[]>();
+    for (const { title, from, to } of rangesOf(url)) {
+      const tab = book.tabs.find((one) => one.title === title);
+      if (tab === undefined) return raw('{}', 400);
+      const rowData = tab.rows
+        .slice(from - 1, to)
+        .map((row): JsonObject => (row.length === 0 ? {} : { values: row.map(cellJson) }));
+      const list = blocks.get(tab) ?? [];
+      list.push({ startRow: from - 1, rowData });
+      blocks.set(tab, list);
+    }
+    return {
+      sheets: [...blocks].map(([tab, data]) => ({
+        properties: { sheetId: tab.id, gridProperties: gridOf(tab) },
+        data,
+      })),
+    };
+  };
+
+const people = (n: number): Value[][] => [
+  ['Name', 'Town'],
+  ...Array.from({ length: n }, (_, i) => [`Person ${i + 2}`, 'Lund']),
+];
+const bookOf = (rows: Value[][], over: Partial<Tab> = {}): Book => ({
+  tabs: [{ id: 1, title: 'People', rows, ...over }],
+});
+const range = (from: number, to: number): string[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
+const quickBook = (book: Book) => quick(sheets, answersOf({ [ID]: book }));
+
+// ---------- made-up contacts ----------
+
+const CONNECTIONS = '/v1/people/me/connections';
+const person = (id: string, more: JsonObject = {}, metadata: JsonObject = {}): JsonObject => ({
+  resourceName: `people/c${id}`,
+  metadata: {
+    sources: [{ type: 'CONTACT', id, updateTime: '2025-02-02T02:02:02Z' }],
+    ...metadata,
+  },
+  ...more,
+});
+/** Pages of people in turn, by a page token that is the number of the page. */
+const inPages =
+  (...pages: JsonObject[][]): Answer =>
+  (url) => {
+    if (url.pathname !== CONNECTIONS) return { contactGroups: [] };
+    const n = Number(url.searchParams.get('pageToken') ?? 0);
+    const more = n + 1 < pages.length;
+    return {
+      connections: pages[n] ?? [],
+      ...(more ? { nextPageToken: String(n + 1) } : { nextSyncToken: 'sync' }),
+    };
+  };
+const AT = '2025-01-01T00:00:00.000Z';
+
+// ---------- small tools ----------
+
+/** Milliseconds of one call: the shortest of some, since a pause of the machine is not slowness. */
+const took = (run: () => unknown, runs = 5): number =>
+  Math.min(
+    ...Array.from({ length: runs }, () => {
+      const from = performance.now();
+      run();
+      return performance.now() - from;
+    }),
+  );
+/** Mulberry32, so that a failure can be made again. */
+const randomFrom = (seed: number) => {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+};
+const codes = (notices: readonly SourceNotice[] | undefined) => (notices ?? []).map((n) => n.code);
+
+
+// ================= REVIEW EXPERIMENTS (not part of the tree) =================
+const out = (name: string, value: unknown) =>
+  process.stdout.write(`\n##REVIEW ${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}\n`);
+
+describe('review: secrets', () => {
+  const forms: Record<string, (t: string) => string> = {
+    raw: (t) => t,
+    uescape: (t) => [...t].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''),
+    uescapeUpper: (t) => [...t].map((c) => `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`).join(''),
+    halfEscape: (t) => `\\u${t.charCodeAt(0).toString(16).padStart(4, '0')}${t.slice(1)}`,
+    base64: (t) => Buffer.from(t).toString('base64'),
+    reversed: (t) => [...t].reverse().join(''),
+    spaced: (t) => [...t].join(' '),
+    pctLower: (t) => [...t].map((c) => `%${c.charCodeAt(0).toString(16)}`).join(''),
+  };
+  for (const [name, form] of Object.entries(forms)) {
+    it(`token echoed as ${name}`, async () => {
+      const found: string[] = [];
+      for (const [source, fake, object] of [
+        [sheets, googleSheetsFake, `${SPREADSHEET_A}:4711`],
+        [contacts, googleContactsFake, PEOPLE],
+      ] as const) {
+        const on = await start(source, fake);
+        const fields = await on.fields(object);
+        const token = on.planted.oauthAccessToken as string;
+        const refresh = on.planted.oauthRefreshToken as string;
+        const names = ['title', 'timeZone', 'type', 'id', ...fake.freeText];
+        for (const [which, secret] of [['access', token], ['refresh', refresh]] as const) {
+          const echo: Fault = async (_req, real) => {
+            const reply = await real();
+            if ('hang' in reply || typeof reply.body !== 'string') return reply;
+            let body = reply.body;
+            for (const n of names) {
+              body = body.replaceAll(new RegExp(`"${n}":"[^"]*"`, 'g'), `"${n}":"${form(secret)}"`);
+            }
+            return { ...reply, body };
+          };
+          on.fault = echo;
+          const open = await on.open();
+          const { params } = fake;
+          const answers = [
+            await askSource(open, 'account', {}),
+            await askSource(open, 'objects', { cursor: null, params }),
+            await askSource(open, 'fields', { cursor: null, params, object }),
+            await on.page(open, { object, fields }),
+          ];
+          const text = JSON.stringify(answers);
+          const hit = text.includes(secret) || text.includes(form(secret));
+          if (process.env.REVIEW_SHOW) out(`answers ${source.key}/${which}/${name}`, text.replaceAll(secret, '<<EXACT-TOKEN>>').slice(0, 1800) + ' ##bodies:' + JSON.stringify(on.requests.slice(-3).map((r) => r.url)));
+          found.push(`${source.key}/${which}: ${hit ? 'LEAK' : 'clean'}${text.includes(secret) ? ' (exact token in answers)' : ''} secretMarks=${text.split('[secret]').length - 1}`);
+        }
+        await on.close();
+        s = null;
+      }
+      out(`echo ${name}`, found);
+    });
+  }
+});
+
+describe('review: sheets reading', () => {
+  const num = (v: number, f: string, type?: string, pattern = '0'): JsonObject => ({
+    effectiveValue: { numberValue: v },
+    formattedValue: f,
+    ...(type !== undefined && { effectiveFormat: { numberFormat: { type, pattern } } }),
+  });
+  it('cell conversions and what is said', async () => {
+    const rows: Value[][] = [
+      ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'],
+      [
+        num(7, '007'),
+        num(1.5, '36:00:00', 'TIME', '[h]:mm:ss'),
+        num(0.5, '50%', 'PERCENT', '0%'),
+        num(-0.25, '-6:00:00', 'TIME'),
+        { effectiveValue: { boolValue: true }, formattedValue: 'TRUE' },
+        { effectiveValue: { errorValue: { type: 'DIVIDE_BY_ZERO', message: 'x' } }, formattedValue: '#DIV/0!' },
+        num(45000, '2023-03-15', 'DATE', 'yyyy-mm-dd'),
+        '2023-03-15',
+        num(45000.5, '15/03/2023 12:00', 'DATE_TIME'),
+        num(1234.5, '1.234,50 €', 'CURRENCY', '#,##0.00 [$€-407]'),
+      ],
+      [
+        num(12, '1.2E+01', 'SCIENTIFIC'),
+        num(3e6, '3,000,000 days', 'DATE', 'x'),
+        num(1e21, '1E+21'),
+        num(5, '(5)'),
+        { effectiveValue: { boolValue: false }, formattedValue: 'FALSE' },
+        { effectiveValue: { errorValue: { type: 'LOADING' } } },
+        num(0.1 + 0.2, '0.3'),
+        num(46701234567, '+46 70 123 45 67'),
+        num(-45000.5, 'neg', 'DATE_TIME'),
+        num(99, '$99', 'CURRENCY', '$#,##0'),
+      ],
+    ];
+    const q = await quickBook(bookOf(rows));
+    const fields = await savedFields(q, KEY);
+    out('fields', fields.map((f) => `${f.key}:${f.type}:${f.column}`));
+    const page = await goodPage(q, fields);
+    out('rows', page.table.rows);
+    out('notices', page.notices ?? []);
+  });
+
+  it('duplicate header names, empty header, trailing cells', async () => {
+    const rows: Value[][] = [
+      ['Name', 'Name', null, 'Name_2', 'column_3'],
+      ['a', 'b', 'c', 'd', 'e', 'beyond', 'beyond2'],
+      [null, null, null, null, null, 'only beyond'],
+    ];
+    const q = await quickBook(bookOf(rows, { columnCount: 8 }));
+    const fields = await savedFields(q, KEY);
+    out('dup fields', fields.map((f) => `${f.key}:${f.label}:${f.column}`));
+    const page = await pageAt(q, fields);
+    out('dup page', page.ok ? { rows: page.value.table.rows, ids: page.value.ids, notices: page.value.notices } : page.code);
+  });
+
+  it('two rows swapped during a read (one above, one below the place): silent?', async () => {
+    const rows = people(2_500);
+    const book = bookOf(rows);
+    const q = await quickBook(book);
+    const fields = await savedFields(q, KEY);
+    const clock = kitClock();
+    const pages: SourcePage[] = [];
+    let state: ReadState = { ...FIRST };
+    let slices = 0;
+    let swapped = false;
+    let end: Awaited<ReturnType<typeof readSlice>> | undefined;
+    for (let n = 0; n < 200; n += 1) {
+      end = await readSlice(
+        q.open,
+        { object: KEY, fields, params: q.params, since: null, state },
+        {
+          clock,
+          onPage: async (page) => {
+            pages.push(page);
+            const got = pages.flatMap((p) => p.ids).length;
+            if (!swapped && got >= 1_000) {
+              swapped = true;
+              // row 5 (already read) and row 2400 (not yet read) change places
+              const a = rows[4] as Value[];
+              rows[4] = rows[2399] as Value[];
+              rows[2399] = a;
+            }
+          },
+        },
+      );
+      slices += 1;
+      if (end.state !== 'again') break;
+      state = JSON.parse(JSON.stringify(end.read));
+      clock.advance(end.afterSeconds * 1_000);
+    }
+    const names = pages.flatMap((p) => p.table.rows.map((r) => r[0]));
+    const notices = pages.flatMap((p) => p.notices ?? []);
+    out('swap', {
+      end: end?.state,
+      code: end && 'code' in end ? end.code : null,
+      slices,
+      rows: names.length,
+      distinct: new Set(names).size,
+      hasPerson2400: names.includes('Person 2400'),
+      person5Count: names.filter((n) => n === 'Person 5').length,
+      notices,
+    });
+  });
+
+  it('whole tab sorted during a read, last row handed on and header unchanged', async () => {
+    const rows = people(2_500);
+    const q = await quickBook(bookOf(rows));
+    const fields = await savedFields(q, KEY);
+    const clock = kitClock();
+    const pages: SourcePage[] = [];
+    let state: ReadState = { ...FIRST };
+    let done = false;
+    let end: Awaited<ReturnType<typeof readSlice>> | undefined;
+    for (let n = 0; n < 200; n += 1) {
+      end = await readSlice(
+        q.open,
+        { object: KEY, fields, params: q.params, since: null, state },
+        {
+          clock,
+          onPage: async (page) => {
+            pages.push(page);
+            const last = Number(page.ids.at(-1));
+            if (!done && last >= 1_000) {
+              done = true;
+              // reverse everything below the last row handed on
+              const tail = rows.splice(last).reverse();
+              rows.push(...tail);
+              // and delete one row's content above (clear, no shift)
+              rows[10] = [];
+            }
+          },
+        },
+      );
+      if (end.state !== 'again') break;
+      state = JSON.parse(JSON.stringify(end.read));
+      clock.advance(end.afterSeconds * 1_000);
+    }
+    const names = pages.flatMap((p) => p.table.rows.map((r) => r[0]));
+    out('reverse-below', { end: end?.state, rows: names.length, distinct: new Set(names).size, notices: pages.flatMap((p) => p.notices ?? []) });
+  });
+
+  it('rows appended and inserted during a read', async () => {
+    for (const how of ['append', 'insertBelow', 'insertAbove', 'deleteAboveShrink', 'deleteCellsShiftUp'] as const) {
+      const rows = people(2_500);
+      const q = await quickBook(bookOf(rows));
+      const fields = await savedFields(q, KEY);
+      const clock = kitClock();
+      const pages: SourcePage[] = [];
+      let state: ReadState = { ...FIRST };
+      let done = false;
+      let end: Awaited<ReturnType<typeof readSlice>> | undefined;
+      for (let n = 0; n < 200; n += 1) {
+        end = await readSlice(
+          q.open,
+          { object: KEY, fields, params: q.params, since: null, state },
+          {
+            clock,
+            onPage: async (page) => {
+              pages.push(page);
+              const last = Number(page.ids.at(-1));
+              if (!done && last >= 1_000) {
+                done = true;
+                if (how === 'append') rows.push(['New A', 'x'], ['New B', 'x']);
+                if (how === 'insertBelow') rows.splice(2_000, 0, ['New mid', 'x']);
+                if (how === 'insertAbove') rows.splice(3, 0, ['New top', 'x']);
+                if (how === 'deleteAboveShrink') rows.splice(3, 1);
+                if (how === 'deleteCellsShiftUp') {
+                  rows.splice(3, 1);
+                  rows.push([]);
+                }
+              }
+            },
+          },
+        );
+        if (end.state !== 'again') break;
+        state = JSON.parse(JSON.stringify(end.read));
+        clock.advance(end.afterSeconds * 1_000);
+      }
+      const names = pages.flatMap((p) => p.table.rows.map((r) => r[0]));
+      out(`change ${how}`, {
+        end: end?.state,
+        code: end && 'code' in end ? end.code : null,
+        rows: names.length,
+        distinct: new Set(names).size,
+        lastName: names.at(-1),
+        hasNew: names.filter((n) => String(n).startsWith('New')),
+        hasPerson2501: names.includes('Person 2501'),
+        hasPerson5: names.includes('Person 5'),
+        notices: pages.flatMap((p) => p.notices ?? []),
+      });
+    }
+  });
+
+  it('a title row with two cells above the real header', async () => {
+    const rows: Value[][] = [
+      ['Customer list', 'exported 2026-01-01'],
+      ['Name', 'Town', 'Phone'],
+      ['Ann', 'Lund', '0701'],
+      ['Bo', 'Malmö', '0702'],
+    ];
+    const q = await quickBook(bookOf(rows));
+    const fields = await savedFields(q, KEY);
+    const page = await goodPage(q, fields);
+    out('title row', { fields: fields.map((f) => f.column), rows: page.table.rows, notices: page.notices ?? [] });
+  });
+
+  it('big empty grid: how many calls for 1 column x 2,000,000 rows with 50 filled', async () => {
+    const rows = people(50).map((r) => [r[0] as Value]);
+    rows[0] = ['Name'];
+    const q = await quickBook(bookOf(rows, { rowCount: 2_000_000, columnCount: 1 }));
+    const fields = await savedFields(q, KEY);
+    const t0 = performance.now();
+    const read = await wholeRead(q, fields).catch((e: unknown) => ({ code: String(e), ids: [], pages: [] as SourcePage[], end: null }));
+    out('big grid', { code: read.code, rows: read.ids.length, pages: read.pages.length, calls: q.sent.length, ms: Math.round(performance.now() - t0) });
+  });
+});
+
+describe('review: contacts reading', () => {
+  it('members that are not asked for or not kept', async () => {
+    const full = person('1a', {
+      names: [
+        { metadata: { primary: true }, displayName: 'Ann A', givenName: 'Ann', familyName: 'A', phoneticGivenName: 'AN' },
+        { displayName: 'Second Name', givenName: 'Second' },
+      ],
+      nicknames: [{ value: 'Annie' }, { value: 'AA' }],
+      biographies: [{ value: 'note 1' }, { value: 'note 2' }],
+      birthdays: [{ date: { year: 1990, month: 2, day: 30 } }, { text: 'spring' }],
+      emailAddresses: [{ value: 'a@x.se', type: 'work', displayName: 'Ann at work' }],
+      organizations: [{ name: 'Org', title: 'Boss', location: 'Lund', jobDescription: 'does things', startDate: { year: 2020 } }],
+      addresses: [{ formattedValue: 'Street 1', countryCode: 'SE', country: 'Sweden' }],
+      imClients: [{ username: 'ann', protocol: 'skype' }],
+      occupations: [{ value: 'Engineer' }],
+      phoneNumbers: [{ value: 12345 as unknown as string }],
+    });
+    const q = await quick(contacts, inPages([full, person('2b'), person('2b', { names: [{ displayName: 'later' }] })]));
+    const fields = await savedFields(q, PEOPLE);
+    const page = await readPage(q.open, { object: PEOPLE, fields, params: {}, since: null, cursor: null, size: 200 });
+    if (!page.ok) return out('contacts page', page.code);
+    const row = Object.fromEntries(fields.map((f, i) => [f.key, page.value.page.table.rows[0]?.[i]]).filter(([, v]) => v !== null));
+    out('contact row', row);
+    out('contact notices', { ids: page.value.page.ids, notices: page.value.page.notices ?? [], sent: q.sent[q.sent.length - 1] });
+  });
+
+  it('a page token of another shape, a repeating token, and a cycle of two', async () => {
+    const withToken = (token: string): Answer => (url) =>
+      url.pathname !== CONNECTIONS ? { contactGroups: [] } : { connections: [person('1')], nextPageToken: token };
+    for (const token of ['has space', 'brace{x}', 'ünï', 'A'.repeat(16_385)]) {
+      const q = await quick(contacts, withToken(token));
+      const fields = await savedFields(q, PEOPLE);
+      const page = await readPage(q.open, { object: PEOPLE, fields, params: {}, since: null, cursor: null, size: 200 });
+      out(`token ${token.slice(0, 12)}`, page.ok ? 'ok' : page.code);
+    }
+    let n = 0;
+    const cycle: Answer = (url) => {
+      if (url.pathname !== CONNECTIONS) return { contactGroups: [] };
+      n += 1;
+      return { connections: [person(String(n % 2))], nextPageToken: n % 2 === 0 ? 'A' : 'B' };
+    };
+    const q = await quick(contacts, cycle);
+    const fields = await savedFields(q, PEOPLE);
+    const read = await wholeRead(q, fields, { object: PEOPLE, size: 200 }).catch((e: unknown) => ({ code: `threw ${String(e)}`, ids: [] as string[] }));
+    out('token cycle', { code: read.code, rows: read.ids.length, calls: q.sent.length });
+  });
+});
+
+describe('review: H9 sheets vacuous?', () => {
+  it('what the sheets part of H9 really gets', async () => {
+    const on = await start(sheets, googleSheetsFake);
+    const object = `${SPREADSHEET_A}:4711`;
+    const fields = await on.fields(object);
+    const token = on.planted.oauthAccessToken as string;
+    const names = ['title', 'timeZone', 'nextPageToken', 'nextSyncToken', 'type', 'id'];
+    const bodies: string[] = [];
+    const echoWith = (list: string[]): Fault => async (_req, real) => {
+      const reply = await real();
+      if ('hang' in reply || typeof reply.body !== 'string') return reply;
+      let body = reply.body;
+      for (const name of list) {
+        body = body.replaceAll(new RegExp(`"${name}":"[^"]*"`, 'g'), `"${name}":"${token}"`);
+      }
+      let parses = 'json ok';
+      try { JSON.parse(body); } catch (e) { parses = String(e).slice(0, 120); }
+      bodies.push(parses + ' :: ' + body.slice(0, 700).replaceAll(token, '<<TOKEN>>'));
+      return { ...reply, body, headers: { ...reply.headers, 'x-token': token } };
+    };
+    for (const [label, list] of [
+      ['as in H9', [...names, ...googleSheetsFake.freeText]],
+      ['cells only', [...googleSheetsFake.freeText]],
+      ['cells only uescape', ['__U__']],
+    ] as const) {
+      on.outcomes.length = 0;
+      bodies.length = 0;
+      if (label === 'cells only uescape') {
+        const esc = [...token].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join('');
+        on.fault = async (_req, real) => {
+          const reply = await real();
+          if ('hang' in reply || typeof reply.body !== 'string') return reply;
+          let body = reply.body;
+          for (const name of googleSheetsFake.freeText) {
+            body = body.replaceAll(new RegExp(`"${name}":"[^"]*"`, 'g'), `"${name}":"${esc}"`);
+          }
+          return { ...reply, body };
+        };
+      } else on.fault = echoWith([...list]);
+      const open = await on.open();
+      const { params } = googleSheetsFake;
+      const answers = [
+        await askSource(open, 'objects', { cursor: null, params }),
+        await askSource(open, 'fields', { cursor: null, params, object }),
+        await on.page(open, { object, fields }),
+      ];
+      const text = JSON.stringify(answers);
+      out(`H9 sheets ${label}`, {
+        codes: answers.map((a) => (a.ok ? 'ok' : a.code)),
+        outcomes: on.outcomes.map((o) => (o.ok ? 'ok' : `${o.code}/${o.status}`)),
+        exactToken: text.includes(token),
+        secretMarks: text.split('[secret]').length - 1,
+        body0: bodies[0], tokenShape: token.replace(/[A-Za-z0-9]/g, 'x').slice(0, 80),
+        sample: text.replaceAll(token, '<<EXACT-TOKEN>>').slice(0, 600),
+      });
+    }
+    await on.close();
+    s = null;
+  });
+});
+
+describe('review: extra', () => {
+  it('contacts: a 200 {} in the middle of a read', async () => {
+    let n = 0;
+    const answer: Answer = (url) => {
+      if (url.pathname !== CONNECTIONS) return { contactGroups: [] };
+      n += 1;
+      if (n === 1) return { connections: [person('1'), person('2')], nextPageToken: 'P2', totalItems: 500 };
+      return {};
+    };
+    const q = await quick(contacts, answer);
+    const fields = await savedFields(q, PEOPLE);
+    n = 0;
+    const read = await wholeRead(q, fields, { object: PEOPLE, size: 200 });
+    out('contacts {} mid-read', { code: read.code, rows: read.ids.length, mark: 'mark' in read.end ? read.end.mark : null, notices: read.pages.flatMap((p) => p.notices ?? []) });
+  });
+  it('token echoed with U+0000 inside, through the gate', async () => {
+    const on = await start(contacts, googleContactsFake);
+    const fields = await on.fields(PEOPLE);
+    const token = on.planted.oauthAccessToken as string;
+    const withNul = `${token.slice(0, 5)}\\u0000${token.slice(5)}`;
+    on.fault = async (_req, real) => {
+      const reply = await real();
+      if ('hang' in reply || typeof reply.body !== 'string') return reply;
+      let body = reply.body;
+      for (const name of googleContactsFake.freeText) {
+        body = body.replaceAll(new RegExp(`"${name}":"[^"]*"`, 'g'), `"${name}":"${withNul}"`);
+      }
+      return { ...reply, body };
+    };
+    const open = await on.open();
+    const answers = [await askSource(open, 'account', {}), await on.page(open, { object: PEOPLE, fields })];
+    out('NUL inside', { exactToken: JSON.stringify(answers).includes(token) });
+    await on.close();
+    s = null;
+  });
+});
