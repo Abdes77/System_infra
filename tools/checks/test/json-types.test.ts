@@ -99,6 +99,15 @@ describe('json-types check', () => {
     ["import * as pg from 'postgres';\npg.default('x');", 'loads the driver in a way'],
     ["export const a = (await import('postgres')).default('x');", 'loads the driver in a way'],
     ["export const a = require('postgres')('x');", 'loads the driver in a way'],
+    ["export const a = (await import(`postgres`)).default('x');", 'loads the driver in a way'],
+    [
+      "import { createRequire } from 'node:module';\nexport const a = createRequire(import.meta.url)('postgres')('x');",
+      'loads the driver in a way',
+    ],
+    [
+      "import module from 'node:module';\nconst load = module.createRequire(import.meta.url);\nexport const a = load('postgres')('x');",
+      'loads the driver in a way',
+    ],
   ])('refuses %s', (body, why) => {
     const found = errorsOf(`${body}\n`);
     expect(found).toHaveLength(1);

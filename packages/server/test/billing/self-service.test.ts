@@ -182,10 +182,20 @@ describe('billing.plans', () => {
       old,
       JSON.stringify(words),
     ]);
-    const res = await call(owner, 'billing.plans');
-    expect(res.status).toBe(200);
-    const { plans: list } = res.data as { plans: { key: string; description: unknown }[] };
-    expect(list.find((p) => p.key === old)?.description).toEqual(words);
+    try {
+      const res = await call(owner, 'billing.plans');
+      expect(res.status).toBe(200);
+      const { plans: list } = res.data as { plans: { key: string; description: unknown }[] };
+      expect(list.find((p) => p.key === old)?.description).toEqual(words);
+    } finally {
+      // The plan is public and the test database is shared: code before the repair would answer
+      // 500 to every workspace while the text stands.
+      await platformSql(
+        `update platform.plans set description = (description #>> '{}')::jsonb
+          where key = $1 and jsonb_typeof(description) = 'string'`,
+        [old],
+      );
+    }
   });
 });
 

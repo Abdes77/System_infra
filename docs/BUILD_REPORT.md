@@ -6604,18 +6604,34 @@ The fault, the repair and the open proposal: `autobuild/FINDINGS.md`; the ruling
 
 Deploy: no migration, no variable, no start-up check, no online step.
 
-- Order with migration 5984 (track TUI08, turns the old rows into objects): either order is safe. The new servers
-  read both forms; 5984 changes only rows, and an old server reads an object as well as a string.
+- Order with migration 5984 (track TUI08, turns the old rows into objects; not pushed when this was written):
+  either order is safe. The new servers read both forms. An old server reads objects right, and only its staff
+  screens read the string form right, so 5984 run first repairs old servers too.
 - Best order: this release first, then 5984 once the last old server (client and admin) has stopped. Until it
   stops, an old admin server still stores a string when staff save a plan's description or a trial offer's limits.
   If 5984 ran before that, a row saved in between stays a string. A migration runs once, so its statement then
   has to be sent again in a later migration.
 - Side by side: a new server stores objects, an old one strings. A public, active plan saved as a string gives a
-  500 from `billing.plans` on the old client servers only (where `billing.self_service` is on), as today.
-- What changes for customers: the limits staff set on a trial offer start to hold, old rows included. A trial
-  whose offer has lower limits than its plan meets them from the release on. Look at the offers first:
-  `select scope, code, plan_key, limits from platform.trial_offers where status = 'active'`.
+  500 from `billing.plans` on the old client servers only (where `billing.self_service` is on), as today. A trial
+  on an offer in the old form gets the offer's limits from a new client server and the plan's from an old one,
+  until the last old one stops.
+- What changes for customers: the limits staff set on a trial offer start to hold for the trials that run on it,
+  from the first new client server on, or from 5984 if that runs first. Every key of the offer wins over the plan:
+  a lower limit, a higher one, and one the plan does not have. Ended offers count too, because a running trial
+  keeps its offer. The trials this touches, before 5984 (superuser or migrator, platform database):
+
+  ```sql
+  select o.id, o.scope, o.code, o.plan_key, o.status, o.limits #>> '{}' as limits,
+         count(*) as tenants
+    from platform.trial_offers o
+    join platform.tenant_billing b on b.trial_offer_id = o.id
+   where jsonb_typeof(o.limits) = 'string'
+   group by o.id;
+  ```
+
 - The tolerant reads may go when both counts are 0 after the last old server stopped:
   `select count(*) from platform.plans where jsonb_typeof(description) = 'string'` and
   `select count(*) from platform.trial_offers where jsonb_typeof(limits) = 'string'`.
-- Going back to the old build is safe: it reads the objects stored meanwhile.
+- Going back to the old build breaks nothing new: it reads the objects stored meanwhile. The old faults come back
+  for rows still in the old form (the 500, and trial limits that do not hold), and its admin server stores strings
+  again, so 5984's statement has to be sent again after the next release.

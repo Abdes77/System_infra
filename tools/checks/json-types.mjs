@@ -4,9 +4,12 @@
 // encodes a text given for a json parameter a second time and a JSON string is stored.
 // Read with the parser of @swc/core, so a comment or a text is no call and lines do not matter. The
 // driver's name is what the file calls it. Also refused, because a call could hide behind it: the
-// driver handed on (`const make = postgres`, `export … from 'postgres'`), a way of loading it this
-// check cannot follow, options that are not written in the call, a spread after `types`, and a
+// driver handed on (`const make = postgres`, `export … from 'postgres'`), another way of loading it
+// by its written name (`require`, `createRequire`, a namespace), options that are not written in the call, a spread after `types`, and a
 // second copy of the two types (an object with `to: 114` or `to: 3802`).
+// Not seen, and so left to a reader: a module name put together at run time (`import(name)`), a call
+// of the two listed files that are the driver itself, an inner variable that takes the name
+// JSON_TYPES, a change made to the constant after its import, and folders other than these three.
 // Tests are exempt (a `test/` folder; in tools/ also a file `*.test.*`), with their connections.
 import { posix } from 'node:path';
 import { parseSync } from '@swc/core';
@@ -41,7 +44,14 @@ const exempt = (rel) =>
   /^tools\/(.*\/)?test\//.test(rel) ||
   /^tools\/.*\.test\.[a-z]+$/.test(rel);
 
-const isDriver = (node) => node?.type === 'StringLiteral' && /^postgres(\/|$)/.test(node.value);
+/** The text of a literal, also one in backticks without a part to fill in. */
+const literal = (node) =>
+  node?.type === 'TemplateLiteral' && node.expressions.length === 0
+    ? node.quasis[0].cooked
+    : node?.type === 'StringLiteral'
+      ? node.value
+      : undefined;
+const isDriver = (node) => /^postgres(\/|$)/.test(literal(node) ?? '');
 /** The bare expression: without brackets, `await`, casts. */
 const bare = (node) =>
   [
@@ -56,6 +66,13 @@ const bare = (node) =>
     : node;
 const keyOf = (node) =>
   node?.type === 'Identifier' || node?.type === 'StringLiteral' ? node.value : undefined;
+/** Whether `node` is `createRequire(…)`, under that name or as a member. */
+const makesRequire = (node) => {
+  const call = bare(node);
+  if (call?.type !== 'CallExpression') return false;
+  const callee = bare(call.callee);
+  return keyOf(callee.type === 'MemberExpression' ? callee.property : callee) === 'createRequire';
+};
 /** Whether `node` is `import('postgres')`, awaited or not. */
 const loadsDriver = (node) => {
   const call = bare(node);
@@ -85,6 +102,7 @@ function placesOf(rel, text) {
   const names = new Set(); // what this file calls the driver
   const types = new Set(); // what this file calls JSON_TYPES
   const known = new Set(); // the nodes that gave a name
+  const requires = new Set(['require']); // what this file calls `require`
   const each = (node, visit) => {
     if (Array.isArray(node)) {
       for (const n of node) each(n, visit);
@@ -110,6 +128,9 @@ function placesOf(rel, text) {
         }
       }
       return false;
+    }
+    if (node.type === 'VariableDeclarator' && makesRequire(node.init) && keyOf(node.id)) {
+      requires.add(keyOf(node.id));
     }
     if (node.type === 'VariableDeclarator' && loadsDriver(node.init)) {
       const props = node.id.type === 'ObjectPattern' ? node.id.properties : [];
@@ -159,7 +180,8 @@ function placesOf(rel, text) {
         }
         const loads =
           callee.type === 'Import' ||
-          keyOf(callee) === 'require' ||
+          requires.has(keyOf(callee)) ||
+          makesRequire(callee) ||
           (callee.type === 'MemberExpression' && keyOf(callee.property) === 'resolve');
         if (loads && isDriver(node.arguments[0]?.expression) && !known.has(node)) {
           add(node, 'loads the driver in a way this check cannot follow');

@@ -5,7 +5,13 @@ import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { connectSeed } from '../../../tools/seed/connect.mjs';
 import type { SqlRunner, TestTenant } from '../src/contract.ts';
-import { authDb, commitChange, getTenantDb } from '../src/index.ts';
+import {
+  authDb,
+  closeSnapshot,
+  commitChange,
+  getTenantDb,
+  snapshotPlatformDb,
+} from '../src/index.ts';
 import { JSON_TYPES } from '../src/json-types.ts';
 import { connect } from '../src/migrate.ts';
 import { endTenantPools, openTenantPool } from '../src/tenant-db.ts';
@@ -102,6 +108,20 @@ describe('what a connection stores for a JSON parameter', () => {
       ]),
     );
     expect(row).toEqual({ text: 'object', given: 'object' });
+  });
+
+  it('the snapshot pool, which only reads', async () => {
+    const snapshot = { database: db };
+    try {
+      const [row] = await snapshotPlatformDb(snapshot).query(
+        `select jsonb_typeof($1::jsonb) as text, jsonb_typeof($2::jsonb) as given,
+                json_typeof($3::json) as json`,
+        ['{"a":1}', { a: 1 }, '[1]'],
+      );
+      expect(row).toEqual({ text: 'object', given: 'object', json: 'array' });
+    } finally {
+      await closeSnapshot(snapshot);
+    }
   });
 
   it('sql.json: an object once, a text as the JSON it is', async () => {

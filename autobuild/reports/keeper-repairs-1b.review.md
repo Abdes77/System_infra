@@ -1,0 +1,332 @@
+# Independent review: keeper's repairs 1b, one JSON encoding
+
+Branch `claude/keeper-repairs-1b-c`, head `999d2bf8c`, diff `0255113b2..HEAD` (37 files).
+Reviewed 24 December 2026 by a reviewer that did not see the work being made.
+"RUN" means I executed it. "READ" means I only read the code. "INFERENCE" means I concluded it.
+
+## Verdict
+
+**The code change is right. I found no fault in the product code.** One line of the Deploy text is
+incomplete in a way that hides affected customers from the operator: that is the one MUST, and it is
+a change of text only. Four SHOULD items follow: one test leaves a harmful row behind, one code
+change has no test, the table test misses one kind of connection, and the static check lets some
+forms through that its own header says it refuses.
+
+What I proved by runs:
+
+- The table test fails on the old code for exactly the two faulty connections (7 kinds red: the
+  platform pool as client, admin and migrator, each with and without a transaction, and `connect`),
+  and passes there for every other kind.
+- In 1,524 test files (staff, server, db, jobs, records, permissions, config, knowledge, tools) a
+  recorder on the platform pool and on the migration connection saw a text reach a json parameter in
+  only three product places: `plans.save` (description), `trials.offers.save` (limits, insert and
+  update) and `saveState` of an online step (which now sends `JSON.stringify(state)` on purpose).
+  Every other json parameter there is an object. No plain text that is not JSON was seen.
+- Sign-in, billing and provisioning send objects only; an object is sent byte for byte the same by
+  the old and the new types (script, 14 values times 2 casts, 0 differences). Reads are the same
+  too (18 queries times 3 ways of sending, 0 differences).
+- With every plan and every trial offer forced into the old form by a trigger, 196 test files of
+  the staff API, billing, sign-up, limits and network pass; the 6 reds all compare the raw stored
+  value, not a reader.
+
+## MUST (blocks the merge)
+
+### M1. The Deploy text tells the operator to look at the wrong set of offers
+
+`docs/BUILD_REPORT.md:6616-6617`:
+
+> Look at the offers first: `select scope, code, plan_key, limits from platform.trial_offers where status = 'active'`.
+
+The failing path: `platform_api.billing_state` reads the limits of the offer a trial started on by
+its id, whatever the offer's status (migration `0641_billing_state.sql:168-172`, unchanged by 0645;
+I read the live definition in the test database). Staff can end an offer while trials still run on
+it (`trials.offers.end` only sets `status = 'ended'`). So a trial on an ended offer whose limits were
+saved as a JSON string also gets those limits from the release on, and the query does not show it.
+
+Proof (RUN, one transaction as the superuser, rolled back, nothing left): a tenant in trial on an
+offer with `status = 'ended'` and limits in the old form. `billing_state` answered
+`trialing`, `trial_limits` = `"{\"email.external\":0,\"seats\":1}"` (a JSON string, which the new
+`objectOf` turns into the limits). The Deploy query found 0 rows for that offer.
+
+What to write instead (text only, no code): the offers whose behaviour changes are the ones in the
+old form that a running trial points at, for example
+
+```sql
+select o.id, o.scope, o.code, o.plan_key, o.status, o.limits #>> '{}' as limits,
+       (select count(*) from platform.tenant_billing b where b.trial_offer_id = o.id) as tenants
+  from platform.trial_offers o
+ where jsonb_typeof(o.limits) = 'string'
+   and exists (select 1 from platform.tenant_billing b where b.trial_offer_id = o.id);
+```
+
+I did not run this statement against data; check it before it goes into the report.
+
+In the same bullet, `docs/BUILD_REPORT.md:6615-6616` says "A trial whose offer has lower limits than
+its plan meets them". That is narrower than the code (READ, `packages/server/src/middleware/allowance.ts:53`):
+every key of the offer wins over the plan, also a higher one, and also keys the plan does not have
+(`email.external`, `rate.key`, `ai.tokens_month`, `storage.bytes`). Say "the offer's limits take the
+place of the plan's, key by key".
+
+## SHOULD
+
+### S1. The new billing test leaves an old-form plan in the shared test database
+
+`packages/server/test/billing/self-service.test.ts:177-189` makes the plan `ssold…` (public, active),
+turns its description into a JSON string and never removes it or turns it back.
+
+Proof (RUN): before the file ran, 0 plans had a description that is not an object; after one run at
+head, 1 (`ssoldbd0a86d86737`, public, active, `string`). With that row in the database, the same
+test file on the code before the repair fails 6 of 17 (`billing.plans` answers 500); after I turned
+the row back into an object it passed 17 of 17. `autobuild/FINDINGS.md` names this very effect as the
+cause of the two reds in the earlier experiment.
+
+On this branch nothing fails, because every reader accepts the row. But any run of code without the
+repair on the same database (a worktree of `main`, a bisect, another chain if it shares the
+database, which I could not find out) goes red and stays red until the row is gone. The staff test
+(`packages/server-admin/test/json-encoding.test.ts`) removes its rows; this one should turn the
+description back, or delete the plan, in a `finally`.
+
+### S2. The change of `saveState` has no test
+
+`packages/db/src/online.ts:123` now sends `JSON.stringify(state)` in place of `sql.json(state)`.
+The change is right and needed: with the new types `sql.json('abc')` is refused and `sql.json('12')`
+is stored as a number (RUN, script). `docs/DECISIONS.md` records this as a ruling.
+But no test holds it. Planted (RUN): `sql.json(state)` put back, and the bare `state` sent: 9 test
+files that run online steps, 63 tests, all green both times. One test that saves a text state
+(`'abc'`, `'12'`, `'{"a":1}'`) and reads the same text back would pin it.
+
+### S3. The table test has no row for the snapshot pool
+
+The task asked for a table test per kind of connection. `poolFor` in `packages/db/src/snapshot.ts:168`
+takes parameters like the tenant pool and is not in the table. Planted (RUN): the types taken off
+that pool: `packages/db/test/json-encoding.test.ts`, the staff table test and both snapshot test
+files stayed green (4 files, 44 tests). Only the static check noticed. The other connections that
+are only held by the static check (`role-safety.ts`, `snapshot-fake.ts`, `scratchQueue`,
+`tools/perf/csv.ts`, `tools/standby/roles.mjs`, `tools/rehearse/hosted-restore.mjs`) send no JSON
+parameter today (READ), so for them the static check is enough.
+
+### S4. The static check passes forms its header says it refuses
+
+`tools/checks/json-types.mjs:6-9` says it refuses "a way of loading it this check cannot follow".
+These loaded the driver and opened a connection without the types, and the check answered "ok"
+(RUN, each as a new file in the mut worktree):
+
+| Form | Where the check misses it |
+|---|---|
+| ``(await import(`postgres`)).default(u)`` (a template literal) | `isDriver`, line 44, knows only a string literal |
+| `const name = 'postgres'; (await import(name)).default(u)` | the name is not in the call |
+| `import('post' + 'gres')` | the same |
+| `createRequire(import.meta.url)('postgres')` | line 162 knows only a callee named `require` |
+| `const load = createRequire(import.meta.url); load('postgres')` | the same; `tools/perf/lifecycle-postgres.mjs` already loads the driver through `createRequire`, so this form is the likely one |
+| the default export of `tools/kpi/experiments-statements.mjs` or `tools/perf/lifecycle-postgres.mjs` called without types, from `tools/` and from `packages/server/src` | both files are on the list as "the driver itself"; nothing looks at who imports them |
+| `const JSON_TYPES = {}` in an inner scope, or a parameter named `JSON_TYPES`, then `types: JSON_TYPES` | names are not resolved by scope |
+| `JSON_TYPES.jsonb.serialize = JSON.stringify` after the import | not looked for (the table test would see it only if the product did it) |
+
+The first, fourth and fifth are cheap to close. For the rest the header should say that the check
+cannot see them. The check also reads only `apps/`, `packages/` and `tools/`: `e2e/db.ts` opens a
+connection without the types today (it sends no JSON parameter, READ), and a new top-level folder
+would not be read at all (RUN: `scripts/x.mjs` passed).
+
+### S5. What else the Deploy text leaves out
+
+All of this is INFERENCE from reading, except where marked.
+
+- **Side by side.** While old and new client servers both serve, one tenant in trial gets the
+  offer's limits on the requests a new server answers and the plan's limits on the others. The text
+  speaks only of `billing.plans`.
+- **5984 first.** If migration 5984 runs before this release, the limits start to hold on the old
+  servers at that moment, not "from the release on". An old admin server that then saves an offer
+  again takes them away again for that offer.
+- **Going back.** "Going back to the old build is safe" is true for what it says (the old build
+  reads objects). Not said: for rows still in the old form the old faults come back (the limits stop
+  holding again, `billing.plans` answers 500 again for a public plan stored as a string), and the
+  old admin server stores strings again, so the two counts must be read again afterwards.
+- **`docs/BUILD_REPORT.md:6607-6608`**: "an old server reads an object as well as a string" can be
+  read as "an old server reads both". It reads an object right and a string wrong. Say so.
+
+## NOTES
+
+- **A flaky test, not from this change.** `packages/db/test/migrate/migrate.test.ts`, "builds an
+  index concurrently while a second runner waits", ran over its 5 s limit once in three full runs of
+  `packages/db/test` at head, and in the one full run on the code before the repair. Alone it passed
+  3 of 3 at head. No limit was changed by the branch.
+- **`saveState(null)`.** The old code stored SQL NULL, the new code stores JSON `null` (RUN,
+  script). The step reads `null` back both ways and no step passes `null` (READ).
+- **`objectOf`** (`packages/db/src/platform-api.ts:136`) throws when the column holds a JSON string
+  that is not JSON text. No writer ever stored that (the old writer always stored
+  `JSON.stringify` of an object); only a row typed by hand could. For `billing_state` it would fail
+  every request of the tenants in trial on that offer.
+- **Driver detail.** With types of its own the driver no longer takes its short way for statements
+  whose parameters are all numbers or null (READ, `postgres` 4.2.0 `connection.js:491`): one more
+  round trip the first time a connection sees such a statement. The tenant pool always worked so. Not
+  measured.
+- **Arrays of json.** For a `jsonb[]` or `json[]` parameter a text element is now taken as JSON
+  text where the driver's default made a JSON string of it (RUN, script). No statement on the
+  platform pool or the migration connection sends such a parameter (READ: the one place,
+  `records/src/store/rollup/answer.ts:62`, casts through `text[]` on the tenant pool).
+- **Near the restore code.** `packages/db/src/snapshot.ts` (the same two types, now from the
+  constant), `packages/db/src/snapshot-fake.ts` and `tools/rehearse/hosted-restore.mjs` (types added)
+  are in the diff. Nothing under `packages/server-admin/src/restore`, `packages/db/src/restore.ts` or
+  `tools/rehearse/tenant-restore.ts` changed, nor `plans.ts`, `trials.ts`, a migration, an `.sql`
+  file or a frozen contract test (RUN, `git diff --stat` on those paths: empty). The only change to
+  an older test is 14 added lines.
+- **The report it names is not there yet.** `docs/BUILD_REPORT.md:6603` names
+  `autobuild/reports/keeper-repairs-1b.review.md`; the branch does not hold that file.
+- **Removed lines.** The five copies of `asJsonText` and of the two types are gone and the constant
+  holds the same values. `parse: JSON.parse` became a function of one argument; the driver calls a
+  parser with one argument (READ), so nothing changed. The removed comments said nothing that is now
+  lost. I found no removed line that took a protection away.
+- **Comments and documents.** The changed comments in `store-conn.ts`, `experiments/row.ts`,
+  `adapter-functions.ts`, `generated/apply.ts` and `platform-api.ts` are true. The count in
+  `autobuild/FINDINGS.md` is right: 39 json columns of the platform schema have no check on the kind
+  (RUN, catalogue), 38 listed plus `module_setting_presets.value`. Untrue or too narrow: M1, S4, and
+  the lines of S5.
+- **The check is not held by anything.** Taking `json-types` out of `tools/checks/index.json` turns
+  nothing red (RUN: selftest "ok: 212 fixtures of 40 checks", the check's own test 25 of 25). This is
+  how every check of the repository is wired; it is not new.
+- **The input map** (`autobuild/reports/keeper-repairs-1.json-casts.md`). Its main claims held
+  under my own runs: two faulty connections, two faulty writers and no third, no text meant as a
+  JSON string through an affected cast, readers unchanged. I did not re-check its 158 tenant-pool
+  rows one by one; that pool did not change.
+
+## Planted faults
+
+All in the mut worktree, each reverted before the next. "Table tests" are
+`packages/db/test/json-encoding.test.ts` and `packages/server-admin/test/json-encoding.test.ts`
+(21 tests). "Check" is `node tools/checks/json-types.mjs`.
+
+### 1. The types left off one connection
+
+| Connection | Check | Tests |
+|---|---|---|
+| `poolOf` (platform-api.ts) | refused | 10 of 21 red: the 6 platform-pool rows, the read-back, the staff store row, plans, trials |
+| `connect` (migrate.ts) | refused | 2 red: the `connect` row, `sql.json` |
+| tenant pool (tenant-db.ts) | refused | 5 red: 3 tenant-pool rows, `commitChange`, trials |
+| `connectSeed` (tools/seed) | refused | 1 red |
+| `withConn` (testing.ts) | refused | 1 red |
+| `withTempObjects` (testing.ts) | refused | 1 red |
+| `scratchQueue` (testing.ts) | refused | none red |
+| snapshot pool (snapshot.ts) | refused | **none red**, with both snapshot test files too (S3) |
+| role-safety.ts, snapshot-fake.ts, tools/perf/csv.ts, tools/standby/roles.mjs, tools/rehearse/hosted-restore.mjs | refused, all five | not run with tests: they send no JSON (READ) |
+
+### 2. The shared constant
+
+| Fault | Outcome (table tests) |
+|---|---|
+| a text encoded again (`JSON.stringify` for everything) | 20 of 21 red |
+| an object encoded twice | 18 red |
+| only the jsonb type encodes a text again | 20 red |
+| only the json type encodes a text again | 15 red |
+| a text passed through `JSON.parse` first (plain text then fails in JavaScript) | 14 red |
+| only a text that starts with a quote is encoded again | 15 red |
+| `parse` gives the text back | 18 red |
+
+### 3. A `postgres(` call without the types, in disguise (check only)
+
+Refused (exit 1): a renamed default import; `{ default as open }`; `import * as ns` ("cannot
+follow"); `const { default: pg } = await import('postgres')`; `m.default(u)` after a dynamic import;
+`(await import('postgres')).default(u)`; `import('postgres').then(...)`; `export { default }`,
+`export *` and `export { default as pg }` from the driver; `export { postgres }` and
+`export default postgres` after an import; a spread after `types`; options in a variable; a new file
+under `tools/` as `.mjs`, `.ts` and `.cjs` (`require`); `createRequire` under the name `require`;
+a file under `apps/` as `.ts` and `.tsx`; a second `types` key; `postgres?.(u)`; a wrapper with rest
+arguments; `JSON_TYPES` taken from `@erp/db` (refused, the safe side); `types: c ? JSON_TYPES : {}`;
+a spread copy of the types; a `src/test/` folder inside a package; a third call in a listed file.
+
+Accepted, rightly: a spread before `types`.
+
+**Passed without a word** (exit 0): the eight forms of S4; a new top-level folder; a file under
+`packages/<name>/e2e/` and a `tools/**/*.test.mjs` file (both exempt as tests by the rule the header
+states).
+
+### 4. A reader that trusts the new form only
+
+| Fault | Outcome |
+|---|---|
+| `objectOf` returns the value as it is | 6 red: the staff plans and trials tests, the new billing test, 3 more of `self-service.test.ts` |
+| only `plans_public` trusts the new form | 8 red in the same two files |
+| only `billing_state` trusts the new form | 1 red (staff trials test) |
+| `json()` of `plans.ts` trusts the new form | 3 red (2 of `plans.test.ts`, the staff plans test) |
+| `toOffer` of `trials.ts` trusts the new form | 1 red (staff trials test) |
+
+Run with: the staff table test, `self-service.test.ts`, the staff `plans` and `trials` folders,
+`packages/db/test/platform/billing-state.test.ts` (6 files, 71 tests).
+
+### 5. Others
+
+| Fault | Outcome |
+|---|---|
+| `saveState` back to `sql.json(state)` | nothing red, 9 files, 63 tests (S2) |
+| `saveState` sends the bare `state` | nothing red, the same 63 tests (S2) |
+| `json-types` taken out of `tools/checks/index.json` | nothing red (note above) |
+| a trigger that forces every plan and trial offer into the old form (test database) | 196 files green, 3 red files with 6 red tests; all 6 compare the raw stored value (3 in the new staff test, 1 in `billing-plans.test.ts`, 2 in `billing-state.test.ts` through `withConn`). No reader failed. Trigger and function dropped, rows turned back. |
+
+## What I ran
+
+At head in the repository, unless another place is named.
+
+| Command | Result |
+|---|---|
+| `pnpm vitest run packages/db/test/json-encoding.test.ts packages/server-admin/test/json-encoding.test.ts tools/checks/test/json-types.test.ts` | 3 files, 46 tests, green |
+| `pnpm vitest run packages/server/test/auth packages/server/test/billing packages/server-admin/test/{plans,trials,change-sets,templates,auth}` | 67 files, 776 tests, green |
+| `pnpm vitest run packages/db/test`, three times | 160 files, 3,864 tests: run 1 one red (the flaky migrate test), runs 2 and 3 green |
+| the same in the `before` worktree | 159 files, 3,847 tests, one red: the same flaky test |
+| `pnpm vitest run packages/db/test/migrate/migrate.test.ts`, three times | 17 of 17 each time |
+| the table test copied into the `before` worktree (with `json-types.ts` beside it, not wired; all three files removed afterwards) | 9 red, 8 green of 17: the 7 kinds of the two faulty connections, `sql.json`, the read-back |
+| `node tools/checks/json-types.mjs` | ok, 38 files of 2,295 read |
+| `node tools/checks/selftest.mjs` | ok, 215 fixtures of 41 checks; the three `json-types` fixtures fail as expected |
+| 16 other checks one by one (`findings --report`, `imports`, `db-access`, `layout`, `claude-md`, `markers`, `auth-imports`, `experiments-imports`, `record-tables`, `log-tables`, `no-eval`, `literal-text`, `runbook`, `settings-docs`, `no-crm-code`, `staff-jobs`) | all ok |
+| recorder planted on `poolOf` and `connect` (mut): `packages/server-admin/test packages/jobs tools` | 325 files, 4,712 tests, green |
+| the same recorder: `packages/server/test` | 809 files, 16,159 tests, green (27 files skipped by the suite) |
+| the same recorder: `packages/db/test packages/records packages/permissions packages/config packages/knowledge` | 390 files, 26,739 tests, green |
+| 9 online-step test files (db, tools, server), at head and with the two `saveState` plants | 63 tests, green three times |
+| staff, billing, billing-stage, signup, limits, network, two isolation files, `packages/db/test/platform`, with the old-form trigger | 202 files: 196 green, 3 red (6 tests), 3 skipped |
+| `self-service.test.ts` at head, then on the old code with the row it left, then on the old code after the row was turned back | 18 of 18; 6 of 17 red; 17 of 17 |
+| script: old types against `JSON_TYPES`, reads (18 queries, 3 ways) and what is sent for 14 values that are not texts | 0 differences |
+| script: what `saveState` stores for 9 values, old code, head, and `sql.json` on the new connection | the same except `null`; `sql.json` on the new connection breaks texts |
+| SQL, one rolled-back transaction: a trial on an ended offer in the old form | M1 |
+| SQL on the catalogue: json columns and their checks; functions with json arguments; live text of `billing_state` | 39 columns without a check; 33 functions; no status filter |
+| the plants of the table above | as stated |
+
+## What I only read
+
+- The whole diff, removed lines too, and the full text of `json-types.ts`, `json-types.mjs`, the
+  three new test files, `store-conn.ts`, `online.ts`, the changed parts of the other files.
+- The driver (`postgres` 4.2.0: `types.js`, `connection.js`, `pool.js`) for how types, parsers,
+  `sql.json` and the short way work.
+- Every statement my scan found that writes a platform table with a json column (85 statements in
+  product and tools), the built `set` lists of `archive-drop.ts`, `lifecycle/archive.ts`,
+  `lifecycle/tick.ts` and `tools/db/databases.mjs`, all json parameters of `platform-api.ts`, the
+  sign-in adapter, `signup-code.ts`, `billing/store.ts`, `experiments/row.ts`, `generated/apply.ts`.
+- Every file that imports `connect` (25) for a json parameter; the standby tools; the files on the
+  check's list of exceptions (they send no JSON; `tools/kpi/experiments.mjs` only by a search for
+  json casts, not line by line).
+- `plans.ts`, `trials.ts`, `allowance.ts`, migrations 0640, 0641, 0645 for the readers and for what
+  a trial reads.
+- The input map, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/BUILD_REPORT.md` and
+  `autobuild/FINDINGS.md` as changed.
+
+## What I could not check
+
+- Any hosted database: how many plans and offers are in the old form, and which trials will meet
+  new limits at the release.
+- Migration 5984: it is not in this branch. Everything said about it rests on its description.
+- `pnpm verify`, `pnpm check` as a whole, `pnpm kpi:k1`, the browser suites, the slow tests, the
+  replica tests, the split-database run and the run with `ERP_CONTRACT=1`. None was run, as told.
+- The tools that no test starts (perf, standby, rehearsal, backup, seeds against a real target):
+  read only. The recorder saw only what the tests exercise.
+- Old and new servers running side by side for real, and a real going back: reasoned from the code
+  and from the old-form trigger run, not staged.
+- Whether other chains share one test database (this decides how much S1 matters).
+- The claim in `autobuild/FINDINGS.md` that the two reds of the earlier experiment were this row at
+  that moment: the builder marks it as inferred; my runs fit it (S1, plant 4) and cannot prove it.
+- The claim in `docs/DECISIONS.md` that the old form forced into other columns fails in SQL with
+  and without the repair: not repeated.
+
+## State left behind
+
+The mut worktree is clean. The `before` worktree holds only its untracked
+`packages/db/.recorder.mjs`, as found. No process of mine runs. In the test database: no trigger,
+no function and no row of mine; no plan or offer in the old form (the one `self-service.test.ts`
+left during my runs was turned back into an object). My own scratch files are under
+`/tmp/claude-0/s/054353465782/scratchpad/rv/` and the logs `rv-*.log` beside this file.
