@@ -108,3 +108,7 @@ Addition (04:35 UTC): each alert of the list answer says whether a person can cl
 - The contract is not in this branch unless the orchestrator merged TUI08's commit before this step: look for `resolve` under `alerts` in `packages/api-contract-admin/src/contract.ts`. If it is not there, do not copy it and do not cast types around it: leave the button out and say so; everything else of this step is built.
 
 Correction (04:47 UTC): a `billing_duplicate` closed by hand never opens again as `not_cancelled_yet`; it opens anew only after `kept`. `billing_unattached` and `billing_unprovisioned` closed by hand open again only for a NEW reason. The page's words promise nothing else.
+
+## Added 24 December 2026, 11:16 UTC (chain session, from TUI08's review of S12d)
+- "Close with a note": the note cannot be erased later. Beside the field stands a short hint from the catalogue: no name, e-mail address or card number in the note.
+- When Stripe refuses our cancelling of a second subscription and staff cancel it by hand at Stripe, that alert stays on the list: it can only be marked as seen, the system does not close it. Say so in the alert's text and give it no button that promises more (the button follows `resolvable`, never the kind).

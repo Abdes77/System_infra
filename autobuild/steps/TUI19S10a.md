@@ -114,3 +114,6 @@ Closing with a note comes in S10b (`alerts.resolve`, built by TUI08). In this st
 
 
 From the review of S05a: the counts of customers per region leave out closed customers (the server plans active ones only); the expected numbers of this step do too.
+
+## Added 24 December 2026, 13:00 UTC (from the review of S05b)
+- A button that goes away after its click leaves the focus on nothing: "Try again" of a "stale" line, "Load more" on the last page, "Show every customer" (S02b, S05a, S05b). Repair it in ONE place under `apps/admin/src/views/care/` (or `views/`), before the scans, and use it on every page of the track; one test per kind of button, each red with the repair taken out (QU19.14).
