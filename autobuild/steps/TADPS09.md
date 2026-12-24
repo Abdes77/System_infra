@@ -34,6 +34,17 @@ What does not fit is paused, weakest first, and started again when there is room
 
 ## Interfaces and what is settled
 
+- **Campaigns for visits** (decided 24 December 2026; it wins over the spec's text; cases of TADPS02d):
+  1. Step 4 (Monday's `move_budget`): campaigns of a plan with goal `visits` are left out and keep the result of step 3. Their sum
+     is taken off the total before `splitBudget` is called, exactly as the locked ones of step 2 (it throws otherwise), so the
+     campaigns for leads share only their own sum of step 3: no money moves between the two kinds in either direction.
+  2. An account that has only `visits` campaigns: `move_budget` has no finding (`results_not_measured`, the weekly `rule_note` of
+     Q41.1315, not a second alarm).
+  3. Step 5 (pausing the weakest when T is too small), the order of pausing: first the campaigns for leads without a lead in the
+     window, then the `visits` campaigns, then the campaigns for leads by fewest leads per spending. Among `visits` campaigns:
+     fewest clicks per spending first, then id. Starting again runs in the reverse order. The last campaign of the account is never
+     paused, whichever kind.
+  4. Nothing else changes: pace, limit, guard, the 5 % rule, the 20 changes. No amount is raised by this.
 - `planBudgets(input, findings)` is lines 1 to 6 of Q41.1316, `findings` those of `keep_course` and `move_budget`; it is called on
   every account day, also without a finding. `fitChanges(input, decisions, room)` is the last sentence of line 6: cuts first, then
   raises and starts only as far as the cuts taken pay for them, at most `room` in all.

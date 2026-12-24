@@ -34,6 +34,8 @@ and never the day.
 
 ## Interfaces and what is settled
 
+- **Campaigns for visits** (decided 24 December 2026, cases of TADPS02d): `move_budget` counts and compares only campaigns whose
+  leads count; an account with only `visits` campaigns has no finding of it (`results_not_measured`, one weekly note in all).
 - Exports: section 4 of TADP-types.md. Use `totals` of `@erp/ads-signals` for sums; write no second one.
 - `seriesOf`: a read day without a row is a day of zeros, an unread day is left out, nothing after `settledThrough`, nothing
   before the object's `since`; `customers` and `valueMinor` are 0 (design A21: a platform's figures steer that platform only).

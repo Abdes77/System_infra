@@ -46,6 +46,8 @@ nothing else.
 
 ## Done when
 
+- main's stricter K1 (since pull request 184): every new table of this step that names a tenant is in the fingerprint of `whole.ts`
+  of the isolation suite
 - both `db:migrate` commands run twice without a change
 - an update and a delete of a rule set are refused for each role; two inserts of one number: one wins
 - the client role reads through the functions and gets "permission denied" on both tables

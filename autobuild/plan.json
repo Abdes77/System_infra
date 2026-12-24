@@ -573,6 +573,75 @@
    ]
   },
   {
+   "id": "TADPS02d",
+   "title": "[free] Days with campaigns for visits",
+   "milestone": "M1",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "A decision of the chain session on a gap of the spec that moves budgets; the cases carry it, so opus works them out and a second opus does it again.",
+   "depends_on": [
+    "TADPS02b"
+   ],
+   "covers": [
+    "Q41.1315",
+    "Q41.1316"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs frozen",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS02d 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs touched TADPS02d",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS02d",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/days-cases.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases/{pace,pace-state,pace-sums,pace-verdict,pace-launch,rule-sets,attacks}.json",
+    "packages/server/test/advertising/policies/cases/cases.ts"
+   ]
+  },
+  {
    "id": "TADPS07b",
    "title": "[free] Series, windows and the findings of a day",
    "milestone": "M1",
@@ -581,6 +650,7 @@
    "effort": "medium",
    "why": "Follows the tables of Q41.1311, Q41.1314 and Q41.1315 inside one package, judged by the frozen days; opus reads the windows, the targets and the cases in which nothing may be judged.",
    "depends_on": [
+    "TADPS02d",
     "TADPS02b"
    ],
    "covers": [
@@ -797,6 +867,7 @@
    "effort": "high",
    "why": "Seven rules that share one invariant, the day's total, and that move money: kept in one step so that nobody guesses the other half. On opus although one package holds it, because a weak build would be repaired inside the review, which is required on Fable.",
    "depends_on": [
+    "TADPS02d",
     "TADPS05a",
     "TADPS07b"
    ],

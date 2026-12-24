@@ -49,6 +49,8 @@ number in use. The feature key exists, and rules are off without it.
 
 ## Done when
 
+- a text in a condition that holds the character U+0000 is a problem of the check (`when`), not a database error when the set is
+  stored: PostgreSQL refuses it in `jsonb` (TADPS06a.review.md); a test through `storeRuleSet`
 - 20 sets stored at once: 20 numbers, no error; the same content twice: one number
 - a set put in use at noon is used by a tenant that decided this morning only from its next local day; by one that did not, at
   once

@@ -26,11 +26,11 @@ Put into the check-in's prompt: "Before you start any agent, read the first sect
 
 ## Free or waiting
 
-32 steps, 12 free, no free one depends on a waiting one. `validate`: no errors, no warnings. No free step needs a platform name, so none is guessed.
+33 steps, 13 free (02d added on 24 December 2026: campaigns for visits), no free one depends on a waiting one. `validate`: no errors, no warnings. No free step needs a platform name, so none is guessed.
 
 | Step | State | Why |
 | --- | --- | --- |
-| 02a, 02c, 02b cases | free | our own types and JSON from the spec |
+| 02a, 02c, 02b, 02d cases | free | our own types and JSON from the spec |
 | 04a pace | free | `pace.ts` without `fullDaily`, the only function that calls `@erp/ads` |
 | 05a what runs, sums, verdict | free | plain rows of our own; TADS's rows are mapped to them in 05b |
 | 06a, 07b, 08a, 11a, 09, 08b, 13a | free | `@erp/records/expr`, `@erp/ads-signals`, `TenantDb`, `Actor` are in `main`; limits and smallest budgets are numbers of the input |

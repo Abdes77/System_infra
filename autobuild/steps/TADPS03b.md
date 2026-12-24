@@ -48,6 +48,8 @@ remembers what its daily budgets added up to.
 
 ## Done when
 
+- main's stricter K1 (since pull request 184): every new table of this step that names a tenant is in the fingerprint of `whole.ts`
+  of the isolation suite
 - both `db:migrate` commands run twice without a change
 - `ads-policies-tables.test.ts`: one row per constraint, the unique key of a decision, tenant B sees and changes nothing, no
   update of a decision for either role; a term id that is no hash is refused
