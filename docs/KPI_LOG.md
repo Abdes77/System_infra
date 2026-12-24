@@ -2009,3 +2009,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TIMPV1S09a | K6 | navigation p95 74.7 ms; shell 319.77 kB gzip | target met; visited p95 74.7 ms, hovered p95 37.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TIMPV1 closing | K6 | navigation p95 64 ms; shell 319.76 kB gzip | target met; visited p95 64 ms, hovered p95 34.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TIMPV1 closing | K6 | navigation p95 49.7 ms; shell 319.76 kB gzip | target met; visited p95 49.7 ms, hovered p95 26.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | TIMPVMS08 | KIMP20 | 100 % (428 rows read, 0 missing, 0 repeated; 20 pages, 20 stops) | target met; fake only: Microsoft was not called; `pnpm test packages/server/test/intake/sources`, the source `microsoft_contacts` |
+| 2026-12-24 | TIMPVMS08 | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (679 requests; badRequests 0, badBuilds 0) | target met; fake only: Microsoft was not called; the same run |
+| 2026-12-24 | TIMPVMS08 | KIMP22 | 0 planted secrets found (2 planted) | target met; fake only: Microsoft was not called; the same run |
+| 2026-12-24 | TIMPVMS08 | K6 | navigation p95 71.6 ms; shell 321.34 kB gzip | target met; visited p95 71.6 ms, hovered p95 47.9 ms; browser test e2e/perf/navigation.spec.ts |
