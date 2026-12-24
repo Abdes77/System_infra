@@ -23,6 +23,10 @@ A move can be given up before its switch, and the old copy goes away seven days 
 - **Cleaning** in `runMove`, from `cleanup_after` on: state `cleaning`, `emptyTenant` on the source with `expect:
   'moved'`, `done`. The `moved` row stays for ever. Resumable; `failed` never: a stopped cleaning stays `cleaning`
   and goes on. A `MoveSafetyError` stops it, stays in `error`, and is not tried again by itself: a person looks.
+- **No copier beside the purge** (review of TS6DS07c). The copy writes the target without the tenant's lock, so rows of
+  a copy that still runs would land behind the purge. Before `emptyTenant` starts, the abort holds the runner's lock
+  `erp:move:<id>` and every lane of the copy has ended. Both callers pass their `signal`: a batch that never gets its
+  locks is tried without an end of its own.
 - **Only its own copy.** A cleaning empties `from_database_id` and an abort `to_database_id` of the move's own
   row, never a database a caller names.
 
@@ -50,6 +54,7 @@ A move can be given up before its switch, and the old copy goes away seven days 
     and a `runMove` after it: `aborted`, never a copy that goes on over emptied tables; a move back that is
     aborted leaves the old `moved` row and an app role is refused there
   - an abort asked while a deletion of the tenant is queued: `aborted`, not `operation_open`
+  - an abort beside a copy with a batch still open: the purge starts after it has ended, and no row is left
   - a client's write held open while the abort sets the source `active` and the target's row back: it is waited
     for (`setHosting`), and nothing is lost
   - cleaning before `cleanup_after` does nothing; after it, the source is empty, the `moved` row stays, a stale
