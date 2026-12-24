@@ -200,6 +200,7 @@ export function fundsAlarm(a: FundsAlarm): Promise<void>;   // no listener: cons
 ```
 
 An alarm never throws into its caller and holds no amount and no name.
+Since TADYS14b `invoice_mismatch` and `paid_without_money` are raised once for one invoice and one cause: `ads_funding.alarms text[]` (migration 4109, `alarmed.ts`) keeps those that stand, as `<code>:<invoice>`; an entry goes when a sync finds the invoice right.
 
 ## 6. Charges (S06a), the invoice (S06b), attempts (S08)
 
@@ -498,6 +499,8 @@ cause `deleted`; a refund `sending` or `waiting`: `advertising_refund_open`. A `
 its money is still refundable; staff either call `funds.refund` (tries again with a new row) or, having paid by
 hand, take the amount out with `funds.adjust`. Then nothing is refundable and the deletion goes on.
 
+With many invoices this takes several calls (TADYS14b): a call begins nothing new after 14 s and refuses, the next goes on where it stopped; an invoice counts as read for 7 days (`READ_DAYS`); a call with time left reads the others again. Refunds are written in batches of four.
+
 ## 14. Tests and measures
 
 - `support.ts` (S06a): `fundsRig()` = the stand-in on port 0, a client, one clock for both (the rig's
@@ -589,7 +592,7 @@ export function shareView(tx: TenantWriteTx, now: Date): Promise<{ claimedMinor:
 export function hasFinderKey(tenantId: string, deps?: Pick<FundsDeps, 'platform'>): Promise<boolean>;
 /** The port's answer. Without a port: 'open' when the ledger holds a `shared` row or the tenant has the key, else 'settled'. */
 export function settleShare(tx: TenantWriteTx, hasKey: boolean): Promise<'settled' | 'open'>;
-/** A port is registered, or the ledger holds a `shared` row, or the tenant has the key: when none, a refund makes no transaction for it (17.6). */
+/** A port is registered, or the ledger holds a `shared` row other than the marker `share_open:`, or the tenant has the key: when none, a refund makes no transaction for it (17.6). */
 export function hasShare(tx: Reader, hasKey: boolean): Promise<boolean>;
 ```
 

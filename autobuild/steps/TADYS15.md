@@ -32,14 +32,15 @@ when a variable is missing. Repair what you find at its cause, each with a named
 - autobuild/SPEC.md (rules at the top, requirements)
 - autobuild/steps/TADY-contract.md sections 0, 3, 6 to 13, 17 (what the code promises: test the promises, do not trust them)
 - docs/design/part-41.md lines 921 to 955
-- packages/server/src/advertising/**, packages/server/src/billing/events.ts, packages/server-admin/src/procedures/advertising/funds.ts, procedures/delete.ts, packages/db/migrations/tenant/4105_ads_funds.sql, 4107_ads_funds_shared.sql, 4108_ads_charges_paid_at.sql, platform/4106_ads_fees.sql
+- packages/server/src/advertising/**, packages/server/src/billing/events.ts, packages/server-admin/src/procedures/advertising/funds.ts, procedures/delete.ts, packages/db/migrations/tenant/4105_ads_funds.sql, 4107_ads_funds_shared.sql, 4108_ads_charges_paid_at.sql, 4109_ads_funding_alarms.sql, platform/4106_ads_fees.sql
 - packages/server/test/advertising/funds/support.ts; the titles of the other tests there (`grep -rn "describe(" packages/server/test/advertising`)
 - Do not read `autobuild/reports/TADY*`: your view must be your own.
 
 ## Owns
 
 - packages/server/test/advertising/funds/dodges.test.ts
-- repairs in the files of this track named in autobuild/SPEC.md "Own files" and "Existing files edited"; a schema fault only by a new additive migration 4109
+- repairs in the files of this track named in autobuild/SPEC.md "Own files" and "Existing files edited"; a schema fault only by a new additive migration numbered 4172 to 4176 (4105 to 4109 are used, 4110 to 4171 belong to others): only this track's own tables, needing no other new migration, named under `For the chain session:`; a repair in code is preferred
+- the text `delete.advertisingOpen` of the staff app (`packages/i18n/locales/en.json`, then `pnpm i18n:test-language`)
 
 ## Do not change
 
@@ -57,10 +58,15 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 - **A suspicion that must be run**, found by reading and never tried. The renewal for next month is open (27 December, 100 a day in force). The tenant stops while Stripe does not answer, so the void stays unsettled; it sets a budget again on the same day, and fewer than 10 days are left, so the new `first` covers January too; only then the renewal turns out to be paid. `countVoid` in `sync.ts` lets a paid void `renewal` make no unpaid `first` cheaper, since contract section 7 says so in step 4. Run it with the new `first` already paid, still unpaid, and refused by the card; with the payment told by an event, found by the job, and found by the close-out job. Then compare with what was agreed: is January collected twice, or is money taken earlier than the agreement allows (Q41.504, Q41.507; contract sections 7 and 8)?
   If so, repair it at the cause: what was paid for a month makes an unpaid charge that covers the same month cheaper, and a `first` already paid leaves the money in what is left for the next renewal. The contract file is protected, so the difference from section 7 goes into docs/DECISIONS.md. If the contract allows it, the report shows with the numbers of the case why nobody is charged more than agreed. The case stays in either way.
 
+- **Many invoices without a deletion** (read in the code by TADYS14b, never measured). The job and `funds.refund` of staff plan all refunds of a stopped tenant at once and ask Stripe about each invoice first; the rows are written only after that. Measure it at the stand-in with 300 paid invoices and 150 ms for each answer (the clock and delay of the rig, not by waiting): does a run that is cut off (30 s for a request of the staff app, the slice of the job) begin from the start each time, so that the money never goes back? If so, repair it: every run gets further than the one before; `RefundSlice` of the deletion can serve. What must hold: nothing is paid back twice, `refund_after` goes only when all is planned, and the share of lead finding is settled before the first refund.
+- **A deletion trusts what it read for 7 days** (`READ_DAYS` in `deletion.ts`), so that many invoices come to an end. Above about 70 invoices a refund, dispute or payment made at Stripe in those days whose event was lost can be missed. Try to make money of it: which order of a lost event and a deletion leaves a customer unpaid or us short, and how much? Either close it cheaply (for example ask Stripe once for the changes since the oldest reading, by listing events, credit notes, refunds and disputes) or write the size of the gap under `Probed:`.
+- **The staff text** `delete.advertisingOpen` ("Try again later, at the latest after 35 days") does not say that with many invoices the next call may follow at once: say it in one plain sentence; no other text changes.
+
 ## Done when
 
 - `dodges.test.ts` with `describe` title `advertising funds: dodges` and at least fifteen cases `TADY dodge`
 - `dodges.test.ts` has the cases `TADY dodge <n>: a renewal paid after a stop and a new start …` (the suspicion under Interfaces, run in all its forms), and the report has a line `Renewal paid after a new start:` with what each form collected for January, the verdict, and the repair or the reason
+- a case `TADY dodge <n>: many invoices of a stopped tenant …` (cut off, begun again, all paid back once), and a line `Many invoices:` in the report with the measured numbers
 - the report has `Probed:` (every attempt with its result) and `Repaired:` (each fault, cause, test) or "none"
 - `packages/server/test/advertising`, `packages/server/test/billing`, `packages/server-admin/test/advertising`, `packages/server-admin/test/export-delete` and the isolation file of the track pass
 - `node tools/kpi/ads-funds.mjs --only KAD15 --gate` and `--only KAD16 --gate` still exit 0

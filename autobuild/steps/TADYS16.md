@@ -49,7 +49,7 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 - **The full verify and the limit.** `accept:run --only verify` has a limit of 1,000 s that this container cannot meet; the limit stays. The proof is your own full `pnpm verify` (gate note) and one line in docs/DECISIONS.md:
   `- TADYS16: ... autobuild/CHAIN_C.md differences 5 and 8 ...`. `pnpm test:e2e` is run by the orchestrator at closing.
 - The report has one line each: `KAD13:`, `KAD15:`, `KAD16:`, `K1:`, `K2:`, `K4:`, `K6:` (value, target, verdict, before the track), `Frozen:`, `Licences:`, `Deploy:` (the sentence of "Ready message", plus: "one line `startFundsPort();` in the start of the
-  client and the staff app, which cannot fail; one call in the deletion of a tenant; one new page `/money` in the staff app; migrations 4105 to 4108"), `Not verified:` (the `Not confirmed:` lines of all reports and contract section 15, "Not settled"), `For the chain session:`.
+  client and the staff app, which cannot fail; one call in the deletion of a tenant; one new page `/money` in the staff app; migrations 4105 to 4109, and any of 4172 to 4176 that TADYS15 added"), `Not verified:` (the `Not confirmed:` lines of all reports and contract section 15, "Not settled"), `For the chain session:`.
 - Run the measures one after the other in the background with a log and an exit file, never beside `pnpm verify`.
 
 ## Done when

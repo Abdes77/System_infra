@@ -63,6 +63,10 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 - KAD16 ends in 15 minutes. Run a measure in the background, one at a time and never beside `pnpm verify`, and wait for the exit file in several calls:
   `nohup bash -c 'node tools/kpi/ads-funds.mjs --only KAD16 --gate > .tmp/kad16.log 2>&1; echo "exit $?" > .tmp/kad16.exit' >/dev/null 2>&1 &`
 
+- **Since TADYS14b**: `FEE_BP` stands in `ads-funds.mjs` and goes to the worker with `setUp`; a log for `judgeTenant` begins with `{ do: 'fee', feeBp }`; the worker prints `ALARM {code, invoiceId}` and `FOREIGN <invoice>`; `KAD_STEP` defaults to `TADYS14b` (set it for your row). `ads_funding.alarms` (migration 4109) and `funds/alarmed.ts` are new: an alarm is raised once for one invoice and one cause.
+- One attack more: metadata of an invoice that names another tenant, or a tenant that was deleted, changes nothing in that tenant, the column `alarms` included (read the column itself; `fundingOf` of the rig does not show it), and the webhook answers 200.
+- K1 cases that need just under their 5 s are known on slow machines (`signin 11`, `signin 12`, `TKNW2 attack 9`, `T10B case 3`): run that file once alone, name it, repair nothing there.
+
 ## Done when
 
 - `node tools/kpi/ads-funds.mjs --only KAD16 --gate` exits 0; the report has `KAD16:` with the count of each kind of history, events, invoices, seed and duration
