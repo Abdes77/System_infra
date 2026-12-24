@@ -25,8 +25,8 @@ itself goes before the oldest).
    `node autobuild/steps/timps1-gate.mjs fences`: `ok`.
 5. The whole run, after the last change of code:
 
-Verify: exit 0 in 2210 s
-Added to verify: 7.6 s
+Verify: exit 0 in 2052 s
+Added to verify: 7.8 s
 
 **The whole run was needed twice.** The first ended with exit 1 after 2199 s: 1 of 79,582 tests failed,
 `packages/server/test/connectors/uses.test.ts`, U-16. It failed alone as well, so it was not load. The

@@ -1426,7 +1426,9 @@ const readsColumn = (from: PlanField['from'], column: string): boolean =>
  * - a table without a type, until the plan has the table;
  * - a column without a place, until the plan uses it in its table;
  * - the order of day and month, as long as the plan reads the column by the format it had.
- * A question about a table or column the project does not hold any more is none.
+ * A question about a table or column that cannot be imported now is none: no plan could settle it,
+ * since one that names such a table is refused. `tables` are the `ready` ones: a table whose file was
+ * removed stays in the project as `stale`.
  */
 export function stillOpen(
   open: readonly OpenItem[],
@@ -1462,13 +1464,14 @@ export function stillOpen(
   });
 }
 
-const tablesOf = (
+/** The tables that can be imported, in the order they were found. */
+const readyTables = (
   tx: TenantReadTx | TenantWriteTx,
   projectId: string,
-): Promise<{ key: string; columns: string[]; state: IntakeObject['state'] }[]> =>
+): Promise<{ key: string; columns: string[] }[]> =>
   tx.query(
-    `select object_key as key, columns, state from tenant.intake_objects
-      where tenant_id = $1::uuid and project_id = $2::uuid order by object_no`,
+    `select object_key as key, columns from tenant.intake_objects
+      where tenant_id = $1::uuid and project_id = $2::uuid and state = 'ready' order by object_no`,
     [tx.tenantId, projectId],
   );
 
@@ -1487,16 +1490,14 @@ export async function ownPlan(db: TenantDb, userId: string, projectId: string): 
   return db.read(async (tx) => {
     const project = await projectOfOwner(tx, userId, projectId, '');
     const { plan, open, to_ask } = await planRowOf(tx, project.id);
-    const tables = await tablesOf(tx, project.id);
+    const ready = await readyTables(tx, project.id);
     return {
       project,
       plan,
-      open: stillOpen(open, plan, plan, tables),
+      open: stillOpen(open, plan, plan, ready),
       toAsk: to_ask,
       hasActiveRun: (await activeRunOf(tx, project.id)) !== null,
-      ready: tables
-        .filter(({ state }) => state === 'ready')
-        .map(({ key, columns }) => ({ key, columns })),
+      ready,
     };
   });
 }
@@ -1547,7 +1548,7 @@ export async function savePlan(
       refusePlanChange({ project, hasActiveRun }, expectedVersion);
       const was = await planRowOf(tx, project.id);
       const open =
-        input.open ?? stillOpen(was.open, plan, was.plan, await tablesOf(tx, project.id));
+        input.open ?? stillOpen(was.open, plan, was.plan, await readyTables(tx, project.id));
       const toAsk = input.toAsk ?? (open.length === 0 ? [] : was.to_ask);
       await tx.query(
         `update tenant.intake_projects

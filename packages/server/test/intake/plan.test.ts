@@ -833,6 +833,32 @@ describe('what a proposal left open', () => {
     expect(await rowOf(projectId)).toMatchObject({ open: [], toAsk: [], version: 4 });
   });
 
+  it('asks nothing about a table whose file was removed, and asks again when it is back', async () => {
+    const toAsk = [{ table: 'odd' }];
+    const odd = { Zork: ['a b', 'c d', 'e f'], Blip: ['q r', 's t', 'u v'] };
+    const people = { 'First name': ['Ada', 'Bo', 'Cy'], Email: ['a@x.se', 'b@x.se', 'c@x.se'] };
+    const { projectId, plan, open } = await proposed({ people, odd }, toAsk);
+    const asked = { kind: 'type_unknown', table: 'odd' };
+    expect(open).toContainEqual(asked);
+    // As `files.remove` leaves it: the table stays, out of date, and a plan that names it is refused.
+    const setState = (state: string) =>
+      sql(
+        ws,
+        `update tenant.intake_objects set state = $3
+          where tenant_id = $1::uuid and project_id = $2::uuid and object_key = 'odd'`,
+        [projectId, state],
+      );
+    await setState('stale');
+    expect((await get(projectId)).open).not.toContainEqual(asked);
+    await setState('ready');
+    expect(await get(projectId)).toMatchObject({ open, stillToAsk: toAsk });
+    // A plan saved without the table leaves nothing to ask about it, nor to ask the model.
+    await setState('stale');
+    const answer = ok(await save(projectId, plan, 1));
+    expect(answer).toMatchObject({ open: [], stillToAsk: [] });
+    expect(await rowOf(projectId)).toMatchObject({ open: [], toAsk: [] });
+  });
+
   it('is settled by any use of the column in its own table, and gone with the table', () => {
     const ask = (column: string): OpenItem => ({ kind: 'column_unmatched', table: 'a', column });
     const open = ['Id', 'Cur', 'Part', 'There', 'Free', 'Lost'].map(ask);

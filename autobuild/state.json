@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T02:40:31Z",
   "runner": "01Mqro97y8AxoRG6GdPWfC89",
   "lean": true,
-  "current": {
-    "id": "TIMPS1S07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "96ff6fb13817d83dd0401dfe05171e3b238d58be",
-    "issued": false,
-    "issued_at": "2026-12-24T02:23:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPS1S01": {
       "status": "done",
@@ -120,8 +111,12 @@
       "review": "applied"
     },
     "TIMPS1S07": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:19:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPS1S08": {
       "status": "todo",
@@ -173,5 +168,6 @@
     "TIMPS1S12"
   ],
   "watchdog": "trig_01FDd6vctnDorgHJKymVwEb6",
-  "runner_started_at": "2026-12-22T02:40:34Z"
+  "runner_started_at": "2026-12-22T02:40:34Z",
+  "reason": "merge main and TIMPA cd799445b; briefs"
 }
