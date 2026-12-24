@@ -30,7 +30,8 @@ export class ReadStop extends Error {
 /**
  * What is counted, the limit it is counted against and the code of passing it. A number is fixed: no
  * member of `ReadLimits` counts these, yet a small file could hold so many that they kept a read busy
- * for seconds. They are followed by the word that says what there was too much of.
+ * for seconds. They are followed by the word that says what there was too much of, and so is a limit
+ * that holds something else than its name says.
  */
 const COUNTED = {
   bytes: ['maxUnpackedBytes', 'unpacked_too_large'],
@@ -64,16 +65,16 @@ const COUNTED = {
   textRows: [5_000_000, 'too_many_rows', 'rows'],
   // Fields of CSV rows behind the last column of the header: they are parsed and become no cell.
   surplusFields: [10_000_000, 'too_many_cells', 'fields'],
-  // Bytes of text files: those of a zip together are no more than the largest plain file has, since
-  // the slowest are read at 6 to 15 MB a second. A sheet is read in pieces and needs no such bound.
-  text: [52_428_800, 'unpacked_too_large', 'text'],
+  // Bytes of text files: those of a zip together are no more than a plain file may have, since the
+  // slowest are read at 6 to 15 MB a second. A sheet is read in pieces and needs no such bound.
+  text: ['maxBytes', 'unpacked_too_large', 'text'],
   // Values of vCard files that are no plain ASCII; 217,000 full cards have 3 million at most.
   decoded: [4_000_000, 'too_many_cells', 'values'],
   // Characters of the names of columns and sheets. A small file may repeat a long one: 5 kB gave 450 million.
   names: [10_000_000, 'unpacked_too_large', 'names'],
 } as const satisfies Record<
   string,
-  readonly [keyof ReadLimits, ReadErrorCode] | readonly [number, ReadErrorCode, string]
+  readonly [keyof ReadLimits, ReadErrorCode, string?] | readonly [number, ReadErrorCode, string]
 >;
 type Counted = keyof typeof COUNTED;
 /**
@@ -129,7 +130,7 @@ export class Budget {
     // Written so that a `NaN` is refused too.
     if (n <= this.#left[counted]) return;
     const [limit, code, word] = COUNTED[counted];
-    throw new ReadStop(code, typeof limit === 'number' ? word : limit);
+    throw new ReadStop(code, word ?? `${limit}`);
   }
 
   #take(counted: Counted, n: number): void {

@@ -10,7 +10,7 @@ import { readZip } from '../../src/zip.ts';
 import { groupNames, groupOf } from '../cases/index.ts';
 import { shapeFault } from '../damage/shape.ts';
 import { archive, repeatedly, zipped } from '../make/archive.ts';
-import { utf8 } from '../make/bytes.ts';
+import { utf8, utf16 } from '../make/bytes.ts';
 import { parts, rows, t, text, texts } from '../make/workbook.ts';
 
 /** Names a plain object, a promise or `JSON.stringify` would take for something else. */
@@ -230,6 +230,31 @@ describe('text files in a zip', () => {
       code: 'unpacked_too_large',
       detail: 'text',
     });
+  });
+
+  it('are read up to a lower maxBytes too, whatever the zip itself has', async () => {
+    const zip = zipOf(1);
+    const size = 4 + 2 + 1_000_000;
+    expect(zip.length).toBeLessThan(10_000);
+    expect(await readSource({ bytes: zip, limits: { maxBytes: size } })).toMatchObject({
+      ok: true,
+    });
+    expect(await readSource({ bytes: zip, limits: { maxBytes: size - 1 } })).toEqual({
+      ok: false,
+      code: 'unpacked_too_large',
+      detail: 'text',
+    });
+  });
+
+  it('are counted once, also when their beginning was looked at', async () => {
+    const data = utf16('a,b\n1,2\n'.repeat(5_000), 'le');
+    expect(data.length).toBeGreaterThan(65_536);
+    const bytes = archive([{ name: 'a.csv', data }]);
+    const limits = { maxBytes: data.length };
+    // The zip itself is a little larger than its one stored file.
+    const budget = new Budget(effectiveLimits(limits));
+    await readZip(await openArchive(bytes, budget), budget, new Notices());
+    expect(budget.left.text).toBe(0);
   });
 
   it('are refused before more than their beginning is unpacked', async () => {

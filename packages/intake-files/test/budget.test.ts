@@ -133,6 +133,8 @@ describe('Budget', () => {
     budget.takeCellElement();
     budget.takeTable();
     expect(budget.left).toEqual({
+      // As much as `maxBytes`.
+      text: 6,
       ...{ entries: 3, tables: 2, rows: 5, columns: 6, cells: 4, characters: 7, bytes: 8 },
       ...{ values: 6, keys: 199_999, rowElements: 4_999_999, cellElements: 4_999_999 },
       ...{
@@ -141,7 +143,6 @@ describe('Budget', () => {
         longKeys: 49,
         lines: 9_999_999,
         decoded: 3_999_999,
-        text: 52_428_796,
         surplusFields: 9_999_997,
         textRows: 4_999_999,
       },

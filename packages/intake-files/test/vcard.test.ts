@@ -1,4 +1,5 @@
 // @vitest-environment node
+import iconv from 'iconv-lite';
 import { describe, expect, it } from 'vitest';
 import { type ReadLimits, type ReadResult, readSource } from '../src/index.ts';
 import { describeCases } from './cases/describe.ts';
@@ -167,6 +168,18 @@ describe('readSource of a vCard', () => {
       'b1e8c3b6bcf6',
       '김철수',
     ],
+    ['KOI8-R csKOI8R', 'f0d2c9d7c5d42c20b3d6', 'Привет, Ёж'],
+    ['KOI8-U', 'b7d6c1cb', 'Їжак'],
+    ['macintosh mac csMacintosh', '6361668e20d020ae72bf', 'café – Ærø'],
+    ['mac-cyrillic', '8ff0e8e2e5f2', 'Привет'],
+    ['IBM437 cp437 437 cspc8codepage437', '4d816c6c6572206361668220ab', 'Müller café ½'],
+    ['IBM850 cp850 850 cspc850multilingual', '92729b209a62756e67', 'Ærø Übung'],
+    ['IBM852 cp852 852 csPCp852', 'bda288862044766ffda06b', 'Żółć Dvořák'],
+    ['IBM857 cp857', '989f8769', 'İşçi'],
+    ['IBM862 cp862', '998c858d', 'שלום'],
+    ['IBM866 cp866 866 csIBM866', '8fe0a8a2a5e2', 'Привет'],
+    ['windows-874 TIS-620', 'cac7d1cab4d5', 'สวัสดี'],
+    ['hp-roman8 r8', 'db62756e67', 'Übung'],
   ])('reads a property in %s', async (names, bytes, text) => {
     const value = bytes.toUpperCase().replace(/../g, '=$&');
     const list = names.split(' ');
@@ -179,10 +192,40 @@ describe('readSource of a vCard', () => {
     expect(noticesOf(result)).toEqual([]);
   });
 
+  it('reads every charset of a byte a character that keeps ASCII, and by every name it has', async () => {
+    const ascii = Buffer.from(Array.from({ length: 128 }, (_, i) => i));
+    const beyond = Buffer.from(Array.from({ length: 96 }, (_, i) => i + 160));
+    // The table of the package, there once it was asked for anything.
+    iconv.encodingExists('utf-8');
+    const table = iconv.encodings as unknown as Record<string, string | { type?: string }>;
+    const isByteWide = (name: string): boolean => {
+      const codec = table[name];
+      return typeof codec === 'string' ? isByteWide(codec) : codec?.type === '_sbcs';
+    };
+    const names = Object.keys(table).filter(
+      (name) => isByteWide(name) && iconv.decode(ascii, name) === ascii.toString('latin1'),
+    );
+    expect(names.length).toBeGreaterThan(200);
+
+    const value = beyond.toString('hex').toUpperCase().replace(/../g, '=$&');
+    const cards = names.map((name) =>
+      card(`FN;CHARSET=${name};ENCODING=QUOTED-PRINTABLE:${value}`, `UID:${name}`),
+    );
+    const result = await read(utf8(cards.join('')));
+    const isAscii = (name: string) => iconv.decode(beyond, name) === '\uFFFD'.repeat(96);
+    expect(cardsOf(result)).toEqual(
+      names.map((uid) => ({
+        full_name: iconv.decode(beyond, isAscii(uid) ? 'windows-1252' : uid),
+        uid,
+      })),
+    );
+    expect(noticesOf(result)).toEqual([]);
+  });
+
   // `UTF-7` gave `<é`, which no look at the bytes of the file would have found.
   it.each([
     ...['UTF-7', 'utf7-imap', 'unicode-1-1-utf-7', 'hex', 'base64', 'binary', 'ucs2', 'UTF-32'],
-    ...['CESU-8', 'cp437', 'macintosh', 'ISO-8859-12', 'windows-1259', '_internal', 'zz'],
+    ...['CESU-8', 'cp864', 'VISCII', 'ISO646-JP', 'ISO-8859-12', 'windows-1259', '_internal', 'zz'],
   ])('takes %s for no charset, and guesses', async (name) => {
     const result = await read(
       utf8(card(`FN;CHARSET=${name};ENCODING=QUOTED-PRINTABLE:+ADw-ab=E9`)),
@@ -203,6 +246,12 @@ describe('readSource of a vCard', () => {
     ]);
   });
 
+  it('may be as large as maxBytes, also when a value has to be guessed', async () => {
+    const bytes = utf8(card('FN;ENCODING=QUOTED-PRINTABLE:Zo=EB'));
+    const result = await read(bytes, { maxBytes: bytes.length });
+    expect(cardsOf(result)).toEqual([{ full_name: 'Zoë' }]);
+  });
+
   it('reads UTF-8 in quoted-printable without a charset without a notice', async () => {
     const result = await read(utf8(card('FN;ENCODING=QUOTED-PRINTABLE:Zo=C3=AB')));
     expect(cardsOf(result)).toEqual([{ full_name: 'Zoë' }]);
@@ -220,6 +269,22 @@ describe('readSource of a vCard', () => {
         'TEL:2',
       ),
     ).toEqual({ full_name: 'A', note: 'Zoë', phone_1: '2' });
+  });
+
+  // Old files of Apple write `\:`. A backslash that is written `\\` stays before a colon.
+  it.each([
+    [String.raw`http\://www.acme.example`, 'http://www.acme.example'],
+    [String.raw`a\\:b`, String.raw`a\:b`],
+    [String.raw`a\\\:b`, String.raw`a\:b`],
+    [String.raw`\\\;\,\n\N\\n`, '\\;,\n\n\\n'],
+    [String.raw`\a\"\.\/`, String.raw`\a\"\.\/`],
+  ])('reads %s without the backslash of an escape', async (value, text) => {
+    expect(await cardOf(`URL:${value}`, `N:${value};${value}`, `TEL:${value}`)).toMatchObject({
+      url: text,
+      last_name: text,
+      first_name: text,
+      phone_1: text,
+    });
   });
 
   it('ends the head at the colon outside quotes, or else at the first one', async () => {

@@ -93,13 +93,14 @@ function readable(text: string): boolean {
 
 /**
  * The text of a file, or `null` when its bytes are none. After many guesses on one `budget` an
- * encoding is guessed from less of the file.
+ * encoding is guessed from less of the file. Bytes that are only looked at and not read as a table are
+ * not taken from the budget for text: those of the file itself may be all it has.
  */
-export function decodeText(bytes: Uint8Array, budget: Budget): Decoded | null {
+export function decodeText(bytes: Uint8Array, budget: Budget, isLook = false): Decoded | null {
   const marked = MARKS.find(([mark]) => mark.every((byte, i) => bytes[i] === byte))?.[1];
   const encoding = marked ?? guess(bytes, budget);
   if (!encoding) return null;
-  budget.takeText(bytes.length);
+  if (!isLook) budget.takeText(bytes.length);
   const text = iconv.decode(
     Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     encoding,

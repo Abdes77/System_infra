@@ -75,7 +75,7 @@ TIMPRS02b copy the lines a user of the package can notice, and the last section,
 - E1. `full_name` is `FN`, else first and last name joined by a space. The first three `EMAIL` and `TEL` in file
   order; more are dropped and counted in one `ragged_rows` (`detail` `email or phone beyond the third`). `phone_n_type`: the types in
   lower case, file order, without `pref`, joined by `,`; `null` when none. `ORG` parts are joined by `, `. The first `ADR`, `URL`, `NOTE`; the street parts (box, extension, street) that are not empty joined by `, `.
-- E2. `birthday`: `19960415` and `1996-04-15` give `1996-04-15`; a form without a year is kept as read. `\n`, `\,` `\;` `\\` are
+- E2. `birthday`: `19960415` and `1996-04-15` give `1996-04-15`; a form without a year is kept as read. `\n`, `\,` `\;` `\\`, and `\:` of old Apple files, are
   unescaped after splitting. A card without `END:VCARD` at the end of the file is dropped with `ragged_rows`
   (`detail` `last card cut off`); if it was the only one, `corrupt`. A version other than 2.1, 3.0, 4.0 is read as 3.0.
 - E3. JSON array: elements that are not objects are dropped and counted in `ragged_rows`; if none is an object,
@@ -124,7 +124,7 @@ TIMPRS02b copy the lines a user of the package can notice, and the last section,
   file with 4 million took 23 s); the JSON values G6 counts, and the different keys of G9, are added up over the entries, also of those that give no table (a 1.9 MB file took 7.7 s). 20,000 is fixed, not lowered by `limits`.
 - G12. A workbook's other elements cost the same time as those of G8 (120 million `<x/>` in a sheet, 0.5 MB of file, took 7.0 s). Counted over the whole read, in every part of every workbook that is read, whatever the name: more than
   40,000,000 start elements in all are `too_many_cells`. That is eight for each cell of a full workbook (`<c>`, `<v>`, `<f>` and text need three or four). Fixed, not lowered by `limits`. G8 stays as it is, its header cells counted.
-- G13. Built in TIMPRS08 and its review, over the whole read, fixed, not lowered by `limits` (the reasons and readings are in the TIMPR section of `docs/DECISIONS.md`): 80,000,000 steps of XML (`too_many_cells`); 52,428,800 bytes (200,000,000 until the review of 23 December 2026) of CSV, JSON and vCard
+- G13. Built in TIMPRS08 and its review, over the whole read, fixed, not lowered by `limits` (the reasons and readings are in the TIMPR section of `docs/DECISIONS.md`): 80,000,000 steps of XML (`too_many_cells`); `maxBytes` bytes, the one number here a caller lowers (52,428,800 by default; 200,000,000 fixed until the review of 23 December 2026), of CSV, JSON and vCard
   files together (`unpacked_too_large`; only a zip can reach it); 10,000,000 lines of CSV and vCard (`too_many_rows`); 5,000,000 data rows of tables of text files, kept or not (`too_many_rows`); 10,000,000 fields of CSV behind the header (`too_many_cells`); 4,000,000 vCard values decoded by themselves and 50 different JSON keys of over 10,000 characters (`too_many_cells`); 10,000,000 characters
   of column and sheet names (`unpacked_too_large`); 50,000,000 bytes of archive directories (`too_many_entries`). Of a workbook's number formats the first 100,000 are read. The characters of JSON cells count for `maxUnpackedBytes` as in G7.
   The more bytes of a read went into guessing encodings, the less of each further file is looked at; nothing is refused for it.
@@ -140,5 +140,5 @@ Kept on purpose, no reason for BLOCKED; TIMPRS09 reports them to the chain sessi
 5. A workbook with over 5,000,000 cell or row elements, empty ones included (G8), and a JSON file with over 200,000 different keys (G9) are refused.
 6. A zip is refused when it and the workbooks in it hold over 20,000 archive entries together (G11).
 7. A workbook with over 40,000,000 elements of any kind is refused (G12). The cells of the header count for G8, so a header and 250,000 full rows of 20 cells are refused though `maxCells` alone would allow them.
-8. A read that passes a number of G13 is refused though each limit of 14.2 allows it; a real zip may meet the 50 MB of text files, together no more than one plain file, a full workbook with a style, a reference and an escaped text in every cell the 80,000,000 steps.
+8. A read that passes a number of G13 is refused though each limit of 14.2 allows it; a real zip may meet the bound of its text files, together no more than `maxBytes`, a full workbook with a style, a reference and an escaped text in every cell the 80,000,000 steps.
 9. `maxUnpackedBytes` also bounds the characters of JSON cells, in a file that is in no zip too (G13).

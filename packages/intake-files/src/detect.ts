@@ -44,7 +44,8 @@ export const isArchive = (bytes: Uint8Array): boolean =>
   bytes[1] === 0x4b &&
   ((bytes[2] === 3 && bytes[3] === 4) || (bytes[2] === 5 && bytes[3] === 6));
 
-const textIn = (part: Uint8Array, budget: Budget): string => decodeText(part, budget)?.text ?? '';
+const textIn = (part: Uint8Array, budget: Budget): string =>
+  decodeText(part, budget, true)?.text ?? '';
 
 /**
  * Whether the part `CONTENT_TYPES` of an archive is that of a workbook. The words looked for are ASCII,

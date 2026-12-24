@@ -1741,13 +1741,14 @@ archive entry is followed, and no formula is evaluated.
 The files of `src`: `read.ts` (`readSource`); `detect.ts` and `kind.ts` (the kind, from the bytes);
 `text.ts` (encoding); `csv.ts`, `xlsx.ts` with `xlsx-sheet.ts`, `xlsx-formats.ts` and `xml.ts`, `vcard.ts`,
 `json.ts` with `json-scan.ts` and `long-integers.ts`, `zip.ts` with `archive.ts`; `readers.ts` (kind to
-reader); `limits.ts` (the one budget of a read); `stretch.ts` (when a text reader gives way); `cells.ts`,
+reader); `limits.ts` (the one budget of a read); `stretch.ts` (when a reader gives way); `cells.ts`,
 `names.ts`, `notices.ts`, `pieces.ts`; `table.ts` and `result.ts` (the types of the design, word for word).
 
 A property of a vCard may name its own charset. Only those of a fixed list are used (`vcard.ts`: UTF-8, UTF-16,
-US-ASCII, ISO-8859-1 to -16, Windows-1250 to -1258, Shift_JIS, EUC-JP, GB2312, GBK, GB18030, Big5, EUC-KR,
-with their usual other names). Any other name, `UTF-7` and `hex` among them, counts as no name: the text is
-taken as UTF-8 when it is that, and is guessed with the notice `encoding_guessed` when it is not.
+every charset of one byte a character that `iconv-lite` knows and that keeps ASCII as it is, such as ISO-8859-1 to
+-16, Windows-874 and -1250 to -1258, KOI8-R, Macintosh and the IBM code pages, then Shift_JIS, EUC-JP, GB2312, GBK,
+GB18030, Big5 and EUC-KR, with their other names). Any other name, `UTF-7`, `UTF-32` and `hex` among them, counts as
+no name: the text is taken as UTF-8 when it is that, and is guessed with the notice `encoding_guessed` when it is not.
 
 ### Limits a caller may lower
 
@@ -1757,7 +1758,7 @@ limit protects is used; a broken limit refuses the whole file, except the last, 
 
 | Member | Default | Passing it | Where it is enforced |
 | --- | --- | --- | --- |
-| `maxBytes` | 52,428,800 | `too_large` | `read.ts`, before anything looks at the bytes |
+| `maxBytes` | 52,428,800 | `too_large` | `read.ts`, before anything looks at the bytes. The CSV, JSON and vCard files of a zip may unpack to as much together; more is `unpacked_too_large` with the `detail` `text` (`zip.ts` by the declared size, `text.ts`) |
 | `maxUnpackedBytes` | 524,288,000 | `unpacked_too_large` | `archive.ts`: the declared sizes before unpacking, the real bytes while unpacking. Also the characters that the cells of workbooks (`xlsx-sheet.ts`) and JSON (`json.ts`) give out |
 | `maxEntries` | 2,000 | `too_many_entries` | `archive.ts`, while each archive's directory is listed |
 | `maxTables` | 200 | `too_many_tables` | before each table (`csv.ts`, `xlsx-sheet.ts`, `vcard.ts`, `json.ts`); `json-scan.ts` also refuses more than 50 times as many top-level keys |
@@ -1780,7 +1781,6 @@ caller cannot lower them (`src/limits.ts`; the reasons and readings are in the T
 | G11 | archive entries, the zip's own and those of each workbook opened; the values and keys of JSON add up over the entries too | 20,000 | `too_many_entries`; `entries` |
 | G12 | start elements of any name in workbooks | 40,000,000 | `too_many_cells`; `elements` |
 | G13 | steps of XML work besides (attributes, escapes, comments, `\r` line ends) | 80,000,000 | `too_many_cells`; `steps` |
-| G13 | bytes of CSV, JSON and vCard files together (only a zip can pass it: it is the size of the largest plain file) | 52,428,800 | `unpacked_too_large`; `text` |
 | G13 | lines of CSV and vCard, empty ones too | 10,000,000 | `too_many_rows`; `lines` |
 | G13 | data rows of CSV, JSON and vCard files, those of which nothing is kept too; a file of kept rows meets `maxCells` first | 5,000,000 | `too_many_rows`; `rows` |
 | G13 | fields of CSV rows behind the last column of the header | 10,000,000 | `too_many_cells`; `fields` |
@@ -1843,7 +1843,7 @@ all of these is how many bytes there are to read, so only `maxBytes` and, for a 
 `maxUnpackedBytes` make them smaller. With `maxCells` 500,000 alone, a workbook of 39.9 million empty
 elements still took 4 to 5 s; with the four limits it is refused in 4 ms.
 
-Measured with the four limits (TIMPRS13b, Node 22, 4 CPUs, one read in a process of its own, the higher of
+Measured with the four limits (TIMPRS13b and its review, Node 22, 4 CPUs, one read in a process of its own, the higher of
 two runs; the peak is what the read added; the longest stretch is the longest time in which nothing else of
 the process ran):
 
@@ -1857,12 +1857,14 @@ the process ran):
 | json, 199,000 different keys, 22 MB | 0.9 s | +135 MB | all of it |
 | csv, quoted fields behind the header, 25 MB | 3.7 s | +12 MB | 0.3 s |
 | vCard, one card of phones with 40 types each, 25 MB | 1.9 s | +13 MB | 0.3 s |
-| zip of two CSV files of such fields, 52 MB of text, 0.2 MB | 7.1 s | +141 MB | 0.4 s |
-| zip of 88 CSV files of short rows behind the header, 0.3 MB | 5.9 s | +56 MB | 60 ms |
+| xlsx, 499,000 numbers in parts that are stored, not compressed, 16 MB | 1.7 s | +48 MB | 70 ms |
+| zip of 16 CSV files of three such fields a row, 25 MB of text, 0.5 MB | 3.6 s | +60 MB | 0.1 s |
+| zip of 44 CSV files of one such field a row, 25 MB of text, 0.8 MB | 4.6 s | +50 MB | 60 ms |
 
 - A workbook costs 3 to 6 µs a cell.
-- The text files of a zip may be 52,428,800 bytes together, also when `maxBytes` is 25 MB. That is why the
-  slowest zip takes twice as long as the slowest plain file. A `maxUnpackedBytes` below that number lowers it.
+- The text files of a zip may be `maxBytes` together once they are unpacked, so a caller who lowers it for a plain file
+  lowers it for them too: a zip of 1 MB with a CSV file of 30 MB is refused with the 25 MB above. The slowest such zip
+  takes somewhat longer than the slowest plain file, since many short rows cost more a byte.
 - The memory figures are for text within Latin-1. One character beyond it, such as `中` or `€`, makes the
   whole text take 2 bytes a character while it is read: the same 24 MB of CSV took +63 MB without and
   +108 MB with one in each cell, and a single JSON text of 25 MB +26 and +76 MB.
@@ -1871,12 +1873,14 @@ the process ran):
 lines, or after 1,048,576 characters when the lines are long, and a zip before each entry. What comes before
 the first line, decoding the file and telling its kind, is one stretch of 0.2 to 0.3 s for 25 MB. JSON does not
 give way: the scan, `JSON.parse` and the tables made of it are one stretch, so the caller's `maxBytes` and
-`maxCells` are what bound it (0.9 s at most in the table above). A workbook gives way while its parts
-are unpacked. One whose parts are only stored, not compressed, does not: 499,000
-numbers in one were a stretch of 1.4 s. A server that cannot wait that long reads such files in a worker or a child
-process.
+`maxCells` are what bound it (0.9 s at most in the table above). A workbook gives way after each piece of its
+parts, at most 65,536 bytes, whether they are compressed or only stored. A server that cannot wait as long as JSON
+takes reads such files in a worker or a child process.
 
 ### What the caller must do
+
+The bytes given to `readSource` are not copied: leave them as they are until it has answered. A zip or a workbook
+changed while it is read is `corrupt`.
 
 The reader hands on what a file says. These are left to whoever shows, stores or sends a bundle:
 

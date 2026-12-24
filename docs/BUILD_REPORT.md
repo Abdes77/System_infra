@@ -4567,16 +4567,16 @@ Deploy: nothing (no migration, no procedure, no online step, no app imports the 
 | TIMPRS08 | Harden: independent review | done, reviewed | not run by the build step; review exit 0, 1188 s |
 | TIMPRS09 | Acceptance and documents | this section | in `autobuild/archive/TIMPR/reports/TIMPRS09.md` |
 | TIMPRS10 | Attribute cases that prove their protection (test input only) | done, reviewed | the closing run: exit 0, 1210 s |
-| TIMPRS13a | After the review on the stronger model: long integers in JSON, text in a zip | built | not run by the step; the closing runs it |
-| TIMPRS13b | Its other findings | built | not run by the step; the closing runs it |
+| TIMPRS13a | After the review on the stronger model: long integers in JSON, text in a zip | built, reviewed with 13b (TIMPRS13r) | in `autobuild/archive/TIMPR/reports/TIMPRS13.review.md` |
+| TIMPRS13b | Its other findings | built, reviewed with 13a (TIMPRS13r) | in `autobuild/archive/TIMPR/reports/TIMPRS13.review.md` |
 
 The review on the stronger model (23 December 2026, `autobuild/archive/TIMPR/reports/TIMPR.fable-review.md`) had 2
 MUST and 7 SHOULD findings. TIMPRS13a and TIMPRS13b repaired or documented all nine. What a user of the package can notice: the CSV, JSON and
-vCard files of a zip may be 52,428,800 bytes together (200,000,000 before); a read ends at 5,000,000 data
+vCard files of a zip may unpack to `maxBytes` together, 52,428,800 by default (200,000,000 before, whatever `maxBytes` was); a read ends at 5,000,000 data
 rows of text files and at 10,000,000 CSV fields behind the header; a vCard property that names a charset
-outside a fixed list is guessed; CSV and vCard files no longer hold up the process while they are read. The limits a server passes and
+outside a fixed list, such as `UTF-7`, is guessed; the `\:` of old Apple files is read as `:`; CSV files, vCard files and workbooks that are only stored no longer hold up the process while they are read. The limits a server passes and
 what is left to the caller are in section 6j. The tables below are the readings of TIMPRS09; the package has
-1,150 tests in 25 files since.
+1,174 tests in 25 files since.
 
 | Command (TIMPRS09) | Result |
 | --- | --- |
@@ -4593,7 +4593,7 @@ what is left to the caller are in section 6j. The tables below are the readings 
 | K1, K2 | not moved (no tenant data is touched) | not run, main's reading stands | - |
 
 Known limits: a full valid workbook at the default limits takes more than 512 MB and 5 s (section 6j, "Near
-the limits"); the slowest zip of text files takes 5 to 7 s with the limits recommended for a server too, and JSON does not give
+the limits"); the slowest zip of text files found takes some 4 to 5 s with the limits recommended for a server too, and JSON does not give
 way while it is parsed (section 6j, "Limits for a server"); and nine accepted deviations from design 14.2 refuse some files the design would read (the last
 section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). At the closing, before `main` was merged: `pnpm verify`
 exit 0 in 1,210 s (63,327 tests), `pnpm test:e2e` exit 0 in 2,012 s (190 tests), K6 navigation p95 54.8 ms, shell 319.71 kB.

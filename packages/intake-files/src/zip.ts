@@ -28,7 +28,7 @@ function pathOf(name: string): string {
 
 /** Surely no text, and of a kind that is known; then the rest of it need not be unpacked. */
 async function isBinary(head: Uint8Array, budget: Budget): Promise<boolean> {
-  if (!head.includes(0) || decodeText(head, budget)) return false;
+  if (!head.includes(0) || decodeText(head, budget, true)) return false;
   const type = await fileTypeFromBuffer(head.subarray(0, 4_100)).catch(() => undefined);
   // A compound file may be a workbook with a password, which is said further in.
   return type !== undefined && type.ext !== 'cfb';

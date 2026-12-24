@@ -2,8 +2,9 @@
 // A read of a large text gives way to the rest of the process: a server answers others meanwhile.
 import { describe, expect, it } from 'vitest';
 import { readSource } from '../src/index.ts';
-import { archive } from './make/archive.ts';
+import { archive, zipped } from './make/archive.ts';
 import { joined, repeated, utf8 } from './make/bytes.ts';
+import { parts, rows, texts } from './make/workbook.ts';
 
 /** How often a timer of 1 ms fires while a file is read, and the size of its first table. */
 async function firingsWhile(bytes: Uint8Array): Promise<{ count: number; size: string }> {
@@ -16,6 +17,14 @@ async function firingsWhile(bytes: Uint8Array): Promise<{ count: number; size: s
 }
 const text = (head: string, block: string, times: number, tail = '') =>
   joined(utf8(head), repeated(block, times), utf8(tail));
+
+/** Its parts are not compressed. The rows have 20 numbers each, the header 20 texts. */
+function storedWorkbook(sheets: number, count: number): Uint8Array {
+  const cells = Array.from({ length: 20 }, (_, i) => `<c><v>${i}</v></c>`).join('');
+  const content = rows(texts(...'abcdefghijklmnopqrst')) + `<row>${cells}</row>`.repeat(count);
+  const list = Array.from({ length: sheets }, (_, i) => ({ name: `${i}`, rows: content }));
+  return zipped(parts({ sheets: list }), 0);
+}
 
 describe('a timer goes on while the reader is at', () => {
   const long = 'x'.repeat(5_000);
@@ -55,6 +64,12 @@ describe('a timer goes on while the reader is at', () => {
         ),
       '5000 x 2',
     ],
+    [
+      'a workbook of one stored sheet of 100,000 numbers',
+      () => storedWorkbook(1, 5_000),
+      '5000 x 20',
+    ],
+    ['a workbook of 200 stored sheets, each a short one', () => storedWorkbook(200, 25), '25 x 20'],
   ])('%s', async (_what, bytes, size) => {
     const read = await firingsWhile(bytes());
     expect(read.size).toBe(size);

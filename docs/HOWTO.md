@@ -1657,6 +1657,6 @@ The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 an
    made from them too.
 6. **Codes.** Use the existing notice and error codes. A new one changes design 14.2 first: `result.ts` is
    word for word the design, and `timpr-checks.mjs surface` compares them.
-7. **Checks.** `pnpm test packages/intake-files` (the whole suite stays near 30 s alone), then `pnpm verify`.
+7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
    Read a file near the limits in a process of its own and write down time and peak.
 
