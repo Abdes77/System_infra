@@ -402,14 +402,15 @@ for (const [name, bytes] of Object.entries(CUT)) {
   read.add(name, { bytes });
 }
 
-/** A GIF that says it has 40 by 40 pixels, with frames of other sizes, each with its own colours. */
-function gif(...frames: [width: number, height: number][]): Uint8Array {
+/** A GIF that says it has 40 by 40 pixels, with frames of other sizes, each with its own colours and
+ * some of them not in its corner. */
+function gif(...frames: [width: number, height: number, x?: number, y?: number][]): Uint8Array {
   const sizes = (...all: number[]) => all.flatMap((n) => [n & 255, n >> 8]);
   const colours = [255, 255, 255, 0, 0, 0];
   // A remark, then the frame with one pixel in it.
-  const parts = frames.flatMap(([width, height]) => [
+  const parts = frames.flatMap(([width, height, x = 0, y = 0]) => [
     ...[0x21, 0xfe, 2, 0x2c, 0x2c, 0],
-    ...[0x2c, ...sizes(0, 0, width, height), 0x80, ...colours, 2, 2, 0x44, 1, 0],
+    ...[0x2c, ...sizes(x, y, width, height), 0x80, ...colours, 2, 2, 0x44, 1, 0],
   ]);
   const head = [...latin1('GIF89a'), ...sizes(40, 40), 0x80, 0, 0, ...colours];
   return new Uint8Array([...head, ...parts, 0x3b]);
@@ -418,6 +419,11 @@ const GIFS: Record<string, [bytes: Uint8Array, code: string]> = {
   'a GIF': [gif([40, 40], [20, 20]), 'ok'],
   'a GIF with a frame of 480 megapixels': [gif([24_000, 20_000]), 'picture_too_large'],
   'a GIF whose second frame has them': [gif([40, 40], [24_000, 20_000]), 'picture_too_large'],
+  'a GIF whose frame of one pixel is far outside': [
+    gif([1, 1, 24_000, 20_000]),
+    'picture_too_large',
+  ],
+  'a GIF with a frame as wide and one as high': [gif([24_000, 1, 0, 20_000]), 'picture_too_large'],
   'a GIF without an end': [gif([40, 40]).subarray(0, 25), 'corrupt'],
 };
 for (const [name, [bytes]] of Object.entries(GIFS)) {

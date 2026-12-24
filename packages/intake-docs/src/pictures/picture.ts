@@ -125,9 +125,10 @@ function hasAllPixels(bytes: Uint8Array): boolean {
   return missing <= 0;
 }
 
-/** The most pixels a frame of a GIF states. The canvas makes room for all of them before it looks at
- * the size of the picture, which is another number in the file: 2 GB for one of 886 bytes. */
-function mostInFrame(bytes: Uint8Array): number {
+/** The most pixels a GIF takes with any of its frames. The canvas makes room for a frame where it
+ * stands, also when that is outside of the picture, whose size is another number in the file: 2 GB
+ * for one of 886 bytes. */
+function mostWithFrame(bytes: Uint8Array): number {
   const at = (place: number) => bytes[place] ?? 0;
   const short = (place: number) => at(place) + at(place + 1) * 256;
   // Three bytes for each colour of a table; bit 128 says that there is one.
@@ -143,7 +144,10 @@ function mostInFrame(bytes: Uint8Array): number {
   for (;;) {
     if (at(place) === 0x21) place = behind(place + 2);
     else if (at(place) === 0x2c) {
-      most = Math.max(most, short(place + 5) * short(place + 7));
+      // Its place from the left and from the top, then its width and height.
+      const width = Math.max(short(6), short(place + 1) + short(place + 5));
+      const height = Math.max(short(8), short(place + 3) + short(place + 7));
+      most = Math.max(most, width * height);
       place = behind(place + 11 + colours(at(place + 9)));
     } else return most; // its end, or nothing a GIF has
   }
@@ -178,7 +182,7 @@ export async function openPicture(
     isCut,
   } = startsWith(bytes, JPEG) ? unmarked(bytes) : { plain: bytes, mark: 1, isCut: false };
   if (isCut) return 'corrupt';
-  if (startsWith(bytes, GIF) && mostInFrame(bytes) > maxPixels) return 'picture_too_large';
+  if (startsWith(bytes, GIF) && mostWithFrame(bytes) > maxPixels) return 'picture_too_large';
   const image = pictureOf(plain);
   if (!image) return 'corrupt';
   if (image.width * image.height > maxPixels) return 'picture_too_large';
