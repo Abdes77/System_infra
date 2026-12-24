@@ -283,7 +283,7 @@ describe('a list and single calls', () => {
     for (const row of written) expect(row.updatedAt).toBe('2026-03-15T10:00:00.123Z');
   });
 
-  it('batch same: unique keys and files, a key that moves between two rows too', async () => {
+  it('batch same: unique keys and files, a key that a deleted line gave free too', async () => {
     const w = await world();
     const ids = await plantLines(w, await w.draft(), 3);
     const [a, b, c] = ids as [string, string, string];
@@ -315,10 +315,51 @@ describe('a list and single calls', () => {
     expect([first?.keys, second?.keys, third?.keys]).toEqual([[key], [key], []]);
     const claimed = { field: OWN.file, detached_at: null };
     expect([first?.files, second?.files, third?.files]).toEqual([[claimed], [], [claimed]]);
-    // The key of a deleted line is stale and free again.
+    // A deleted line gave its key free.
     await w.store.remove(w.line.id, a, { expectedVersion: 2 });
     await batch(w, w.line, [{ id: c, values: { own_code: 'k1' } }], FILL);
     expect((await traces(w, w.line, c)).keys).toEqual([key]);
+  });
+
+  it('batch same: a key and a link that were left over are put right for several rows', async () => {
+    const w = await world();
+    const [holder, a, b] = (await plantLines(w, await w.draft(), 3)) as [string, string, string];
+    const [product, old] = [await w.newCompany(), await w.newCompany()];
+    const field = fieldOf(w.line, 'product').id;
+    await batch(w, w.line, [{ id: holder, values: { own_code: 'K1' } }], FILL);
+    // The holder lost its value and `a` has a link without a value: neither is there after a save.
+    await w.owner(async (c) => {
+      await c.query('update tenant.rt_invoice_line set extra = extra - $2::text where id = $1', [
+        holder,
+        OWN.code,
+      ]);
+      await c.query(
+        `insert into tenant.record_links
+           (tenant_id, from_type_id, from_record_id, field_id, to_record_id)
+         values ($1, $2, $3, $4, $5)`,
+        [w.tenant.tenantId, w.line.id, a, field, old],
+      );
+    });
+    const rows = [
+      { id: a, values: { product, own_code: 'k1' } },
+      { id: b, values: { product, own_code: 'K2' } },
+    ];
+    const got = await batch(w, w.line, rows, FILL);
+    expect(got.map((r) => r.version)).toEqual([2, 2]);
+    const key = { field: OWN.code, type_id: w.line.id };
+    const kept = await allTraces(w, w.line, [holder, a, b]);
+    expect(kept.map((t) => t.keys)).toEqual([[], [key], [key]]);
+    const links = await w.owner((c) =>
+      c.query(
+        `select from_record_id::text as id, to_record_id::text as target from tenant.record_links
+          where field_id = $1 order by array_position($2::uuid[], from_record_id)`,
+        [field, [holder, a, b]],
+      ),
+    );
+    expect(links.map((l) => ({ ...l }))).toEqual([
+      { id: a, target: product },
+      { id: b, target: product },
+    ]);
   });
 });
 
