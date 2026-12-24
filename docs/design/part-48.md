@@ -1,0 +1,332 @@
+# Design of part 48: industry packs and the unit record
+
+Design of 24 December 2026 (chain A). What the owner wants is `docs/REQUIREMENTS.md` section 24; it wins over this page. The tracks are `autobuild/tracks/part-48.json`, their specs `autobuild/specs/TIP*/SPEC.md`. Nine parts (49 to 57) and part 58 stand on this one: **what they may rely on is section 10**, and the answers to every point they assumed are in 10.1.
+
+Words used here. A **unit** is one identifiable thing a company buys, holds, sells, rents or services. An **industry pack** (short: pack) is versioned data that gives the words, the fields and classes of a unit, and which modules a company starts with. A **module** is the work of one of the parts 49 to 57 (buying, work, rental and so on). A **base** is the template a workspace is made from today (`crm`). A **layer** is a published template version that lies under a company's own changes; a **pin** names one layer and its version. A **composed** layer is a layer after the pack's words and classes were filled in. A **holding** is one period in which somebody owned a unit. An **identifier** is a serial or registration number. A **supplier** here is an outside service that answers questions about a unit. A **stand-in** is code that answers like an outside supplier, for tests.
+
+## 1. What this part delivers, and what stays out
+
+A company gets an industry. From then on its screens, messages and AI texts use that industry's words, a unit has that industry's classes and fields, and the industry's modules are in its app. The parts: the pack format with its checks and three packs (vehicles, boats, services without units); the way in which record types, roles and pages of a module reach a workspace; the words in every built-in text; the unit record with identifiers, ownership, life cycle, readings, moves, costs, price and equipment, and its screens; choosing and changing an industry with a preview and a way back; the pack editor for staff; signup links; scanning and reading papers on a phone; suppliers named by the pack, and risk checks that hold a unit.
+
+**Two companies, to keep in mind.** *A dealer of cars and boats* uses all of it: the pack `vehicles`, with the classes of `boats` offered too. *A cleaning company* has the pack `services`, whose `unit` is empty: it gets words ("visit" for a work order), the modules it needs and no unit at all. The module layers, the words, the change of industry and the signup link work the same for both.
+
+**Out.** Buying, preparation, pictures and listings, agreements and reservations, financing, work orders, rental, the showroom and figures (parts 49 to 57); the tax on a margin and every tax rate (parts 15 and 18, TFIN5; interface in 10.6); the general import (part 40); a second list of outside connections (T08A's connections are used); posting (part 58). **No PDF of the owner's two documents is in this repository and nothing is quoted from them**; `docs/research/dealership/` is all that was used.
+
+## 2. Decisions
+
+### 2.1 How a module's record types reach a workspace
+
+**D1. A workspace has several pinned layers: one base, one per module, one per pack, and the company's own document on top.** This is the fork that A48-54-1, A48-49-1, A48-53-1, A48-55-1 and order 90 (3) ask about.
+
+The contract was made for it: `docs/contracts/configuration.md` 3.1 says "a tenant runs an ordered list of pinned layers", and "today at most one pin (`PINS_MAX`); the pure functions take any number". Only the stores refuse a second one. So the overlay, the checks, the upgrade plan, the draft, rollback and the version rows need no new idea, and T15D's rule (only a layer below the company's own document brings a type on a typed table that is mapped in full) holds as it stands: **a module's layer is a template layer**. Nothing about T15D has to change.
+
+- A layer is a row of `platform.templates` with a new column `kind`: `base`, `module` or `pack`. Its versions are `platform.template_versions`, immutable as today.
+- **Order of the pins** (lowest first): the base; the modules by `rank`, then key; the packs, the **active pack last**. The store refuses any other order (`pins`, `invalid_order`). At most 40 pins (`PINS_MAX`).
+- So the list of pins says everything: which modules, which pack is active, which earlier packs stay. Version rows never change, so rollback, restore of a tenant, the preview and the caches (keyed by tenant and version) are right without a second place that must agree.
+- **Module layers and packs hold only objects of their own.** No layer changes an object of another layer. Ids are different in all layers; two bases may share ids, because one workspace never has two (D4).
+
+What was weighed:
+
+| Question | Several pins (chosen) | Copies in each industry's template | One "composed template" per combination |
+| --- | --- | --- | --- |
+| A module gets a new version | one layer is upgraded, by the fleet tools that exist | every industry's template is published again, each then rolled out | every combination is published again |
+| A company changes its industry | a pack is added on top; types and data stay | it would have to leave its template; `planUpgrade` cannot, and the ids differ | the same |
+| A company adds a module later | one pin more | only if its industry's template has it, else staff make a template for one company | another combination: 2 to the power of 11 |
+| Existing companies (`crm`) | get a module at once | never, without putting modules into `templates/crm` (forbidden by rule 7 of the owner's plan) | through a move of template |
+| The company's own changes | untouched: they lie on top, patches included | lost or merged by hand at a change of industry | the same |
+| Frozen contract | clauses 3.1, 7.16, 9, 10 grow | none | none |
+
+**Rejected as well:** (a) *switching record types on by feature keys, everything in one big template*: every company would carry every type, and a new module would be an upgrade of the base for all; (b) *writing the module's objects into the company's own document*: T15D forbids it with reason, every upgrade would be a merge, and keys would need the prefix `x_`; (c) *a small extra layer for each pair of modules*: D3 does it without.
+
+**D2. A module is only ever added or upgraded, never taken out.** "Off" is a matter of feature keys: its pages, menu items and procedures are gone within 30 seconds, as for every key today, and its records stay. Taking the layer out would hide records from exports and from history and could be refused half-way (a company that added its own field to the module's type keeps that type alive; on a typed table the adopted type is `invalid_storage`). The one way out is the rollback of the version that added it, while nothing was written after it.
+
+**D3. A layer is composed when it is read, at one door.** `layersOf(pins)` in `packages/config/src/server/tenant-store.ts` is the only place that turns pins into documents. It now calls the pure `composeLayers(raw)`, which does three things, decided by the pins alone:
+
+1. **Leave out what is about a module that is not there.** A module's file `module.json` names, under `when`, objects and block nodes that need another module (the field `unit` of a work order needs `unit`). Without it the object or node is not in the composed layer, and so are a role's rules for a type of the missing module, and a pack's field on a type of the missing module. An installer without units has work orders without a field for a unit.
+2. **Fill in the choices that come from packs.** `module.json` names, under `options`, fields whose options are a list of the pack: `unit.class` (classes) and `unit.state` (the pack's words over the neutral states). The list is that of the active pack, then those of the earlier packs, so every class ever used keeps its name.
+3. **Put in the words.** `$t(words:unit.many)` in any text of a layer becomes the active pack's word (2.2).
+
+A composed layer is kept in memory under template, version and what it was composed from; thousands of companies with one pack share one copy. The company's own document is never composed: what an admin typed stays as typed. Because every reader goes through the door (`upgrade.ts` and three tools have a copy of `layerOf` today; TIP8 removes them), patches are made and rebased against the same text everywhere. A layer without words, `when` or `options` (the `crm` of today) is handed on as the same object: no cost and no change for the companies that exist.
+
+*Rejected:* patches in the pack's layer over texts of other layers: a pack author would have to know every text of every module, and each new text would need a new version of every pack; replacing words in the browser: PDFs, e-mails, exports and the AI would keep the neutral ones.
+
+**D4. The base stays; an industry is not a template.** All modules stand on `company` and `contact` of the base. Staff can make other bases with `templates.copy`, which keeps the ids of the objects (it is the same object in another base; no workspace ever has two), so modules fit on every copy. A base made from nothing has neither type; the plan then says `missing_ref` in words ("this template has no companies and contacts; these modules need them") and nothing is written. Changing the base of a workspace is not offered.
+
+**D5. A module brings roles of its own; people hold several.** A layer cannot change a role of the base, and need not: rights are the union of a person's roles (`docs/contracts/permissions.md` 2.2), a hidden field is hidden only while every role that lets the person read hides it. So a module has, for example, `unit_manager`, `unit_stock`, `unit_viewer`. `module.json` marks roles `for: 'admins'`: when the module is added, everybody whose role may manage members gets them, so an admin is never locked out of what was just added. A module's role has no `grants` (no builder, no member management; refused at publishing). For everybody else the pack names **role sets**: "Seller" is `sales`, `unit_stock` and `agreement_writer`; the member form and the install page offer sets, and give the roles. *Known limit:* a set is given, not followed: when a set changes, people who have it keep what they were given. *Rejected:* writing rules into the company's roles (they would miss every type of a later version), and "a role includes a role" (a change of what a role is, for every reader of `tenant.user_roles`).
+
+**D6. A plan for any change of pins.** `planLayers(current, targets, choices?)` in `@erp/config` is `planUpgrade` for a list of targets: each a pack or module to add or a layer to bring to a newer version. It compares what is live below the company's document before and after, by the rows of 10.2 that exist. `planUpgrade` becomes the call with one target and answers as before. All targets of one release go in one version of the company, so module A can need what module B brought in the same release; `module.json` says `requires: { unit: 3 }` and a plan that would break it answers `requires` with both names.
+
+**D7. A module's layer is code's twin and is kept in the repository; a pack is staff's and is kept in the database.** `templates/modules/<key>/` holds `module.json` and `objects/*.json` with permanent ids; the seed that publishes `crm` publishes modules the same way. Staff see modules in the admin app and roll them out; they change them only through a company's own configuration or a base. Packs: the three of this part are files, published once when their key is new; from then on the database is the truth and staff change it. When a file of the repository changes later, staff see "the starter has changes" and take them as a draft; nothing is overwritten.
+
+### 2.2 Packs and words
+
+**D8. A pack is one JSON document, checked by one function, published under a version together with its layer.** The layer (pack fields as `field` objects) is made from the pack by `packObjects(pack)` at publishing; nobody edits it. Format in section 3.3. The check runs in the editor, at publishing, at every load and in `pnpm check` for the files.
+
+**D9. A word is a set of forms per language.** English and Swedish are required (the app itself is English only at launch, but a message to a customer can be in another language), others optional. The forms: `one`, `many`, `a` ("a car", "an excavator", "en bil"), `the`, `theMany`; each also with a capital (`oneCap` …, made by the code). A word that is missing in a language falls back to the neutral one **of that language**, then to English. Rule for whoever writes a text: never put an adjective or a pronoun next to a word (Swedish would need its gender); the check of the catalog refuses a word that follows directly after `a`, `an` or `the`.
+In catalogs the i18next form `$t(words:unit.one)` is used, which the library resolves by itself; the server's `catalogText` and layers read the same form with 20 lines of their own. *Rejected:* one catalog per industry (10 modules times every industry).
+
+**D10. The registry of words and the registry of sections are two lists in `@erp/industry-packs`.** A module adds its words with their neutral default, and its section with a Zod schema, by one file and one line. A pack with an unknown word or section, or a section that does not fit its schema, is refused, by the same function everywhere. Rejected: schemas registered by the server at start; a pack could then be valid in one process and not in another, and the editor in the browser could not check.
+
+**D11. What a pack can never do.** It holds no formula, no condition, no code, no address of a server, no right, no feature key, no price, no tax rate, and nothing about the marketplace between companies (section 24: no pack can turn it on). The schema has no place for them; a test feeds 40 packs that try.
+
+**D12. Which modules are on: the pack proposes, the plan and staff decide.** Applying a pack pins the layers of its modules. Whether they work is decided by the feature keys, as for everything, and keys still start off. A module that is pinned but whose key is not in the company's plan is shown with a lock (section 23, TUI01). The preview says for each module: "in your plan", "not in your plan" or, for staff, "switch on for this company" (an override with a reason, the procedure that exists).
+
+**D13. Several industries in one company.** One pack is active and gives the words. Others can be *offered*: their classes and fields can be used too (a dealer of cars and boats). A class has a name of its own, so a boat is called a boat on its page whatever the general word is.
+
+**D14. Nothing a pack ever published is taken away.** A field or class can only be *retired* in a later version: not offered any more, still shown where it has a value. The check compares with the version before (`removed_field`, `removed_class`, `type_changed`).
+
+### 2.3 The unit
+
+**D15. A unit is a record on a typed table, `tenant.rt_unit`, mapped in full, brought by the module layer `unit`.** Typed, because it has columns that only the system may write (state, owner, totals), indexes that must hold at a million units, and nine parts that read the same columns whatever a company renamed. Fields of packs and of the company are in `extra`, as in every typed table. *Rejected:* a `json` type that the platform moves to a table of its own when it is large (part 33): that is made for types nobody's code knows, one table per company; and one table per class or industry.
+
+**D16. What belongs to a unit but is no field is in tables of its own, without roles of their own:** identifiers, holdings, readings, moves, states, costs, equipment, checks. Who may read the unit may read them, except costs (D21). They are reached only through `packages/server/src/units/`, which asks the record store first whether the caller may read the unit. This is what comments and part 50's checklists do.
+
+**D17. The usual way of the record store stays open, and a hook keeps the side tables right.** A person can create and change a unit in a form, in a list or by an import, as any record. `afterSave` in `packages/records/src/store/after-write.ts` gets one more step: a list of functions per typed table (`registerTableHook('rt_unit', …)`), run in the write's own transaction. For units it writes the main identifier, the first holding, the move between branches and the price row. So a CSV import of stock gives complete units, without a second way in.
+
+**D18. An identifier is unique in a company while it is in use.** Per kind and normalised value (upper case, letters and digits only, the pack may name a stricter rule), with a unique index on the ones not released, because a registration number can pass to another unit. Everybody who creates a unit or gives it an identifier first takes one advisory lock per normalised value (`lockIdentifiers`, sorted), so two people at the same moment get one unit and one clear refusal `identifier_taken` with a link when they may read it.
+
+**D19. Owned or not is a holding, never a second type.** A customer's unit, a consigned one and stored goods are units with a holding that says so. `holding` on the unit has five values: `own`, `consigned`, `customer`, `stored`, `none`. Own stock is `holding = own`; every count of stock, value and age uses that and nothing else. A unit bought back gets a new holding and keeps the old one, its costs and its sale.
+
+**D20. Nine neutral states; the pack gives their words, hides some and can forbid moves.** `expected`, `received`, `in_preparation`, `ready`, `for_sale`, `reserved`, `sold`, `delivered`, `archived`. Finer steps ("on the lift", "at the painter") are the stages of part 50, not states. The state is a system column: it changes only through `moveUnitState`, which knows the allowed moves (3.2). *Rejected:* free states per pack: parts 49 to 57 decide by the state, and would have to guess.
+
+**D21. A cost belongs to a holding, and the totals are kept, not added up when read.** Entries are only added; a mistake is taken back by an entry with the opposite amount. The totals on the unit are those of its current own holding (else its last). All cost fields carry one field tag, `unit_cost`; a role hides the tag and with it the totals, the margin, the entries, the history and every export, by the rules that exist. Amounts are in minor units with a currency; the total is in the currency of the unit's legal entity, converted once, when the entry is written, with the day's rate of `platform.fx_rates` (T14R); without a rate the entry stays and the unit says `cost_incomplete` until a job finds one.
+
+**D22. The margin is one calculation, and it says when it is before tax.** `unitMargin` is selling price without tax less costs. How much of a price is tax is asked through one interface (10.6), which part 15 answers for ordinary tax and TFIN5 for the tax on a margin. Until one of them has answered, the figure is shown with "tax not yet taken off", never a guess.
+
+**D23. A check can hold a unit.** A supplier's answer or a person can place a hold with a reason. While one is open the unit cannot go to `for_sale`, `reserved`, `sold` or `delivered`; someone with the named action `decide_check` releases it with a written reason. This is not the reservation for a buyer, which is part 52's.
+
+**D24. The unit's page takes panels of other modules without being changed by them.** The page has a block `module_panels` with `on: 'unit'`. A module registers a panel in code (`registerRecordPanel`): type, key, feature, block, order. The block shows the panels whose feature is on. A company that rearranged its page still gets a new module's panel, and can hide or order them in the block's settings.
+
+**D25. The first interface is code without a database.** `@erp/units` (states, moves, identifiers, holdings, margin, types) and the pack format start today, so that parts 49 to 57 can compile and test against them before the record exists.
+
+## 3. Data
+
+Migrations: tenant and platform files `4800` to `4879`, online steps `4880` to `4899`. All additive. Every tenant table starts its primary key with `tenant_id`, is protected with `tenant_fn.protect` and has its line in the restore manifest.
+
+### 3.1 Platform (TIP8, TIP5, TIP7)
+
+`platform/4800_template_layers.sql` (TIP8):
+
+- `platform.templates`: `kind text not null default 'base'` (`base`, `module`, `pack`), `archived_at timestamptz`.
+- `platform.template_versions`: `manifest jsonb` (modules: the checked `module.json`; null for others), `pack jsonb` (packs: the pack document). Checks: a manifest only on a module, a pack only on a pack, by a trigger, since the kind is on the other table. The existing guard refuses a change of a published row, so both are immutable.
+- `platform_api.layer_versions(p_pins jsonb)` returns kind, key, version, `doc`, `manifest`, `pack` for up to 40 pins in one call. `template_version` stays.
+- `platform_api.latest_layer(p_key text)`: as `latest_template`, with kind and manifest.
+
+`platform/4830_signup_links.sql` (TIP5): `platform.signup_links`: `id`, `code text unique` (12 characters, lower-case letters and digits without look-alikes), `label`, `base_template_id`, `pack_template_id null`, `modules text[]`, `plan_key`, `trial_offer_id null`, `language null`, `headline jsonb` (language map), `status` (`active`, `stopped`), `valid_until null`, `max_uses null`, `uses int default 0`, `created_by`, `created_at`. `platform.signups`: `link_id uuid null`. Functions `signup_link_resolve(code)` (only what the public page needs), `signup_set_link(signup, link)` (checks again under a lock; counts the use at provisioning, not at the visit).
+
+`platform/4850_unit_suppliers.sql` (TIP7): `platform.supplier_switches (supplier_key primary key, stopped_at, reason, by)`: one supplier off for all.
+
+### 3.2 The unit (TIP2, TIP3, TIP7)
+
+`tenant/4810_unit.sql` creates `tenant.rt_unit`: the ten system columns and `extra` as every typed table, and
+
+| Column | Field type | Who writes | Notes |
+| --- | --- | --- | --- |
+| `title` | text, label | people | empty: made from maker, model, variant and year |
+| `class` | choice | people | options from the packs; required |
+| `identifier` | text | people | the main one; its kind is the class's |
+| `branch` | orgUnit | people, `moveUnitToBranch` | default the creator's unit |
+| `legal_entity` | legalEntity | people | default the company's default entity |
+| `maker`, `model`, `variant` | text | people | |
+| `model_year` | number | people | |
+| `first_use_on`, `expected_on` | date | people | |
+| `colour` | text | people | |
+| `pictures` | attachment (up to 20) | people | the first is the cover, until part 51's library |
+| `asked_price` | money | people | |
+| `asked_price_changed_on` | date | system | |
+| `state` | choice | system | default `expected` |
+| `state_since` | dateTime | system | |
+| `holding` | choice | system | D19 |
+| `holder_person`, `holder_company` | reference to contact, company | system | at most one; both empty when own |
+| `holding_id` | (no field) uuid | system | the present holding |
+| `acquired_on`, `disposed_on` | date | system | of the present or last own holding, in the entity's zone |
+| `days_held` | number | system | set when disposed of |
+| `for_sale_since` | date | system | |
+| `sale_price` | money, with tax | system | of the last sale |
+| `sold_on` | date | system | |
+| `sold_internally` | boolean | system | between own entities |
+| `usage_amount`, `usage_at` | number, date | system | the last accepted reading |
+| `usage_measure` | choice: `distance`, `hours`, `count` | system | from the class |
+| `on_hold` | boolean | system | D23 |
+| `cost_total`, `cost_expected`, `cost_over` | money, tag `unit_cost` | system | D21 |
+| `cost_incomplete` | boolean, tag `unit_cost` | system | |
+
+Registered in `packages/records/src/model/typed-tables/units.ts` with `mapAll: true`. A trigger `unit_system_guard` refuses a change of a system column outside a system write, with T15D's setting. Indexes, each `(tenant_id, …) where deleted_at is null`: `(state, state_since, id)`, `(holding, acquired_on, id)`, `(branch, state, id)`, `(class, id)`, `(legal_entity, holding, id)`, `(disposed_on, id)`, `(asked_price_changed_on, id)`, `(holder_person)`, `(holder_company)`, `(identifier)`.
+
+`tenant/4811_unit_sides.sql`:
+
+- `tenant.unit_identifiers`: `id`, `unit_id`, `kind`, `value`, `value_norm`, `main boolean`, `released_at null`, `source`, `created_at`, `created_by`. Unique `(tenant_id, kind, value_norm) where released_at is null`; one `main` per unit.
+- `tenant.unit_holdings`: `id`, `unit_id`, `kind` (`own`, `consigned`, `customer`, `stored`), `holder_type_id null`, `holder_id null`, `legal_entity_id null` (own), `from_on date`, `to_on date null`, `source_type_id`, `source_id`, `key unique`. One open holding per unit (unique index); no two of one unit overlap: checked under the lock of the unit's row.
+- `tenant.unit_readings`: `id`, `unit_id`, `measure`, `amount numeric`, `at`, `lower boolean`, `source_type_id`, `source_id`, `key null`.
+- `tenant.unit_moves`: `id`, `unit_id`, `from_unit`, `to_unit`, `at`, `source_type_id`, `source_id`.
+- `tenant.unit_states`: `id`, `unit_id`, `from_state`, `to_state`, `at`, `by`, `source_type_id`, `source_id`, `reason null`.
+
+`tenant/4820_unit_money.sql` (TIP3):
+
+- `tenant.unit_costs`: `id`, `unit_id`, `holding_id`, `kind`, `expected boolean`, `amount bigint`, `currency`, `amount_base bigint null`, `base_currency`, `rate numeric null`, `rate_on date null`, `legal_entity_id`, `on_date`, `note null`, `source_type_id`, `source_id`, `source_line null`, `key`, `reverses null`, `at`, `by`. Unique `(tenant_id, key)`. Rows are only inserted (`SELECT, INSERT`, and `UPDATE` of the four conversion columns while `amount_base` is null, by a trigger).
+- `tenant.unit_prices`: `id`, `unit_id`, `price`, `currency`, `at`, `by`, `reason null`.
+- `tenant.unit_sale_periods`: `id`, `unit_id`, `holding_id`, `from_on`, `to_on null`, `end_reason` (`sold`, `withdrawn`, `other`), `first_price`, `last_price`, `sale_price`, `currency`, `sold_on`, `internal boolean`, `source_type_id`, `source_id`, `key`. One open period per unit.
+- `tenant.unit_equipment`: `id`, `unit_id`, `position`, `item_key null`, `text`, `group_key`, `important boolean`, `source` (`typed`, `pasted`, `set`, `supplier`). `tenant.unit_equipment_sets`: `id`, `name`, `class_key null`, `org_unit_id null`, `items jsonb`.
+
+`tenant/4850_unit_checks.sql` (TIP7): `tenant.unit_lookups` (`id`, `unit_id null`, `purpose`, `supplier_key`, `connection_id null`, `asked jsonb` without secrets, `answer jsonb null`, `state` (`waiting`, `answered`, `nothing_found`, `failed`, `unclear`), `asked_at`, `answered_at`, `by`, `key`, `cost jsonb null`); `tenant.unit_holds` (`id`, `unit_id`, `reason_key`, `text null`, `lookup_id null`, `opened_at`, `opened_by`, `decided_at null`, `decided_by null`, `decision null` (`released`, `confirmed`), `decision_text null`); `tenant.supplier_bindings` (`purpose`, `org_unit_id null`, `supplier_key`, `connection_id`, unique by purpose and unit).
+
+**Allowed moves of the state** (`UNIT_MOVES` of `@erp/units`; a pack can forbid, never add):
+
+| From | To |
+| --- | --- |
+| `expected` | `received`, `archived` |
+| `received` | `in_preparation`, `ready`, `for_sale`, `archived` |
+| `in_preparation` | `ready`, `received`, `for_sale` (someone advertises early), `archived` |
+| `ready` | `for_sale`, `in_preparation`, `archived` |
+| `for_sale` | `reserved`, `sold`, `ready`, `in_preparation`, `archived` |
+| `reserved` | `for_sale`, `sold`, `ready` |
+| `sold` | `delivered`, `for_sale`, `ready` (a sale that fell through) |
+| `delivered` | `received` (it comes back), `archived` |
+| `archived` | `received`, `expected` |
+
+`for_sale`, `reserved` and `sold` need the holding `own` or `consigned`. Part 52 alone moves to `reserved`, `sold` and `delivered`; without part 52 a person does.
+
+### 3.3 The company's industry (TIP4)
+
+`tenant/4840_industry.sql`: `tenant.industry_state` (one row: `offered uuid[]`, the packs whose classes are offered; the active pack is the last pin and is not stored twice); `tenant.industry_changes` (`id`, `at`, `by_user`, `by_staff`, `kind` (`apply`, `change`, `add_modules`, `undo`), `from_version`, `to_version`, `pack_before`, `pack_after`, `modules_added text[]`, `overrides jsonb`, `roles jsonb`, `state` (`planned`, `written`, `done`, `undone`), `command_id unique`).
+
+### 3.4 Existing companies
+
+Nothing happens to them at a release. Their pins, documents and pages stay; their one layer has no words and is not composed. A module or an industry comes only when staff add it (or the company's admin, where staff allowed it). There is no online step for existing data; the numbers `4880` to `4899` stay free for parts of this design that need one later.
+
+## 10. What other parts may rely on
+
+`c` is a change that is already open: `{ tx: TenantWriteTx; db: TenantDb; schema: SchemaView; store: RecordStore; actor: Actor }`. A function that takes `c` writes in the caller's transaction, all or nothing. A function that takes `ctx` (`{ db; store; features; now }`) only reads, with the rights of the person in `ctx`. `Subject` is `{ typeId: string; id: string }`; a module's own word is allowed as `typeId` where it is only an identity (as in part 50). `Money` is `{ amount: number; currency: string }`, minor units.
+
+### 10.1 The answers
+
+**Yes** means as written there. Where it says "yes, but", the difference is in the last column and the asker's port file absorbs it.
+
+| Point | Asked | Answer | What is built, and what differs |
+| --- | --- | --- | --- |
+| A48-1 | A unit is a record of the type with key `unit`, only through the record store, normal rights | **Yes** | D15 |
+| A48-2 | Class, several identifiers, title, neutral state, branch, legal entity, readings, first use, ownership periods | **Yes** | 3.2. The class key is the option id of the field `class` |
+| A48-3 | A unit of somebody else is still a `unit`, never own stock | **Yes** | D19 |
+| A48-4 | Cost entries real and expected, asked price with history, one margin; one function writes; can be hidden per role | **Yes** | D21, D22; tag `unit_cost` |
+| A48-5 | Versioned pack; a module declares a named section with a Zod schema; neutral defaults without one | **Yes, but** | the schema's file lies in `packages/industry-packs/src/sections/<key>.ts`, not in the module, so that the editor and `pnpm check` can use it. The module's own `pack.ts` reads the section with `packSection(ctx, '<key>')` |
+| A48-6 | Built-in texts use words the pack replaces | **Yes** | `$t(words:<word>.<form>)`, D9, 10.4 |
+| A48-7 | The pack says which modules are on; the keys decide and start off | **Yes** | D12 |
+| A48-8 | TIP7's registry of suppliers; other adapters follow the platform's pattern and do not wait for it | **Yes** | the pack's section `suppliers` maps any purpose to a supplier's key |
+| **A48-54-1**, **A48-49-1**, **A48-53-1**, **A48-55-1**, order 90 (3) | How a module's record types reach a workspace | **Yes: a pinned layer of their own per module** | files with fixed ids in `templates/modules/<key>/objects/`, plus one `module.json` (10.3). T15D's rule stays as it is. Part 53's folder `templates/sale-money` becomes `templates/modules/sale_money` |
+| A48-54-2 | `findUnits(ctx, { identifier })` | **Yes** | at most 10, only what the caller may read, every kind of identifier; released ones last |
+| A48-54-3 | `unitHolder(ctx, unitId, at)` | **Yes** | exactly that form; `unitHolders(ctx, unitIds, at)` for up to 200 |
+| A48-54-4 | `addUnitReading(c, …)`; lower is kept and marked | **Yes** | |
+| A48-54-5 | `addUnitCost(c, …)` with a key; negative takes back; needs no right to see costs | **Yes** | more kinds, 10.2; `source` may have a `line` |
+| A48-54-6 | Part 54 never writes a unit's state | **Yes** | it may call `moveUnitState` if it ever needs to |
+| A48-54-7 | The purpose `technical_data` | **Yes** | purposes are a list anybody extends by one line |
+| A48-50-1 | One event `unit.received { unitId, classKey, orgUnitId }` per intake, also on return | **Yes** | |
+| A48-50-2 | `branch`, `class`, `title`, `identifier` are ordinary, filterable, searchable fields with these keys | **Yes** | |
+| A48-50-3 | `moveUnitState(c, …)` to `in_preparation` and `ready`; not allowed answers `false` | **Yes** | for every state; the answer also has `reason` |
+| A48-50-4 | `moveUnitToBranch(c, …)` | **Yes** | |
+| A48-50-5 | Section `preparation`; three blocks on the unit's page | **Yes, but** | the page is not edited: each block is registered as a panel (D24, 10.5) |
+| A48-49-2 | `receiveUnit(c, …)` with a given id, inside the caller's change; normalising; the same lock for units made by hand | **Yes** | so part 49's two halves become one, its job stays as the safety net |
+| A48-49-3 | Periods on sale with end and reason, sale price with tax, day, sold between own entities, an event on change | **Yes** | `unitSales(ctx, unitIds)`; written by `openSalePeriod` and `closeSalePeriod`, which part 52 calls; event `unit.sale.changed` |
+| A48-49-4 | The type is known by its key `unit` | **Yes** | `unitType(schema)` finds it by the table |
+| A48-53-2 | The change of owner is one server function, others can write in the same transaction | **Yes** | `changeUnitHolder(c, …)` |
+| A48-53-3 | An event per cost entry, with its source and, for a bill, the line | **Yes** | `unit.cost.added { unitId, costId }`; read the entry with `unitCostEntries` |
+| A48-55-2 | A pack can add fields to a module's record type, by class | **Yes** | for types that `module.json` lists under `extensible` |
+| A48-55-3 | A filterable field for "own or not, and who"; a list; the cost kind `goods` | **Yes** | `holding`, `holder_person`, `holder_company` |
+| A48-55-4 | A server function that takes in a unit with a `commandId` | **Yes** | `intakeUnit(ctx, { commandId, … })` |
+| A48-55-5 | The camera reader as a component of `@erp/ui` with `onCode(text)` | **Yes** | `CodeReader`, track TIP10, which needs nothing and can start today |
+| A48-57-1 | Groupable, indexed: `holding`, `acquired_on`, `disposed_on`, `class`, `org_unit`, `legal_entity` | **Yes, but** | the field for the branch has the key `branch` |
+| A48-57-2 | Stored `cost_total`, `cost_expected`, `cost_over`, `days_held`; one tag on the three | **Yes** | they are those of the present or last own holding |
+| A48-57-3 | `unitCostEntries(ctx, unitIds)`, at most 200 ids, with the source | **Yes** | |
+| A48-57-4 | What the sections `figures` and `help` hold | **Yes** | part 57 writes both schemas |
+| A48-57-5 | Stored, indexed `asked_price` and `asked_price_changed_on` | **Yes** | |
+| Part 58 | `postKinds: PostKind[]` checked by `checkPostKind`; keys begin `pack.<pack>.` | **Yes** | a section named `postKinds`; its schema calls `checkPostKind` of `@erp/posts` (pure). TPO9 or TIP1, whichever merges second, adds the line |
+| Part 58 | The fields of a class that may be public (`publicFields`); whether a unit is for sale | **Yes** | `publicUnitFields(pack, classKey)`, `unitForSale(ctx, unitId)` |
+| Order 94 | "A unique, locked identifier" | **Yes** | D18: unique while in use, `lockIdentifiers`. It can still be corrected by whoever may change the unit; the change is in the history |
+
+### 10.2 The unit: `packages/server/src/units/index.ts`
+
+```ts
+// reading
+unitType(schema: SchemaView): RecordTypeDef | null;                      // null: this workspace has no units
+findUnits(ctx, i: { identifier: string }): Promise<{ id: string; title: string; classKey: string | null }[]>;
+unitHolder(ctx, unitId: string, at: Date): Promise<UnitHolder>;           // unitHolders(ctx, ids <= 200, at): Map
+type UnitHolder = { kind: 'own' } | { kind: 'other'; ownerTypeId: string; ownerId: string } | { kind: 'unknown' };
+unitForSale(ctx, unitId): Promise<{ forSale: boolean; reason: null | 'state' | 'on_hold' | 'not_ours' | 'not_found' }>;
+unitCostEntries(ctx, unitIds: string[]): Promise<UnitCostEntry[]>;        // [] for a caller to whom costs are hidden
+unitSales(ctx, unitIds: string[]): Promise<UnitSalePeriod[]>;
+unitMargin(ctx, unitId): Promise<UnitMargin | null>;                      // null: costs hidden or no price
+canSeeUnitCosts(ctx): boolean;
+
+// writing, in the caller's change
+lockIdentifiers(tx, values: { kind: string; value: string }[]): Promise<void>;
+receiveUnit(c, i: { unitId: string; profile: UnitProfile; identifiers: { kind: string; value: string; main?: boolean }[];
+  branchId: string | null; legalEntityId: string; holder: 'own' | { kind: 'consigned' | 'customer' | 'stored'; party: Subject };
+  onDate?: string; source: Subject; key: string }): Promise<{ unitId: string; repeated: boolean; returned: boolean }>;
+changeUnitHolder(c, i: { unitId; to: 'own' | { kind; party: Subject } | null; legalEntityId?; onDate: string; source: Subject; key: string }): Promise<{ holdingId: string | null; repeated: boolean }>;
+moveUnitState(c, i: { unitId; to: UnitState; source: Subject; reason?: string }): Promise<{ moved: boolean; reason: null | 'same' | 'not_allowed' | 'on_hold' | 'not_ours' }>;
+moveUnitToBranch(c, i: { unitId; orgUnitId; at: Date; source: Subject }): Promise<{ moved: boolean }>;
+addUnitReading(c, i: { unitId; value: string; at: Date; source: Subject; key?: string }): Promise<{ accepted: true; lowerThanLast: boolean }>;
+addUnitCost(c, i: { unitId; kind: UnitCostKind; expected?: boolean; amount: { minor: number; currency: string }; legalEntityId; date: string;
+  source: Subject & { line?: string }; key: string; note?: string }): Promise<{ id: string; repeated: boolean }>;
+openSalePeriod(c, i: { unitId; onDate: string; source: Subject; key: string }): Promise<{ id: string; repeated: boolean }>;
+closeSalePeriod(c, i: { unitId; onDate: string; reason: 'sold' | 'withdrawn' | 'other'; price?: Money; internal?: boolean; source: Subject; key: string }): Promise<{ closed: boolean }>;
+placeUnitHold(c, i: { unitId; reasonKey: string; text?: string; lookupId?: string }): Promise<{ id: string }>;
+// with a commit of its own
+intakeUnit(ctx, i: { commandId: string; …as receiveUnit without unitId and key }): Promise<{ unitId: string; repeated: boolean }>;
+```
+
+- `UnitCostKind`: `purchase`, `work`, `part`, `outside`, `goods`, `transport`, `fee`, `cover`, `storage`, `commission`, `other`. A new kind is one line in `@erp/units` and a word. `amount.minor` may be negative.
+- `receiveUnit` with a `unitId` that exists takes the unit back: a new holding, state `received`, the class and fields it had, and `returned: true`. A unit with an open own holding is refused (`already_ours`), one identifier in use at another unit is refused (`identifier_taken`, with its id when the caller may read it).
+- None of the writing functions asks whether the person may do it: the module that calls has judged its own act. They never return what the caller may not read. The procedures `units.*` (section 4) judge the person.
+- **Locks.** Always in this order: identifiers (sorted), then the unit's row, then the rest. A caller that changes several units goes by ascending id.
+- **Events**: `unit.received { unitId, classKey, orgUnitId }` (once per intake), `unit.state.changed { unitId, from, to }`, `unit.holder.changed { unitId, holdingId }`, `unit.branch.changed { unitId, from, to }`, `unit.reading.added { unitId, lower }`, `unit.cost.added { unitId, costId }`, `unit.price.changed { unitId }`, `unit.sale.changed { unitId, periodId }`, `unit.hold.opened`, `unit.hold.decided { unitId, holdId }`. None holds an amount: an event is read by workflows that may run with other rights.
+
+### 10.3 A module's layer: `templates/modules/<key>/module.json`
+
+```jsonc
+{ "id": "<uuid>", "key": "work", "name": { "en": "Work orders", "sv": "Arbetsorder" },
+  "rank": 40,                                  // 10 unit, 20 buying, 30 preparation, 35 pictures, 38 listings, 40 work, 50 sales, 55 sale_money, 60 rental, 70 storage, 80 showroom, 90 figures, 95 suppliers
+  "requires": {},                              // other modules this one cannot be without, with the least version: { "unit": 1 }
+  "features": ["work.core", "work.billing"],   // the keys that make it work; for the preview and the lock
+  "roles": [{ "id": "<role>", "for": "admins" }, { "id": "<role>", "for": "choose" }],
+  "when": { "<object id or block node id>": ["unit"] },     // only there while these modules are
+  "types": { "<type id>": "work_order" },      // its record types by neutral key
+  "options": {},                               // field id -> list of the pack ("unit.classes", "unit.states")
+  "extensible": ["work_order", "work_line"] }  // types a pack may add fields to
+```
+
+- `objects/*.json` as in `templates/crm`. Objects have fixed ids made with `newId()` once, and keys without `x_`. All are the module's own; none has `base`. Role objects have no `grants`.
+- A field on a typed table that points at a type of an optional module has its column marked `optional: true` in T15D's registry, else the type is `invalid_column` without that module.
+- At publishing the layer is checked on `crm` with the modules it requires; then with every optional module, and once more without each. `pnpm check` (`module-layers`) does the same for the files, and refuses an id used in two layers.
+- **Until TIP8 is merged** a module's track tests with `composeStack(['unit', 'work'])` of `@erp/config/testing`, which TIP8 delivers in its first step.
+
+### 10.4 Words and packs: `@erp/industry-packs`
+
+```ts
+defineWord(key: string, neutral: { en: WordForms; sv: WordForms }): void      // src/words/<module>.ts, one line in src/words/index.ts
+defineSection<T>(key: string, module: string, schema: (refs: PackRefs) => z.ZodType<T>, neutral: T): Section<T> // src/sections/<key>.ts, one line in src/sections/index.ts
+checkPack(input: unknown, before?: IndustryPack): PackIssue[];                // [] is good
+packObjects(pack: IndustryPack): ConfigObject[];
+wordsFor(pack: IndustryPack | null, language: string): Words;                 // total: every word has every form
+publicUnitFields(pack, classKey): string[];
+// server, packages/server/src/industry/index.ts
+activePack(ctx): Promise<IndustryPack | null>;  packSection(ctx, key): Promise<T>;  // the neutral value without a pack or section
+wordsOf(ctx, language): Promise<Words>;         industryPrompt(ctx): Promise<string>;  // the paragraph every AI task that writes gets
+```
+
+`PackRefs` gives a section's schema the pack's class keys and field keys, so a section that names a class that does not exist is refused. Section keys known today, each written by the part that owns it: `buying` (49), `preparation` (50), `pictures`, `listings` (51), `sales` (52), `financing` (53), `work` (54), `rental`, `storage` (55), `showroom` (56), `figures`, `help` (57), `postKinds` (58), and `suppliers` (TIP7: purpose to supplier key; parts 49, 53, 54 and 57 add their purposes: `market_value`, `lender`, `cover`, `maker`, `technical_data`, `statistics`).
+Words of this part: `unit`, `seller`, `buyer`, `owner`, `branch`, `identifier`, `intake`, `usage`, `price`, `equipment`. The other parts add theirs (`work_order`, `listing`, `rental` …).
+
+### 10.5 The unit's page
+
+`registerRecordPanel({ typeKey: 'unit', key: 'checklists', feature: 'preparation.checklists', labelKey, order: 30, Component, needs? })` of `@erp/blocks` (TIP8), one line per module. `Component` gets `{ typeId, recordId }` and its data through the hooks of `@erp/blocks`. The panels of this part have the orders 10 (overview), 20 (costs and price), 60 (equipment), 70 (checks), 90 (files), 95 (timeline). Any module may register panels for its own types too.
+
+### 10.6 What this part asks of others
+
+| Of | Asked | Until then |
+| --- | --- | --- |
+| T15D | `writeSystemColumns` and `insertSystemRows` work on a table with system columns that is no document table, and `insertSystemRows` runs `afterSave` | TIP2 step 1 proves it on the merged code and adds it in `packages/records/src/store/documents.ts` if it is missing |
+| T15K (ordinary tax), TFIN5 (tax on a margin) | one reader each: `saleNet(ctx, { unitId, gross: Money, onDate }): Promise<{ net: Money; scheme: string } \| null>`, registered with `registerSaleNet(scheme, reader)`; first the margin scheme, then the ordinary one | the margin says "tax not yet taken off" |
+| TUI01 | the locked entry of a module in the menu, fed by the pinned modules and the plan | pages of a module without its key are not shown |
+| Part 52 | `openSalePeriod`, `closeSalePeriod`, `changeUnitHolder` and the moves to `reserved`, `sold`, `delivered` | people do them on the unit's page |
+| Part 51 | TLST1's library takes over the cover picture of the unit | the field `pictures` |
+| Part 46 (TAS8) | the classes of section 4.4 | |
