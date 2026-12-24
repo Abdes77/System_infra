@@ -36,7 +36,9 @@ async function isNoted(
 /**
  * Records in the tenant that the staff member looked at its tests on the UTC day of `now`, and tells
  * its administrators; `added` is false when that was recorded before. `db` must be of the role
- * `admin`: no other app role reads the audit log. What the tenant can read names no staff member.
+ * `admin`: no other app role reads the audit log. The row and the notification hold no name; the
+ * tenant's log shows the staff member's display name beside the row, from the `staff_access.*` row
+ * the staff request wrote before it (`auditStaffNames`).
  */
 export async function commitStaffRead(
   db: TenantDb,

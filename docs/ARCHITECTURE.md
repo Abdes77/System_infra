@@ -9418,9 +9418,12 @@ file and one line in `PLATFORM_TICK_STEPS` or `TENANT_TICK_STEPS`.
 
 **Staff looking at a tenant's test** leaves, before anything is shown, an audit row in the tenant
 (`experiments.staff_read`) with a notification `staff.read_tests` to its administrators (needs
-`notifications.inbox`), and a row in `platform.staff_audit`; once per staff member and UTC day. Beside
-it every request, a look or a move, leaves the row of `staffTenantDb` (`staff_access.tests_read` or
-`staff_access.tests_write`, "Staff access to a tenant database"). The list over all tenants reads
+`notifications.inbox`), and a row in `platform.staff_audit`; once per staff member and UTC day. Before
+it, and before anything else of the tenant is read or written, every request, a look or a move,
+leaves the row of `staffTenantDb` (`staff_access.tests_read` or `staff_access.tests_write`, "Staff
+access to a tenant database"): when that row cannot be written, no record of a look is written and
+no notification sent; a move that is refused after the tenant was opened leaves its row. The tenant's
+log shows the staff member's display name beside both rows. The list over all tenants reads
 `platform.experiment_index`, which holds ids and codes only, so it leaves no such record. Nobody who decides trusts an index row: the tenant's own rows are the truth.
 
 **The import rule.** Check `experiments-imports` lists who may import `@erp/server/experiments`; a

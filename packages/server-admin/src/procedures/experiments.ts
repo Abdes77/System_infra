@@ -4,11 +4,12 @@
 // `experiments.read`, everything else `experiments.manage`.
 //
 // Every handler checks its ids and its cursor first (`VALIDATION`), before anything is looked up or
-// written. Staff see a tenant's own test only after `noteStaffRead` has written the record of the
-// look: when it throws, the answer is an error and nothing of the test. The list over all tenants is
-// read from `platform.experiment_index`, which holds codes only, so it needs no record. Every tenant
-// database is opened through `staffTenantDb`, which writes the tenant's log row of the request first
-// (`staff_access.tests_read`, `staff_access.tests_write`).
+// written. Every tenant database is opened through `staffTenantDb`, which writes the tenant's log row
+// of the request first (`staff_access.tests_read`, `staff_access.tests_write`): nothing of the
+// tenant is read or written before it, the record of a look included. Staff see a tenant's own test
+// only after `noteStaffRead` has then written the record of the look: when either throws, the answer
+// is an error and nothing of the test. The list over all tenants is read from
+// `platform.experiment_index`, which holds codes only, so it needs no record.
 //
 // A move of a platform test and its `platform.staff_audit` row are one transaction. A move of a
 // tenant's test is one change in the tenant, whose audit row names the staff member; the staff audit
@@ -114,12 +115,17 @@ const opened = (
   access: Extract<StaffTenantAccess, 'tests_read' | 'tests_write'>,
 ): Promise<TenantDb> => staffTenantDb(context, tenantId, access, staffProcessRole());
 
-/** Opens a tenant's tests to staff: the tenant exists and the record of the look is written. */
+/**
+ * Opens a tenant's tests to staff: the tenant exists, the log row of the request is written, and
+ * then the record of the look. The row comes first: `noteStaffRead` opens the tenant itself, reads
+ * its configuration and roles for the notification, and writes nothing on a later look of the day.
+ */
 async function lookInto(errors: unknown, context: AdminContext, tenantId: string) {
   await featuresOf(errors, tenantId);
+  const db = await opened(context, tenantId, 'tests_read');
   const { staff, requestId } = context;
   await noteStaffRead(tenantId, { staffId: staff.staffId, requestId });
-  return opened(context, tenantId, 'tests_read');
+  return db;
 }
 
 /** One move of a platform test with its audit row, in one transaction. */

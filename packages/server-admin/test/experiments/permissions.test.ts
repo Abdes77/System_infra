@@ -31,8 +31,11 @@ import { adminTestApp, staffApp } from '../../src/testing.ts';
 import { deleteTests } from './platform-home.ts';
 import { testInput } from './stories/input.ts';
 
-/** Which half of the record of a look cannot be written: the tenant's change, or the staff audit. */
-const faults = vi.hoisted(() => ({ tenant: false, staffAudit: false }));
+/**
+ * Which record of a look cannot be written: the tenant's log row of the request (`access`, the row
+ * of `staffTenantDb`), the tenant's half of the daily record (`tenant`), or its staff audit row.
+ */
+const faults = vi.hoisted(() => ({ access: false, tenant: false, staffAudit: false }));
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
   const failing = (tx: SqlRunner): SqlRunner => ({
@@ -50,7 +53,10 @@ vi.mock('@erp/db', async (importOriginal) => {
       real.commitChange(db, {
         ...change,
         audit: (result) => {
-          if (faults.tenant) throw new Error('the audit log of the tenant is away');
+          const away =
+            (faults.access && change.action.startsWith('staff_access.')) ||
+            (faults.tenant && change.action === 'experiments.staff_read');
+          if (away) throw new Error('the audit log of the tenant is away');
           return change.audit(result);
         },
       }),
@@ -183,8 +189,13 @@ async function auditOf(staffId: string): Promise<{ staff: string[]; tenant: stri
 }
 const NOTHING = { staff: [], tenant: [] };
 const LOOK = 'experiments.staff_read';
-/** The row every read of a staff member leaves in the tenant (`staffTenantDb`), one per request. */
+/**
+ * The row every read of a staff member leaves in the tenant (`staffTenantDb`), one per request and
+ * before anything else of the request, the record of the look included.
+ */
 const OPENED = 'staff_access.tests_read';
+/** The same of a move, also of one that is refused after the tenant was opened. */
+const MOVED = 'staff_access.tests_write';
 
 /** Every procedure of `names` is refused as FORBIDDEN, says nothing, and leaves nothing anywhere. */
 async function allRefused(role: string, names: readonly string[]): Promise<void> {
@@ -232,6 +243,7 @@ beforeAll(async () => {
   setDbRole('admin');
 }, 60_000);
 afterEach(() => {
+  faults.access = false;
   faults.tenant = false;
   faults.staffAudit = false;
 });
@@ -269,7 +281,8 @@ describe('attack 9, the staff', () => {
         if (name === 'get') expect(data).toMatchObject({ id: target.running, state: 'running' });
       }
       expect(await auditOf(who.staffId), home).toEqual(
-        home === 'tenant' ? { staff: [LOOK], tenant: [LOOK, ...READS.map(() => OPENED)] } : NOTHING,
+        // The row of each request, and after the first one the record of the day.
+        home === 'tenant' ? { staff: [LOOK], tenant: [OPENED, LOOK, OPENED, OPENED] } : NOTHING,
       );
       expect(await stored()).toBe(before);
     }
@@ -324,9 +337,17 @@ describe('attack 9, the staff', () => {
     }
   });
 
-  it.each(['tenant', 'staffAudit'] as const)(
+  // What the six refused reads leave in the tenant: nothing without the row of the request; with
+  // it, the row of each request, and the record of the day once its tenant's half can be written.
+  const FIVE_MORE = [OPENED, OPENED, OPENED, OPENED, OPENED];
+  const HALVES: readonly (readonly [keyof typeof faults, readonly string[]])[] = [
+    ['access', []],
+    ['tenant', [OPENED, ...FIVE_MORE]],
+    ['staffAudit', [OPENED, LOOK, ...FIVE_MORE]],
+  ];
+  it.each(HALVES)(
     'TAB1 attack 9: a read whose record fails in the half "%s" answers nothing of the test',
-    async (half) => {
+    async (half, left) => {
       const target = await targets('tenant');
       const who = member('support');
       faults[half] = true;
@@ -339,13 +360,65 @@ describe('attack 9, the staff', () => {
           }
         }
       }
-      expect((await auditOf(who.staffId)).staff).toEqual([]);
+      expect(await auditOf(who.staffId)).toEqual({ staff: [], tenant: left });
       faults[half] = false;
       const { status } = await who.call('get', inputs('tenant', target).get);
       expect(status).toBe(200);
-      expect(await auditOf(who.staffId)).toEqual({ staff: [LOOK], tenant: [LOOK, OPENED] });
+      expect(await auditOf(who.staffId)).toEqual({
+        staff: [LOOK],
+        tenant: left.includes(LOOK) ? [...left, OPENED] : [...left, OPENED, LOOK],
+      });
     },
   );
+
+  it('TAB1 merge of main: a move that is refused after the tenant was opened leaves its row there, one before it nothing', async () => {
+    const target = await targets('tenant');
+    const who = member('manage');
+    const before = await stored();
+    // No such test: the tenant was opened to look for it.
+    const gone = await who.call('stop', { tenantId, testId: newId(), reason: 'an attack' });
+    expect(gone.status).toBe(404);
+    expect(await auditOf(who.staffId)).toEqual({ staff: [], tenant: [MOVED] });
+    // A malformed id is refused before anything is opened.
+    const malformed = await who.call('stop', { tenantId, testId: 'no-id', reason: 'an attack' });
+    expect(malformed.status).toBe(422);
+    expect(await auditOf(who.staffId)).toEqual({ staff: [], tenant: [MOVED] });
+    // The row of the request cannot be written: the move is not made.
+    faults.access = true;
+    const closed = await who.call('stop', inputs('tenant', target).stop);
+    expect(closed.status).toBe(500);
+    expect(JSON.stringify(closed.data)).not.toContain(MARK);
+    expect(await auditOf(who.staffId)).toEqual({ staff: [], tenant: [MOVED] });
+    expect(await stored()).toBe(before);
+  });
+
+  it('TAB1 merge of main: sixteen looks and moves of one tenant at once are all answered', async () => {
+    // More callers than a pool has connections: a call that held one and asked for a second would
+    // wait for ever. Every member is new, so each look writes the record of its day.
+    const target = await targets('tenant');
+    const input = inputs('tenant', target);
+    const readers = Array.from({ length: 8 }, () => member('support'));
+    const movers = Array.from({ length: 8 }, () => member('manage'));
+    const answers = await Promise.all([
+      ...readers.map((who, i) => {
+        const name = READS[i % READS.length] as string;
+        return who.call(name, input[name]);
+      }),
+      ...movers.map((who) =>
+        who.call('stop', { tenantId, testId: newId(), reason: 'all at once' }),
+      ),
+    ]);
+    expect(answers.map((a) => a.status)).toEqual([
+      ...readers.map(() => 200),
+      ...movers.map(() => 404),
+    ]);
+    for (const who of readers) {
+      expect(await auditOf(who.staffId)).toEqual({ staff: [LOOK], tenant: [OPENED, LOOK] });
+    }
+    for (const who of movers) {
+      expect(await auditOf(who.staffId)).toEqual({ staff: [], tenant: [MOVED] });
+    }
+  }, 60_000);
 
   it('TAB1 attack 9: a session of the client app and a support session inside the tenant reach no procedure', async () => {
     const target = await targets('tenant');
