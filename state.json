@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T09:08:20.271Z",
+   "beat": "2026-12-24T09:14:15.883Z",
    "slots": 14,
-   "read": 311
+   "read": 312
   }
  },
  "homes": {
@@ -3223,6 +3223,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 09:22 UTC, FOR TUI01 (chain A's app shell; for whoever takes it over) AND THE KEEPER'S LIST, a finding of TUI09's review, measured in Chromium: at 768 px wide WITH THE SIDEBAR SHOWN the calendar page scrolls sideways by 162 px (month, week) and 256 px (agenda with very long titles); 0 px at 390, 320, 640 and 1280. Likely cause, read and not proven by a change: packages/ui/src/layout/app-shell.tsx near line 568 gives the content column min-w-0 only when there is no sidebar, so any wide block (a table, a board) would do the same at that width. The file is TUI01's; chain D does not touch it. The test to add with the repair: a page with a block wider than the content column at 768 px with the sidebar open has no sideways scroll of the document."
+  },
+  {
+   "n": 312,
+   "at": "2026-12-24T09:14:15.883Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 09:28 UTC, FOR THE KEEPER'S LIST AND WHOEVER HOLDS THE CALENDAR CONNECTORS (TSCH2, in main), a finding of TIMPVG (Google imports), NOT TRIED AGAINST GOOGLE: the connector google_calendar in main (packages/server/src/connectors/types/google-calendar.ts, oauth.revokeUrl https://oauth2.googleapis.com/revoke, client OAUTH_GOOGLE_*; the chain session read the lines) revokes at Google when a connection is removed. As far as we know Google's revoke ends the WHOLE consent of that person for that app, every token and every scope, not the one token. As long as the calendar is the only Google feature this is right. From the day a second Google connection of the same app exists (TIMPVG's Sheets and Contacts, in its own branch; a second calendar connection of the same person in another workspace exists already today) removing ONE connection would silently end that person's other Google connections in every workspace; they fail closed (the next call is refused and the connection shows as broken), nothing leaks. TIMPVG therefore gives its own Google sources NO revoke address (its ruling M2: the stored tokens are deleted, the consent at Google stays until the person removes it in their Google account, and the screen says so). TO DECIDE BY THE HOLDER OF TSCH2 BEFORE A SECOND GOOGLE FEATURE IS GRANTED TO A WORKSPACE: either the calendar does the same, or it revokes only when it is that person's last Google connection in all workspaces; and somebody tries it once against Google. The same question for microsoft_calendar and Microsoft's connectors (TIMPVM): Microsoft has no revoke address of that kind as far as we know; check what the connector's revokeUrl does."
   }
  ],
  "parts": {
