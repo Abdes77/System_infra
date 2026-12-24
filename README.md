@@ -333,6 +333,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 7. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
 8. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
 9. Pull request 202, bundle of TAB1 (187), T13B (185), T11F (180), chain a. Deploy: migrations platform 1130, 4300, 4302 to 4304, tenant 1135, 1330, 4301, 4305 (additive); no variable to start; OPS_S3_BUCKET before the next hosted release
+10. Pull request 203, design of part 54, the workshop (TWRK1 to TWRK11, 146 steps): documents only, chain d. Deploy: nothing
 
 ## Who builds what
 
@@ -422,7 +423,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-24T10:34Z, orders read 316 of 317; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 317; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T09:21Z, orders read 313 of 317; 12 places
-- d: last heard from 2026-12-24T10:44Z, orders read 317 of 317; 14 places
+- d: last heard from 2026-12-24T10:50Z, orders read 317 of 317; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 317; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
