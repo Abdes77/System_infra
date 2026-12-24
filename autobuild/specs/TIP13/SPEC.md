@@ -25,8 +25,8 @@ Needs: TIP8 (through it TIP1).
 
 ## Requirements
 
-- **Q48.1301 Store.** Draft of a pack beside the draft of its layer: `packs.save` with the expected revision (two editors: `CONFLICT` with what differs), `packs.check`, `packs.publish` (checked against the version before, layer made by `packObjects`, both under one version, audited).
-- **Q48.1302 Starters.** The files of the repository are published once; later differences are shown and taken as a draft; nothing is overwritten. *Copy* asks a new key and prefix and changes every key and id.
+- **Q48.1301 Store.** Draft of a pack beside the draft of its layer: `packs.save` with the expected revision (two editors: `CONFLICT` with what differs), `packs.check`, `packs.publish` (checked against the version before, layer made by `packObjects`, both under one version, audited; `checkPack` with `refs` from `layer_versions`; *Offered to all* or to staff only, a mark beside the pack).
+- **Q48.1302 Starters.** A pack staff never changed follows its starter by itself (TIP8's seed); for one they changed the differences are shown and taken as a draft; nothing of theirs is overwritten. *Copy* asks a new key and prefix and changes every key and id.
 - **Q48.1303 Words.** Screen 13, the table of words with a sentence for each that shows the form; missing forms marked; English and Swedish always, others on demand.
 - **Q48.1304 Unit.** Classes, fields, identifiers, states, equipment; *Retire* instead of delete once published; ids are made by us and never typed.
 - **Q48.1305 Modules, role sets, AI, sections.** Sections drawn from their schemas, one form for all; a section nobody can draw is shown as JSON with its issues.
@@ -47,6 +47,16 @@ Staff have a new page "Industries". Customers notice nothing.
 ## Frozen clauses changed
 
 None beyond TIP8's.
+
+## Browser time
+
+`pnpm test:e2e` is at its limit (`autobuild/CHAIN.md`). This track has at most 60 seconds of it: one flow per file, all other states by component tests. The step that writes a file measures it and records the seconds; a file over its budget is made faster, the limit is never raised and no other file is slowed.
+
+| File | At most |
+| --- | --- |
+| `e2e/admin-industries.spec.ts` | 45 s |
+| `e2e/a11y/admin-industries.spec.ts` | 15 s |
+| Together | 60 s |
 
 ## Owns, and shared files
 

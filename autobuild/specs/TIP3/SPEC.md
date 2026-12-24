@@ -3,13 +3,13 @@
 Part 48, industry packs and the unit record (`docs/REQUIREMENTS.md` section 24). Design: `docs/design/part-48.md`; **read sections D21, D22, D24, 3.2, 4.4, 10.2, 10.6 and 12.1 (screens 4 and 5) of it.** 
 
 Step ids are `TIP3S01` and so on. Migrations: tenant `4820` to `4829`. Branch `claude/final-build-tip3`.
-Needs: TIP2. TFIG7, TBUY1, TWRK5, TRNT4 and TFIN12 wait for its functions: they are built and pushed before the screens.
+Needs: TIP2, TIP14 (for its two panels only, from step 12). TFIG7, TBUY1, TWRK5, TRNT4 and TFIN12 wait for its functions: they are built and pushed before the screens.
 
 ## Where the track starts
 
 - The columns are in `rt_unit` (TIP2); nothing writes them.
 - Rates: `platform.fx_rates` and the reader of `packages/server/src/money`; `packages/money` for whole minor units.
-- Tags hide a field on every path of the record store (T12D); the side table `unit_costs` is not on those paths, so each path here must ask.
+- Tags hide a field on every path of the record store (T12D); the side table `unit_costs` is not on those paths, so each path here goes through `readUnitSides`.
 - `packages/server/src/invoicing` is chain C's: no import; the tax reader is an interface (design 10.6).
 
 ## Rules that hold for every step
@@ -27,13 +27,14 @@ Needs: TIP2. TFIG7, TBUY1, TWRK5, TRNT4 and TFIN12 wait for its functions: they 
 ## Requirements
 
 - **Q48.301 Tables.** `4820_unit_money.sql` as design 3.2: insert only, conversion columns once, unique keys, restore kind `restore`.
-- **Q48.302 Costs.** `addUnitCost` with every kind, real and expected, negative, repeated by key; the entry belongs to the holding of its day; totals of the present or last own holding in the same transaction under the unit's row lock; event `unit.cost.added` without amount.
-- **Q48.303 Currencies.** Converted once, by the day's rate, to the entity's currency; without a rate the entry stands, `cost_incomplete`, and the job `units.cost.rates` completes it.
+- **Q48.302 Costs.** `addUnitCost` with every kind, real and expected, negative, repeated by key; `reverseUnitCost` copies rate, day and the negated converted amount; the entry belongs to the holding of its day; totals of the present or last own holding in the same transaction under the unit's row lock; event `unit.cost.added` without amount, for jobs of the platform only; no `record.updated` for the cost columns.
+- **Q48.303 Currencies.** Converted once, by the day's rate, to the currency of the **holding's** legal entity, whatever `legalEntityId` says (who bore the cost); an entry and its taking back get one rate; a unit that passes to another of the company's own entities begins again at zero (design D21); without a rate the entry stands, `cost_incomplete`, and the job `units.cost.rates` completes it.
 - **Q48.304 Price.** Any change of `asked_price`, by whatever way, writes a price row and `asked_price_changed_on` (hook); `units.price.set` with a reason.
 - **Q48.305 Sales.** `openSalePeriod`, `closeSalePeriod`, `unitSales`; moving to and from `for_sale` by hand opens and closes a period, so the figures are right without part 52; `sale_price`, `sold_on`, `sold_internally`, `days_held`; event `unit.sale.changed`.
-- **Q48.306 Margin.** `unitMargin`: net price less costs; `registerSaleNet`; without an answer `scheme: null` and "tax not yet taken off"; a cost without a rate says so.
-- **Q48.307 Who sees costs.** `canSeeUnitCosts`; entries, totals, margin, history, export, totals over many, search, workflows, PDFs, AI and events show nothing to a role whose tag is hidden, not even that entries exist; a read-only tag sees and cannot add.
+- **Q48.306 Margin.** `unitMargin`: net price less costs, so far and expected; a price in another currency by the rate of `sold_on`, without one `incomplete` and no figure; `registerSaleNet`; without an answer `scheme: null` and "tax not yet taken off"; a cost without a rate says so.
+- **Q48.307 Who sees costs.** `canSeeUnitCosts`; entries, totals, margin, prices, sales, history, export, totals over many, search, workflows, webhooks, PDFs, AI and events show nothing to a role from whom the mirrored field is hidden, by a rule or a tag, not even that entries exist; a read-only tag sees and cannot add.
 - **Q48.308 Equipment.** Whole list saved at once with the expected version; paste: one line or comma list to entries, known items by the pack's names in either language, others as text; sets per class and branch; the source is kept.
+- **Q48.311 Purchase cost of existing stock.** `bringInUnits` and the import get the column *purchase cost* with its currency (design D26): kind `purchase`, day acquired and its rate, key from the unit, only for who sees and may write costs; a file with 10,000 rows twice gives each cost once.
 - **Q48.309 Procedures.** The rows of design 4.4 marked TIP3.
 - **Q48.310 Screens.** 4 and 5 of design 12.1 as panels `money` and `equipment`; the settings page of sets.
 
@@ -41,7 +42,7 @@ Needs: TIP2. TFIG7, TBUY1, TWRK5, TRNT4 and TFIN12 wait for its functions: they 
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIP7: totals that differ from the sum; amounts seen without the right | 0; 0 | `node tools/kpi/industry.mjs --only KIP7 --gate` |
+| KIP7: totals that differ from the sum, taking back on days with other rates included; amounts seen without the right | 0; 0 | `node tools/kpi/industry.mjs --only KIP7 --gate` |
 | K1, K2 | 0 leaks; all right | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
@@ -51,6 +52,17 @@ Companies with `units.money` see costs, price and equipment on the unit's page.
 ## Frozen clauses changed
 
 `docs/contracts/tenancy.md` 1.4 (no `DELETE` on `unit_costs`, `unit_prices`, `unit_sale_periods`; no `UPDATE` on `unit_prices`).
+
+## Browser time
+
+`pnpm test:e2e` is at its limit (`autobuild/CHAIN.md`). This track has at most 60 seconds of it: one flow per file, all other states by component tests. The step that writes a file measures it and records the seconds; a file over its budget is made faster, the limit is never raised and no other file is slowed.
+
+| File | At most |
+| --- | --- |
+| `e2e/units-money.spec.ts` | 30 s |
+| `e2e/units-equipment.spec.ts` | 15 s |
+| `e2e/a11y/units-money.spec.ts` | 15 s |
+| Together | 60 s |
 
 ## Owns, and shared files
 
@@ -79,12 +91,13 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP3S05 | Sale periods | build | functions, by hand, events | Opus, high | Opus, high | 305 |
 | TIP3S06 | Margin and the tax reader | build | `unitMargin`, `registerSaleNet`, stand-in reader | Opus, high | Opus, high | 306 |
 | TIP3S07 | `unitCostEntries`, `unitSales`, rights | build | every path of 307 asks | Opus, high | Opus, high | 307 302 305 |
-| TIP3S08 | Procedures of money | build | matrix, classes | Opus, high | Opus, high | 309 |
-| TIP3S09 | Attacks | test | K1 case 6 over every path, 8 writers | Opus, high | Opus, high | 307 |
-| TIP3S10 | Independent review: money and rights | review | design section 5, "TIP3" | - | Fable, high | 302 303 306 307 |
-| TIP3S11 | Panel of costs and price | ui | screen 4 | Opus, high | Opus, high | 310 |
-| TIP3S12 | Equipment: server | build | paste, sets | Sonnet, medium | Opus, high | 308 309 |
-| TIP3S13 | Equipment: panel and settings | ui | screen 5 | Opus, high | Opus, high | 308 310 |
-| TIP3S14 | Browser tests and scans | test | `e2e/units-money.spec.ts` | Sonnet, medium | Opus, high | 310 |
-| TIP3S15 | Measuring | test | KIP7; list with totals at 1,000,000 units | Sonnet, medium | Opus, high | 302 307 |
-| TIP3S16 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, decisions | Sonnet, medium | Opus, high | all |
+| TIP3S08 | Purchase cost of existing stock | build | column of the import, rights, rates of old days | Opus, high | Opus, high | 311 |
+| TIP3S09 | Procedures of money | build | matrix, classes | Opus, high | Opus, high | 309 |
+| TIP3S10 | Attacks | test | K1 case 6 over every path, 8 writers | Opus, high | Opus, high | 307 |
+| TIP3S11 | Independent review: money and rights | review | design section 5, "TIP3" | - | Fable, high | 302 303 306 307 |
+| TIP3S12 | Panel of costs and price | ui | screen 4 | Opus, high | Opus, high | 310 |
+| TIP3S13 | Equipment: server | build | paste, sets | Sonnet, medium | Opus, high | 308 309 |
+| TIP3S14 | Equipment: panel and settings | ui | screen 5 | Opus, high | Opus, high | 308 310 |
+| TIP3S15 | Browser tests and scans | test | `e2e/units-money.spec.ts` | Sonnet, medium | Opus, high | 310 |
+| TIP3S16 | Measuring | test | KIP7; list with totals at 1,000,000 units | Sonnet, medium | Opus, high | 302 307 |
+| TIP3S17 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, decisions | Sonnet, medium | Opus, high | all |

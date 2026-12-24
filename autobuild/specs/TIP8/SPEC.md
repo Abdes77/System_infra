@@ -3,7 +3,7 @@
 Part 48, industry packs and the unit record (`docs/REQUIREMENTS.md` section 24). Design: `docs/design/part-48.md`; **read sections 2.1, 3.1, 4.2, 5, 6, 10.3 and 10.5 of it.** It answers how a module's record types reach a workspace.
 
 Step ids are `TIP8S01` and so on. Migrations: platform `4800` to `4809`, tenant `4801` to `4809`. Branch `claude/final-build-tip8`.
-Needs: TIP1; may start with `--early` after TIP1S02. **Every module of parts 49 to 57 with record types waits for this track.**
+Needs: TIP1; may start with `--early` after TIP1S02 (steps 1 to 10); step 12 needs TIP1S05 to S07. **Every module of parts 49 to 57 with record types waits for this track, and may start when TIP8S09 is pushed**: push S01 to S09 one by one and say so on the board.
 
 ## Where the track starts
 
@@ -28,16 +28,14 @@ Needs: TIP1; may start with `--early` after TIP1S02. **Every module of parts 49 
 ## Requirements
 
 - **Q48.801 Kinds of layer.** Migration `4800_template_layers.sql`: `kind`, `archived_at`, `manifest`, `pack`, the trigger, `layer_versions`, `latest_layer`; existing rows are `base`.
-- **Q48.802 The manifest.** A strict schema for `module.json` (design 10.3); refused: a role with `grants`, a `when`, `types` or `options` that names nothing of the layer, an unknown feature key, word or list of the pack, `requires` in a circle, a `rank` used twice.
+- **Q48.802 The manifest.** A strict schema for `module.json` (design 10.3); refused: a role with `grants`, a `when`, `types` or `options` that names nothing of the layer, an unknown feature key, word or list of the pack, `requires` in a circle, a `rank` used twice, a rule of a role `for: "admins"` for a type that is not in `types` or for a tag of no own field (`foreign_type`), `$t(words:` outside a language map or the settings of a page (`word_out_of_place`).
 - **Q48.803 Composing.** `composeLayers` as design D3 and 4.2: pure, total, in the three steps; a composed document always opens with `parseConfigDoc` (texts counted with 40 characters per word at publishing, design 4.2); a field with `options` has a neutral option when there is no pack; a base without words, `when` and `options` is handed on as the same object; the text of the tenant document is never touched; a pack's field on a type that is not there, a role's rules for it and nodes of missing modules are left out.
-- **Q48.804 One door.** `layersOf` loads in one call, composes, keeps 500; all copies are gone; the check `one-layer-door` refuses a new one. `composeStack(modules, pack?)` in `@erp/config/testing` works from files, **pushed as early as it stands** since other parts test with it.
-- **Q48.805 Several pins.** `PINS_MAX` 40; the order of design D1; `commitVersion` refuses `invalid_order`, two bases, `older_version`, `pin_removed`; draft, preview, publish, rollback, conversion between storages and a tenant restore work with 12 layers in both storages.
-- **Q48.806 One plan.** `planLayers` with the rows of 10.2; `planUpgrade` is the call with one target and all its frozen tests pass unchanged; `requires` answered with both names; an adopted type on a `mapAll` table is an issue in words, never a crash.
-- **Q48.807 Installing.** `installLayers`: one version, then roles, then overrides, repeatable: `4801_industry_changes.sql` (design 3.3) says how far it got, `commandId` makes a second call the same one, and the job `industry.finish` ends what a crash left (with its isolation case). `for: "admins"` roles go to everybody whose published role has `manageMembers`. An override for a key beginning with `market.` is refused.
-- **Q48.808 Upgrades of several layers.** `upgrades.plan`, `.apply`, rollouts and their page take 1 to 10 targets; health and tenant pages show all layers with kind and version.
-- **Q48.809 Publishing modules and packs.** The seed reads `templates/modules/<key>` and packs; checks on the stacks of design 10.3; `templates.copy`; staff cannot edit a module's layer (`module_is_code`). The check `module-layers` does it for files: ids unique over all folders, every pair of modules sound.
-- **Q48.810 Panels.** `registerRecordPanel` and the block `module_panels` in `@erp/blocks`: panels by type, feature, order; hide and order in the block's settings; a panel that fails is caught by its own boundary; nothing of a panel is loaded before its tab is opened.
-- **Q48.811 Locked modules.** `lockedModules(pins, features)` for TUI01's menu: name and features only, never a record or a count.
+- **Q48.804 One door.** `layersOf` loads in one call, composes, keeps 500 (the key holds the versions of the packs); all readers of raw text named in design 4.2 go through it, the rollout planner and `procedures/upgrades.ts` included; the check `one-layer-door` refuses a new one. `composeStack(modules, pack?)` in `@erp/config/testing` works from files, **pushed as early as it stands** since other parts test with it.
+- **Q48.805 Several pins.** `PINS_MAX` 40; the order of design D1; `commitVersion` refuses `invalid_order`, two bases, `older_version`, `pin_removed`; **`rollback` refuses `layer_has_data`** (design D2) in both stores, so the builder, staff, rollouts and undo all meet it, with the reason in words; draft, preview, publish, rollback, conversion between storages and a tenant restore work with 12 layers in both storages.
+- **Q48.806 One plan.** `pinsAfter` with the targets `add`, `upgrade`, `activate`; `planLayers` over two whole stacks **composed by `layersOf` for this company's own pins**, with `widened` and `kept`, by the rows of 10.2; `planUpgrade` is the case of one layer, its callers hand it a composed target, and all its frozen tests pass unchanged; `requires` answered with both names; an adopted type on a `mapAll` table is an issue in words, never a crash.
+- **Q48.807 Installing.** `installLayers` in `packages/server/src/industry/install.ts`: one version, then roles, repeatable: `4801_industry_changes.sql` (design 3.3) says how far it got, `commandId` makes a second call the same one, and the job `industry.finish` ends what a crash left (with its isolation case). **Who may give what (design D5), only here and by every path**: `for: "admins"` roles by the system to everybody whose published role has `manageMembers`; all others in the name of the acting person, judged by `covers` after that, under `withDelegation`; a version that widens held roles judged by `roleDelegationIssues` for whoever is no staff; `withAdminRoles` for people who become admins later. Overrides only in the staff file `packages/server-admin/src/config/layers.ts`, which calls this one. An override for a key beginning with `market.` is refused.
+- **Q48.808 Upgrades of several layers.** `upgrades.plan`, `.apply`, rollouts and their page take 1 to 10 targets, each composed per company; a company is a candidate when one target is newer than its pin and done when all are; health and tenant pages show all layers with kind and version.
+- **Q48.809 Publishing modules and packs.** The seed reads `templates/modules/<key>` and packs; checks on the stacks of design 10.3; `templates.copy`; staff cannot edit a module's layer (`module_is_code`). The check `module-layers` does it for files: ids unique over all folders, every pair of modules sound; against the version before, types, fields, roles and option ids are only retired, `key`, `rank`, `types` never change (`removed_*`, `rank_changed`). An untouched pack takes a new starter by itself (design D7).
 - **Q48.812 A sample module.** `packages/config/fixtures/modules/{alpha,beta}`: two small modules, one with an optional part about the other and one with a typed table (`rt_sample`), used by all tests of this track.
 
 ## KPIs of this track
@@ -45,7 +43,7 @@ Needs: TIP1; may start with `--early` after TIP1S02. **Every module of parts 49 
 | KPI | Target | Command |
 | --- | --- | --- |
 | KIP3: 12 layers and a pack beside the base alone, p95; first request in a process; added for a company without modules | at most 1.25 times; at most 200 ms; 0 bytes and 0 queries | `node tools/kpi/industry.mjs --only KIP3 --gate` |
-| KIP4: own changes lost; half states after a kill, over 1,000 histories | 0; 0 | `node tools/kpi/industry.mjs --only KIP4 --gate` |
+| KIP4: own changes lost; half states after a kill; records or values hidden by a rollback, over 1,000 histories | 0; 0; 0 | `node tools/kpi/industry.mjs --only KIP4 --gate` |
 | K1, K2 | 0 leaks; all right | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
@@ -54,15 +52,24 @@ Nothing at release: every company keeps its one layer. Staff see the kind of a t
 
 ## Frozen clauses changed
 
-`docs/contracts/configuration.md` 3.1, 3.3, 3.4, new 3.7, 7.5, 7.16, 9.1, 9.3, 9.4, 10.1, 10.2, 10.4, 10.7; `docs/contracts/permissions.md` 1.1 (one sentence); the case of two pins in `packages/config/test/contract/lifecycle.test.ts`. Wording in design section 6; record lines in `docs/DECISIONS.md`.
+`docs/contracts/configuration.md` 3.1, 3.3, 3.4, new 3.7, 7.5, 7.15, 7.16, 9.1, 9.3, 9.4, 10.1, 10.2, 10.4, 10.7; `docs/contracts/permissions.md` 1.1 (one sentence); the case of two pins in `packages/config/test/contract/lifecycle.test.ts`. Wording in design section 6; record lines in `docs/DECISIONS.md`.
+
+## Browser time
+
+`pnpm test:e2e` is at its limit (`autobuild/CHAIN.md`). This track has at most 60 seconds of it: one flow per file, all other states by component tests. The step that writes a file measures it and records the seconds; a file over its budget is made faster, the limit is never raised and no other file is slowed.
+
+| File | At most |
+| --- | --- |
+| `e2e/admin-layers.spec.ts` | 30 s |
+| Together | 30 s |
 
 ## Owns, and shared files
 
-`packages/config/src/{compose,diff}.ts`, `packages/config/src/server/*`, `packages/server-admin/src/config/layers.ts`, `templates/modules/` as a folder (each module its own subfolder), `packages/blocks/src/blocks/module_panels/`.
+`packages/config/src/{compose,diff}.ts`, `packages/server/src/industry/install.ts`, `packages/config/src/server/*`, `packages/server-admin/src/config/layers.ts`, `templates/modules/` as a folder (each module its own subfolder).
 
 ## Out of scope
 
-Choosing an industry (TIP4), the pack editor (TIP13), words in catalogs (TIP11), any real module but the sample.
+Choosing an industry (TIP4), the pack editor (TIP13), words in catalogs (TIP11), panels and locks (TIP14), any real module but the sample.
 
 ## Decisions taken by default
 
@@ -82,15 +89,14 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP8S04 | Composing | build | `compose.ts`, `composeStack`; property test: order of input, no input changed | Opus, high | Opus, high | 803 804 |
 | TIP8S05 | One door | build | `layersOf`, memory, copies removed, check with fixture | Opus, high | Opus, high | 804 |
 | TIP8S06 | Several pins in the stores | build | both storages, order, refusals | Opus, high | Opus, high | 805 |
-| TIP8S07 | Draft, preview, rollback, restore with 12 layers | test | the matrix of 805 green; T15D's rule shown | Opus, high | Opus, high | 805 |
+| TIP8S07 | Draft, preview, rollback, restore with 12 layers | test | the matrix of 805 green; `layer_has_data` by every way; T15D's rule shown | Opus, high | Opus, high | 805 |
 | TIP8S08 | One plan for all changes | build | `planLayers`; frozen tests of `planUpgrade` unchanged | Opus, high | Opus, high | 806 |
 | TIP8S09 | Installing with roles | build | `4801`, `installLayers`, the job, delegation rules, kill at every step | Opus, high | Opus, high | 807 |
-| TIP8S10 | Upgrades and rollouts of several layers | build | procedures and tick | Opus, high | Opus, high | 808 |
-| TIP8S11 | Publishing: seed, checks, copy | build | `pnpm seed:templates` twice gives nothing new; `module-layers` | Opus, high | Opus, high | 809 |
-| TIP8S12 | Staff pages for kinds and several targets | ui | `apps/admin/src/routes/{templates,upgrades}`, tenant overview; `e2e/admin-layers.spec.ts` | Opus, high | Opus, high | 808 809 |
-| TIP8S13 | Panels | ui | registry, block, settings; loading, empty, error; a11y | Opus, high | Opus, high | 810 |
-| TIP8S14 | Locked modules | build | function and answer for the menu | Sonnet, medium | Opus, high | 811 |
-| TIP8S15 | Attacks | test | K1 cases 1 and 2, K2 rows | Opus, high | Opus, high | 803 807 |
-| TIP8S16 | Independent review of rights and isolation | review | design section 5, "TIP8"; findings repaired | - | Fable, high | 803 805 807 |
-| TIP8S17 | Measuring | test | KIP3, KIP4 | Sonnet, medium | Opus, high | 804 805 |
-| TIP8S18 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a module", "Add a panel to a record's page", decisions | Sonnet, medium | Opus, high | all |
+| TIP8S10 | Plan and apply with several targets | build | `upgrades.plan`, `.apply`; targets composed per company | Opus, high | Opus, high | 808 |
+| TIP8S11 | Rollouts of several layers | build | `plan.ts`, `waves.ts`, tick, health | Opus, high | Opus, high | 808 |
+| TIP8S12 | Publishing: seed, checks, copy | build | `pnpm seed:templates` twice gives nothing new; `module-layers` | Opus, high | Opus, high | 809 |
+| TIP8S13 | Staff pages for kinds and several targets | ui | `apps/admin/src/routes/{templates,upgrades}`, tenant overview; `e2e/admin-layers.spec.ts` | Opus, high | Opus, high | 808 809 |
+| TIP8S14 | Attacks | test | K1 cases 1, 2 and 12, K2 rows | Opus, high | Opus, high | 803 807 |
+| TIP8S15 | Independent review of rights and isolation | review | design section 5, "TIP8"; findings repaired | - | Fable, high | 803 805 807 |
+| TIP8S16 | Measuring | test | KIP3, KIP4 | Sonnet, medium | Opus, high | 804 805 |
+| TIP8S17 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a module", decisions | Sonnet, medium | Opus, high | all |

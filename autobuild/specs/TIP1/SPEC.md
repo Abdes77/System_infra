@@ -3,14 +3,14 @@
 Part 48, industry packs and the unit record (`docs/REQUIREMENTS.md` section 24). Design: `docs/design/part-48.md`; **read sections 2.2, 4.1, 4.3 ("neutral-words") and 10.4 of it.** Pure data and pure functions; everything of this part stands on it.
 
 Step ids are `TIP1S01` and so on. Migrations: none. Branch `claude/final-build-tip1`.
-Needs: nothing; it can start now. **TIP8 waits for steps 1 and 2 only**, so they come first and are pushed at once.
+Needs: nothing; it can start now. **This page holds all that is needed; the design is only for the reasons.** **TIP8 waits for steps 1 and 2 only**, so they come first and are pushed at once.
 
 ## Where the track starts
 
 - There is no such package. The model is `packages/country-packs`: JSON under `packs/`, a pure validator with stable codes (`src/validate.ts`), a registry that checks once and freezes (`src/registry.ts`), broken fixtures.
 - A new package needs its lines in `tools/checks/layout.mjs`, `.dependency-cruiser.cjs` and the workspace.
 - `tools/checks/no-crm-code.mjs` is the model of a check on words (`tokens`, `sourceFiles`, `finish` of `lib.mjs`); a check needs an entry in `tools/checks/index.json` and a failing fixture.
-- Slips that exist today and must go into the allow file: `packages/ai-evals/src/calibration/probes.ts`, `packages/ai-evals/src/testing/demo.ts`, `packages/knowledge/src/rank.ts`. The step searches again.
+- Slips that exist today and must go into the allow file: `packages/ai-evals/src/calibration/probes.ts`, `packages/ai-evals/src/testing/demo.ts`, `packages/knowledge/src/rank.ts`, `packages/server/src/adapters/pdf.ts` ("trailer"). The step searches again.
 
 ## Rules that hold for every step
 
@@ -25,16 +25,16 @@ Needs: nothing; it can start now. **TIP8 waits for steps 1 and 2 only**, so they
 
 ## Requirements
 
-- **Q48.101 Types and package.** `packages/industry-packs` (`@erp/industry-packs`), pure: no Node built-in, no I/O, no clock; it may import `zod` and, for one section, `@erp/posts`. `IndustryPack`, `PackIssue`, `WordForms`, `Words`, `Section`, `PackRefs` exactly as design 4.1 and 10.4. Later changes of a type only add.
+- **Q48.101 Types and package.** `packages/industry-packs` (`@erp/industry-packs`), pure: no Node built-in, no I/O, no clock; it may import `zod` and, for one section, `@erp/posts`. `IndustryPack`, `PackIssue`, `WordForms`, `Words`, `Section`, `PackRefs` exactly as design 4.1 and 10.4. Later changes of a type only add. `MODULE_KEYS` is the list in the appendix, `PURPOSES` that of suppliers, `CHECK_NAMES` `iso3779` and `iso10087` (names only; the arithmetic is TIP9's).
 - **Q48.102 Words.** `defineWord`, `wordsFor(pack, language)`: total, every word has `one`, `many`, `a`, `the`, `theMany` and each with `Cap` (upper-casing with the language's own rule); a form has at most 40 characters; falls back form by form to the neutral word of that language, then to English. The ten words of design 10.4 with neutral defaults in English and Swedish. `resolveWords(text, words)` replaces `$t(words:<word>.<form>)` once and never looks at what it put in; `wordsIn(text)` lists them.
 - **Q48.103 Sections.** `defineSection(key, module, schema, neutral)`; one file and one line each; a schema is made with `PackRefs`, so a class or field that does not exist is refused; the neutral value passes its own schema (tested for every section). First sections: `suppliers` (purpose to list of supplier keys; purposes are a list with one line each) and, when `@erp/posts` is in main, `postKinds` through `checkPostKind`.
-- **Q48.104 The check of a pack.** `checkPack(input, before?)` answers every issue with path and code, all codes of design 4.1, sorted; throws for no input, a proxy or a cycle included; the comparison with the version before (`removed_field`, `removed_class`, `removed_identifier`, `type_changed`, `key_changed`).
+- **Q48.104 The check of a pack.** `checkPack(input, before?, refs?)` as in the appendix: without `refs` nothing about roles and types is judged, and a module of `MODULE_KEYS` is never an issue; with `refs` (invented ones in the tests) `unknown_role`, `unknown_type`, `not_extensible`. It answers every issue with path and code, all codes of design 4.1, sorted; throws for no input, a proxy or a cycle included; the comparison with the version before (`removed_field`, `removed_class`, `removed_identifier`, `type_changed`, `key_changed`).
 - **Q48.105 Patterns.** The small grammar of design 4.1 with its own matcher, linear in the length of the value; never `new RegExp` on text of a pack.
-- **Q48.106 Objects of a pack.** `packObjects(pack, manifests)` gives the `field` objects of the layer: same input, same output; ids from the pack; `showWhen` from the classes; not one member the pack did not give. `publicUnitFields(pack, classKey)`.
+- **Q48.106 Objects of a pack.** `packObjects(pack, modules)` gives the `field` objects of the layer: same input, same output; ids from the pack; `showWhen` from the classes when the type names its field for the class; not one member the pack did not give. `publicUnitFields(pack, classKey)`.
 - **Q48.107 Registry.** `PACKS`, `createPackRegistry(packs)`: keys and prefixes used once, frozen answers, everything refused at once with all issues.
-- **Q48.108 Three packs.** `vehicles`, `boats`, `services` as the table in design 4.1, English and Swedish, written by us: no text, name or list taken from a product. Facts (the form of an identification number, its check digit) with source and day in `docs/research/dealership/pack-facts.md`; what could not be read is marked `confirmed: false`.
+- **Q48.108 Three packs.** `vehicles`, `boats`, `services`, English and Swedish, **with the ten words of this part, modules from `MODULE_KEYS`, no role set, and no section but `suppliers`**: modules that do not exist yet bring their words, sections, role sets and lines later. `services` has `unit: null` and proves itself with that. All written by us: no text, name or list taken from a product. Facts (the form of an identification number, its check digit) with source and day in `docs/research/dealership/pack-facts.md`; what could not be read is marked `confirmed: false`.
 - **Q48.109 What a pack can never do.** 40 packs that try (a formula, a condition, an address, a feature key, a right, a rate, a price, a section `market`, `$t(` inside a word) are refused.
-- **Q48.110 Neutral words.** `tools/checks/neutral-words.mjs` with its list and its allow file, as design 4.3; failing fixtures for an identifier, a string, a catalog text, a template, a table name; "carrier", "card" and "scar" pass; an allow entry that matches nothing fails.
+- **Q48.110 Neutral words.** `tools/checks/neutral-words.mjs` with its list and its allow file, as design 4.3; failing fixtures for an identifier, a string, a catalog text, a template, a table name; each word also with `s` and `es`; "carrier", "card", "scar" and "template" pass; the file of icon names in `@erp/ui` is not read; an allow entry that matches nothing fails.
 
 ## KPIs of this track
 
@@ -85,3 +85,86 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP1S12 | The check neutral-words | build | check, list, allow file, fixtures; `pnpm check:selftest` | Sonnet, medium | Opus, high | 110 |
 | TIP1S13 | Measuring | test | `tools/kpi/industry.mjs`, KIP1, KIP2 | Sonnet, medium | Opus, high | 104 110 |
 | TIP1S14 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a pack", "Add a word", "Add a section to the pack", decisions | Sonnet, medium | Opus, high | all |
+
+## Appendix: the format, as it is built
+
+The text of the design at the time of this spec; where the two differ, this page and then `docs/design/part-48.md` in `main` are to be read together and the difference is put into the step report.
+
+```jsonc
+{ "format": 1,
+  "key": "vehicles",                    // ^[a-z][a-z0-9_]{0,29}$, permanent
+  "prefix": "veh",                      // 2 to 5 letters, one per pack, permanent; every key of a class and field starts with it
+  "name": { "en": "Vehicles", "sv": "Fordon" },
+  "description": { "en": "…", "sv": "…" },
+  "words": { "unit": { "en": { "one": "car", "many": "cars", "a": "a car", "the": "the car", "theMany": "the cars" },
+                       "sv": { "one": "bil", "many": "bilar", "a": "en bil", "the": "bilen", "theMany": "bilarna" } } },
+  "ai": { "about": { "en": "…" },       // at most 600 characters: what companies of this industry do
+          "avoid": { "en": ["…"] } },   // at most 20 terms the AI does not use
+  "modules": ["unit", "buying", "listings", "sales", "work"],
+  "roleSets": [ { "key": "seller", "name": { … }, "roles": ["crm.sales", "unit.unit_stock"] } ],
+  "unit": {                             // null: this industry has no units
+    "identifiers": [ { "key": "veh_chassis", "name": { … }, "pattern": "^[A-HJ-NPR-Z0-9]{17}$", "scan": true } ],
+    "classes": [ { "key": "veh_car", "name": { … }, "namePlural": { … }, "icon": "car", "measure": "distance", "measureUnit": "km",
+                   "identifiers": ["veh_chassis"], "main": "veh_chassis", "fields": ["veh_fuel", "veh_gearbox"],
+                   "required": ["veh_fuel"], "publicFields": ["maker", "model", "veh_fuel"], "storable": false } ],
+    "states": { "words": { "in_preparation": { "en": "In the workshop", "sv": "I verkstaden" } }, "hidden": [], "forbidden": [["received", "for_sale"]] },
+    "equipment": [ { "key": "veh_towbar", "name": { … }, "group": "outside", "important": true } ] },
+  "fields": [ { "id": "<uuid>", "on": "unit", "key": "veh_fuel", "type": "choice", "name": { … }, "order": 210, "group": "engine",
+                "options": [ { "id": "petrol", "label": { … } } ], "unitOf": null, "indexed": true, "retired": false } ],
+  "sections": { "suppliers": { "register": ["…"] }, "buying": { … } } }
+```
+
+**`checkPack(input, before?, refs?)`.** Without `refs` it judges what the package knows by itself: form, words, sections, module keys, icons, the version before. With `refs` (`{ modules: { key, types, extensible, roles }[] }`, read from the files by `pnpm check` and from `layer_versions` by the editor and at publishing) also roles of role sets and the types under `on` (`unknown_role`, `unknown_type`, `not_extensible`). A module that is in the list of keys but in no `refs` is no issue: its roles and types are not judged yet.
+
+**What it refuses** (each with a path and a code): a member that is not in the schema (`unknown_member`); a word, section, module key or icon nobody defined (`unknown_word`, `unknown_section`, `unknown_module`, `unknown_icon`); a missing English or Swedish form; a key without the prefix; a class, field, identifier or equipment key named and not defined; the same key or id twice; a word's form longer than 40 characters; a field type outside `text`, `longText`, `number`, `money`, `date`, `boolean`, `choice`, `multiChoice`, `url` (no reference, no user: a pack knows no data); an `on` whose type is not `extensible` (with `refs`); hiding `expected`, `received`, `sold` or `archived` (a hidden state cannot be moved to: `moveUnitState` answers `not_allowed`); a pattern longer than 100 characters or one that is not of the small grammar below; more than 1 MB, 200 classes, 400 fields, 60 fields per class, 2,000 equipment lines; and against the version before (nothing a pack ever published is taken away) `removed_field`, `removed_class`, `removed_identifier`, `type_changed`, `key_changed`.
+
+- **Patterns** are matched against the normalised value by a function of our own: character classes, literal characters and `{n}`, `{n,m}`; no groups, no `|`, no `*` or `+`. So a pattern can never make the server hang, and is never handed to `RegExp` unparsed (`CLAUDE.md`: filters are data, never code). For the vehicle identification number and the boat's hull number a check digit has a name (`"check": "iso3779"` and `"check": "iso10087"`); the names are a list in `@erp/industry-packs`, the arithmetic is `@erp/units`' alone.
+- **`packObjects(pack, modules)`** gives one `field` object per field: `typeId` from the manifest of the module, `showWhen` made by our code from the classes that list the field, when the type has a field for the class of its own (`extensible` names it, 10.3), else none, `required` never (a required field is judged by the unit's own check at the move to `ready` and `for_sale`, so that an import with gaps is possible), `indexed` as given but at most 10 per type.
+- **The size of a screen** does not follow the size of a pack: a unit shows the fields of its class.
+- The version of the pack is the version of its layer. `packs/<key>.json` are the files of the repository; `fixtures/` holds broken packs for the checks.
+
+**The three packs** (TIP1; TIP4 proves them in a workspace). TIP1 writes them with the ten words of this part, the module keys of the list, no role set and no section but `suppliers`. **Each later module's spec has as its own work "its words, its section, its role sets and its lines in the three packs"**; the table shows what they hold then:
+
+| Pack | For | Has | Proves |
+| --- | --- | --- | --- |
+| `vehicles` | a dealer with a workshop | classes car, van, motorcycle, camper; distance; chassis and registration number; register and risk purposes | the whole road |
+| `boats` | a boat yard and dealer | motor boat, sailing boat, outboard engine, trailer; hours or none; hull number and engine number; storable | another measure, two identifiers of equal weight, "the boat" in Swedish, storage |
+| `services` | a cleaning or installation company | `unit: null`; visit, customer's site, team; modules `work` and `figures` | nothing about units appears anywhere |
+
+**Module keys with their ranks** (`MODULE_KEYS`): `unit` 10, `buying` 20, `preparation` 30, `pictures` 35, `listings` 38, `work` 40, `sales` 50, `sale_money` 55, `rental` 60, `storage` 70, `showroom` 80, `figures` 90, `suppliers` 95. A new module is one line. **Purposes** (`PURPOSES`): `register`, `data`, `risk`, `trade_system`, `technical_data`, `market_value`, `lender`, `cover`, `maker`, `statistics`.
+
+**The ten words and their neutral forms** (`one`, `many`, `a`, `the`, `theMany`):
+
+| Word | English | Swedish |
+| --- | --- | --- |
+| `unit` | unit, units, a unit, the unit, the units | enhet, enheter, en enhet, enheten, enheterna |
+| `seller` | seller, sellers, a seller, the seller, the sellers | säljare, säljare, en säljare, säljaren, säljarna |
+| `buyer` | buyer, buyers, a buyer, the buyer, the buyers | köpare, köpare, en köpare, köparen, köparna |
+| `owner` | owner, owners, an owner, the owner, the owners | ägare, ägare, en ägare, ägaren, ägarna |
+| `branch` | branch, branches, a branch, the branch, the branches | filial, filialer, en filial, filialen, filialerna |
+| `identifier` | serial number, serial numbers, a serial number, the serial number, the serial numbers | serienummer, serienummer, ett serienummer, serienumret, serienumren |
+| `intake` | intake, intakes, an intake, the intake, the intakes | inleverans, inleveranser, en inleverans, inleveransen, inleveranserna |
+| `usage` | usage, usages, a usage, the usage, the usages | användning, användningar, en användning, användningen, användningarna |
+| `price` | price, prices, a price, the price, the prices | pris, priser, ett pris, priset, priserna |
+| `equipment` | equipment, equipment, a piece of equipment, the equipment, the equipment | utrustning, utrustningar, en utrustning, utrustningen, utrustningarna |
+
+**Functions**
+
+```ts
+defineWord(key: string, neutral: { en: WordForms; sv: WordForms }): void      // src/words/<module>.ts, one line in src/words/index.ts
+defineSection<T>(key: string, module: string, schema: (refs: PackRefs) => z.ZodType<T>, neutral: T): Section<T> // src/sections/<key>.ts, one line in src/sections/index.ts
+MODULE_KEYS: readonly string[];                                              // the list with ranks in 10.3
+checkPack(input: unknown, before?: IndustryPack, refs?: { modules: ModuleRef[] }): PackIssue[];   // [] is good
+packObjects(pack: IndustryPack, modules: ModuleRef[]): ConfigObject[];       // ModuleRef = { key, types, extensible, roles }
+wordsFor(pack: IndustryPack | null, language: string): Words;                 // total: every word has every form
+publicUnitFields(pack, classKey): string[];
+// server, packages/server/src/industry/index.ts
+activePack(ctx): Promise<IndustryPack | null>;  packSection(ctx, key): Promise<T>;  // the neutral value without a pack or section
+wordsOf(ctx, language): Promise<Words>;         industryPrompt(ctx): Promise<string>;  // the paragraph every AI task that writes gets
+```
+
+Of these the ones under "server" are TIP11's and TIP4's.
+
+**`neutral-words`** (the check of rule 1 of the owner's plan; TIP1). `tools/checks/neutral-words.mjs`, run by `pnpm check`. The list is `tools/checks/neutral-words.json`: car, cars, vehicle, vehicles, automobile, boat, boats, vessel, yacht, motorcycle, moped, bike, truck, lorry, caravan, camper, trailer, tractor, excavator, tyre, tire, wheelset, chassis, vin, hull, keel, mast, sail, outboard, marina, berth, fuel, gearbox, towbar, plate, odometer, mileage, garage, workshop, dealership, dealer, showroom floor, number plate, license plate, licence plate, registration plate, test drive, trade-in car, fleet car, engine hours, and their Swedish forms (bil, bilar, fordon, båt, båtar, däck, verkstad, bilhandlare, registreringsnummer, provkörning).
+Where it looks: identifiers (cut at capitals and underscores), strings and file names in `packages/*/src` and `apps/*/src`; keys and texts of the catalogs; `templates/**`; names of tables, columns and constraints in `packages/db/migrations`; feature keys; block types. Whole words, each also with `s` and `es`, so "tyres" is found and "carrier", "card" and "template" pass. The file of icon names in `@erp/ui` is not read: an icon may be called `car`. Comments, tests, `docs/` and `autobuild/` are not read.
+What is exempt: `packages/industry-packs/packs/` and `fixtures/`; `packages/country-packs/packs/` (a chart of accounts has an account "Vehicles"). For what is there today and is no slip (examples in `packages/ai-evals`, a word list in `packages/knowledge/src/rank.ts`, "trailer" of a PDF in `packages/server/src/adapters/pdf.ts`), `neutral-words-allow.json` with file, word and reason; the check fails for an entry that no longer matches. A new part that needs a word for its own use adds it to the *list*, not to the exceptions.

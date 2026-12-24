@@ -24,11 +24,12 @@ Needs: nothing; it can start now.
 ## Requirements
 
 - **Q48.901 Types.** `packages/units` (`@erp/units`), pure: `UnitState`, `HoldingKind`, `UnitCostKind`, `UnitHolder`, `UnitProfile`, `UnitCostEntry`, `UnitSalePeriod`, `UnitMargin`, and the interface `UnitsApi` with every function of design 10.2.
-- **Q48.902 States.** `UNIT_MOVES`, `canMove(from, to, { holding, onHold, pack })` with the reason; a pack only takes away; all 81 pairs tested against the table of design 3.2.
-- **Q48.903 Identifiers.** `normaliseIdentifier(value)`: letters and digits, upper case, compatible characters made plain, at most 64; `checkDigit(name, value)` for `iso3779` and the hull number, each with its source; a wrong digit is a warning, never a refusal, since old units have none.
+- **Q48.902 States.** `UNIT_MOVES`, `canMove(from, to, { by: "person" | "module", holding, arrived, onHold, pack })` with the reason (`stays`, `not_arrived` …) and `back`; a pack only takes away; all 81 pairs, for both askers, tested against the table of design 3.2.
+- **Q48.903 Identifiers.** `normaliseIdentifier(value)`: letters and digits, upper case, compatible characters made plain, at most 64; `checkDigit(name, value)` for `iso3779` and `iso10087` (names of TIP1's list; the arithmetic is only here), each with its source; a wrong digit is a warning, never a refusal, since old units have none.
 - **Q48.904 Holdings.** `applyHolding(periods, change)`: opens, closes, refuses an overlap and a day before the last; `holderAt(periods, day)`; bought back, sold the same day, a gap; `daysHeld`.
 - **Q48.905 Readings.** `judgeReading(last, next)`: accepted always, `lowerThanLast`; measure and unit words; decimals as text, never floating point.
-- **Q48.906 Costs and margin.** `totalsOf(entries)`: real, expected, over (an expected entry is met by real ones of the same kind); `marginOf({ net, costs })` in whole minor units; another currency without a rate gives `incomplete`, never a wrong sum.
+- **Q48.906 Costs and margin.** `totalsOf(entries)`: real, expected, over = real less all expected, empty while nothing is expected; `reverseOf(entry)` with the same rate and the negated converted amount; `marginOf({ net, costs })` in whole minor units, so far and expected (each kind with the larger of the two); another currency without a rate gives `incomplete`, never a wrong sum.
+- **Q48.908 Mirrored fields.** `SIDE_FIELDS`, the map of design D16 as data, with `sidesFor(visibleFields)`.
 - **Q48.907 Stand-in.** `@erp/units/testing`: `createPretendedUnits()`, the whole `UnitsApi` in memory with the same refusals, for the tests of the other parts; TIP2 runs one shared suite (`unitsSuite(api)`) on it and on the real one.
 
 ## KPIs of this track
@@ -65,7 +66,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 
 | Step | Title | Kind | Produces, proven by | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TIP9S01 | Types, package, `UnitsApi` | design | exports fixed | Opus, high | Opus, high | 901 |
+| TIP9S01 | Types, package, `UnitsApi`, `SIDE_FIELDS` | design | exports fixed | Opus, high | Opus, high | 901 908 |
 | TIP9S02 | States | build | 81 pairs | Sonnet, medium | Opus, high | 902 |
 | TIP9S03 | Identifiers | build | normalising, two check digits with sources | Sonnet, medium | Opus, high | 903 |
 | TIP9S04 | Holdings | build | property test | Opus, high | Opus, high | 904 |

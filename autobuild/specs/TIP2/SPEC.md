@@ -1,17 +1,17 @@
 # Spec of track TIP2: the unit record on the server
 
-Part 48, industry packs and the unit record (`docs/REQUIREMENTS.md` section 24). Design: `docs/design/part-48.md`; **read sections 2.3, 3.2, 4.4, 5, 6 and 10.2; 10.1 for what was promised of it.** The interface in design 10.2 is a promise to eight parts: a change of a name or shape is announced on the board.
+Part 48, industry packs and the unit record (`docs/REQUIREMENTS.md` section 24). Design: `docs/design/part-48.md`; **read sections 2.3 (D26 and D27 with it), 3.2, 4.4, 5, 6 and 10.2; 10.1 for what was promised of it.** The interface in design 10.2 is a promise to eight parts: a change of a name or shape is announced on the board.
 
 Step ids are `TIP2S01` and so on. Migrations: tenant `4810` to `4819`. Branch `claude/final-build-tip2`.
 Needs: TIP8, TIP9, T15D (typed tables with system columns; it brings T14F and T14N). `--early` is right on T15D's branch once its steps on the registry and on system writes are pushed.
 
 ## Where the track starts
 
-- The registry of typed tables, `writeSystemColumns` and `insertSystemRows` are on `claude/final-build-t15d`: `packages/records/src/model/typed-tables.ts`, `packages/records/src/store/documents.ts`. Read there whether a table that is no document can have system columns written, and whether `insertSystemRows` runs `afterSave`.
-- `packages/records/src/store/after-write.ts` is the one place after every write.
+- The registry of typed tables is on `claude/final-build-t15d` (`packages/records/src/model/typed-tables.ts`, `store/document-locks.ts`). `writeSystemColumns` and `insertSystemRows` were a later step of T15D on 24 December 2026 (`store/documents.ts`, its Q15.45): look whether they are pushed, and then whether a table that is no document can have system columns written, and whether `insertSystemRows` runs `afterSave`.
+- `packages/records/src/store/after-write.ts` is the one place after every write; `newRowAllowed` stands at its line 48, the unique keys at 49. In `write.ts` the row is locked in `authorize` (180, 436 to 439), numbers are given at 298, computed values at 301 to 319 and 526 to 539, the row is written at 367 and 577.
 - `@erp/units` has the rules and the shared suite `unitsSuite`.
 - `packages/server/src/schedule/holds.ts` shows a lock and a refusal that names the other holder.
-- Side tables without roles of their own: `packages/server/src/comments` asks the record store first.
+- `packages/server/src/comments` asks the record store first; the side tables here go further and ask for the mirrored field.
 
 ## Rules that hold for every step
 
@@ -27,22 +27,22 @@ Needs: TIP8, TIP9, T15D (typed tables with system columns; it brings T14F and T1
 ## Requirements
 
 - **Q48.201 The table.** `4810_unit.sql` and the registry entry exactly as design 3.2, with all columns of TIP3 and TIP7, `mapAll: true`, the guard of system columns, the indexes.
-- **Q48.202 The side tables.** `4811_unit_sides.sql` as design 3.2, protected, restore kind `restore`, grants without `DELETE`.
-- **Q48.203 The hook.** `registerTableHook(table, { afterCreate, afterUpdate, beforeRemove })` in `after-write.ts`, inside the write; for units: main identifier, first holding (`own` unless the caller says otherwise), title from its parts, branch move, class change (measure and main kind). A create by form, list, import, API or workflow gives a complete unit. A deleted unit frees its identifiers and is refused while a sale is open or a cost stands on it (`in_use`).
-- **Q48.204 Identifiers.** `lockIdentifiers`, unique while in use, `identifier_taken` with the unit only when the caller may read it, release, main one; the same rule on every path.
-- **Q48.205 Intake.** `receiveUnit(c, …)` and `intakeUnit(ctx, …)` as design 10.2: new, taken back, repeated; `already_ours`; one event `unit.received`.
-- **Q48.206 Owner, state, branch, reading.** `changeUnitHolder`, `moveUnitState`, `moveUnitToBranch`, `addUnitReading`, each with its row of history, its event and its key; the order of locks of design 10.2; `for_sale_since` and `state_since` kept.
-- **Q48.207 Reading.** `findUnits`, `unitHolder`, `unitHolders`, `unitForSale`, `unitType`; only what the caller may read.
-- **Q48.208 Procedures.** The rows of design 4.4 marked TIP2, with named actions `move_state`, `change_holder`; up to 200 units per call, each judged alone.
+- **Q48.202 The side tables.** `4811_unit_sides.sql` as design 3.2, protected, restore kind `restore`, grants without `DELETE`. The check `unit-sides`: their names in SQL only in `units/read.ts`, `units/system.ts` and the hook.
+- **Q48.203 The hook.** `registerTableHook` in `packages/records/src/store/table-hooks.ts` with `locks`, `fill`, `after`, `removing`, **exactly at the places of the table in design D17**: locks before the row is locked; values into the row's own statement, before computed values and rules; side rows and refusals after `newRowAllowed` and before the unique keys. One row write, one version, one history row, a right search index. For units: main identifier, first holding (`none` while `expected`, else `own`), title from its parts, branch move, class change (measure and main kind), `legal_entity_locked`. A create by form, list, import, API or workflow gives a complete unit. A deleted unit frees its identifiers and is refused while a sale is open or a cost stands on it (`in_use`).
+- **Q48.204 Identifiers.** `lockIdentifiers(tx, values)`: tenant and normalised value without the kind, all at once and sorted, before any row; then the value is looked for and refused at once if in use, so nobody waits on the index; unique while in use; `identifier_taken` with the unit only when the caller may read it, and never before the permission check on the row; release, main one; the same rule on every path.
+- **Q48.205 Intake.** `receiveUnit(c, …)` and `intakeUnit(ctx, …)` as design 10.2: new, taken back, repeated, and arrived (expected, for sale or sold before it came: the state stays, `received_on` and the holding are written); `already_ours`; one event `unit.received` with `how` (design D27), by every path on which a unit comes into the house.
+- **Q48.206 Owner, state, branch, reading.** `changeUnitHolder`, `moveUnitState`, `moveUnitToBranch`, `addUnitReading`, each with its row of history, its event and its key; the order of locks of design 10.2; `for_sale_since` and `state_since` kept; a module's `in_preparation` or `ready` never takes a unit off sale (`stays`); reserved and sold from every state before a sale; `back`.
+- **Q48.207 Reading.** `findUnits`, `unitHolder`, `unitHolders`, `unitForSale`, `unitType`; **one reader, `readUnitSides` in `units/read.ts`**, hands out a side table only where the caller sees the field it mirrors (`SIDE_FIELDS`, design D16), hidden by a rule or a tag alike; `findUnits` answers nothing when `identifier` is hidden; `unitsJobCtx` for jobs, whose answers never go to a person.
+- **Q48.208 Procedures.** The rows of design 4.4 marked TIP2, with named actions `move_state`, `change_holder`, `bring_in`; up to 200 units per call, each judged alone.
 - **Q48.209 The module layer.** `templates/modules/unit/`: type, fields, roles `unit_manager`, `unit_stock`, `unit_viewer` (the last two hide the tag `unit_cost`), pages `units` and `unit`, menu item, all texts with words; `extensible: ["unit"]`; `options` for class and state. Without a pack one neutral class.
 - **Q48.210 The late ones.** Job `units.expected.late`: one notice per unit and day at most, to who may read it.
-- **Q48.211 Import.** The CSV import that exists brings in 10,000 units with identifiers, class by its name in either language and branch; a second import of the same file makes none.
+- **Q48.211 Existing stock.** `bringInUnits` and `units.bringIn` as design D26: state, whose, day acquired, received and on sale, in one change per unit, repeatable; the right `bring_in`; the CSV import that exists offers these columns for the type `unit` (`registerImportTarget`, a small list by table) to who has it. 10,000 units with identifiers, class by its name in either language, branch; the same file twice makes none; stock age right on the first day; `unit.received` with `how: "import"`. Without the right: units that are `expected`. The column of the purchase cost is added by TIP3.
 
 ## KPIs of this track
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIP5: units beyond one for one identifier; unclear errors | 0; 0 | `node tools/kpi/industry.mjs --only KIP5 --gate` |
+| KIP5: units beyond one for one identifier; other errors than `identifier_taken`, changes by the form against `units.identifiers.set` and swaps included | 0; 0 | `node tools/kpi/industry.mjs --only KIP5 --gate` |
 | KIP6: the list at 1,000,000 units, p95; find, p95 | at most 300 ms; at most 100 ms | `node tools/kpi/industry.mjs --only KIP6 --gate` |
 | The shared suite `unitsSuite` on the real functions | all pass | `pnpm vitest run packages/server/test/units` |
 | K1, K2, K3 | 0 leaks; all right; not worse | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k3` |
@@ -77,7 +77,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | --- | --- | --- | --- | --- | --- | --- |
 | TIP2S01 | Prove or add the system writes | build | test on a sample table with system columns; repair in `documents.ts` if missing | Opus, high | Opus, high | 201 |
 | TIP2S02 | Tables and registry | build | `4810`, `4811`; migration check, restore manifest | Opus, high | Opus, high | 201 202 |
-| TIP2S03 | The hook in the record store | build | contract clauses, a sample hook; K3 not worse | Opus, high | Opus, high | 203 |
+| TIP2S03 | The hook in the record store | build | contract clauses; a sample hook proves each place: refused before the right is judged never, one history row, values in the search index, lock before row; K3 not worse | Opus, high | Opus, high | 203 |
 | TIP2S04 | Identifiers and their lock | build | 8 writers, sorted locks | Opus, high | Opus, high | 204 |
 | TIP2S05 | The hook of units | build | every way of creating and changing | Opus, high | Opus, high | 203 |
 | TIP2S06 | Holdings and owner | build | `changeUnitHolder`, `unitHolder(s)` | Opus, high | Opus, high | 206 207 |
@@ -85,10 +85,11 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP2S08 | Intake | build | new, back, repeated; `unit.received` once | Opus, high | Opus, high | 205 |
 | TIP2S09 | The module layer | build | `templates/modules/unit/`; `module-layers`; in all three packs | Opus, high | Opus, high | 209 |
 | TIP2S10 | Procedures | build | contract, matrix, classes | Opus, high | Opus, high | 208 207 |
-| TIP2S11 | Import | test | 10,000 rows twice | Sonnet, medium | Opus, high | 211 |
-| TIP2S12 | Job of late units | build | with its isolation case | Sonnet, medium | Opus, high | 210 |
-| TIP2S13 | The shared suite on the real functions | test | `unitsSuite` | Sonnet, medium | Opus, high | 205 206 207 |
-| TIP2S14 | Attacks and matrix | test | K1 cases 3 to 5, 9; K2 | Opus, high | Opus, high | 204 208 |
-| TIP2S15 | Independent review of isolation and rights | review | design section 5, "TIP2" | - | Fable, high | 203 204 208 |
-| TIP2S16 | Measuring | test | KIP5, KIP6 | Sonnet, medium | Opus, high | 204 207 |
-| TIP2S17 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a table hook", decisions | Sonnet, medium | Opus, high | all |
+| TIP2S11 | Bringing in existing stock | build | `bringInUnits`, right, event | Opus, high | Opus, high | 211 |
+| TIP2S12 | The import's extra columns | build | 10,000 rows twice, with and without the right | Sonnet, medium | Opus, high | 211 |
+| TIP2S13 | Job of late units | build | with its isolation case | Sonnet, medium | Opus, high | 210 |
+| TIP2S14 | The shared suite on the real functions | test | `unitsSuite` | Sonnet, medium | Opus, high | 205 206 207 |
+| TIP2S15 | Attacks and matrix | test | K1 cases 3 to 6, 9 to 11; K2, a row per side table | Opus, high | Opus, high | 204 207 208 |
+| TIP2S16 | Independent review of isolation and rights | review | design section 5, "TIP2" | - | Fable, high | 203 204 207 208 211 |
+| TIP2S17 | Measuring | test | KIP5, KIP6 | Sonnet, medium | Opus, high | 204 207 |
+| TIP2S18 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a table hook", decisions | Sonnet, medium | Opus, high | all |

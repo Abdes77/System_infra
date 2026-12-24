@@ -47,6 +47,15 @@ Nothing at release: no screen uses it.
 
 None.
 
+## Browser time
+
+`pnpm test:e2e` is at its limit (`autobuild/CHAIN.md`). This track has at most 60 seconds of it: one flow per file, all other states by component tests. The step that writes a file measures it and records the seconds; a file over its budget is made faster, the limit is never raised and no other file is slowed.
+
+| File | At most |
+| --- | --- |
+| `e2e/code-reader.spec.ts` | 15 s |
+| Together | 15 s |
+
 ## Owns, and shared files
 
 `packages/ui/src/components/code-reader/**`.

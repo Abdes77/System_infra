@@ -28,7 +28,7 @@ Needs: TIP8 (through it TIP1).
 
 - **Q48.1101 In the browser.** `config.resolved` answers `words` for the person's language and English (not in `ResolvedConfig`, whose contract stays); `@erp/i18n` lays them over the namespace `words` before the first text is drawn; the neutral words are in the catalog; a change of industry or language changes them without a reload.
 - **Q48.1102 On the server.** `serverText(ctx, key, lang, values)` and `wordsOf(ctx, language)`, once per request or job; e-mails, notices, PDFs, exports and refusals. `catalogText` without words behaves as today.
-- **Q48.1103 The check of catalogs.** `words-in-catalogs`: every `$t(words:…)` names a word and form that exist; none follows directly after `a`, `an`, `the`, `en`, `ett`; a text of a module that says "unit" outside the form is refused. With fixtures.
+- **Q48.1103 The check of catalogs.** `words-in-catalogs`: every `$t(words:…)` names a word and form that exist; none follows directly after `a`, `an`, `the`, `en`, `ett`; whether a text should have used a word is for the reviewer ("unit price" is an ordinary text). With fixtures.
 - **Q48.1104 The AI.** `industryPrompt(ctx)`, at most 1,500 characters, as data under its own heading, in one place for every task with `industry: true`; tasks that only read or classify have it off. Without a pack it is empty.
 - **Q48.1105 An evaluation.** `industry.words` in `@erp/ai-evals`: 40 texts per pack; a word of `avoid` or of another pack counts.
 - **Q48.1106 Portal, website, chat on a website.** The same two functions; the language of the visitor. Where a part is not merged yet, one line for it in its list of open lines.
@@ -38,7 +38,7 @@ Needs: TIP8 (through it TIP1).
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIP13: placeholder shown; neutral word where the pack has one, in three packs and two languages (server texts and the sample screens here; the unit's screens in TIP12) | 0; 0 | `node tools/kpi/industry.mjs --only KIP13 --gate` |
+| KIP13: placeholder shown; neutral word where the pack has one, in three packs, English texts with English and Swedish words (server texts and the sample screens here; the unit's screens in TIP12) | 0; 0 | `node tools/kpi/industry.mjs --only KIP13 --gate` |
 | KIP14: a word to avoid; a word of another pack | at most 2 %; 0 | `pnpm ai:eval --task industry.words` |
 | K6, first load | not worse than its limit | `pnpm kpi:k6 --gate` |
 
@@ -49,6 +49,15 @@ A company with a pack sees its own words everywhere. Others see what they see to
 ## Frozen clauses changed
 
 None: `ResolvedConfig` (configuration.md 5) is not changed; the answer around it is no frozen clause.
+
+## Browser time
+
+`pnpm test:e2e` is at its limit (`autobuild/CHAIN.md`). This track has at most 60 seconds of it: one flow per file, all other states by component tests. The step that writes a file measures it and records the seconds; a file over its budget is made faster, the limit is never raised and no other file is slowed.
+
+| File | At most |
+| --- | --- |
+| `e2e/industry-words.spec.ts` | 15 s |
+| Together | 15 s |
 
 ## Owns, and shared files
 

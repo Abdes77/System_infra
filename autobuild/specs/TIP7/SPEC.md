@@ -3,7 +3,7 @@
 Part 48, industry packs and the unit record (`docs/REQUIREMENTS.md` section 24). Design: `docs/design/part-48.md`; **read sections D23, 3.1, 3.2, 4.4, 5 (case 7), 8, 10.4 and 12.1 (screens 6 and 7) of it.** 
 
 Step ids are `TIP7S01` and so on. Migrations: tenant `4850` to `4859`, platform `4850`. Branch `claude/final-build-tip7`.
-Needs: TIP2.
+Needs: TIP2, TIP14 (for its panel, step 12).
 
 ## Where the track starts
 
@@ -27,7 +27,7 @@ Needs: TIP2.
 
 - **Q48.701 The registry.** `defineUnitSupplier({ key, purposes, connector, asks, answers, cost?, keepDays, ask() })`: strict schemas for question and answer; purposes `register`, `data`, `risk`, `trade_system`, `technical_data`, open by one line; TWRK9 and part 49 use it.
 - **Q48.702 Which one answers.** Purpose, then the company's choice for the branch, then for all branches, then the pack's; only suppliers that are switched on; `supplier_switches` for all companies at once.
-- **Q48.703 Asking.** `units.lookup.ask` writes the question, a job asks: once per key; lost after sending: `unclear`, asked again only by a person when it costs; late or double answers are dropped; nothing of a secret in the row; time and source on every answer; deleted after `keepDays`.
+- **Q48.703 Asking.** `units.lookup.ask` writes the question, a job asks: once per key; lost after sending: `unclear`, asked again only by a person when it costs; late or double answers are dropped; nothing of a secret in the row; time and source on every answer; answers and holds are read through `readUnitSides` (design D16); deleted after `keepDays`.
 - **Q48.704 Using an answer.** Proposed beside the present values, applied by ticks; a value a person set is never overwritten in silence; the history names the supplier.
 - **Q48.705 Risk and holds.** An answer with a finding (debt, lien, stolen, recalled, by neutral keys) places a hold by itself; people can place one; while one is open `moveUnitState` refuses the four states; `decide_check` with a reason; `on_hold` right under concurrency.
 - **Q48.706 A connection per branch.** `supplier_bindings`, screen 7, *Try it*.
@@ -49,6 +49,16 @@ Nothing until a supplier is switched on; holds by hand work with `units.core`.
 ## Frozen clauses changed
 
 `docs/contracts/tenancy.md` 1.4 (no `DELETE` on `unit_holds`).
+
+## Browser time
+
+`pnpm test:e2e` is at its limit (`autobuild/CHAIN.md`). This track has at most 60 seconds of it: one flow per file, all other states by component tests. The step that writes a file measures it and records the seconds; a file over its budget is made faster, the limit is never raised and no other file is slowed.
+
+| File | At most |
+| --- | --- |
+| `e2e/units-checks.spec.ts` | 35 s |
+| `e2e/a11y/units-checks.spec.ts` | 15 s |
+| Together | 50 s |
 
 ## Owns, and shared files
 
@@ -79,7 +89,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP7S07 | Trade system: reading | build | pages, mark, matching | Opus, high | Opus, high | 707 |
 | TIP7S08 | Trade system: changes and conflicts | build | second run, changed by a person | Opus, high | Opus, high | 707 |
 | TIP7S09 | Procedures | build | matrix, classes | Opus, high | Opus, high | 703 704 705 706 |
-| TIP7S10 | Attacks | test | K1 cases 7 and 9; secrets | Opus, high | Opus, high | 703 705 |
+| TIP7S10 | Attacks | test | K1 cases 6, 7 and 9; secrets | Opus, high | Opus, high | 703 705 |
 | TIP7S11 | Independent review: isolation and rights | review | design section 5, "TIP7" | - | Fable, high | 703 705 706 |
 | TIP7S12 | Panel of checks | ui | screen 6 | Opus, high | Opus, high | 709 |
 | TIP7S13 | Settings of suppliers | ui | screen 7 | Sonnet, medium | Opus, high | 709 706 |

@@ -27,7 +27,7 @@ Needs: TIP4, TOF1 (it changes the same signup pages). **Not TOF3**: offers exist
 
 - **Q48.501 The link.** `4830_signup_links.sql`: table, `signups.link_id`, `signup_link_resolve`, `signup_set_link`; codes made by us, 12 characters.
 - **Q48.502 What it carries.** Base, pack or none, modules, plan, offer or none, language, headline, until when, how often. Saving checks that the layers fit together (`planLayers` on an empty company) and that the offer is of the plan. It never carries a key, an override or a role.
-- **Q48.503 Provisioning.** A signup with a link is made in one go: first version with all pins, the founder with the base's `admin` and every module's role for admins, the entity, language; newest published versions of that moment. A run cut short ends as today, once. Without a link everything is as before.
+- **Q48.503 Provisioning.** `provision.ts` calls `installLayers` with `by: { system: "signup" }` and writes no role of a layer itself: first version with all pins, the founder with the base's `admin` and every module's role for admins (which name only the module's own types, design D5), no role set, the entity, language; newest published versions of that moment. A run cut short ends as today, once. Without a link everything is as before.
 - **Q48.504 Counting.** A use is counted when the workspace is made, under a lock; a link that ran out in between: the signup is told before it pays, never after.
 - **Q48.505 The public page.** `/start/<code>`: only headline, industry, what the company gets, plan and offer; unknown, stopped, over and used up look the same; limited per address; not indexed by search engines.
 - **Q48.506 For staff.** Screen 15; *Stop* works at once; *Try it* counts nothing; per link: visits, signups, workspaces, paying (the funnel events that exist, with the link's id).
@@ -46,6 +46,16 @@ Whoever comes through a link finds the app ready. Others notice nothing.
 ## Frozen clauses changed
 
 None.
+
+## Browser time
+
+`pnpm test:e2e` is at its limit (`autobuild/CHAIN.md`). This track has at most 60 seconds of it: one flow per file, all other states by component tests. The step that writes a file measures it and records the seconds; a file over its budget is made faster, the limit is never raised and no other file is slowed.
+
+| File | At most |
+| --- | --- |
+| `e2e/signup-link.spec.ts` | 45 s |
+| `e2e/a11y/signup-link.spec.ts` | 10 s |
+| Together | 55 s |
 
 ## Owns, and shared files
 

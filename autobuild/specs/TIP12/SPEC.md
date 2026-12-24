@@ -3,12 +3,12 @@
 Part 48, industry packs and the unit record (`docs/REQUIREMENTS.md` section 24). Design: `docs/design/part-48.md`; **read sections 12.1 (screens 1 to 3), 12.3, 4.4 and 10.5 of it.** 
 
 Step ids are `TIP12S01` and so on. Migrations: none. Branch `claude/final-build-tip12`.
-Needs: TIP2, TIP11, TUI01 (its shell half; it lands first by itself).
+Needs: TIP2, TIP11, TIP14, TUI01 (its shell half; it lands first by itself).
 
 ## Where the track starts
 
 - The blocks `list`, `detail`, `form`, `tabs` in `packages/blocks/src/blocks/`; boards 13, 17, 19, 24, 25.
-- `module_panels` and `registerRecordPanel` (TIP8); pages `units` and `unit` in `templates/modules/unit/objects/pages.json` (TIP2, plain).
+- `module_panels` and `registerRecordPanel` (TIP14); pages `units` and `unit` in `templates/modules/unit/objects/pages.json` (TIP2, plain).
 - Procedures `units.*` of TIP2.
 
 ## Rules that hold for every step
@@ -49,6 +49,18 @@ Companies with the module get the screens 1 to 3. The way `cards` is offered in 
 
 None.
 
+## Browser time
+
+`pnpm test:e2e` is at its limit (`autobuild/CHAIN.md`). This track has at most 60 seconds of it: one flow per file, all other states by component tests. The step that writes a file measures it and records the seconds; a file over its budget is made faster, the limit is never raised and no other file is slowed.
+
+| File | At most |
+| --- | --- |
+| `e2e/units-list.spec.ts` | 15 s |
+| `e2e/units-intake.spec.ts` | 15 s |
+| `e2e/units-page.spec.ts` | 15 s |
+| `e2e/a11y/units.spec.ts` | 15 s |
+| Together | 60 s |
+
 ## Owns, and shared files
 
 `packages/blocks/src/blocks/{unit_intake,unit_head}/`, `packages/blocks/src/panels/unit/overview*`, the list block's way `cards`; catalog `units.list`, `.intake`, `.page`.
@@ -78,6 +90,6 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP12S08 | Head of the page | ui | main button, band, owner | Opus, high | Opus, high | 1204 |
 | TIP12S09 | Overview | ui | fields, identifiers, owners, readings | Opus, high | Opus, high | 1204 |
 | TIP12S10 | Rights against the server | test | every role and procedure | Sonnet, medium | Opus, high | 1206 |
-| TIP12S11 | Browser tests and scans | test | three files, a11y | Sonnet, medium | Opus, high | 1202 1203 1204 |
+| TIP12S11 | Browser tests and scans | test | three files within their seconds, a11y | Sonnet, medium | Opus, high | 1202 1203 1204 |
 | TIP12S12 | Three industries, measuring | test | KIP13, K4, K6 | Sonnet, medium | Opus, high | 1207 |
 | TIP12S13 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, decisions | Sonnet, medium | Opus, high | all |
