@@ -577,6 +577,7 @@ function k3Reading() {
 function k3() {
   const s = start();
   if (!s) return '';
+  const from = trackBase(); // not worse than on `main` (CHAIN.md): after a merge the merged `main`, not the older start
   // Without --gate the command fails only when it has no reading; the target is judged right below.
   if (!run('pnpm', ['kpi:k3'])) { bad.push('pnpm kpi:k3 gave no reading'); return ''; }
   const now = k3Reading();
@@ -584,11 +585,11 @@ function k3() {
   if (!(now.list <= LIST_P95_MAX_MS)) { bad.push(`K3: list p95 ${now.list} ms misses its ${LIST_P95_MAX_MS} ms`); return ''; }
   const missed = now.total > TOTAL_MAX_MS;
   if (now.pass === missed) { bad.push(`K3: recorded as ${now.pass ? 'met' : 'missed'} with list p95 ${now.list} ms and grouped total ${now.total} ms`); return ''; }
-  if (!run('node', ['tools/kpi/k3-compare.mjs', '--base', s.base, '--rounds', '3'])) { bad.push('K3 is worse than at the start, or could not be compared (tools/kpi/k3-compare.mjs)'); return ''; }
+  if (!run('node', ['tools/kpi/k3-compare.mjs', '--base', from, '--rounds', '3'])) { bad.push('K3 is worse than at the start, or could not be compared (tools/kpi/k3-compare.mjs)'); return ''; }
   const r = JSON.parse(read(K3_FILE));
   const medians = `grouped total, medians of 3 in turn on this machine: start ${r.base.medianTotalMs} ms, branch ${r.branch.medianTotalMs} ms, ${r.verdict}`;
   if (!missed) return `K3 at target: list p95 ${now.list} ms, grouped total ${now.total} ms; ${medians}`;
-  if (r.base.commit !== s.base || r.verdict !== 'not worse') bad.push(`${K3_FILE} is not this comparison`);
+  if (r.base.commit !== from || r.verdict !== 'not worse') bad.push(`${K3_FILE} is not this comparison`);
   if (!(r.branch.medianListP95Ms <= LIST_P95_MAX_MS)) bad.push(`K3: median list p95 ${r.branch.medianListP95Ms} ms misses its ${LIST_P95_MAX_MS} ms`);
   if (!(r.base.medianTotalMs > TOTAL_MAX_MS)) bad.push(`K3 missed: grouped total ${now.total} ms, while the start meets the ${TOTAL_MAX_MS} ms in the same run (median ${r.base.medianTotalMs} ms): the machine does not explain it`);
   return `K3 MISSED its absolute target on this machine and stays recorded so: grouped total ${now.total} ms against ${TOTAL_MAX_MS} ms (list p95 ${now.list} ms, met); the start misses it too; ${medians}`;
@@ -636,14 +637,15 @@ function pairs(id, base, limit, unit) {
 function k5() {
   const s = start();
   if (!s) return '';
+  const from = trackBase(); // not worse than on `main` (CHAIN.md): after a merge the merged `main`, not the older start
   if (!run('pnpm', ['kpi:k5', '--gate'])) { bad.push('pnpm kpi:k5 --gate failed'); return ''; }
   const limit = (atStart) => atStart * 1.5 + 1;
   const first = `K5 ${s.kpi.K5?.value} (committed by the start) -> ${reading('K5')} s`;
   if (reading('K5') <= limit(s.kpi.K5?.value)) return first;
   console.log(`${first}: over the allowed x1.5 + 1 s; that value may come from another machine, so both are measured here`);
-  const p = pairs('K5', s.base, limit, 's');
+  const p = pairs('K5', from, limit, 's');
   if (!p) return '';
-  const both = `medians of ${ROUNDS} in turn on this machine: start ${p.medians.base} s, branch ${p.medians.branch} s`;
+  const both = `medians of ${ROUNDS} in turn on this machine: start ${p.medianfrom} s, branch ${p.medians.branch} s`;
   if (p.verdict !== 'not worse') bad.push(`K5 is worse than at the start (allowed: x1.5 + 1 s of timing noise); ${both}`);
   return `${first}; ${both}`;
 }
@@ -653,8 +655,9 @@ function k5() {
 function k6() {
   const s = start();
   if (!s) return '';
+  const from = trackBase(); // not worse than on `main` (CHAIN.md): after a merge the merged `main`, not the older start
   const shell = (root) => JSON.parse(read(join(root, 'apps/client/dist/bundle-report.json')) || '{}').shellKb;
-  const before = withStart(s.base, (dir) => (run('node', ['tools/bundle/report.mjs'], { cwd: dir }) ? shell(dir) : undefined));
+  const before = withStart(from, (dir) => (run('node', ['tools/bundle/report.mjs'], { cwd: dir }) ? shell(dir) : undefined));
   if (before === undefined) { bad.push('the client shell at the start could not be measured'); return ''; }
   if (!run('pnpm', ['kpi:k6', '--gate'])) bad.push('pnpm kpi:k6 --gate failed');
   const now = reading('K6')?.shellKb;

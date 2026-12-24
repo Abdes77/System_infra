@@ -8,10 +8,10 @@ Read by every builder and reviewer of the track beside the step's brief.
 build step does not run it (`autobuild/COORDINATION.md` section 7, `autobuild/CHAIN_C.md` difference
 8). It runs the step's own checks, `node tools/verify.mjs --only typecheck`, `--only lint` and
 `--only check`, and `node autobuild/steps/t20b-checks.mjs verified <step id>`: the full run is yours in every
-build step up to T20BS09b. The gate makes it itself after a review that changed code, and always in T20BS10;
+build step up to T20BS09b. The gate makes it itself after a review that changed code, and always in T20BS10a;
 T20BS11 has none.
 
-## The full `pnpm verify` (every builder but those of T20BS10 and T20BS11)
+## The full `pnpm verify` (every builder but those of T20BS10a and T20BS11)
 
 When your work and the rest of your report are done and the step's own checks pass:
 

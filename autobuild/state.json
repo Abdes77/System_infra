@@ -109,7 +109,8 @@
     },
     "T20BS10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
     },
     "T20BS11": {
       "status": "todo",
@@ -142,6 +143,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T20BS10a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -158,17 +164,17 @@
     "T20BS08",
     "T20BS09a",
     "T20BS09b",
-    "T20BS10",
+    "T20BS10a",
     "T20BS11"
   ],
   "watchdog": "trig_01TsdCjgHgqwSBqATQSNfaYN",
   "runner_started_at": "2026-12-23T04:13:18Z",
   "last_failure": {
-    "id": "T20BS09",
+    "id": "T20BS10",
     "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T20BS09.md) says:\nEverything but section C is built, tested and green. The suite `portal:matrix` cannot be added under the rules as they stand, and `tools/accept/suites.json` is unchanged.\n\n## What blocks\n\nThe brief was written when the core list of the acceptance had 445 s free. The merge of main b97228fce took that room: the core list is at 12,585 of 12,600 s, all at 16,195 of 16,200 s. Four rules now contradict each other:\n\n1. `t20b-checks.mjs suites` and the brief want a limit of at least 1.5 times the measured time. The suite takes 18.6 s, so at least 30 s (I tried 40 s).\n2. `tools/accept/test/accept.test.ts` (protected) caps the core list at 12,600 s, so a core suite may have 15 s at most.\n3. The two suites the brief lowers, S098 and S094, are `extras: true`. Lowering them frees nothing in the core list. They also stand at 60 s now, not at 120 s: main lowered them already.\n4. As `extras: true` the suite fails the same protected test, which allows extras for S093 to S099 only. I tried it: `suites` passed and `pnpm test tools/accept/test` failed (1 of 36).\n\nNeeded, by whoever owns the plan: allow one core limit to go down, in section C of the brief and in `LOWERED` of `autobuild/steps/t20b-check",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T20BS10.md) says:\n## What blocks\n\nCommand: `pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs k6` (gate of attempt 1, `autobuild/logs/T20BS10.build.1.log`, run twice, exit 1 both times).\n\nFailing line (log lines 214 and 302): `K6: the client shell went from 320.01 to 321.33 kB (allowed: 0.5 kB more)`\n\nLikely cause: `k6()` in `autobuild/steps/t20b-checks.mjs` measures the baseline at the start of the track (`2fb316171`, the parent of the plan commit). Main `b97228fce` was merged into the track afterwards (`41d03b036`), so the difference counts main's growth as the track's. The track session measured the client shell of `b97228fce` on this machine at 321.25 kB, so the track itself adds 0.08 kB (321.33 - 321.25), inside the 0.5 kB allowed. I did not measure 321.25 again. It fits `git diff --stat b97228fce HEAD -- apps/client`, which shows only `src/views/settings/members.tsx` and one test.\n\nK6's own target is met: shell 321.33 kB gzip against 350 kB, navigation p95 64.7 ms against 150 ms.\n\nBelongs to: the K6 comparison of the track's gate (the check file, which the plan owns) after the merge of main `41d03b036`, not to T20BS10. The file is locked for this step, so nothin",
     "log": null,
-    "at": "2026-12-23T22:01:50Z"
+    "at": "2026-12-24T04:59:30Z"
   }
 }
