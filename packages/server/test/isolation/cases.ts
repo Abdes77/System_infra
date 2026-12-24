@@ -27,7 +27,12 @@ export function it(title: string, body: () => Promise<void>, timeout?: number): 
   );
 }
 
-/** Resolves when every body that was started has ended, also one whose case timed out. */
+/**
+ * Resolves when every body that was started has ended, also one whose case timed out. A body is waited
+ * for once: one that never ends fails the hook of its own case, not of every case after it.
+ */
 export async function casesEnded(): Promise<void> {
-  await Promise.all(running);
+  const bodies = [...running];
+  running.clear();
+  await Promise.all(bodies);
 }
