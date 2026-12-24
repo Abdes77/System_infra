@@ -3,12 +3,12 @@
 // content area where the runtime's `PageView` answers `/p/<pageId>`.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell } from '@erp/runtime';
+import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell, useFeedSubject } from '@erp/runtime';
 import { BrandMark, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
-import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
+import { api, brandingQuery, configQuery, meQuery, onAppEvent, queryClient, signOut } from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { useOfflineApp } from '../offline-view';
 import { holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
@@ -72,6 +72,65 @@ function useMe() {
   return me;
 }
 
+type Me = NonNullable<ReturnType<typeof useMe>['data']>;
+
+/** The feed subject that a change of the personal layer's settings is told under (part 47). */
+const PERSONAL_SUBJECT = 'personal';
+/** What the feature keys of the personal layer start with. */
+const PERSONAL_FEATURES = 'personal.';
+
+/** Reads the configuration again where it is shown; `join` is content with a reading under way. */
+function readConfigAgain({ join = false } = {}): void {
+  void queryClient.invalidateQueries(
+    { queryKey: configQuery().queryKey },
+    { cancelRefetch: !join },
+  );
+}
+
+/**
+ * Reads the resolved configuration again when what it depends on changed:
+ *
+ * - `me` carries another `permissionsVersion` (another role, another published version): buttons and
+ *   fields follow within a poll; another non-payment stage (in `restricted` the server sends the
+ *   configuration as read-only, so the save buttons go, and come back when paid); or other features
+ *   of the personal layer (a feature taken away or given, the stop for everyone). Several of them in
+ *   one answer lead to one reading.
+ * - The change feed names the subject of the personal layer: a setting of it changed.
+ * - A call of the personal layer was refused.
+ */
+function useConfigFollows(me: Me | undefined): void {
+  const userId = me?.user.id;
+  const permissionsVersion = me?.permissionsVersion;
+  const stage = me?.stage;
+  const personal = me?.features
+    .filter((key) => key.startsWith(PERSONAL_FEATURES))
+    .sort()
+    .join(' ');
+  const seen = useRef({ userId, permissionsVersion, stage, personal });
+  useEffect(() => {
+    if (userId === undefined) return;
+    const was = seen.current;
+    seen.current = { userId, permissionsVersion, stage: stage ?? was.stage, personal };
+    // The first `me`, or another user's: `meQuery` dropped the configuration held before it.
+    if (was.userId !== userId) return;
+    const otherStage = stage !== undefined && was.stage !== undefined && was.stage !== stage;
+    if (was.permissionsVersion !== permissionsVersion || otherStage || was.personal !== personal) {
+      readConfigAgain();
+    }
+  }, [userId, permissionsVersion, stage, personal]);
+
+  // Without a feature of the personal layer its settings change nothing here, and an answer of the
+  // feed that re-reads everything costs such a workspace no request more.
+  const tenantId = me?.tenant.id;
+  const follows = me?.features.includes(FEED_FEATURE) === true && personal !== '';
+  useFeedSubject(follows ? PERSONAL_SUBJECT : null, (_answer, feedTenantId) => {
+    if (feedTenantId === tenantId) readConfigAgain();
+  });
+
+  // Several calls of one page are refused together: one reading answers them all.
+  useEffect(() => onAppEvent('personal-refused', () => readConfigAgain({ join: true })), []);
+}
+
 export function TenantShell() {
   const { t } = useTranslation(['shell', 'auth', 'connectors', 'device']);
   const router = useRouter();
@@ -89,28 +148,7 @@ export function TenantShell() {
   // A locked workspace answers 402 to everything but billing and `me.get`: nothing else is asked.
   const open = me.data?.locked === false;
   const config = useQuery({ ...configQuery(), enabled: open });
-  // A new `permissionsVersion` (another role, another published version) changes what the user
-  // may do: the resolved configuration is read again, so buttons and fields follow within a poll.
-  const permissionsVersion = me.data?.permissionsVersion;
-  const seenVersion = useRef(permissionsVersion);
-  useEffect(() => {
-    if (permissionsVersion === undefined) return;
-    if (seenVersion.current !== undefined && seenVersion.current !== permissionsVersion) {
-      void queryClient.invalidateQueries({ queryKey: configQuery().queryKey });
-    }
-    seenVersion.current = permissionsVersion;
-  }, [permissionsVersion]);
-  // The same for the non-payment stage: in `restricted` the server sends the configuration as
-  // read-only, so the save buttons go (and come back when paid) within a poll.
-  const stage = me.data?.stage;
-  const seenStage = useRef(stage);
-  useEffect(() => {
-    if (stage === undefined) return;
-    if (seenStage.current !== undefined && seenStage.current !== stage) {
-      void queryClient.invalidateQueries({ queryKey: configQuery().queryKey });
-    }
-    seenStage.current = stage;
-  }, [stage]);
+  useConfigFollows(me.data);
   const branding = useQuery({ ...brandingQuery(), enabled: open });
   // The runtime follows the address whose route the router has finished loading and drawn: while
   // the next page's route loads its data, the open page stays on screen (QDSN.8). The runtime's own

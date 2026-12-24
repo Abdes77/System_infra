@@ -20,7 +20,9 @@ export type AppEventName =
   | 'signed-out'
   | 'read-only-refused'
   | 'service-unavailable'
-  | 'limits-refused';
+  | 'limits-refused'
+  /** A call of the personal layer (`personal.*`) was refused: a part of it may be off by now. */
+  | 'personal-refused';
 
 /** What a `limits-refused` event carries: the refusal's code and, for a quota, its key. */
 export interface LimitsRefusal {
@@ -112,8 +114,15 @@ function retryAfter(_failureCount: number, error: unknown): number {
     : 1000;
 }
 
+/** One call as the link hands it to an interceptor; `path` is the procedure's (`me.get`: two). */
+interface InterceptedCall {
+  next: () => Promise<unknown>;
+  signal?: AbortSignal | undefined;
+  path?: readonly string[];
+}
+
 const interceptors = [
-  async ({ next, signal }: { next: () => Promise<unknown>; signal?: AbortSignal | undefined }) => {
+  async ({ next, signal, path }: InterceptedCall) => {
     const began = Date.now();
     try {
       const answer = await next();
@@ -131,6 +140,11 @@ const interceptors = [
       // Only a change carries a quota, so a QUOTA_EXCEEDED is always a refused write: raised here,
       // where every write passes, also those of the page runtime (its own QueryClient).
       if (code === 'QUOTA_EXCEEDED') emitAppEvent('limits-refused', limitsRefusalOf(error));
+      // Switched off, or the thing is gone: the shell reads the configuration again either way.
+      // That reading (`config.resolved`) is no such call, so it can never ask for another.
+      if (path?.[0] === 'personal' && (code === 'NOT_FOUND' || code === 'FORBIDDEN')) {
+        emitAppEvent('personal-refused');
+      }
       throw error;
     }
   },
@@ -232,8 +246,22 @@ onAppEvent('unauthenticated', () => {
   void bounded(wipeOnUnauthenticated());
 });
 
-export const meQuery = () =>
-  queryOptions({ queryKey: ['me'], queryFn: () => api.me.get(), staleTime: 30_000 });
+/**
+ * Reads `me`. The configuration held was resolved for the user `me` named before, with what that
+ * user made for themselves in it (`personal`): when somebody else is signed in now (in another tab
+ * of this browser), or nobody was known, it is dropped before anybody is told of the new user, and
+ * read anew where it is shown.
+ */
+async function readMe() {
+  const me = await api.me.get();
+  const before = queryClient.getQueryData<typeof me>(['me']);
+  if (before?.user.id !== me.user.id || before.tenant.id !== me.tenant.id) {
+    void queryClient.resetQueries({ queryKey: ['config'], exact: true });
+  }
+  return me;
+}
+
+export const meQuery = () => queryOptions({ queryKey: ['me'], queryFn: readMe, staleTime: 30_000 });
 export const configQuery = () =>
   queryOptions({ queryKey: ['config'], queryFn: () => api.config.resolved(), staleTime: 30_000 });
 export const myTenantsQuery = () =>

@@ -5,6 +5,7 @@ import { platformOrigin } from '../auth/instance.ts';
 import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { type PersonalSwitch, personalSwitch } from '../personal/switch.ts';
 import { moduleSettingsFor } from '../settings-module/index.ts';
 import { navigationOrDefault } from '../shell/navigation.ts';
 import { openApprovalCount } from '../workflows/approvals.ts';
@@ -44,12 +45,37 @@ export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
   };
 }
 
+/** The features of the personal layer, each with the part of the stop that switches it off. */
+const PERSONAL_FEATURES: ReadonlyMap<string, keyof PersonalSwitch> = new Map([
+  ['personal.layout', 'layout'],
+  ['personal.fields', 'fields'],
+  ['personal.pages', 'pages'],
+  ['personal.share', 'share'],
+]);
+
+/**
+ * The features as a browser is told them: without the keys of the personal layer that staff stopped
+ * for everyone, so an open browser notices the stop at its next `me.get` (docs/design/part-47.md
+ * section 8). A tenant with none of the four keys asks nothing; for the others the stop is read at
+ * most once in 5 s for the whole process, and one that cannot be read stops. Which procedures exist
+ * is still decided by `ctx.features`, which stays whole.
+ */
+async function toldFeatures(features: readonly string[]): Promise<string[]> {
+  if (!features.some((key) => PERSONAL_FEATURES.has(key))) return [...features];
+  const works = await personalSwitch();
+  return features.filter((key) => {
+    const part = PERSONAL_FEATURES.get(key);
+    return part === undefined || works[part];
+  });
+}
+
 /**
  * What `me.get` answers for the member of a request: who is signed in, where, with what. Shared
  * by `me.get` and `device.open`, so the `me` a warm start seeds equals `me.get`'s. It records
  * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, the
- * caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`, and the
- * shell's navigation settings for a tenant with `settings.module`).
+ * caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`, the shell's
+ * navigation settings for a tenant with `settings.module`, and the stop of the personal layer for a
+ * tenant with one of its features).
  */
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
@@ -70,7 +96,7 @@ export async function buildMe(ctx: TenantContext) {
     roles: config.roles.filter((r) => config.heldRoleIds.includes(r.id)),
     // The published grants, also under the preview header (design part 4, 2.8).
     grants: { ...grants },
-    features: [...features],
+    features: await toldFeatures(features),
     // Changes with the roles, the configuration and the attributes (design part 12, 2.8).
     permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion, attributesHash),
     configVersion,
