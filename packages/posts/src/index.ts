@@ -1,0 +1,90 @@
+// @erp/posts is pure: relative imports only, each naming its file with the `.ts` extension, no clock,
+// no chance, no process (test/pure.test.ts). Every public name is here, one clause per file, never as a
+// star export.
+//
+// Still to come, each with its step of track TPO9:
+//   S02   rulesOf
+//   S03a  countText, formOf, fitText, normalText
+//   S03b  shapesFor, partsOf
+//   S04   nextTarget, postState, needsYesMark, NEEDS_YES_HOURS
+//   S05   POST_KINDS, checkPostKind
+//   S06b  checkPost
+//   S07   slotsBetween, slotRoom
+//   S08   the entries ./stand-in and ./stand-in/contract
+export {
+  type AccountFacts,
+  type CheckChannel,
+  type CheckContext,
+  type CheckedAsk,
+  type CheckedClaim,
+  type FitParts,
+  type FitResult,
+  type IssuePlace,
+  type MediaFacts,
+  POST_ISSUE_CODES,
+  type PostChannel,
+  type PostClaim,
+  type PostDoc,
+  type PostIssue,
+  type PostIssueCode,
+  type Shape,
+  type ShapeProblem,
+  type ShapeWishes,
+} from './doc.ts';
+export { NO_ACCOUNT_FACTS, NOTHING_PREPARED, OUR_LIMITS } from './limits.ts';
+export type { PlanDoc, PlanEntry } from './plan.ts';
+export {
+  type AskType,
+  type ByForm,
+  type ChannelRules,
+  type CountWay,
+  FIGURE_KEYS,
+  type FigureKey,
+  type KindIssue,
+  type LanguageMap,
+  type LinkWay,
+  type MediaKind,
+  NETWORKS,
+  type Network,
+  type OnceWay,
+  type PartRules,
+  type PictureRules,
+  type PostAsk,
+  type PostChoice,
+  type PostForm,
+  type PostKind,
+  type RuleSource,
+  type VideoRules,
+} from './rules.ts';
+export {
+  POST_STATES,
+  type PostState,
+  TARGET_MOVES,
+  TARGET_STATES,
+  type TargetMove,
+  type TargetState,
+} from './states.ts';
+export type {
+  CommentNotice,
+  CommentWire,
+  FigureRow,
+  FoundAccount,
+  FoundComment,
+  LookAnswer,
+  LookPost,
+  MediaPart,
+  PostWire,
+  Prepared,
+  PublishAnswer,
+  SendMedia,
+  SendPlan,
+  WireAccount,
+  WireAnswer,
+  WireError,
+  WireErrorClass,
+  WirePage,
+  WireRequest,
+  WireResponse,
+  WireSecretName,
+  WireWait,
+} from './wire.ts';

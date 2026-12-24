@@ -3,9 +3,71 @@
   "status": "running",
   "started_at": "2026-12-24T01:27:07Z",
   "runner": "016VpDmowL4gkDZHE2bNcUpj",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TPO9S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "57564304f8832db7e241b9f765da4513c8d7af42",
+    "issued": false,
+    "issued_at": "2026-12-24T01:27:11Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TPO9S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TPO9S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S08a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO9S10": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TPO9S01",
     "TPO9S02",

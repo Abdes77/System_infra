@@ -1,0 +1,145 @@
+// @vitest-environment node
+// The public surface of @erp/posts: exactly these values and types, each named in an export clause of
+// `src/index.ts`, no other export form, one `"."` entry, no workspace dependency and
+// `"sideEffects": false`. A step that adds a name or an entry adds it here.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import * as posts from '../src/index.ts';
+
+const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+const VALUES = [
+  'FIGURE_KEYS',
+  'NETWORKS',
+  'NOTHING_PREPARED',
+  'NO_ACCOUNT_FACTS',
+  'OUR_LIMITS',
+  'POST_ISSUE_CODES',
+  'POST_STATES',
+  'TARGET_MOVES',
+  'TARGET_STATES',
+];
+
+const TYPES = [
+  'AccountFacts',
+  'AskType',
+  'ByForm',
+  'ChannelRules',
+  'CheckChannel',
+  'CheckContext',
+  'CheckedAsk',
+  'CheckedClaim',
+  'CommentNotice',
+  'CommentWire',
+  'CountWay',
+  'FigureKey',
+  'FigureRow',
+  'FitParts',
+  'FitResult',
+  'FoundAccount',
+  'FoundComment',
+  'IssuePlace',
+  'KindIssue',
+  'LanguageMap',
+  'LinkWay',
+  'LookAnswer',
+  'LookPost',
+  'MediaFacts',
+  'MediaKind',
+  'MediaPart',
+  'Network',
+  'OnceWay',
+  'PartRules',
+  'PictureRules',
+  'PlanDoc',
+  'PlanEntry',
+  'PostAsk',
+  'PostChannel',
+  'PostChoice',
+  'PostClaim',
+  'PostDoc',
+  'PostForm',
+  'PostIssue',
+  'PostIssueCode',
+  'PostKind',
+  'PostState',
+  'PostWire',
+  'Prepared',
+  'PublishAnswer',
+  'RuleSource',
+  'SendMedia',
+  'SendPlan',
+  'Shape',
+  'ShapeProblem',
+  'ShapeWishes',
+  'TargetMove',
+  'TargetState',
+  'VideoRules',
+  'WireAccount',
+  'WireAnswer',
+  'WireError',
+  'WireErrorClass',
+  'WirePage',
+  'WireRequest',
+  'WireResponse',
+  'WireSecretName',
+  'WireWait',
+];
+
+/** `source` without its comments. */
+function withoutComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+}
+
+const CLAUSE = /\bexport\s+(type\s+)?\{([^}]*)\}\s*from\s*'[^']*'\s*;/g;
+
+/** The names in the export clauses of `source`; a `type` before the clause or the name makes a type. */
+function exportedNames(source: string): { values: string[]; types: string[] } {
+  const values: string[] = [];
+  const types: string[] = [];
+  for (const [, type, names = ''] of withoutComments(source).matchAll(CLAUSE)) {
+    for (const entry of names.split(',').map((name) => name.trim())) {
+      if (entry === '') continue;
+      const name = entry.replace(/^type\s+/, '').replace(/^.*\sas\s+/, '');
+      (type || entry.startsWith('type ') ? types : values).push(name);
+    }
+  }
+  return { values: values.sort(), types: types.sort() };
+}
+
+describe('the public surface of @erp/posts', () => {
+  const source = readFileSync(join(pkgRoot, 'src/index.ts'), 'utf8');
+  const pkg = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8'));
+
+  it('names exactly these values and types', () => {
+    const { values, types } = exportedNames(source);
+    expect(values).toEqual([...VALUES].sort());
+    expect(types).toEqual([...TYPES].sort());
+  });
+
+  it('has exactly these values at run time', () => {
+    expect(Object.keys(posts).sort()).toEqual([...VALUES].sort());
+  });
+
+  it('holds nothing but named export clauses, one for each file', () => {
+    expect(withoutComments(source).replace(CLAUSE, '').trim()).toBe('');
+    const files = [...source.matchAll(/from '([^']+)'/g)].map(([, file]) => file);
+    expect(new Set(files).size).toBe(files.length);
+  });
+
+  it('has one "." entry and "sideEffects": false', () => {
+    expect(pkg.name).toBe('@erp/posts');
+    expect(pkg.private).toBe(true);
+    expect(pkg.type).toBe('module');
+    expect(pkg.sideEffects).toBe(false);
+    expect(pkg.exports).toEqual({ '.': './src/index.ts' });
+  });
+
+  it('depends on no workspace package', () => {
+    expect(pkg).not.toHaveProperty('dependencies');
+    expect(pkg).not.toHaveProperty('peerDependencies');
+    expect(Object.keys(pkg.devDependencies).filter((name) => name.startsWith('@erp/'))).toEqual([]);
+  });
+});
