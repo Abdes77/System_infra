@@ -216,6 +216,8 @@ const CODES_OF_CALLS: ReadonlyMap<string, SourceErrorCode> = new Map([
   ['http_404', 'not_found'],
   ['http_429', 'rate_limited'],
   ['response_too_large', 'too_large'],
+  // What an operation refuses with a `ConnectorInputError`: `callConnector` catches it.
+  ['invalid_answer', 'bad_answer'],
 ]);
 
 const codeOfCall = ({ code, transient }: { code: string; transient: boolean }): SourceErrorCode =>
@@ -712,14 +714,17 @@ const WAIT_IN_SLICE_MS = 2_000;
 /** Timeouts in a row after which fewer rows are asked for. */
 const TIMEOUTS_TO_HALVE = 2;
 /**
- * Pages without rows in a row before a read counts as one that never ends. 250,000 parents, 100 at
- * a time and two pages for each hundred, are 5,000 pages that may all be empty.
+ * Pages in a row with neither rows nor deleted ids before a read counts as one that never ends.
+ * 250,000 parents, 100 at a time and two pages for each hundred, are 5,000 pages that may all be
+ * empty. A page with deleted ids gives something, as one with rows does: a vendor may list many
+ * thousand deletions, a few on each page.
  */
 const EMPTY_PAGES = 6_000;
 /**
  * Pages without rows in the whole read, however many rows stand between them: one row after every
  * 5,999 empty pages would otherwise keep a read alive for years. Two for each of 250,000 parents
- * read one at a time.
+ * read one at a time. Pages with deleted ids only count here too: deletions are held against no
+ * other limit, so this is the only end of a read whose cursors take turns while it repeats them.
  */
 const EMPTY_IN_ALL = 500_000;
 /**
@@ -924,8 +929,9 @@ export async function readSlice(
 
     const { page, cutCells } = outcome.value;
     const done = page.cursor === null;
-    const empty = page.ids.length === 0;
-    const emptyInAll = (read.emptyInAll ?? 0) + (empty ? 1 : 0);
+    const noRows = page.ids.length === 0;
+    const empty = noRows && (page.deleted?.length ?? 0) === 0;
+    const emptyInAll = (read.emptyInAll ?? 0) + (noRows ? 1 : 0);
     const next: ReadState = {
       cursor: page.cursor,
       done,

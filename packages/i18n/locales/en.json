@@ -379,7 +379,9 @@
       "out_of_range": "This value is out of range.",
       "unknown_option": "Choose one of the listed options.",
       "unknown_org_unit": "Choose a unit of this organization.",
-      "archived_org_unit": "This unit is archived. Choose an active unit."
+      "archived_org_unit": "This unit is archived. Choose an active unit.",
+      "unknown_entity": "Choose a company of this organization.",
+      "archived_entity": "This company is archived. Choose an active company."
     },
     "list": {
       "loadMore": "Load more",
@@ -466,6 +468,8 @@
           "unknown_option": "Choose one of the listed options.",
           "unknown_org_unit": "Choose a unit of this organization.",
           "archived_org_unit": "This unit is archived. Choose an active unit.",
+          "unknown_entity": "Choose a company of this organization.",
+          "archived_entity": "This company is archived. Choose an active company.",
           "unknown_field": "This column is not known.",
           "unknown_column": "This column is not known.",
           "duplicate_column": "This column is listed twice.",
@@ -566,6 +570,9 @@
         "label": "Label",
         "variable": "Variable"
       }
+    },
+    "screen": {
+      "part": "Part {{number}}"
     },
     "button": {
       "settings": {
@@ -1172,7 +1179,8 @@
         "url": "Web address",
         "multiReference": "References to several records",
         "attachment": "Files",
-        "orgUnit": "Org unit"
+        "orgUnit": "Org unit",
+        "legalEntity": "Legal entity"
       },
       "type_": {
         "name": "Name",
@@ -2454,6 +2462,78 @@
         }
       }
     },
+    "google_calendar": {
+      "name": "Google Calendar",
+      "operations": {
+        "list_calendars": {
+          "label": "List calendars"
+        },
+        "free_busy": {
+          "label": "Read busy times"
+        },
+        "create_event": {
+          "label": "Add the event of a booking"
+        },
+        "get_event": {
+          "label": "Read the state of an event"
+        },
+        "delete_event": {
+          "label": "Delete an event"
+        },
+        "fields": {
+          "calendarId": "Calendar",
+          "timeMin": "From",
+          "timeMax": "Until",
+          "pageToken": "Page",
+          "nextPageToken": "Next page",
+          "bookingId": "Booking",
+          "title": "Title",
+          "description": "Description",
+          "location": "Place",
+          "start": "Start",
+          "end": "End",
+          "timeZone": "Time zone",
+          "eventId": "Event",
+          "status": "State"
+        }
+      }
+    },
+    "microsoft_calendar": {
+      "name": "Microsoft Outlook Calendar",
+      "operations": {
+        "list_calendars": {
+          "label": "List calendars"
+        },
+        "free_busy": {
+          "label": "Read busy times"
+        },
+        "create_event": {
+          "label": "Add the event of a booking"
+        },
+        "get_event": {
+          "label": "Read the state of an event"
+        },
+        "delete_event": {
+          "label": "Delete an event"
+        },
+        "fields": {
+          "calendarId": "Calendar",
+          "timeMin": "From",
+          "timeMax": "Until",
+          "pageToken": "Page",
+          "nextPageToken": "Next page",
+          "bookingId": "Booking",
+          "title": "Title",
+          "description": "Description",
+          "location": "Place",
+          "start": "Start",
+          "end": "End",
+          "timeZone": "Time zone",
+          "eventId": "Event",
+          "status": "State"
+        }
+      }
+    },
     "pipedrive": {
       "name": "Pipedrive",
       "secrets": {
@@ -3261,5 +3341,23 @@
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
+  },
+  "offline": {
+    "errors": {
+      "unavailable": "Not available offline"
+    },
+    "signOut": {
+      "question_one": "{{count}} change is not sent yet; signing out deletes it. Sign out?",
+      "question_other": "{{count}} changes are not sent yet; signing out deletes them. Sign out?"
+    }
+  },
+  "assistantFiles": {
+    "error": {
+      "picture_not_openable": "This picture cannot be opened here. Send it as JPEG.",
+      "file_size": "This file is empty or larger than 25 MB."
+    }
+  },
+  "money": {
+    "unknownEntity": "Unknown company"
   }
 }

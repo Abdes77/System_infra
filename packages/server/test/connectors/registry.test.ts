@@ -27,6 +27,8 @@ const KEYS = [
   'calendly',
   'whatsapp_cloud',
   'meta_messaging',
+  'google_calendar',
+  'microsoft_calendar',
   'pipedrive',
   'google_sheets',
   'google_contacts',
@@ -34,6 +36,8 @@ const KEYS = [
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
 const KEYS_WITH_OAUTH: readonly string[] = [
   // one key per line: a track adds its own
+  'google_calendar',
+  'microsoft_calendar',
   'google_sheets',
   'google_contacts',
 ];
@@ -63,7 +67,7 @@ const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
 });
 
 describe('registry', () => {
-  it('holds http, slack, calendly, whatsapp_cloud and meta_messaging, each with a known feature key, and the connector keys exist', () => {
+  it('holds http, slack, calendly, whatsapp_cloud, meta_messaging and the two calendars, each with a known feature key, and the connector keys exist', () => {
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
@@ -99,12 +103,13 @@ describe('registry', () => {
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
   });
 
-  it('the built-in connectors have no oauth and keep clear of the platform OAuth secret names', () => {
+  it('only the connectors of KEYS_WITH_OAUTH have oauth; the built-in connectors keep clear of the platform OAuth secret names', () => {
     for (const c of connectorTypes()) {
       for (const s of c.secrets) expect(OAUTH_SECRET_NAMES).not.toContain(s.name);
       if (KEYS_WITH_OAUTH.includes(c.key)) continue;
       expect(c.oauth).toBeUndefined();
       expect(oauthUsable(c, [c.feature])).toBe(true);
+      expect(oauthUsable(c, [c.feature, 'connectors.oauth'])).toBe(true);
       expect(oauthUsable(c, ['connectors.oauth'])).toBe(false);
     }
     expect(FEATURE_KEYS).toContain('connectors.oauth');
@@ -130,6 +135,21 @@ describe('registry', () => {
       expect(oauthUsable(c, ['connectors.oauth'])).toBe(false);
       expect(oauthUsable(c, [c.feature, 'connectors.oauth'])).toBe(true);
     }
+  });
+
+  // Guards: `connectors/types/google-calendar.ts` and `microsoft-calendar.ts`, `oauth.scopes`.
+  it('F-3731: the calendar connectors ask for the least scopes their operations need', () => {
+    const scopes = (key: string) => getConnector(key)?.oauth?.scopes;
+    // Google: the account's calendar list read (`list_calendars`), events read and written (the
+    // other four operations). `calendar.readonly` and `calendar` would also read the account's
+    // settings, a calendar's sharing rule and the free/busy of other people.
+    expect(scopes('google_calendar')).toEqual([
+      'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+      'https://www.googleapis.com/auth/calendar.events',
+    ]);
+    // Microsoft: calendars and events read and written, and a refresh token. No operation reads
+    // the account, so not `User.Read` (the profile).
+    expect(scopes('microsoft_calendar')).toEqual(['offline_access', 'Calendars.ReadWrite']);
   });
 
   it('refuses a platform OAuth secret name and an oauth member on a host from a setting', () => {
