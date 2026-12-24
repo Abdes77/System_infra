@@ -228,7 +228,7 @@ function canonicalJson(value: unknown, seen: Set<object> = new Set()): string | 
  * here where the read rule is applied so that it cannot drift from it: the tenant, the type, the
  * configuration version, and the SHA-256 of the canonical JSON of everything `totalsParts` built
  * for this caller and query (the whole `where`, the query's filter and the compiled read
- * condition; the `columns`; the group key; the measures; every bound parameter, which hold the
+ * condition; the `columns`; both group keys; the measures; every bound parameter, which hold the
  * caller's `user.id` and `now` whenever the filter or the rule uses them), whether a count is
  * capped, whether money entries carry their counts (`moneyCounts`, so a total kept without them is
  * never given to a query with them, nor the reverse), and the sorted hidden fields. Two callers
@@ -252,11 +252,9 @@ export function totalsKey(
   let text: string | undefined;
   try {
     text = canonicalJson({
-      where: parts.where,
-      columns: parts.columns,
-      key: parts.key,
-      measures: parts.measures,
-      params: parts.params,
+      // Every part, not a list of them: a part left out of a list gives two different totals one
+      // key (`key2`, the second grouping, was missing).
+      ...parts,
       capCounts,
       moneyCounts,
       hidden,

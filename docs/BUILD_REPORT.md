@@ -101,7 +101,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
-| kpi:k1 | `pnpm kpi:k1` | fail | 240 | reading of `docs/acceptance/suites.json` of 2026-12-23T12:41:19Z, the closing of TKNW2 (row added by TKNW2S10): ended by the runner's 240 s limit before it printed a reading; run directly afterwards with `--gate` it passed, 0 leaks of 2,548 cases (TKNW2-09-5; "Final build, track TKNW2") |
+| kpi:k1 | `pnpm kpi:k1` | pass | 191.2 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
@@ -119,7 +119,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
 | kpi:offline | `pnpm kpi:offline --gate` | pass | 66.9 | KOF2, KOF4 and KOF5 (track T21C; reading of `docs/acceptance/suites.json` of 23 December 2026); no browser, KOF1 not measured |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
-| kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
+| kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570.0 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:13:26Z: two cases did not name the leak `membership`. Run directly on 24 December 2026 on main 3dc414200 with the keeper's repairs 4: exit 0, green without a leak (3,364 cases), red for each of the four and for a job without a case; 709 s on a slow container that did other work too. No new reading can be recorded: the suite's limit is 300 s, and the command takes 374 to 377 s on a quiet machine (order 205); to shorten it is a job of its own |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
 | e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | every recorded browser-test exception has a review report |
@@ -3604,7 +3604,7 @@ Acceptance suites, as recorded in `docs/acceptance/suites.json` (suites other th
 | kpi:k5 | pass |
 | kpi:k6 | pass |
 | kpi:k7 | pass |
-| kpi:k1:selftest | pass |
+| kpi:k1:selftest | fail (reading of 23 December 2026, see the first table) |
 | pending:none | pass |
 | findings:schema | pass |
 | findings:closed:S089 | pass |

@@ -107,6 +107,7 @@ import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
+import { catalogTables, type Fingerprint, whole } from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -2171,7 +2172,7 @@ const uuidLiteral = (id: string): string => {
  * organization, members, invitations, subscriptions and sessions, and its platform rows. The
  * request counters (`usage_daily`) are left out: every request to B's host counts, refused or not.
  */
-export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const ofTenant = onHeld('tenant', async (c) => {
     await c.query('begin');
@@ -2298,10 +2299,19 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
   return out;
 }
 
-/** The entries of two fingerprints that differ. */
-export function changed(before: Record<string, string>, after: Record<string, string>): string[] {
-  return Object.keys({ ...before, ...after }).filter((k) => before[k] !== after[k]);
-}
+/**
+ * The fingerprint of a tenant (`readFingerprint`), checked against the catalog: it throws, naming
+ * the tables, when it does not hold one entry for every tenant table, or none of the platform rows
+ * (whole.ts).
+ */
+export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
+  whole(
+    () => readFingerprint(t),
+    () => onHeld('tenant', catalogTables),
+    // One entry of each schema the second statement of the reading covers.
+    ['auth.organization', 'platform.tenants'],
+  );
+export { changed, type Fingerprint, partOf } from './whole.ts';
 
 /**
  * What of tenant B an answer holds: B's sentinel anywhere, or an id of B alone other than those
