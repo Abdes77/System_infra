@@ -460,3 +460,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 04:56 UTC: 174 is in main (70fff32fe). Batch 5: browser job back at 30 minutes, installs bounded and tried again (461accd77); independent review running.
 - 2026-12-24 05:05 UTC: TUI16 found a silent merge fault in the isolation world's `fingerprint` (K1 green for no reason); T13B checks its local merge, every chain told, main itself is right.
 - 2026-12-24 05:06 UTC: 154 pushes at about 06:30 only: 182 (documents) brought to main 70fff32fe and pushed, may pass it by order 196. The dialog's place in right-to-left pages given to TUI01 as a step now.
+- 2026-12-24 05:09 UTC: batch 5 reviewed: may land with the reviewer's commit 8c68f1e41 (the guard put main's new files back in a track that merged main during a step: repaired), after its database tests; second round builds the guard of `fingerprint`, the lock in alert-rules, the check of named tests.
