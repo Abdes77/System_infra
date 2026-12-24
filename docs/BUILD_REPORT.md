@@ -7011,6 +7011,11 @@ its end instead, and no limit was raised. The track changes no frozen contract f
 
 Not verified:
 
+- The first `pnpm kpi:k6 --gate` after main was merged (7b676ef01) ended with exit 1 and no reading. Its output was lost by
+  the track session's script, so the cause is unknown. Five later runs passed: 89.9 and 75.5 ms on 7b676ef01, then 78.6,
+  63.2 and 68.5 ms after the second merge, alone on the machine, with 319.8 kB each time.
+- The full `pnpm verify` and `pnpm test:e2e` on the merged tree. Both passed before the merges, on fce5e862d (1,029 s, 63,591
+  tests; 190 browser tests).
 - The values that are still `confirmed: false` in `CAPABILITIES`: Google, the smallest budget of search and
   performance_max and `settleHours`; Meta, the smallest budget, `effectMinutes` and the 30 seconds between two budget
   changes; Microsoft, the smallest budget; TikTok, LinkedIn and Amazon, `figureDelayMinutes`, `settleHours` and

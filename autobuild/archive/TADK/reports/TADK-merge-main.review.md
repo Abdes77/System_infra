@@ -154,3 +154,11 @@ Each alone, in the worktree, put back afterwards, before the mend; `git status -
 - Of the wire packages: `wire.ts`, the constants, bids, and the limits of ads, names and results.
 - Main's changes of `.dependency-cruiser.cjs`, `biome.json`, `vitest.config.ts`, `package.json`, `pnpm-workspace.yaml`,
   `tools/checks/{imports,lib}.mjs`, `index.json` and `floating-promises.test.ts`.
+
+## Independent read of the mend of F1
+
+- **Verdict: 900 is right, no change needed.** `landingUrl` adds at most 83 at Meta (983 of 1,000), measured with the real wire on 710 shapes of address (non-ASCII, punycode, query, fragment, old `utm_*`), each for an image, video, call and lead form ad. The wire counts raw text, the plan the longer of raw and encoded, so the plan is never the laxer one.
+- Refused now, accepted before: 901 to 1,800 at Meta only. The wire would take 901 to 917, a `finalUrl` beside a lead form (never sent), longer `privacyUrl` and `thankYouUrl` (no limit there), and unencoded non-ASCII text over 900 only once encoded. Low: nothing calls `checkPlan` yet. The other five platforms answer as before (11,286 plans each, old code against new).
+- Not of this mend, left open: F2 is confirmed, also for the two addresses of a form; and an address with half a character (a cut emoji) passes the plan and is refused by the Meta wire.
+- Planted: 1,001 for Meta, 917, and the Meta entry removed; each time four cases of `packages/ads/test/plan-rules.test.ts` went red (first "url, meta: 901 characters"). Taken out, `git diff` for `packages/ads` empty.
+- Ran: `pnpm test packages/ads/test/plan-rules.test.ts` (762 passed) and scratch scripts outside the tree. Not run: `pnpm verify`.
