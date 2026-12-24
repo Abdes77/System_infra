@@ -197,10 +197,29 @@ describe('header currency: a code that is a word too', () => {
   });
 
   it('header currency: set apart, or the only capitals, it is a code', () => {
-    for (const header of ['Price (try)', 'price_try', 'PRICE (TRY)', 'PRICE_TRY', 'Price TRY']) {
+    for (const header of ['Price (try)', 'PRICE (TRY)', 'Price TRY']) {
       expectFixed(header, 'TRY');
     }
     expect(amounts('Price ALL').currency).toEqual({ fixed: 'ALL' });
+  });
+
+  it('header currency: `_` is only a space, so the word beside it is a question', () => {
+    for (const header of ['price_try', 'PRICE_TRY', 'top_price', 'total_all_sites', 'price_all']) {
+      expectOpen(header);
+    }
+    for (const header of ['PRICE_ALL', 'TOTAL_ALL_SITES', 'all_prices', 'price_(net_all)']) {
+      expectOpen(header);
+    }
+    expectOpen('top_price', { usual: 'TOP' });
+  });
+
+  it('header currency: beside `_` too, brackets and capitals still set a word apart', () => {
+    for (const header of ['price_(try)', 'PRICE_(TRY)', 'price_TRY']) expectFixed(header, 'TRY');
+    expectFixed('price_eur', 'EUR'); // no word
+    expectFixed('PRICE_EUR', 'EUR');
+    // A bracket on one side is none round the code.
+    expectOpen('Price (all');
+    expectOpen('all) price');
   });
 
   it('header currency: a word beside marks or a currency column is a question too', () => {

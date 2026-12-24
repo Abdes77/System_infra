@@ -96,6 +96,7 @@ describe('header currency: both readers', () => {
     ...['Pris kr', 'pris_kr', 'prisKr', 'PRIS KR', 'Pris Tkr', 'Pris kr.', 'Pris kr (NOK)', 'kSEK'],
     ...['Price US $', 'Price (CA $)', 'Price $US', 'Price US ($)', 'Price $ (AU)', 'PRICE IN $'],
     ...['Price US (£)', 'Total AR ($)', 'Price USD $', 'Price BUS $', 'Pris omr 2', 'Bob price'],
+    ...['total_all_sites', 'PRICE_(ALL)', 'price_(all)', 'price_ALL', 'Price (all', 'all) price'],
     ...['  Price EUR  ', 'Prisé EUR', 'Price E\u0308UR', 'Price-EUR', 'Price\nEUR'],
   ];
   const USUAL = ['SEK', 'NOK', 'USD', 'CAD', 'EUR', 'GBP', 'JPY', 'ALL', undefined];
@@ -130,6 +131,17 @@ describe('header currency: both readers', () => {
     expect(serverReads('Price ($)', 'SEK')).toBeNull();
     expect(serverReads('PRICE ALL', 'SEK')).toBeNull();
     expect(serverReads('Price', 'SEK')).toBe('SEK');
+  });
+
+  it('header currency: neither takes a word beside `_` for a code', () => {
+    const headers = ['top_price', 'total_all_sites', 'price_all', 'PRICE_ALL', 'price_try'];
+    for (const header of headers) {
+      expect(serverReads(header, 'SEK'), header).toBeNull();
+      expect(packageReads(header, 'SEK'), header).toBeNull();
+    }
+    expect(serverReads('price_eur', 'SEK')).toBe('EUR');
+    expect(serverReads('Price (all)', 'SEK')).toBe('ALL');
+    expect(serverReads('Price ALL', 'SEK')).toBe('ALL');
   });
 
   it('header currency: both know the same codes and the same words among them', () => {

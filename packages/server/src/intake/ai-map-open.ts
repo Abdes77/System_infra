@@ -25,6 +25,8 @@ import { columnsOf, entryOf, firstBy } from './ai-map-util.ts';
 
 /** The most date questions `done.dates` holds; one past it is asked of a person again. */
 export const MAX_DATES_DONE = 500;
+/** A header of more signs as it is written, blanks included, is no name to the rules (`MAX_NAME`). */
+const MAX_HEADER = 10_000;
 
 type Done = NonNullable<ToAsk['done']>;
 
@@ -84,7 +86,11 @@ function unresolvedReferences(
     ),
   );
   if (free.size === 0) return new Set();
-  const matches = matchHeaders(profiles, target, dictionary);
+  // As in `proposePlan`: such a column means no field and takes none from another.
+  const named = profiles.map((profile) =>
+    profile.name.length > MAX_HEADER ? { ...profile, name: '' } : profile,
+  );
+  const matches = matchHeaders(named, target, dictionary);
   return new Set(
     matches.flatMap(({ fieldKey }, at) => (fieldKey !== null && free.has(fieldKey) ? [at] : [])),
   );

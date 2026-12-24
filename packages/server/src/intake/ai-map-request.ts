@@ -286,8 +286,8 @@ const WORD_CODES: ReadonlySet<string> = new Set(
   'ALL BAM BOB COP CUP DOP GEL JOD MAD MOP MUR NIO OMR PEN RUB SOS SVC TOP TRY VED'.split(' '),
 );
 const HUMPS = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu;
-const APART_BEFORE = /(?:^|[_\p{Ps}])$/u;
-const APART_AFTER = /^(?:$|[_\p{Pe}])/u;
+const APART_BEFORE = /\p{Ps}$/u;
+const APART_AFTER = /^\p{Pe}/u;
 const JOINED = /(?<![\p{L}\p{M}\p{N}])[A-Z]{1,2}$/u;
 const DOLLAR_BEFORE =
   /(?<![\p{L}\p{M}\p{N}])(US|CA|AU|NZ|HK|SG)(?=[ \u00a0\u202f\p{Ps}\p{Pe}]{1,2}$)/u;
@@ -314,7 +314,6 @@ export function readHeader(header: string): HeaderReading {
     if (!isCurrency(code)) continue;
     const end = index + word.length;
     const isApart =
-      word.length < text.length &&
       APART_BEFORE.test(text.slice(Math.max(0, index - 1), index)) &&
       APART_AFTER.test(text.slice(end, end + 1));
     if (WORD_CODES.has(code) && !isApart && (isCapitals || word !== code)) hasWordCode = true;

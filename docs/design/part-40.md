@@ -947,6 +947,14 @@ Where the header and the table disagree, or nobody can be sure what the header n
 currencies, a code that is a word as in `Price all`, a `$` that cannot mean the workspace's
 currency), the column is `column_unmatched` and no amount is read on a guess.
 
+A header of over 10,000 signs as it is written, blanks included, is no name: no field, id, currency
+or reference reads its column, which is `column_unmatched` (TIMPAS08C1). A plan over its limit of
+bytes is cut at the table that takes the most at that moment, its largest map first, then its last
+field, and a table that is too large by its names alone goes whole, with the references to it
+(`reference_unresolved`); so an ordinary table never pays for another's size. In `price_all` the
+`_` is only a space: a code that is a word is one between brackets (`Price (all)`) or as the only
+capitals (`Price ALL`).
+
 **Fingerprints.** `tableSignature(table)` (the normalized column names, sorted, joined by a line
 break) and `signatureHash(signature)` (SHA-256 in hexadecimal, through `@noble/hashes`, which is
 installed), for TIMPP's profiles and TIMPL's learned ones.

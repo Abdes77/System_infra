@@ -9,6 +9,7 @@ import {
   conceptsOf,
   isContested,
   isPlaceholder,
+  MAX_NAME,
   normalizeHeader,
   normalizeName,
   rankWith,
@@ -106,8 +107,13 @@ interface Proposed {
   columns: Column[];
   cells: (position: number) => Cells;
   sourceId: Column | undefined;
-  /** The placed fields, each with the column it reads. */
-  placed: { column: Column; field: PlanField }[];
+  placed: Placed[];
+}
+
+/** A field of the plan and the column it reads. */
+interface Placed {
+  column: Column;
+  field: PlanField;
 }
 
 /** The text of a cell, trimmed. */
@@ -446,10 +452,14 @@ function transformFor(
   }
 }
 
-/** The column whose cells are all ISO codes (O3), read as `applyPlan` does, in any case. */
+/**
+ * The column whose cells are all ISO codes (O3), read as `applyPlan` does, in any case. One with a
+ * header that is too long is never it, but still says that the workspace's currency may be wrong.
+ */
 function tableCurrency(columns: readonly Column[], cells: Context['cells']): TableCurrency {
   const named = columns.filter(({ concepts }) => concepts.has('money.currency'));
-  const coded = named.filter(({ position }) => {
+  const coded = named.filter(({ name, position }) => {
+    if (isTooLong(name)) return false;
     const codes = [...cells(position).values];
     return codes.length > 0 && codes.every((code) => isCurrency(code.toUpperCase()));
   });
@@ -514,7 +524,16 @@ function draftOf(
   return transform && { to: 'new', type, transform };
 }
 
-/** The columns with data that a plan can name; a repeated name means its first column. */
+/**
+ * A header of over `MAX_NAME` signs as it is written, blanks included, is no name: a plan repeats it
+ * as the table has it, and a few of them would fill the plan.
+ */
+const isTooLong = (name: string) => name.length > MAX_NAME;
+
+/**
+ * The columns with data and a header; a repeated one means its first column. Those with a header
+ * that is too long are matched as columns without one, so that they take no field from another.
+ */
 function readColumns(
   table: SourceTable,
   profiles: readonly ColumnProfile[],
@@ -526,7 +545,10 @@ function readColumns(
   table.columns.forEach((name, at) => {
     if (name !== '' && !positions.has(name)) positions.set(name, at);
   });
-  const resolutions = resolveHeaders(profiles, target, dictionary, known);
+  const named = profiles.map((profile) =>
+    isTooLong(profile.name) ? { ...profile, name: '' } : profile,
+  );
+  const resolutions = resolveHeaders(named, target, dictionary, known);
   return profiles.flatMap((profile, p) => {
     const { name, kind, index } = profile;
     const resolution = resolutions[p];
@@ -554,8 +576,9 @@ function proposeTable(
   known: TargetIndexes,
 ): Proposed {
   const cells = cellReader(table);
-  const columns = readColumns(table, profiles, target, dictionary, known);
-  const context: Context = { table, cells, hints, currency: tableCurrency(columns, cells) };
+  const withHeader = readColumns(table, profiles, target, dictionary, known);
+  const context: Context = { table, cells, hints, currency: tableCurrency(withHeader, cells) };
+  const columns = withHeader.filter(({ name }) => !isTooLong(name));
   const fields = new Map(target.fields.map((field) => [field.key, field]));
   const sourceId = findSourceId(columns, cells);
   // `ownerId` and a field of that key would be one value of a row.
@@ -740,37 +763,109 @@ const toPlan = (all: readonly Proposed[]): IntakePlan => ({
   objects: all.map(toObject),
 });
 
+/** What the objects of a plan take in its JSON, kept while fields and objects go. */
+interface Sizes {
+  /** The bytes of the whole plan. */
+  total: () => number;
+  /** The object that takes the most; of equal ones the last. */
+  largest: () => Proposed | undefined;
+  /** Takes a field out of its object. */
+  drop: (from: Proposed, entry: Placed) => void;
+}
+
 /**
- * Takes fields away until the plan fits its limit of bytes: those with the largest maps first,
- * then the last ones, and when names alone are too long the last objects.
+ * Each field is measured once, never the plan. The names a reference repeats are those of the table
+ * it refers to and count there: a table with a long name pays for it wherever it stands.
+ */
+function measure(all: readonly Proposed[]): Sizes {
+  const lengths = new Map<string, number>();
+  const nameBytes = (name: string) => {
+    const bytes = lengths.get(name) ?? jsonBytes(name) - 2; // the quotes
+    lengths.set(name, bytes);
+    return bytes;
+  };
+  const bySource = new Map(all.map((one) => [one.table.name, one]));
+  /** The bytes of a field and its comma, and those of them that another object pays. */
+  const sharesOf = ({ field }: Placed) => {
+    const { transform } = field;
+    if (transform.kind !== 'reference') return { own: jsonBytes(field) + 1, names: 0 };
+    const { object, by } = transform;
+    const unnamed = { ...transform, object: '', by: by === 'sourceId' ? by : { column: '' } };
+    return {
+      own: jsonBytes({ ...field, transform: unnamed }) + 1,
+      names: nameBytes(object) + (by === 'sourceId' ? 0 : nameBytes(by.column)),
+      there: bySource.get(object),
+    };
+  };
+
+  const shares = new Map(all.flatMap(({ placed }) => placed.map((one) => [one, sharesOf(one)])));
+  const sizes = new Map(all.map((one) => [one, jsonBytes(toObject({ ...one, placed: [] }))]));
+  const add = (to: Proposed, bytes: number) => sizes.set(to, (sizes.get(to) ?? 0) + bytes);
+  const count = (from: Proposed, entry: Placed, sign: 1 | -1) => {
+    const share = shares.get(entry);
+    if (share === undefined) return;
+    add(from, sign * share.own);
+    if (share.there !== undefined) add(share.there, sign * share.names);
+  };
+  for (const one of all) for (const entry of one.placed) count(one, entry, 1);
+
+  // The last field has no comma after it, nor has the last object.
+  const sizeOf = (one: Proposed) => (sizes.get(one) ?? 0) - (one.placed.length > 0 ? 1 : 0);
+  const empty = jsonBytes(toPlan([]));
+  return {
+    total: () => all.reduce((sum, one) => sum + sizeOf(one) + 1, empty) - (all.length > 0 ? 1 : 0),
+    largest: () => {
+      let largest: Proposed | undefined;
+      for (const one of all) {
+        if (largest === undefined || sizeOf(one) >= sizeOf(largest)) largest = one;
+      }
+      return largest;
+    },
+    drop: (from, entry) => {
+      from.placed.splice(from.placed.indexOf(entry), 1);
+      count(from, entry, -1);
+    },
+  };
+}
+
+/**
+ * Takes fields away until the plan fits its limit of bytes, each from the object that takes the
+ * most at that moment: the one with its largest map first, then its last one. An object without
+ * fields that is still the largest is too large by its names and goes whole, and with it every
+ * reference to it.
  */
 function fitBytes(all: Proposed[]): void {
-  let bytes = jsonBytes(toPlan(all));
-  if (bytes <= LIMITS.bytes) return;
-  const drop = (from: Proposed, at: number) => {
-    const [dropped] = from.placed.splice(at, 1);
-    if (dropped === undefined) return;
-    bytes -= jsonBytes(dropped.field) + (from.placed.length > 0 ? 1 : 0); // and its comma
-  };
-  const maps = all
-    .flatMap((from) =>
-      from.placed.flatMap((entry) => {
-        const { transform } = entry.field;
-        return 'map' in transform ? [{ from, entry, size: jsonBytes(transform.map) }] : [];
-      }),
-    )
-    .sort((a, b) => b.size - a.size);
-  for (const { from, entry } of maps) {
-    if (bytes <= LIMITS.bytes) return;
-    drop(from, from.placed.indexOf(entry));
+  const sizes = measure(all);
+  const maps = new Map(all.map((one) => [one, byMapSize(one.placed)]));
+  while (sizes.total() > LIMITS.bytes) {
+    const largest = sizes.largest();
+    if (largest === undefined) return;
+    const entry = maps.get(largest)?.shift() ?? largest.placed.at(-1);
+    if (entry !== undefined) {
+      sizes.drop(largest, entry);
+      continue;
+    }
+    all.splice(all.indexOf(largest), 1);
+    for (const from of all) {
+      for (const other of [...from.placed]) {
+        const { transform } = other.field;
+        if (transform.kind !== 'reference' || transform.object !== largest.table.name) continue;
+        other.column.question = 'reference_unresolved';
+        sizes.drop(from, other);
+      }
+    }
   }
-  for (const from of all.toReversed()) {
-    while (bytes > LIMITS.bytes && from.placed.length > 0) drop(from, from.placed.length - 1);
-  }
-  while (bytes > LIMITS.bytes && all.length > 0) {
-    all.pop();
-    bytes = jsonBytes(toPlan(all));
-  }
+}
+
+/** The fields with a map, the largest map first. */
+function byMapSize(placed: readonly Placed[]): Placed[] {
+  return placed
+    .flatMap((entry) => {
+      const { transform } = entry.field;
+      return 'map' in transform ? [{ entry, size: jsonBytes(transform.map) }] : [];
+    })
+    .sort((a, b) => b.size - a.size)
+    .map(({ entry }) => entry);
 }
 
 // ---- O9: what is open

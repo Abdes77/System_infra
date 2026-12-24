@@ -279,9 +279,9 @@ const WORD_CODES: ReadonlySet<string> = new Set(
 );
 /** Where `priceEUR` and `EURPrice` go on with another word. */
 const HUMPS = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu;
-/** What sets a code apart on both sides, `(all)` or `price_all`; a space or a dash does not. */
-const APART_BEFORE = /(?:^|[_\p{Ps}])$/u;
-const APART_AFTER = /^(?:$|[_\p{Pe}])/u;
+/** What sets a code that is a word apart, `(all)`; a space, a dash or `_` (`price_all`) does not. */
+const APART_BEFORE = /\p{Ps}$/u;
+const APART_AFTER = /^\p{Pe}/u;
 /** Letters joined to a sign, `US$`, and the dollar countries that also stand apart: `US $`, `$ (US)`. */
 const JOINED = /(?<![\p{L}\p{M}\p{N}])[A-Z]{1,2}$/u;
 const DOLLAR_BEFORE =
@@ -319,7 +319,6 @@ export function headerCurrency(
     if (!isCurrency(code)) continue;
     const end = index + word.length;
     const isApart =
-      word.length < text.length &&
       APART_BEFORE.test(text.slice(Math.max(0, index - 1), index)) &&
       APART_AFTER.test(text.slice(end, end + 1));
     const isWord = WORD_CODES.has(code) && !isApart && (isCapitals || word !== code);
