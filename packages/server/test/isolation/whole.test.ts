@@ -5,7 +5,12 @@
 import type { SqlRunner } from '@erp/db';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const db = vi.hoisted(() => ({ catalog: [] as string[], read: [] as string[], drop: '' }));
+const db = vi.hoisted(() => ({
+  catalog: [] as string[],
+  read: [] as string[],
+  drop: '',
+  platform: true,
+}));
 
 vi.mock('../../../db/test/held-conn.ts', () => ({
   heldConn: (_role: string, target: string) => ({
@@ -23,7 +28,15 @@ vi.mock('../../../db/test/held-conn.ts', () => ({
           db.catalog = db.catalog.filter((name) => name !== db.drop);
           return names;
         }
-        if (target !== 'tenant' || !sql.includes('from tenant.')) return [];
+        // The platform rows: one row for every entry, or none when that reading is dropped.
+        if (target === 'platform')
+          return db.platform
+            ? [...sql.matchAll(/select (\d+) as i, \(select/g)].map((m) => ({
+                i: Number(m[1]),
+                v: '',
+              }))
+            : [];
+        if (!sql.includes('from tenant.')) return [];
         return [...sql.matchAll(/select (\d+) as i,[\s\S]*?from tenant\."(\w+)"/g)]
           .filter((m) => db.read.includes(String(m[2])))
           .map((m) => ({ i: Number(m[1]), n: 1, h: 'hash' }));
@@ -40,7 +53,7 @@ const id = '00000000-0000-4000-8000-000000000001';
 const b = { ids: { tenantId: id, ownerId: id } } as Tenant;
 
 beforeEach(() => {
-  Object.assign(db, { catalog: ['files', 'records', 'users'], drop: '' });
+  Object.assign(db, { catalog: ['files', 'records', 'users'], drop: '', platform: true });
   db.read = [...db.catalog];
 });
 
@@ -66,6 +79,13 @@ describe('fingerprint holds every tenant table', () => {
   it('throws when the catalog names no table', async () => {
     db.catalog = [];
     await expect(fingerprint(b)).rejects.toThrow('the catalog names no tenant table');
+  });
+
+  it('throws when the platform rows are not read', async () => {
+    db.platform = false;
+    await expect(fingerprint(b)).rejects.toThrow(
+      'compares nothing of auth.organization, platform.tenants',
+    );
   });
 
   it('does not ask for a table another file dropped while it was read', async () => {

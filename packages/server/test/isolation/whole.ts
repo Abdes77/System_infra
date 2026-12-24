@@ -26,11 +26,14 @@ export async function catalogTables(c: SqlRunner): Promise<string[]> {
 /**
  * The entries `read` gives, once they hold `tenant.<table>` for every table the catalog of
  * `tables` names both before and after the read (another test file may make or drop one meanwhile).
- * Throws with the names of the tables that are missing, and when the catalog names none.
+ * Throws with the names of the tables that are missing, and when the catalog names none. `also`
+ * names entries outside schema `tenant` that it must hold as well: the reading of the platform
+ * rows is a statement of its own, and one that is dropped would leave every comparison equal there.
  */
 export async function whole(
   read: () => Promise<Fingerprint>,
   tables: () => Promise<string[]>,
+  also: readonly string[] = [],
 ): Promise<Fingerprint> {
   const before = await tables();
   const entries = await read();
@@ -42,6 +45,8 @@ export async function whole(
     throw new Error(
       `fingerprint: compares nothing of ${missing.length} of ${there.length} tenant tables: ${missing.join(', ')}`,
     );
+  const absent = also.filter((name) => typeof entries[name] !== 'string');
+  if (absent.length > 0) throw new Error(`fingerprint: compares nothing of ${absent.join(', ')}`);
   return mark(entries);
 }
 

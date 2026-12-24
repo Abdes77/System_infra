@@ -2301,12 +2301,15 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
 
 /**
  * The fingerprint of a tenant (`readFingerprint`), checked against the catalog: it throws, naming
- * the tables, when it does not hold one entry for every tenant table (whole.ts).
+ * the tables, when it does not hold one entry for every tenant table, or none of the platform rows
+ * (whole.ts).
  */
 export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
   whole(
     () => readFingerprint(t),
     () => onHeld('tenant', catalogTables),
+    // One entry of each schema the second statement of the reading covers.
+    ['auth.organization', 'platform.tenants'],
   );
 export { changed, type Fingerprint, partOf } from './whole.ts';
 
