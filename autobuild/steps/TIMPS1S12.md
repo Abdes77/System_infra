@@ -46,6 +46,7 @@ or staff, finds in the documents what was built and what is theirs to do.
   (`autobuild/CHAIN_C.md` difference 5 and difference 8); no limit raised, no test removed or loosened. All of it on one line.
 - autobuild/UI_DEFERRED.md gets **no** row (chain session, 23 December 2026). List the screens this track owes in the report instead, under `Screens owed:`: section 7's rows marked [TIMPS1] (Imports list, Files, Mapping,
   What the AI may see), the four intake limits in the plan tab of the staff app, and every "Rule 16" line of the reports, each with its procedures.
+  Say there too that the mapping screen must show a `settled_by_person` of `dropped` at its column ("the assistant would have read this the other way"), not only in a list at the end, so that a real mistake of the person can be put right.
 - ARCHITECTURE section 6k (the readers' own section): correct only the sentence on the server's numbers: what the server really passes, where the numbers stand, and why (docs/DECISIONS.md, "merge of main 6c663980e").
 - HUMAN_TODO and BUILD_REPORT say plainly: the import job's process needs about 1 GB of memory free; on a smaller worker lower the two variables of S10c to 500,000 cells and 100,000 rows. Say what was measured: the peak of the
   whole test process, not of a worker.

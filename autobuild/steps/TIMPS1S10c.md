@@ -41,7 +41,8 @@ through everything the product keeps or prints finds no value of that file outsi
   default. What holds is the least of the variable, the project's limit and the reader's. Tests, each with a lowered limit and a small file: exactly at the limit is accepted and one more is refused with its named
   code, for cells and for rows; no value and a senseless value give the default. The large measures stay in `collect.slow.test.ts`.
 
-- **S08b**: what a person settled (`plan_settled`) a turn of the model never changes. The whole path has one such turn after a correction, and compares.
+- **S08b**: what a person settled (`plan_settled`) a turn of the model never changes. The whole path has one such turn after a correction, and compares:
+  the answer names the table and the column in `dropped` (`settled_by_person`), so that a screen can show it at that column. No screen is built here.
 - `plan.propose` without `goOn` starts a run (S08a); the plan is there when the run is `done`. So the path below runs that job too, and its `cursor`, `progress`, `counts`,
   audit entries and events are searched for leaked values like those of a collect.
 

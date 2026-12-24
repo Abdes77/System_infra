@@ -55,6 +55,8 @@ cancelled the old plan stays, and so do its settlements. A new collect leaves pl
 - a settled column whose use changed is put back as it was, and what the model filled in the place of its field goes;
 - a settled table, or a table in which a settled column cannot be put back alone (the model gave the table another type, or the plan put together again has an error by `checkPlan`), is put back whole;
 - what is put back leaves `taken`, gets no `checks` mark, and is in `dropped` with the new code `settled_by_person`, `{ table, column, code }` (`column` null for a table put back whole);
+- where a whole table goes back, each other column of it that the model rightly settled in this turn goes too: it leaves `taken` and stands in `dropped` by its own name with a second new code, `table_kept`. Nothing goes
+  without a word (chain session). Where such a column can be kept, keep it;
 - everything else of the answer stands. A turn after which nothing is left of `taken` saves only the list, as today.
 
 **It is not put back into `stillToAsk`.** The ruling allows that ("may only put it back into `stillToAsk` with its reason (the screen then asks the person again)"), but the list means what the model is still to be asked: a client repeats until it
@@ -77,11 +79,13 @@ above fails, and never overwrites. This is an error of our code, not a `CONFLICT
   - a save of the unchanged plan settles nothing (the model may then change it); a second save by the person takes the place of the first and is not refused;
   - a new proposal empties the list when it is done, and not when it fails or is cancelled; a new collect keeps it; `by` and `at` are those of the save, the audit row holds a number and no name of the file;
   - a client that repeats until `stillToAsk` is empty still ends when every answer goes against a settlement.
+  - a whole table put back in which the model also settled other columns: each of them is in `dropped` with `table_kept` or is kept; none is missing from both `taken` and `dropped`;
+  - the erasure of a project takes the column with it, and the tenant export treats it as it does `plan_checks`: a test of each, and a line in the report. The report also says how K1's fingerprint sees the column.
 - **A test is red without each refusal**: take out the function's call in `keep`, then the check in `savePlan`, one after the other; report which test failed for each, put them back.
 - `pnpm test packages/server/test/intake/propose.test.ts packages/server/test/intake/plan.test.ts packages/server/test/intake/propose-job.test.ts packages/db/test/intake-tables.test.ts packages/server-admin/test/restore/intake.test.ts` passes
 - `node autobuild/steps/timps1-gate.mjs cases 1 3 16` exits 0; `pnpm test packages/server/test/isolation/procedures.test.ts packages/api-contract` passes
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0
-- The report holds `For the chain session:` (the new code, what counts as settled, why nothing goes back into `stillToAsk`) and the `Verify:` line
+- The report holds `For the chain session:` (the two new codes, what counts as settled, why nothing goes back into `stillToAsk`) and the `Verify:` line
 
 ## Out of scope
 
