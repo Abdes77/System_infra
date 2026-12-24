@@ -26,6 +26,7 @@ export { FAIR_USE, type FairUse, fairUseOf } from './fair-use.ts';
 export * from './features.ts';
 export {
   changeIssues,
+  conditionFields,
   dataSourceObjectBodySchema,
   effectiveConfig,
   isPatchEntry,
@@ -57,7 +58,12 @@ export {
 } from './merge.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
-export { dataSourceKept, previewsDraftSources, resolveConfig } from './resolve.ts';
+export {
+  dataSourceKept,
+  previewsDraftSources,
+  resolveConfig,
+  resolveRecordTypes,
+} from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
 export {
   expandedRoleDef,

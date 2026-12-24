@@ -45,6 +45,7 @@ const folders = [
   'packages/server',
   'packages/server-admin',
   'packages/settings-registry',
+  'packages/site',
   'packages/stock',
   'packages/tax',
   'packages/ui',
@@ -81,7 +82,8 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
-  'packages/knowledge': [],
+  // The currency check of the price norms (TKNW2S03), in `src/playbooks/` only.
+  'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
@@ -201,6 +203,7 @@ const allowed = {
     // Import of files (part 40, TIMPS1): understanding tables, and reading customer files.
     T('intake'),
     T('intake-files'),
+    T('site'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -216,11 +219,19 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('knowledge'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
   // of workflow.
   'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
+  // Tenant websites as data (TWS7S01): pure, and rendered on the server only.
+  'packages/site': [
+    T('blocks', { subs: ['blocks/text/markdown'] }),
+    T('config', { subs: ['design'] }),
+    T('i18n', { subs: ['text'] }),
+    T('workflow', { subs: ['canonical'] }),
+  ],
   'packages/workflow': [],
   // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
   'apps/worker': [T('db'), T('jobs'), T('server')],
@@ -242,6 +253,7 @@ const serverOnly = [
   'packages/script-sandbox',
   'packages/ai-evals',
   'packages/regions',
+  'packages/site',
   'packages/intake-files',
 ];
 for (const f of folders) {

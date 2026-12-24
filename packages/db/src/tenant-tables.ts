@@ -23,6 +23,11 @@ export interface TenantTableInfo {
   columns?: readonly string[];
   /** Rows per stage page; 500 when not given. */
   pageRows?: number;
+  /**
+   * Writers of this tenant serialize on its rows; a restore swap locks them before it replaces
+   * any row.
+   */
+  lockBeforeSwap?: true;
 }
 
 export const TENANT_TABLES: Record<string, TenantTableInfo> = {
@@ -67,6 +72,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   knowledge_sources: { restore: 'restore' },
   knowledge_items: { restore: 'restore' },
   knowledge_crawl_pages: { restore: 'restore' },
+  // TKNW2: the tenant's own sections of the industry playbook are its configuration.
+  knowledge_playbook_overrides: { restore: 'restore' },
   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
   // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at
@@ -87,8 +94,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   computed_fields: { restore: 'restore' },
   formula_links: { restore: 'restore' },
   // TSCH: the schedule's bindings and meeting rules (configuration, as inbox_settings), and the
-  // holds of the booking records, restored with those records.
-  schedule_settings: { restore: 'restore' },
+  // holds of the booking records, restored with those records. Every writer of a hold locks the
+  // settings row first (`writeHold`), so the swap does too: a hold written meanwhile is either
+  // there when the holds are replaced or waits for the restored rows.
+  schedule_settings: { restore: 'restore', lockBeforeSwap: true },
   schedule_holds: { restore: 'restore' },
   // T14E: the legal entities, the enabled currencies and the manual exchange rates are the
   // tenant's configuration and data; records name an entity id and amounts are converted with the
@@ -116,6 +125,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   integration_connections: { restore: 'keep' },
   // TOAU: the OAuth token metadata of a connection, kept with the tokens in its secret box.
   integration_oauth: { restore: 'keep' },
+  // T09A: an API key is a credential: a restore must never revive a revoked key or remove a live one.
+  api_keys: { restore: 'keep' },
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
@@ -127,6 +138,19 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // expired); the ones that stay are closed or withheld again at read by the digest and the grounds.
   ai_conversations: { restore: 'keep' },
   ai_messages: { restore: 'keep' },
+  // T12E: sign-in by company and the directory feed. Connections, secrets, identity links, link
+  // codes, replay protection, feed tokens and the directory's own copy are security settings and
+  // personal data: a restore must neither weaken nor rewind them.
+  sso_domains: { restore: 'keep' },
+  sso_connections: { restore: 'keep' },
+  sso_identities: { restore: 'keep' },
+  sso_link_codes: { restore: 'keep' },
+  sso_replay: { restore: 'keep' },
+  scim_tokens: { restore: 'keep' },
+  directory_users: { restore: 'keep' },
+  directory_groups: { restore: 'keep' },
+  directory_group_members: { restore: 'keep' },
+  directory_group_map: { restore: 'keep' },
   // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
   design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },
@@ -163,6 +187,18 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
+  // so it is never rewound; a row whose file is gone is reached by nobody and swept.
+  assistant_files: { restore: 'keep' },
+  // TSCH2: a link to a live connection and a cache of the outside calendar, which a rewind must
+  // not undo.
+  schedule_calendars: { restore: 'keep' },
+  // TSCH2: short-lived; a booking checks that the slot is free anyway.
+  schedule_offers: { restore: 'keep' },
+  // T09E: an endpoint holds sealed signing secrets (a credential) and says where data goes; a
+  // delivery is evidence of a call made outside the database. Never rewound.
+  webhook_endpoints: { restore: 'keep' },
+  webhook_deliveries: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back

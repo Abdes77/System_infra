@@ -269,6 +269,15 @@ export async function resolveWorkspace(
 }
 
 /**
+ * Whether `host` is the platform's own: a workspace's host or custom domain, or (test hosting)
+ * one of `platformHosts()`, which never resolve to a workspace. No call of tenant configuration
+ * may go to such a host.
+ */
+export async function isOwnHost(host: string): Promise<boolean> {
+  return isPlatformHost(host) || (await resolveWorkspace(host)) !== null;
+}
+
+/**
  * How long the request path keeps a hostname's tenant (`workspaceResolver`): a few seconds, far
  * below the 30 s of the tenant-state cache (`RUNTIME_TTL_MS`), so a host that moved in another
  * process answers its new tenant within this time at most.

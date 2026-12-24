@@ -11,12 +11,21 @@
 // `disconnect` links A first, so it deletes a real subscription. `schedule.book` takes a slot
 // `schedule.slots` offers right before the call (`prepare`), with a new `commandId` each call.
 // `schedule.settings.set` saves the world's rules again at the version read before every call.
+//
+// `schedule.calendars.connect` swaps in B's Google connection id (`scheduleCalendarConnectionId`):
+// `NOT_FOUND`, nothing linked. `schedule.calendars.choose` swaps in the id of B's calendar, which
+// is none of A's. The valid calls of `list`, `choose` and `disconnect` talk to the fake calendars
+// behind the real gate, started by `prepare` for that one test: it signs A's connection in, links
+// it through `connect`, and lists A's calendar alone at the fake.
 
 import type { schemas } from '@erp/api-contract';
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { onTestFinished } from 'vitest';
+import { storeTokens } from '../../src/connectors/index.ts';
+import { GOOGLE_TOKEN, startCalendarFake } from '../schedule/calendar-fake.ts';
 import { startCalendlyFake } from '../schedule/calendly-support.ts';
-import type { PrepareCall, ProcedureInputs } from './types.ts';
+import type { PrepareCall, ProcedureInputs, TenantIds } from './types.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -37,7 +46,8 @@ export const SCHEDULE_WORLD_RULES: schemas.ScheduleRulesInput = {
   bufferBeforeMinutes: 0,
   bufferAfterMinutes: 0,
   minLeadHours: 0,
-  maxDaysAhead: 14,
+  // The attacks on the booking callers (isolation/schedule.test.ts) look up to 28 days ahead.
+  maxDaysAhead: 30,
   maxPerDay: null,
 };
 
@@ -45,6 +55,35 @@ export const SCHEDULE_WORLD_RULES: schemas.ScheduleRulesInput = {
 async function calendlyFakeForThisTest(): Promise<void> {
   const fake = await startCalendlyFake();
   onTestFinished(() => fake.close());
+}
+
+/**
+ * Links the tenant's Google connection through `schedule.calendars.connect` and signs it in, its
+ * calendar at the fake for this one test.
+ */
+async function linkedCalendar(call: PrepareCall, ids: TenantIds): Promise<void> {
+  const fake = await startCalendarFake();
+  onTestFinished(() => fake.close());
+  fake.google.calendars.set(ids.scheduleCalendarId, {
+    summary: 'Meetings',
+    accessRole: 'owner',
+    timeZone: 'UTC',
+    events: [],
+  });
+  const connectionId = ids.scheduleCalendarConnectionId;
+  const res = await call('schedule.calendars.connect', { connectionId });
+  if (res.status !== 200) throw new Error(`schedule.calendars.connect answered ${res.status}`);
+  const actor = { userId: null, staffId: null, requestId: 'k1-schedule-calendars' };
+  await storeTokens(getTenantDb(ids.tenantId), actor, {
+    connectionId,
+    flow: 'code',
+    kind: 'connect',
+    tokens: {
+      accessToken: GOOGLE_TOKEN,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      scopes: ['calendar'],
+    },
+  });
 }
 
 /**
@@ -110,6 +149,17 @@ export const procedures: ProcedureInputs = {
       }
     },
   },
+  'schedule.calendars.list': { input: () => undefined, swap: {}, prepare: linkedCalendar },
+  'schedule.calendars.connect': {
+    input: (t) => ({ connectionId: t.scheduleCalendarConnectionId }),
+    swap: { scheduleCalendarConnectionId: 'scheduleCalendarConnectionId' },
+  },
+  'schedule.calendars.choose': {
+    input: (t) => ({ calendarId: t.scheduleCalendarId }),
+    swap: { scheduleCalendarId: 'scheduleCalendarId' },
+    prepare: linkedCalendar,
+  },
+  'schedule.calendars.disconnect': { input: () => undefined, swap: {}, prepare: linkedCalendar },
   'schedule.slots': { input: () => ({ days: 7 }), swap: {} },
   'schedule.book': {
     input: (t) => ({
