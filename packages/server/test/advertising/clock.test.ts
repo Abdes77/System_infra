@@ -9,6 +9,7 @@ import {
   dayStart,
   localDayOf,
   monthOf,
+  notAfter,
   setAdsClockForTests,
 } from '../../src/advertising/core/clock.ts';
 
@@ -97,6 +98,27 @@ describe('days and months', () => {
       expect(() => dayStart('2027-01-01', zone)).toThrow(RangeError);
       expect(() => localDayOf('2027-01-01T00:00:00Z', zone)).toThrow(RangeError);
     }
+  });
+});
+
+describe('a clock that is ahead', () => {
+  const real = new Date('2027-02-10T12:00:00.000Z');
+
+  it('counts as the time of the database, however far it is ahead; one behind stays', () => {
+    for (const env of ['production', 'preview', '']) {
+      vi.stubEnv('APP_ENV', env);
+      for (const now of ['2027-02-10T12:00:00.001Z', '2027-02-10T13:00:00Z', '2030-01-01T00:00Z']) {
+        expect(notAfter(now, real)).toBe(real.toISOString());
+      }
+      expect(notAfter('2027-02-10T12:59:00+01:00', real)).toBe('2027-02-10T11:59:00.000Z');
+    }
+    expect(() => notAfter('2027-02-10', real)).toThrow(RangeError);
+  });
+
+  it('is in tests a time of their own from 5 minutes on', () => {
+    vi.stubEnv('APP_ENV', 'test');
+    expect(notAfter('2027-02-10T12:05:00Z', real)).toBe(real.toISOString());
+    expect(notAfter('2027-02-10T12:05:01Z', real)).toBe('2027-02-10T12:05:01.000Z');
   });
 });
 

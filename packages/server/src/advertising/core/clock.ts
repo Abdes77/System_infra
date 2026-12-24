@@ -43,6 +43,21 @@ export function setAdsClockForTests(now: string | (() => string) | null): void {
   }
 }
 
+/** How far a clock may be ahead and still be meant as the real one, in tests only. */
+const TEST_AHEAD_MS = 5 * 60_000;
+
+/**
+ * `now`, or `real` (the time by the database's clock) when `now` is later: the clock of this process
+ * is ahead. With `APP_ENV=test` a `now` more than 5 minutes ahead is the test's own time, and stays.
+ */
+export function notAfter(now: string, real: Date): string {
+  const given = parseInstant(now);
+  const ahead = given.getTime() - real.getTime();
+  const inTest = (process.env.APP_ENV ?? '').trim().toLowerCase() === 'test';
+  const isAhead = ahead > 0 && !(inTest && ahead > TEST_AHEAD_MS);
+  return (isAhead ? real : given).toISOString();
+}
+
 /** The calendar day of `instant` in `timeZone`. */
 export function localDayOf(instant: string, timeZone: string): string {
   return localDay(parseInstant(instant), timeZone);

@@ -371,3 +371,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADS | TADSS11a | second look at `accounts/` (one account, one tenant); the identities of TikTok and LinkedIn (independent review done on Opus at high) | `git log --oneline --grep '^TADSS11a'` |
 | TADS | TADSS10a | second look at `owned` (whose object a request names); one source for each id, and no composed id from parts of two rows (independent review done on Opus at high) | `git log --oneline --grep '^TADSS10a'` |
 | TADS | TADSS19b | second look at the stop, seal, breaker and exposure command (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS19b'` |
+| TADS | TADSS22a | second look at `figures_read_at`, the archive of spending (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS22a'` |
