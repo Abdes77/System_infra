@@ -121,6 +121,14 @@ export {
 } from './logs.ts';
 export { processOutbox } from './outbox.ts';
 export {
+  type OwnParams,
+  ownColumns,
+  ownRows,
+  type PersonalTable,
+  type PersonalUser,
+  personalUser,
+} from './personal.ts';
+export {
   type AuthDb,
   authDb,
   hostChanges,

@@ -111,9 +111,13 @@ const ENTRY_FUNCTIONS = [
   'openSecret',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
   'outboxRow',
+  // TUP5S01 (part 47, 4): these two and `personalUser` are pure builders; they reach no database.
+  'ownColumns',
+  'ownRows',
   'parseKeyRing',
   // TS10AS04: the input gate of a generated table's plan (zod); a pure check, no database.
   'parseTypeTablePlan',
+  'personalUser',
   'pingDb',
   'planHash',
   'platformApi',
