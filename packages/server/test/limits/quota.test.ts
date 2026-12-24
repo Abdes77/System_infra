@@ -270,6 +270,43 @@ describe('checkQuota', () => {
   });
 });
 
+describe('readers at once (parallel jobs)', () => {
+  it('one reading for all who ask meanwhile: a slower one never drops what was written since', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const answers: (() => void)[] = [];
+    const cache = quotaUsageCache({
+      read: () =>
+        new Promise((resolve) => {
+          answers.push(() => resolve([row('ai_tokens', 10, today, 10)]));
+        }),
+    });
+    const all = Array.from({ length: 20 }, () => cache.usageNow(T1));
+    answers[0]?.();
+    await all[0];
+    cache.note(T1, [item(T1, today, 'ai_tokens', 5)]);
+    // The other readings of the same moment end only now, with what they saw before the write.
+    for (const answer of answers.slice(1)) answer();
+    await Promise.all(all);
+    expect((await cache.usageNow(T1)).ai_tokens?.monthSum).toBe(15);
+    expect(answers).toHaveLength(1);
+  });
+
+  it('a reading that failed is not kept: the next one asks again', async () => {
+    let calls = 0;
+    const cache = quotaUsageCache({
+      read: async () => {
+        calls += 1;
+        if (calls === 1) throw new Error('away');
+        return [row('ai_tokens', 10, '2026-01-01', 10)];
+      },
+    });
+    const both = await Promise.allSettled([cache.usageNow(T1), cache.usageNow(T1)]);
+    expect(both.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect((await cache.usageNow(T1)).ai_tokens?.monthSum).toBe(10);
+    expect(calls).toBe(2);
+  });
+});
+
 describe('the usage stage adds what it wrote to the quota usage (injected writer)', () => {
   /** A Hono app of a tenant's host with the usage stage and one handler adding `ai_tokens`. */
   function stageApp(tenantId: string, write: (batch: UsageItem[]) => Promise<void>) {

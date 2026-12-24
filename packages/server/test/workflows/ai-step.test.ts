@@ -13,7 +13,7 @@
 // model gets the rest. T13F 2: an answer outside the options fails the step and the run with
 // `ai_invalid_output` and the next step never runs.
 import type { ConfigObject } from '@erp/config';
-import type { JsonObject, SqlRunner, UsageItem } from '@erp/db';
+import { type JsonObject, platformApi, type SqlRunner, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -29,6 +29,7 @@ import {
 } from '../../src/adapters/model.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { LAST_ATTEMPT_RUNNER_MS } from '../../src/jobs/workflows-step.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantState } from '../../src/middleware/context.ts';
 import { type RuntimeReader, runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { reducedOutput } from '../../src/procedures/workflows.ts';
@@ -703,6 +704,122 @@ describe('the AI step runs', () => {
     expect(usage).toHaveLength(0);
   }, 30_000);
 
+  describe('the AI tokens of the month (ai.tokens_month)', () => {
+    /** The step's own tokens on the stand-in are above 0, so a limit of one more is one call. */
+    const spentNow = async (tenantId = ws.tenantId) =>
+      (await platformApi().usage_now(tenantId)).find((u) => u.metric === 'ai_tokens')?.monthSum ??
+      0;
+    const spend = (tenantId: string, value: number) =>
+      platformApi().usage_add([
+        { tenantId, day: new Date().toISOString().slice(0, 10), metric: 'ai_tokens', value },
+      ]);
+    const limited = (limits: Record<string, number>) =>
+      setStepRuntime(patched((s) => ({ limits: { ...s.limits, ...limits } })));
+    let was: ReturnType<typeof quotaUsageCache>;
+
+    beforeEach(() => {
+      was = setQuotaUsage(quotaUsageCache());
+    });
+    afterEach(() => {
+      setQuotaUsage(was);
+    });
+
+    it('used up: ai_monthly_limit, no call, no usage, tried once, no request of the day counted', async () => {
+      await spend(ws.tenantId, 500);
+      const counted = () =>
+        withConn('migrator', 'platform', async (c) => {
+          const { rows } = await c.query(
+            `select identifier, value from auth.verification where identifier like $1 order by 1`,
+            [`rate-limit:ai-requests:${ws.tenantId}:%`],
+          );
+          return rows;
+        });
+      const before = await counted();
+      limited({ 'ai.tokens_month': await spentNow(), 'limits.enforce': 1 });
+      const d = await deal(`Month-${tag}`);
+      const runId = await start(W.simple, d.id);
+      const ran = (await runJobs()).filter((j) => j.job === WORKFLOWS_STEP_JOB);
+      const { run: r, steps } = await state(runId);
+      expect(r).toMatchObject({ status: 'failed', error_code: 'ai_monthly_limit' });
+      expect(steps[0]).toMatchObject({ status: 'failed', error_code: 'ai_monthly_limit' });
+      expect(asked).toHaveLength(0);
+      expect(usage).toHaveLength(0);
+      expect(ran.map((j) => j.outcome)).toEqual(['done']);
+      expect(await counted()).toEqual(before);
+    }, 30_000);
+
+    it('one token left: asked; what the call spent stops the next step without a new reading', async () => {
+      await spend(ws.tenantId, 1);
+      limited({ 'ai.tokens_month': (await spentNow()) + 1, 'limits.enforce': 1 });
+      const d = await deal(`Month-edge-${tag}`);
+      const first = await run(W.simple, d.id);
+      expect((await state(first)).run.status).toBe('done');
+      const second = await run(W.simple, d.id);
+      expect((await state(second)).run).toMatchObject({
+        status: 'failed',
+        error_code: 'ai_monthly_limit',
+      });
+      expect(asked).toHaveLength(1);
+      expect(usage).toHaveLength(1);
+    }, 30_000);
+
+    it('no value, or a tenant whose limits observe: asked; observe counts over.ai.tokens_month', async () => {
+      await spend(ws.tenantId, 500);
+      const d = await deal(`Month-open-${tag}`);
+      limited({ 'limits.enforce': 1 });
+      expect((await state(await run(W.simple, d.id))).run.status).toBe('done');
+      expect(metricsOf(usage[0] ?? [])).not.toHaveProperty('over.ai.tokens_month');
+      limited({ 'ai.tokens_month': 1, 'limits.enforce': 0 });
+      expect((await state(await run(W.simple, d.id))).run.status).toBe('done');
+      expect(metricsOf(usage[1] ?? [])).toMatchObject({
+        ai_requests: 1,
+        'over.ai.tokens_month': 1,
+      });
+      expect(asked).toHaveLength(2);
+    }, 30_000);
+
+    it("another tenant's tokens never count", async () => {
+      const own = await spentNow();
+      const other = await crmWorkspace('standard', []);
+      await spend(other.tenantId, own + 1_000);
+      limited({ 'ai.tokens_month': own + 1, 'limits.enforce': 1 });
+      const d = await deal(`Month-other-${tag}`);
+      expect((await state(await run(W.simple, d.id))).run.status).toBe('done');
+      expect(asked).toHaveLength(1);
+    }, 60_000);
+
+    it('20 steps at once: at most the calls already under way pass the limit, then none', async () => {
+      const N = 20;
+      const limits = { 'ai.tokens_month': (await spentNow()) + 1, 'limits.enforce': 1 };
+      const step = () =>
+        runnerOf('ai')?.(contextOf(new AbortController().signal, false, limits)) as Promise<{
+          kind: string;
+          code?: string;
+        }>;
+      const codes = (outcomes: { kind: string; code?: string }[]) =>
+        outcomes.map((o) => o.code ?? o.kind);
+      // The worst case: every step asks the quota before any call has ended.
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      behaviour = async (input) => {
+        await held;
+        return realHooks.ask(input);
+      };
+      const all = Array.from({ length: N }, step);
+      await vi.waitFor(() => expect(asked).toHaveLength(N));
+      release();
+      expect(codes(await Promise.all(all))).toEqual(Array(N).fill('done'));
+      // From the first written usage on, none passes.
+      expect(codes(await Promise.all(Array.from({ length: N }, step)))).toEqual(
+        Array(N).fill('ai_monthly_limit'),
+      );
+      expect(asked).toHaveLength(N);
+      expect(usage.flat().filter((u) => u.metric === 'ai_requests')).toHaveLength(N);
+    }, 30_000);
+  });
+
   it('a rendered instruction over AI_STEP_LIMITS.inputChars: too_large, no call, nothing counted', async () => {
     // Each value within the formula engine's text limit (10,000); together over the cap.
     const d = await deal(`Long-${tag}`, { [DESCRIPTION]: 'x'.repeat(9_999) });
@@ -776,20 +893,24 @@ describe('the AI step runs', () => {
   }, 30_000);
 });
 
-describe('the call’s abort signal', () => {
-  /** A step context as the job builds it, for a template with no placeholder. */
-  function contextOf(signal: AbortSignal, lastAttempt: boolean): StepContext {
-    const ctx = {
-      job: { tenantId: ws.tenantId, signal, lastAttempt },
-      step: aiStep(newId(), '[simple] Classify the deal.', 'verdict'),
-      features: ['workflows.core', 'workflows.ai'],
-      limits: {},
-    } as unknown as StepContext;
-    // No placeholder: the evaluator is never asked.
-    bindEvaluator(ctx, {} as StepEvaluator);
-    return ctx;
-  }
+/** A step context as the job builds it, for a template with no placeholder. */
+function contextOf(
+  signal: AbortSignal,
+  lastAttempt: boolean,
+  limits: Record<string, number> = {},
+): StepContext {
+  const ctx = {
+    job: { tenantId: ws.tenantId, signal, lastAttempt },
+    step: aiStep(newId(), '[simple] Classify the deal.', 'verdict'),
+    features: ['workflows.core', 'workflows.ai'],
+    limits,
+  } as unknown as StepContext;
+  // No placeholder: the evaluator is never asked.
+  bindEvaluator(ctx, {} as StepEvaluator);
+  return ctx;
+}
 
+describe('the call’s abort signal', () => {
   it('an attempt before the last gives the call the job’s own signal', async () => {
     const controller = new AbortController();
     const outcome = await runnerOf('ai')?.(contextOf(controller.signal, false));
@@ -829,12 +950,13 @@ describe('the runner’s constants and codes', () => {
     expect(LAST_ATTEMPT_MS).toBe(LAST_ATTEMPT_RUNNER_MS);
   });
 
-  it('the five codes of the AI step are run codes, each with its text', () => {
+  it('the codes of the AI step are run codes, each with its text', () => {
     for (const code of [
       'ai_declined',
       'ai_invalid_output',
       'ai_unavailable_route',
       'ai_daily_limit',
+      'ai_monthly_limit',
       'ai_request_refused',
       'too_large',
     ]) {

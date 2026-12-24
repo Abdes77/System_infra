@@ -10,7 +10,13 @@
 // provider's own app holds the lead; an AI message queued before a member's hold is withheld at
 // send, the AI's own handover message is not; `inbox.handoff` reaches the right members; and
 // KINB7, races between a member's reply and an AI turn cut at a seeded point.
-import { commitChange, type Json, type OutboxEvent } from '@erp/db';
+import {
+  commitChange,
+  type Json,
+  type OutboxEvent,
+  platformApi,
+  type UsageItem,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
@@ -34,6 +40,7 @@ import { inboxRecords } from '../../../src/inbox/records.ts';
 import { INBOX_SEND_JOB, runSend, sendHooks } from '../../../src/inbox/send/job.ts';
 import { applySignals } from '../../../src/inbox/signals.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../../src/limits/quota.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
 import { recipientAccess } from '../../../src/notifications/recipient.ts';
 import {
@@ -110,15 +117,24 @@ const VIEWER_ROLE = '0190f200-0000-7000-8000-000000002003';
 const tenants: string[] = [];
 let transport: MemoryTestTransport;
 let limit: number | undefined;
+/** Limits by their full key, laid beside `aiRequests`. */
+let limits: Record<string, number>;
+let written: UsageItem[];
 
 beforeEach(() => {
   transport = new MemoryTestTransport();
   sendHooks.testTransport = transport;
   limit = undefined;
-  inboxModelHooks.writeUsage = async () => {};
+  limits = {};
+  written = [];
+  inboxModelHooks.writeUsage = async (batch) => {
+    written.push(...batch);
+  };
   inboxModelHooks.runtime = {
     get: async () =>
-      ({ limits: limit === undefined ? {} : { aiRequests: limit } }) as unknown as TenantState,
+      ({
+        limits: { ...limits, ...(limit === undefined ? {} : { aiRequests: limit }) },
+      }) as unknown as TenantState,
   };
   // Past the debounce.
   replyHooks.now = () => new Date(Date.now() + 6_000);
@@ -734,6 +750,46 @@ describe('takeover: the inbox.handoff notification', () => {
       `inbox.handoff:ai_limit:${day(new Date(Date.now() + 6_000))}`,
       `inbox.handoff:ai_limit:${day(tomorrow)}`,
     ]);
+  });
+
+  it('the AI tokens of the month used up: nothing is sent, the members are told, the run is not tried again', async () => {
+    const w = await world();
+    const was = setQuotaUsage(quotaUsageCache());
+    try {
+      await platformApi().usage_add([
+        {
+          tenantId: w.t.tenantId,
+          day: new Date().toISOString().slice(0, 10),
+          metric: 'ai_tokens',
+          value: 500,
+        },
+      ]);
+      limits = { 'ai.tokens_month': 500, 'limits.enforce': 1 };
+      const model = scripted([textStep(REPLY)]);
+      const conversationId = await inbound(w, testMessage({ text: 'Hello?' }));
+      // Answers nothing (`again` or a throw would run it again).
+      expect(await run(w.t, conversationId)).toBeUndefined();
+      expect(model.doGenerateCalls).toHaveLength(0);
+      expect(written).toEqual([]);
+      expect(await outOf(w.t, conversationId)).toEqual([]);
+      const turns = await rows<{ outcome: string; tokens: number }>(
+        w.t,
+        `select outcome, tokens from tenant.inbox_ai_turns
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [conversationId],
+      );
+      expect(turns).toEqual([{ outcome: 'limit', tokens: 0 }]);
+      const told = (await handoffs(w.t)).filter((n) => n.user_id === w.member.userId);
+      expect(told.map((n) => n.record_id)).toEqual([conversationId]);
+      // The plan is raised: the customer's next message is answered.
+      limits = { 'ai.tokens_month': 100_000, 'limits.enforce': 1 };
+      await inbound(w, testMessage({ text: 'Anyone there?' }));
+      await run(w.t, conversationId);
+      expect(model.doGenerateCalls.length).toBeGreaterThan(0);
+      expect(await outOf(w.t, conversationId)).toHaveLength(1);
+    } finally {
+      setQuotaUsage(was);
+    }
   });
 });
 

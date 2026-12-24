@@ -31,3 +31,14 @@ path and `ai-map.ts` do, so a worker would see its own spending up to 60 seconds
 `limits.enforce` is 1 or the deployment sets `LIMITS_ENFORCE=1`; else it counts
 `over.ai.tokens_month` (design part 6, 2.10). A tenant without a value for `ai.tokens_month` has no
 quota.
+
+## 2. Reproduced on main's code
+
+Tests first, on the unchanged sources: 13 red of 85 in five files, 72 green. Red for the reason
+reported: with 500 tokens spent of 500 and `limits.enforce` 1 the model was asked by the workflow
+step, the inbox reply and the knowledge extraction, and usage was written.
+
+A second fault, found by asking many jobs at once: `quotaUsageCache` (`limits/quota.ts`) let every
+caller of a cold entry make its own reading, and a slower one put its older figure over the entry,
+so what the process had written meanwhile was forgotten for up to 60 seconds (10 instead of 15 in
+the test).
