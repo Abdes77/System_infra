@@ -513,6 +513,41 @@ describe('trials.extend', () => {
     expect(res.data).toMatchObject({ billing: { billingState: 'trialing' } });
   });
 
+  it('past a stored shut date: that one is cleared and the audit row names it; a later one stays', async () => {
+    const until = future(20);
+    const [same, early, late] = [until, future(10), future(40)];
+    for (const [shut, stays, trialEnd] of [
+      [early, false, 5],
+      [same, false, 5],
+      // Ended, and read-only until that date.
+      [early, false, -1],
+      [late, true, 5],
+    ] as const) {
+      const tenantId = await newTenant();
+      await setTrialEnd(tenantId, trialEnd);
+      await sql(
+        `insert into platform.tenant_overrides (tenant_id, shut_until)
+         values ($1::uuid, $2::timestamptz)
+         on conflict (tenant_id) do update set shut_until = excluded.shut_until`,
+        [tenantId, shut],
+      );
+      const res = await extend(tenantId, { until });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(res.data).toMatchObject({
+        billing: { billingState: 'trialing', trialEndsAt: until, shutUntil: stays ? shut : null },
+      });
+      const [audit] = await staffAuditRows(owner.staffId, `tenant:${tenantId}`);
+      const detail = JSON.parse(audit?.detail as string);
+      expect(detail.clearedShutUntil).toBe(stays ? undefined : shut);
+      expect(detail).toMatchObject({ reason: 'Waiting for their purchase order', until });
+      // One second after the new end it is read-only, not closed: the days of the policy count.
+      await setTrialEnd(tenantId, -1);
+      expect((await call('overrides.get', { tenantId })).data).toMatchObject({
+        billing: { billingState: 'restricted' },
+      });
+    }
+  });
+
   it('refuses a tenant without a card-less trial: none, closed, paid, or paid and ended', async () => {
     const noTrial = await newTenant();
     const closed = await newTenant();

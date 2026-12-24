@@ -224,10 +224,12 @@ function dying(step: number, after: boolean): { deps: BillingDeps; died: () => b
         };
       },
     });
-  const { subscriptions } = rig.stripe;
+  const watchedReads = {
+    subscriptions: watched(rig.stripe.subscriptions),
+    invoices: watched(rig.stripe.invoices),
+  };
   const stripe = new Proxy(rig.stripe, {
-    get: (from, name) =>
-      name === 'subscriptions' ? watched(subscriptions) : Reflect.get(from, name),
+    get: (from, name) => Reflect.get(name in watchedReads ? watchedReads : from, name),
   });
   const { onPaid } = watched({ onPaid: rig.deps.onPaid as (id: string) => Promise<void> });
   const platform: PlatformApi = watched(platformApi());

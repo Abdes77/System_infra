@@ -304,7 +304,9 @@ export const trialsOffersEnd = impl.trials.offers.end.handler(
  * Only a tenant that is not closed and whose trial is card-less (`trial_ends_at` set, never a row
  * in `auth.subscription` but for one whose first payment never came: `billing_state` rule 3), running
  * or just ended, is accepted (`VALIDATION`, `tenantId`, `no_trial`). The `override_*` columns of
- * the tenant's overrides row record who, when and why.
+ * the tenant's overrides row record who, when and why. A stored fixed shut date that is not after
+ * `until` is cleared with it, and the audit row names it (`clearedShutUntil`): it would close the
+ * workspace for good at the very end of the longer trial. A later one stays.
  */
 export const trialsExtend = impl.trials.extend.handler(async ({ input, context, errors }) => {
   const now = new Date();
@@ -349,14 +351,25 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
       'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
       [input.tenantId, (until as Date).toISOString()],
     );
+    const [dates] = await tx.query<{ shut_until: Date | null }>(
+      'select shut_until from platform.tenant_overrides where tenant_id = $1::uuid for update',
+      [input.tenantId],
+    );
+    const shutUntil = dates?.shut_until ?? null;
+    const cleared = shutUntil !== null && shutUntil <= (until as Date) ? shutUntil : null;
     await tx.query(
       `update platform.tenant_overrides
-          set override_reason = $2, override_by = $3::uuid, override_at = now()
+          set override_reason = $2, override_by = $3::uuid, override_at = now(),
+              shut_until = case when $4::boolean then null else shut_until end
         where tenant_id = $1::uuid`,
-      [input.tenantId, reason, context.staff.staffId],
+      [input.tenantId, reason, context.staff.staffId, cleared !== null],
     );
     await context.audit.record(tx, {
-      detail: { reason, until: (until as Date).toISOString() },
+      detail: {
+        reason,
+        until: (until as Date).toISOString(),
+        ...(cleared ? { clearedShutUntil: cleared.toISOString() } : {}),
+      },
     });
   });
   return (await readOverrides(input.tenantId)) as Overrides;

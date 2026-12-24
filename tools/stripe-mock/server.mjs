@@ -819,6 +819,8 @@ export async function startStripeMock(options = {}) {
     const items = [...state.invoices.values()].filter(
       (inv) =>
         (params.customer === undefined || inv.customer === params.customer) &&
+        (params.subscription === undefined ||
+          inv.parent?.subscription_details?.subscription === params.subscription) &&
         (params.status === undefined || inv.status === params.status) &&
         (gte === null || inv.created >= gte) &&
         (gt === null || inv.created > gt) &&
@@ -1080,7 +1082,10 @@ export async function startStripeMock(options = {}) {
     return sub;
   }
 
-  /** A renewal: a paid invoice clears a past-due subscription, a failed one makes it past due. */
+  /**
+   * A renewal: a paid invoice clears a past-due subscription, and what it still owed is paid with it
+   * (without an event of its own); a failed one makes it past due and stays open.
+   */
   async function renew(subId, outcome) {
     const sub = subscriptionOf(subId);
     const failed = outcome === 'failed';
@@ -1090,6 +1095,11 @@ export async function startStripeMock(options = {}) {
     const status = failed ? 'past_due' : 'active';
     const previous = sub.status === status ? null : { status: sub.status };
     sub.status = status;
+    if (!failed) {
+      for (const owed of listInvoices({ subscription: subId, status: 'open', limit: 100 }).data) {
+        Object.assign(owed, { status: 'paid', amount_paid: owed.amount_due, amount_remaining: 0 });
+      }
+    }
     await send(failed ? 'invoice.payment_failed' : 'invoice.paid', invoice);
     if (previous) await send('customer.subscription.updated', sub, previous);
     return invoice;

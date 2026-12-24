@@ -23,7 +23,8 @@
 //                                starts after the payment. A running clock keeps its start; an event
 //                                that is not newer counts only when Stripe says the subscription is
 //                                unpaid now; one about the invoice paid last never does.
-//   invoice.paid                 stops the clock. Late: it stops a newer one. As above, the other way.
+//   invoice.paid                 stops the clock, once Stripe says that nothing is owed any more (see
+//                                "The debt"). Late: it would stop a newer one, but that debt is seen too.
 // Tests: test/billing/events-again.test.ts, every kind twice, after a failure and at the same moment.
 //
 // The order (step TUI08S13b). Stripe promises none, so what an event says of a subscription is never
@@ -46,6 +47,16 @@
 // cancelled as a second one, whose end is still to come. A save changes the token of the subscription
 // (`tokenOf`) even when it leaves the row as it was, so an answer of Stripe from before it is not
 // written over it. Tests: test/billing/events-order.test.ts.
+//
+// The debt (24 December 2026). A paid invoice need not be the one that failed: an extra one of the
+// subscription, or one made by hand at Stripe without a subscription, says nothing about the debt. So
+// while the clock runs, `invoice.paid` is only the occasion to ask Stripe (`nothingOwed`): three reads
+// at the same time, none while no clock runs. Something is owed: the clock runs on, and the payment of
+// that asks again. No answer: the event fails and comes again. An invoice that staff mark as paid
+// outside Stripe sends `invoice.paid` like any other. One they void or write off sends
+// `invoice.voided` or `invoice.marked_uncollectible`, which are not among `HANDLED_EVENTS`: a voided
+// one is no debt when Stripe is asked the next time, one written off during this debt still is.
+// Tests: test/billing/debt-settled.test.ts.
 //
 // No lock is held while Stripe is asked: a save names the state it was decided on and is refused when
 // that changed, and the round starts again. Old servers beside new ones (the release): they record
@@ -112,9 +123,8 @@ const DEFAULT_PLAN = 'standard';
 /** How often a change that lost against another one is decided anew. */
 const ROUNDS = 5;
 
-/** Statuses of a subscription whose invoice is overdue, and of one that is paid up. */
+/** Statuses of a subscription whose invoice is overdue. */
 const OVERDUE: ReadonlySet<string> = new Set(['past_due', 'unpaid']);
-const PAID_UP: ReadonlySet<string> = new Set(['active', 'trialing']);
 
 /** Statuses Stripe never undoes. */
 const ENDED: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
@@ -589,7 +599,62 @@ interface Applying {
   state: BillingEventState;
 }
 
-/** The clock of non-payment: started by a failed payment, stopped by a paid invoice. */
+/** The invoice of a payment event, and whose it is. */
+interface PaidInvoice {
+  id: string | null;
+  subscriptionId: string | null;
+  customerId: string | null;
+}
+
+/**
+ * Whether nothing is owed any more, as Stripe has it now, after `paid` was paid. Asked about the
+ * invoice's subscription, also one that has ended: its last debt can still be paid. A workspace that
+ * bought another one since is not held up by the debts of the old one. An invoice without a subscription
+ * says nothing about one, so everything of its customer is asked for. Owed is:
+ *   - an open invoice whose payment was tried, or whose due date has passed. One made a moment ago, to
+ *     be charged next, is no debt yet: when that fails, its event starts a clock of its own;
+ *   - one written off (`uncollectible`) since `since`, when this debt began: Stripe may do so by itself
+ *     after the last try, so it is not taken for forgiven. Staff void an invoice they give up;
+ *   - whatever a subscription is overdue for that is not listed yet, as the later invoices of an
+ *     `unpaid` one, which Stripe leaves as drafts. When the paid one is its newest, the status is only
+ *     not changed yet; when it is not, the payment of the newest asks again.
+ * Asked as `subscriptionNow` asks, at the same time, so that it is over in the same ten seconds.
+ */
+async function nothingOwed(deps: BillingDeps, paid: PaidInvoice, since: Date): Promise<boolean> {
+  const stripe = deps.stripe ?? stripeClient();
+  const { subscriptionId, customerId } = paid;
+  if (!subscriptionId && !customerId) return false;
+  const of = subscriptionId ? { subscription: subscriptionId } : { customer: customerId as string };
+  const invoices = (status: 'open' | 'uncollectible') =>
+    stripe.invoices.list({ ...of, status, limit: 100 }, EVENT_READ);
+  const overdue = async (): Promise<boolean> => {
+    if (subscriptionId) {
+      const sub = await subscriptionNow(deps, subscriptionId);
+      return OVERDUE.has(sub.status) && idOf(sub.latest_invoice) !== paid.id;
+    }
+    const subs = await stripe.subscriptions.list({ ...of, limit: 100 }, EVENT_READ);
+    return subs.data.some((sub) => OVERDUE.has(sub.status));
+  };
+  const [stillOverdue, open, writtenOff] = await Promise.all([
+    overdue(),
+    invoices('open'),
+    invoices('uncollectible'),
+  ]);
+  const now = Date.now();
+  const due = (invoice: Stripe.Invoice) =>
+    invoice.due_date ? invoice.due_date * 1000 <= now : invoice.attempted;
+  const ofThisDebt = (invoice: Stripe.Invoice) => {
+    const at = invoice.status_transitions?.marked_uncollectible_at;
+    return !at || at >= Math.floor(since.getTime() / 1000);
+  };
+  return !(stillOverdue || open.data.some(due) || writtenOff.data.some(ofThisDebt));
+}
+
+/**
+ * The clock of non-payment: started by a failed payment, stopped by a paid invoice when nothing is
+ * owed any more (`nothingOwed`). A payment while no clock runs is only noted, by its time: a failure
+ * from before it is then not believed.
+ */
 async function invoiceEvent(
   { api, deps, at, state }: Applying,
   invoice: Stripe.Invoice,
@@ -605,15 +670,22 @@ async function invoiceEvent(
     const row = await findSubscription(subscriptionId, deps.db);
     if (!(row && isCurrent(row)) && (await subscriptionSeats(tenantId, deps.db)) !== null) return;
   }
+  const paid = { id: invoice.id ?? null, subscriptionId, customerId };
   for (let round = 0; round < ROUNDS; round += 1) {
     const seen = await api.billing_clock_at(tenantId);
-    let asOf = at;
-    if (seen && at <= seen) {
-      // Not newer than what is known: it counts only when Stripe says so now.
-      if (!subscriptionId) return;
-      asOf = new Date();
-      const sub = await subscriptionNow(deps, subscriptionId);
-      if (!(failed ? OVERDUE : PAID_UP).has(sub.status)) return;
+    // Not newer than what is known: it counts only as what Stripe says now.
+    const older = seen !== null && at <= seen;
+    const asOf = older ? new Date() : at;
+    if (failed) {
+      if (older) {
+        if (!subscriptionId) return;
+        const sub = await subscriptionNow(deps, subscriptionId);
+        if (!OVERDUE.has(sub.status)) return;
+      }
+    } else {
+      // Read after `seen`: a clock that starts from here on refuses the save.
+      const running = (await api.tenant_runtime(tenantId))?.pastDueSince ?? null;
+      if (running ? !(await nothingOwed(deps, paid, running)) : older) return;
     }
     const since = failed ? at : null;
     const saved = await unless(['TENANT_NOT_FOUND'], () =>
