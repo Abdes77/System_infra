@@ -75,3 +75,4 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TVSP2: the planted leak was shown red with its undo blocks (187, 2 and 12 cases); K1 0 of 3,384, K2 100 % on 486ce89d9.
 - TUI10: 5 of 20 closed, S06 built and NOT reviewed, head 39119680a, `autobuild/handoff/TUI10.md`.
 - TS10B: 15 of 41, `autobuild/RUN.md`; before TS10BS14 merge main and correct the plan of TS10BS15 (an index on left(f, 200) or a numeric column is never used under row security; md5(f) is). Check-in trig_01XGAMALkeciT2pgLJJo4RUY.
+- TUI01: part A 4 of 9, head d67d8871, `autobuild/handoff/TUI01/HANDOVER.md`; next: merge main (about ten conflicts, two in permissions code: reviewed), then S05. TUI02, TUI04, TUI10 wait for part A.

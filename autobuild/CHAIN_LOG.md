@@ -500,3 +500,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 07:51 UTC: pull request 199 = bundle 7 (TS9B + T20B on 640ee88df, bbe0be5c2); lands in place of 198 when green, else 198 alone.
 - 2026-12-24 07:52 UTC: GitHub's machines queue: the runs of T20B's branch and of 198 cancelled (superseded by bundle 7, 199); 198 left the lane.
 - 2026-12-24 07:53 UTC: TS7B READY (192, b0c04a8bf); TS9B's report good but K1, K2, K4 still to come; TVSP2's planted leak red as wanted; TUI10 and TS10B parked. Bundle 7 is 439e2b41a with T20B's last commit.
+- 2026-12-24 07:55 UTC: TUI01 parked (4 of 9 of part A); its dialog repair 651779442 is in bundle 7 and on the board.
