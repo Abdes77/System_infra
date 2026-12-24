@@ -60,11 +60,11 @@ packages/db/migrations/*/33*` shows 3300, 3301, 3302 and 3310; `pnpm install`, `
 `--target moved --no-generated` exit 0. Then look in the difference the merge brought for: a new caller that writes
 records or names a record table in SQL without `tableOf` or `refuseWhileMoving`; a new table of schema `tenant` that
 `rule_of_restore` must know (`packages/db/test/restore/rule.test.ts` says so; it happened with
-`country_pack_entities`, and 3813 is the pattern: under `Plan changes needed:`, since this step writes no migration);
-a skipped test that `KNOWN_SKIPS` of `autobuild/steps/ts10b-tests.mjs` does not have, in a folder the checks of the
-steps to come run; a clause of a frozen document both sides changed without a merge record line; the sums of
-`tools/accept/suites.json` over 12,600 s or 16,200 s. Repair what is this track's; the rest goes under `Plan changes
-needed:`.
+`country_pack_entities`, and 3813 is the pattern, 3814 the last file that makes the function: under `Plan changes
+needed:`, since this step writes no migration); a skipped test that `KNOWN_SKIPS` of `autobuild/steps/ts10b-tests.mjs`
+does not have, in a folder the checks of the steps to come run; a clause of a frozen document both sides changed
+without a merge record line; the sums of `tools/accept/suites.json` over 12,600 s or 16,200 s. Repair what is this
+track's; the rest goes under `Plan changes needed:`.
 
 **The test**, on `moved`, in `packages/server-admin`, which may use `@erp/server`, `@erp/jobs` and `@erp/records`. A
 tenant with a json type of 30,000 records seeded with one `insert ... select`; `TYPE_MOVE_FLAG_AT=1000000`, so that
@@ -81,6 +81,10 @@ would make the next `pnpm db:migrate --target test` create its table. Use the he
 `commitChange`, `createRecordStore` and the queue read only the process environment, so a test that uses them imports
 a support file that sets `process.env` from `localDbEnv('moved')` at import (`packages/records/test/move/support.ts`,
 made by TS10BS14); such a file never also uses `test`.
+
+A new case that builds an index concurrently beside other test files uses its own scratch database, as
+`packages/db/test/generated/again.test.ts` does since the review of TS10BS12: on the shared `moved` such a build and
+an open transaction of another file wait for each other.
 
 Titles starting as written:
 

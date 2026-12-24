@@ -54,25 +54,28 @@ and respect `ctx.tenantIds`:
 - `record_type_move_failed`, `warning`, subject kind `tenant`: rows in `failed`, **or in any state but `cancelled` and
   `reverted`** with a `last_error.code` other than `table_cap`: a table that cannot be made leaves the type `planned`,
   an index that fails or a value that does not fit leaves it `moved`, a window that finds no room for an hour leaves
-  it `ready`, a cleaning that stops leaves `check_failed` on a `moved` one. Not a list of codes: the phase has more of
-  them than have a text (under "Read"), and a type whose table is never made must not be silent. A refused or
-  withdrawn request (`unknown_type`, `too_small`) is mirrored as `cancelled` and a cancelled failure keeps its code,
-  so neither raises. Key `record_type_move_failed:<tenant id>:<type id>`; params `tenantId` uuid, `typeId` uuid,
-  `reason`: `index_failed`, `table_mismatch`, `plan_mismatch`, `ddl_failed`, `value_not_castable`, `window_waiting`,
-  `check_failed`, `window_timeout`, or `other` for every code without a text of its own.
+  it `ready`, a cleaning that stops leaves `check_failed` on a `moved` one. One exception: `index_failed` is there
+  from the first failed build on, and the phase tries three times; while `ddl_pending` is true it still tries (after
+  the third time the index is `failed` and no longer waits), so such a row does not raise. Not a list of codes: the
+  phase has more of them than have a text (under "Read"), and a type whose table is never made must not be silent. A
+  refused or withdrawn request (`unknown_type`, `too_small`) is mirrored as `cancelled` and a cancelled failure keeps
+  its code, so neither raises. Key `record_type_move_failed:<tenant id>:<type id>`; params `tenantId` uuid, `typeId`
+  uuid, `reason`: `index_failed`, `table_mismatch`, `plan_mismatch`, `ddl_failed`, `value_not_castable`,
+  `window_waiting`, `check_failed`, `window_timeout`, or `other` for every code without a text of its own.
 - `record_type_move_capped`, `info`, subject kind `tenant`: rows whose `last_error.code` is `table_cap`. Key and
   params the same without `reason`.
 - Titles and bodies in plain words naming only declared params: what happened, that nothing was lost and the type is
   still served, what to do (repair the value and retry, or cancel; for the cap: raise `maxTablesPerDatabase` or
   cancel). No label or key of a tenant.
 
-Tests on `test` with plain rows in `platform.record_type_moves`, written as `erp_admin` with `ddl_pending` false.
-Titles starting as written: "a failed move is raised with its reason and resolved after a retry"; "a planned type
-whose table does not match and a moved one whose index failed are raised"; "a window that finds no room is raised"; "a
-planned type with a code of the phase that has no text is raised as other"; "a cleaning that stopped is raised on the
-moved type"; "a cancelled or reverted type raises nothing, whatever its last error"; "an unknown code is other"; "a
-type waiting at the cap is raised and resolved when it is planned"; "a closed tenant raises nothing". The test that
-lists all rules gets the two lines.
+Tests on `test` with plain rows in `platform.record_type_moves`, written as `erp_admin` with `ddl_pending` false (but
+one row of the case on retries, taken away again in its `finally`). Titles starting as written: "a failed move is
+raised with its reason and resolved after a retry"; "a planned type whose table does not match and a moved one whose
+index failed are raised"; "an index build that is still being retried raises nothing"; "a window that finds no room is
+raised"; "a planned type with a code of the phase that has no text is raised as other"; "a cleaning that stopped is
+raised on the moved type"; "a cancelled or reverted type raises nothing, whatever its last error"; "an unknown code is
+other"; "a type waiting at the cap is raised and resolved when it is planned"; "a closed tenant raises nothing". The
+test that lists all rules gets the two lines.
 
 ## Done when
 

@@ -39,7 +39,7 @@
     "Q33.64": "Finding of TS10AS03: an app role cannot change kind or text_class of a column row that has left requested (migration 3302), and the generated phase refuses a plan that disagrees with a made column",
     "Q33.65": "Finding of TS10AS06: the platform row cannot keep an outdated ddl_pending when the generated phase and a report of the tenant overlap (both read and mirror under one lock)",
     "Q33.67": "Finding TS10A-F3: the restore functions of migration 3810, which erp_admin may call, cannot make, change or delete a placement or a column row, nor write the old tables records and record_index of a tenant in the layout split (migration 3812), closed and reviewed before any step lets a placement choose a table",
-    "Q33.69": "The restore functions, which run as the migrator and which erp_admin may call, refuse every table on which erp_admin has no insert or delete right unless a restore must replace it, and leave tenant.storage_state as it is, refusing a swap when it differs (migration 3811); a test walks the whole restore manifest",
+    "Q33.69": "The restore functions, which run as the migrator and which erp_admin may call, refuse every table on which erp_admin has no insert or delete right unless a restore must replace it, and leave tenant.storage_state as it is, refusing a swap when it differs (migration 3811), and by name the tables sites, site_versions, site_approvals and site_flags, whose rows only a trigger guards (migration 3814); a test walks the whole restore manifest and asks that a kept table with a trigger is refused",
     "Q33.68": "A transaction one tenant leaves open never holds up the generated phase for another tenant: the repair of TS10AS17 stays, and every lock and DDL this track adds to the phase waits at most its lock timeout",
     "Q33.66": "A tenant export holds each record of a moved type once; a tenant restore brings the records of a moved type back or refuses with a clear code"
   },
@@ -67,7 +67,7 @@
     },
     {
       "id": "K4",
-      "name": "Upgrade under load (migrations 3302, 3811, 3812, 3813)",
+      "name": "Upgrade under load (migrations 3302, 3811, 3812, 3813, 3814)",
       "target": "0 failed requests of at least 5,000",
       "how": "pnpm kpi:k4 --gate",
       "step": "TS10BS32"
@@ -672,6 +672,54 @@
         "packages/db/test/contract",
         "packages/db/test/generated/apply.test.ts",
         "packages/db/migrations",
+        "autobuild/steps/ts10b-tests.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS10BS12a",
+      "title": "After TS10A is merged: migration 3814, the restore functions refuse the websites, their versions, approvals and flags",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A hole through which staff code could plant the yes a website goes online with, in a function that runs with the owner's rights over every tenant table, so opus at high for build and review, by an agent that did not see the work; TS10BS19 reviews it again.",
+      "depends_on": [
+        "TS10BS09a",
+        "TS10BS12"
+      ],
+      "covers": [
+        "Q33.69"
+      ],
+      "checks": [
+        "test -d autobuild/archive/TS10A || { echo 'autobuild/archive/TS10A is missing: merge claude/final-build-ts10a (or a main that has it) first'; exit 1; }; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS12a --min=200 packages/db/test/restore packages/db/test/contract packages/server-admin/test/restore packages/server/test/isolation/tenant-restore.test.ts -- 'tenant restore: restore_stage_put and restore_swap write no website, version, approval or flag' 'a kept table that a trigger guards must be refused' 'every table of the manifest has the treatment its kind asks for' 'no table is named in the rule without need' 'KR2: replaces A'",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate --target test && pnpm db:migrate --target moved --no-generated && pnpm check:migrations",
+          "timeout_s": 900
+        },
+        "f=$(ls packages/db/migrations/tenant/381[4-9]_*.sql | tail -n 1); for t in sites site_versions site_approvals site_flags country_pack_entities record_type_move_dirty; do grep -q \"'$t'\" \"$f\" || { echo \"$f does not name $t\"; exit 1; }; done",
+        "grep -q \"Failed first:\" autobuild/reports/TS10BS12a.md",
+        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep \"docs/contracts/tenancy.md\" | grep -q \"TS10BS12a.review.md\"",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS12a.md || { echo 'autobuild/reports/TS10BS12a.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/migrations/tenant/3810_restore_stage.sql",
+        "packages/db/migrations/tenant/3811_restore_rule.sql",
+        "packages/db/migrations/tenant/3812_restore_rule_placements.sql",
+        "packages/db/migrations/tenant/3813_restore_rule_country_packs.sql",
         "autobuild/steps/ts10b-tests.mjs"
       ],
       "review": {
@@ -1368,7 +1416,7 @@
       "checks": [
         "test -d autobuild/archive/TS10A || { echo 'autobuild/archive/TS10A is missing: merge claude/final-build-ts10a (or a main that has it) first'; exit 1; }; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS28a --min=30 packages/server-admin/test/fleet -- 'a failed move is raised with its reason and resolved after a retry' 'a planned type whose table does not match and a moved one whose index failed are raised' 'a window that finds no room is raised' 'a planned type with a code of the phase that has no text is raised as other' 'a cleaning that stopped is raised on the moved type' 'a cancelled or reverted type raises nothing, whatever its last error' 'an unknown code is other' 'a type waiting at the cap is raised and resolved when it is planned' 'a closed tenant raises nothing'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS28a --min=30 packages/server-admin/test/fleet -- 'a failed move is raised with its reason and resolved after a retry' 'a planned type whose table does not match and a moved one whose index failed are raised' 'an index build that is still being retried raises nothing' 'a window that finds no room is raised' 'a planned type with a code of the phase that has no text is raised as other' 'a cleaning that stopped is raised on the moved type' 'a cancelled or reverted type raises nothing, whatever its last error' 'an unknown code is other' 'a type waiting at the cap is raised and resolved when it is planned' 'a closed tenant raises nothing'",
           "timeout_s": 900
         },
         {

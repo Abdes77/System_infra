@@ -1,9 +1,9 @@
 # Plan review of track TS10B (22 December 2026)
 
 Round one: three read-only critics (architecture; step design; model, effort and cost) read the plan of 30
-steps. Each finding was checked against the code and then applied or rejected. The plan now has 40 steps. The numbers of
+steps. Each finding was checked against the code and then applied or rejected. The plan now has 41 steps. The numbers of
 round four stay; a step put in later has the number before it and an "a". `S08` means `TS10BS08`; `S06` is
-`TS10BS06a` and `S07` is `TS10BS07a` since their rescues. Order after `S07`: `S08`, `S09`, `S09a`, `S10` to `S16`, `S16a`, `S17` to `S25`, **`S28`**, `S26`, `S27`, `S28a`, `S29` to `S33`, `S33a`, `S34` to `S36`.
+`TS10BS06a` and `S07` is `TS10BS07a` since their rescues. Order after `S07`: `S08`, `S09`, `S09a`, `S10` to `S12`, `S12a`, `S13` to `S16`, `S16a`, `S17` to `S25`, **`S28`**, `S26`, `S27`, `S28a`, `S29` to `S33`, `S33a`, `S34` to `S36`.
 
 ## The hold after TS10BS07a
 
@@ -273,6 +273,19 @@ TS10A is merged; `reports/TS10BS08.md` found no missing name. One line per corre
 3. **Skips**: none new in a folder our gates run; the replica tests are left out of `pnpm test` by its configuration, not skipped. `KNOWN_SKIPS` and its hash stay.
 4. **`repeatable read`** (note 1 of the review of `S09a`): `S19`, question 2, for 0255 and for 3302, which reads the placement in the same way. No repair is planned: no product code writes tenant rows in that isolation level, and `erp_admin` gains no right by it; the review says whether 3302 must refuse it all the same.
 5. **`S33a`**: only TS10S is missing; its look at the merge starts from `c74b6ade9`. Its gate's test for `autobuild/archive/TS10A` holds, the archive is in `main`. A new tenant table that the restore rule refuses is met with the merge itself ("The second hold", 2).
+
+## Round eight (24 December 2026, board order 240, after S12)
+
+Asked by chain A: `restore_swap` lets `erp_admin` plant a yes in `site_approvals` that nobody gave. New step **`S12a`** (Opus high, review Opus high), before `S13`; the count goes from 40 to 41. Finished steps and their briefs are unchanged.
+
+1. **The repair** is migration 3814 (free on every branch fetched on 24 December 2026), not 3302 as the order says: the rule is `tenant_fn.rule_of_restore`, last made by 3813. Four names more in its point 1: `sites`, `site_versions`, `site_approvals`, `site_flags`. The tables are not here yet, and a name without a table is refused anyway; so the test makes them in a transaction that is rolled back, and fails on 3813.
+2. **Other tables of kind `keep`: no hole today.** Read from the local database: the rule answers `replace` for 26 of them, and none has a trigger, a revoked right or a policy of its own, so the functions give `erp_admin` nothing it does not hold. Of part 45's later ones (read on the branches of TWS1 and TWS9), `payments`, `payment_events` and `payment_refunds` lose `DELETE` by a revoke and are refused by point 4;
+   `site_images` and `site_outcomes` have neither trigger nor revoke. The rest is not built yet.
+3. **The class is closed by the test, not by the function.** "Refuse every table with a trigger" was considered and rejected: the function does not know the kind, and part 50 brings `restore` tables with such triggers, whose restore would then be refused. `rule.test.ts` knows the kinds: a `keep` or `transient` table with a trigger that is not refused turns it red, in the track that adds it.
+4. **Notes of the reviews of `S10` and `S11`, now in the briefs.** `S20`: the change to `copying` still has `erp.type_moves` `'0'` and writes no record. `S26`: `reportPlacements` type by type, since it throws at the first that fails; a late report with an old state is repaired by the next run. `S28a`: `index_failed` raises only when the phase no longer tries (`ddl_pending` false), with a title. `S32`: the first readings of KTM5. `S36`: `types` in `tx.storage`.
+   Note 1 of `S10` (an old `table_created_at` copied back) needs no line: no step copies placement rows back.
+5. **Part 50** (one entry in `REPLAY_REQUIRED`, `at` in the detail of `tenant.restore.applied`): no collision with `S28`, which changes how placement rows are compared and the manifest of a run; no later step reads that map or that detail as a whole. Both touch `replay.ts` and `swap.ts`, so at most a merge of text. One sentence in `S28`.
+6. `S19` reviews 3814 too and repairs a hole in the rule there; `S28`, `S33a`, `S35`, `S36`, K4 and `SPEC.md` name it.
 
 ## Warnings `ab.mjs validate` still gives
 

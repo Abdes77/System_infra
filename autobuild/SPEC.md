@@ -3,9 +3,9 @@
 Part 33 of `docs/plan/BUILD_ORDER.md`, third track of work group S11 of `docs/plan/ROADMAP.md`. The
 design is `docs/design/part-33.md` (sections 2.1, 2.5 to 2.12, 2.15, 3.3, 4.3, 5.3, 6, 7, 9); it
 holds the exact names, states and shapes, and this spec points at its sections. Requirement ids
-`Q33.40` to `Q33.69`; the 40 steps are `autobuild/plan.json` (`TS10BS01` to
-`TS10BS36`; `06a` and `07a` in place of `06` and `07`; `09a`, `16a`, `28a` and `33a` between them). Migrations: tenant
-`3302`, and `3811` to `3813` in the block of part 38; no platform migration, no online step.
+`Q33.40` to `Q33.69`; the 41 steps are `autobuild/plan.json` (`TS10BS01` to
+`TS10BS36`; `06a` and `07a` in place of `06` and `07`; `09a`, `12a`, `16a`, `28a` and `33a` between them). Migrations: tenant
+`3302`, and `3811` to `3814` in the block of part 38; no platform migration, no online step.
 Branch `claude/final-build-ts10b`.
 
 Words: a *json type* has `storage: 'json'`; its records live in `tenant.records_v2`. A *placement*
@@ -211,6 +211,9 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   `storage_state` is not the live one is refused with `changed_since:storage_state`. A test walks the whole
   manifest. Built early (TS10BS07, finished in TS10BS07a), with failing tests first and an independent review. 3813 adds `country_pack_entities`,
   which came with `main`, to the tables a restore must replace.
+  Migration 3814 (TS10BS12a, board order 240) refuses by name `sites`, `site_versions`, `site_approvals` and `site_flags` of
+  track TWS1: a trigger, not a revoke, keeps `erp_admin` from planting a yes there, and it lets the functions pass. The test of the
+  manifest asks the same of every later table of kind `keep` or `transient` that has a trigger.
 
 ## KPIs of this track
 
