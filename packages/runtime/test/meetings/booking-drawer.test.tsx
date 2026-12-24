@@ -780,7 +780,8 @@ describe('the kept form and the rights', () => {
     const s = createStandIn();
     const m = await block(s, { schedule_booking: { create: { allow: false } } });
     expect(m.host.querySelector('button')).toBeNull();
-    expect(m.host.textContent).toBe('You may not book meetings. Ask an administrator.');
+    // Beside the list of coming meetings, which the member may still read.
+    expect(m.host.textContent).toContain('You may not book meetings. Ask an administrator.');
     expect(drawer()).toBeNull();
   });
 
