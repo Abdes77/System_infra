@@ -5,6 +5,7 @@ export {
   FRESH_MS,
   feedPolling,
   followConnection,
+  followOwner,
   POLL_MS,
   type RuntimeQueryClientOptions,
   setFeedPolling,

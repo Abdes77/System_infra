@@ -1221,6 +1221,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   if (!stopped) keepFresh();
 
   return {
+    owner: { tenant: { id: tenantId }, user: { id: userId } },
     connection,
     source: device.source,
     pending: () => {

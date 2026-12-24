@@ -5,11 +5,11 @@
 // part-21.md 2.16).
 import type { TenantContract } from '@erp/api-contract';
 import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
-import { wipeOnSignOut, wipeOnUnauthenticated } from '@erp/runtime';
+import { followOwner, wipeOnSignOut, wipeOnUnauthenticated } from '@erp/runtime';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
-import { MutationCache, QueryClient, queryOptions } from '@tanstack/react-query';
+import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { offlineView } from './offline-view';
 
 export type AppEventName =
@@ -205,7 +205,22 @@ export const queryClient = new QueryClient({
       retryDelay: retryAfter,
       refetchOnWindowFocus: false,
     },
-    mutations: { retry: false },
+    // A save without a connection fails at once and the page says so. Held back, it would be sent
+    // when the connection returns, by then perhaps under the session of somebody else. (Saves kept
+    // on the device on purpose are in the offline queue, which is bound to its user.)
+    mutations: { retry: false, networkMode: 'always' },
+  },
+});
+
+/** Keeps `me`, and the branding, which is the workspace's. */
+const isUsers = ({ queryKey: [key] }: { queryKey: QueryKey }) => key !== 'me' && key !== 'branding';
+
+// Somebody else signed in in another tab: what was read for the user before goes in the tick in
+// which `me` names the new one, before the shell draws them. What is on screen is read again.
+followOwner(queryClient, {
+  forget: (client) => {
+    client.removeQueries({ type: 'inactive', predicate: isUsers });
+    void client.resetQueries({ type: 'active', predicate: isUsers });
   },
 });
 
