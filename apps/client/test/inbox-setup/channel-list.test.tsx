@@ -226,6 +226,15 @@ describe('the list', () => {
     expect(textOf('channel-error')).toBe(text);
   });
 
+  it.each(['active', 'paused', 'disabled'])(
+    'names an error left on a channel that is %s as the last one',
+    async (status) => {
+      channels = [channel({ status, lastErrorCode: 'connection_revoked' })];
+      await open();
+      expect(textOf('channel-error')).toBe(`Last error: ${list.lastError.connection_revoked}`);
+    },
+  );
+
   it('offers only what a state allows', async () => {
     channels = ['active', 'paused', 'error', 'disabled', 'unverified'].map((status, i) =>
       channel({ id: `c${i + 1}`, name: status, status }),
@@ -380,6 +389,24 @@ describe('pause, resume and switch off', () => {
     await open();
     await pressAndSettle(action('pause'), 2);
     expect(callsOf('inbox.channels.update')).toHaveLength(1);
+  });
+
+  it('turn the other buttons of the row off while one is on its way, not those of another', async () => {
+    channels = [channel(), channel({ id: 'c2', name: 'Other' })];
+    const answer = held<unknown>();
+    fake.answers['inbox.channels.test'] = () => answer.promise;
+    await open();
+    await pressAndSettle(action('test'));
+    for (const name of ['pause', 'off', 'remove'] as const) {
+      expect(isOff(action(name))).toBe(true);
+      expect(action(name).textContent).toBe(list.actions[name]);
+      expect(isOff(action(name, 'Other'))).toBe(false);
+    }
+    await pressAndSettle(action('remove'));
+    expect(dialog()).toBeNull();
+    await act(async () => answer.release({ ok: true, code: null }));
+    await settle();
+    expect(isOff(action('pause'))).toBe(false);
   });
 
   it('after CONFLICT read the list again, say so, and use the new version next', async () => {
@@ -573,6 +600,36 @@ describe('removing', () => {
     expect(document.querySelector('[data-channel="c1"]')).toBeNull();
     expect(row('c2')).not.toBeNull();
     expect(listSaid()).toBe('“Shop mail” was removed.');
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('names the version the question was asked about, not one read while it stood open', async () => {
+    await open();
+    await pressAndSettle(action('remove'));
+    channels = [channel({ version: 9, name: 'Renamed by someone else' })];
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ['inbox', 'channels'] });
+    });
+    await settle();
+    expect(row().textContent).toContain('Renamed by someone else');
+    await pressAndSettle(confirm());
+    expect(callsOf('inbox.channels.remove').map((c) => c.input)).toEqual([
+      { id: 'c1', expectedVersion: 3 },
+    ]);
+  });
+
+  it('of a channel that is already gone says so and puts the focus on the list’s title', async () => {
+    channels = [channel(), channel({ id: 'c2', name: 'Other' })];
+    await open();
+    fake.answers['inbox.channels.remove'] = () => {
+      channels = channels.filter((c) => c.id !== 'c1');
+      throw refusal('NOT_FOUND');
+    };
+    await pressAndSettle(action('remove'));
+    await pressAndSettle(confirm());
+    await settle();
+    expect(document.querySelector('[data-channel="c1"]')).toBeNull();
+    expect(listSaid()).toBe(`Shop mail: ${list.refused.NOT_FOUND}`);
     expect(document.activeElement).toBe(heading());
   });
 

@@ -184,6 +184,7 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
     askRemove(channel: Channel) {
       // One action of a channel at a time: the question waits for the one on its way.
       if (flying.current.has(channel.id)) return;
+      press(channel);
       after.current = { id: channel.id, removed: false, opener: document.activeElement };
       setRemoving(channel);
     },
@@ -192,8 +193,9 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
     },
     remove() {
       if (removing === null) return;
-      // The row as it is now: its version may have moved while the question stood open.
-      const channel = current()?.items.find((c) => c.id === removing.id) ?? removing;
+      // The version the question was asked about: what someone else changed while it stood open
+      // is a `CONFLICT`, never removed unseen.
+      const channel = removing;
       return run(channel, 'remove', async () => {
         try {
           await api.inbox.channels.remove({ id: channel.id, expectedVersion: channel.version });
@@ -239,8 +241,9 @@ export function ChannelActions({
       size="sm"
       data-action={action}
       aria-label={named(t(`list.actions.${action}`))}
-      working={busy === action}
-      workingLabel={t(`list.working.${action}`)}
+      // One action at a time: while one is on its way the others are off too, not silently deaf.
+      working={busy !== undefined}
+      workingLabel={busy === action ? t(`list.working.${action}`) : undefined}
       offBecause={readOnlyId}
       onClick={onClick}
     >
@@ -276,6 +279,10 @@ export function ChannelActions({
 export function RemoveChannelDialog({ actions }: { actions: ChannelActionsState }) {
   const { t } = useTranslation('channels');
   const channel = actions.removing;
+  // The dialog still fades out once the question is answered: it keeps the words it had.
+  const asked = useRef<Channel | null>(null);
+  if (channel !== null) asked.current = channel;
+  const shown = channel ?? asked.current;
   const working = channel !== null && actions.busy[channel.id] === 'remove';
   return (
     <Dialog open={channel !== null} onOpenChange={(open) => (open ? null : actions.keep())}>
@@ -287,10 +294,10 @@ export function RemoveChannelDialog({ actions }: { actions: ChannelActionsState 
         }}
       >
         <DialogHeader>
-          <DialogTitle>{t('list.removeTitle', { name: channel?.name ?? '' })}</DialogTitle>
+          <DialogTitle>{t('list.removeTitle', { name: shown?.name ?? '' })}</DialogTitle>
           <DialogDescription>
             {t('list.removeText')}
-            {channel?.kind === 'widget' ? ` ${t('list.removeWidget')}` : ''}
+            {shown?.kind === 'widget' ? ` ${t('list.removeWidget')}` : ''}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

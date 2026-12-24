@@ -4,6 +4,7 @@
 import { useTranslation } from '@erp/i18n';
 import {
   Badge,
+  cn,
   Table,
   TableBody,
   TableCell,
@@ -73,6 +74,9 @@ function useRow({ channel, me }: RowProps) {
   const { t, i18n } = useTranslation('channels');
   const lastErrorText = useLastErrorText();
   const Icon = CHANNEL_KINDS[channel.kind].icon;
+  // The server keeps the last error when a channel is paused, resumed or switched off: there it is
+  // past, and must not read as what is wrong now.
+  const past = channel.status !== 'error' && channel.status !== 'unverified';
   return {
     inPlan: isInPlan(channel.kind, me.features),
     ai: me.features.includes('inbox.ai.reply') ? t(`list.aiMode.${channel.aiMode}`) : null,
@@ -92,9 +96,14 @@ function useRow({ channel, me }: RowProps) {
       channel.lastErrorCode === null ? null : (
         <p
           data-slot="channel-error"
-          className="m-0 text-[13px] break-words whitespace-normal text-destructive"
+          className={cn(
+            'm-0 text-[13px] break-words whitespace-normal',
+            past ? 'text-muted-foreground' : 'text-destructive',
+          )}
         >
-          {lastErrorText(channel.lastErrorCode)}
+          {past
+            ? t('list.pastError', { problem: lastErrorText(channel.lastErrorCode) })
+            : lastErrorText(channel.lastErrorCode)}
         </p>
       ),
   };

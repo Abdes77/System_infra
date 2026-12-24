@@ -3395,6 +3395,7 @@
         "invalid_setting": "The test failed: a setting of this channel is not valid.",
         "server_error": "The test failed: the server answered with an error."
       },
+      "pastError": "Last error: {{problem}}",
       "lastError": {
         "auth_failed": "The server refused the user name or password.",
         "tls": "No secure connection could be made.",
