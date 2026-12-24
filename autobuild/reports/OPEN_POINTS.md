@@ -94,3 +94,15 @@ Written by the orchestrator from each closed step's report and review; read by T
 - No hole today. Its 11 tests are in `packages/server/test/ledger/settings-second.test.ts`. Findings 2 to T18LS07b, 3 and 4 to T18LS14.
 - For T18A (put into the ready report): `loadAccountMap` compares each account's kind with `ACCOUNT_ROLES` and takes a misfit as not mapped (finding 1); the start day may move back without limit, and an archived entity's settings can be changed (finding 5): refuse or warn when the day moves before an opening entry.
 - For T18LS25: no test holds the two lines that keep `ledger.core` out of the test plans (`packages/server/src/testing.ts`, `packages/server/test/billing/support.ts`).
+
+## T18LS07b
+- To T18LS14's brief (next gap): map `ForbiddenError`, `LedgerNotInstalled`, `MoneyEntityNotFound`, `ValidationError` of `installChart`; the isolation world applies a pack, which queues about 97 events per tenant, so suites that run `runJobsUntilIdle` on it may pass 200 passes. No limit is raised.
+- To T18LS09's brief: `accountsByIds(c, ids)` answers a `Map` of id to `PostingAccount`; a removed account is missing from it.
+- For the ready report: applying a pack now makes an event per account (about 97), and `tax_code` is filled from the chart.
+
+## Parked on 24 December 2026, 11:10 UTC (chain session, the owner's order 317)
+- State: 13 of 28 closed; T18LS07b built, not reviewed. Woken by "T18L, go on".
+- On waking: `git status`; `pg_ctlcluster 16 main start`; `pnpm install`; `node autobuild/ab.mjs resume` and `next`. If the review counts as issued already, start its agent with the printed prompt (diff 7f534dded to 1bfbc2523); an earlier agent is gone. A patch of its first tests: `autobuild/wip/T18LS07b.patch`. In a new container the runner may ask for `takeover`.
+- Then, between steps: merge T15D's head (its T15DS08b, a batch form of the system write for postings near 1,000 lines) before T18LS09 and put that function into the briefs of T18LS09 and T18LS10; the two notes under "T18LS07b" above go into the briefs of T18LS09 and T18LS14.
+- Helpers of the orchestrator: `autobuild/wip/helpers/` (rebuild of `erp_test`, merge scripts, the protect check). `autobuild/wip/` is deleted before the track closes.
+- The hourly check-in `trig_01FSZpaTYVT8u2FtZeSdp4rj` is switched off; switch it on again on waking.

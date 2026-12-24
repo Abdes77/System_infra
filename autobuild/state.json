@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:24:08Z",
   "runner": "01Mqro99H7SBeK21dTdaVkFZ",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "7f534dded451feb3f8cda042cd2d4f9e0d18dcc6",
-    "issued": false,
-    "issued_at": "2026-12-24T08:24:31Z",
+    "issued": true,
+    "issued_at": "2026-12-24T09:13:07Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "1bfbc2523e20727f5e535751b95d69d64e1c066f"
   },
   "steps": {
     "T18LS01": {
@@ -211,5 +212,6 @@
     "T18LS26"
   ],
   "watchdog": "trig_01FSZpaTYVT8u2FtZeSdp4rj",
-  "runner_started_at": "2026-12-23T07:24:11Z"
+  "runner_started_at": "2026-12-23T07:24:11Z",
+  "reason": "parked by the chain session, order 317"
 }

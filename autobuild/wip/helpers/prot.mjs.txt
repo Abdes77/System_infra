@@ -1,0 +1,10 @@
+import {execFileSync as x} from 'node:child_process'; import fs from 'node:fs';
+const g=(...a)=>x('git',a,{encoding:'utf8',maxBuffer:1e9});
+const p=JSON.parse(fs.readFileSync('autobuild/plan.json')); const s=JSON.parse(fs.readFileSync('autobuild/state.json'));
+for(const st of p.steps){const done=s.steps[st.id]?.status==='done';
+ if(!done){const m=(st.protect||[]).filter(q=>!g('ls-files','--',':(top)'+q).trim()); console.log('OPEN',st.id,m.join(' ')||'ok');continue}
+ const cs=g('log','--format=%H %s','--grep',`^${st.id}: `).trim().split('\n').filter(Boolean);
+ const build=cs.filter(c=>!/: review$/.test(c));
+ for(const c of build){const h=c.split(' ')[0]; const miss=(st.protect||[]).filter(q=>!g('ls-tree','-r','--name-only',h+'^','--',q).trim());
+  const files=g('diff','--name-only',h+'^',h,'--',...(st.protect||[])).trim(); console.log('DONE',st.id,h.slice(0,8),'missing:',miss.join(' ')||'-','touched:',files.replace(/\n/g,' ')||'-')}
+}

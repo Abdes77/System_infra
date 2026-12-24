@@ -1,0 +1,50 @@
+Built: T18LS07b is built, its gate passed (full verify exit 0 in 1654 s, run 30337de1; commit 1bfbc2523). This patch is what its reviewer had added when the account's limit stopped it: three test additions, no product code.
+Not built: the review itself. No review report exists and its findings are unknown; the step is "built, not reviewed" and is reviewed again from the commit (the reviewer may take these tests over).
+Not run: whether these tests pass is not known here. Apply with: git apply autobuild/wip/T18LS07b.patch
+
+diff --git a/packages/permissions/test/matrix/part-14.test.ts b/packages/permissions/test/matrix/part-14.test.ts
+index 8640edbaf..bc5fdacbe 100644
+--- a/packages/permissions/test/matrix/part-14.test.ts
++++ b/packages/permissions/test/matrix/part-14.test.ts
+@@ -1097,6 +1097,7 @@ describe('part 14 K2 packs: who may reach the country packs of a workspace', ()
+     const after = await written();
+     expect(after.rows).toHaveLength(before.rows.length + 1);
+     const accounts = after.accounts - before.accounts;
++    expect(accounts).toBeGreaterThan(0);
+     expect([after.audit, after.events]).toEqual([
+       before.audit + 1,
+       before.events + 1 + accounts + 1,
+diff --git a/packages/server/test/ledger/accounts.test.ts b/packages/server/test/ledger/accounts.test.ts
+index 3e08253dd..c6e326312 100644
+--- a/packages/server/test/ledger/accounts.test.ts
++++ b/packages/server/test/ledger/accounts.test.ts
+@@ -388,6 +388,21 @@ describe('applying a pack', () => {
+     expect((await packStatus(f, legalEntityId)).status).toBe('ready');
+   });
+ 
++  it('changes nothing of a chart at the pack version when another part is the reason', async () => {
++    const f = await fresh();
++    const legalEntityId = await applied(f.ctx);
++    const { bank } = (await ledgerSettings(f.ctx, legalEntityId)).accounts;
++    await remove(f, bank as string);
++    const before = await trace(f);
++    usePackAppliersForTests([...packAppliers(), { part: 'later', apply: async () => {} }]);
++    const { parts } = await applyPack(f.ctx, { legalEntityId });
++    expect(Object.keys(parts).sort()).toEqual(['chart', 'later']);
++    const after = await trace(f);
++    for (const key of ['accounts', 'settings', 'history']) {
++      expect(after?.[key], key).toEqual(before?.[key]);
++    }
++  });
++
+   it('leaves nothing of the chart when a later applier fails', async () => {
+     const f = await fresh();
+     const legalEntityId = await entity(f.ctx, 'SE');
+@@ -632,6 +647,7 @@ describe('who may install a chart, and for which entity', () => {
+       { types: {} },
+       own({ allow: false }),
+       own({ allow: true, when: { v: 1, root: node } }),
++      own({ allow: true, via: [{ field: at.number }] }),
+       { ...own({ allow: false }), all: everything },
+     ];
+     for (const policy of refused) {
