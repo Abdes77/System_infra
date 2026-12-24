@@ -52,6 +52,16 @@ export async function expectGone(element: Locator): Promise<void> {
   await expect(element).toBeHidden();
 }
 
+/** Opens a page by its entry in the side menu; the shell stays, nothing is loaded again. */
+export async function openByMenu(page: Page, name: string): Promise<void> {
+  await page
+    .locator('[data-slot="sidebar"]')
+    .first()
+    .getByRole('link', { name, exact: true })
+    .click();
+  await expectSeen(page.getByRole('heading', { name, exact: true, level: 1 }));
+}
+
 /**
  * Waits until the page stands still: two frames, in which a change is drawn and its animations
  * begin, then the end of every running animation that has one, and again while that starts others.
