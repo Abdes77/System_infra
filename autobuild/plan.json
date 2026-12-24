@@ -30,7 +30,7 @@
     "QU08.16": "Phone width, keyboard, screen reader, both languages; no serious or critical finding",
     "QU08.17": "Texts from the catalog, tokens, one place for entries and main buttons",
     "QU08.18": "Staff code stays staff-only; no screen computes a right or an amount; no card field, secret or live payment",
-    "QU08.19": "At most 120 s more browser time, first load at most 320 kB, no limit raised",
+    "QU08.19": "At most 60 s more browser time until chain A's split of the browser suite is in main (board order 112), first load at most 320 kB, no limit raised",
     "QU08.20": "Pictures of every screen in its main states, desktop and phone",
     "QU08.21": "The documents follow the code and the open rest has a named home"
   },
@@ -59,15 +59,15 @@
     {
       "id": "KU1",
       "name": "Browser time added",
-      "target": "<= 120 s (62 staff, 58 customer), test:e2e under 2,400 s",
-      "how": "Playwright's own JSON report of the gate's run in S04, S10 and S16, added up by the check; pnpm accept:run --only test:e2e --strict",
+      "target": "<= 60 s (30 staff, 30 customer)",
+      "how": "Playwright's own JSON report of the gate's run in S04, S10 and S16, added up by the check. The whole suite runs in three parts in S17 (board orders 132 and 139); the row test:e2e stays 'not run whole locally', and GitHub's e2e on the pull request is the proof",
       "step": "TUI08S17"
     },
     {
       "id": "KU2",
       "name": "Accessibility",
-      "target": "0 serious or critical findings on 10 screens, 2 widths, 2 languages, open drawers too",
-      "how": "scanEverywhere, scanPhone and scanOpen in e2e/admin/plans-billing.spec.ts and e2e/plan-and-settings.spec.ts, by the table of the spec; pnpm accept:run --only test:a11y --strict",
+      "target": "0 serious or critical findings on 10 screens, 2 widths, 2 languages, and on one open staff drawer and the customer's confirm step",
+      "how": "scanEverywhere, scanPhone and scanOpen (e2e/plan-pages.ts) in e2e/admin/plans-billing.spec.ts and e2e/plan-and-settings.spec.ts, by the table of the spec; the other drawers and states: accessProblems in the component tests of S04 to S09 and S11 to S15; pnpm accept:run --only test:a11y --strict",
       "step": "TUI08S17"
     },
     {
@@ -421,7 +421,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S04-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S04-browser.json pnpm test:e2e e2e/admin/plans-billing.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S04-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 15)');if(!n||s>15)process.exit(1)\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S04-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S04-browser.json pnpm test:e2e e2e/admin/plans-billing.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S04-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 12)');if(!n||s>12)process.exit(1)\"",
           "timeout_s": 300
         },
         {
@@ -1154,7 +1154,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S10-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S10-browser.json pnpm test:e2e e2e/admin/plans-billing.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S10-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 62)');if(!n||s>62)process.exit(1)\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S10-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S10-browser.json pnpm test:e2e e2e/admin/plans-billing.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S10-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 30)');if(!n||s>30)process.exit(1)\"",
           "timeout_s": 300
         },
         {
@@ -1820,7 +1820,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S16-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S16-browser.json pnpm test:e2e e2e/plan-and-settings.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S16-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 58)');if(!n||s>58)process.exit(1)\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S16-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S16-browser.json pnpm test:e2e e2e/plan-and-settings.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S16-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 30)');if(!n||s>30)process.exit(1)\"",
           "timeout_s": 300
         },
         {
@@ -2150,9 +2150,18 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
-          "timeout_s": 3000
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e --shard=1/3",
+          "timeout_s": 1800
         },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e --shard=2/3",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e --shard=3/3",
+          "timeout_s": 1800
+        },
+        "grep -qF 'test:e2e: not run whole locally' autobuild/reports/TUI08S17.md || { echo 'the report must say: test:e2e: not run whole locally'; exit 1; }",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict",
           "timeout_s": 900

@@ -37,7 +37,8 @@ a change reaches every customer on it at once (REQUIREMENTS section 17 wants the
 - Calls `plans.list`, `plans.get`, `plans.save`, `plans.setFeature`, `plans.setLimit`, `billingPolicies.list` (choice of the policy).
 - List: name, key, status, public or not, features, workspaces; main button "New plan" opens the form drawer (board 25). A new plan starts not public, active, seats from 1, no upper bound.
 - Plan page: content (name, description per language of the app, public, order, least and most seats, billing policy, status) in the same drawer; features as today; limits as a table (limit, value, remove) with one row to add: known keys
-  come from `QUOTA_KEYS`, the rate keys and `CONFIG_LIMIT_KEYS` with a readable name, any other key can be typed. `datasources.calls_month` and `imports.schedules` are named like the others. The key of a plan is typed once and never changes.
+  come from `QUOTA_KEYS`, the rate keys and `CONFIG_LIMIT_KEYS` with a readable name, any other key can be typed. `datasources.calls_month`, `imports.schedules` and `roles.perUser` ("Roles per user") are named like the others.
+  **Limits and features come from the plan's data, not only from the built-in lists** (board order 119): a limit or feature key the page has no name for shows the key itself. Such a feature has no switch, because the server refuses a key it does not know. The key of a plan is typed once and never changes.
 - **A live plan asks first.** While workspaces are on it, every change of a feature, a limit, seats, policy, visibility or status asks once more, says how many workspaces get the change at once, and suggests a new plan instead. Publishing and retiring always ask. A plan in use cannot be retired: the server's `plan_in_use` is said in words. The page says that prices are kept in Stripe under the plan's key.
 - An edit sends the version the form was opened with (M5): someone else's change in between is said, the newest values are shown, nothing is overwritten; a new plan with a key that exists is refused.
 
@@ -59,7 +60,7 @@ a change reaches every customer on it at once (REQUIREMENTS section 17 wants the
 - The stage form replaces the separate date and day fields: policy (or "as the plan"), days until read-only, days until shut, fixed dates, reason. It calls `overrides.setStage`; **every change needs a reason** (the server asks for one only with a date, and erases the last one when it is left out). When the new values make the customer read-only or shut now, the form asks once more and says so.
 - "Extend by N days" stays as a quick choice. It sends the exact instant, `lockAt` plus N times 24 hours, to the millisecond; the date field only displays it. The words of today for overdue, read-only and shut stay. What `overrides.setGrace` did on this page is done by `setStage`; the procedure stays.
 - Changing the plan asks once more, names both plans, and says that the price paid does not change and that a paying customer's plan follows the subscription (`followPlan` sets it again at the next change there).
-- The limits table always lists `datasources.calls_month` and `imports.schedules` too, with names from the catalog and values from the plan, the override and the default like the other limits. `apps/admin/src/views/tenants/plan.tsx` is this track's file: TUI06 dropped its own change of it (board orders 101, 102, 104).
+- The limits table always lists `datasources.calls_month`, `imports.schedules` and `roles.perUser` ("Roles per user") too, with names from the catalog and values from the plan, the override and the default like the other limits. Beside them it lists every key the plan or the workspace's overrides hold, from the data; one without a name shows the key itself. `apps/admin/src/views/tenants/plan.tsx` is this track's file: TUI06 dropped its own change of it (board orders 101, 102, 104, 119).
 
 **QU08.6 How often a limit would have acted, and use beyond it.** Route `/limits`. Seen with `usage.read`. Calls `limits.report`.
 - Days 1, 7 or 30 (in the address). Table: workspace, plan, limit in words, how often, last day; the workspace's name links to `/tenants/$tenantId?tab=plan`. The page says that 500 rows are shown at most, when 500 came.
@@ -122,7 +123,7 @@ a change reaches every customer on it at once (REQUIREMENTS section 17 wants the
 
 **QU08.15 States.** Every page has, each with a named case in its component test: loading (named, `role="status"`), empty (what it is for, and the main action when the reader may do it), error with "Try again", no permission (staff: the pattern of `/credits`; customer: not found, or the stand-in of QU08.12), and read-only (the fields are shown disabled with the reason: staff without `plans.write` or `billing.override`; a workspace in the read-only stage, whose settings cannot be saved while billing still works).
 
-**QU08.16 Phone, keyboard, screen reader.** At 390 px: no sideways scrolling of the page, tables become row cards or scroll in their own box, controls at least 44 px high (the shared `Button` and `Input` are 36 px and stay so; the page parts of S04 and S11 and the field form of S03 raise them below `md`, and the browser scans measure it), drawers full width. Every action works from the keyboard; a drawer or dialog takes and returns the focus; a result is said through `role="status"`, a refusal through `role="alert"` tied to its field. No serious or critical finding of the accessibility scan, desktop and phone, English and `ar-XB`.
+**QU08.16 Phone, keyboard, screen reader.** At 390 px: no sideways scrolling of the page, tables become row cards or scroll in their own box, controls at least 44 px high (the shared `Button` and `Input` are 36 px and stay so; the page parts of S04 and S11 and the field form of S03 raise them below `md`, and the browser scans measure it), drawers full width. Every action works from the keyboard; a drawer or dialog takes and returns the focus; a result is said through `role="status"`, a refusal through `role="alert"` tied to its field. No serious or critical finding of the accessibility scan on any of the ten screens, desktop and phone, English and `ar-XB`; section 8 says which states are scanned and which are held by component tests.
 
 **QU08.17 Texts, tokens, one place.** All text from the catalog, each screen under its own object (section 7), dates and numbers in the user's language, logical directions, colours from tokens. The entries and the main button of the pages are in one file per app (section 6), so moving to the shell's registry is a one-line change per entry.
 
@@ -145,7 +146,7 @@ a change reaches every customer on it at once (REQUIREMENTS section 17 wants the
 | 9 | Signup with an offer | `app.<domain>/signup`, `/signup/done` | signed-in visitor | `apps/client/test/signup-offer.test.tsx` | `e2e/plan-and-settings.spec.ts`, `signup.spec.ts` as it is |
 | 10 | Module settings | `/settings/modules`, `/settings/modules/$module` | `customize` | `apps/client/test/module-settings.test.tsx` | `e2e/plan-and-settings.spec.ts` |
 
-The states of QU08.15 and every refusal are proven in the component tests; the browser tests prove one real path per screen and the scans.
+The states of QU08.15 and every refusal are proven in the component tests; the browser tests prove one real action per screen and the scans of section 8.
 
 ## 4. What the screens look like
 
@@ -198,38 +199,45 @@ Each step writes only under its own object in `packages/i18n/locales/en.json` an
 
 ## 8. Budgets and how they are kept
 
-**Browser time.** `pnpm test:e2e` last took 2,103.1 s of 2,400 s (190 tests, one worker); the caps of all suites leave 5 s, so no limit can be raised and no suite added. This track adds **at most 120 s** to `test:e2e` and nothing to `test:a11y` alone (its scans stand in the flow tests, as `e2e/admin/plans.spec.ts` does).
+**Browser time.** `pnpm test:e2e` last took 2,103.1 s of 2,400 s (190 tests, one worker); the caps of all suites leave 5 s, so no limit can be raised and no suite added. This track adds **at most 60 s** to `test:e2e` until chain A's split of the browser suite is in main (board order 112), and nothing to `test:a11y` alone (its scans stand in the flow tests, as `e2e/admin/plans.spec.ts` does). Nothing already in main is dropped or loosened.
 
-| Row | Budget | What runs in the browser, and every scan with its state |
-| --- | --- | --- |
-| **Staff, one test** `e2e/admin/plans-billing.spec.ts` | **62 s** | |
-| Sign-in, once | 5 s | the owner, for all six staff screens; no scan (`e2e/a11y/admin.spec.ts` has it) |
-| 1 Plans | 11 s | create a plan and change it; `scanPhone` list, `scanPhone` plan page (at desktop `plans.spec.ts` scans both), `scanOpen` the plan drawer |
-| 2 Policies | 9 s | create a policy; `scanEverywhere` list, `scanOpen` the policy drawer |
-| 3 Offers | 9 s | create an offer and end it; `scanEverywhere` list with one offer, `scanOpen` the offer drawer |
-| 4 Customer | 15 s | extend a trial with a reason; `scanEverywhere` plan tab, `scanEverywhere` billing tab of a running trial, `scanOpen` the extend dialog |
-| 5 Limits report | 6 s | the table with one row, the link to the plan tab; `scanEverywhere` table |
-| 6 Presets | 7 s | set and remove one value; `scanEverywhere` a plan's preset with one value set |
-| **Customer, one test** `e2e/plan-and-settings.spec.ts` | **58 s** | |
-| The customer workspace | 9 s | a fixture plan with `billing.self_service` and `settings.module`, its price in the stand-in (`POST /mock/prices`), an offer without a card on it; a new address signs up through the link; no scan |
-| 9 Signup | 5 s | the terms and the code; `scanEverywhere` that step |
-| 7 Usage | 6 s | the page with real figures; `scanEverywhere` |
-| 10 Module settings | 12 s | change one setting, see its source, reset; `scanPhone` list, `scanEverywhere` the form of `shell` with an own value |
-| 8 Billing | 22 s | the trial, pay on the stand-in, one seat more, preview, confirm; `scanEverywhere` the page in the trial with the plan cards, `scanOpen` the confirm step |
-| Reserve | 4 s | |
+| Row | Expected | What runs in the browser | Readings of the page | Readings of its open drawer or dialog |
+| --- | --- | --- | --- | --- |
+| **Staff, one test** `e2e/admin/plans-billing.spec.ts` | **limit 30 s** | | **22** | **2** |
+| Start, sign-in once | 3.5 s | the owner, for all six staff screens (`e2e/a11y/admin.spec.ts` scans the sign-in) | | |
+| 2 Policies (S04) | 5.5 s | create a policy | 4, the table | 2, the drawer with the form filled in |
+| 1 Plans | 3 s | create a plan | 2 at phone width, the plan page with features and limits; `plans.spec.ts` in main has the 4 at desktop width, list and plan page | sizes only |
+| 3 Offers | 3.5 s | create an offer | 4, the list with one offer | sizes only |
+| 4 Customer | 5 s | extend a trial with a reason | 4, the billing tab of a running trial with the stage form; the plan tab: sizes only | sizes only (extend dialog) |
+| 5 Limits report | 3 s | one row, its link opens the plan tab | 4, the table | none |
+| 6 Presets | 3.5 s | set one value | 4, a plan's preset with one value set | none |
+| Reserve | 3 s | | | |
+| **Customer, one test** `e2e/plan-and-settings.spec.ts` | **limit 30 s** | | **16** | **2** |
+| Start, the workspace | 7.5 s | a fixture plan with `billing.self_service` and `settings.module`, its price in the stand-in (`POST /mock/prices`), an offer without a card on it; a new address signs up through the link | | |
+| 9 Signup | 2.5 s | the terms and the code | 4, that step | none |
+| 7 Usage | 3 s | the page with real figures | 4 | none |
+| 10 Module settings | 4 s | change one setting of `shell`, see its source | 4, the form with an own value; the list of modules: sizes only | none |
+| 8 Billing | 9 s | the trial, pay on the stand-in, one seat more, preview, confirm | 4, the page in the trial with the plan cards | 2, the confirm step |
+| Reserve | 4 s | | | |
 
-**The scans** (`e2e/plan-pages.ts`, written by S04): `scanEverywhere` is four readings of the page as it stands (1600 and 390 px wide, English and `ar-XB`), about 4 to 5 s; `scanPhone` the two at phone width and `scanOpen` two of an open drawer or dialog (desktop English, phone `ar-XB`), about 2.3 s each. None loads the page again. At phone width each also fails on sideways scrolling and on a visible control under 44 px high.
-Together 56 readings of about 1.1 s (estimate, from the times of `e2e/a11y/admin.spec.ts` on this machine), 36 staff and 20 customer. Conflicts, refusals, empty and error states are never provoked in the browser.
-**One journey per side.** The one who signs up is the workspace's billing user. Because the features are in the plan from the start, nothing waits for the 30 s for which the server keeps a workspace's state; nothing in the journey waits for `billing.status` to follow a payment.
-**Measured, not typed.** The gates of S04 (15 s), S10 (62 s) and S16 (58 s) run the new test once and add up its seconds from Playwright's own report of that run; over the limit the gate is red. Each test has `test.setTimeout(120_000)` and prints the seconds of each `test.step`. Over budget: fewer page loads, then fewer steps in the flow; never a scan of the table. Two readings of the whole suite: before S01 (`facts/baseline.md`) and after S10. No test is
-loosened, skipped or shortened in what it proves.
-The other screen tracks plan 450 s more together (TUI01 60, TUI06 120, TUI09 150, TUI17 120) in the same 297 s: this is over the limit whatever this track does and is the chain's to settle (reported).
+**Every one of the ten screens is scanned at both widths and in both languages**: 38 readings of pages here and the desktop readings of the plans pages in main. Four more are of an open drawer or dialog, because **an open one hides the page behind it from the accessibility rules**: neither stands for the other.
+All staff drawers are one part (`FormDrawer`), so one of them is scanned open; the customer's confirm step is scanned because money hangs on it. "Sizes only" (`sizePhone`) is a look at phone width without the accessibility rules: sideways scrolling and controls under 44 px, about 0.1 s.
+**What the browser no longer scans** (the plans list at phone width, the plan tab, the list of modules, the drawers for plans and offers, the extend dialog, every question before a change, refusals, conflicts) has a named component test in the step that builds it (S04 to S09, S11 to S15), where `accessProblems` finds nothing: names of controls and dialogs, ids, refusals tied to their field, column headers. The repository has no accessibility rules that run without a browser, and none are added; that
+helper is a small file of each app's tests. **Not proven for those states: contrast** as axe measures it; the colours are the tokens the scanned pages use too.
+**How 60 s are enough.** A reading as `e2e/a11y/scan.ts` takes it costs about 1.15 s here: a fixed wait of 0.5 s, and an empty page axe opens to join the findings of frames. The **quick reading** of `e2e/plan-pages.ts` waits for the end of the running animations instead of the clock and lets axe run in the page alone (`setLegacyMode(true)`): every rule on the whole page, the same failing impacts. Measured on static pages with faults: the same findings, 0.25 to 0.4 s instead of 0.55 to 0.7 s; the apps have no frame in a page, and the quick reading refuses a page that has one.
+Estimate with 0.5 s a reading: 27 s and 26 s. **Without the quick reading the same proof needs about 75 s**, and leaving out a screen, a width or a language is not an option. `scan` still takes the first reading of each journey, and S04 compares the two on its page with faults put in. Should a quick reading take more than 0.65 s there, S04 reports it and the chain session decides before S10.
+**One journey per side.** The one who signs up is the workspace's billing user. Because the features are in the plan from the start, nothing waits for the 30 s for which the server keeps a workspace's state; nothing in the journey waits for `billing.status` to follow a payment. Set-up and clean-up go by database, stand-in and API calls, never by clicks.
+**Measured, not typed.** The gates of S04 (12 s: start, policies, cold start), S10 (30 s) and S16 (30 s) run the new test once and add up its seconds from Playwright's own report of that run; over the limit the gate is red. Each test has `test.setTimeout(120_000)` and prints the seconds of each `test.step`. Over budget: fewer page loads, then fewer steps in the flow; never a scan of the table. Two readings of the whole suite: before S01 (`facts/baseline.md`) and after S10.
+**When the split is in main** and the chain session gives more time, the first to come back are the scans of the drawers for plans and offers, the extend dialog and the plan tab (2 readings each, about 5 s together).
+The other screen tracks planned 450 s more together (TUI01 60, TUI06 120, TUI09 150, TUI17 120) in the same 297 s: this is over the limit whatever this track does and is the chain's to settle (reported).
 
 **First load.** The client's first load is 319.73 of 350 kB. `/billing`, `/signup` and `/signup/done` become chunks of their own like the new pages, so this track must end **at or under 320 kB**. `packages/ui` exports the field form through its own path `@erp/ui/setting-field`, never through the index.
 
 **Verify.** On a loaded container a full `pnpm verify` takes up to 50 minutes (baseline 3,119 s, exit 1 with 4 failures on time only: `facts/baseline.md`). It runs once per step, detached, after the step's own tests pass. A step's gate accepts `Verify: exit 0`, or `Verify: exit 1, time limits under load only: <files>`: every failed case a time limit of the runner, in a file the step does not
 touch, 3 of 3 alone, with a line in `docs/DECISIONS.md`, confirmed from the log by the reviewer. By the ruling of the chain session one addition may stand at the end of that line, `; files.test.ts: its own time bound of 1 s`, for `packages/ads-wire-tiktok/test/harden/files.test.ts` alone. No other file, no other assertion. A reviewer who changed code runs the full verify again and writes the line in the review report; the gate checks it.
-**The acceptance needs exit 0**, with one noted second run after a red on time only, then `BLOCKED`. The limits of all suites stay as they are: the KPI suites run through `accept:run` with 240, 100 and 220 s, and verify over 1,000 s is reported as a missed limit.
+**The acceptance needs exit 0**, with one noted second run after a red on time only, then `BLOCKED`. Chain A repairs `files.test.ts` in main; S17 merges nothing itself and reports whether the repair is in the tree. The limits of all suites stay as they are: the KPI suites run through `accept:run` with 240, 100 and 220 s, and verify over 1,000 s is reported as a missed limit.
+
+**Whole suite (board orders 132 and 139).** GitHub runs the browser suite in three parts, each from a fresh database, so no spec needs rows another file made. The suite no longer fits one local run of 2,400 s; the limit stays. S17 runs all of it in three parts and writes `test:e2e: not run whole locally`.
 
 ## 9. KPIs
 
@@ -238,8 +246,8 @@ touch, 3 of 3 alone, with a line in `docs/DECISIONS.md`, confirmed from the log 
 | K1 Isolation | 0 leaks, `settings.module.list` covered | `pnpm accept:run --only kpi:k1,kpi:k2,kpi:k6 --strict` (S17); a suite stopped on time only is run to its end with `--gate` and stays recorded as not met |
 | K2 Permission matrix | 100 % | the same run (S17) |
 | K6 First load, navigation | first load at most 320 kB (limit 350), p95 at most 150 ms | the same run (S17); `pnpm bundle:report` in the steps |
-| KU1 Browser time added | at most 120 s, and `test:e2e` under 2,400 s | Playwright's own report, added up by the gates of S04, S10 and S16; `pnpm accept:run --only test:e2e --strict` (S17) |
-| KU2 Accessibility | 0 serious or critical findings on 10 screens, 2 widths, 2 languages, open drawers too | the new tests and `test:a11y` (S17) |
+| KU1 Browser time added | at most 60 s (30 staff, 30 customer); the whole suite passes in three parts | Playwright's own report, added up by the gates of S04, S10 and S16; `pnpm accept:run --only test:e2e --strict` (S17) |
+| KU2 Accessibility | 0 serious or critical findings on 10 screens, 2 widths, 2 languages, and on one open staff drawer and the customer's confirm step | the new tests and `test:a11y` (S17); the other drawers and states: `accessProblems` in the component tests |
 | KU3 Amounts | every amount on a customer page is one the server sent (100 % of generated answers) | `apps/client/test/billing-change.test.tsx` (S13) |
 | KU4 States | 5 states for each of 10 screens, or the reason why one cannot occur | the state table in the report of S17, from the closing blocks of the steps |
 
@@ -266,6 +274,10 @@ main tree, resolves the catalog files, generates `ar-XB.json` again (`pnpm i18n:
 
 A pre-built step's own `depends_on` are in the main tree before it starts. Not pre-built: S01, S02 (they need the database), S05, S06, S07b, S10, S12, S13 and everything from S16 on.
 Shared files, joined by hand when the change comes into the main tree: `en.json` and the generated `ar-XB.json` (own objects), `docs/DECISIONS.md` (lines at the end), the route lists of the two `router.tsx` and the admin menu (one block per step).
+
+**In every step from S02 on:** every `fc.assert` is awaited or returned, because with fast-check 5 a floating one cannot fail; the reviewer greps for a floating one (board order 118). In `e2e/`, `plan-pages.ts` included, every `page.`, `locator.` and `expect(locator)` statement is awaited; the reviewer looks for a floating one in every new or changed spec (board order 143).
+
+**In every step with a page that shows success after a call:** at least one of its tests runs with oRPC's link faked UNDER the real client (`apps/admin` as `apps/client`), so that a call that sends no request is seen; a fake of the whole client does not show it. No procedure is named `bind`, `valueOf`, `toString` or `toJSON`: the client answers these itself and sends nothing (board order 160).
 
 ## 11. Defaults taken (each also one line in `docs/DECISIONS.md`)
 

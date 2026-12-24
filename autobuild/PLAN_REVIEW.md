@@ -37,9 +37,9 @@ Three critics read the plan on 23 December 2026: completeness (C), cost (K), ste
 | K7 | applied | S17 and the KPIs of plan.json: `accept:run --strict` with the limits of `suites.json`; `--gate` only for a suite that was stopped on time, which stays recorded as not met; verify over 1,000 s is reported as missed |
 | K8 | applied | S16c (pictures, sonnet) before S17; S17 runs the verify first |
 | K9 | applied | `ab.mjs` runs a step's checks again after the review, so it is a check: when code differs from the commit of the build, the review report needs the `Verify:` line. Also in the gate note of each brief |
-| K10 | applied | S04 writes `e2e/plan-pages.ts` and the policies part of the staff journey, with its own limit of 15 s |
+| K10 | applied | S04 writes `e2e/plan-pages.ts` and the policies part of the staff journey, with its own limit (15 s, since order 112: 12 s) |
 | K11 | applied | S04, S10, S16: `test.setTimeout(120_000)`, one `test.step` per screen that prints its seconds |
-| K12 | applied | SPEC section 8: number and state of every scan; the two pages that `plans.spec.ts` scans at desktop are scanned at phone width only |
+| K12 | applied, then cut by order 112 (below) | SPEC section 8: number and state of every scan; the two pages that `plans.spec.ts` scans at desktop are scanned at phone width only |
 | K13 | applied, differently | By decision the move is its own step **after** the browser step (S16b), not before it |
 | K14 | applied | S10: passes once, alone; every made name uses `unique()` |
 | K15 | applied | The fixed closing block in every gate note, looked for by the gate; S10, S16, S17 and S18 read only those blocks |
@@ -52,7 +52,7 @@ Three critics read the plan on 23 December 2026: completeness (C), cost (K), ste
 | S2 | applied | Checks: `overrides.spec.ts` in S07b, `nonpayment.spec.ts` in S12, `signup.spec.ts` in S14 |
 | S3 | applied | The same line on the five states in S05 to S09 and S12 to S15; S15 also "without `customize`: not found and no call" |
 | S4 | applied | A named keyboard case in S05 to S09, S11 to S15; S16 has S10's line |
-| S5 | applied | SPEC section 8: `scanOpen` on the plan, policy and offer drawers, the extend dialog and the customer's confirm step |
+| S5 | applied, then cut by order 112 (below) | SPEC section 8: `scanOpen` on the policy drawer (the part all staff drawers share) and the customer's confirm step; the plan and offer drawers and the extend dialog: component tests with `accessProblems` |
 | S6 | applied | S03, S04 and S11 say how 44 px is reached below `md`; the scans of `e2e/plan-pages.ts` measure it; SPEC QU08.16 |
 | S7 | applied | S10 and S16 own `meter.tsx` and `setting-field/**`; both gates run the tests of `packages/ui`, `apps/admin` and `apps/client` |
 | S8 | applied | Own checks with own time limits: six staff files in S10, `seats.spec.ts` and `navigation.spec.ts` in S16 |
@@ -63,6 +63,13 @@ Three critics read the plan on 23 December 2026: completeness (C), cost (K), ste
 | S13 | applied | With K5 |
 | S14 | applied, differently | S16b, conditional, with checks on `packages/server/test/shell` and a case for right, feature and second tenant. When the registry is in the tree the gate refuses the way out |
 | S15 | applied | S07a and S07b; S08 and S09 depend on S07a, S10 on both |
+
+## After the review: board orders 112, 118 and 119 (23 December 2026)
+
+- **112, at most 60 s of browser time instead of 120** until chain A's split of the browser suite is in main: 30 s staff, 30 s customer, S04 12 s. All ten screens keep their scans at both widths and in both languages; readings fall from 56 to 42. What fell out are second states (drawers, plan tab, two lists); each is a named component case with `accessProblems`. Contrast is not proven there.
+- It holds only with the quick reading of `e2e/plan-pages.ts` (SPEC section 8). The estimate is 53 s, from times of the baseline and a trial on static pages, not from the pages themselves; S04 measures it first and reports a reading over 0.65 s. Without the quick reading the honest number is about 75 s.
+- **118**: every `fc.assert` awaited or returned, in the standing rules of S02 to S18. S01 was out when the order came and its brief is unchanged: its reviewer needs the rule from the chain session.
+- **119**: `roles.perUser`, limits and features from the data, unknown keys shown as they are (S05, S07a), each with a test on an unknown key. An unknown feature has no switch, because `plans.setFeature` answers `unknown_feature`.
 
 ## The validator's two warnings
 
@@ -75,5 +82,5 @@ Three critics read the plan on 23 December 2026: completeness (C), cost (K), ste
 
 - The other screen tracks together plan more browser time than `test:e2e` has left (SPEC section 8); this track cannot settle that.
 - The operator's setting of the billing portal, and stopping a subscription alone, which no planned step builds.
-- `files.test.ts` of ads-wire-tiktok passed alone 2 of 3 times in the baseline; unless it is repaired on main before S17, `BLOCKED` there is a real possibility.
+- `files.test.ts` of ads-wire-tiktok passed alone 2 of 3 times in the baseline. Chain A repairs it in main; S17 merges nothing by itself, so without that repair in the tree `BLOCKED` there is a real possibility.
 - If the second reading in S10 is over 2,400 s, the acceptance will be too.

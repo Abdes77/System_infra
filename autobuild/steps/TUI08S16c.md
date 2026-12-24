@@ -10,7 +10,7 @@ Requirements: QU08.20. The checks of the gate, each under ten minutes: .
 The gate does not run `pnpm verify`: this step changes no product code and no test, and TUI08S17 runs it first thing on the finished tree. It runs the checks of the plan and `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`
 (a few minutes). Report: `autobuild/reports/TUI08S16c.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`.
 
-**Rules that hold in every step:** git only to read, never `autobuild/ab.mjs`, no other agent, no server left running.
+**Rules that hold in every step:** git only to read, never `autobuild/ab.mjs`, no other agent, no server left running. Every `fc.assert` is awaited or returned (with fast-check 5 a floating one cannot fail); the reviewer greps for a floating one, and in `e2e/` for a `page.`, `locator.` or `expect(locator)` without `await`.
 
 ## Outcome
 

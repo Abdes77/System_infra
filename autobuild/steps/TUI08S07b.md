@@ -24,7 +24,7 @@ when the step's own tests pass; it takes up to 50 minutes on a loaded machine (b
 **The report ends with a fixed block; later steps read only this.** `## Closing block`, then one line each: `Verify: ...` · `Browser time added: <n> s` (as the gate's check prints it) or `none` · `States: <screen>: loading=<test name>; empty=...; error=...; no permission=...; read-only=...` per screen · `Keyboard: <test name>` · `Deviations: ...` · `Plan changes needed: ...` · `For the chain session: ...` (each `none` when there is nothing).
 
 **Rules that hold in every step:** git only to read, never `autobuild/ab.mjs`, no `playwright install`, no other agent, every server you start is stopped. No limit raised, nothing skipped, retried or loosened. A server procedure proven missing: `STATUS: BLOCKED` with the proof, not built. Each default you take: one line in
-`docs/DECISIONS.md`. Report: `autobuild/reports/TUI08S07b.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`.
+`docs/DECISIONS.md`. Every `fc.assert` is awaited or returned (with fast-check 5 a floating one cannot fail); the reviewer greps for a floating one, and in `e2e/` for a `page.`, `locator.` or `expect(locator)` without `await`. Where a page shows success after a call, one test fakes the link under the real client (spec section with the rule for every step). Report: `autobuild/reports/TUI08S07b.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`.
 
 ## Outcome
 
@@ -52,6 +52,7 @@ On a customer's billing tab staff see the true state of the payment or trial, wh
 
 ## Interfaces
 
+- From TUI08S04, used as they are and not edited: in `page-parts.tsx` `FormDrawer` also takes `onClose`, `dirty` (closing asks only when something was typed) and `readOnly` (the reason), `StaffPage` also `said` (the result of the last change), and `Field`, `ChoiceRow`, `EmptyBox`, `useMay`, `changedFields`, `mergeNewest` stand beside them; `apps/admin/test/staff-page.tsx` is the helper of every component test (`mount`, `tx`, `dialog`, `field`, `button`, `refusalAt`, `type`, `press`, `tabTo`, `refusal`, `accessProblems`).
 - `billing-facts.tsx` words `billingState` (`trialing`, `active`, `past_due`, `restricted`, `shut`, `closed`). The texts of today stay for a payment that is overdue: "Overdue, in the grace period", "Read-only", "Shut", with their `data-slot`. Only a trial that ended reads "Trial ended, read-only" and no longer "no payment is overdue".
 - `stage-form.tsx` sends only changed fields to `overrides.setStage`, always with the reason (1 to 500 characters): without one no button works. (The server takes days and policy without a reason and then erases the last one.) Null gives a field back to the policy.
 - **"Extend by N days" sends the exact instant** `new Date(Date.parse(lockAt) + N * 86_400_000).toISOString()` as `graceUntil`, to the millisecond, as `extend()` does today; the date field only displays it and is not read back. `overrides.spec.ts` compares milliseconds.
@@ -68,7 +69,7 @@ On a customer's billing tab staff see the true state of the payment or trial, wh
 - extending: for a running and a just ended trial without a card; not for a **trial with a card**, a paying or an overdue customer; old and new end in the dialog; the instant sent for "extend by 7 days" is exact to the millisecond
 - support (`billing.override`, not `plans.write`) may use the form and extend
 - `tenant-billing.test.tsx` has one named case each for loading, empty, error with "Try again", no permission and read-only, or the report says why it cannot occur
-- the main path and the return of the focus work without a pointer (a named case in the same file)
+- the main path and the return of the focus work without a pointer (a named case in the same file); `accessProblems` finds nothing (a named case each) in: the tab in each of the six states, the stage form with a refusal, the dialog that extends a trial, the question before read-only and before shut
 - `e2e/admin/overrides.spec.ts` passes once, alone, and the report lists each changed line of it with its reason
 
 ## Out of scope

@@ -24,7 +24,7 @@ With `Registry: not in main` nothing is changed: no verify, the closing block sa
 **The report ends with a fixed block; later steps read only this.** `## Closing block`, then one line each: `Verify: ...` · `Browser time added: <n> s` (as the gate's check prints it) or `none` · `States: <screen>: loading=<test name>; empty=...; error=...; no permission=...; read-only=...` per screen · `Keyboard: <test name>` · `Deviations: ...` · `Plan changes needed: ...` · `For the chain session: ...` (each `none` when there is nothing).
 
 **Rules that hold in every step:** git only to read, never `autobuild/ab.mjs`, no `playwright install`, no other agent, every server you start is stopped. No limit raised, nothing skipped, retried or loosened. A server procedure proven missing: `STATUS: BLOCKED` with the proof, not built. Each default you take: one line in
-`docs/DECISIONS.md`. Report: `autobuild/reports/TUI08S16b.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`.
+`docs/DECISIONS.md`. Every `fc.assert` is awaited or returned (with fast-check 5 a floating one cannot fail); the reviewer greps for a floating one, and in `e2e/` for a `page.`, `locator.` or `expect(locator)` without `await`. Report: `autobuild/reports/TUI08S16b.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`.
 
 ## Outcome
 
@@ -57,7 +57,7 @@ The three customer pages are entries of the shared shell and a locked module say
 - the line `Registry: moved` or `Registry: not in main` stands in the report, and what follows from it
 - moved: a test in packages/server/test/shell: each entry with its right, without it, with the feature off (module settings locked for a holder of `customize`), and for a second tenant whose features differ
 - moved: component tests: an ordinary member opens `/billing`; a locked workspace opens `/billing`; `/settings/modules/shell` follows the entry's right
-- moved: `e2e/plan-and-settings.spec.ts` passes with at most the links changed; no scan is dropped; the first load is at most 320 kB
+- moved: `e2e/plan-and-settings.spec.ts` passes with at most the links changed, no scan dropped, and still at most 30 s by its printed steps; the first load is at most 320 kB
 
 ## Out of scope
 

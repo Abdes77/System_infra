@@ -24,7 +24,7 @@ when the step's own tests pass; it takes up to 50 minutes on a loaded machine (b
 **The report ends with a fixed block; later steps read only this.** `## Closing block`, then one line each: `Verify: ...` · `Browser time added: <n> s` (as the gate's check prints it) or `none` · `States: <screen>: loading=<test name>; empty=...; error=...; no permission=...; read-only=...` per screen · `Keyboard: <test name>` · `Deviations: ...` · `Plan changes needed: ...` · `For the chain session: ...` (each `none` when there is nothing).
 
 **Rules that hold in every step:** git only to read, never `autobuild/ab.mjs`, no `playwright install`, no other agent, every server you start is stopped. No limit raised, nothing skipped, retried or loosened. A server procedure proven missing: `STATUS: BLOCKED` with the proof, not built. Each default you take: one line in
-`docs/DECISIONS.md`. Report: `autobuild/reports/TUI08S07a.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`.
+`docs/DECISIONS.md`. Every `fc.assert` is awaited or returned (with fast-check 5 a floating one cannot fail); the reviewer greps for a floating one, and in `e2e/` for a `page.`, `locator.` or `expect(locator)` without `await`. Where a page shows success after a call, one test fakes the link under the real client (spec section with the rule for every step). Report: `autobuild/reports/TUI08S07a.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`.
 
 ## Outcome
 
@@ -50,20 +50,23 @@ A link can open any tab of a customer's page, the plan tab names every limit in 
 
 ## Interfaces
 
+- From TUI08S04, used as they are and not edited: in `page-parts.tsx` `FormDrawer` also takes `onClose`, `dirty` (closing asks only when something was typed) and `readOnly` (the reason), `StaffPage` also `said` (the result of the last change), and `Field`, `ChoiceRow`, `EmptyBox`, `useMay`, `changedFields`, `mergeNewest` stand beside them; `apps/admin/test/staff-page.tsx` is the helper of every component test (`mount`, `tx`, `dialog`, `field`, `button`, `refusalAt`, `type`, `press`, `tabTo`, `refusal`, `accessProblems`).
 - Address: `/tenants/$tenantId?tab=<one of the seven>`; an unknown or forbidden tab opens `overview`; a click on a tab replaces the address. Used by TUI08S07b, S08 and S09.
-- The limits table of `plan.tsx` always lists `datasources.calls_month` and `imports.schedules` beside the four configuration limits (`withDefaults`): name from `limitName`, default from `FAIR_USE` of `@erp/config`, plan, override and value in force from `overrides.get` like the others. All rows take their name from the catalog; the key stays in `data-limit`. (Board orders 101, 102, 104: track TUI06 leaves this file to us.)
+- The limits table of `plan.tsx` always lists `datasources.calls_month`, `imports.schedules` and `roles.perUser` ("Roles per user") beside the four configuration limits (`withDefaults`), **and every other key that the plan or the workspace's overrides hold, from `overrides.get().limits`**, so a new key appears without a change here: name from `limitName` (no name: the key itself), default from `limitDefault` (none: a dash), plan, override and value in force from `overrides.get` like the others. All rows take their name from the catalog; the key stays in `data-limit`. (Board orders 101, 102, 104, 119: track TUI06 leaves this file to us.)
 - Changing the plan opens `ConfirmDialog`: it names both plans and says "The price this customer pays does not change here. A paying customer's plan follows the subscription: the next change there sets it again." (`overrides.setPlan` writes only `platform.tenants.plan_key`; `followPlan` in packages/server/src/billing/events.ts sets it from the price.)
 
 ## Done when
 
 - `pnpm verify` was run as the gate note says and its line stands in the report
 - `pnpm test --project browser apps/admin packages/i18n` passes; `tenant-plan.test.tsx` covers the seven tabs by address, an unknown one, one that is not allowed, and the address after a click
-- the limits table shows `datasources.calls_month` and `imports.schedules` with catalog names: with the plan's value, with an override, and with the default when neither is set; the override can be set and removed
+- the limits table shows `datasources.calls_month`, `imports.schedules` and `roles.perUser` with catalog names: with the plan's value, with an override, and with the default when neither is set; the override can be set and removed; a key nobody knows (`made.up_key`), once from the plan and once from an override only, stands with its key, its values and a dash for the default
 - the question before a plan change: both names, the two sentences on price and subscription, "Cancel" sends nothing; a retired plan is not offered unless it is the present one
 - support (without `plans.write`) sees plan, features and limits read-only and no button
 - `tenant-plan.test.tsx` has one named case each for loading, empty, error with "Try again", no permission and read-only, or the report says why it cannot occur
-- the main path and the return of the focus work without a pointer (a named case in the same file)
+- the main path and the return of the focus work without a pointer (a named case in the same file); `accessProblems` finds nothing (a named case each) in: the plan tab with an override, its read-only form, the question before the plan changes
 - the names and `data-` attributes that `e2e/admin/overrides.spec.ts` uses on this tab still exist (listed in the report; TUI08S07b runs that file)
+- **a running restore (order of the chain session, found by TUI19):** switching the feature `tenant_restore` off, or changing to a plan without it, while a restore of this customer runs makes its progress, cancel and undo answer `feature_off`. Where an existing staff procedure tells that such a run exists (look in `packages/server-admin/src/procedures/tenant-restore.ts`, and the same for a move or an upgrade wave), the switch is held back or asks with that plain consequence; where none tells, the question for this feature says it always. No new server rule. A named component test, and the report says what is guarded and what is not
+- `workflows.runsPerMonth`, `workflows.callsPerMonth`, `workflows.emailsPerDay` and `workflows.active` show their catalog names when the data holds them; their defaults (2,000, 5,000, 200, 50) come with track TUI04's own change of `DEFAULTS` in `plan.tsx`: keep `DEFAULTS` a plain list so that both changes merge
 
 ## Out of scope
 
