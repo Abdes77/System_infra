@@ -4574,3 +4574,38 @@ Not met or not verified:
 - No live model was asked (no key here): KX1 and KX2 are measured on the stand-in.
 - The screens (conversation list, components, withheld state) wait for the mock-ups (`autobuild/UI_DEFERRED.md`),
   and with them the browser halves of attack cases 5 and 6.
+
+## Track T13B: the assistant proposes, the person confirms (track T13B)
+
+Closed on 24 December 2026 on top of track T13D (pull request 145); `main` is merged when the track is at the head of
+the lane. 14 of 14 steps done, none blocked, none skipped. Run and reports: `autobuild/archive/T13B/`. Readings of
+T13BS09's gate; "start" is the reading in `autobuild/kpi.json` when the track began:
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KX6 nothing without confirm | 0 writes before a confirm, 1 write for 2 confirms | suite `ai:actions` passes | met |
+| KX1, KX2 | 100 % on the stand-in | 31 of 31, 28 of 28 | met |
+| K1 | 0 leaks | 0 of 2,547 cases; 99 tables, 231 procedures, 50 jobs all covered | met |
+| K2 | 100 % | 13,003 of 13,003 | met |
+| K3 | p95 at most 300 ms, total at most 1,000 ms | 60.4 ms (start 65.6), total 856.9 ms (start 920.1) | met |
+| K4 | 0 failed of at least 5,000 | 0 of 5,118 | met |
+| K5 | sign-up at most 60 s, provisioning at most 5 s | 7.12 s (start 6.42), 1.46 s (start 3.36) | met |
+| K6 | navigation at most 150 ms, shell at most 350 kB | 85.1 ms (start 59.7), 320.35 kB (start 320.1) | met |
+| K7 | 100 % | 69 of 69 | met |
+| Browser suite, accessibility | 100 %; 0 serious findings | 190 passed; 29 passed | met |
+
+The independent review of propose, confirm, dismiss and the workflow start read all commits of the track (T13BS07, on
+the model `autobuild/COORDINATION.md` section 13 asks for). It found and repaired one disclosure: a proposal part
+could name a workflow of another role, or one switched off.
+
+Not met or not verified:
+
+- No live model was asked (no key here): KX1 and KX2 are measured on the stand-in.
+- The card with "Confirm" and "Dismiss" waits for the mock-ups (`autobuild/UI_DEFERRED.md`), and with it the browser
+  halves of the attack cases. Until it is built nobody can confirm a proposal in the app; `ai.actions` is in no plan.
+- Known limit, low: two confirms of one proposal while its conversation is being removed can leave two equal
+  `ai.action_confirm` audit rows. The record or run is still made once.
+- `pnpm kpi:k1` took 200 to 224 s on a clean local test database against its limit of 240 s, and passed the limit on a
+  bloated one (`vacuumdb --full --analyze` repairs it). The setup of the isolation suite was made cheaper; the limit
+  was not raised.
+- K4 failed once in the first gate of T13BS01 and passed on the repeat and in the acceptance run.
