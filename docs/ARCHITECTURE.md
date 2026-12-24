@@ -1269,8 +1269,10 @@ yet, so the app does not use the new code.
   with an `oss` registration the buyer country's code of the same rate class (`no_code_for_country`).
   `servicePlace` is optional and `supplier` when absent: a general service to a consumer abroad keeps
   the seller's code. An answer of this rule may carry `warnings`, a list that is absent when empty:
-  `rate_class_from_other_country` (every `oss` answer) and `local_registration_not_used` (the seller has
-  a `vat` registration in the buyer's country); a buyer outside the EU gets
+  `rate_class_from_other_country` (every `oss` answer), `local_registration_not_used` (the seller has a
+  `vat` registration in the buyer's country) and `no_oss_registration` (a service taxed at the customer
+  with the seller's VAT, for want of an `oss` registration); the last two not on a line whose chosen
+  code is one of the buyer's country; a buyer outside the EU gets
   `G` (goods), `O` (services with any VAT number text) or the seller's code. Northern Ireland (`XI`)
   is EU for goods only; only `vatValid === true` counts as valid; a malformed country throws
   `RangeError`, a missing part of the input `TypeError`; the input is never changed.
@@ -1300,8 +1302,8 @@ yet, so the app does not use the new code.
   the tax. Every `none` answer carries `US_NT`, the pack's "no tax collected" code, read through
   `find('US', { category: 'O' })` (`null` when absent). `US_DIGITAL_TAX_CLASSES` is
   `electronically_supplied_services`, `software_as_a_service` and `digital_goods`, the ids the US pack
-  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult` so
-  `determine.ts` stays unchanged; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
+  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult`, so
+  they follow `determine.ts`; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
   file for tests only. The caller passes the registrations valid on the tax day and sets the supply
   from the pack's tax class.
 - `nexus.ts` (track T15J): `NexusRuleInput`, `NexusPeriodKind`, `NexusRange`, `NexusTotal`,

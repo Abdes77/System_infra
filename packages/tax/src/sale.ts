@@ -271,11 +271,12 @@ function readSaleInput(input: SaleTaxInput): SaleTaxInput {
 
 /**
  * The tax of one sale. Reads each field of the input once (`readSaleInput`), then checks it
- * (`checkSaleInput`). For regime `eu_vat` it answers through `determineTax` unchanged, on the seller's registrations without the `us_sales_tax`
+ * (`checkSaleInput`). For regime `eu_vat` it answers through `determineTax` unchanged, on the
+ * seller's registrations without the `us_sales_tax`
  * ones, each as `{ country, scheme }`; `determineTax`'s answer and throws pass through, with the
  * very `code` object `find` gave. The tax class, the region and the postal code change nothing
- * there: the caller sets `item.supply` and `item.servicePlace` from the tax class. For regime `us_sales_tax` it answers
- * as contract 2.3 says (`determineUsSale`). Never changes its input.
+ * there: the caller sets `item.supply` from the tax class, and `item.servicePlace` from what it
+ * knows of the service. For regime `us_sales_tax`, which does not use the place, it answers as contract 2.3 says (`determineUsSale`). Never changes its input.
  */
 export function determineSaleTax(given: SaleTaxInput): SaleTaxResult {
   const input = readSaleInput(given);

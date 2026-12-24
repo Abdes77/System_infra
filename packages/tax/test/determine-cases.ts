@@ -29,7 +29,9 @@
 //    `'supplier'`): `chosen`, reason `domestic`. An answer of reason `oss` carries the warning
 //    `rate_class_from_other_country`; every answer of this rule where the seller has a
 //    `scheme: 'vat'` entry in the buyer's country carries `local_registration_not_used`, which
-//    changes nothing else (`warningsOf` below).
+//    changes nothing else (`warningsOf` below); a service with `servicePlace: 'customer'` and no
+//    `oss` entry carries `no_oss_registration`. A `domestic` answer whose chosen code is one of
+//    the buyer's country carries neither.
 // 5. Buyer not EU for this line: goods → `find(seller.country, { category: 'G' })`, reason
 //    `export`; services with a VAT number (a business; `vatValid` is not consulted) →
 //    `find(seller.country, { category: 'O' })`, reason `outside_scope`; services without →
@@ -181,7 +183,8 @@ export function findIn(
  * The warnings an answer must carry, from the facts of its sale and its reason; `{}` for none, so
  * that spreading it into the expected answer also pins that the member is absent. It reads a
  * `domestic` answer to a buyer abroad as one of rule 4: no row has a `vat` entry in a buyer's
- * country outside the EU (`service-place.test.ts` covers those with generated sales).
+ * country outside the EU, none is a service taxed at the customer without `oss`, and none has a
+ * chosen code of the buyer's country (`service-place.test.ts` has rows for all three).
  */
 export function warningsOf(
   sale: {

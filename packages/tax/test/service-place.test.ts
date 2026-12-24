@@ -3,7 +3,13 @@
 // "Repair of T15T: services and the one-stop shop": a general service to a consumer is taxed
 // where the supplier is (VAT directive, Article 45); telecommunication, broadcasting and
 // electronic services where the consumer lives (Article 58); goods sent to a consumer where the
-// transport ends (Article 33). Every expected answer is written by hand from those articles.
+// transport ends (Article 33).
+//
+// The rules know less than the law asks for, so the answers assume: the goods leave the seller's
+// own state, sent by the seller; the seller is established there only and gives its services from
+// there; without an `oss` registration it is under the EUR 10,000 of Article 59c and has not opted.
+// Where a sale may be otherwise a warning says so, or docs/DECISIONS.md and autobuild/FINDINGS.md
+// (TOSS-F3 to TOSS-F7) do.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -18,7 +24,7 @@ import {
 } from '../src/index.ts';
 import { codeById, findIn, TAX_CODES } from './determine-cases.ts';
 
-const RUNS = { numRuns: 500 };
+const RUNS = { numRuns: 3000 };
 const find = findIn(TAX_CODES) as DetermineInput['find'];
 const code = (id: string) => codeById(TAX_CODES, id) as TaxCodeInfo;
 const oss = (country: string) => ({ country, scheme: 'oss' as const });
@@ -26,6 +32,7 @@ const vat = (country: string) => ({ country, scheme: 'vat' as const });
 
 const RATE = 'rate_class_from_other_country';
 const LOCAL = 'local_registration_not_used';
+const NO_OSS = 'no_oss_registration';
 
 type Reg = DetermineInput['seller']['registrations'][number];
 
@@ -101,9 +108,13 @@ describe('point 1: where a service to a consumer in another member state is taxe
   });
 
   it.each(PAIRS)('%s to %s: without OSS a service taxed at the customer stays domestic', (...p) => {
-    // The seller under the EUR 10,000 of Article 59c who has not opted; see docs/DECISIONS.md.
+    // Right for a telecommunication, broadcasting or electronic service of a seller under the
+    // EUR 10,000; not for work on a house there, for example. Hence the warning.
     const [seller, buyer, own] = p;
-    expectAnswer(ask(seller, [], buyer, 'services', own, 'customer'), own, 'domestic');
+    const input = ask(seller, [], buyer, 'services', own, 'customer');
+    expectAnswer(input, own, 'domestic', [NO_OSS]);
+    const local = ask(seller, [vat(buyer)], buyer, 'services', own, 'customer');
+    expectAnswer(local, own, 'domestic', [NO_OSS, LOCAL]);
   });
 
   it('a general service looks up no code of the buyer country', () => {
@@ -214,11 +225,109 @@ describe('point 3: a registration in the buyer country that the rules do not use
     expectAnswer(ossThere, 'DE-S19', 'oss', [RATE]);
   });
 
+  it('no warning once the person chose a code of the buyer country', () => {
+    for (const registrations of [[vat('DE')], []]) {
+      expectAnswer(ask('SE', registrations, 'DE', 'goods', 'DE-S19'), 'DE-S19', 'domestic');
+      const service = ask('SE', registrations, 'DE', 'services', 'DE-S19', 'customer');
+      expectAnswer(service, 'DE-S19', 'domestic');
+    }
+  });
+
+  it('goods to a consumer in Northern Ireland carry it as in a member state', () => {
+    const input = ask('SE', [vat('XI')], 'XI', 'goods', 'SE-S25');
+    expectAnswer(input, 'SE-S25', 'domestic', [LOCAL]);
+  });
+
   it('gives a new list on every call', () => {
     const input = ask('SE', [vat('DE')], 'DE', 'goods', 'SE-S25');
     const first = determineTax(input) as { warnings: string[] };
     first.warnings.push('changed');
     expect(determineTax(input)).toMatchObject({ warnings: [LOCAL] });
+  });
+});
+
+describe('outside rule 4: no warning, and servicePlace changes nothing', () => {
+  const number = { vatNumber: 'DE123456789', vatValid: true };
+  const none = { vatNumber: null, vatValid: null };
+  // Every seller holds `oss` and a `vat` registration in the buyer's country.
+  it.each([
+    ['1: a chosen E line', 'SE', { country: 'DE', ...none }, 'services', 'SE-E', 'SE-E', 'chosen'],
+    ['2: at home', 'SE', { country: 'SE', ...none }, 'services', 'SE-S25', 'SE-S25', 'domestic'],
+    ['3: goods, a business', 'SE', { country: 'DE', ...number }, 'goods', 'SE-S25', 'SE-K', null],
+    [
+      '3: a service, a business',
+      'SE',
+      { country: 'DE', ...number },
+      'services',
+      'SE-S25',
+      'SE-AE',
+      null,
+    ],
+    // Kept as it was; by Articles 58 and 59 much of this owes no EU VAT (TOSS-F6).
+    [
+      '5: a service, US consumer',
+      'SE',
+      { country: 'US', ...none },
+      'services',
+      'SE-S25',
+      'SE-S25',
+      'domestic',
+    ],
+    [
+      '5: goods, US consumer',
+      'SE',
+      { country: 'US', ...none },
+      'goods',
+      'SE-S25',
+      'SE-G',
+      'export',
+    ],
+    [
+      '6: goods, a seller outside the EU',
+      'NO',
+      { country: 'DE', ...none },
+      'goods',
+      'NO-S25',
+      'NO-S25',
+      'domestic',
+    ],
+    [
+      '6: a service, a seller outside the EU',
+      'NO',
+      { country: 'DE', ...none },
+      'services',
+      'NO-S25',
+      'NO-S25',
+      'domestic',
+    ],
+  ] as const)('%s', (_why, seller, buyer, supply, chosen, expected, reason) => {
+    const base = ask(seller, [oss('SE'), vat(buyer.country)], buyer.country, supply, chosen);
+    const why = reason ?? (supply === 'goods' ? 'intra_eu_goods' : 'reverse_charge');
+    for (const servicePlace of [undefined, 'supplier', 'customer'] as const) {
+      expectAnswer({ ...base, buyer, servicePlace }, expected, why);
+    }
+  });
+
+  it('4: goods get the same answer whatever servicePlace says', () => {
+    for (const servicePlace of ['supplier', 'customer'] as const) {
+      const with_ = ask('SE', [oss('SE')], 'DE', 'goods', 'SE-S25', servicePlace);
+      expectAnswer(with_, 'DE-S19', 'oss', [RATE]);
+      const without = ask('SE', [], 'DE', 'goods', 'SE-S25', servicePlace);
+      expectAnswer(without, 'SE-S25', 'domestic');
+    }
+  });
+
+  it('a US seller: the tax class decides, not servicePlace', () => {
+    for (const servicePlace of [undefined, 'supplier', 'customer'] as const) {
+      const answer = determineSaleTax({
+        seller: { country: 'US', regime: 'us_sales_tax', registrations: [] },
+        buyer: { country: 'DE', region: null, postalCode: null, vatNumber: null, vatValid: null },
+        item: { supply: 'services', taxClass: null, servicePlace },
+        chosen: code('SE-S25'),
+        find,
+      });
+      expect(answer).toStrictEqual({ ok: true, engine: 'none', code: null, reason: 'us_export' });
+    }
   });
 });
 
@@ -258,6 +367,7 @@ describe('for any sale', () => {
         rateClass: fc.constantFrom('standard' as const, 'reduced' as const, 'reduced2' as const),
       })
       .map((c): TaxCodeInfo => ({ id: 'own', code: 'OWN', country: 'SE', rate: '25', ...c })),
+    // `chosen` is a Swedish code whoever sells: for a buyer in SE it is the code chosen there.
     find: fc.constant(always),
   });
   /** Rule 4, written apart from the code: two member states, a buyer without a number. */
@@ -305,7 +415,8 @@ describe('for any sale', () => {
     await fc.assert(
       fc.property(sales, (s) => {
         const services = { ...s, supply: 'services' as const, servicePlace: 'customer' as const };
-        if (!isRule4(services)) return;
+        // Without OSS the service alone carries a warning; the rows of point 1 hold that.
+        if (!isRule4(services) || !s.seller.registrations.some((r) => r.scheme === 'oss')) return;
         same(determineTax(services), determineTax({ ...s, supply: 'goods' }));
       }),
       RUNS,
@@ -319,9 +430,14 @@ describe('for any sale', () => {
         const answer = determineTax(input);
         const want: string[] = [];
         if (isRule4(s) && answer.ok) {
-          if (answer.reason === 'oss') want.push(RATE);
+          const isOss = answer.reason === 'oss';
+          const chosenThere = !isOss && s.chosen.country === s.buyer.country;
+          if (isOss) want.push(RATE);
+          else if (s.supply === 'services' && servicePlace === 'customer' && !chosenThere) {
+            want.push(NO_OSS);
+          }
           const there = s.seller.registrations.filter((r) => r.country === s.buyer.country);
-          if (there.some((r) => r.scheme === 'vat')) want.push(LOCAL);
+          if (there.some((r) => r.scheme === 'vat') && !chosenThere) want.push(LOCAL);
         }
         expect('warnings' in answer).toBe(want.length > 0);
         if (want.length > 0) expect(answer).toMatchObject({ warnings: want });
