@@ -33,7 +33,7 @@ Verify 3 covered every phase: ensure, typecheck (78.9 s, turbo forced), lint (15
 - `tools/db/global-setup.test.ts`, `tools/db/prune-test-tenants.test.ts`: imports of both.
 - `tools/test/vitest-projects.test.ts`: main adds the security suite to the isolated ones; ours adds cases of the detector -> both.
 - `packages/server/test/request-path/request-path.test.ts`: both repaired the 402 case -> main's file (slices). Our remembered sign-in is no longer used there.
-- `packages/records/test/scope-index-review/implies.test.ts`: both check a rule once -> main's `evaluator`; our mock of `parseExpr` is dropped as needless, the undo block stays.
+- `packages/records/test/scope-index-review/implies.test.ts`: both check a rule once -> main's `evaluator`, the undo block stays. Our mock of `parseExpr` was needless with it, but git had kept it and this line first said it was gone; the review of merge 1 found it, and it is removed after merge 2.
 - `apps/client/test/page-data-settings.test.tsx`: main ends a body that ran out of time; ours stops the clock -> both. The body is awaited before the clock goes back.
 - `packages/server/test/inbox/support.ts`: main's channels and mail helpers; ours asks the template version once -> both.
 - `packages/server/test/inbox/kpi.test.ts`, `inbox/reconcile.test.ts`, `ai-eval/eval.test.ts`, `background/cron-drain-default.test.ts`, `auth/signin-reset-timing.test.ts`, `auth/signin-second-factor.test.ts`, `limits/signin-before-limits.test.ts`, `request-path/route-limiter.test.ts` (all `packages/server/test`), `packages/server-admin/test/restore/swap.test.ts`: main's cases and our undo block met in the imports -> both.
@@ -85,3 +85,27 @@ Verify 3 covered every phase: ensure, typecheck (78.9 s, turbo forced), lint (15
 
 - `test:split` and the first K1/K2 ran before the last two repairs. The isolation suite ran again in verify 3.
 - `test:legacy`, the browser suite, the K1 self-test and GitHub's run were not done.
+
+## Merge 2: main cc4631227, merge commit 79480a169
+
+### Conflicts (10)
+
+- `docs/DECISIONS.md`: both sides kept; main's lines come last, so main's record line of `sql-isolation.test.ts` is the valid one.
+- `packages/db/test/contract/sql-isolation.test.ts` (frozen): main cuts the tables into cases of 20; ours checked six tables at once -> main's file. `tools/contract-frozen.json` holds main's hash; `contract:record` had nothing to record.
+- `packages/server/src/testing.ts`: both let `testApp().fetch` hand on `env` -> main's text. Main found the same fault of `sso/entry.test.ts`.
+- `packages/server/test/online/0301_record_links.test.ts`: main sets up in a hook and loads one step; ours loaded one step through a folder of its own -> main's file.
+- `tools/db/global-setup.mjs` and its test: main rebuilds a grown test database, ours compacted it -> main's files, plus this track's delete of old rows (`deleteOldRows`) with its two cases.
+- `tools/db/lib.mjs`: main's file. Our `settings` of `psql` and the lock `run` are gone.
+- `tools/db/prune-test-tenants.test.ts`: main moves the cutoffs back (`SHIFT`), ours used a list of tenants (`among`) in the same case -> main's. `among` keeps its own case.
+- `vitest.config.ts`: only the comment and reason of `sql-isolation` in `ALONE_FILES` -> main's words. `implies.test.ts` stays out of that list, as TVSP2S06 left it. Sequencer, `node-fresh` and undo blocks are unchanged.
+
+### Dropped of ours, and what main has instead
+
+- `SETUP_COMPACT`, `holdTestDatabases`, `compactGrownDatabases` and the 8 cases of "the cure of a grown test database" -> `tools/db/rebuild-grown.mjs` and `rebuild-grown.test.ts`.
+- "ends what the work left open once, with the last teardown" -> main's "ends what the work left for the end once, at the last teardown".
+- The four contexts of `sql-isolation`, one case each -> main's slices of the same contexts, and a case that proves the slices are every table.
+
+### Checks changed
+
+- `layout-frozen.mjs`: the hashes of `global-setup.mjs` and `lib.mjs` for this merge. A conflict outside the layout part of `vitest.config.ts` no longer needs a name; the layout part is still compared.
+- `guards.mjs`: `sql-isolation.test.ts` may also be the merged main's version.

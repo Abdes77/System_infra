@@ -14,7 +14,6 @@ import {
   type Expr,
   ExprError,
   type ExprNode,
-  type ExprRecord,
   type Operand,
   type RecordTypeDef,
   type Values,
@@ -36,30 +35,6 @@ afterAll(async () => {
 });
 
 vi.stubEnv('RECORD_INDEX', '');
-
-/**
- * `evaluate` checks the whole rule again at every call (`checkExpr`, whose `parseExpr` validates
- * it with Zod's unions): about 95 % of each call, and the same for every record of the universe.
- * `parseExpr` is a pure function of its input, so the file keeps its answer per input object:
- * each rule is still validated by the store's own `parseExpr` and then checked, typed and run by
- * `evaluate` on every record, but not validated 60 times over (TVSP2S03: 1.6 of the case's
- * 2.4 s alone). A refused input is never kept, so it is refused at every call as before.
- */
-vi.mock('../../src/expr/schema.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../src/expr/schema.ts')>();
-  const parsed = new WeakMap<object, Expr>();
-  return {
-    ...original,
-    parseExpr(input: unknown): Expr {
-      if (typeof input !== 'object' || input === null) return original.parseExpr(input);
-      const known = parsed.get(input);
-      if (known) return known;
-      const result = original.parseExpr(input);
-      parsed.set(input, result);
-      return result;
-    },
-  };
-});
 
 const schema = scopeSchema();
 const type = typeIn(schema, 'json');
