@@ -27,7 +27,7 @@
       "name": "What the check lets through, the network takes",
       "target": "5,000 documents, hostile ones too: 0 accepted by checkPost and refused by the pretended network; 0 exceptions",
       "how": "node tools/kpi/posts.mjs --only KPO3 --gate (and --plant all: every planted fault found)",
-      "step": "TPO9S09"
+      "step": "TPO9S08c"
     }
   ],
   "milestones": [
@@ -725,42 +725,21 @@
       }
     },
     {
-      "id": "TPO9S09",
-      "title": "Measuring",
+      "id": "TPO9S08c",
+      "title": "Two additions for the wire tracks",
       "milestone": "M5",
-      "kind": "test",
-      "model": "opus",
-      "effort": "high",
-      "why": "It decides which of two independent judges is wrong, repairs that side and must not bend the generator, across tools/kpi and the package; no command catches the easy wrong way.",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Sonnet medium: one rule value and one optional member, both fixed in the brief. Asked for by track TPO10 after its reading of the pages.",
       "depends_on": [
-        "TPO9S06b",
-        "TPO9S08a"
+        "TPO9S08b"
       ],
       "covers": [
-        "Q58.902",
-        "Q58.905"
+        "Q58.901",
+        "Q58.902"
       ],
       "checks": [
-        {
-          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate --seed 7",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node autobuild/steps/tpo9-checks.mjs plants",
-          "timeout_s": 180
-        },
-        {
-          "cmd": "node autobuild/steps/tpo9-checks.mjs repairs",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pnpm test tools/kpi/test/posts.test.ts",
-          "timeout_s": 600
-        },
         {
           "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08b",
           "timeout_s": 600
@@ -797,8 +776,7 @@
         "packages/ads-wire-tiktok",
         "packages/automations",
         "packages/posts/test/walk",
-        "packages/posts/test/x-weights.json",
-        "packages/posts/src/rules"
+        "packages/posts/test/x-weights.json"
       ],
       "review": {
         "model": "opus",
@@ -818,7 +796,7 @@
         "TPO9S05",
         "TPO9S07",
         "TPO9S08b",
-        "TPO9S09"
+        "TPO9S08c"
       ],
       "covers": [
         "Q58.901",

@@ -146,6 +146,7 @@ const NUMBERS: Readonly<Record<Network, Readonly<Record<string, number>>>> = {
     'pictures.maxWidth': 1_440,
     'pictures.ratioFrom': 0.8,
     'pictures.ratioTo': 1.91,
+    'pictures.altMax': 1_000,
     'video.bytes': 300_000_000,
     'video.secondsFrom': 3,
     'video.secondsTo': 900,
@@ -1049,5 +1050,19 @@ describe('the words the judge finds', () => {
       hasPhone(text);
     }
     expect(lengthOf(`a${'\u0301'.repeat(100_000)}`, 'x_weighted')).toBe(100_000);
+  });
+});
+
+describe('an alternative text at Instagram', () => {
+  it('is counted in UTF-16', () => {
+    const at = (alt: string) => judgeOf('instagram', pictureOf('instagram', { alt }));
+    expect(at('😀'.repeat(500))).toMatch(TAKEN);
+    expect(at(`${'😀'.repeat(500)}a`)).toBe('refused alt_too_long, 0');
+  });
+
+  // As `checkPost`, which judges the text of a picture alone.
+  it('is not judged for a video', () => {
+    const alt = 'a'.repeat(1_001);
+    expect(judgeOf('instagram', videoOf('instagram', { alt }))).toMatch(TAKEN);
   });
 });
