@@ -54,6 +54,8 @@ const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'reco
 const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 /** The stage of a tenant restore (part 38): the archive leaves it out too. */
 const STAGE = ['restore_stage'];
+/** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
+const MOVE_NOTES = ['record_type_move_dirty'];
 /** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
 const SPEAKERS_OWN = ['voice_recordings'];
 
@@ -345,7 +347,7 @@ describe('tenant export and deletion', () => {
     };
     expect(manifest.tenantId).toBe(tenantId);
     const all = await tenantCounts(tenantId);
-    const left = [...DERIVED, ...STAGE, ...SPEAKERS_OWN, UNUSED[layout]];
+    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...SPEAKERS_OWN, UNUSED[layout]];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {

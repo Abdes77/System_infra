@@ -2,6 +2,7 @@
 // which `voice-recordings.test.ts` shares it with (TAS3S05).
 import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
+import { getTenantDb } from '@erp/db';
 import { expect } from 'vitest';
 import { exportTenant } from '../../src/procedures/export.ts';
 
@@ -11,7 +12,7 @@ export async function exportBytes(tenantId: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
   sink.on('data', (chunk: Buffer) => chunks.push(chunk));
   const ended = new Promise((resolve) => sink.on('end', resolve));
-  await exportTenant(tenantId, sink);
+  await exportTenant(tenantId, sink, getTenantDb(tenantId, 'admin'));
   await ended;
   return Buffer.concat(chunks);
 }

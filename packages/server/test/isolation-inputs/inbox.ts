@@ -10,6 +10,15 @@
 // outbound message; `setStatus` and `assign` read the conversation's version again before every
 // call; the valid `retry` queues A's failed message again (it runs once).
 //
+// TINB2S10: the valid `inbox.channels.create` adds a WhatsApp channel of A for the number of A's
+// spare `whatsapp_cloud` connection (proven against the world's fake Graph API; A holds the
+// business account's route already); with B's spare connection in its place the connection is
+// not found in A (`inbox_connection_invalid`) and nothing is proven, claimed or written. The
+// world gives each tenant a WhatsApp channel and a widget channel: `inbox.whatsapp.templates.*`
+// and `inbox.widget.rotateKey` with B's channel ids answer NOT_FOUND and change nothing of B; the
+// valid `sync` queues one sync of A's channel and the valid `rotateKey` rotates A's widget secret
+// (its version read again before every call).
+//
 // The AI's procedures (TINB3S08): `inbox.ai.settings.set` reads A's settings version first
 // (`prepare`), so its valid call stores A's settings; `takeOver` and `release` take a conversation
 // id, swapped for B's (`NOT_FOUND`, B's holds unchanged); `approveDraft` and `discardDraft` take a
@@ -60,21 +69,24 @@ export const procedures: ProcedureInputs = {
   // Binds A's inbox again to its published types.
   'inbox.settings.bind': { input: () => undefined, swap: {} },
   'inbox.channels.list': { input: () => undefined, swap: {} },
-  // The valid call adds a second test channel of A with a fresh account (its route claimed).
+  // The valid call adds a WhatsApp channel of A through A's spare connection (its account proven,
+  // its route claimed); B's connection id in its place is refused before any proof or claim.
   'inbox.channels.create': {
     input: (t) => ({
-      kind: 'test',
+      kind: 'whatsapp',
       name: `${t.subdomain} added channel`,
-      externalId: `${t.subdomain}-added-${newId()}`,
-      secrets: { secret: `${t.subdomain}-added-signing-secret` },
+      externalId: t.inboxWaSpareNumber,
+      connectionId: t.inboxWaSpareConnectionId,
     }),
-    swap: {},
+    swap: { inboxWaSpareConnectionId: 'inboxWaSpareConnectionId' },
   },
   'inbox.channels.update': byChannel((t) => ({
     expectedVersion: t.inboxChannelVersion,
     name: `${t.subdomain} renamed channel`,
   })),
   'inbox.channels.test': byChannel(),
+  // A's test channel needs no mailbox proof (`verified`); B's channel id: NOT_FOUND (TINB2S16).
+  'inbox.channels.verify': byChannel(),
   'inbox.test.receive': {
     input: (t) => ({
       channelId: t.inboxChannelId,
@@ -84,6 +96,18 @@ export const procedures: ProcedureInputs = {
     swap: { inboxChannelId: 'inboxChannelId' },
   },
   'inbox.channels.remove': byChannel((t) => ({ expectedVersion: t.inboxChannelVersion })),
+  'inbox.whatsapp.templates.list': {
+    input: (t) => ({ channelId: t.inboxWaChannelId }),
+    swap: { inboxWaChannelId: 'inboxWaChannelId' },
+  },
+  'inbox.whatsapp.templates.sync': {
+    input: (t) => ({ channelId: t.inboxWaChannelId }),
+    swap: { inboxWaChannelId: 'inboxWaChannelId' },
+  },
+  'inbox.widget.rotateKey': {
+    input: (t) => ({ id: t.inboxWidgetChannelId, expectedVersion: t.inboxWidgetChannelVersion }),
+    swap: { inboxWidgetChannelId: 'inboxWidgetChannelId' },
+  },
   'inbox.conversations.list': { input: () => ({}), swap: {} },
   'inbox.conversations.get': byConversation(),
   'inbox.conversations.setStatus': byConversation((t) => ({

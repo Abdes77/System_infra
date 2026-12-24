@@ -66,5 +66,9 @@
   {
     "file": "packages/regions/src/send.ts",
     "reason": "Signed messages between the control plane and the regions (TS7D, design part 31 2.21): one POST of a signed envelope to a URL the caller reads from the operator's environment (REGION_ENDPOINTS, CONTROL_PLANE_URL; TS7E), never a host a tenant setting chooses; https only, http only for a loopback host (the local stand-in); redirects are not followed; the gate would refuse the loopback stand-in and a region host under the platform's own domain"
+  },
+  {
+    "file": "packages/inbox-widget-client/src/browser.ts",
+    "reason": "the entry of the website chat's script (TWEMS04): it runs in the visitor's browser, never on the server, and calls only the given API through the page's own fetch"
   }
 ]
