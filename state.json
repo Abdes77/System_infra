@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T02:49:51.262Z",
+   "beat": "2026-12-24T02:54:35.884Z",
    "slots": 26,
    "read": 204
   },
@@ -689,6 +689,14 @@
    "chain": "a",
    "deploy": "migration tenant/1330_ai_proposals.sql (additive); no new variable, no new start-up check; ai.actions is off",
    "at": "2026-12-24T02:28:29.583Z"
+  },
+  {
+   "pr": 180,
+   "track": "T11F",
+   "branch": "claude/final-build-t11f-a",
+   "chain": "a",
+   "deploy": "migrations platform/1130_lifecycle_ops.sql and tenant/1135_purge_batch.sql (additive, no online step); new variables, all optional at start: OPS_S3_BUCKET, OPS_S3_REGION, VANYRE_AWS_ACCESS_KEY_ID, VANYRE_AWS_SECRET_ACCESS_KEY, LIFECYCLE_TICKS, OPS_DIR, OPS_SIGNING_SECRET. CONDITION OF THE NEXT HOSTED RELEASE: OPS_S3_BUCKET exists, else staff exports stop with no_store and automatic deletions wait",
+   "at": "2026-12-24T02:54:35.884Z"
   }
  ],
  "laneHeadSince": "2026-12-24T01:56:47.652Z",

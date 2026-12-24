@@ -219,6 +219,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 6. Pull request 182, design of part 48, industry packs and the unit record: documents only, chain a. Deploy: nothing
 7. Pull request 184, TADH, chain c. Deploy: migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start
 8. Pull request 185, T13B, chain a. Deploy: migration tenant/1330_ai_proposals.sql (additive); no new variable, no new start-up check; ai.actions is off
+9. Pull request 180, T11F, chain a. Deploy: migrations platform/1130_lifecycle_ops.sql and tenant/1135_purge_batch.sql (additive, no online step); new variables, all optional at start: OPS_S3_BUCKET, OPS_S3_REGION, VANYRE_AWS_ACCESS_KEY_ID, VANYRE_AWS_SECRET_ACCESS_KEY, LIFECYCLE_TICKS, OPS_DIR, OPS_SIGNING_SECRET. CONDITION OF THE NEXT HOSTED RELEASE: OPS_S3_BUCKET exists, else staff exports stop with no_store and automatic deletions wait
 
 ## Who builds what
 
@@ -305,7 +306,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T02:49Z, orders read 204 of 204; 26 places
+- a: last heard from 2026-12-24T02:54Z, orders read 204 of 204; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 204; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T02:38Z, orders read 203 of 204; 12 places
 - d: last heard from 2026-12-24T02:33Z, orders read 202 of 204; 14 places
