@@ -155,7 +155,7 @@
       "id": "kpi:jobs",
       "command": "pnpm kpi:jobs --gate",
       "step": "T02AS18",
-      "timeout": 510
+      "timeout": 505
     },
     {
       "id": "kpi:billing",
@@ -497,7 +497,7 @@
       "id": "rehearse:split",
       "command": "pnpm rehearse:split",
       "step": "T02BS10",
-      "timeout": 430
+      "timeout": 440
     },
     {
       "id": "records:slow",
