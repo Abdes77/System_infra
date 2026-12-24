@@ -11220,6 +11220,6 @@ The design is `docs/design/part-52.md` (28 decisions in its section 3). What oth
 - The sale is a type of its own in the module `sales`; the deal and the quote of the template `crm` stay.
 - Cost and margin of a sale carry the tag `unit_cost`. A limit for discounts is told as a discount, never as a minimum margin.
 - Agreements and signing are separate from sales: module `agreements`, and `requestSignature` for any file.
-- Two records are merged by moving every link through the record store, with a way back for 30 days; posted documents stay. It will change one clause of `docs/contracts/records.md` (track `TSAL6`).
+- Two records are merged by moving every link through the record store, with a way back for 30 days; posted documents stay. It will change two clauses of `docs/contracts/records.md` (track `TSAL6`).
 - Campaigns get a stream of mail of their own, so that they can never stop invoices.
 - Price rules and price lists for selling are not planned: no row of the inventory asks for them.
