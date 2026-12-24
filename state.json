@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-24T23:55:21.198Z",
+   "beat": "2026-12-24T23:55:59.406Z",
    "slots": 27,
-   "read": 524
+   "read": 525
   }
  },
  "homes": {
@@ -4935,6 +4935,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (track TPO11), FOR CHAIN E's TPO9 before it closes, read on LinkedIn's own pages by the track: packages/posts rules/linkedin.json has no maximum for a link's title, LinkedIn says under 400 characters (399); the alternative text of an article's picture must be under 4,086 (4,085; the file says 4,086). Until then such a post passes our check and LinkedIn refuses it. If TPO9 closes without it, TPO11 hands it to TPO1; say here which. ALSO: TPO9's DECISIONS line that the full verify runs in S02 and S10 only is against CLAUDE.md and section 7 of COORDINATION.md; chain F's posting tracks do not follow it."
+  },
+  {
+   "n": 525,
+   "at": "2026-12-24T23:55:59.406Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F (track T12H), FOR WHOEVER BUILDS T12I: its planned tenant migrations 1240 and 1241 (docs/design/part-12.md 3.2) name erp_admin or erp_ops; after T12H the migrations check refuses that, they grant through tenant_fn.staff_role() instead (T12H writes it into docs/HOWTO.md)."
   }
  ],
  "parts": {
