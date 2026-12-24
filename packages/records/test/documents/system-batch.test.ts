@@ -493,6 +493,17 @@ describe('refused lists', () => {
     }
   });
 
+  it('batch refusals: a number too large for its column, wherever it stands', async () => {
+    const { w, ids, rows } = await six();
+    for (const at of [0, 3, 5]) {
+      const list = rows();
+      const bad: Row = { ...(list[at] as Row), values: { net_amount: eur(5), tax_rate: 99_999 } };
+      list[at] = bad;
+      const refusal = await likeSingle(w, w.line, list, bad, {}, ids, true);
+      expect(refusal).toMatchObject({ code: '22003', rowId: bad.id });
+    }
+  });
+
   it('batch refusals: a unique value another line has, or two rows of the list', async () => {
     const { w, ids, rows } = await six();
     const other = await w.addLine(await w.draft(), { own_code: 'Taken' });

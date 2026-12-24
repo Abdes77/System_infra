@@ -476,6 +476,11 @@
           "too_many_cells": "The row has more cells than the header.",
           "invalid_id": "The id is not valid.",
           "id_taken": "The id is already used.",
+          "document_posted": "The document is posted and can no longer be changed.",
+          "document_parent": "Choose a document you may open. The one given was not found.",
+          "number_taken": "Another document already has this number.",
+          "period_locked": "The period of this date is closed.",
+          "system_column": "The system sets this value; it cannot be changed here.",
           "forbidden": "You may not save this record.",
           "not_found": "The record was not found.",
           "conflict": "The record was changed meanwhile."

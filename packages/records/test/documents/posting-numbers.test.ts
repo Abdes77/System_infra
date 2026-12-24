@@ -59,6 +59,8 @@ const world = (numbering: Numbering = BY_FISCAL_YEAR, more: (s: SchemaView) => v
     more(schema);
     numberAt(numbering)(schema);
   });
+/** What a posting writes beside the number. */
+const POSTED = { status: 'posted', posted_at: `${ISSUED}T10:00:00.000Z`, posted_by: actor.userId };
 /** The issues of a refusal of the store. */
 const refusal = (...issues: [string, string][]) => ({
   name: 'ValidationError',
@@ -442,7 +444,10 @@ describe('posting number: what a posting takes', () => {
     await w.store.update(w.invoice.id, id, { expectedVersion: 1, values });
     const { value } = await asSystem(w, async (c) => {
       const taken = await takePostingNumber(c, w.invoice.id, old);
-      await writeSystemColumns(c, w.invoice.id, id, { [taken.fieldId]: taken.value });
+      await writeSystemColumns(c, w.invoice.id, id, {
+        ...byId(w.invoice, POSTED),
+        [taken.fieldId]: taken.value,
+      });
       return taken;
     });
     expect(value).toBe('INV-2027-000001');
@@ -467,16 +472,58 @@ describe('posting number: what a posting takes', () => {
       const again = asSystem(w, (c) => takePostingNumber(c, w.invoice.id, row));
       await expect(again).rejects.toBeInstanceOf(InvalidChangeError);
     }
-    // Nor within the change that wrote it, on a draft that is not posted yet.
+    // Nor within one change: once it is written, and before, when the first one would be lost.
     const open = await w.draft();
-    const twice = asSystem(w, async (c) => {
-      const row = (await lockDocument(c, w.invoice.id, open)) as RecordRow;
-      const taken = await takePostingNumber(c, w.invoice.id, row);
-      await writeSystemColumns(c, w.invoice.id, open, { [taken.fieldId]: taken.value });
-      await takePostingNumber(c, w.invoice.id, row);
-    });
-    await expect(twice).rejects.toBeInstanceOf(InvalidChangeError);
+    const twice = (write: boolean) =>
+      asSystem(w, async (c) => {
+        const row = (await lockDocument(c, w.invoice.id, open)) as RecordRow;
+        const taken = await takePostingNumber(c, w.invoice.id, row);
+        const values = { ...byId(w.invoice, POSTED), [taken.fieldId]: taken.value };
+        if (write) await writeSystemColumns(c, w.invoice.id, open, values);
+        await takePostingNumber(c, w.invoice.id, row);
+      });
+    await expect(twice(true)).rejects.toThrow('the invoice has a number already');
+    await expect(twice(false)).rejects.toThrow('a number was taken for the invoice in this change');
     expect(await scopesOf(w)).toEqual({ [`FY2026|${w.entity}`]: 2 });
+    // Two documents of one change take one each.
+    const other = await w.draft();
+    const both = await asSystem(w, async (c) => {
+      const taken: string[] = [];
+      for (const id of [open, other].sort()) {
+        const row = (await lockDocument(c, w.invoice.id, id)) as RecordRow;
+        const { fieldId, value } = await takePostingNumber(c, w.invoice.id, row);
+        const values = { ...byId(w.invoice, POSTED), [fieldId]: value };
+        await writeSystemColumns(c, w.invoice.id, id, values);
+        taken.push(value);
+      }
+      return taken;
+    });
+    expect(both).toEqual(['INV-2026-000002', 'INV-2026-000003']);
+  });
+
+  it('posting number: it is written in the call that posts the document, never on a draft', async () => {
+    const w = await world();
+    const id = await w.draft();
+    const number = byId(w.invoice, { number: 'INV-2026-000001' });
+    const refused = 'the number is written in the call that posts the document';
+    const write = (values: Record<string, never>) =>
+      asSystem(w, (c) => writeSystemColumns(c, w.invoice.id, id, values));
+    await expect(write(number)).rejects.toThrow(refused);
+    await expect(write(byId(w.invoice, { number: 'X', status: 'draft' }))).rejects.toThrow(refused);
+    const made = { legal_entity: w.entity, issue_date: ISSUED, number: 'INV-2026-000001' };
+    const insert = asSystem(w, (c) =>
+      insertSystemRows(c, w.invoice.id, [{ values: byId(w.invoice, made) }]),
+    );
+    await expect(insert).rejects.toThrow(refused);
+    const draft = (await w.store.get(w.invoice.id, id)) as RecordRow;
+    expect([draft.version, draft.values[fieldOf(w.invoice, 'number').id] ?? null]).toEqual([
+      1,
+      null,
+    ]);
+    // The controls: with the posting, and another system column of the draft.
+    await write(byId(w.invoice, { payment_reference: 'RF18' }));
+    await write({ ...number, ...byId(w.invoice, POSTED) });
+    expect((await w.store.get(w.invoice.id, id))?.version).toBe(3);
   });
 
   it('posting number: a type without such a field, and a document that is not there', async () => {

@@ -21,8 +21,10 @@ import {
 import { seedTenant, signInAs, type TestSession } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
 
+/** The template of the invoice types, as the `base.layer` of a tenant's patch names it. */
+export const INVOICE_TEMPLATE_ID = '0190a5e0-0000-7000-8000-0000000f0b01';
 const TEMPLATE = {
-  id: '0190a5e0-0000-7000-8000-0000000f0b01',
+  id: INVOICE_TEMPLATE_ID,
   key: 'test_invoicing',
   name: 'Invoice types of the tests',
 };
@@ -58,6 +60,8 @@ export interface InvoiceWorkspaceSpec<Name extends string> {
   features?: readonly string[];
   /** False: no template is pinned, so the tenant has no invoice type. */
   template?: boolean;
+  /** Objects of the tenant's own document beside the roles: fields, patches of the template's. */
+  objects?: readonly ConfigObject[];
 }
 export interface InvoiceMember {
   userId: string;
@@ -92,20 +96,23 @@ export async function invoiceWorkspace<Name extends string>(
     pins,
     doc: {
       schemaVersion: 1,
-      objects: people.map(
-        ({ name, role, roleId }) =>
-          ({
-            id: roleId,
-            kind: 'role',
-            key: `x_${name}`,
-            rev: 1,
-            body: {
-              name: { en: name },
-              grants: role.customize ? { customize: true } : {},
-              rules: role.rules ?? {},
-            },
-          }) as ConfigObject,
-      ),
+      objects: [
+        ...(spec.objects ?? []),
+        ...people.map(
+          ({ name, role, roleId }) =>
+            ({
+              id: roleId,
+              kind: 'role',
+              key: `x_${name}`,
+              rev: 1,
+              body: {
+                name: { en: name },
+                grants: role.customize ? { customize: true } : {},
+                rules: role.rules ?? {},
+              },
+            }) as ConfigObject,
+        ),
+      ],
     },
   });
   for (const key of spec.features ?? []) await grantTenantFeature(tenant.tenantId, key);
