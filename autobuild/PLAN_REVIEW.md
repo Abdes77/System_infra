@@ -148,3 +148,5 @@ One critic, reading only: 4 MUST, 7 SHOULD. Each finding was checked against the
 Track session, after TWS9S12: `acceptPayment` refuses money in another currency (board order 50) in TWS9S14 and TWS9S15; the header rule for `/api/pay/` in apps/client/vercel.json in TWS9S13 (note of the reviewer of TWS9S12).
 
 Track session, after TWS9S13: TWS18's reviewed `countDoor` (6c3259f7) is merged without that track's run files, and TWS9S16 fills the seam before the independent review of TWS9S09 instead of after it. Not reviewed by a critic of its own: one seam, in one package, by an interface TWS9S12 fixed.
+
+Track session, after TWS9S08b: the builder and the reviewer of TWS9S08b both confirmed a race in `isBehind` that makes the total given back too high or too low until the next look. TWS9S17 repairs it before the independent review, because 4531 can be changed in place only until the merge. Not reviewed by a critic of its own; its Fable review is TWS9S09.

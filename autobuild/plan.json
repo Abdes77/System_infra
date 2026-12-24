@@ -863,6 +863,48 @@
       "skip_verify": true
     },
     {
+      "id": "TWS9S17",
+      "title": "A refund list that is older never wins",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Repair of a confirmed race in the total given back: money, one merge rule and two columns, where the order of overlapping looks has to be reasoned out. Its review on Fable is TWS9S09, which comes right after it.",
+      "depends_on": [
+        "TWS9S08b"
+      ],
+      "covers": [
+        "Q45.905",
+        "Q45.906",
+        "Q45.911"
+      ],
+      "checks": [
+        "grep -q '^- TWS9S17:' docs/DECISIONS.md && test -z \"$(git diff --name-only --diff-filter=D HEAD)\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/server/test/tenant-payments tools/kpi/test/payments.test.ts",
+          "timeout_s": 1800
+        },
+        "for w in 'Tests changed:' 'Race:'; do grep -q \"^$w\" autobuild/reports/TWS9S17.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+        "git diff --quiet HEAD -- docs/contracts 'packages/*/test/contract/*' && test -z \"$(git status --porcelain -- docs/contracts 'packages/*/test/contract/*')\" || { echo 'a frozen contract file changed: none is expected in this track'; exit 1; }",
+        "test -z \"$(git status --porcelain -- e2e)\" || { echo 'no browser test in this track'; exit 1; }",
+        "node autobuild/steps/tws9-verified.mjs TWS9S17",
+        {
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check' 'node tools/kpi/payments.mjs --only KWS20 --histories 1000 --dry --gate'",
+          "timeout_s": 1200
+        },
+        "git diff --quiet HEAD -- autobuild/kpi.json docs/KPI_LOG.md || { echo 'the dry run recorded a reading'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TWS9S09",
       "title": "Independent review: attacks on the whole track",
       "milestone": "M3",
@@ -871,7 +913,7 @@
       "effort": "high",
       "why": "A builder that saw none of the work attacks it and keeps the attacks in K1 and K2; the second reader is Fable: the review section 13 requires for charges, tenant isolation, sign-in and permissions of the steps before.",
       "depends_on": [
-        "TWS9S08b"
+        "TWS9S17"
       ],
       "covers": [
         "Q45.901",
