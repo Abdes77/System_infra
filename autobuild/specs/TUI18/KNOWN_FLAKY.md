@@ -6,7 +6,7 @@ report and run that file once more, alone. Do not repair, skip or loosen it. Red
 and the report says that it is not on the list.
 
 - `inbox/send/window.test.ts` KINB5 "through the job"
-- `inbox/ai/kpi.test.ts` KINB9
+- `inbox/ai/kpi.test.ts` KINB9: at line 166 (missing outcomes) or 215 (time); write down which (board order 398)
 - `packages/runtime` `feed.test.ts` "backs off 30, 60, 120"
 - permissions matrix `scopes.test.ts` and `delegation.test.ts` (5 s limit under load)
 - `isolation/schedule.test.ts` "TSCH attack 10"
@@ -32,3 +32,8 @@ Seen red once in this track and on nobody's list, cause unknown, for the ready r
 KPIs: `pnpm kpi:k1` needs `--gate`: without it the exit code is 0 even when it is red. K1 over 240 s with 0 leaks is measured once more on a compacted database
 (`vacuumdb --full --analyze -d erp_test`); report both readings. K4 can miss by one or two
 requests. Report both kinds; raise no limit.
+
+**K6 and board order 407**: `e2e/perf/warm-start.spec.ts` is red on every run on main alone since 42dad6d6b, which this branch holds
+since the merge of 1a4435b2d (the device copy never gets its entry `config` after a reload). When it is the only red of K6 it is main's:
+no repair, no changed test, gate or limit, no rerun for it; record the navigation p95 and the shell size of that run with "order 407".
+Anything else red in K6 is this track's.
