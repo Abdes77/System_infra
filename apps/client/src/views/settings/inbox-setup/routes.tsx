@@ -42,6 +42,16 @@ export const SETUP_PAGES = [
       (m) => m.ChannelsPage,
     ),
   },
+  {
+    path: '/settings/ai-replies',
+    labelKey: 'channels:menu.ai',
+    feature: 'inbox.ai.reply',
+    right: 'customize',
+    page: pageChunk(
+      () => import('./ai/ai-page'),
+      (m) => m.AiPage,
+    ),
+  },
 ] as const satisfies readonly SetupPageEntry[];
 
 /** The pages' loading state as their routes' pending view: `parts/loading.tsx`, drawn alike. */

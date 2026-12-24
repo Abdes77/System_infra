@@ -52,7 +52,16 @@ export function useConflict(error: unknown, read: () => Promise<unknown>): Confl
   };
 }
 
-export function ConflictNote({ conflict, id }: { conflict: Conflict; id?: string }) {
+export function ConflictNote({
+  conflict,
+  id,
+  readText,
+}: {
+  conflict: Conflict;
+  id?: string;
+  /** What a form that merges the version just read says instead of "Save again to replace". */
+  readText?: string;
+}) {
   const { t } = useTranslation('channels');
   // The button that read again keeps the focus while it works, so it stays through `reading`.
   const [failed, setFailed] = useState(false);
@@ -64,7 +73,11 @@ export function ConflictNote({ conflict, id }: { conflict: Conflict; id?: string
   return (
     <Alert ref={note} id={id} tabIndex={-1} data-slot="conflict-note" data-state={conflict.state}>
       <AlertDescription>
-        <p>{t(`conflict.${failed ? 'failed' : conflict.state}`)}</p>
+        <p>
+          {conflict.state === 'read' && readText !== undefined
+            ? readText
+            : t(`conflict.${failed ? 'failed' : conflict.state}`)}
+        </p>
         {failed ? (
           <ActionButton
             variant="outline"

@@ -3269,7 +3269,8 @@
   "channels": {
     "menu": {
       "label": "Inbox settings",
-      "channels": "Channels"
+      "channels": "Channels",
+      "ai": "AI replies"
     },
     "intro": "Where your customers write to you: mailboxes, messaging accounts and the chat on your website.",
     "loading": "Loading…",
@@ -3314,7 +3315,19 @@
       "unknown_connector": "This kind of connection is not known.",
       "connector_off": "Your plan does not include this kind of connection.",
       "key_taken": "Another connection has the same key. Try again.",
-      "secret_too_long": "This token is too long."
+      "secret_too_long": "This token is too long.",
+      "duplicate": "This is in the list already.",
+      "unknown_variable": "Only the placeholders offered here can be used between double braces.",
+      "not_storable": "This text has a character that cannot be stored. Type it again.",
+      "currency": "Choose a currency from the list.",
+      "time_zone": "Choose a time zone from the list.",
+      "too_large": "All AI settings together are too long. Shorten a text or a list, then save again.",
+      "too_small": "This is too short or too low.",
+      "too_big": "This is too long or too high.",
+      "invalid_value": "Choose one of the options.",
+      "invalid_type": "This value is not valid here.",
+      "invalid_format": "This is not written the way it has to be.",
+      "unrecognized_keys": "These settings hold something the server does not know. Reload the page and try again."
     },
     "conflict": {
       "reading": "Someone else changed this in the meantime. Reading the current version…",
@@ -3645,6 +3658,29 @@
         "long": "This address is longer than 300 characters.",
         "duplicate": "This site is in the list already.",
         "full": "A chat can have at most 10 sites. Remove one to add another."
+      },
+      "aiMode": {
+        "feature_off": "Your plan does not include AI replies."
+      },
+      "settings_persona_botName": {
+        "too_small": "Enter a name.",
+        "too_big": "Enter a name of at most 40 characters."
+      },
+      "settings_persona_roleTitle": {
+        "too_small": "Enter a role.",
+        "too_big": "Enter a role of at most 60 characters."
+      },
+      "settings_persona_description": {
+        "too_small": "Enter a description.",
+        "too_big": "Enter a description of at most 1,200 characters."
+      },
+      "settings_persona_aiDisclosureWording": {
+        "too_small": "Enter a sentence.",
+        "too_big": "Enter a sentence of at most 300 characters."
+      },
+      "settings_persona_aiQuestionAnswer": {
+        "too_small": "Enter an answer.",
+        "too_big": "Enter an answer of at most 400 characters."
       }
     },
     "mailbox": {
@@ -3861,6 +3897,108 @@
         "askText": "Every visitor who is chatting now has to start a new chat. What was written stays in your inbox, and the line on your website stays the same.",
         "confirm": "End all chats",
         "done": "All running chats were ended and the secret was renewed. The line on your website stays the same."
+      }
+    },
+    "ai": {
+      "intro": "Whether an AI answers your customers, on which channels, and how it presents itself.",
+      "tabs": {
+        "onOff": "On and off",
+        "manner": "Manner"
+      },
+      "issues_one": "{{count}} problem",
+      "issues_other": "{{count}} problems",
+      "state": {
+        "clean": "No unsaved changes.",
+        "unsaved": "You have unsaved changes.",
+        "saved": "Saved.",
+        "discarded": "Your changes were discarded."
+      },
+      "discard": "Discard",
+      "unreadable": "The stored settings could not be read, so AI replies are off. What you see here are the default settings. Saving replaces what is stored.",
+      "conflict": "Someone else changed these settings in the meantime. What you changed is still here and is marked; everything else shows the current settings. Save again to store your changes.",
+      "kept": {
+        "yours": "Your change, not saved yet.",
+        "both": "Someone else changed this too. Saving replaces their change with yours."
+      },
+      "leave": {
+        "title": "Leave without saving?",
+        "text": "Your changes to the AI settings are not saved. If you leave this page, they are lost.",
+        "stay": "Stay on this page",
+        "leave": "Leave without saving"
+      },
+      "enabled": {
+        "label": "Use AI replies",
+        "help": "This is the main switch for all channels. It changes when you press “Save”.",
+        "rule": "While it is off, the AI does nothing: a channel set to “Answers by itself” sends nothing either."
+      },
+      "channels": {
+        "title": "Channels",
+        "help": "Choose what the AI does on each channel. A choice here is saved at once, without “Save”.",
+        "modeOf": "What the AI does on {{name}}",
+        "saved": "Saved."
+      },
+      "modes": {
+        "off": "The AI does nothing on this channel.",
+        "draft": "The AI prepares a draft for your team. Nothing is sent until someone on your team approves it.",
+        "draftMeetings": "A draft may name free times for a meeting, but the AI books and cancels nothing.",
+        "auto": "The AI answers by itself, without anyone looking at the answer first.",
+        "autoMeetings": "Once scheduling is set up, it may also offer, book and cancel meetings."
+      },
+      "forWhom": {
+        "title": "For whom the AI acts",
+        "forged": "A message whose sender the receiving mail server calls forged gets no automatic answer and no draft. Your team is notified, and the AI goes on in that conversation once a member of your team has answered.",
+        "certain": "The AI looks up, offers, books or cancels meetings only when it is certain who is writing: the customer record belongs to that one person alone, and no waiting message is marked as forged. When it is not certain, it leaves the meeting to your team and still answers, except where the sender is called forged.",
+        "email": "An email address is no proof of who is writing: anybody can put another person’s address into a mail. Only the check by the customer’s own mailbox provider counts, passed on by the provider of your mailbox, and not every provider passes it on in a way we can trust. Without it, the AI leaves meetings asked for by email to your team.",
+        "visitor": "A visitor of your website chat who only typed an email address or a phone number is not taken for the person it belongs to."
+      },
+      "manner": {
+        "botName": {
+          "label": "Name",
+          "help": "What the AI calls itself. At most 40 characters."
+        },
+        "roleTitle": {
+          "label": "Role",
+          "help": "What the AI says it is in your business. At most 60 characters."
+        },
+        "description": {
+          "label": "Character",
+          "help": "What it is like and how it writes. At most 1,200 characters."
+        },
+        "speaksAs": {
+          "label": "Speaks as",
+          "team_member": {
+            "label": "One person on the team",
+            "help": "It says “I” for itself and “we” for the business."
+          },
+          "business": {
+            "label": "The business",
+            "help": "It says “we”."
+          }
+        },
+        "aiDisclosure": {
+          "label": "Says that it is an AI",
+          "upfront": {
+            "label": "At the start",
+            "help": "Its first message in a conversation has the sentence below."
+          },
+          "when_asked": {
+            "label": "When asked",
+            "help": "It does not bring it up, but tells the truth when a customer asks."
+          }
+        },
+        "aiDisclosureWording": {
+          "label": "Sentence at the start",
+          "help": "Used word for word when it says so at the start. At most 300 characters."
+        },
+        "aiQuestionAnswer": {
+          "label": "Answer to “Am I talking to a person?”",
+          "help": "The AI answers along these lines. At most 400 characters."
+        }
+      },
+      "variables": {
+        "bot_name": "Insert the AI’s name",
+        "business_name": "Insert the business name",
+        "insertNamed": "{{variable}}: {{field}}"
       }
     }
   }

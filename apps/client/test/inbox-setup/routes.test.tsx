@@ -49,6 +49,8 @@ const label = (key: string): string =>
     .split('.')
     .reduce((at, step) => at[step], en);
 
+let visiting = false;
+
 /** Opens `path` in the app, and answers what it shows as its page. */
 async function visit(path: string, me: unknown = meOf()) {
   fake.answers = {
@@ -65,14 +67,34 @@ async function visit(path: string, me: unknown = meOf()) {
       },
     }),
     'branding.get': () => ({ name: 'Acme', logoUrl: null }),
+    'tenants.mine': () => [],
     'inbox.settings.get': () => ({ bound: true, bindings: {}, issues: [] }),
     'inbox.channels.list': () => ({ items: [] }),
+    'inbox.ai.settings.get': () => ({ settings: { enabled: false }, version: 0, issues: [] }),
   };
-  await act(async () => router.history.push(path));
+  visiting = true;
   const { host } = await mount(<RouterProvider router={router} />, queryClient);
-  await vi.waitFor(() => expect(host.querySelector('h1')).not.toBeNull());
-  await settle();
+  await act(async () => router.history.push(path));
+  await vi.waitFor(async () => {
+    await settle();
+    expect(router.state.resolvedLocation?.pathname).toBe(path);
+    expect(host.querySelector('h1')).not.toBeNull();
+  });
   return host;
+}
+/** Ends a visit on the start page: a router that is drawn again begins with the page it had. */
+async function leave() {
+  onHost.app = false;
+  // Only a router that is drawn goes anywhere; not every case draws one.
+  if (visiting) {
+    await act(async () => {
+      await router.navigate({ to: '/' });
+    });
+    await settle();
+  }
+  visiting = false;
+  await unmount();
+  queryClient.clear();
 }
 const inboxCalls = () => fake.calls.filter((c) => /^(inbox|knowledge)\./.test(c.name));
 
@@ -80,10 +102,7 @@ beforeEach(() => {
   onHost.app = false;
   queryClient.clear();
 });
-afterEach(async () => {
-  await unmount();
-  queryClient.clear();
-});
+afterEach(leave);
 afterAll(() => {
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
@@ -96,6 +115,12 @@ describe('the table', () => {
         path: '/settings/channels',
         labelKey: 'channels:menu.channels',
         feature: 'inbox.core',
+        right: 'customize',
+      },
+      {
+        path: '/settings/ai-replies',
+        labelKey: 'channels:menu.ai',
+        feature: 'inbox.ai.reply',
         right: 'customize',
       },
     ]);
@@ -139,8 +164,7 @@ describe('the router', () => {
       expect(host.querySelector('h1')?.textContent, path).toBe(label(labelKey));
       expect(host.querySelector('[data-slot="app-shell"]'), path).not.toBeNull();
       expect(router.state.resolvedLocation?.pathname).toBe(path);
-      await unmount();
-      queryClient.clear();
+      await leave();
     }
   });
 
@@ -163,8 +187,7 @@ describe('the router', () => {
           en.shell.notFoundTitle,
         );
         expect(inboxCalls(), `${path} ${why}`).toEqual([]);
-        await unmount();
-        queryClient.clear();
+        await leave();
       }
     }
   });

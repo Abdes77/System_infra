@@ -6,6 +6,12 @@
 import { readFileSync } from 'node:fs';
 import { I18nextProvider, initI18n } from '@erp/i18n';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from '@tanstack/react-router';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi } from 'vitest';
@@ -86,6 +92,10 @@ export async function settle(): Promise<void> {
   }
 }
 
+/** Every page of the app is drawn inside a router: the links between the setup pages need one. */
+const anyRouter = () =>
+  createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
 /** Draws `node` as a page of the shell is drawn; `runtime` stands for the page runtime's client. */
 export async function mount(
   node: ReactNode,
@@ -94,11 +104,14 @@ export async function mount(
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
+  const router = anyRouter();
   mounted = { root, host };
   await act(async () =>
     root.render(
       <I18nextProvider i18n={i18n}>
-        <QueryClientProvider client={runtime}>{node}</QueryClientProvider>
+        <RouterContextProvider router={router as never}>
+          <QueryClientProvider client={runtime}>{node}</QueryClientProvider>
+        </RouterContextProvider>
       </I18nextProvider>,
     ),
   );
@@ -137,8 +150,11 @@ export async function press(target: HTMLButtonElement, times = 1): Promise<void>
   });
 }
 
-export async function type(input: HTMLInputElement, value: string): Promise<void> {
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+export async function type(
+  input: HTMLInputElement | HTMLTextAreaElement,
+  value: string,
+): Promise<void> {
+  const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')?.set;
   await act(async () => {
     set?.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));

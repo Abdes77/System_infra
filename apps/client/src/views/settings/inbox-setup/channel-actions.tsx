@@ -26,7 +26,7 @@ export const channelsQuery = () => ({
 
 type ChannelList = Awaited<ReturnType<typeof api.inbox.channels.list>>;
 type SetStatus = 'active' | 'paused' | 'disabled';
-export type Action = 'pause' | 'resume' | 'off' | 'test' | 'remove';
+export type Action = 'pause' | 'resume' | 'off' | 'test' | 'remove' | 'aiMode';
 
 export interface Note {
   text: string;
@@ -99,7 +99,11 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
   const refusedText = (error: unknown): string =>
     refusalsOf(error)
       .map(({ code, path }) => {
-        const own = code === undefined ? '' : t(`list.refused.${code}`, { defaultValue: '' });
+        // At `aiMode` the plan lacks the AI's replies, not this kind of channel.
+        const own =
+          code === undefined || path === 'aiMode'
+            ? ''
+            : t(`list.refused.${code}`, { defaultValue: '' });
         return own === '' ? errorText(code, path) : own;
       })
       .join(' ');
@@ -170,6 +174,24 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
         put((items) => items.map((c) => (c.id === changed.id ? changed : c)));
         note(channel.id, t(`list.done.${action}`), false);
         await refreshInbox(runtime);
+      });
+    },
+
+    /**
+     * What the AI does on the channel, chosen on the AI replies page. Only the channels change: the
+     * AI settings, whose form may hold unsaved changes there, are not read again.
+     */
+    setAiMode(channel: Channel, aiMode: Channel['aiMode']) {
+      press(channel);
+      return run(channel, 'aiMode', async () => {
+        const changed = await api.inbox.channels.update({
+          id: channel.id,
+          expectedVersion: channel.version,
+          aiMode,
+        });
+        put((items) => items.map((c) => (c.id === changed.id ? changed : c)));
+        note(channel.id, t('ai.channels.saved'), false);
+        if (runtime !== queryClient) await runtime.invalidateQueries({ queryKey: INBOX_KEY });
       });
     },
 
