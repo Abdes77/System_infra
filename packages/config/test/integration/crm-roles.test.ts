@@ -1,5 +1,5 @@
 // The configuration milestone as one piece (step S036): the CRM template seeded the way
-// `pnpm seed:templates` seeds it, a tenant provisioned on a pin of it, and each of its three roles
+// `pnpm seed:templates` seeds it, a tenant provisioned on a pin of it, and each of its four roles
 // resolved through the loader. Runs in one database (`pnpm test`) and in three (`pnpm test:split`).
 import { join } from 'node:path';
 import { getTenantDb } from '@erp/db';
@@ -37,9 +37,15 @@ const ROLES = {
   admin: objectOf('role', 'admin').id,
   sales: objectOf('role', 'sales').id,
   viewer: objectOf('role', 'viewer').id,
+  finance: objectOf('role', 'finance').id,
 };
 type RoleKey = keyof typeof ROLES;
-const USERS: Record<RoleKey, string> = { admin: newId(), sales: newId(), viewer: newId() };
+const USERS: Record<RoleKey, string> = {
+  admin: newId(),
+  sales: newId(),
+  viewer: newId(),
+  finance: newId(),
+};
 const FEATURES = ['core'];
 const seedActor = { userId: null, staffId: null, requestId: 'config-integration-seed' };
 
@@ -139,6 +145,31 @@ describe('a tenant pinned to the seeded crm template', () => {
     // The schema the record store takes still has the field: hiding is the policy's job.
     const schemaDeal = schema.types.find((t) => t.id === DEAL);
     expect(schemaDeal?.fields.map((f) => f.id)).toContain(AMOUNT);
+  });
+
+  it('resolves for finance (T15IS14): invoices, products and customers, and nothing else', async () => {
+    const { config, policy } = await accessOf('finance');
+    expect(config.heldRoleIds).toEqual([ROLES.finance]);
+    expect(Object.values(config.grants)).not.toContain(true);
+    expect(config.recordTypes.map((t) => t.key)).toEqual([
+      'company',
+      'contact',
+      'invoice',
+      'invoice_line',
+      'invoice_tax',
+      'product',
+    ]);
+    const invoice = objectOf('record_type', 'invoice').id;
+    // `export` is what the role reads (permissions.md §2.2).
+    const allow = { allow: true };
+    expect(policy.types[invoice]?.actions).toEqual({ export: allow, post: allow, pay: allow });
+    const company = config.recordTypes.find((t) => t.key === 'company');
+    expect(company?.access).toEqual({
+      read: { allow: true },
+      create: { allow: false },
+      update: { allow: false },
+      delete: { allow: false },
+    });
   });
 
   it('keeps the amount out of what the viewer reads through the record store', async () => {

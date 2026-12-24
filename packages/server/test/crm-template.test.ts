@@ -16,8 +16,9 @@ import {
   toSchemaView,
 } from '@erp/config';
 import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
+import { buildAccessPolicy, covers, type RoleDef } from '@erp/permissions';
 import {
   buildUniqueKeys,
   createRecordStore,
@@ -34,6 +35,8 @@ import { columnKindOf, documentTypeOf, fieldOfColumn, typedTable } from '@erp/re
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
+import { inTenant } from '../../db/test/contract/support.ts';
+import { documentWrite, must, OK, postOutcome } from '../../db/test/documents/support.ts';
 
 const P = '0190f200-0000-7000-8000-';
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
@@ -1072,71 +1075,6 @@ describe('invoice types', () => {
     );
   });
 
-  // The rules of this step alone; T15IS14 writes the real ones and its own test in place of this.
-  it('are read by the admin and written by no role; the other roles do not reach them', async () => {
-    const read = { read: { allow: true } };
-    const rulesOf = (role: RoleKey) => KEYS.map((key) => roleOf(role).rules[idOf(key)]);
-    expect(rulesOf('admin')).toEqual([read, read, read]);
-    expect(rulesOf('sales')).toEqual([undefined, undefined, undefined]);
-    expect(rulesOf('viewer')).toEqual([undefined, undefined, undefined]);
-
-    const system = createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(OTHER) });
-    const entity = await ensureDefaultEntity(db, actorOf(OTHER), {
-      name: 'Harbour AB',
-      baseCurrency: 'SEK',
-    });
-    const INVOICE = idOf('invoice');
-    const LINE = idOf('invoice_line');
-    const invoiceValues = { [fieldId(INVOICE, 'legal_entity')]: entity.id };
-    const invoice = await system.create(INVOICE, { values: invoiceValues });
-    const lineValues = {
-      [fieldId(LINE, 'invoice')]: invoice.id,
-      [fieldId(LINE, 'description')]: 'Work',
-      [fieldId(LINE, 'quantity')]: 1,
-      [fieldId(LINE, 'unit_price')]: { amount: 1999, currency: 'SEK' },
-    };
-    const line = await system.create(LINE, { values: lineValues });
-
-    for (const role of ROLE_KEYS) {
-      const store = createRecordStore({
-        db,
-        schema,
-        policy: buildAccessPolicy([roleOf(role)], { id: USER }),
-        actor: actorOf(USER),
-      });
-      for (const [typeId, row, values] of [
-        [INVOICE, invoice, invoiceValues],
-        [LINE, line, lineValues],
-      ] as const) {
-        const at = `${role} ${typeOf(typeId).key}`;
-        const { version: expectedVersion } = row;
-        // To change a record of a type a role may not read is to ask for one that is not there.
-        const refused = role === 'admin' ? ForbiddenError : NotFoundError;
-        if (role === 'admin') {
-          expect((await store.get(typeId, row.id)).values, at).toEqual(
-            (await system.get(typeId, row.id)).values,
-          );
-          expect(
-            (await store.list({ typeId })).rows.map((r) => r.id),
-            at,
-          ).toContain(row.id);
-        } else {
-          await expect(store.get(typeId, row.id), at).rejects.toBeInstanceOf(ForbiddenError);
-          await expect(store.list({ typeId }), at).rejects.toBeInstanceOf(ForbiddenError);
-        }
-        await expect(store.create(typeId, { values }), at).rejects.toBeInstanceOf(ForbiddenError);
-        await expect(
-          store.update(typeId, row.id, { expectedVersion, values }),
-          at,
-        ).rejects.toBeInstanceOf(refused);
-        await expect(store.remove(typeId, row.id, { expectedVersion }), at).rejects.toBeInstanceOf(
-          refused,
-        );
-        expect((await system.get(typeId, row.id)).version, at).toBe(expectedVersion);
-      }
-    }
-  }, 30_000);
-
   it('take a draft with a line: no number yet, the issue date of today, the services default', async () => {
     const store = createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(USER) });
     const entity = await ensureDefaultEntity(db, actorOf(USER), {
@@ -1200,5 +1138,424 @@ describe('invoice types', () => {
         values: { [fieldId(idOf('invoice_tax'), 'invoice')]: invoice.id },
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
+  }, 30_000);
+});
+
+// ---------- the roles on invoices, and who may post and pay (step T15IS14) ----------
+
+describe('invoice roles', () => {
+  const ROLES = ['admin', 'sales', 'viewer', 'finance'] as const;
+  type Role = (typeof ROLES)[number];
+  /** A member with no role stands beside the four. */
+  type Who = Role | 'nobody';
+  const WHO: readonly Who[] = [...ROLES, 'nobody'];
+  const TYPES = ['invoice', 'invoice_line', 'invoice_tax', 'product'] as const;
+  type Key = (typeof TYPES)[number];
+  /** `approve` is a key no role names: it must never allow. */
+  const ACTIONS = ['read', 'create', 'update', 'delete', 'post', 'pay', 'approve'] as const;
+  type Action = (typeof ACTIONS)[number];
+  /** `draft`: only while the invoice is a draft. */
+  type Reach = 'all' | 'draft';
+  const four = { read: 'all', create: 'all', update: 'all', delete: 'all' } as const;
+  const read = { read: 'all' } as const;
+  const bookkeeper = {
+    invoice: { ...four, post: 'all', pay: 'all' },
+    invoice_line: four,
+    invoice_tax: read,
+    product: four,
+  } as const;
+  /** Who may do what; what is not named here is refused. */
+  const MAY: Record<Who, Record<Key, Partial<Record<Action, Reach>>>> = {
+    admin: bookkeeper,
+    finance: bookkeeper,
+    sales: {
+      invoice: { read: 'all', create: 'all', update: 'draft', delete: 'draft' },
+      invoice_line: four,
+      invoice_tax: read,
+      product: read,
+    },
+    viewer: { invoice: read, invoice_line: read, invoice_tax: read, product: read },
+    nobody: { invoice: {}, invoice_line: {}, invoice_tax: {}, product: {} },
+  };
+
+  const idOf = (key: string): string => {
+    const found = doc.objects.find((o) => o.kind === 'record_type' && o.key === key);
+    if (!found) throw new Error(`the CRM template has no type ${key}`);
+    return found.id;
+  };
+  const f = (key: Key, field: string) => fieldId(idOf(key), field);
+  const roleDef = (key: Role): RoleDef => {
+    const found = doc.objects.find((o) => o.kind === 'role' && o.key === key);
+    if (!found) throw new Error(`the CRM template has no role ${key}`);
+    const body = found.body as { grants: RoleDef['grants']; rules: RoleDef['rules'] };
+    return { id: found.id, grants: body.grants, rules: body.rules };
+  };
+  const EUR = (amount: number) => ({ amount, currency: 'EUR' });
+
+  let tenant: TestTenant;
+  let db: TenantDb;
+  let entity = '';
+  const sys = (): RecordStore =>
+    createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(OTHER) });
+  const as = (who: Who): RecordStore =>
+    createRecordStore({
+      db,
+      schema,
+      policy: buildAccessPolicy(who === 'nobody' ? [] : [roleDef(who)], { id: USER }),
+      actor: actorOf(USER),
+    });
+
+  const invoiceValues = (note: string): Values => ({
+    [f('invoice', 'legal_entity')]: entity,
+    [f('invoice', 'issue_date')]: '2026-03-15',
+    [f('invoice', 'note')]: note,
+  });
+  const lineValues = (invoice: string, description: string): Values => ({
+    [f('invoice_line', 'invoice')]: invoice,
+    [f('invoice_line', 'description')]: description,
+    [f('invoice_line', 'quantity')]: 2,
+    [f('invoice_line', 'unit_price')]: EUR(1999),
+  });
+  const productValues = (name: string): Values => ({
+    [f('product', 'name')]: name,
+    [f('product', 'unit_price')]: EUR(1999),
+  });
+
+  /**
+   * An invoice of another user with one line and one tax row; posted as the tests of the document
+   * guards do, with a value in every money column of the invoice.
+   */
+  async function planted(state: 'draft' | 'posted') {
+    const invoice = await sys().create(idOf('invoice'), { values: invoiceValues(state) });
+    const line = await sys().create(idOf('invoice_line'), {
+      values: lineValues(invoice.id, state),
+    });
+    const tax = newId();
+    await inTenant(
+      'admin',
+      tenant.target,
+      tenant.tenantId,
+      async (c) => {
+        const money = (table: string) =>
+          Object.entries(typedTable(table)?.columns ?? {})
+            .filter(([, column]) => column.kind === 'money')
+            .map(([name]) => name);
+        const set = (names: string[]) =>
+          names.map((name) => `${name} = 4711, ${name}_currency = 'EUR'`).join(', ');
+        await documentWrite(c, true);
+        await must(
+          c,
+          `insert into tenant.rt_invoice_tax (tenant_id, id, type_id, invoice_id, tax_code)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'S')`,
+          [tenant.tenantId, tax, idOf('invoice_tax'), invoice.id],
+        );
+        for (const [table, id, names] of [
+          ['rt_invoice_tax', tax, money('rt_invoice_tax')],
+          ['rt_invoice', invoice.id, money('rt_invoice')],
+          [
+            'rt_invoice_line',
+            line.id,
+            money('rt_invoice_line').filter((name) => name !== 'unit_price'),
+          ],
+        ] as const) {
+          await must(c, `update tenant.${table} set ${set(names)} where id = $1::uuid`, [id]);
+        }
+        if (state === 'posted') expect(await postOutcome(c, invoice.id)).toBe(OK);
+      },
+      true,
+    );
+    return { invoice: invoice.id, invoice_line: line.id, invoice_tax: tax };
+  }
+
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+    entity = (
+      await ensureDefaultEntity(db, actorOf(OTHER), { name: 'Harbour AB', baseCurrency: 'EUR' })
+    ).id;
+  }, 30_000);
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('name exactly these rules', () => {
+    expect(
+      doc.objects
+        .filter((o) => o.kind === 'role')
+        .map((o) => o.key)
+        .sort(),
+    ).toEqual([...ROLES].sort());
+    const draft = {
+      allow: true,
+      when: {
+        v: 1,
+        root: { op: 'eq', left: { field: f('invoice', 'status') }, right: { value: 'draft' } },
+      },
+    };
+    const rule = (reach: Reach) => (reach === 'draft' ? draft : { allow: true });
+    for (const role of ROLES) {
+      for (const key of TYPES) {
+        const { fields, ...found } = roleDef(role).rules[idOf(key)] ?? {};
+        const money = typeOf(idOf(key)).fields.filter((x) => x.type === 'money');
+        expect(fields, `${role} on the fields of ${key}`).toEqual(
+          role === 'viewer' ? Object.fromEntries(money.map((x) => [x.id, 'hidden'])) : undefined,
+        );
+        const { post, pay, ...actions } = Object.fromEntries(
+          Object.entries(MAY[role][key]).map(([action, reach]) => [action, rule(reach)]),
+        );
+        const expected = post === undefined ? actions : { ...actions, actions: { post, pay } };
+        expect(found, `${role} on ${key}`).toEqual(expected);
+      }
+    }
+    // `finance` reads the customers and nothing else of the CRM, and holds no grant.
+    const finance = roleDef('finance');
+    expect(finance.grants).toEqual({});
+    expect(Object.keys(finance.rules).sort()).toEqual(
+      [...TYPES.map(idOf), COMPANY, CONTACT].sort(),
+    );
+    for (const id of [COMPANY, CONTACT]) {
+      expect(finance.rules[id]).toEqual({ read: { allow: true } });
+    }
+  });
+
+  it('an admin may hand out finance; sales, viewer and finance may not hand out admin', () => {
+    expect(covers([roleDef('admin')], roleDef('finance'))).toEqual({ ok: true });
+    for (const role of ['sales', 'viewer', 'finance'] as const) {
+      expect(covers([roleDef(role)], roleDef('admin')).ok, role).toBe(false);
+    }
+    for (const role of ['sales', 'viewer'] as const) {
+      expect(covers([roleDef(role)], roleDef('finance')).ok, role).toBe(false);
+    }
+  });
+
+  it('answer every action of every type, on a draft and on a posted invoice', async () => {
+    const product = await sys().create(idOf('product'), { values: productValues('Hour') });
+    for (const state of ['draft', 'posted'] as const) {
+      const ids = { ...(await planted(state)), product: product.id };
+      for (const who of WHO) {
+        const store = as(who);
+        for (const key of TYPES) {
+          for (const action of ACTIONS) {
+            const reach = MAY[who][key][action];
+            const at = `${who}: ${action} on ${key}, ${state}`;
+            expect(await store.allows(idOf(key), action), `${at}, the type`).toBe(
+              reach !== undefined,
+            );
+            // Nobody creates a record that is there; the type's answer above is the whole rule.
+            if (action === 'create') continue;
+            expect(await store.allows(idOf(key), action, ids[key]), at).toBe(
+              reach === 'all' || (reach === 'draft' && state === 'draft'),
+            );
+          }
+        }
+      }
+    }
+  }, 60_000);
+
+  /** What a write answered: `done`, `forbidden`, or the code of the first issue. */
+  async function answer(work: () => Promise<unknown>): Promise<string> {
+    try {
+      await work();
+      return 'done';
+    } catch (e) {
+      if (e instanceof ValidationError) return String(e.issues[0]?.code);
+      return refusal(e);
+    }
+  }
+
+  it.each(WHO)(
+    '%s writes what the table says, and nothing on a posted invoice',
+    async (who) => {
+      const store = as(who);
+      const may = (key: Key, action: Action) => MAY[who][key][action];
+      const [INVOICE, LINE, TAX, PRODUCT] = TYPES.map(idOf) as [string, string, string, string];
+      for (const state of ['draft', 'posted'] as const) {
+        const ids = await planted(state);
+        /**
+         * The rule first; then the guard, which takes no write on a posted document. A record the
+         * member may not read does not exist for them (permissions.md §4.3).
+         */
+        const expected = (key: Key, action: Action) => {
+          const reach = may(key, action);
+          if (action !== 'create' && may(key, 'read') === undefined) return 'not_found';
+          if (reach === undefined || (reach === 'draft' && state === 'posted')) return 'forbidden';
+          return state === 'posted' ? 'document_posted' : 'done';
+        };
+        const now = async (typeId: string, id: string) => (await sys().get(typeId, id)).version;
+        const at = (what: string) => `${who}: ${what}, ${state}`;
+
+        const before = await sys().get(INVOICE, ids.invoice);
+        const added = await answer(() =>
+          store.create(LINE, { values: lineValues(ids.invoice, 'one more') }),
+        );
+        expect(added, at('create a line')).toBe(expected('invoice_line', 'create'));
+
+        for (const [key, typeId, field] of [
+          ['invoice_line', LINE, 'description'],
+          ['invoice', INVOICE, 'note'],
+        ] as const) {
+          const id = ids[key];
+          const version = await now(typeId, id);
+          const values = { [f(key, field)]: `${who} was here` };
+          const updated = await answer(() =>
+            store.update(typeId, id, { expectedVersion: version, values }),
+          );
+          expect(updated, at(`update ${key}`)).toBe(expected(key, 'update'));
+          const kept = (await sys().get(typeId, id)).values[f(key, field)];
+          expect(kept, at(`${key} kept`)).toBe(updated === 'done' ? `${who} was here` : state);
+        }
+
+        for (const work of [
+          () => store.update(TAX, ids.invoice_tax, { expectedVersion: 1, values: {} }),
+          () => store.remove(TAX, ids.invoice_tax, { expectedVersion: 1 }),
+          () => store.create(TAX, { values: { [f('invoice_tax', 'invoice')]: ids.invoice } }),
+        ]) {
+          expect(await answer(work), at('write a tax row')).toBe('forbidden');
+        }
+
+        // A line moves neither onto a posted invoice nor off one.
+        const other = await planted(state === 'posted' ? 'draft' : 'posted');
+        const line = await sys().get(LINE, ids.invoice_line);
+        const moved = await answer(() =>
+          store.update(LINE, line.id, {
+            expectedVersion: line.version,
+            values: { [f('invoice_line', 'invoice')]: other.invoice },
+          }),
+        );
+        const mayMove = expected('invoice_line', 'update');
+        expect(moved, at('move a line')).toBe(mayMove === 'done' ? 'document_posted' : mayMove);
+        expect(await sys().get(LINE, line.id), at('the line stays')).toEqual(line);
+
+        if (state === 'posted') {
+          // No write went through: the invoice is, to the version, what it was.
+          expect(await sys().get(INVOICE, ids.invoice), at('unchanged')).toEqual(before);
+        }
+        for (const [key, typeId] of [
+          ['invoice_line', LINE],
+          ['invoice', INVOICE],
+        ] as const) {
+          const version = await now(typeId, ids[key]);
+          const removed = await answer(() =>
+            store.remove(typeId, ids[key], { expectedVersion: version }),
+          );
+          expect(removed, at(`delete ${key}`)).toBe(expected(key, 'delete'));
+          const left = await sys()
+            .get(typeId, ids[key])
+            .catch((e: unknown) => {
+              if (e instanceof NotFoundError) return null;
+              throw e;
+            });
+          expect(left === null, at(`${key} is gone`)).toBe(removed === 'done');
+        }
+      }
+
+      const made = await answer(() => store.create(INVOICE, { values: invoiceValues(who) }));
+      expect(made, `${who} creates an invoice`).toBe(
+        may('invoice', 'create') ? 'done' : 'forbidden',
+      );
+      const product = await sys().create(PRODUCT, { values: productValues(`for ${who}`) });
+      const { version: expectedVersion } = product;
+      const onProduct = (action: Action) => {
+        if (may('product', action) !== undefined) return 'done';
+        return who === 'nobody' && action !== 'create' ? 'not_found' : 'forbidden';
+      };
+      const created = await answer(() =>
+        store.create(PRODUCT, { values: productValues(`by ${who}`) }),
+      );
+      expect(created, `${who} creates a product`).toBe(onProduct('create'));
+      const saved = await answer(() =>
+        store.update(PRODUCT, product.id, {
+          expectedVersion,
+          values: { [f('product', 'name')]: `${who} saved` },
+        }),
+      );
+      expect(saved, `${who} updates a product`).toBe(onProduct('update'));
+      const { version } = await sys().get(PRODUCT, product.id);
+      const removed = await answer(() =>
+        store.remove(PRODUCT, product.id, { expectedVersion: version }),
+      );
+      expect(removed, `${who} deletes a product`).toBe(onProduct('delete'));
+    },
+    60_000,
+  );
+
+  it('every role reads each value of the four types, viewer all but the money; nobody reads', async () => {
+    const product = await sys().create(idOf('product'), { values: productValues('Read') });
+    const ids = { ...(await planted('posted')), product: product.id };
+    for (const key of TYPES) {
+      const typeId = idOf(key);
+      const all = (await sys().get(typeId, ids[key])).values;
+      const money = new Set(
+        typeOf(typeId)
+          .fields.filter((x) => x.type === 'money')
+          .map((x) => x.id),
+      );
+      const rest = Object.fromEntries(Object.entries(all).filter(([id]) => !money.has(id)));
+      expect(Object.keys(rest).length, key).toBeGreaterThan(0);
+      for (const role of ROLES) {
+        const row = await as(role).get(typeId, ids[key]);
+        expect(row.values, `${role} reads ${key}`).toEqual(role === 'viewer' ? rest : all);
+      }
+      const store = as('nobody');
+      await expect(store.get(typeId, ids[key]), key).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(store.list({ typeId }), key).rejects.toBeInstanceOf(ForbiddenError);
+    }
+  }, 60_000);
+
+  it('viewer gets no money of the four types, in get, list and totals; finance gets it all', async () => {
+    const ids = {
+      ...(await planted('posted')),
+      product: (await sys().create(idOf('product'), { values: productValues('Seen') })).id,
+    };
+    for (const key of TYPES) {
+      const typeId = idOf(key);
+      const money = typeOf(typeId)
+        .fields.filter((x) => x.type === 'money')
+        .map((x) => x.id)
+        .sort();
+      expect(money.length, key).toBeGreaterThan(0);
+      expect(Object.keys(roleDef('viewer').rules[typeId]?.fields ?? {}).sort(), key).toEqual(money);
+      for (const who of ['viewer', 'finance'] as const) {
+        const seen = who === 'finance' ? money : [];
+        const store = as(who);
+        const moneyIn = (values: Values) => Object.keys(values).filter((id) => money.includes(id));
+        const row = await store.get(typeId, ids[key]);
+        expect(moneyIn(row.values).sort(), `${who} gets ${key}`).toEqual(seen);
+        const listed = (await store.list({ typeId })).rows.find((r) => r.id === ids[key]);
+        expect(moneyIn(listed?.values ?? {}).sort(), `${who} lists ${key}`).toEqual(seen);
+        for (const field of money) {
+          const sum = store.totals({ typeId, measures: [{ fn: 'sum', field }] });
+          if (who === 'finance') {
+            expect(JSON.stringify(await sum), `${who} sums ${key}`).toContain('EUR');
+          } else {
+            await expect(sum, `${who} sums ${key}`).rejects.toMatchObject({
+              issues: [{ code: 'unknown_field' }],
+            });
+          }
+        }
+      }
+    }
+  }, 60_000);
+
+  it('finance reads a company and a contact, and no other type of the CRM', async () => {
+    const store = as('finance');
+    const company = await sys().create(COMPANY, { values: { [fieldId(COMPANY, 'name')]: 'Acme' } });
+    expect((await store.get(COMPANY, company.id)).id).toBe(company.id);
+    const change = store.update(COMPANY, company.id, {
+      expectedVersion: company.version,
+      values: { [fieldId(COMPANY, 'name')]: 'Mine' },
+    });
+    await expect(change).rejects.toBeInstanceOf(ForbiddenError);
+    const mine = new Set([...TYPES.map(idOf), COMPANY, CONTACT]);
+    const others = schema.types.filter((t) => !mine.has(t.id));
+    expect(others.length).toBe(schema.types.length - 6);
+    for (const type of others) {
+      for (const action of ACTIONS) {
+        expect(await store.allows(type.id, action), `${action} on ${type.key}`).toBe(false);
+      }
+      await expect(store.list({ typeId: type.id }), type.key).rejects.toBeInstanceOf(
+        ForbiddenError,
+      );
+    }
   }, 30_000);
 });

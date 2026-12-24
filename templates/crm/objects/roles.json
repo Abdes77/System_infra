@@ -199,10 +199,36 @@
           "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
             "read": {
               "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            },
+            "actions": {
+              "post": {
+                "allow": true
+              },
+              "pay": {
+                "allow": true
+              }
             }
           },
           "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
             "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
               "allow": true
             }
           },
@@ -685,6 +711,63 @@
             "read": {
               "allow": true
             }
+          },
+          "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "01a2a4c9-29a4-74a7-afc7-fadcfe15713b"
+                  },
+                  "right": {
+                    "value": "draft"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "01a2a4c9-29a4-74a7-afc7-fadcfe15713b"
+                  },
+                  "right": {
+                    "value": "draft"
+                  }
+                }
+              }
+            }
+          },
+          "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
+            "read": {
+              "allow": true
+            }
           }
         }
       }
@@ -776,6 +859,122 @@
             },
             "fields": {
               "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden"
+            }
+          },
+          "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2a4c9-29a5-7795-89e7-b89b67c90a76": "hidden",
+              "01a2a4c9-29a5-7796-83c4-582bd2005703": "hidden",
+              "01a2a4c9-29a5-7797-a093-0ddd13e54653": "hidden",
+              "01a2a4c9-29a5-7798-811f-5c7825726ed0": "hidden",
+              "01a2a4c9-29a5-7799-95cb-c01efd72a9d4": "hidden",
+              "01a2a4c9-29a5-779a-adbb-5dda4287722b": "hidden",
+              "01a2a4c9-29a5-779b-8756-5da516f6b16a": "hidden",
+              "01a2a4c9-29a5-779c-9636-2a010f1d9abd": "hidden",
+              "01a2a4c9-29a5-779d-a3c4-f2b9d02da91d": "hidden"
+            }
+          },
+          "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2a4c9-29a5-77a9-8456-4af85f47fb8b": "hidden",
+              "01a2a4c9-29a5-77ad-b82c-37f0b3eef1db": "hidden",
+              "01a2a4c9-29a5-77ae-a9ec-f3920a6e352e": "hidden"
+            }
+          },
+          "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2a4c9-29a5-77b6-867b-67faa6abb1f4": "hidden",
+              "01a2a4c9-29a5-77b7-ad1d-f1d38bb921ce": "hidden",
+              "01a2a4c9-29a5-77b8-a63f-83990f9f7e73": "hidden",
+              "01a2a4c9-29a5-77b9-8426-5d43e42e26bf": "hidden"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "01a2a4cb-9bbd-756c-842f-d7a32fd29a23",
+      "kind": "role",
+      "key": "finance",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Finance"
+        },
+        "grants": {},
+        "rules": {
+          "0190f200-0000-7000-8000-000000000101": {
+            "read": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000000102": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            },
+            "actions": {
+              "post": {
+                "allow": true
+              },
+              "pay": {
+                "allow": true
+              }
+            }
+          },
+          "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
+            "read": {
+              "allow": true
             }
           }
         }
