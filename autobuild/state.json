@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T02:23:23Z",
   "runner": "01Mqro98HxWB2L7QsWZNLqQB",
   "lean": true,
@@ -137,8 +137,12 @@
       "review": "applied"
     },
     "TIMPU1S13": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T22:27:09Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TIMPU1S02a": {
       "status": "done",
@@ -237,6 +241,5 @@
     "TIMPU1S13"
   ],
   "watchdog": "trig_01BBzwoeAh7p89Uy32MhC1Fq",
-  "runner_started_at": "2026-12-22T02:23:27Z",
-  "reason": "merge of main before S13"
+  "runner_started_at": "2026-12-22T02:23:27Z"
 }

@@ -61,6 +61,7 @@ ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
 intake-files  -> (none)
+intake-docs   -> (none)
 experiments   -> (none)
 ledger        -> (none)
 purchasing    -> (none)
@@ -91,6 +92,10 @@ ai-evals      -> print (/html only)  (track TEVL; server-only like `egress`; no 
 apps/client   -> everything except blocks-staff, api-contract-admin, server-admin, apps/admin
 apps/admin    -> everything
 ```
+
+`intake-docs` (track TIMPU1, section "Reading documents (track TIMPU1)") may be imported by nothing yet. It is
+server-only through `serverOnly` in `.dependency-cruiser.cjs`, so no browser code reaches it, and it has no script SDK.
+When a server comes to import it, the rule must name its entries (`.`, `./testing`, `./process`), not its folder.
 
 Track TWS7 changed two checks, narrowly: `no-crm-code` allows the exact words `contact`, `company` and `companies` under
 `packages/site/src/` (`deal` stays refused), and `egress-only` leaves out the browser places of `packages/site`, which the check
@@ -11130,3 +11135,80 @@ country has an entry in it only while its files are whole; `ready` is written on
 country was checked in the store. A release in use, or one that was and has its files, is refused. So a killed run is
 started again with the same command. `--clean` marks a release before it removes its files and keeps the one in
 use, the one in use before it and imports newer than the one in use.
+
+## Reading documents (track TIMPU1)
+
+`@erp/intake-docs` reads a PDF, a Word file (`.docx`), an e-mail (`.eml`), pasted HTML or text, and a photo or
+scan. It is Node only, imports no workspace package and **nothing in a running server uses it**. No screen, no
+procedure, no storage and no switch came with it. The contract is `docs/design/part-40-documents.md`, D14 and 10.1.
+Where a document is read in production is decided by `docs/design/part-40.md`, section 15 (a reader outside the
+server, not built), which wins over D14 and 10.1.
+
+**What it reads and answers.** `readDocument(input, runner)` answers `{ ok: true, document, resume }` or
+`{ ok: false, code }`, and does not throw for a bad document. A document has `pages`, `lines`, `tables`,
+`attachments` and `notices`; every line and cell has a place (page, box, line or cell) that leads back to it.
+`drawPage` gives a page as a JPEG, and `cutBands`, `wholeImage` and `cropPlace` cut it (bands of at most 896 pixels
+height, overlapping by 84, so that no model shrinks them). A document's own data is never run as code, and a
+reader writes nothing to disk.
+
+**Exact first.** What code can read without doubt is read by code: text with positions, and tables that keep the
+rules (`TABLE_RULES` in `src/pdf/`, and those for Word, HTML and text in 10.1). A table of which the reader is unsure
+is no table: its lines go to `lines` with the notice `table_uncertain`. A photo or scan gives no text at all, only
+pictures for a model (tracks TIMPU2 and TIMPU3, not built).
+
+**The entry and the parent's side.** All parsing runs in a process of its own. `src/process/entry.ts` is what that
+process starts: it closes the ways listed below, takes jobs on standard input and answers in frames on standard
+output; `src/core.ts` picks the reader by the kind found from the bytes. `src/process/parent.ts` is the caller's
+side: it holds the clocks, takes the answer in pieces, refuses what no honest reader sends, and after a page that
+ended the process goes on after it with a new one. Every call, a later one with `resume` and each drawn page
+included, has a process of its own, gone before the call answers.
+
+**`ReaderRunner`.** The caller passes the runner as a parameter. What a runner must do: `start({ entry, maxMemory })`
+gives a `ReaderProcess` with `send`, `onData`, `pause`, `resume`, `onEnd` (once, after the last data; also after
+`kill`) and `kill` (at once); a heap limit and an empty environment; it ends the process near `maxMemory`; the
+process is gone when the caller ends; `start` throws when there is no process to be had (the full words are at the
+type in `src/types.ts`). The one runner that ships is `processRunner()` of `@erp/intake-docs/process` (Linux only),
+in `src/process/host.ts`, the one file two checks (`script-sandbox` and `egress-only`) allow by the owner's decision
+of 22 December 2026: one named file, both checks, an independent review.
+
+**What holds the child, and what does not** (in the words of the reports of TIMPU1S14 and TIMPU1S15):
+
+- Refused by the runtime, as far as Node's permission model goes, which by its own documentation gives no
+  guarantee against malicious code: writing to files, reading files other than the package's own and its
+  dependencies', starting a process or a worker, `process.binding`; and code from a string, by
+  `--disallow-code-generation-from-strings`.
+- Closed in JavaScript only: `net`, `tls`, `http`, `https`, `http2`, raw and unix sockets, `fetch`, `WebSocket`,
+  `EventSource`; `process.kill`, `process._kill`, `process._debugProcess`; the canvas's functions that open files by
+  path; loading other native code. Code that gets around this, or that takes over the canvas's native code, has the
+  rights of the server's user, its files and keys included.
+- Open: UDP (`dgram`), DNS questions (`dns`), listening, raw handles for TCP and unix sockets (they reach the
+  database's port), the priority of the caller, code from a string by `node:vm`.
+- A closed door is no guarantee. A guarantee needs the reader outside the server.
+
+**Hidden text** (D8). Text nobody can see is left out, with the notice `hidden_text`; text of which the reader cannot
+tell is given and marked (`maybeHidden`, `hidden_unsure`), and no table holds it. HTML is not drawn; a PDF font that
+draws other letters than its text says is not found. The two bodies of an e-mail that differ give `bodies_differ`.
+
+**Limits** (`DOC_LIMITS`): 25 MB a file, 500 pages, 25 a call, 50 megapixels, 5,000,000 characters, 300,000
+elements, 100 MB unpacked, 5,000 ms a page and 12,000 ms a call. `maxMemory` is 512 MB and is looked at from
+outside, so it can be passed while the caller is busy (645 MB was the most seen).
+
+**Places and their counting.** Lines and tables count from 1 through the document, also over calls. `cell.row` and
+`cell.column` count from 0; `from` and `to` are string indexes, `to` excluded. A PDF value has its `box` (fractions
+of the upright page), a value of a text its `line`, `from` and `to`, one of a Word, HTML or e-mail table its `cell`.
+
+**Going on by `resume`.** A call reads at most 25 pages (and at most 12 s). `resume` is opaque JSON of at most
+16 kB; with it the next call gives the same lines, numbers and tables as one call over all pages would. The rest of
+an open table comes with the same `number` and `continues`. Only a PDF is read in calls.
+
+**Testing entry** (`@erp/intake-docs/testing`): 60 made-up documents in five groups (`documents/`, made by
+`tools/make-documents.mjs`; all people and firms invented) with what each must give, two more for the border of a
+call, and `scoreExtraction(expected, actual, documentText)`, which counts right, missing, wrong and invented.
+
+**Left out:** HEIC (every decoder found is LGPL), `.msg`, `.rtf`, `.odt`, old `.doc`, PowerPoint, PDF form values,
+pictures inside a Word file or an e-mail (counted in a notice), spreadsheets and CSV (`@erp/intake-files`), reading
+text in pictures by code.
+
+**For a server that will use it:** `pdfjs-dist`'s data folders, the platform binary of `@napi-rs/canvas` and the
+entry file (with `src/`, `package.json` and the dependencies as files, because the child runs `entry.ts` with plain
+Node) must be deployed beside the bundle.
