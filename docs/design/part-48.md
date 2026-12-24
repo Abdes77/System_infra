@@ -840,3 +840,13 @@ All six points and the five smaller ones are written in; after this the text cha
 | 5, steps | 11; the specs of TIP2, TIP3, TIP8 | 174 steps |
 | 6, a holding that is over | D21; Q48.302, 309 | |
 | The five smaller ones | D11, D19, D21, 3, 10.2 | an order called off with costs on it ends our holding instead of undoing it: an undone one counts for nothing, and the costs would be lost |
+
+## 18. Additions accepted after the design landed
+
+Asked for by parts 50 and 54 (board orders 221, 241, 269) and accepted by chain A on 24 December 2026. They bind the tracks named; where a sentence above says less, this section holds.
+
+- **TIP2S01, the store of typed tables (A48-54-10).** The registry of typed tables gets `owner?: { table, column }`: the store locks that row for share before a row of the table, as `lockWithParents` does for documents, and asks no document state. `typeOn` lets `insertSystemRows`, `writeSystemColumns` and `readChildren` work on a table with system columns that is no document. New: `removeSystemRows(c, { typeId, ids })` for tables with `rows: 'system'`. `updateComputed` sets `erp.computed_write = on` for its own statement on a table with `owner` or a guard. This touches the record store: an independent isolation review.
+- **The writing functions of 10.2, from a job without a person (A48-50-6).** `unitsJobChange(tx, db, { why, requestId })` in `units/system.ts` gives a `c` whose actor has neither user nor staff and whose store only the functions of 10.2 use; every writing function of 10.2 accepts it.
+- **`moveUnitState` (A48-50-7, A48-50-9).** It answers `{ moved: false, reason: 'fields_missing', missing: string[] }` for `ready` and `for_sale` when fields the class requires are empty; `missing` holds the keys of the fields. It takes one member more, `onlyFrom?: UnitState[]`: when the unit is in another state nothing is written and the answer is `{ moved: false, reason: 'other_state', from }`. Every answer has `from`, the state before the call.
+- **`module.json` (A48-50-8).** A later version of a module may add to `features` and `when`.
+- **TIP2S07, readings (A48-54-11).** `unitReadings(ctx, unitId, { from? }): Promise<{ measure: string; amount: string; at: Date }[]>`, newest first, at most 200, empty for a caller to whom `usage_amount` is hidden. For a consigned unit `unitHolder` answers `{ kind: 'other', … }` with its owner, never `own`; a loan and a reminder treat it as another's, and a cost goes by `unitHoldings`.
