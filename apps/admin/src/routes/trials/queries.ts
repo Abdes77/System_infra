@@ -107,6 +107,21 @@ export function localInput(iso: string | null): string {
   return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
+/**
+ * What a new offer holds back until staff change it, against abuse of a free trial (part-06.md 2.15):
+ * the defaults of the columns `features_off` and `limits` (0640_billing_plans.sql; a test compares
+ * them). The server fills them in for a field that is left out, but the form sends every field.
+ */
+export const TRIAL_DEFAULTS: Pick<TrialOffer, 'featuresOff' | 'limits'> = {
+  featuresOff: ['domains.custom'],
+  limits: {
+    'email.external': 0,
+    'ai.tokens_month': 200_000,
+    'storage.bytes': 1_073_741_824,
+    'rate.key': 60,
+  },
+};
+
 export const valuesOf = (offer: TrialOffer | null): OfferValues => ({
   scope: offer?.scope ?? 'campaign',
   code: offer?.code ?? '',
@@ -114,9 +129,9 @@ export const valuesOf = (offer: TrialOffer | null): OfferValues => ({
   planKey: offer?.planKey ?? '',
   days: offer ? String(offer.days) : '',
   cardRequired: offer?.cardRequired ?? false,
-  featuresOff: [...(offer?.featuresOff ?? [])].sort(),
+  featuresOff: [...(offer ?? TRIAL_DEFAULTS).featuresOff].sort(),
   limits: Object.fromEntries(
-    Object.entries(offer?.limits ?? {})
+    Object.entries((offer ?? TRIAL_DEFAULTS).limits)
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([key, value]) => [key, String(value)]),
   ),
@@ -127,7 +142,7 @@ export const valuesOf = (offer: TrialOffer | null): OfferValues => ({
 /** The name a field of a limit has in the form and in its refusals: a dot would end the name. */
 export const limitField = (key: string): string => `limits_${key.replaceAll('.', '_')}`;
 
-/** The offer the form was opened with, or the newest after `stale`; null values for a new one. */
+/** The offer the form was opened with, or the newest after `stale`; no id for a new one. */
 export type Opened = {
   id: string | null;
   version: string;

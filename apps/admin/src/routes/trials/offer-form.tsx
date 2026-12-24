@@ -22,7 +22,7 @@ import {
   mergeNewest,
   ProblemText,
 } from '../../views/page-parts';
-import { KNOWN_LIMIT_KEYS, limitName } from '../plans/limit-names';
+import { KNOWN_LIMIT_KEYS, limitName, zeroHelp } from '../plans/limit-names';
 import { plansListQuery } from '../plans/queries';
 import {
   limitField,
@@ -427,7 +427,8 @@ function TrialLimits({
   errorOf: (key: string) => string | undefined;
   onChange: (value: Record<string, string>) => void;
 }) {
-  const { t } = useTranslation('admin');
+  const { t, i18n } = useTranslation('admin');
+  const number = new Intl.NumberFormat(i18n.language);
   const [chosen, setChosen] = useState('');
   /** The id of the control that gets the focus after a row was added or removed. */
   const [focus, setFocus] = useState<string | null>(null);
@@ -450,7 +451,12 @@ function TrialLimits({
       {Object.entries(value).map(([key, amount]) => (
         <div key={key} data-limit={key} className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <Field id={`offer-limit-${key}`} label={limitName(t, key)} error={errorOf(key)}>
+            <Field
+              id={`offer-limit-${key}`}
+              label={limitName(t, key)}
+              help={zeroHelp(t, key, number)}
+              error={errorOf(key)}
+            >
               {(control) => (
                 <Input
                   {...control}

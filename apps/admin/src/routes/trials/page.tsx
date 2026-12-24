@@ -134,7 +134,7 @@ export function TrialsPage() {
       </StaffPage>
       {form.shown.id === 0 ? null : (
         <OfferForm
-          key={form.shown.id}
+          key={`form-${form.shown.id}`}
           open={form.shown.open}
           offer={form.shown.offer}
           canWrite={canWrite}
@@ -147,7 +147,7 @@ export function TrialsPage() {
       )}
       {ending.shown.offer === null ? null : (
         <EndQuestion
-          key={ending.shown.id}
+          key={`end-${ending.shown.id}`}
           open={ending.shown.open}
           offer={ending.shown.offer}
           onClose={ending.close}

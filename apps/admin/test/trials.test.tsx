@@ -2,6 +2,8 @@
 // an offer of each kind, a change that sends every field with the version the form was opened with,
 // each refusal, the signup link and the question before an offer ends. The fake answers as
 // `trials.offers.*` does; what `save` is sent is checked against the contract's own schema.
+
+import { readFileSync } from 'node:fs';
 import {
   type Plan,
   type TrialOffer,
@@ -22,6 +24,7 @@ import {
   offerState,
   offersQuery,
   signupLink,
+  TRIAL_DEFAULTS,
   validateTrialsSearch,
 } from '../src/routes/trials/queries';
 import {
@@ -241,6 +244,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   await page?.unmount();
 });
 
@@ -433,8 +437,7 @@ describe('a new offer', () => {
       planKey: 'pro',
       days: 14,
       cardRequired: false,
-      featuresOff: [],
-      limits: {},
+      ...TRIAL_DEFAULTS,
       maxUses: null,
       validUntil: null,
     });
@@ -471,11 +474,49 @@ describe('a new offer', () => {
       planKey: 'pro',
       days: 21,
       cardRequired: true,
-      featuresOff: ['records.pdf'],
-      limits: { 'records.count': 100 },
+      featuresOff: ['domains.custom', 'records.pdf'],
+      limits: { ...TRIAL_DEFAULTS.limits, 'records.count': 100 },
       maxUses: 5,
       validUntil: new Date('2027-01-31T18:00').toISOString(),
     });
+  });
+
+  it('starts with what the server holds back by default in a trial, shown and changeable', async () => {
+    const sql = readFileSync('packages/db/migrations/platform/0640_billing_plans.sql', 'utf8');
+    const column = (name: string) =>
+      new RegExp(`^  ${name} \\S+ not null default '(.*)',$`, 'm').exec(sql)?.[1] ?? '';
+    expect(JSON.parse(column('limits'))).toEqual(TRIAL_DEFAULTS.limits);
+    expect(column('features_off')).toBe(`{${TRIAL_DEFAULTS.featuresOff.join(',')}}`);
+    await draw();
+    await openNew();
+    expect(feature('domains.custom').getAttribute('aria-checked')).toBe('true');
+    expect(field(dialog(), tx('limitNames.email_external')).value).toBe('0');
+    expect(field(dialog(), tx('limitNames.ai_tokens_month')).value).toBe('200000');
+    await click(feature('domains.custom'));
+    await click(
+      button(dialog(), tx('trialsPage.removeLimit', { name: tx('limitNames.email_external') })),
+    );
+    await type(field(dialog(), named('code')), 'open');
+    await choose(planSelect(), 'pro');
+    await type(field(dialog(), named('days')), '7');
+    await save();
+    const { 'email.external': _, ...rest } = TRIAL_DEFAULTS.limits;
+    expect(lastSaved()).toMatchObject({ featuresOff: [] });
+    expect(lastSaved().limits).toEqual(rest);
+  });
+
+  it('says at a limit what 0 does where 0 does not block, as the page of a plan does', async () => {
+    await draw();
+    await openOffer('spring-24');
+    const helpOf = (key: string) => {
+      const { id } = field(dialog(), tx(`limitNames.${key}`));
+      return dialog().querySelector(`[id="${id}-help"]`)?.textContent;
+    };
+    expect(helpOf('records_count')).toBe(tx('limitZero.helpNoLimit'));
+    await choose(field(dialog(), label('newLimit')), 'email.external');
+    await click(button(dialog(), label('addLimit')));
+    // 0 is a value of its own here: it holds the mail.
+    expect(helpOf('email_external')).toBeUndefined();
   });
 
   it('plans that could not be loaded are asked for again when the drawer opens', async () => {
@@ -563,6 +604,16 @@ describe('a new offer', () => {
     expect(field(dialog(), named('days')).value).toBe('14');
   });
 
+  it('another kind is another form: the refusal of the first one goes', async () => {
+    await draw();
+    await openNew();
+    await save();
+    expect(problem()).toBe(tx('pageParts.issue.check'));
+    await scope('plan');
+    expect(problem()).toBeNull();
+    expect(refusalAt(field(dialog(), named('days')))).toBeUndefined();
+  });
+
   it('plan_retired: said at the plan', async () => {
     retired = ['pro'];
     await draw();
@@ -621,11 +672,29 @@ describe('a change of an offer', () => {
     expect(row('o1')?.textContent).toContain(tx('trialsPage.usedNoLimit', { uses: '3' }));
   });
 
+  it('the end is shown and typed in the time of the browser, and sent as the moment it is', async () => {
+    // 5 hours behind UTC in winter, 4 in summer.
+    vi.stubEnv('TZ', 'America/New_York');
+    stored = [offer({ validUntil: '2099-01-31T17:00:30.000Z' })];
+    await draw();
+    await openOffer('spring-24');
+    const until = () => field(dialog(), named('validUntil'));
+    expect(until().value).toBe('2099-01-31T12:00');
+    await save();
+    expect(lastSaved().validUntil).toBe('2099-01-31T17:00:30.000Z');
+    await openOffer('spring-24');
+    await type(until(), '2099-07-01T09:00');
+    await save();
+    expect(lastSaved().validUntil).toBe('2099-07-01T13:00:00.000Z');
+  });
+
   it('a limit that is removed or typed keeps what was typed in the other rows', async () => {
     await draw();
     await openOffer('spring-24');
     await type(field(dialog(), tx('limitNames.records_count')), '900');
     await click(button(dialog(), tx('trialsPage.removeLimit', { name: 'made.up_key' })));
+    // The button is gone: the focus is where the next limit is chosen.
+    expect(document.activeElement).toBe(field(dialog(), label('newLimit')));
     expect(field(dialog(), tx('limitNames.records_count')).value).toBe('900');
     await save();
     expect(lastSaved().limits).toEqual({ 'records.count': 900 });
@@ -667,6 +736,19 @@ describe('a change of an offer', () => {
     await save();
     expect(lastSaved()).toMatchObject({ days: 45, maxUses: 99, expectedVersion: 'v2' });
     expect(dialogs()).toBe(0);
+  });
+
+  it('stale: "Take the newest values" drops what was typed, and the next save is on theirs', async () => {
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '45');
+    stored = [{ ...CAMPAIGN, days: 60, version: 'v2' }, PERSON, OLD];
+    await save();
+    await click(button(dialog(), tx('pageParts.takeNewest')));
+    expect(field(dialog(), named('days')).value).toBe('60');
+    expect(problem()).toBeNull();
+    await save();
+    expect(lastSaved()).toMatchObject({ days: 60, expectedVersion: 'v2' });
   });
 
   it('stale because a colleague ended it: it can then only be read', async () => {
@@ -777,6 +859,17 @@ describe('the end of an offer', () => {
     expect(dialogs()).toBe(0);
   });
 
+  it('the drawer and the question are drawn beside each other under keys of their own', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await draw();
+    await openOffer('spring-24');
+    await press('Escape');
+    await click(endOf('spring-24'));
+    expect(dialog().textContent).toContain(label('endText'));
+    const told = errors.mock.calls.map((call) => String(call[0]));
+    expect(told.filter((text) => text.includes('same key'))).toEqual([]);
+  });
+
   it('ends it, says so, and the offer can then only be read', async () => {
     await draw();
     await click(endOf('spring-24'));
@@ -849,6 +942,18 @@ describe('a second try after a refusal', () => {
     }
     await settle();
     expect(fake.end).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends a change once, however often it is clicked', async () => {
+    fake.save.mockRejectedValueOnce(refusal('FORBIDDEN'));
+    await draw();
+    await openOffer('spring-24');
+    await save();
+    expect(problem()).toBe(tx('pageParts.issue.forbidden'));
+    fake.save.mockReturnValue(new Promise(() => {}));
+    for (let i = 0; i < 4; i++) await act(async () => button(dialog(), 'Save').click());
+    await settle();
+    expect(fake.save).toHaveBeenCalledTimes(2);
   });
 });
 
