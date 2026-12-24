@@ -6,6 +6,7 @@
 
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -287,6 +288,35 @@ export const finderCatalogues = platformSchema.table(
       sql`${t.state} <> 'active' or ${t.cleanedAt} is null`,
     ),
     uniqueIndex('finder_catalogues_active_idx').on(t.state).where(sql`${t.state} = 'active'`),
+  ],
+);
+
+/**
+ * Every change of lead finding that holds for all tenants (track TLFC, migration 3901), with what
+ * undoes it: no tenant. erp_admin inserts and reads, and never changes a row. `before` and `after`
+ * are null for "no value"; `undoOf` names the change this one undid.
+ */
+export const finderChanges = platformSchema.table(
+  'finder_changes',
+  {
+    id: uuid('id').primaryKey(),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    undoOf: uuid('undo_of').references((): AnyPgColumn => finderChanges.id),
+    createdAt: at('created_at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    check('finder_changes_kind_check', sql`${t.kind} ~ '^[a-z][a-z_]{1,39}$'`),
+    check('finder_changes_subject_check', sql`char_length(${t.subject}) between 1 and 200`),
+    check('finder_changes_before_check', sql`jsonb_typeof(${t.before}) <> 'null'`),
+    check('finder_changes_after_check', sql`jsonb_typeof(${t.after}) <> 'null'`),
+    check('finder_changes_reason_check', sql`char_length(${t.reason}) between 1 and 500`),
+    unique('finder_changes_undo_of_key').on(t.undoOf),
+    index('finder_changes_newest_idx').on(t.createdAt.desc(), t.id.desc()),
   ],
 );
 

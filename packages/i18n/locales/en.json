@@ -2089,6 +2089,14 @@
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."
+      },
+      "advertising.read": {
+        "label": "Read advertising",
+        "description": "See manager accounts, advertising funds and fees."
+      },
+      "advertising.manage": {
+        "label": "Manage advertising",
+        "description": "Change how advertising and lead finding run."
       }
     },
     "usersPage": {
