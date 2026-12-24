@@ -81,27 +81,36 @@ Posts themselves (TPO2), the consent to the automatic mode (TPO5), webhooks (TPO
 
 ## Step outline
 
-Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done by an agent that did not see the work.
+Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done by an agent that did not see the work. The table is in the order of the run and follows `autobuild/plan.json`, after the first review of the plan.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TPO1S01 | The move | build | `connectors/send/`, advertising's suites unchanged | Opus, high | Fable, high | Q58.101 |
-| TPO1S02 | Pacing for more vendors | build | 5801 | Sonnet, medium | Opus, high | Q58.102 |
-| TPO1S03 | Tables of the channels | build | 5802, 5803, manifests | Opus, high | Opus, high | Q58.104, Q58.107 |
-| TPO1S04 | Tables and functions of the platform | build | 5800, 5804, 5805, functions | Opus, high | Opus, high | Q58.109 to Q58.111 |
-| TPO1S05 | Connectors and dialects | build | three connectors, stand-in sign-in | Opus, high | Opus, high | Q58.103 |
-| TPO1S06 | Channel store | build | `found`, `add`, `pause`, `set`, `list` for two kinds of readers | Opus, high | Opus, high | Q58.104 |
-| TPO1S07 | Sending for a channel | build | `transport.ts`, uploads, the pretended networks | Opus, high | Opus, high | Q58.106, Q58.114 |
-| TPO1S08 | Reuse and taking away | build | `usableConnections`, revoking | Opus, high | Opus, high | Q58.105, Q58.108 |
-| TPO1S09 | Health and notices | build | the daily job, KPO11 | Opus, high | Opus, high | Q58.107 |
-| TPO1S10 | Switches | build | staff procedure, not readable | Opus, high | Opus, high | Q58.109 |
-| TPO1S11 | Ceiling of costs | build | reserve, settle, races, KPO15 | Opus, high | Fable, high | Q58.110 |
-| TPO1S12 | What must be gone | build | the fleet part, `onFeatureOff`, a closed tenant | Opus, high | Opus, high | Q58.111 |
-| TPO1S13 | Procedures | build | `posts.channels.*`, texts, features | Sonnet, medium | Opus, high | Q58.104 |
-| TPO1S14 | Where a sign-in comes back to | build | the sealed key, every outcome, old states | Opus, high | Opus, high | Q58.112 |
+| TPO1S01 | The one sender: move the neutral half | build | `connectors/send/`, `moved-golden.json`, advertising's suites unchanged | Opus, high | Fable, high | Q58.101 |
+| TPO1S02 | Pacing for more vendors (5801) | build | 5801, the changed clause of `ads-pace.test.ts` | Opus, high | Opus, high | Q58.102 |
+| TPO1S03 | Tables of the channels and the feature keys (5802, 5803) | build | 5802, 5803, manifests, feature keys | Opus, high | Opus, high | Q58.104, Q58.107 |
+| TPO1S04 | Switches, life spans and networks in the database (5800, 5805, 5806) | build | 5800, 5805, 5806 and their functions | Opus, high | Opus, high | Q58.109, Q58.111 |
+| TPO1S04b | The ceiling of costs in the database (5804) | build | 5804 and its functions | Opus, high | Opus, high | Q58.110 |
+| TPO1S05 | Three connectors and their dialects | build | three connectors, their golden file | Opus, high | Opus, high | Q58.103, Q58.107 |
+| TPO1S14 | Where a sign-in comes back to | build | the sealed key, every outcome, old states | Opus, high | Fable, high | Q58.112 |
+| TPO1S10 | Switches and the ceiling: staff procedures, and the reader | build | `posts.switch`, `posts.costs.set`, `posts.status`, 5807, the cached reader | Opus, high | Fable, high | Q58.109, Q58.110 |
+| TPO1S07 | Sending for a channel: the door | build | `transport.ts`, `networks.ts`, seams for tests | Opus, high | Fable, high | Q58.106 |
+| TPO1S07b | Uploads through the door | build | `uploads.ts` | Opus, high | Opus, high | Q58.106 |
+| TPO1S07c | Pretended networks in the app | integrate | `posts/fake/`, `e2e/posts-networks.ts` | Opus, high | Opus, high | Q58.114 |
+| TPO1S06 | Channel store: connect, found, add, test, limits | build | `connect`, `found`, `add`, `test`, limits | Opus, high | Opus, high | Q58.104 |
+| TPO1S06b | Who sees and uses a channel: list, branches, set, pause | build | `list` for two kinds of readers, `set`, `pause` | Opus, high | Fable, high | Q58.104 |
+| TPO1S08 | A sign-in or a channel goes down | build | `connectors/down.ts`, `channels/down.ts`, `registerPosts` | Opus, high | Opus, high | Q58.105, Q58.107 |
+| TPO1S08b | Reuse of an advertising sign-in, removing and revoking | build | `usableConnections`, `remove`, revoking after the commit | Opus, high | Opus, high | Q58.105, Q58.108 |
+| TPO1S09 | Health of a sign-in and its notices | build | the check every 12 hours, two notices | Opus, high | Opus, high | Q58.107 |
+| TPO1S12 | What must be gone: the entry before the row, and the sweep | build | `withExpiry`, the fleet part, `onFeatureOff`, closed and deleted companies | Opus, high | Opus, high | Q58.111 |
+| TPO1S11 | Ceiling of costs: the reservation in the door | build | reserve and settle per attempt, the alert | Opus, high | Fable, high | Q58.110 |
+| TPO1S09b | The measure of the ceiling: KPO15, and the runner | test | the runner with a database, KPO15 | Opus, high | Opus, high | Q58.110 |
+| TPO1S09c | The measure of a dead sign-in: KPO11 | test | KPO11 | Opus, high | Opus, high | Q58.107 |
+| TPO1S13 | Procedures posts.channels.* | integrate | `posts.channels.*`, texts, matrix, the walk through the API | Opus, high | Opus, high | Q58.104, Q58.113 |
 | TPO1S15 | Screen: channels, connect, what was found | build | screen 1, first half; browser test | Sonnet, medium | Opus, high | Q58.113 |
 | TPO1S16 | Screen: a channel, its states, sign in again, remove | build | screen 1, second half; browser test, scan | Sonnet, medium | Opus, high | Q58.113 |
 | TPO1S17 | Staff page: switches and ceiling | build | `/posts`; browser test, scan | Sonnet, medium | Opus, high | Q58.113 |
-| TPO1S18 | Attack cases | test | cases 1 to 4, leak test | Opus, high | Opus, high | all |
-| TPO1S19 | Independent review | review | the questions above | Opus, high | Fable, high | all |
-| TPO1S20 | Acceptance | accept | suites, K1, K2, documents | Sonnet, medium | Opus, high | all |
+| TPO1S18b | Leak test of posting | test | needles, sinks, failures over every door | Opus, high | Opus, high | Q58.101, Q58.103, Q58.104, Q58.106, Q58.108, Q58.112 |
+| TPO1S18 | Attack cases, repairs, and the independent review of the whole track | harden | cases 1 to 4, 16a, 18, 18b, repairs; the review of the whole branch | Opus, high | Fable, high | all |
+| TPO1S19b | Second look at the last reviewer's changes | test | a verdict on the last reviewer's changes | Opus, high | none | - |
+| TPO1S20 | Acceptance: the suites, once | test | full verify, K1, K2, K4, K6, KPO11, KPO15, the browser suite | Sonnet, medium | none | all |
+| TPO1S21 | The documents | accept | architecture, how-to, runbook, KPI log, build report | Sonnet, medium | Opus, high | - |

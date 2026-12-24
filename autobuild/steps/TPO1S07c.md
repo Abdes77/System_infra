@@ -2,7 +2,7 @@
 
 ## Outcome
 
-With `POSTS_FAKE=1`, on a developer's machine or in tests, a person can sign in to each network and the app sends to TPO9's pretended networks;
+With `POSTS_FAKE=1`, on a developer's machine or in tests, a person can sign in to each network that has a connector (Facebook, Instagram, LinkedIn, Google Business) and the app sends to TPO9's pretended networks;
 everything else (state, session, grant, tenant, door) is the real code. In production the variable does nothing.
 
 ## Read
@@ -15,7 +15,8 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 ## Owns
 
 - packages/server/src/posts/fake/** ; its one line in posts/wires.ts and where the gate is chosen; .env.e2e, .env.example, tools/dev/stack.mjs (its variables)
-- packages/server/test/posts/fake.test.ts
+- packages/server/src/posts/channels/networks.ts (only what `hostsOf` needs to take the fake's hosts); tools/e2e/reset.mjs (one line: it throws the state files away)
+- packages/server/test/posts/fake.test.ts; e2e/posts-networks.ts (new)
 
 ## Do not change
 
@@ -29,42 +30,46 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 - **Sign-in**: `startOAuthFlow` is unchanged and gives the vendor's address. The fake puts, in the answer of the module's own `connect` only, the address of our own callback with
   the same `state` and a pretended code in its place, so the browser comes straight back. The token exchange, renewal and revoke of the three connectors are answered by the pretended
   vendor behind the gate, with tokens of its own that can be ended.
-- **Sending**: `wireOf` gives `pretendedWire(network)`, and its hosts are answered by the pretended networks behind the gate, after every check of TPO1S07.
+- **Sending**: `wireOf` gives `pretendedWire(network)`. Its hosts are `<network>.pretended.invalid` and `upload.<network>.pretended.invalid` (packages/posts/src/stand-in/form.ts), so `hostsOf` adds them while
+  the three conditions hold, and never else; TikTok, X and YouTube stay `not_built`. They are answered by the pretended networks behind the gate, after every check of TPO1S07.
 - The state survives between the processes of the local stack: one JSON file per network below `.tmp/`, read and written under a lock, thrown away by the reset of
   the browser suite.
-- What browser tests steer (accounts of a person, a page without rights, a dead token, a lost answer) is a function of a test file over these JSON files, **no route**.
+- What browser tests steer (accounts of a person, a page without rights, a dead token, a lost answer) is `e2e/posts-networks.ts` over these JSON files, **no route**:
+  `personMay(network, accounts)`, `endSignIn(network)`, `loseNextAnswer(network)`, `requestsOf(network)`. TPO1S15 and TPO1S16 use these names.
 - `.env.e2e` switches it on with invented client ids for the three connectors.
 - The client app's bundle holds nothing of `@erp/posts/stand-in`: a check on the built files or on the import graph.
 
-This step joins TPO1S05, S07, S07b and S14 for the first time: run a whole sign-in through both hops, then `accounts`, then one request. The report has a section
-**"Plan changes needed"** ("none", or what later steps must know).
+This step joins TPO1S05, S07, S07b and S14 for the first time: run a whole sign-in through both hops, then `accounts`, then one request. The report has the line
+`Plan changes needed:` ("none", or what later steps must know).
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S07c.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S07c.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S07c.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S07c: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S07c: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Try to switch it on with every combination of the three variables that is not allowed. Is there an address or a header a browser can send that reaches the pretended side?
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S07c.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Try to switch it on with every combination of the three variables that is not allowed. Is there an address or a header a browser can send that reaches the pretended side?
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S07c.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when
 
 - `POSTS_FAKE=1` with `APP_ENV` `production`, ` Production `, empty, unset, `prod`, `staging`, and `test` with `VERCEL_ENV=production`: off, the process starts, no pretended address and no token stored
 - `POSTS_FAKE` `0`, `true`, empty: off; with it on, advertising is not `available`
-- a whole sign-in and one request per network, with nothing at the real gate (spy)
-- the same state is seen by a second process
+- a whole sign-in and one request for each of the four networks, with nothing at the real gate (spy)
+- the same state is seen by a second process; after `node tools/e2e/reset.mjs` no state file is left
 - the client bundle is clean
 
 ## Out of scope

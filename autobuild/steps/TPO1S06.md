@@ -33,38 +33,43 @@ Functions, all with the tenant's handle and an actor, all writes by `commitChang
 - **`found({ connectionId })`**: every page of `accounts`, for each network of that connector that is on; stores nothing. Texts of the network (`name`, `detail`) are
   cut to 200, control and bidi signs removed. An incomplete list says so.
 - **`add({ connectionId, network, externalId })`** asks the network **again**, compares the id sign for sign, and takes name, parent and facts from that fresh
-  answer alone. Refused: not listed, listed for another network, `blocked`, an incomplete list. A channel that exists for this account (also a `removed` one) gets the
+  answer alone. Refused: not listed, listed for another network, `blocked`, an incomplete list, **and a permission that is missing**: where the wire has `granted`, the network is asked for it with
+  this token and compared with `needs` of networks.ts (TPO1S07): `permission_missing`. This holds for our own connectors (a person can untick one) and for a reused one alike. A channel that exists for this account (also a `removed` one) gets the
   new connection and becomes `active`; so a new connection reaches the old channel. Lock the connection row (`for key share`) first, then the channel.
 - **`test({ channelId })`** asks once; for a channel in `sign_in_again` it is the way back: `active` **only when the network lists this channel's account for the token there
-  is now**. A finished sign-in alone never makes a channel active: somebody without the page may have signed in.
+  is now**. A finished sign-in alone never makes a channel active: somebody without the page may have signed in. It asks `granted` as `add` does, and it answers for **every** channel of that connection, since a new sign-in changes the person
+  for all of them: those that are listed and allowed become `active`; turning the others down comes with TPO1S09.
 - **`unfinished`**: signed-in connections of our connectors without a channel, with their id and network.
 - **Limits**: `posts/limits.ts` holds the default of `posts.channels`, 10; a plan's or staff's value for that key wins. Counted from the rows inside the change, under a
   lock of the tenant, removed ones not counted; never `checkQuota`. Later tracks add their limits to this file.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S06.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S06.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S06.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S06: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S06: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Try to get a channel for an account the sign-in does not list. Look at each await between asking the network and writing the row.
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S06.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S06.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when
 
 - `add` refuses, without a row: an id not listed, one listed for the other network, one with a space, other case or percent-encoded, an extra `name` or `parentExternalId`, one that vanished after `found`, a list whose second page fails; a new request was seen each time
-- in `sign_in_again` the person signs in as somebody without the page: the status stays; as somebody with it: `active`
+- in `sign_in_again` the person signs in as somebody without the page: the status stays; as somebody with it: `active`; two channels on the connection and one page listed: only that one
+- a permission is missing at the network (own connector, and a `meta_ads` connection handed in directly): `add` and `test` answer `permission_missing`, no active channel
 - `connect({ channelId })` on a reused `meta_ads` connection leaves its box, `connected_by` and version as they were
 - 11 channels at once: 10 rows; with a value of 3 for the tenant: 3
 - 30 broken starts leave at most 5 connections per network; the 21st live state is a readable `oauth_state_limit` with nothing left behind
@@ -72,4 +77,4 @@ Functions, all with the tenant's handle and an actor, all writes by `commitChang
 
 ## Out of scope
 
-- Who may see and use a channel, `set`, `pause` (TPO1S06b); reuse, removing (TPO1S08); the check (TPO1S09).
+- Who may see and use a channel, `set`, `pause` (TPO1S06b); reuse, removing (TPO1S08b); the check (TPO1S09).

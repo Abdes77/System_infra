@@ -30,29 +30,33 @@ automatic posting and comments, and pauses a channel.
   gone keeps the channel closed: never drop unknown ids and read the empty rest as everybody. `customize` does not pass it: an admin puts the channel into his units first.
 - A branch's name is shown to holders of `customize` or `manageMembers` and to who has that unit himself, nobody else (DECISIONS line; `org.unitsList` answers more today).
 - **`set({ channelId, orgUnitIds?, automatic?, commentsWanted?, rev })`**: units of this tenant only; `commentsWanted: true` needs the feature `posts.comments`, which has no
-  key before TPO6, so it is refused here; `automatic: false` calls the list `onAutomaticOff` (empty). **`pause({ channelId, paused, rev })`**. A stale `rev` is `CONFLICT`.
+  key before TPO6, so it is refused here; `automatic: false` calls the list `onAutomaticOff` (empty). **`pause({ channelId, paused, rev })`**: going on
+  again asks as `test` does, since a sign-in can have died while the channel was paused. A stale `rev` is `CONFLICT`.
 - `can: { connect, change }` and `blocked` (`stage`, `support`, null): one function from the same rules the procedures use. A support sign-in and a preview get all false
   and `support`. It moves to `posts/can.ts` with TPO2.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S06b.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S06b.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S06b.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S06b: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S06b: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Plant a marked word in every column, unit and connection name, and read the members' answer as text yourself.
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S06b.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
+- You have not seen the work. Read the diff against this brief. Fable, because this is a permission: who sees and who may use a channel. Take `yoursOf`, a unit that is archived or gone, and `can` against what the functions refuse. Plant a marked word in every column, unit and connection name, and read the members' answer as text yourself.
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S06b.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
+- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S06b and its commits.
 
 ## Done when
 
@@ -64,4 +68,4 @@ automatic posting and comments, and pauses a channel.
 
 ## Out of scope
 
-- The contract and texts (TPO1S13); the automatic mode and its consent (TPO5). Side by side: TPO1S12, TPO1S12b; not TPO1S08, which changes `pause`.
+- The contract and texts (TPO1S13); the automatic mode and its consent (TPO5).

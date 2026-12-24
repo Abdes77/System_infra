@@ -8,7 +8,7 @@ An administrator opens `/settings/post-channels`, connects a network, sees what 
 
 - docs/design/part-58.md 14.1, 14.3 screen 1 (rows "Before the first channel", "Connect", "What was found"), 14.4; docs/REQUIREMENTS.md section 23; autobuild/designs/vanyre/ (mock-ups 21 v2, 28)
 - apps/client/src/router.tsx lines 110 to 300 (a page as its own chunk) and apps/client/src/views/settings/connections.tsx lines 1 to 110 (data, not-found page); e2e/connections.spec.ts; e2e/README.md
-- packages/api-contract/src/contract/posts.ts; the test function that steers the pretended networks (TPO1S07c)
+- packages/api-contract/src/contract/posts.ts; e2e/posts-networks.ts (steers the pretended networks)
 
 ## Owns
 
@@ -33,26 +33,30 @@ An administrator opens `/settings/post-channels`, connects a network, sees what 
 - Phone from 360 px in one column, nothing scrolls sideways; all by Tab and Enter; the focus goes into the sheet and back; `start` and `end` only; every text from the catalog;
   tokens only; the page is a chunk of its own (K6).
 - One browser file, one flow: connect, choose, add; once more at 390 px. States go into the component test. The scan covers the page in its states in English and `ar-XB`.
+- **Browser time**: `pnpm test:e2e` already takes 2,040 to 2,150 s of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
+  serve several assertions and both widths where that proves the same; states belong into the component test.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S15.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S15.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S15.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S15: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S15: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Open the page yourself (`node tools/dev/stack.mjs --target e2e`, stopped again) at 1,280, 390 and 360 px and in `ar-XB`, and compare it with the mock-ups. Open it with `?oauth=failed&code=<script>alert(1)</script>`.
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S15.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S15.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when
 
@@ -60,8 +64,8 @@ An administrator opens `/settings/post-channels`, connects a network, sees what 
 - a member without the right gets the not-found page; a support sign-in sees no button that changes anything
 - each code shows its sentence; `<script>` and an unknown one the general one
 - each state has its component test
-- pictures (desktop, 390 px, `ar-XB`) lie in `.tmp/screens/TPO1S15/` and the report names them for the owner's page
+- pictures (desktop, 390 px, `ar-XB`) lie in `.tmp/screens/TPO1S15/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 60)
 
 ## Out of scope
 
-- The card of a channel beyond its name and state, sign in again, remove, branches (TPO1S16). Side by side: TPO1S17.
+- The card of a channel beyond its name and state, sign in again, remove, branches (TPO1S16).

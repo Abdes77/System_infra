@@ -13,11 +13,11 @@ The app can call what the steps before built: `posts.channels.*`, each with its 
 ## Owns
 
 - packages/api-contract/src/contract/posts.ts and its line in contract/index.ts; packages/server/src/procedures/posts.ts and its line in procedures/index.ts; the texts `posts:` in packages/i18n/locales/en.json, then `pnpm i18n:test-language`
-- packages/server/test/procedures/posts-channels.test.ts; packages/server/test/isolation-inputs/posts.ts; packages/permissions/test/matrix/part-58.test.ts; lists of procedures that tests pin
+- packages/server/test/procedures/posts-channels.test.ts; packages/server/test/isolation-inputs/posts.ts; packages/permissions/test/matrix/part-58.test.ts; lists of procedures that tests pin (packages/server/test/billing-stage/matrix.test.ts among them, `docs/HOWTO.md`, "Set `effect` on a new procedure")
 
 ## Do not change
 
-- The functions behind it: a gap is reported under "Plan changes needed". No other module's procedures.
+- The functions behind it: a gap is reported under `Plan changes needed:`. No other module's procedures.
 
 ## What to build
 
@@ -35,28 +35,30 @@ The app can call what the steps before built: `posts.channels.*`, each with its 
 - If a list of the assistant's procedures (part 46) exists by now, each gets its row; today there is none.
 - The matrix file asks every procedure for role, stage of billing and kind of session and compares with `can` and `blocked` of `list`: no difference (K2). `restricted` refuses every change.
 
-This step closes the milestone: run connect, found, add, list, set, pause, test, a lost sign-in, a new one and remove through the API with `POSTS_FAKE=1`. The report has a section
-**"Plan changes needed"** ("none", or what the screens must know).
+This step closes the milestone: run connect, found, add, list, set, pause, test, a lost sign-in, a new one and remove through the API with `POSTS_FAKE=1`. The report has the line
+`Plan changes needed:` ("none", or what the screens must know).
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S13.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S13.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S13.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S13: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S13: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Call every procedure as each kind of session with another company's ids. Is there a difference between what `can` says and what the procedure answers?
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S13.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Call every procedure as each kind of session with another company's ids. Is there a difference between what `can` says and what the procedure answers?
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S13.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when
 

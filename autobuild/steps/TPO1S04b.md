@@ -46,27 +46,29 @@ Rules, each with its test:
   raises a ceiling or answers an amount.
 - Millionths of a US dollar are no tenant's money, so "minor units with a currency code" does not fit: the name of the column holds the unit (DECISIONS line).
 - `RESTORE_OUTSIDE` and the deletion after the tenant's row: `post_costs`; `post_cost_limits` has no tenant.
+- The frozen test: the two names join the list and the `erp_client` answer of `grantees` that TPO1S04 made; its record line and both reports say so.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S04b.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S04b.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S04b.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S04b: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S04b: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Fable, because this limits money (`autobuild/COORDINATION.md` section 13). Try to pass the ceiling with your own script: calls at once, a kill between begin and commit, a rollback of the first, a deleted tenant, a change of month. Name the frozen files `packages/db/test/contract/platform-api.test.ts` and `docs/contracts/tenancy.md` by full path in your report.
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S04b.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
-- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with the step and its commits.
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Try to pass the ceiling with your own script: calls at once, a kill between begin and commit, a rollback of the first, a deleted tenant, a change of month. Name the frozen files `packages/db/test/contract/platform-api.test.ts` and `docs/contracts/tenancy.md` by full path in your report.
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S04b.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when
 
@@ -79,4 +81,4 @@ Rules, each with its test:
 
 ## Out of scope
 
-- The caller, the staff procedure and the prices (TPO1S11); KPO15 (TPO1S09b). Side by side: TPO1S05, TPO1S14; not TPO1S04.
+- The caller, the staff procedure and the prices (TPO1S11); KPO15 (TPO1S09b).

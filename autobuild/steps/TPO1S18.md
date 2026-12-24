@@ -1,22 +1,24 @@
-# TPO1S18 · Attack cases against the finished track
+# TPO1S18 · Attack cases, repairs, and the independent review of the whole track
 
 ## Outcome
 
-The attack cases of design section 9 that belong to this track hold when they are played against the finished whole, not only against each piece.
+The attack cases of design section 9 that belong to this track hold when they are played against the finished whole, what they find is repaired with a test, and somebody who did not see the work has read the
+whole branch as an attacker before it is merged (`docs/REQUIREMENTS.md` section 12).
 
 ## Read
 
-- docs/design/part-58.md section 9, cases 1 to 4, 16a, 18, 18b; autobuild/SPEC.md, "Independent review" (the five questions)
+- docs/design/part-58.md section 9, cases 1 to 4, 16a, 18, 18b
 - packages/server/test/isolation/advertising-transport.test.ts (form, `fingerprints`), packages/server/test/isolation/oauth.test.ts; packages/server/test/posts/support.ts
-- the reports of this track before this step: open points and what reviewers asked to look at again
+- of the earlier reports only what this prints: `grep -nE '^(Open points|For Fable):' autobuild/reports/TPO1S*.md`
 
 ## Owns
 
 - packages/server/test/isolation/posts-channels.test.ts; packages/server-admin/test/posts/attack.test.ts
+- repairs in the track's own files, each with its test, shown line by line in the report
 
 ## Do not change
 
-- Product code. A hole is reported (`STATUS: BLOCKED`, with the test that shows it), unless it is a repair of a few lines in this track's own files; then the report shows it line by line.
+- Tests, to make them pass; limits; the frozen lists. A finding that needs a new design is not patched: `STATUS: BLOCKED`, with the test that shows it.
 
 ## The cases
 
@@ -24,7 +26,7 @@ The attack cases of design section 9 that belong to this track hold when they ar
 2. `add` with an account the sign-in does not list; two people of two companies who may both post for one page: each has its own channel and its own token.
 3. A wire that asks for another account or host, with every way of naming it that TPO9's wires know; two companies with connections of the same Meta app; an app secret of the wrong connector.
 4. The callback for the three connectors: finished by another member, another company, on another host, twice at once; `customize` taken away between start and finish: tokens may be stored, but `found` and `add` refuse and no channel turns active.
-5. 16a, the platform's half: from the first signal nothing more leaves for A's channel, and `onChannelDown` was called in that same change; B connects the same page meanwhile.
+5. 16a, the platform's half: from the first signal nothing more leaves for any channel of that sign-in, and `onChannelDown` was called in that same change; B connects the same page meanwhile.
 6. Races of the token: 10 calls of advertising and 10 of posting at once on one reused connection whose token ends in 2 minutes and whose vendor rotates: one `/token`, all answered. A person signs in while a renewal is on its
    way, in both orders, with success and refusal: the new token stays, no failure is marked, the channel is not turned. A connection is disabled during a renewal: nothing leaves.
 7. Advertising beside posting: a seal of the vendor holds both; `post_switches` off for `facebook` holds posting only; a flood of posts leaves the reserve to a `safety` call.
@@ -33,30 +35,50 @@ The attack cases of design section 9 that belong to this track hold when they ar
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S18.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S18.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S18.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S18: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S18: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Did the step test the code or its own stand-ins? For each case break the product code in one line and see the test fail; list the lines you broke. Then put them back.
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S18.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
+**Fable at high: this is the independent review before the merge** (`autobuild/COORDINATION.md` section 13). **Your subject is not the diff in your prompt but the whole track**:
+`git diff origin/main...HEAD -- . ':!packages/posts' ':!tools/kpi/posts/kpo3*' ':!autobuild'` (packages/posts is TPO9's, reviewed there). Take the questions in this order; `git log --oneline --grep '^TPO1S07:'` and so on gives
+the commits. Your report has one line `Q1:` to `Q14:` each, with what you **tried**; the gate looks for them. Start with the lines `grep -nE '^(Open points|For Fable):' autobuild/reports/TPO1S*.md` prints.
+
+- Q1 (S07, S07b; posts/transport.ts, uploads.ts) Can one company send as another through any id, wire, reused connection, upload address or pace key?
+- Q2 (S05, S14; connectors/oauth/**, routes/oauth-callback.ts) Can anybody choose where a sign-in comes back to, finish another's, or use one twice? Is a renewal or `storeTokens` of an **existing** connector changed?
+- Q3 (S06, S08b; channels/{store,connect,found,reuse}.ts) Can a channel become active for an account the sign-in does not list now, or without the permissions?
+- Q4 (S06b; channels/{list,units,can}.ts) Who sees and who uses a channel: `yoursOf`, the members' answer, an archived unit, a support sign-in, a preview?
+- Q5 (S13; procedures/posts.ts, part-58.test.ts) Does each procedure refuse what `can` and `blocked` say, for every kind of session?
+- Q6 (S10; 5807, roles.ts, server-admin/src/procedures/posts.ts) What do `posts.read` and `posts.manage` open, and to whom?
+- Q7 (S03, S04, S04b; 5800 to 5806) Row security and the connection of 5802; the definer functions: owner, `search_path`, grants, nulls, another tenant's id.
+- Q8 (S08, S08b; connectors/down.ts, store.ts, revoke.ts) Is there a way a connection dies and a channel stays active, or a removal that ends another module's sign-in? What changed for connectors that have nothing to do with posting?
+- Q9 (S01, S02; connectors/send/**) Is the moved sender the same for advertising, byte for byte? Is `moved-golden.json` from before the move?
+- Q10 (S11, S10, S04b) Can two calls pass the ceiling, or money leave without a reservation?
+- Q11 (S12) Does the sweep reach every company, and nothing but what is due? Can a row exist without its entry?
+- Q12 (S18b) Can a token, an address with a token, or a network's text appear in an answer, log, error or row? Is there a sink the leak test does not read?
+- Q13 Does any check of advertising, of connections or of a frozen test hold less than before? The changed clauses: `ads-pace.test.ts`, `oauth-dialects.test.ts`, `registry.test.ts`, `platform-api.test.ts`, `posts.test.ts`.
+- Q14 (S07c, S07) Are `POSTS_FAKE` or the test seams reachable in production, or anything of them from a browser?
+
+Repair what you find, with a test; what you change, TPO1S19b reads. A finding that needs a new design is `STATUS: BLOCKED`. Then: did the step test the code or its own stand-ins? Break the product code in one line
+for three of the nine cases and see the test fail; put it back. If you changed code, run the tests of what you touched and write `Verify: not run, <the commands>`, or `Verify: exit 0` after a full run. **Name every changed frozen file of the track by its full path, with your verdict
+on its clause**: `node tools/checks/frozen.mjs --reviewed` looks for it.
+- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S18 and its commits.
 
 ## Done when
 
 - each case has its test, named by its number
-- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass; on 4 CPUs they may miss their time: a complete direct run to the end counts, both readings are in the report, no limit is raised
-- every open point of the earlier reports is a test, or is listed with the step that owns it
+- every open point of the earlier reports is a test, or is listed with the step or track that owns it
+- every finding is repaired with a test, or listed with its severity, file and line
 
 ## Out of scope
 
-- The search for leaks (TPO1S18b): it writes other files and can be written side by side, but the two do not run their database suites at the same time.
+- The documents (TPO1S21); new features. The gate runs K1, K2, KPO11 and KPO15; you do not.

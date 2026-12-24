@@ -1,13 +1,13 @@
-# TPO1S10 · Switches: the staff procedure and the reader
+# TPO1S10 · Switches and the ceiling: staff procedures, and the reader
 
 ## Outcome
 
-Staff can stop posting for everyone, for one network or for one company, and it holds within ten seconds. When the switch cannot be read,
-nothing is sent.
+Staff can stop posting for everyone, for one network or for one company, and it holds within ten seconds; when the switch cannot be read,
+nothing is sent. Staff set the ceiling of costs.
 
 ## Read
 
-- docs/design/part-58.md section 10 (row "Off without a deployment"), 14.3 screen 8; autobuild/SPEC.md Q58.109
+- docs/design/part-58.md section 10 (row "Off without a deployment"), 14.3 screen 8; autobuild/SPEC.md Q58.109, Q58.110; 5804 (TPO1S04b)
 - packages/server-admin/src/procedures/experiments.ts lines 505 to 565 (the model) and packages/db/migrations/platform/4302_experiments_staff_permissions.sql
 - packages/db/src/logs.ts around line 134 (an answer with an age); packages/server/src/experiments/open.ts around line 172 (what **not** to copy)
 - docs/HOWTO.md: "Add a staff permission"; packages/api-contract-admin/src/roles.ts, contract.ts (search `experiments`); packages/server-admin/src/audit.ts (`READ_ONLY_PROCEDURES`)
@@ -16,11 +16,11 @@ nothing is sent.
 
 - packages/server/src/posts/switches.ts; packages/server/test/posts/switches.test.ts
 - packages/api-contract-admin/src/posts.ts, one line in contract.ts, roles.ts; packages/server-admin/src/procedures/posts.ts and its lines in procedures/index.ts, audit.ts; packages/db/migrations/platform/5807_posts_staff_permissions.sql
-- packages/server-admin/test/posts/switch.test.ts; rows in test/staff-roles/matrix.test.ts, test/gate/gate.test.ts, test/overrides/no-record-data.test.ts, test/coverage.test.ts and the texts of the permissions in every locale
+- packages/server-admin/test/posts/{switch,costs}.test.ts; rows in test/staff-roles/matrix.test.ts, test/gate/gate.test.ts, test/overrides/no-record-data.test.ts, test/coverage.test.ts and the texts of the permissions in every locale
 
 ## Do not change
 
-- 5800's function (TPO1S04). If it is wrong, say so in the report and stop.
+- 5800 and 5804 (TPO1S04, TPO1S04b). If one is wrong, say so in the report and stop.
 
 ## What to build
 
@@ -38,36 +38,40 @@ nothing is sent.
 - `posts.switch({ scope, off, reason })`, `posts.manage`: `all`, `network:<one of the seven>`, `tenant:<id>` in lower case; the tenant's row `for key share`; reason 3 to 500
   characters; the row and its audit row in one transaction.
 - `posts.status()`, `posts.read`, in `READ_ONLY_PROCEDURES`: the switches in force, and per network whether it is configured and since when that is
-  known (5806; no row: not known yet). TPO1S11 adds ceiling and spending. **An addition**: the spec names two writing procedures and a page
-  that shows more (DECISIONS line).
+  known (5806; no row: not known yet); **how many companies** posting is on for, in all and per network, counted from their features (staff cannot see channels), for the question before a switch
+  (design 14.3, screen 8); per purpose ceiling, used, of it not settled, the month, `rev`; no company's figure. **An addition**: the spec names two writing procedures and a page that shows more (DECISIONS line).
+- `posts.costs.set({ purpose, ceilingMicroUsd: whole number from 0 or null, rev })`, `posts.manage`: changes only the ceiling, never `used`, under `rev` (`CONFLICT`), with its audit row in the same transaction.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S10.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S10.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S10.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S10: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S10: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Look for a way in which an error, a hang or a strange answer counts as "on". Check with the matrix that `support` can read and gets `FORBIDDEN` from `posts.switch`.
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S10.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
+- You have not seen the work. Read the diff against this brief. Fable, because this adds staff permissions and sets a limit of money. Look for a way in which an error, a hang or a strange answer counts as "on", and for one in which `used` falls. Check with the matrix that `support` can read and gets `FORBIDDEN` from the two others.
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S10.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
+- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S10 and its commits.
 
 ## Done when
 
 - with a fake clock: read at 0 s, the database away: 9.9 s is used, 10.0 s is off; back: read at once; a hanging read is off within 2 s; a clock set back an hour reads anew
 - `network:facebok` is `VALIDATION`, an unknown tenant `NOT_FOUND`, an upper-case id is stored in lower case or refused; no row from a refusal
-- the audit row fails: no switch is stored
-- the staff matrix covers the three procedures
+- the audit row fails: no switch and no ceiling is stored; two staff members with the same `rev`: one `CONFLICT`; the ceiling set beside 20 begins: `used` never above the one in force at its begin
+- the staff matrix covers the three procedures; the counts of companies are right for a feature of a plan, one given and one taken by staff
 
 ## Out of scope
 
-- Asking the switch before a request (TPO1S07); the ceiling (TPO1S11); the page (TPO1S17). Side by side: TPO1S05, TPO1S14, TPO1S12.
+- Asking the switch before a request (TPO1S07); the reservation (TPO1S11); the page (TPO1S17).

@@ -19,7 +19,7 @@ through one narrow function that never answers for another tenant.
 
 ## Do not change
 
-- `packages/server/src/**` (the callers come later); any other clause of the frozen contract; 5804 (TPO1S04b).
+- `packages/server/src/**` (the callers come later); any clause of the frozen contract but the two named below; 5804 (TPO1S04b).
 
 ## The contract (later steps are written against these names)
 
@@ -41,26 +41,31 @@ through one narrow function that never answers for another tenant.
   221 do and for their reason. Staff's role writes the tables directly.
 - The three functions go into the frozen list, tenancy.md, the extras and the isolation inputs with swapped ids; the frozen test compares only
   the names in its list, so a forgotten one would pass. The record line for DECISIONS is made with `pnpm contract:record`.
+- **One clause of the frozen test changes besides the list**: its case "each exists once" expects `erp_admin,erp_client` as `grantees` of every name but two
+  (`signup_create_staff`, `branding_set`: `erp_admin`). These functions are for `erp_client` alone, so `grantees` gets a third answer, `erp_client`, for exactly their names. That is
+  narrower, not looser. Name the clause in the record line and in both reports.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S04.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S04.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S04.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S04: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S04: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. You examine frozen files: name `packages/db/test/contract/platform-api.test.ts` and `docs/contracts/tenancy.md` by full path in your report. Call each function as `erp_client` with nulls, another tenant's id and an unknown one.
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S04.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. You examine frozen files: name `packages/db/test/contract/platform-api.test.ts` and `docs/contracts/tenancy.md` by full path in your report. Call each function as `erp_client` with nulls, another tenant's id and an unknown one.
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S04.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when
 
@@ -73,4 +78,3 @@ through one narrow function that never answers for another tenant.
 ## Out of scope
 
 - Staff procedures and the cached reader (TPO1S10); the sweep (TPO1S12); costs (TPO1S04b).
-- Side by side: TPO1S05, TPO1S14; not TPO1S02 or TPO1S04b.

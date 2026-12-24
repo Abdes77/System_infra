@@ -39,7 +39,7 @@ needs. Without their variables they say so and nothing stops.
   `lifetimeOf`; `storeTokens` writes 5803's column. `refresh.ts` calls `readTokenAnswer` **without the dialect today**: pass it. A renewal that names no end keeps the
   stored one; a new sign-in replaces it, also with null.
 - `integration_oauth.scopes` proves nothing about what was granted (it holds what was asked for when the vendor names none; Meta's is empty). Write
-  that into the comment of the connectors: TPO1S08 asks the network instead.
+  that into the comment of the connectors: TPO1S06 and TPO1S08b ask the network instead.
 
 **Two tests hold closed lists that grow on purpose**: `oauth-dialects.test.ts` (entries, and the pattern `^ADS_` of variables, which becomes `^(ADS|POSTS)_`) and
 `registry.test.ts` (keys). Only rows are added, no rule goes; the three keys also join the parametrised lists for binding, one use, PKCE and "not configured".
@@ -47,23 +47,25 @@ Say it in DECISIONS.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S05.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S05.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S05.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S05: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S05: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Read the diff of `flow.ts`, `refresh.ts` and `store.ts` as an attacker: does an existing connector behave differently for an answer that holds `refresh_token_expires_in`? Is any rule of the two changed tests weaker than before?
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S05.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Read the diff of `flow.ts`, `refresh.ts` and `store.ts` as an attacker: does an existing connector behave differently for an answer that holds `refresh_token_expires_in`? Is any rule of the two changed tests weaker than before?
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S05.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when
 
@@ -75,4 +77,4 @@ Say it in DECISIONS.
 
 ## Out of scope
 
-- The way back (TPO1S14); wires (TPO10 to TPO12); connectors of TikTok, X, YouTube. Side by side: TPO1S04, TPO1S04b, TPO1S14.
+- The way back (TPO1S14); wires (TPO10 to TPO12); connectors of TikTok, X, YouTube.

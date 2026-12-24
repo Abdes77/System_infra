@@ -1,0 +1,72 @@
+# TPO1S08b · Reuse of an advertising sign-in, removing and revoking
+
+## Outcome
+
+A company with an advertising sign-in that suffices uses it for posting too, and taking a channel away never takes away a sign-in that something else uses.
+
+## Read
+
+- autobuild/SPEC.md Q58.105, Q58.108; docs/design/part-58.md 7.3 (Reuse, Taking away)
+- packages/server/src/connectors/oauth/revoke.ts; connectors/store.ts, `removeConnection`; packages/server/src/procedures/connections.ts lines 95 to 105; connectors/uses.ts
+- packages/server/src/posts/channels/{store,down,networks}.ts
+
+## Owns
+
+- packages/server/src/posts/channels/{reuse,remove}.ts; packages/server/src/connectors/oauth/revoke.ts; `removeConnection` in connectors/store.ts; `remove` in procedures/connections.ts
+- packages/server/test/posts/{reuse,remove}.test.ts
+
+## Do not change
+
+- connectors/oauth/store.ts (TPO1S09 works there); existing tests of connections, OAuth and advertising; what `connections.remove` answers.
+
+## What to build
+
+- **`usableConnections(tenant, network)`**: for Facebook and Instagram a `meta_ads` connection. **The network is asked** (`granted` through `sendForSignIn`) against `needs` of networks.ts; the stored
+  `scopes` prove nothing (Meta's are empty). Missing, declined, unreadable or empty means not offered. `add` asks the same question again (TPO1S06), so this list is only the offer. Nothing is
+  copied from one box to another. A channel on it works only while `advertising.meta` is on; the list then says `feature_off`.
+- **`remove({ channelId, rev })`** and `removePreview`: the channel becomes `removed` through `channelsDown`, from any status. **Only a connection of a posting connector is ever deleted or revoked**, decided by its
+  connector, and only when no other channel uses it: a reused advertising connection stays exactly as it is (DECISIONS line). Removing twice answers the same. `removePreview` has places for the
+  numbers TPO2 and TPO6 fill.
+- **Decided under the lock, revoked after the commit.** Under `for update` of the connection: is it still used? If not, open its token into memory, delete the connection in the same change, commit, and only then ask
+  the vendor to revoke. Revoking first, as `connections.remove` does today, would leave a dead sign-in when a second `add` lands in between and the connection is kept. When the process dies
+  after the commit, or the vendor does not answer, the grant lives on: the audit row of the change already says `revoke: after_commit`, and answer and preview name the vendor's page where a person ends it.
+- **Whether to revoke**: only when this tenant has no other connection of the same vendor (a table over connectors: `google_ads`, `google_calendar`, `google_business` are one; disabled ones count),
+  asked under the lock and once more right before the request. Else the page is named.
+- **`connections.remove`** always revokes today, and Google's revoke ends every permission the person gave our project, so removing `google_ads` would kill `google_business`. It skips the revoke **only when
+  another connection of that vendor stays and one of the two is of a posting connector**; the audit row then records the kept grant (`revoke: kept`). For every other connector nothing changes (DECISIONS line: the
+  spec names only channels). First prove the damage with a pretended vendor whose `/revoke` ends all tokens of the person.
+
+## Verify on this machine
+
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S08b.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S08b.log`. Wait with foreground commands of under ten minutes until the last line
+  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S08b.md`.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+  `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
+  skipped, dropped or retried. Leave no process running.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S08b: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
+
+## For the reviewer
+
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Look for a way in which advertising or a calendar loses a sign-in, and for one in which a token is thrown away here while nobody is told that it lives on at the vendor. The same person signed in at two companies: a revoke in one may end the other's; design 7.3 looks at one tenant only. Write down whether the test shows it, as an open point.
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S08b.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
+
+## Done when
+
+- the only channel on a reused `meta_ads` removed: connection, box, `integration_oauth` unchanged, `sendWire` still answers; two channels, one removed: the secrets stay
+- `remove` of the last and `add` of a second channel at once, 50 times: never an active channel without a connection, and **after a kept connection 0 requests to `/revoke`**
+- the process is killed between commit and revoke: the audit row says so; the vendor times out: the removal stands
+- stored scopes full but one missing at the network: not offered; stored empty and all there: offered; the network answers 500: not offered
+- `google_business` beside each of `google_ads`, `google_calendar`, a second and a disabled one: 0 requests to `/revoke`, whichever of the two is removed; alone: 1
+- `google_ads` beside `google_calendar` without a posting connection: as today
+
+## Out of scope
+
+- Notices and the check (TPO1S09).

@@ -20,7 +20,8 @@ can later send without importing anything of advertising.
 ## Do not change
 
 - Every existing test of advertising and of the connectors: they pass unedited and import `connected`, `fake`, `pacing`, `request`,
-  `secrets`, `page`, `platforms`, `wire-types` by their old paths, so those files stay and re-export.
+  `secrets`, `page`, `platforms` by their old paths, so those files stay and re-export. `wire-types.ts` stays word for word (a test
+  pins it to the contract): `connectors/send/` declares structural types of its own.
 - `connectors/oauth/**`, `connectors/registry.ts`, `connectors/index.ts` (it does not export the sender), migrations, `packages/egress`.
 
 ## What is true now
@@ -50,33 +51,42 @@ a procedure, `posts/channels/store.ts`, a namespace import, `export *`, a dynami
 **The recording comes first.** Before moving a line, write `packages/server/test/connectors/send/moved.test.ts` from today's code:
 every sample of `requests.ts` through `sendWire`, `sendWireAsPage`, `sendDiscovery`, `sendManager`, recorded at the local gate (method, address,
 headers in order, body bytes, names of secrets, policy), with the answer, the rows of `ads_pace`, `ads_holds`, `ads_alarms` and the log
-lines. Fault rows too: 401 with renewal, 429, timeout, each `EgressErrorCode`, a seal set between the first try and the repeat. Commit nothing;
-the report names the commit it was made at and the command that makes it again.
+lines. Fault rows too: 401 with renewal, 429, timeout, each `EgressErrorCode`, a seal set between the first try and the repeat. The recording is
+**committed** as `packages/server/test/connectors/send/moved-golden.json`, in the form of `oauth-golden.test.ts` (`WRITE_GOLDEN=1`, written with flag `wx`, invented tokens only), made
+**on the commit before this step** with the test calling the old paths. No later step writes it again; the report names that commit and the command.
+
+**Two hooks per attempt**, optional members of a call, since slot, request and repeat all sit inside `exchange`: `beforeAttempt()` is asked after the slot and the seal,
+right before the request leaves, and may answer a refusal (then nothing leaves and `afterAttempt` is not called); `afterAttempt(outcome)` hears once per attempt that passed: `answered` with
+its status, `lost`, or `not_sent`. **Each attempt has its own outcome**: when the first was answered 401 and the renewal or the second slot then fails, `exchange` answers `not_sent`,
+although one request did leave. Advertising gives neither. TPO1S07 puts the switch into the first, TPO1S11 the reservation and its end into both.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S01.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S01.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S01.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S01: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S01: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Make the recording again from the commit before the step (`git worktree` in the scratch folder) and compare it yourself. Ask: can a token, an address with a token or a vendor's text now appear in an answer, log, error or row that it could not before? Is every check asked before **every** attempt?
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S01.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
-- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with the step and its commits.
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S01.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
+- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S01 and its commits.
 
 ## Done when
 
-- the recording made before the move and the code after it do not differ (`toStrictEqual`)
+- the committed `moved-golden.json` and the code after the move do not differ (`toStrictEqual`), and the test fails when the file is missing or one header changes
+- the hooks: 401, then a refused renewal: one pair with 401; 401, then a repeat: two pairs; a refusal by `beforeAttempt`: nothing at the gate; a throw in either answers `not_sent` or keeps the answer, never a second request
 - advertising's and the connectors' suites pass unedited
 - both paths of `setPaceScopeForTests` and `registerPlatformStop` are the same function, and a scope set by the old path holds for a slot taken by the new one
 - the scan finds every plant and nothing in the real tree
@@ -85,4 +95,3 @@ the report names the commit it was made at and the command that makes it again.
 ## Out of scope
 
 - 5801 and new rates (TPO1S02); anything under `packages/server/src/posts/` (TPO1S07); any change of behaviour.
-- Side by side: TPO1S03 and TPO1S14 touch none of these files.

@@ -8,7 +8,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
 
 - docs/design/part-58.md 14.3 screen 1 (rows "A channel", "States", "Remove"), 14.1, 14.4; D26; mock-ups 21 v2 and 28 of autobuild/designs/vanyre/
 - apps/client/src/views/settings/post-channels.tsx and its parts (TPO1S15); apps/client/src/views/settings/org-pages.tsx (choosing units)
-- packages/api-contract/src/contract/posts.ts
+- packages/api-contract/src/contract/posts.ts; e2e/posts-networks.ts (steers the pretended networks)
 
 ## Owns
 
@@ -24,34 +24,38 @@ An administrator sees the state of each channel in words, signs in again, sets i
   not (a switch; what it does comes with TPO5, and the text says so).
 - **States**: *Connected*, *Sign-in ends in 7 days*, *Sign in again* ("Nothing is posted here until then"; the button does the sign-in and nothing else), *Paused*, *Not checked yet*, and
   the reason when the network or the feature is off. *Comments are received by another workspace* is built as a state of the component; no server answers it before TPO6.
-- **Back from signing in again** with `?oauth=ok`: the page asks `posts.channels.test` for the channel. Only when that says the account is listed does it show *Connected*;
+- **Back from signing in again** with `?oauth=ok`: the page asks `posts.channels.test` for the channel. It answers for every channel of that sign-in. Only one that it lists shows *Connected*;
   else: "You signed in, but this person cannot post for {name}", with *Try again*. A channel that had used advertising's sign-in is found again under what was found.
 - **Remove**: a dialog from `removePreview`: what stops, what is deleted, and when the permission has to be taken away at the network by hand, with its address. No number
   before TPO2 and TPO6 give one.
 - **Pause** and **branches** with `rev`: on `CONFLICT` the page says that somebody changed it meanwhile, keeps the choice and shows the new state. A branch that no longer
   exists is shown as such; the channel is closed, not open.
 - A change that arrives by itself is said once in a polite live region. Phone, keyboard, focus, direction, catalog and tokens as in TPO1S15.
-- The browser file grows by: lose the sign-in, sign in again, remove. If the file then takes over a minute, a second one, `e2e/posts-channel-states.spec.ts`, takes this flow.
+- The browser file grows by: lose the sign-in, sign in again, remove, in the same session and page as the flow of TPO1S15.
+- **Browser time**: `pnpm test:e2e` already takes 2,040 to 2,150 s of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
+  serve several assertions and both widths where that proves the same; states belong into the component test.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
-  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S16.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S16.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S16.md`.
-- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
-  yours should end in about a minute where it stays reliable.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
-- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S16: <choice and why>`.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S16: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
 
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Open the page yourself in each state (as in TPO1S15). Is anything said by colour alone? Does every sentence say what to do next?
-- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S16.review.md`: `Verify: exit 0` after a full
-  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
-- List every changed frozen file by its full path, with your verdict.
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S16.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when
 
@@ -59,8 +63,8 @@ An administrator sees the state of each channel in words, signs in again, sets i
 - signing in as a person without the page leaves the channel as it was, with the sentence for it
 - every state has its component test and its scan in English and `ar-XB`, 0 serious findings
 - a support sign-in and a company in `restricted` see no button that changes anything, and why
-- pictures lie in `.tmp/screens/TPO1S16/`, named in the report
+- pictures lie in `.tmp/screens/TPO1S16/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 60)
 
 ## Out of scope
 
-- Consent to the automatic mode (TPO5); taking over comments (TPO6); numbers of held posts (TPO2). Side by side: TPO1S17.
+- Consent to the automatic mode (TPO5); taking over comments (TPO6); numbers of held posts (TPO2).
