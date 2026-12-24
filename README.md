@@ -296,6 +296,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 10. Pull request 193, the queue's lag counts due jobs only (order 268); additions to the design of part 48, chain a. Deploy: nothing
 11. Pull request 194, chain D records: owner question D12 corrected (orders 212, 220) and the design of a document reader outside the server, part 40 section 15: documents only, chain d. Deploy: nothing (documents only)
 12. Pull request 196, TVSP2, chain a. Deploy: nothing
+13. Pull request 197, TLFC, chain d. Deploy: platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)
 
 ## Who builds what
 
@@ -386,7 +387,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-24T07:39Z, orders read 277 of 277; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 277; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T07:34Z, orders read 276 of 277; 12 places
-- d: last heard from 2026-12-24T07:23Z, orders read 275 of 277; 14 places
+- d: last heard from 2026-12-24T07:40Z, orders read 275 of 277; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 277; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner

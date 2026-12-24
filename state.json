@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T07:23:53.078Z",
+   "beat": "2026-12-24T07:40:12.593Z",
    "slots": 14,
    "read": 275
   }
@@ -726,6 +726,14 @@
    "chain": "a",
    "deploy": "nothing",
    "at": "2026-12-24T07:36:51.821Z"
+  },
+  {
+   "pr": 197,
+   "track": "TLFC",
+   "branch": "claude/final-build-tlfc-d",
+   "chain": "d",
+   "deploy": "platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)",
+   "at": "2026-12-24T07:40:12.593Z"
   }
  ],
  "laneHeadSince": "2026-12-24T04:45:25.975Z",
