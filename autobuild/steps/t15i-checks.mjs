@@ -197,6 +197,9 @@ function timeOnly(json) {
   return files.size > 0 ? { files: [...files] } : { why: 'no test failed, so something else did' };
 }
 
+/** Vitest's JSON report leaves out errors outside a test; the log counts them (`Errors  3 errors`). */
+const unhandled = (log) => /^(?:\x1b\[\d+m|\s)*Errors(?:\x1b\[\d+m|\s)+\d+ errors?/m.test(log);
+
 async function verified() {
   const id = stepId(args[0]);
   const now = codeTree();
@@ -215,7 +218,7 @@ async function verified() {
       if (!(read(report) ?? '').split('\n').includes(`Verify: exit 0 in ${end[2]} s`)) why.push(`${report} lacks the line "Verify: exit 0 in ${end[2]} s"`);
       else return ok(`the full pnpm verify of this code exited 0 in ${end[2]} s (${log})`);
     } else {
-      const { files, why: reason } = timeOnly(json);
+      const { files, why: reason } = unhandled(body) ? { why: 'errors outside a test, which are never a matter of time' } : timeOnly(json);
       const want = `Verify: exit ${end[1]} in ${end[2]} s, time only`;
       if (reason) why.push(`${log} ended with ${end[1]}: ${reason}`);
       else if (!(read(report) ?? '').split('\n').some((l) => l.startsWith(want))) why.push(`${report} lacks the line "${want}: <tests>"`);
