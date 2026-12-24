@@ -1282,7 +1282,7 @@ describe('H6: slow patterns', () => {
     }
   });
 
-  it('a pattern or shown form of over 1,000 characters is no number’s: neither is read', () => {
+  it('no currency is looked for in over 1,000 characters, and that is said', async () => {
     const long = (n: number) => `${'0'.repeat(n - 4)} EUR`;
     expect(currencyOf(long(1_000), long(1_000))).toBe('EUR');
     expect(currencyOf(long(1_001), 'EUR')).toBeNull();
@@ -1293,9 +1293,34 @@ describe('H6: slow patterns', () => {
       currency: null,
       notice: 'currency_not_read',
     });
-    const zeros = (n: number) => `${'0'.repeat(n - 1)}5`;
-    expect(sheetCell({ v: 5, f: zeros(1_000) }, 'UTC')).toEqual({ text: zeros(1_000) });
-    expect(sheetCell({ v: 5, f: zeros(1_001) }, 'UTC')).toEqual({ text: '5' });
+    // What a person gets of it: the number, no currency, and a notice that counts such cells.
+    const paid = (pattern: string, formattedValue: string): JsonObject => ({
+      effectiveValue: { numberValue: 5 },
+      formattedValue,
+      effectiveFormat: { numberFormat: { type: 'CURRENCY', pattern } },
+    });
+    const q = await quickBook(
+      bookOf([
+        ['Name', 'Paid'],
+        ['short', paid('0 "EUR"', '5 EUR')],
+        ['long pattern', paid(long(1_001), '5 EUR')],
+        ['long shown form', paid('0 "EUR"', long(1_001))],
+      ]),
+    );
+    const page = await goodPage(q, await savedFields(q, KEY));
+    expect(page.table.rows.map((row) => row.slice(1, 3))).toEqual([
+      ['5', 'EUR'],
+      ['5', null],
+      ['5', null],
+    ]);
+    expect(page.notices).toEqual([{ code: 'currency_not_read', column: 'Paid', count: 2 }]);
+  });
+
+  it('the leading zeros of a number are kept, however long its shown form is', () => {
+    for (const n of [1_000, 1_001, 100_000]) {
+      const shown = `${'0'.repeat(n - 1)}5`;
+      expect(sheetCell({ v: 5, f: shown }, 'UTC').text === shown, `${n}`).toBe(true);
+    }
   });
 
   it('1,000 rows of 500 columns take a time that grows with the cells, not with their square', () => {
@@ -1931,6 +1956,13 @@ describe('H13: tenant and feature', () => {
       ]);
       book.zone = letters.map((c, i) => ((n >> i) & 1 ? c.toUpperCase() : c)).join('');
       expect((await goodPage(q, [field])).table.rows[0]?.[0]).toBe('2026-03-02T11:00:00.000Z');
+      // An offset alone is a zone for the runtime too: 1,100 of them.
+      const [hours, minutes] = [Math.floor(n / 60), n % 60].map((x) => String(x).padStart(2, '0'));
+      book.zone = `+${hours}:${minutes}`;
+      const local = Date.UTC(2026, 2, 2, 12) - n * 60_000;
+      const offset = await goodPage(q, [field]);
+      expect(offset.table.rows[0]?.[0]).toBe(new Date(local).toISOString());
+      expect(offset.notices).toBeUndefined();
     }
     // There is room left: another zone is built once, and remembered for whoever asks next.
     const built = vi.spyOn(Intl, 'DateTimeFormat');

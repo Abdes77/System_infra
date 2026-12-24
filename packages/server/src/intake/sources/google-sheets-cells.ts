@@ -85,7 +85,10 @@ const BRACKET = /\[\$([^\][-]*)(?:-([^\][]*))?\]/g;
 const QUOTED = /"[^"]*"/g;
 const CODE = /(?<!\p{L})[A-Z]{3}(?!\p{L})/gu;
 
-/** A pattern or shown form that is longer is no number's, and a page may hold 20,000 of them. */
+/**
+ * A currency is not looked for in a pattern or shown form that is longer: it counts as not clear, and
+ * is said. A judgement, since no sheet of a real person was seen: the patterns known have under 50.
+ */
 const FORMAT_CHARS = 1_000;
 
 /** The one value of a list whose entries all agree, else `null`. */
@@ -152,12 +155,15 @@ const CUSTOM_ZONE = /^GMT([+-])([01]\d|2[0-3]):([0-5]\d)$/;
 /**
  * The time zone of a spreadsheet for the cells of one page: `GMT+hh:mm` as it is, a name as the
  * runtime writes it, empty when it is not known. `isValidTimeZone` remembers up to 1,000 texts for the
- * whole process, so made-up names of one vendor's answers would push out everybody's real ones.
+ * whole process, so made-up names of one vendor's answers would push out everybody's real ones. The
+ * runtime also knows `+hh:mm`, of which there are 2,879: such a zone is written `GMT+hh:mm`, which is
+ * reckoned here and remembered nowhere.
  */
 export function knownZone(zone: string): string {
   if (typeof zone !== 'string' || CUSTOM_ZONE.test(zone)) return zone;
   try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone;
+    const known = new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone;
+    return /^[+-]/.test(known) ? `GMT${known}` : known;
   } catch {
     return '';
   }
@@ -196,7 +202,7 @@ const DIGITS = /^\d+$/;
 
 /** The shown form of a number when the number would lose a leading zero or `+` of it. */
 function keptForm(n: number, shown: unknown): string | null {
-  if (typeof shown !== 'string' || shown.length > FORMAT_CHARS) return null;
+  if (typeof shown !== 'string') return null;
   let digits = shown.replace(SEPARATORS, '');
   const plus = digits.startsWith('+');
   if (plus) digits = digits.slice(1);
