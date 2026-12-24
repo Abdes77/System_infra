@@ -558,6 +558,36 @@ describe('what a chart install writes', () => {
     expect(await install(f, roles)).toMatchObject({ settings: { version: 1, accounts: roles } });
   });
 
+  it('replaces a role only when its account is among those that are gone', async () => {
+    const f = await fresh();
+    const [old, other, back] = [await account(f.t), await account(f.t), await account(f.t)];
+    await set(f, { accounts: { bank: old, card: old, cash: other } });
+    // Another change pointed `card` at a live account after the install had read the settings.
+    await set(f, { accounts: { card: other } });
+    const done = await inChange(f, (tx) =>
+      writeLedgerRoles(tx, {
+        legalEntityId: f.entityId,
+        chart: 'xa-chart',
+        roles: { bank: back, card: back, cash: back },
+        gone: new Set([old]),
+        userId: actor.userId,
+      }),
+    );
+    expect(done.rolesSet).toEqual(['bank']);
+    expect(done.settings.accounts).toEqual({ bank: back, card: other, cash: other });
+    // A role on a gone account that the chart has no account for stays as it is.
+    const kept = await inChange(f, (tx) =>
+      writeLedgerRoles(tx, {
+        legalEntityId: f.entityId,
+        chart: 'xa-chart',
+        roles: {},
+        gone: new Set([back]),
+        userId: actor.userId,
+      }),
+    );
+    expect(kept).toEqual({ settings: done.settings, rolesSet: [] });
+  });
+
   it('and a patch at once leave one row with both', async () => {
     const f = await fresh();
     const [bank, cash] = [await account(f.t), await account(f.t)];

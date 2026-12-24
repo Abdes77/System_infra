@@ -424,7 +424,12 @@ describe('the shipped registry, with no test seam', () => {
       const answered = packRegistry().packFor(country);
       if (!answered.ok) throw new Error(`no pack for ${country}`);
       const { version }: CountryPack = answered.pack;
-      expect(await admin.apply(company.id)).toMatchObject({ packId: id, packVersion: version });
+      // The real appliers: the ledger's chart is a part (packages/server/test/ledger/accounts.test.ts).
+      expect(await admin.apply(company.id)).toMatchObject({
+        packId: id,
+        packVersion: version,
+        parts: { chart: version },
+      });
       expect((await admin.status(company.id)).status).toBe('ready');
       expect(await gates(ws, company.id)).toEqual(all(`${id} ${version}`));
     }

@@ -1,6 +1,8 @@
 // The system's own writes on documents (docs/design/part-15.md D7, 4.4; track T15D): what posts,
 // prices or pays a document writes the system columns and rows of the typed tables through these
-// functions, never with SQL of its own. Each works in the transaction it is given and leaves what a
+// functions, never with SQL of its own. `insertSystemRows` and `writeSystemColumns` also take a type
+// on a table that is no document's but has a system column (`rt_ledger_account`: the install of a
+// chart, docs/design/part-18.md L3); the others refuse it. Each works in the transaction it is given and leaves what a
 // save of a person leaves: the row with its next version, the stored formulas, the history row, the
 // links, the search row, the index entries, the unique keys and the files.
 //
@@ -92,14 +94,21 @@ const fieldIn = (type: RecordTypeDef, id: string): FieldDef | undefined =>
 const isComputed = (field: FieldDef): boolean =>
   field.computed !== undefined && field.computed !== null;
 
-/** The type and its table: a document table, a line table or a table whose rows the system makes. */
+/**
+ * The type and its table: a document table, a line table, a table whose rows the system makes, or one
+ * with a system column. A type on any other table, and a `json` type, has nothing the system writes.
+ */
 function typeOn(c: SystemCtx, typeId: string): { type: RecordTypeDef; table: TypedTableDef } {
   const type = c.schema.types.find((t) => t.id === typeId);
   if (!type) throw new NotFoundError('unknown record type');
   const table = typedTableOf(type);
-  if (!table || !(table.document || table.parent || table.rows === 'system')) {
-    throw invalid(`${type.key} is on no table of documents`);
-  }
+  const written =
+    table &&
+    (table.document ||
+      table.parent ||
+      table.rows === 'system' ||
+      Object.values(table.columns).some((column) => column.system));
+  if (!written) throw invalid(`${type.key} is on no table the system writes`);
   return { type, table };
 }
 
@@ -513,7 +522,7 @@ export async function writeSystemColumns(
 
 /**
  * Inserts rows as the system and answers their ids, in the order of `rows`: rows only the system
- * makes, drafts of a document, lines of a live draft. `values` are by field id, in stored form; a
+ * makes, drafts of a document, lines of a live draft, rows of a table with a system column. `values` are by field id, in stored form; a
  * field without one takes the default of its table. The stored formulas are computed, and each row
  * has its history row. The actor owns the rows.
  *

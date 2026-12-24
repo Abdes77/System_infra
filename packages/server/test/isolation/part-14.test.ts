@@ -644,6 +644,11 @@ describe('part 14: the country packs of two tenants', () => {
     w = await theWorld();
     await Promise.all([inSweden(w.a), inSweden(w.b)]);
   }, 180_000);
+  // These cases are about the row of the applied pack. No part of a later track is installed: the
+  // chart of T18L writes about a hundred records with an event each, whose jobs would be waiting in
+  // the queue of A when the import cases below run theirs. That an install touches its own tenant
+  // only is a case of packages/server/test/ledger/accounts.test.ts.
+  beforeEach(() => usePackAppliersForTests([]));
   afterEach(() => usePackAppliersForTests(null));
 
   type Side = World['a'];

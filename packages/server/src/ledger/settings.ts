@@ -136,8 +136,10 @@ async function writeRow(
 
 /**
  * What a chart install writes, inside its own change: the chart's id and an account for each role
- * that has none; a mapped role keeps its account. Nothing new writes nothing. The caller answers
- * for the roles and accounts (`chartPlan`) and writes the audit row and the event.
+ * that has none or whose account is among `gone`; any other mapped role keeps its account. The roles
+ * are judged under the lock of the row, so a role another change pointed at a new account meanwhile
+ * keeps it. Nothing new writes nothing. The caller answers for the roles and accounts (`chartPlan`,
+ * `accounts.ts`) and writes the audit row and the event.
  */
 export async function writeLedgerRoles(
   tx: TenantWriteTx,
@@ -147,12 +149,18 @@ export async function writeLedgerRoles(
     chart: string;
     /** Role key to account id. */
     roles: Readonly<Record<string, string>>;
+    /** Ids of accounts that are not live: a role on one of them counts as not mapped. */
+    gone?: ReadonlySet<string>;
     userId: string | null;
   },
 ): Promise<{ settings: StoredLedgerSettings; rolesSet: string[] }> {
   if (input.chart === '') throw new Error('writeLedgerRoles: the chart has no id');
   const before = await lockedSettings(tx, input.legalEntityId);
-  const added = Object.entries(input.roles).filter(([key]) => !Object.hasOwn(before.accounts, key));
+  const keeps = (key: string): boolean => {
+    const id = Object.hasOwn(before.accounts, key) ? before.accounts[key] : undefined;
+    return id !== undefined && input.gone?.has(id) !== true;
+  };
+  const added = Object.entries(input.roles).filter(([key]) => !keeps(key));
   if (added.length === 0 && before.chart === input.chart) return { settings: before, rolesSet: [] };
   const accounts = { ...before.accounts, ...Object.fromEntries(added) };
   const next = { ...before, chart: input.chart, accounts };
@@ -254,8 +262,11 @@ export async function setLedgerSettings(
   const { patch, expectedVersion } = input;
   // Before the change: `requirePack` and the store take a connection of their own. The pack cannot
   // become another one before the write, since an entity with an applied pack keeps its country
-  // (`money/entities.ts`). An account can be removed, switched off or changed before the write:
-  // that is allowed, posting checks every account again.
+  // (`money/entities.ts`). An account can be removed, switched off or changed before the write, and
+  // at any time after it: that is allowed. Every posting asks again whether an account is live,
+  // active and of the entity's pack (`postingIssues`), but not whether its kind still is one the role
+  // allows: a manual entry names accounts, not roles. Automatic posting (T18A) picks accounts by
+  // role, so it must compare the kind with `ACCOUNT_ROLES` itself.
   const { entity, pack } = await requirePack(ctx, input.legalEntityId, 'accounting');
   const { account } = requireLedgerTypes(ctx.schema);
   const issues = await accountIssues(ctx.store, account, patch.accounts ?? {}, pack.id);
