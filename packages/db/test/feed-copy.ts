@@ -98,8 +98,9 @@ export function feedCopies(prefix: string): { make(): Promise<FeedCopy> } {
  * No table of the feed is opened, so the read takes no lock on one: neither a reader of the feed nor
  * a truncate that waits for it can hold it up. That is why a policy, a rule and a check are here by
  * name and kind, without their expressions: PostgreSQL opens the table to write one out.
- * `feed-roles.test.ts` compares the policy texts of the parts in every tenant database; a changed text
- * of a policy of `feed.ticks` shows only where `changes.test.ts` reads the ticks, in the main database.
+ * `feed-roles.test.ts` compares the policy texts of the parts, and tries the insert policy of
+ * `feed.ticks`, in every tenant database; a changed text of its read policy (`ticks_read`) shows only
+ * where `changes.test.ts` reads the ticks, in the main database.
  */
 export async function feedFacts(q: SqlRunner): Promise<string[]> {
   const acl = (column: string) =>

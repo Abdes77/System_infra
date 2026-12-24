@@ -17,7 +17,7 @@ M1 of C proposed a longer hook limit. It was not taken: the hook waits 5 s at mo
 The changes made after a last look, named "after" above, were read, run and attacked by the reviewer of C: `64334cc4b` (scratch hook) and
 `24b0711fe` (`cases.ts`), both PASS; so was the addition to C (`918c65a97`, `4ac3c6f90`), see "The addition to C" at the end. Its findings 1, 2
 and 5 and the comment of 9 are repaired in `4ac3c6f90`; 3, 4, 6, 7 and 8 stand, all low. Of its second look, 1 (a comment) and 2 are
-repaired after it, in two places of `feed-copy.ts` the same reviewer then read; 3 stands.
+repaired after it, in two places of `feed-copy.ts` the same reviewer then read (PASS; four sentences, corrected in its words); 3 stands.
 
 ## B: reports and knowledge-playbooks (K1)
 
