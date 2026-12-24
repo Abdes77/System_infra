@@ -54,6 +54,8 @@ tables say what TikTok says, to the last cent, and nobody reached anybody else's
 ## Done when
 
 - `cases --step TADT2S14` passes, and `conformance.test.ts` runs in under 5 s a test with 5 histories
+- a wrong pair through the binding (contract 5.25): an account of USD stored with 0 digits, one of JPY with 2: a budget, an ad group, a start and a
+  transfer are refused, 0 requests that raise leave, and no budget is mirrored from what TikTok answers
 - `C proof KAD26`, `KAD27`, `KAD28`: 0 differences and 0 violations in 200 histories; raising changes allowed in at least 80 % and refused in at least
   50 %
 - `C proof KAD26-planted` and `KAD28-planted`: every planted fault found

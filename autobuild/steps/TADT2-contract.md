@@ -239,6 +239,10 @@ No other pair: every later step uses the database, or needs the one before. At m
 24. **The lead file** (chain session, 24 December 2026) replaces Q41.1579 point 4: `[form]` for the request that makes the task, `[form, task]` for the
     file; `owned` knows a task only from the reader's own state, for the same tenant, account and form; never `[]`. TADI and TADS build it, TADT2S16
     only attacks it.
+25. **Money digits come from one table**, `currencyDigits` of `@erp/money` (order 477 of the board): never `Intl`, never `/ 100`. A context whose
+    `currencyDigits` differs from that table for its `currency` is refused before anything is built or read. Tried on 24 December 2026: our wire takes
+    USD with 0 digits and sends 10,000 for a budget of 100.00, and reads "100.00" as 1.00. TADT2S02 repairs it in `amount.ts`, unless `main` has
+    it by then. TikTok's own table in `vendor/currency.json` stays: it says how fine an amount TikTok takes, not how we count.
 
 ## 6. Names and shapes
 
