@@ -1,0 +1,99 @@
+# Plan review of track TIMPVH
+
+## Round 1 (24 December 2026)
+
+Three read-only critics (architecture A1 to A14; step design S1 to S14; model, effort and cost C1 to C14) and an independent security reading (R1 to R16,
+`autobuild/reviews/TIMPVH-security-reading.md`) read the first plan of nine steps. The planner checked each finding against the code before acting on it; where they conflicted, the track session ruled.
+The vendor facts (`autobuild/reviews/TIMPVH-vendor-facts.md`) were taken in last. The plan has eleven steps after it. Nothing here was run as a test of product code: none exists yet.
+
+### The answers to the validate warnings
+
+- `milestone M1 has 4 steps but no "integrate" step`: S07 is that step for S02 to S06. It runs all cases together, puts faults into the whole and repairs both sides; every gate from S03 on also runs the
+  earlier cases again.
+- `protect names paths that do not exist now`: test files an earlier step of this plan creates.
+
+### Architecture
+
+| No. | Finding | Result |
+| --- | --- | --- |
+| A1 | A host comparison in `callConnector` breaks isolation/connectors.test.ts line 510 | Applied, S02: only for account hosts, in `prepare`, also without a box |
+| A2 | A tenant can place a platform value through a setting or an input | Applied, S04b: refused at create, update and call, nested and in names; V04, V05, mutant M13; the client's variables refused as platform values |
+| A3 | `accountHosts` throws where nobody catches it | Applied: S02 for call and `openTokens`, table of answers per caller in S03; the cases assert the code |
+| A4 | The platform's client secret at a host the tenant named | Applied, S03: O11, mutant M14 |
+| A5 | A snapshot of every registered connector breaks other chains | Applied, S01: it walks the keys of its JSON |
+| A6 | Open work of TIMPVG and TIMPVM not named | Applied, S02 to S06. Checked: TIMPVG rewrites `cleanOf` and `cleanData`; both add `import_*` operations |
+| A7 | The client read under the lease only makes every call write | Applied, S04a: read twice; K04 asserts no lease, audit or outbox row |
+| A8 | The second part left to the builder | Applied: `label.seconds`, with Salesforce's six values as the vendor lists them |
+| A9 | S05 depends on S01 only | Applied: S04b |
+| A10 | A default lifetime in the code flow without a refresh token | Applied, S05: the wanted behaviour is written and tested (B06), and the member says for whom it is wrong |
+| A11 | A secret repeated in `scope` is stored and shown | Applied, S04a: K13, for every connector |
+| A12 | K1 does not see the new rule | Applied: `packages/server/test/isolation/account-hosts.test.ts` with H14, O07, O08, K12 |
+| A13 | One mapping written twice | Applied, S02 |
+| A14 | SPEC.md no longer matches | Applied: head, "Changes to the design", outline |
+
+### Step design
+
+| No. | Finding | Result |
+| --- | --- | --- |
+| S1 | The Fable fallback in S07 cannot be carried out | Applied by ruling 1: no Fable in the plan; the review is started by the track session (`autobuild/reviews/TIMPVH-fable-brief.md`) |
+| S2 | The type check fails on files the builder may not change, and the builder is not told the command | Applied: the command in each brief, a list of what not to import, a clean workspace helper in S01 |
+| S3 | An old full run passes | Applied: the run must have begun after the last change. **One part refused:** a reviewer's change does not ask for a new run (ruling 7); in the review phase the gate does not ask again |
+| S4 | `storeTokens` compares the wrong host | Applied: `apiHost` of the row the request was built from; O02, O05, O06 with two different hosts |
+| S5 | Dependencies of S05 and S06 | Applied: one chain |
+| S6 | A dropped review stops nothing | Applied: S08 reads the state of all code steps and the verdict of the independent review; S09 the verdict again |
+| S7 | K6: brief and gate disagree; nobody compares with main | Applied in part: a miss of the navigation time gets one more run, brief and gate agree. **Refused:** a gate on the shell size against main. The recorded reading of main is older than its code, and the gate already proves that no client file changed; the difference is named in the report |
+| S8 | Missing fixtures | Applied: seven in S01 |
+| S9 | S04 is two steps | Applied: S04a, S04b |
+| S10 | S01 too large; its verify is not checked | Applied in part: less reading, no full verify. **Refused:** a split of S01 (ruling 2); the snapshot is small once it walks its own keys |
+| S11 | The snapshot breaks on a new connector | Applied, as A5 |
+| S12 | `fable` in `models` | Applied |
+| S13 | Two tenants with a client per connection | Applied: K12 |
+| S14 | `.tmp` missing in a check of S09 | Applied: the check writes no file |
+
+### Model, effort and cost
+
+| No. | Finding | Result |
+| --- | --- | --- |
+| C1 | Opus steps climb to Fable | Applied by taking `fable` out. **Refused:** `max_attempts` 2; without Fable attempts 3 and 4 stay on Opus and cost less than a replan |
+| C2 | The fallback cannot be carried out | Applied, as S1 |
+| C3 | The Fable reviewer may wait for a full verify | Applied: it is read-only |
+| C4 | Two full runs too many; the time is up to 32 minutes | Applied: S01 none, S07 and S07b only after a change of product code |
+| C5 | Reviewers repeat the full run | Applied for all steps |
+| C6 | The isolation reading is done three to four times | Applied: the nine questions belong to the independent reviewer; S07 keeps mutants, settings and hardening |
+| C7 | S08 measures three times | Applied: the builder once, the gate, the reviewer nothing |
+| C8 | A sonnet step that failed once stays on sonnet | Recorded, S01's decision lines: sonnet at high once, then Opus on attempt 3 |
+| C9, C10 | S05's dependency; no two builders at once | Applied; the outline says why |
+| C11 | S01 reads too much | Applied: titles by `grep`; the open branches are written into the briefs |
+| C12 | S09 reads fourteen reports | Applied |
+| C13 | S01's reason for Opus | Applied: the held answers and the stop before the lease |
+| C14 | The case tests run twice | Applied: one run with both reporters. Tried on made-up reports |
+
+### Security reading
+
+| No. | Finding | Result |
+| --- | --- | --- |
+| R1 | The pattern is the only check | Applied, S02: the resulting host is checked; the cases use the pattern `.*` |
+| R2 | The policy is read from the URL it allows | Applied, S03. **One part refused:** a literal host equal to `label.oauth`; `{oauth}` says the same, and one way of writing is easier to check |
+| R3, R4 | The platform's secrets at a typed host; client credentials with the platform's client | Applied: O11, V03 |
+| R5 | A refresh with the client of the first read | Applied: S04a. **One part refused:** `connectionPin` in `storeTokens`. A rename raises the version, so a rename during a refresh would lose a refresh token the vendor has already rotated. The lost lease (client, move, removal) and the compared host cover the sequences named |
+| R6 | The state box | Applied: `connector`, `apiHost`, `oauthHost`; O12 |
+| R7 | A platform value named by an input | Applied, S04b, settings too |
+| R8 | `deriveSecrets` gets the client's secrets | Applied, S04a |
+| R9 | The sign-in host in the policy of an API call | Applied: H21, a narrowing of design 6.1 |
+| R10 | A token answer that names another account | **Not built:** a new member outside the spec. A note for TIMPVS and TIMPVZ and a known limit (S09); Pipedrive's `api_domain` is named there |
+| R11 | Unnamed errors | Applied, as A3 |
+| R12 | Token requests to a named host are not limited | **Not built:** a limit of its own with its own counting is new scope. Known limit (S09) |
+| R13 | A read over several slices is not tied to the account | **Not built:** TIMPVW's code. A note for TIMPVW (S09) |
+| R14 | "Not fixed" taken as "from `baseUrl`" | Applied, S02: one function with a complete `switch`; the gate's check at create (H20). The staff screen needs no change: it gets `{ fixed }` |
+| R15 | A move leaves the old grant alive | **Not built:** it adds a vendor call to `connections.update`, and Pipedrive's revoke uninstalls the app. Decision line, known limit, note (S03, S09) |
+| R16 | Names that no longer match | Applied. The computed host for `build` needs no change: `prepare` has compared the two by then |
+
+### Vendor facts
+
+Taken in: Salesforce's six second parts and `--` in names; ServiceTitan's two environments as `choices` with a client of the connection and a platform value (V01); Zoho's accounts host for token, refresh and
+revoke, shared by several choices (O03); no `expires_in` from Salesforce (S05). HUMAN_TODO names only what was not reachable. No fact asks for a member the plan lacks.
+
+### Left open
+
+- Whether `seedTenant` and `testApp` can switch the connector features on without a helper of another test folder: S01 finds out, and writes its own if not.
+- The gates' scripts were tried in a clone with made-up reports, states and commits; the suites they start were not run.

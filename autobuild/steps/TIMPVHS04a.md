@@ -1,0 +1,85 @@
+# TIMPVHS04a · A client per connection
+
+## Outcome
+
+A connector may say that the OAuth client belongs to the connection: id and secret are two of its own secrets, used only for the token requests, seen neither in
+the gate's requests nor by the connector's code. A change of either ends the old token at once, also while a refresh runs.
+
+## Read
+
+- docs/design/part-40-sources.md 6.2; autobuild/reports/TIMPVHS03.md; docs/DECISIONS.md, the line of TOAUS09
+- autobuild/reviews/TIMPVH-security-reading.md, items 5, 8, 16
+- packages/server/test/connectors/account-cases.ts (K01 to K13), account-support.ts, needles.ts, leak-support.ts
+- packages/server/src/connectors/registry.ts, call.ts (`secretsOf`), store.ts (`derivedIssues`, `updateConnection`); oauth/flow.ts, refresh.ts, revoke.ts, callback.ts,
+  start.ts, store.ts; packages/server/src/jobs/connections-oauth-refresh.ts
+
+## Owns
+
+- packages/server/src/connectors/registry.ts, call.ts, store.ts, index.ts; oauth/flow.ts, start.ts, callback.ts, refresh.ts, revoke.ts, store.ts;
+  packages/server/src/jobs/connections-oauth-refresh.ts
+- cases added to account-oauth.test.ts and packages/server/test/isolation/account-hosts.test.ts; docs/DECISIONS.md: `- TIMPVHS04a: ...`
+
+## Do not change
+
+Every existing test, `account.test.ts`, advertising (it asks `oauthClient` in four more places), `oauth/dialects.ts`, `packages/db`. In call.ts work inside `secretsOf`
+and the new function; leave `cleanOf`, `cleanData` (TIMPVG) and the answer's status (TINT) alone.
+
+## Interfaces
+
+- Types: `ConnectorOAuth` keeps its two required `...Env` names and gains `client?: 'platform'`. A second type for `client: 'connection'` has them as `?: undefined`;
+  `ConnectorDef.oauth` is the union, so advertising and the existing tests compile unchanged.
+- `defineConnector` refuses a connection client with the code flow, with an `...Env` name, or without the declared secrets `clientId` and `clientSecret` (K01). With account
+  hosts it is allowed, in both forms: `label` without a fixed `oauth` host (Salesforce: the secret is the customer's own) and `choices` (ServiceTitan's two environments).
+- `oauthClient(def)` reads the environment as before and answers null for a connection client by a branch of its own, so the job and advertising need no second rule. A new
+  function beside `openTokens` in `oauth/store.ts` opens the connection's client from its box; missing or blank is `oauth_not_configured`.
+- **The client is read twice.** First from the row of step 1 of refresh.ts: missing means `oauth_not_configured` with no lease, no audit and no outbox row. Then from the row
+  read **under the lease**, and only that one is used; else an update between read and claim leaves a token of the old client beside the new one.
+- `updateConnection`: when `clientId` or `clientSecret` of such a connector is given or cleared (the same value given again counts), access token, refresh token and the
+  `integration_oauth` row go in the same transaction. That ends a running lease and the 15 minutes after a refusal. The audit says `oauthCleared`, never a value. A connector
+  with the platform's client and a secret of that name is untouched.
+- One function splits opened values into what the connector's code may see and what is kept back (`OAUTH_SECRET_NAMES`, and here the two values). `secretsOf` and
+  `derivedIssues` both use it: **`derivedIssues` hands every value to `deriveSecrets` today**, at create and update. Kept values are cleaned from answers and are no names for
+  `{{secret:...}}`.
+- **A token answer that repeats a secret in `scope`** (K13): before the scopes are stored, one that contains the client secret, the access or the refresh token (or equals a
+  value shorter than 8 characters) is dropped, for every connector; else it lands in the OAuth row, the audit row and `connections.oauth.status`.
+
+Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. K12 goes into the isolation file. K07 is tried with the held token answer and with the stop before the claim. K08, K10 and K13 search answers, call records,
+audit rows, outbox and captured output for every form of the values. All values are made up.
+
+## Gate note
+
+The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+
+- **One full `pnpm verify`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It takes up to 32 minutes; wait for
+  its end. Then `cp .tmp/verify/vitest.json .tmp/timpvh-verify-TIMPVHS04a.json`, and only after exit 0 the line `Verify: exit 0` (exactly, alone) in
+  `autobuild/reports/TIMPVHS04a.md`, seconds and test counts on the next line. The gate compares times: a file under `packages` changed
+  after the run began means a new run.
+- If a test outside this track fails, run its file alone; if it passes, run the full verify once more and name both runs. If it fails again:
+  `STATUS: BLOCKED` with the evidence. Never change or skip it.
+- **Reviewer:** never a full run. With a change, the step's tests and the three `--only` phases; the full run of the acceptance step closes.
+- Type check of the new tests (`pnpm typecheck` reads only `src`), from the repository root:
+  ```
+  printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/connectors/account-oauth.test.ts","../packages/server/test/isolation/account-hosts.test.ts"]}' > .tmp/timpvh-ts.json
+  pnpm exec tsc --noEmit -p .tmp/timpvh-ts.json
+  ```
+  A new test never imports `procedures/support.ts`, `inbox/support.ts`, `isolation/world.ts` or a `tools/*.mjs`: they fail this check. Use
+  `account-support.ts` and `src/testing.ts`. A helper that is missing there goes into your own test file.
+- New test files hold no `.skip`, `.only`, `.todo`, `.fails`. No existing test file changes. Leave no process running that you started.
+
+## Done when
+
+- K01 to K13 have passing tests; the H and O cases still pass
+- every existing connector, isolation, procedure, advertising and runner test passes unchanged
+- the type check above exits 0
+- no migration, no contract, no screen, no line in `.env.example`
+- `- TIMPVHS04a:` lines: the drop also for the same value, the client read twice, the dropped scopes
+- the three phases and one full verify
+
+## Review
+
+By an agent that did not see the work (isolation and sign-in). It follows client id, client secret and refresh token from the box to every place they end, and
+interleaves an update with a refresh by hand.
+
+## Out of scope
+
+Platform values (S04b), the code flow with a client per customer, JSON bodies and lifetimes (S05), a limit on failed sign-ins (known limit, S09).

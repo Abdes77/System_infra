@@ -1,0 +1,74 @@
+# TIMPVHS05 · Token requests as JSON, and the lifetime a vendor does not name
+
+## Outcome
+
+A connector can say that its vendor wants token requests as JSON, and how long a token lives when the vendor's answer names no time. Every existing sign-in
+sends the same bytes as before.
+
+## Read
+
+- docs/design/part-40-sources.md 6.4; autobuild/reports/TIMPVHS04a.md; packages/server/test/connectors/account-cases.ts (B01 to B07), account-support.ts
+- packages/server/src/connectors/oauth/flow.ts, dialects.ts, callback.ts, refresh.ts, revoke.ts; registry.ts (`checkOAuth`); jobs/connections-oauth-refresh.ts
+- the rows on token requests and lifetimes of autobuild/reviews/TIMPVH-vendor-facts.md (Notion: JSON with Basic, all three; Salesforce: no `expires_in`)
+
+## Owns
+
+- packages/server/src/connectors/oauth/flow.ts, callback.ts, refresh.ts; registry.ts (the two members and their checks), index.ts
+- packages/server/test/connectors/oauth-token-body.test.ts (new); docs/DECISIONS.md: `- TIMPVHS05: ...`
+
+## Do not change
+
+Every existing test and `oauth-golden.json`, the test files of S01 to S04b, `oauth/dialects.ts`, advertising (managers.ts calls `tokenRequest` and `readTokenAnswer` and
+must compile and behave as before).
+
+## Interfaces
+
+- `tokenBody?: 'form' | 'json'` on both OAuth types, default `form`; for token, refresh and revoke. JSON sends the same members as the form, as one object of texts, with
+  `content-type: application/json`. With `clientAuth: 'basic'` the client stays in the header and is not in the body; with `body` it is in the body, handed over as the form
+  does it today. One JSON post serves this and the TikTok dialect. The policy rule of S03 holds for both bodies.
+- A connector whose dialect makes its own token request (`token: 'tiktok'`) keeps it; `tokenBody` together with one is refused.
+- `defaultLifetimeSeconds?`: a whole number from 300 to 31,536,000, else refused. Taken when the answer names no lifetime, with or without a refresh token. Without the
+  member nothing changes: 3,600 s with a refresh token, no end without one. It reaches `readTokenAnswer` as one added optional argument **from the finish and from the refresh**.
+- **The code flow without a refresh token** (B06): such a token now has an end and nobody can renew it. Wanted: calls use it until 60 seconds before its end; the job marks the
+  connection `oauth_no_refresh_token` up to an hour earlier, as it does today for a vendor that names a lifetime. So the member is not for a vendor whose tokens never end:
+  write that at the member and as a decision line.
+
+Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. B01 runs one existing connector of each flow. B06 proves with the stored `expires_at` that a `client_credentials` token is asked for again after the time, and for
+the code flow that a call still works after the job marked the connection.
+
+## Gate note
+
+The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+
+- **One full `pnpm verify`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It takes up to 32 minutes; wait for
+  its end. Then `cp .tmp/verify/vitest.json .tmp/timpvh-verify-TIMPVHS05.json`, and only after exit 0 the line `Verify: exit 0` (exactly, alone) in
+  `autobuild/reports/TIMPVHS05.md`, seconds and test counts on the next line. The gate compares times: a file under `packages` changed
+  after the run began means a new run.
+- If a test outside this track fails, run its file alone; if it passes, run the full verify once more and name both runs. If it fails again:
+  `STATUS: BLOCKED` with the evidence. Never change or skip it.
+- **Reviewer:** never a full run. With a change, the step's tests and the three `--only` phases; the full run of the acceptance step closes.
+- Type check of the new tests (`pnpm typecheck` reads only `src`), from the repository root:
+  ```
+  printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/connectors/oauth-token-body.test.ts"]}' > .tmp/timpvh-ts.json
+  pnpm exec tsc --noEmit -p .tmp/timpvh-ts.json
+  ```
+  A new test never imports `procedures/support.ts`, `inbox/support.ts`, `isolation/world.ts` or a `tools/*.mjs`: they fail this check. Use
+  `account-support.ts` and `src/testing.ts`. A helper that is missing there goes into your own test file.
+- New test files hold no `.skip`, `.only`, `.todo`, `.fails`. No existing test file changes. Leave no process running that you started.
+
+## Done when
+
+- B01 to B07 have passing tests; all earlier cases still pass
+- `oauth-golden.test.ts`, `oauth-tiktok.test.ts` and every other existing test pass unchanged, the advertising transport included
+- the type check above exits 0
+- `- TIMPVHS05:` lines: the bounds of the lifetime, the dialect's precedence, the code flow without a refresh token
+- the three phases and one full verify
+
+## Review
+
+Opus at high, by an agent that did not see the work. It compares the JSON body with the design byte by byte, and checks that no secret of a JSON body reaches a
+record or a log.
+
+## Out of scope
+
+Any vendor; another body form; the lifetime of a refresh token.
