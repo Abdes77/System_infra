@@ -8,6 +8,7 @@ import { type Actor, ForbiddenError, type TenantDb, type TenantWriteTx } from '@
 import { dayOf, inForce, monthOf } from './amounts.ts';
 import { bookEntry, ledgerOf, lockFunding, readFunding, readMinor } from './book.ts';
 import { type ChargeRow, unpaidCharges } from './charges.ts';
+import { FUNDS_CURRENCIES } from './currencies.ts';
 import { changeFunds, type FundsDeps, FundsError, fundsOn } from './deps.ts';
 import { feeOfTenant } from './fee.ts';
 import { markVoid } from './invoice.ts';
@@ -298,18 +299,24 @@ async function renewAnew(
 /**
  * Staff put money in (`mediaMinor` above 0) or take some out, never below 0 (`below_zero`). The same
  * request books once. Money put in makes an unpaid renewal anew; it is never paid out at Stripe.
- * Answers what is left. A tenant that has no currency yet is refused (`bad_input`, `currency`): the
- * first row binds the ledger to one, and nobody may guess it.
+ * Answers what is left. The first row binds the ledger to a currency, and nobody may guess it: for a
+ * tenant that has none yet `currency` (upper case) says it. Missing then, not one we charge in, or
+ * another than the tenant's: refused (`bad_input`, `currency`).
  */
 export async function adjustFunds(
   db: TenantDb,
   actor: Actor,
-  { mediaMinor, reason }: { mediaMinor: number; reason: string },
+  {
+    mediaMinor,
+    reason,
+    currency: given,
+  }: { mediaMinor: number; reason: string; currency?: string | undefined },
   deps: FundsDeps = {},
 ): Promise<{ leftMinor: number }> {
   refuseOthers(actor);
   refuseIf(!Number.isSafeInteger(mediaMinor) || mediaMinor === 0, 'mediaMinor');
   const note = noteOf(reason);
+  refuseIf(given !== undefined && !FUNDS_CURRENCIES.has(given), 'currency');
   const facts = mediaMinor > 0 ? await renewalFacts(db, deps) : null;
   const now = timeOf(deps);
 
@@ -318,8 +325,10 @@ export async function adjustFunds(
     apply: async (tx) => {
       const funding = await lockFunding(tx);
       const before = await ledgerOf(tx);
-      const currency = before.currency ?? funding.currency;
-      if (currency === null) throw new FundsError('bad_input', 'currency');
+      const currency = before.currency ?? funding.currency ?? given;
+      if (!currency || (given !== undefined && given !== currency)) {
+        throw new FundsError('bad_input', 'currency');
+      }
       const booked = await bookCorrection(tx, {
         sourceKey: `adjust:${actor.requestId}`,
         kind: 'adjusted',

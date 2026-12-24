@@ -7,6 +7,7 @@ export {
   type FeeSource,
   FUNDS_INVOICE_KIND,
   FundsError,
+  FundsNotSettledError,
   feeOf,
   feeOfTenant,
   fundsOverview,
@@ -14,6 +15,7 @@ export {
   ledgerSpendOf,
   resolveFee,
   setFeeOverride,
+  settleFundsForDeletion,
   staffRefund,
   startFundsPort,
 } from './advertising/funds/index.ts';

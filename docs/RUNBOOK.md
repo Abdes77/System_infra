@@ -2134,6 +2134,11 @@ The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they 
 
 **Deleting a tenant cancels its subscriptions.** `tenants.delete` now cancels each open Stripe subscription before it removes anything, so the manual step 12.8 of the launch checklist is gone. If Stripe refuses, the answer is `CONFLICT` with reason `stripe_cancel_failed` and the subscription id in `fields`, and nothing was deleted: cancel that subscription in the Stripe dashboard (or fix the key, `STRIPE_SECRET_KEY`), then call `tenants.delete` again; a subscription Stripe already cancelled counts as done. Cancelling the customer is still the accounts team's choice. `trial_uses` rows stay, so a deleted tenant's address cannot take a second card-less trial.
 
+**A tenant with advertising money is deleted in steps.** `tenants.delete` settles the money first and answers `CONFLICT` until it is settled; nothing is cancelled or removed meanwhile. Call it again later: each call goes on where the last one ended.
+
+- `advertising_not_settled`: the first call stops collection and voids unpaid invoices. Wait 7 days; when days of spending are missing or lead finding does not finish, at most 35 days from the stop. A Stripe error in the message means that Stripe did not answer: check `STRIPE_SECRET_KEY` and call again.
+- `advertising_refund_open`: see `advertisingFunds.funds.get`. A refund that is `sending` or `waiting` needs time at Stripe. For a `failed` one, call `funds.refund` to pay it back again; or pay by hand and take the amount out with `funds.adjust`, down to what is no longer refundable (`refundableMinor` 0).
+
 ## Tenant limits
 
 The fair-use limits of track T06C (`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)") start in

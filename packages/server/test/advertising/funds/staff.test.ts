@@ -441,6 +441,94 @@ describe('funds staff: adjust', () => {
   });
 });
 
+describe('funds staff: first correction', () => {
+  /** A tenant that never set a budget: nothing says its currency. */
+  async function without(options = {}) {
+    const tenant = await rig.tenant(options);
+    await fund(tenant.db, { currency: null });
+    return tenant;
+  }
+  const put = (db: TenantDb, mediaMinor: number, currency?: string) =>
+    adjustFunds(db, staff(), { mediaMinor, reason: 'Goodwill', currency }, rig.deps());
+  const REFUSED = { code: 'bad_input', path: 'currency' };
+  const rowsOf = async (db: TenantDb) =>
+    (await fundsRows(db)).rows.map(({ mediaMinor, currency }) => [mediaMinor, currency]);
+
+  it('booked in the currency given; the next one needs none', async () => {
+    const { db } = await without();
+    expect(await put(db, 5_000, 'SEK')).toEqual({ leftMinor: 5_000 });
+    expect(await put(db, 1_000)).toEqual({ leftMinor: 6_000 });
+    expect(await put(db, -2_000, 'SEK')).toEqual({ leftMinor: 4_000 });
+    expect(await rowsOf(db)).toEqual([
+      [-2_000, 'SEK'],
+      [1_000, 'SEK'],
+      [5_000, 'SEK'],
+    ]);
+    expect(await fundsOverview(db, rig.deps())).toMatchObject({ currency: 'SEK' });
+  });
+
+  it('none given, or one we do not charge in: refused, nothing is written', async () => {
+    const { db } = await without();
+    for (const currency of [undefined, '', 'eur', 'EURO', 'XXX', 'HUF', 'EUR ']) {
+      await expect(put(db, 1, currency), String(currency)).rejects.toMatchObject(REFUSED);
+    }
+    // Below 0 stays below 0, whatever the currency.
+    await expect(put(db, -1, 'EUR')).rejects.toMatchObject({ code: 'below_zero' });
+    expect(await rowsOf(db)).toEqual([]);
+    expect(await fundsOverview(db, rig.deps())).toMatchObject({ currency: null });
+  });
+
+  it('another than the tenant has: refused, whether a row or only its funding says it', async () => {
+    const { db } = await rig.tenant();
+    await expect(put(db, 1, 'USD')).rejects.toMatchObject(REFUSED);
+    expect(await rowsOf(db)).toEqual([]);
+    expect(await put(db, 1, 'EUR')).toEqual({ leftMinor: 1 });
+    for (const currency of ['USD', 'XXX']) {
+      await expect(put(db, 1, currency)).rejects.toMatchObject(REFUSED);
+    }
+    expect(await rowsOf(db)).toEqual([[1, 'EUR']]);
+  });
+
+  it('two at once with two currencies: one is booked, the other refused', async () => {
+    const { db } = await without();
+    const both = await Promise.allSettled([put(db, 700, 'EUR'), put(db, 700, 'USD')]);
+    expect(both.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(both.find((one) => one.status === 'rejected')).toMatchObject({ reason: REFUSED });
+    expect(await rowsOf(db)).toHaveLength(1);
+    expect(await leftOf(db)).toBe(700);
+  });
+
+  it('a budget set afterwards costs what is missing, and is refused in another currency', async () => {
+    const tenant = await without();
+    const { db } = tenant;
+    await put(db, 10_000, 'EUR');
+    const set = (currency: string) =>
+      setBudget(db, tenant.actor(), { budgetMinor: B, currency }, rig.deps());
+    expect(await set('USD')).toEqual({ ok: false, reason: 'currency' });
+    // 22 days of December are 220.00, and 100.00 are there.
+    expect(await set('EUR')).toMatchObject({ ok: true, paid: true });
+    expect(await chargesOf(db)).toMatchObject([{ state: 'paid', mediaMinor: 12_000 }]);
+    expect(await fundingOf(db)).toMatchObject({ budgetMinor: B, currency: 'EUR', renew: true });
+    expect(await leftOf(db)).toBe(22_000);
+  });
+
+  it('there is enough: the budget holds without a card, and nothing is charged', async () => {
+    const tenant = await without({ card: 'none' });
+    const { db, customer } = tenant;
+    await put(db, 22_000, 'EUR');
+    const budget = { budgetMinor: B, currency: 'EUR' };
+    expect(await setBudget(db, tenant.actor(), budget, rig.deps())).toEqual({
+      ok: true,
+      paid: true,
+      chargeMinor: 0,
+      paymentUrl: null,
+    });
+    expect(await fundingOf(db)).toMatchObject({ budgetMinor: B, currency: 'EUR', renew: true });
+    expect(await invoicesAt(rig.stripe, customer)).toEqual([]);
+    expect(await leftOf(db)).toBe(22_000);
+  });
+});
+
 describe('funds staff: money put in renews', () => {
   /** Money of staff only, no card, 310.00 a month since 10 December, 10.00 spent every day. */
   async function ownCompany() {

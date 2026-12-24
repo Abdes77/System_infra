@@ -7957,6 +7957,8 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 
 **Deleting a tenant cancels its subscriptions.** `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`) reads the open Stripe subscriptions (`openStripeSubscriptionIds`, `server-admin/src/auth/tenant-data.ts`), cancels each with `cancelSubscription` before anything is removed, removes `billing_notices` and keeps `trial_uses`. A failed cancel answers `CONFLICT` `stripe_cancel_failed` and deletes nothing. Test and pruning tools pass `{ cancelSubscriptions: false }` (`tools/db/prune-test-tenants.mjs`); `tenants.delete` never does.
 
+**Deleting a tenant settles its advertising money first.** Before the subscriptions, `deleteTenant` calls `settleFundsForDeletion` (`packages/server/src/advertising/funds/deletion.ts`). It stops collection, voids what can still be paid, reads every advertising invoice at Stripe, follows every open refund, and pays back what is left once spending and lead finding are over. `tenants.delete` answers `CONFLICT` `advertising_not_settled` or `advertising_refund_open` until that is done, and nothing is cancelled or removed. No job runs for a closed tenant, so each call moves the money on; it is over 35 days after the stop at the latest, except for a refund that waits at Stripe or failed. A tenant without a row in `ads_funds` and `ads_charges` passes without a call to Stripe. `{ cancelSubscriptions: false }` skips it.
+
 ## Tenant limits (track T06C)
 
 Track T06C keeps one tenant from slowing the others (roadmap S4, design part 6 sections 2.8 to

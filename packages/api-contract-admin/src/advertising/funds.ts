@@ -126,7 +126,7 @@ const funds = {
         /** The one that takes over when the month `nextFrom` begins. */
         nextBudgetMinor: minor.nullable(),
         nextFrom: month.nullable(),
-        /** Null: the tenant never set a budget, and `adjust` is refused. */
+        /** Null: the tenant has none yet, and `adjust` must be given one. */
         currency: z.string().nullable(),
         feeBp: feeBp.nullable(),
         feeSource: z.enum(['tenant', 'plan']).nullable(),
@@ -165,9 +165,18 @@ const funds = {
   /**
    * Puts money in (above 0) or takes some out, once for each request id (`x-request-id`). Never
    * below 0: `CONFLICT` with the reason `below_zero`. The reason has 3 to 500 characters.
+   * `currency` (`EUR`) is needed only while the tenant has none (`get` answers null); another than
+   * the tenant's is refused.
    */
   adjust: adminProcedure('advertising.money')
-    .input(z.object({ tenantId: z.string(), mediaMinor: z.number(), reason: z.string() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        mediaMinor: z.number(),
+        reason: z.string(),
+        currency: z.string().optional(),
+      }),
+    )
     .output(z.object({ leftMinor: minor })),
   /**
    * Pays back what is left, also what failed before; answers the media that went back. `CONFLICT`

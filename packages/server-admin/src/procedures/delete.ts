@@ -13,7 +13,12 @@
 // refused (`CONFLICT` `restore_open`). Only the local tools that delete test tenants with stand-in
 // Stripe ids skip the cancelling (`{ cancelSubscriptions: false }`); the procedure never does.
 import { authDb, purgeTenantData, type SqlRunner } from '@erp/db';
-import { cancelSubscription, createStripeClient } from '@erp/server';
+import {
+  cancelSubscription,
+  createStripeClient,
+  FundsNotSettledError,
+  settleFundsForDeletion,
+} from '@erp/server';
 import { objectStore } from '@erp/server/adapters';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
 import { impl } from './base.ts';
@@ -98,6 +103,8 @@ export async function deleteTenant(
   options: DeleteTenantOptions = {},
 ): Promise<DeletedTenant> {
   if (!UUID.test(tenantId)) throw new TypeError('deleteTenant: the tenant id must be a UUID');
+  // Advertising money first (Q41.522): refused here, nothing is cancelled or removed.
+  if (options.cancelSubscriptions !== false) await settleFundsForDeletion(tenantId);
   // Before anything is removed: a subscription left running would go on charging (Q6.45).
   if (options.cancelSubscriptions !== false) await cancelTenantSubscriptions(tenantId);
   // Only the prefix of this tenant; a second call finds nothing there and succeeds.
@@ -202,6 +209,9 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
       }),
     );
   } catch (error) {
+    if (error instanceof FundsNotSettledError) {
+      throw errors.CONFLICT({ message: error.message, data: { reason: error.reason } });
+    }
     if (!(error instanceof TenantDeleteError)) throw error;
     // The subscription still running is named in `fields`, the one list the answer carries.
     throw errors.CONFLICT({

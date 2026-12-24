@@ -679,7 +679,11 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       currency: 'USD',
     },
   }),
-  ads_funding: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  // Collection ended long ago and the refund has arrived, so that a tenant with a row of every table
+  // can be deleted: money that is not settled holds a deletion (Q41.522).
+  ads_funding: (tenantId) => ({
+    row: { tenant_id: tenantId, stopped_at: '2020-01-01T00:00:00Z' },
+  }),
   ads_refunds: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -693,6 +697,7 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       via: 'credit_note',
       refund_minor: 4600,
       credit_minor: 0,
+      state: 'done',
     },
   }),
   // Knowledge base (TKNW, migrations 3700 to 3702).

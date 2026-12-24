@@ -263,7 +263,9 @@ describe('ads funds tables: checks', () => {
       const rows = await inTenant('client', target, tenant, async (c) => {
         const out: Record<string, unknown> = {};
         for (const t of TABLES) {
-          const { text, params } = insertSql(t, rowOf(t, tenant));
+          // The factory's rows are those of a tenant whose money is settled; the defaults are not.
+          const { stopped_at: _stopped, state: _state, ...bare } = rowOf(t, tenant);
+          const { text, params } = insertSql(t, bare);
           await c.query(text, params);
           const [row] = await c.query(
             `select to_jsonb(t) - 'tenant_id' - 'created_at' - 'updated_at' as row,

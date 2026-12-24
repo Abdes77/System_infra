@@ -172,6 +172,25 @@ describe('advertisingFunds.funds', () => {
     expect(await rowsOf(other.tenantId)).toEqual([]);
   });
 
+  it('adjust: a tenant without a currency is given one; another one afterwards is refused', async () => {
+    const { tenantId, db } = await eurTenant();
+    await fund(db, { currency: null });
+    const input = { tenantId, mediaMinor: 700, reason: 'Our own company' };
+    const refused = async (more: object) =>
+      expect(issuesOf(await call('adjust', { ...input, ...more }))).toEqual([
+        { path: 'currency', code: 'invalid_value' },
+      ]);
+    for (const more of [{}, { currency: 'sek' }, { currency: 'XXX' }]) await refused(more);
+    expect(await ok('get', { tenantId })).toMatchObject({ currency: null });
+    expect(await ok('adjust', { ...input, currency: 'SEK' })).toEqual({ leftMinor: 700 });
+    await refused({ currency: 'EUR' });
+    expect(await ok('get', { tenantId })).toMatchObject({
+      currency: 'SEK',
+      ledger: { leftMinor: 700, currency: 'SEK' },
+    });
+    expect((await staffLog(owner.staffId)).at(-1)).toMatchObject({ input: { currency: 'SEK' } });
+  });
+
   it('adjust: a request sent twice books once; the same amount again is another request', async () => {
     const { tenantId } = await eurTenant();
     const input = { tenantId, mediaMinor: 300, reason: 'Goodwill' };
