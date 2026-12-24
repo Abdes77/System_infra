@@ -10,6 +10,8 @@ import {
   casesOf,
   coverageOf,
   expectedCoverage,
+  failedLines,
+  failuresOf,
   jobNames,
   K1_MIN_CASES,
   K1_SUITE,
@@ -67,6 +69,35 @@ describe('K1', () => {
     });
     expect(cases).toEqual([{ title: 't', status: 'passed' }]);
     expect(failedFiles).toEqual(['a.test.ts']);
+  });
+
+  it('names every failed case with its file and error, and a file that failed to run', () => {
+    const failures = failuresOf({
+      testResults: [
+        {
+          name: 'a.test.ts',
+          status: 'failed',
+          assertionResults: [
+            { title: 'one', status: 'passed' },
+            { title: 'two', status: 'failed', failureMessages: ['Error: timed out in 5000ms'] },
+          ],
+        },
+        { name: 'b.test.ts', status: 'failed', message: 'no such module', assertionResults: [] },
+        { name: 'c.test.ts', status: 'passed', assertionResults: [] },
+      ],
+    });
+    expect(failures).toEqual([
+      'a.test.ts: two\nError: timed out in 5000ms',
+      'b.test.ts: the file failed to run\nno such module',
+    ]);
+  });
+
+  it('names each failed case with the first line of its failure', () => {
+    const passed = { title: 'fine', status: 'passed' };
+    const failed = { title: 'slow', status: 'failed', failureMessages: ['Test timed out\n  at x'] };
+    expect(failedLines({ testResults: [{ assertionResults: [passed, failed] }] })).toEqual([
+      'slow: Test timed out',
+    ]);
   });
 
   it('counts a table or procedure covered when a case names it', () => {
@@ -290,14 +321,49 @@ describe('K1', () => {
     const exec = (statuses: string[], extra: string[]) => (paths: string[], outFile: string) => {
       seen.push(paths);
       writeFileSync(outFile, JSON.stringify(report(statuses, extra)));
+      return { status: statuses.includes('failed') ? 1 : 0 };
     };
+    const lines: string[] = [];
     const reading = await measureK1({
       exec: exec(['passed', 'passed', 'passed', 'failed'], filler),
       expected,
+      log: (line: string) => lines.push(line),
     });
+    // the failed case is named: the report itself is gone after the run
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(`isolation.test.ts: ${titles[3]}`);
     expect(seen).toEqual([[K1_SUITE]]);
     expect(reading).toMatchObject({ value: 1, pass: false });
     await expect(measureK1({ exec: exec([], []), expected })).rejects.toThrow(/at least 40/);
+  });
+
+  it('is red when the runner ends badly although no case failed', async () => {
+    const measure = async (ended: object | undefined, statuses = ['passed']) => {
+      const lines: string[] = [];
+      const reading = await measureK1({
+        exec: (_paths: string[], outFile: string) => {
+          writeFileSync(outFile, JSON.stringify(report(statuses, filler)));
+          return ended;
+        },
+        expected,
+        log: (line: string) => lines.push(line),
+      });
+      return { ...reading, lines };
+    };
+    expect(await measure({ status: 0 })).toMatchObject({ value: 0, pass: true, lines: [] });
+    // an unhandled error outside the cases: the report is green, the exit code is not
+    const unhandled = await measure({ status: 1 });
+    expect(unhandled).toMatchObject({ value: 1, pass: false });
+    expect(unhandled.detail).toContain('exit code 1');
+    expect(unhandled.lines).toHaveLength(1);
+    expect(await measure({ status: null, signal: 'SIGKILL' })).toMatchObject({ pass: false });
+    expect(await measure({ status: null, error: new Error('ENOENT') })).toMatchObject({
+      pass: false,
+    });
+    expect(await measure(undefined)).toMatchObject({ pass: false });
+    // a failed case explains exit code 1: it is counted once
+    expect(await measure({ status: 1 }, ['failed'])).toMatchObject({ value: 1, pass: false });
+    expect(await measure({ status: 134 }, ['failed'])).toMatchObject({ value: 2, pass: false });
   });
 
   it('finds the fault variable in product files only', () => {

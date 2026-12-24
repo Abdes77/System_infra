@@ -91,7 +91,7 @@ export function Overview({ overview, now }: { overview: JobsOverview; now: numbe
         </h3>
         <p data-slot="operations-due" className="m-0 text-sm">
           {t('operations.pointersCount', { count: overview.due.count })}
-          {overview.due.count > 0
+          {overview.due.oldestSeconds > 0
             ? ` ${t('operations.pointersOldest', { age: age(overview.due.oldestSeconds) })}`
             : ''}
         </p>

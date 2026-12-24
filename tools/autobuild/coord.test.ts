@@ -272,6 +272,44 @@ describe('holds', () => {
       "C1 is chain c's",
     );
   });
+
+  it('keep work a chain left behind out of next, as claim refuses it', () => {
+    const state = joined();
+    ops.claim(state, { chain: 'b', track: 'B1' }, view());
+    ops.claim(state, { chain: 'a', track: 'A1' }, view());
+    ops.order(state, { chain: 'a', text: 'wait with B1' }, view());
+    ops.hold(state, { chain: 'a', targets: ['B1'], order: 1 }, view());
+    ops.away(state, { chain: 'b', targets: ['b'], until: at(40) }, view());
+    const v = view(1, { branches: { 'claude/final-build-b1': at(0) } });
+    ops.beat(state, { chain: 'c' }, v);
+    const take = { chain: 'c', track: 'B1', branch: 'claude/final-build-b1-c' };
+    expect(() => ops.claim(state, take, v)).toThrow(/held by order 1/);
+    expect(next(state, v, 'c').map((x: { id: string }) => x.id)).not.toContain('B1');
+    expect(board(state, v)).toMatch(/B1 +stranded .*held by order 1/);
+    ops.order(state, { chain: 'a', text: 'go on with B1' }, v);
+    ops.hold(state, { chain: 'a', targets: ['B1'], order: 2, lift: true }, v);
+    expect(next(state, v, 'c').map((x: { id: string }) => x.id)).toContain('B1');
+    expect(ops.claim(state, take, v)).toBe('B1 taken over from chain b by chain c');
+  });
+
+  it('next never offers what claim refuses, for every chain and state of the tracks', () => {
+    const state = joined();
+    ops.claim(state, { chain: 'b', track: 'B1' }, view());
+    ops.claim(state, { chain: 'a', track: 'A1' }, view());
+    ops.order(state, { chain: 'a', text: 'hold accounting' }, view());
+    ops.hold(state, { chain: 'a', targets: ['part:5'], order: 1 }, view());
+    const asked = { ...track('Q1', 2), owner_answer: 'which bank' };
+    const cat = [...catalog, asked];
+    for (const h of [0, 5, 30, 100]) {
+      const v = view(h, { catalog: cat, branches: { 'claude/final-build-a1': at(0) } });
+      for (const chain of ['a', 'b', 'c']) {
+        for (const x of next(state, v, chain)) {
+          const args = { chain, track: x.id, ...(x.base ? { branch: x.branch } : {}) };
+          expect(() => ops.claim(structuredClone(state), args, v)).not.toThrow();
+        }
+      }
+    }
+  });
 });
 
 describe('the lane into main', () => {

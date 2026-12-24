@@ -36,7 +36,14 @@
 // features): a tenant with `ai.route_eu` and no eu route configured gets no turn, never one on the
 // default route. The turn runs on the route of that same row (passed to `decideTurn`), never on one
 // read again from the runtime reader's cache (inbox route review).
-import { platformApi, type TenantRuntime } from '@erp/db';
+// TKNW2S01: whether knowledge is on for the turn (`knowledge.core`) is read from that same row too.
+// TKNW2S07: so is whether the playbook of the tenant's trade is (`knowledge.playbooks`).
+// TSCH2S05b: the features of that same row, with the run's connection, are what the tool providers of
+// the turn get (`../tools/providers.ts`).
+// TSCH2S06b: a handover, of whatever cause, names the lead's live booking as it is read then
+// (`meeting.ts`): in the text it sends the customer, or, when it sends none (a draft, a failure, the
+// reply limit), in the members' notification.
+import { commitChange, platformApi, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   defineJob,
@@ -57,6 +64,7 @@ import { readAiSettings } from '../settings.ts';
 import {
   claimTurn,
   debounceSeconds,
+  markedOnly,
   REPLY_LEASE_SECONDS,
   type ReplyClaim,
   readGate,
@@ -72,7 +80,13 @@ import {
   TurnLost,
 } from './commit.ts';
 import { decideTurn, plainDecision, readContext, type TurnDecision } from './generate.ts';
-import { aiLimitDedupeKey, type HandoffNotice, handoffRecipients } from './handoff.ts';
+import {
+  aiLimitDedupeKey,
+  type HandoffNotice,
+  handoffRecipients,
+  notifyHandoff,
+} from './handoff.ts';
+import { liveMeeting, meetingForCustomer } from './meeting.ts';
 import { presenceTarget, showPresence } from './presence.ts';
 
 export { handOver } from './commit.ts';
@@ -128,7 +142,10 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   const route = routeOf(runtime.features);
   if (!stepsModelReady(route)) return;
   const gate = await readGate(ctx.db, conversationId);
-  if (!gate) return;
+  if (!gate) {
+    await toldOfMarked(ctx, conversationId);
+    return;
+  }
   // 2. The debounce.
   const wait = debounceSeconds(gate, settings, replyHooks.now());
   if (wait !== null) return { again: { afterSeconds: wait } };
@@ -152,32 +169,50 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         channelKind: gate.channelKind as ChannelKind,
         unanswered: claim.seq - gate.handledThroughSeq,
         settings,
+        // Knowledge in replies (TKNW2S01): on or off by the same runtime row as the route.
+        knowledge: runtime.features.includes('knowledge.core'),
+        // The published playbook with the workspace's own sections (TKNW2S07), by the same row.
+        playbooks: runtime.features.includes('knowledge.playbooks'),
       });
       if (!context) {
         await releaseLease(ctx, claim);
         return;
       }
       const target = await presenceTarget(ctx.db, conversationId);
-      if (target) await showPresence(ctx.db, target, settings, 'on');
+      if (target) await showPresence(ctx, target, settings, 'on');
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
       const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
-      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route);
+      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route, {
+        db: ctx.db,
+        features: runtime.features,
+      });
       if (target && decision.outcome !== 'replied') {
-        await showPresence(ctx.db, target, settings, 'off');
+        await showPresence(ctx, target, settings, 'off');
       }
     }
   } catch (error) {
-    await giveUp(ctx, records, claim);
+    await giveUp(ctx, records, claim, runtime.features);
     throw error;
   }
 
   // 7. The commit; who hears of a handover is read first, with no transaction open.
   const turnId = newId();
   try {
+    let bookingId: string | null = null;
+    if (decision.handOver) {
+      // After the decision, so after the cancel of a booking the turn made.
+      const meeting = await meetingOf(ctx, records, conversationId, runtime.features);
+      if (meeting?.forCustomer && decision.text !== null && claim.aiMode === 'auto') {
+        const text = `${decision.text}\n\n${meetingForCustomer(meeting)}`;
+        decision = { ...decision, text };
+      } else {
+        bookingId = meeting?.bookingId ?? null;
+      }
+    }
     const notice =
       decision.handOver || (decision.outcome === 'limit' && !(await limitNoticed(ctx)))
-        ? await noticeOf(ctx, records, conversationId)
+        ? await noticeOf(ctx, records, conversationId, bookingId)
         : null;
     await commitTurn(ctx, records, claim, decision, notice, turnId);
   } catch (error) {
@@ -189,9 +224,44 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       return;
     }
     await undoQueued(ctx, conversationId, turnId);
-    await giveUp(ctx, records, claim);
+    await giveUp(ctx, records, claim, runtime.features);
     throw error;
   }
+}
+
+/** The event of members told that the AI leaves a conversation to them. */
+export const INBOX_REPLY_LEFT = 'inbox.reply.left';
+
+/**
+ * A conversation the AI leaves alone only because a waiting message is marked `automated` (the
+ * receiving server calls its sender forged): it stays unanswered and unread, and the members who hear
+ * of a handover are told, once a UTC day and conversation. The AI is not paused, so nobody's forgery
+ * silences it for the person: it goes on once a member answered, and in their other conversations.
+ */
+async function toldOfMarked(ctx: JobContext, conversationId: string): Promise<void> {
+  if (!(await markedOnly(ctx.db, conversationId))) return;
+  const day = replyHooks.now().toISOString().slice(0, 10);
+  const dedupeKey = `${INBOX_HANDOFF.key}:marked:${conversationId}:${day}`;
+  const [told] = await ctx.db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.notifications
+        where tenant_id = $1::uuid and kind = $2 and dedupe_key = $3 limit 1`,
+      [tx.tenantId, INBOX_HANDOFF.key, dedupeKey],
+    ),
+  );
+  if (told) return;
+  const records = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
+  const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+  await commitChange(ctx.db, {
+    actor: ctx.actor,
+    action: INBOX_REPLY_LEFT,
+    object: { kind: 'inbox_conversation', id: conversationId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => notifyHandoff(tx, notice, conversationId, dedupeKey),
+    audit: () => ({ conversationId, reason: 'automated' }),
+    events: () => [{ topic: INBOX_REPLY_LEFT, payload: { conversationId } }],
+  });
 }
 
 /** The tenant's runtime row when it is `active` (read now, not from a cache); else null. */
@@ -205,17 +275,29 @@ async function giveUp(
   ctx: JobContext,
   records: InboxRecords | null,
   claim: ReplyClaim,
+  features: readonly string[],
 ): Promise<void> {
+  const { conversationId } = claim;
   try {
     await releaseLease(ctx, claim);
     if (ctx.lastAttempt) {
-      const notice = records ? await noticeOf(ctx, records, claim.conversationId) : null;
+      const meeting = records && (await meetingOf(ctx, records, conversationId, features));
+      const notice =
+        records && (await noticeOf(ctx, records, conversationId, meeting?.bookingId ?? null));
       await recordFailure(ctx, records, claim, notice);
     }
   } catch {
     // The lease runs out by itself; the queue's failure is what the caller sees.
   }
 }
+
+/** The lead's live booking, read now; null when there is none or it cannot be read. */
+const meetingOf = (
+  ctx: JobContext,
+  records: InboxRecords,
+  conversationId: string,
+  features: readonly string[],
+) => liveMeeting(records, { db: ctx.db, features, conversationId, now: replyHooks.now() });
 
 /** Whether today's (UTC) daily-limit notice was sent in this tenant: at most one a day. */
 async function limitNoticed(ctx: JobContext): Promise<boolean> {
@@ -229,14 +311,19 @@ async function limitNoticed(ctx: JobContext): Promise<boolean> {
   return row !== undefined;
 }
 
-/** Who hears of a handover of `conversationId` (`inbox.handoff`); none when it cannot be read. */
+/**
+ * Who hears of a handover of `conversationId` (`inbox.handoff`), and of which live booking; none
+ * when it cannot be read.
+ */
 async function noticeOf(
   ctx: JobContext,
   records: InboxRecords,
   conversationId: string,
+  bookingId: string | null,
 ): Promise<HandoffNotice | null> {
   try {
-    return await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+    const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+    return bookingId === null ? notice : { ...notice, bookingId };
   } catch {
     // A handover never waits for its notice: the bound `ai_state` and the hold still show it.
     return null;
