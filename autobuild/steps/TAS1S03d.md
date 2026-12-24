@@ -12,8 +12,8 @@ Turns that nobody ends are ended, and rows go after a day. Built after TAS8 beca
 
 **Job `assistant.turns.expire`** (`packages/server/src/jobs/assistant-turns-expire.ts`), registered with the other jobs, queue `bulk`, feature `core` (a tenant that lost `assistant.core` must still be cleaned), in two forms:
 
-1. **Daily** (86,400 seconds, one a tenant, on the pattern of `jobs/ai-conversations-expire.ts`): at most 500 rows a run, `for update skip locked`, a full batch answers `again`. First it ends rows that are `working` past `expires_at`, then it deletes ended rows past `expires_at`, **and in the same transaction the proposals of those turns that never got a conversation** (they would stay for ever, with their input; P14).
-2. **For one turn**: `storeInTurn` queues the same job with `{ turnId }` for 15 minutes later (`enqueueJob` with `runAt`) in the transaction that stores the **first** proposal of a turn. If the turn is then still `working` with no live lease, it is ended. So a save whose tab was closed is told within 15 minutes, and not only with the user's next message (P3). Turns without a proposal queue nothing.
+1. **Daily** (86,400 seconds, one a tenant, on the pattern of `jobs/ai-conversations-expire.ts`): at most 500 rows a run, `for update skip locked`, a full batch answers `again`. First it ends rows past `expires_at` that are `working`, **or `cancelled` and still owe their end** (`owesEnd` of `store.ts`: a proposal of the turn has no conversation yet); then it deletes rows past `expires_at` that are ended **and owe nothing**, **and in the same transaction the proposals of those turns that never got a conversation** (they would stay for ever, with their input; P14).
+2. **For one turn**: `storeInTurn` queues the same job with `{ turnId }` for 15 minutes later (`enqueueJob` with `runAt`) in the transaction that stores the **first** proposal of a turn. If the turn is then still `working` with no live lease, or `cancelled` and owes its end, it is ended. So a save whose tab was closed is told within 15 minutes, and not only with the user's next message (P3). Turns without a proposal queue nothing.
 
 - **The job is no user** (S21): it runs no action, no read of records and no model. A `running` proposal with evidence (`carriedOut`) becomes `confirmed`; another stays, and is shown as `unknown` for `once` actions, to be pressed again for the others. It writes through `endTurn` with the turn's own `user_id`, its **own** `access_digest` and grounds; never a digest worked out by the job: that would open the conversation to a user whose rights have changed since. No text but the question and the catalog's, in the user's language if it is stored somewhere cheap to read, else the tenant's.
 - One bad row is logged by its id and passed over; the rest goes on (P8).
@@ -26,7 +26,6 @@ Turns that nobody ends are ended, and rows go after a day. Built after TAS8 beca
 ## Owns
 
 - The job, its registration, one call in `packages/server/src/assistant/turns/proposals.ts`; its isolation case; new `packages/server/test/assistant/turn-expire.test.ts`
-- Can run beside: TAS1S04b, S07, S11b
 
 ## Do not change
 
@@ -35,7 +34,8 @@ Turns that nobody ends are ended, and rows go after a day. Built after TAS8 beca
 ## Done when
 
 - Run twice at once and killed between two batches: the same result, no row ended twice
-- Left with a save, with an open proposal, with nothing, cancelled but not ended: each as TAS1S03c says; the proposals without a conversation are gone with their turn, those with one stay
+- **Cancelled after a save, the cancelling call killed before the end, in a new and in an existing conversation: told, and never deleted untold**
+- Left with a save, with an open proposal, with nothing: each as TAS1S03c says; the proposals without a conversation are gone with their turn, those with one stay
 - **A role changed between turn and job: the conversation is closed when the user opens it**
 - One poisoned row among 501: the other 500 are done, the job does not fail for ever
 - A turn that is still being worked on, or just taken by `continue`, is left alone by both forms; end against job against cancel 200 times without `40P01`
@@ -63,12 +63,13 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Ask what this job could do that the user of the turn may not do any more. Look for a row that comes back every day. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Ask what this job could do that the user of the turn may not do any more. Look for a row that comes back every day. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 
-The measurement with a million rows (S10).
+The measurement with a million rows (S10b).
 
 ## Rules for this step
 

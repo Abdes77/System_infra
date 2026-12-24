@@ -10,12 +10,12 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 "Yes", typed or spoken, confirms one proposal the server itself has put into one sentence. No model decides or is asked.
 
-- **When a sentence is given**: a turn ends with exactly one open proposal, of class `write` (a create or an update of a record; not a workflow, not `always`), and `statementOf(card, lang)` is not null. Then the end of the turn sets `yes_proposal_id` and `yes_statement_hash` (sha-256 of the sentence), and `showTurn` adds `statement`. It is made by the server each time it is read; the model's words are never in it. When it is read and differs from the stored hash, the answer carries the new sentence and the hash is stored anew, together.
-- **What counts as yes**: the whole message, trimmed and without punctuation, is one entry of the catalog list `assistant:yes` (every language file; the user's language and English). No file with it. "Yes, and also…" is an ordinary question.
-- **What must hold, checked under the conversation's lock** (S13, P20): the input's `lastSeq` is the `seq` of the proposal's answer **and** the highest of the conversation; the proposal is open; no other turn of the conversation is `working`; the card and the sentence made **now** have the stored hash. Then `confirmProposal` with `decidedBy: 'words'`, which asks the stop too.
-- **The sentence changed** (a renamed record, person or option, another language): nothing is saved; the answer gives the new sentence and asks again.
+- **When a sentence is given**: a turn ends with exactly one open proposal, of class `write` (a create or an update of a record; not a workflow, not `always`), and `statementOf(card, lang)` is not null. Then the end of the turn sets `yes_proposal_id` and `yes_statement_hash` (sha-256 of the sentence), and `showTurn` adds `statement`. It is made by the server each time it is read; the model's words are never in it. **Reading never writes the hash**: another tab or a poll would replace it while this one still shows the old sentence. When the sentence made now no longer has the stored hash, the answer is given without `statement`.
+- **What counts as yes**: the whole message, trimmed and without punctuation, is one entry of the list for the user's language, or of the English one. The lists are data of the server, `packages/server/src/assistant/turns/yes-words.ts`, for `en`, `sv`, `de` and `ar`; a language without a list uses English only. (The spec says "catalog list `assistant:yes`"; the catalogs exist in English only and hold single texts, no lists. DECISIONS line.) No file with it. "Yes, and also…" is an ordinary question.
+- **What must hold, checked under the conversation's lock** (S13, P20): the input's `lastSeq` is the highest `seq` of the conversation; **the turn that wrote that answer** (its question's id is the turn's id) has a `yes_proposal_id`; that proposal is open; no other turn of the conversation is `working`; the card and the sentence made **now** have that turn's `yes_statement_hash`. The proposal's own `message_seq` is not compared: after a repeated question it is an older one. Then `confirmProposal` with `decidedBy: 'words'` and the lease of **this new** turn, which asks the stop too.
+- **The sentence changed** (a renamed record, person or option, another language): nothing is saved; the answer gives the new sentence and asks again, and **this** turn gets `yes_proposal_id` and the hash of the new sentence, so that the next "yes" confirms it.
 - **In every other case with an open proposal in the last answer** such a message is answered "press Confirm" from the catalog, without the model. When the last answer's proposal is **already confirmed**, the answer says so from the catalog (a "yes" sent twice). With no proposal in the last answer it is an ordinary message for the model.
-- **Killed in between** (P19): in the transaction that sets `running` the turn gets an entry `{ name: 'yes', outcome: 'yes', input: { proposalId } }`. `continue` sees it, finishes the proposal and writes the catalog answer; it never gives "yes" to the model.
+- **Killed in between** (P19): in the transaction that sets `running` (`also` of `confirmProposal`) the new turn gets an entry `{ name: 'yes', outcome: 'yes', input: { proposalId } }`. `continue` sees it, finishes the proposal and writes the catalog answer; it never gives "yes" to the model.
 - A "yes" is a turn like any other (same id rules, counted once, stored as question and answer), with no model request.
 - When a sentence is refused at the press, the user reads why, from the catalog.
 
@@ -25,8 +25,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 ## Owns
 
-- `packages/server/src/assistant/turns/yes.ts` and its calls in `work.ts`, `end.ts`, `resume.ts`; catalog keys in every language file and in the server catalog; new `packages/server/test/assistant/turn-yes.test.ts`
-- Can run beside: TAS1S07, S11b
+- `packages/server/src/assistant/turns/{yes,yes-words}.ts` and their calls in `work.ts`, `end.ts`, `resume.ts`; the call of `confirmProposal`; `ai/{actions,proposals}.ts` only if `also` needs a repair; the keys of the answers in `packages/i18n/locales/en.json` (`pnpm i18n:test-language`) and in the server catalog; new `packages/server/test/assistant/turn-yes.test.ts`
 
 ## Do not change
 
@@ -34,9 +33,9 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 ## Done when
 
-- "Yes", "Ja!", "ja." and "YES" in English, Swedish, German and Arabic; not "yes please change Acme too", not with a file, not with another script's look-alike letters
+- "Yes", "Ja!", "ja." and "YES" in English, Swedish, German and Arabic ("نعم"), and a user of a language without a list with "yes"; not "yes please change Acme too", not with a file, not with another script's look-alike letters
 - Two open proposals, a class `always` one, a workflow, none; an hour later; a dismissed one
-- **The record, the person and the option renamed between sentence and "yes": nothing saved, the new sentence is given**
+- **The record, the person and the option renamed between sentence and "yes": nothing saved, the new sentence is given, and a second "yes" then saves**; a tab that still shows the old sentence while another has read the new one: nothing saved
 - **An answer added by a second tab, or by `ai.converse`, between the two; a `lastSeq` that is missing or older; another turn `working`: nothing saved, "press Confirm"**; a new conversation, a colleague's conversation id
 - A model text that names another change than the card: what the card says is saved
 - Killed before `running`, after the save and before the answer: one save, the answer from the catalog, 0 model requests; "yes" sent twice with two ids: one save
@@ -63,8 +62,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Try to make a "yes" confirm something the user did not read. Check that no path of this file asks a model. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Try to make a "yes" confirm something the user did not read. Check that no path of this file asks a model. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

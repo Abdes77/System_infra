@@ -23,7 +23,6 @@ The runner of TAS1S11a works with the real API client, is loaded only when it is
 ## Owns
 
 - `packages/runtime/src/assistant/client.ts` (new), one export in `src/index.ts`; new `packages/runtime/test/assistant/client.test.ts`
-- Can run beside: TAS1S04b, S03d, S05, S06b, S07, S08, S09b, S10, S12b
 
 ## Do not change
 
@@ -60,8 +59,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Check the size of the start, that nothing is asked without the feature, and that a refresh touches the types of the save only. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Check the size of the start, that nothing is asked without the feature, and that a refresh touches the types of the save only. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

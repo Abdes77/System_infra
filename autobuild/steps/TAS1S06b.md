@@ -13,7 +13,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 - To `running` in one statement as TAS1S06a built it, then `runAction(ctx, procedure, input, 'confirmed')` with the command id where the action's row says `repeat: 'command'`, then `confirmed` or `failed`.
 - **`once` runs once** (S5). T13B's `beginProposal` lets a second caller through when the first has begun; that is right for a write with a command id and wrong here. **Only the caller whose own `update … where state = 'proposed'` changed a row may run the action.** Everybody else gets the state it finds. `running` for more than 2 minutes is **shown** as `unknown` (worked out when read) and never runs again by itself; `running` and `unknown` can be neither confirmed nor dismissed. When the first caller finishes after all, `confirmed` wins.
 - **`command` and `safe`**: a `running` row younger than 40 seconds answers "being saved" (code `running`) and runs nothing; older, the next press or the next call of the turn runs it again with the same command id.
-- **A save that was made never ends as `failed`** (P6). On a repeat the gate may refuse (role, feature, quota, mode) before the procedure can give its first answer. So `failed` only for a refusal of a **first** run; `INTERNAL` and `TENANT_BUSY` leave the row `running`. A repeat: `ok` gives `confirmed`; otherwise look for the command id of this user in `tenant.command_log`: found: `confirmed`; else `unknown`.
+- **A save that was made never ends as `failed`** (P6). On a repeat the gate may refuse (role, feature, quota, mode) before the procedure can give its first answer. So `failed` only for a refusal of a **first** run; `INTERNAL` and `TENANT_BUSY` leave the row `running`. A repeat: `ok` gives `confirmed`; otherwise **`evidenceOf(row)`**: found: `confirmed`; else `unknown`. Not every action leaves its evidence in `tenant.command_log` (records, comments, `print.render`, `reports.export`, `approvals.decide`, `schedule.cancel` through its record do; a booking that was cancelled before is found by its status): `schedule.book` keeps the command id in `tenant.schedule_holds` (`schedule/book.ts`), `inbox.messages.send` in `tenant.inbox_messages` (`inbox/outbound.ts`), `workflows.start` in the run's trigger key. One lookup for each path with `repeat: 'command'`, always with this user; a path without one is a failing test, not a silent `unknown`.
 - **The stop is asked here** (S14): `runAction` asks it for kind `action` only, while `create`, `update` and `workflow` go straight to the store. So `confirmProposal` asks `assistantMode()` for **every** row with a `turn_id`, before `running`: `off` and `read_only` refuse with `assistant_off`; the row stays `proposed`, never `failed`. Proposals of the old chat keep their behaviour.
 - **The card at the press** (S13): `ai.actionConfirm` takes an optional `cardHash`. The card is made again before `running`; another hash: the new code `card_changed`, nothing saved, the answer shows the new card. **For class `always` the hash is required** (missing: `card_changed`), because there the press is the only wall; for the others it is compared when given. `hidden`: `expired`.
 - Audit `ai.action_confirm`: `decidedBy`, proposal, turn, procedure, type; never input values; for the user's own fields and layout (part 47) neither field id nor name.
@@ -25,7 +25,6 @@ review. Where the merged code differs, the code is right: follow it and name it 
 ## Owns
 
 - `ai/{actions,proposals}.ts`; `procedures/ai.ts`; the input of `ai.actionConfirm` in the contract (one optional member); new `packages/server/test/assistant/action-confirm.test.ts`
-- Can run beside: TAS1S07, S11b
 
 ## Do not change
 
@@ -35,6 +34,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 - **20 confirms at once of a `once` action: the handler ran once**, all answers are truthful; killed after the handler, pressed again after 3 minutes: `unknown`, ran once
 - `command`: killed after the save, then in turn role taken, feature gone, mode `off`, quota used up: shown `confirmed`, never `failed`; `INTERNAL` after the commit the same
+- **A test walks every row with `repeat: 'command'`** (11 at TAS8's commit; the test reads them from the rules, never from a list of its own): done once, asked for its evidence: found; not done: not found; done by a colleague: not found
 - 4 modes × 4 kinds by a press: refused or done as above, the row still `proposed` where refused
 - `card_changed`: a renamed record, a changed option label, a missing hash for `always`; the right hash saves
 - Dismiss against confirm at once; a deleted record; a colleague's id: `NOT_FOUND`
@@ -62,8 +62,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. For each `repeat` kind kill between every two statements and press again. Look for a second way into `runAction` with `confirmed`, and for a row that says `failed` although something was saved. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. For each `repeat` kind kill between every two statements and press again. Look for a second way into `runAction` with `confirmed`, and for a row that says `failed` although something was saved. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

@@ -21,7 +21,7 @@ In this order:
 
 - Call ids are made by us (`done-<n>`). The task sends no thinking parts back, as the chat's loop does today; say in the report where you saw that the provider takes such a message, and add a line for the live run (`docs/HUMAN_TODO.md`, item `46.TAS1-1`) that checks it once with a key.
 - **Attempts** (P3): `row.attempts` 7 or more: `runCall` with `lastStepOnly` (one step without tools), after which the turn ends whatever came, code `slow` when there is no text; more than 7: no model at all, `stopped`, `slow`. So a call that is killed every time cannot be paid for without end. One model step always starts in a call within that number, however long the reads took.
-- `row.code` `declined`: this call starts with `attempt: 'fallback'`. A busy tenant while reading leaves the turn `working` with `retryAfterMs`.
+- `row.code` `declined`: this call asks with `attempt: 'fallback'`. A busy tenant while reading leaves the turn `working` with `retryAfterMs`.
 
 ## Read
 
@@ -30,7 +30,6 @@ In this order:
 ## Owns
 
 - `packages/server/src/assistant/turns/resume.ts`; new `packages/server/test/assistant/turn-resume.test.ts`; small repairs in `packages/server/src/assistant/turns/**`, named in the report; one line in `docs/HUMAN_TODO.md`
-- Can run beside: TAS1S11a, S09a, S12a
 
 ## Do not change
 
@@ -43,7 +42,7 @@ In this order:
 - **Record X read, a proposal made with its value, X taken out of the user's reach, roles unchanged: the turn ends `access_changed`; no value of X in any later prompt, part or card**; a changed digest the same
 - Planted text of a record is found, after going on, in messages of role `tool` only, with `‹` in place of `<`
 - 30 slow reads: at most 2 at once, 6 seconds, and a model step still runs; the cap of 60,000 at its edge; the same read twice runs once
-- The seventh model call has no tools and ends the turn; an eighth asks no model
+- The seventh model call has no tools and ends the turn; an eighth asks no model; **eight busy answers (429), then an answer: the turn ends `done`**
 - The stored row holds no result (a marker in a record's text is searched for in it)
 - The commands below pass and the report has its `Verify: exit 0` line
 
@@ -68,8 +67,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Kill the call at every statement you can find and go on. Ask what a value copied into a proposal from a record that is gone now can still do. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Kill the call at every statement you can find and go on. Ask what a value copied into a proposal from a record that is gone now can still do. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

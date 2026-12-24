@@ -14,24 +14,26 @@ export interface TurnCall { n: number; name: string; input: unknown; outcome: 'r
 export interface TurnRow { … every column in camelCase; permit: unknown }
 export interface Lease { turnId: string; userId: string; leaseId: string }
 export class TurnLostError extends Error { why: 'lease' | 'cancelled' | 'ended' }
-export function insertTurn(db, actor, turn, o: { lease: boolean }): Promise<{ row: TurnRow; lease: Lease | null; created: boolean }>;
+export const TURNS_AT_ONCE = 3;
+export function insertTurn(db, actor, turn): Promise<{ row: TurnRow; lease: Lease | null; created: boolean }>; // no lease when there is no room
 export function readTurn(db, userId, turnId): Promise<TurnRow | null>;                      // own turns only
-export function takeLease(db, actor, turnId): Promise<{ lease: Lease; row: TurnRow } | null>;
+export function takeLease(db, actor, turnId): Promise<{ lease: Lease; row: TurnRow } | { none: 'held' | 'room' | 'ended' }>;
 export function lockTurn(tx, lease): Promise<TurnRow>;                                      // `for update`; throws TurnLostError
 export function saveTurn(tx, lease, patch): Promise<TurnRow>;                               // inside a commitChange of the caller
 export function addCalls(tx, lease, calls: Omit<TurnCall, 'n'>[], more: { counters?; grounds?; parts? }): Promise<TurnRow>;
-export function releaseTurn(db, actor, lease, last: { calls; counters; grounds; parts; code: 'slow' | 'declined' | null }): Promise<void>;
+export function releaseTurn(db, actor, lease, last: { calls; counters; grounds; parts; cutSteps: number; declined: boolean; unused: boolean }): Promise<void>;
 export function cancelTurn(db, actor, turnId): Promise<TurnRow | null>;
-export function leftTurns(db, userId, o: { olderThanMs: number; limit: number }): Promise<TurnRow[]>; // `working`, free or its lease over for that long
+export function leftTurns(db, userId, o: { olderThanMs: number; limit: number }): Promise<TurnRow[]>; // left alone, rule 7
 ```
 
-1. **One statement takes the lease**: `update … set lease_id = $new, lease_until = now() + interval '40 seconds', attempts = attempts + 1 where … state = 'working' and expires_at > now() and (lease_until is null or lease_until <= now()) returning …`. `insertTurn` is `on conflict do nothing` and puts the first lease into the same insert. The clock is the database's.
+1. **One statement takes the lease**: `update … set lease_id = $new, lease_until = now() + interval '40 seconds', attempts = attempts + 1 where … state = 'working' and expires_at > now() and (lease_until is null or lease_until <= now()) returning …`. `insertTurn` is `on conflict do nothing` and puts the first lease into the same insert. The clock is the database's. **At most 3 turns of a user hold a live lease** (S24): in the same transaction, before that statement and before the insert, take `pg_advisory_xact_lock` on a hash of tenant and user, count the user's live leases, and give none when there are 3 (`insertTurn` then stores the row without a lease). Without the lock ten calls at once all count 0.
 2. **Every write of the row first locks it and needs `state = 'working' and lease_id = mine`, exactly one row** (P2): the lease alone is not enough, because after a cancel it is still mine. Otherwise `TurnLostError`, and the transaction rolls back: a call that outlived its lease leaves no trace. A lease past its time that nobody took is still mine.
-3. **The last write of a call that goes on gives the lease back** (P1): `releaseTurn` sets both lease columns to null, in the same write as its last entries and counters. Else the browser's next call finds the turn taken for up to 40 seconds.
+3. **The last write of a call that goes on gives the lease back** (P1): `releaseTurn` sets both lease columns to null, in the same write as its last entries and counters. `unused` (the call ended because something was busy, and no model step finished or was cut) also takes `attempts` back by one: the browser does not count such a wait, so the server may not either. Else the browser's next call finds the turn taken for up to 40 seconds.
 4. `cancelTurn` sets `cancelled` and empties the lease in one statement, whoever holds it.
 5. **One lock order in all code of this track: conversation, turn, proposal** (P7). Write it at the top of the file.
 6. `addCalls` joins `grounds` with those stored (at most 200 ids, then `grounds_overflow`; overflow never goes back) and adds steps, tokens and cost used so far, so a killed call loses neither (P20). Past `CALLS_MAX_BYTES` it throws the code `calls_full`; a caller that is about to save asks for room **before** the save.
-7. Every write is a `commitChange` of actor and object `{ kind: 'assistant_turn', id }`; audit detail of ids, state, code and numbers, never text, input or parts; one event `assistant.turn` with `{ turnId, userId, state }`. Several entries go in one write, because each write costs an audit row and an outbox row (P15).
+7. **Left alone** means: `working` and free, or its lease over, for `olderThanMs`; **or `cancelled` and still owing its end**: a proposal with its `turn_id` that is `proposed`, `running` or `confirmed` has no `conversation_id` yet. Export this as one condition (`owesEnd`); the cancel, `leftTurns` and the clean-up job all use it, and nothing is deleted while it holds. `cancelTurn` therefore leaves the text in the row; the end empties it.
+8. Every write is a `commitChange` of actor and object `{ kind: 'assistant_turn', id }`; audit detail of ids, state, code and numbers, never text, input or parts; one event `assistant.turn` with `{ turnId, userId, state }`. Several entries go in one write, because each write costs an audit row and an outbox row (P15).
 
 **`packages/server/src/assistant/turns/budget.ts`**, pure:
 
@@ -53,7 +55,6 @@ The spec's limits are "no new step after 14 seconds, a step at most 20, never pa
 ## Owns
 
 - `packages/server/src/assistant/turns/{store,budget}.ts`; new `packages/server/test/assistant/{turns-support.ts,turn-store.test.ts,turn-budget.test.ts}`
-- Can run beside: TAS1S02d, S11a, S09a, S12a
 
 ## Do not change
 
@@ -65,7 +66,8 @@ The spec's limits are "no new step after 14 seconds, a step at most 20, never pa
 
 ## Done when
 
-- Ten `takeLease` at once on two connections: exactly one gets it and `attempts` rises by one; after its time another gets it, and the first one's writes change nothing and throw
+- Ten `takeLease` at once on two connections: exactly one gets it and `attempts` rises by one; ten turns of one user taken at once: 3 get a lease, and a fourth when one is given back; after its time another gets it, and the first one's writes change nothing and throw
+- `leftTurns` finds a cancelled turn that owes its end, in a new and in an existing conversation, and not one that owes nothing; a busy release leaves `attempts` as before
 - **Cancel between a look and the write** (a hook in the test): the write throws, nothing is stored; a call right after `releaseTurn` gets the lease at once
 - The same `turnId` inserted twice at once is one row; a colleague's id and another tenant's answer as an unknown one; an expired row gives no lease
 - An `addCalls` in a transaction that rolls back leaves neither entry, counter nor ground; grounds of two writes are joined, 201 ids overflow; `calls_full` at its limit
@@ -94,8 +96,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Try to make two calls write one turn, by pausing one past its lease at each statement. Check that no write is without lock, state and lease (`cancelTurn` aside), and what the audit rows hold. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Try to make two calls write one turn, by pausing one past its lease at each statement. Check that no write is without lock, state and lease (`cancelTurn` aside), and what the audit rows hold. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

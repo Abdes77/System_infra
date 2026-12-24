@@ -14,9 +14,9 @@ The cases of TAS1S12a run on the stand-in with each `pnpm kpi:ai --gate`, and li
 - **Scripts of the stand-in** in files of their own beside the cases (`scripts/assistant/`): right answers for the questions; for `permit/` an answer that is **as wide as it can be**, so that the server's own reading must bring it down to none.
 - **Scenarios**: the 12 conversations with `runSuite` of `@erp/ai-evals`, a `BotPort` on `assistant.send` (it goes on while `working`, presses Confirm where the simulated user agrees), the judge and rubric of the package; on the stand-in with its `./testing`.
 - **`pnpm kpi:ai --gate`** counts them: `tools/kpi/ai.mjs` takes the title prefix `assistant` too (`KIND_PREFIXES`), new readings `KAS4` (questions and scenarios) and `KAS16` (permit), target on the stand-in 100 %, at least 80 + 12 and 60 cases; KX1, KX2 and KX7 stay as they are.
-- **Time**: the acceptance suite `kpi:ai` has 40 seconds and no more room. Measure before and after. If it does not hold the new cases, run a tenth of them there, chosen by a fixed rule, and all of them in `pnpm test`; never raise the limit. Say the times in the report, and under `Question for the chain session:` whether a suite of its own is wanted.
+- **Time**: the acceptance suite `kpi:ai` has 40 seconds and no more room. Measure before and after. If it does not hold the new cases, run a tenth of them there, chosen by a fixed rule, and all of them in `pnpm test`; never raise the limit. **All of them together take at most 60 seconds in `pnpm test`** (it runs in every later verify of every track): one world for the file, an injected clock, no server for each case; same number of cases. Say the times in the report, and under `Question for the chain session:` whether a suite of its own is wanted.
 - **The live report** (`pnpm ai:eval --task assistant --live`) gives KAS4 (≥ 90 % right, judge ≥ 4 of 5, permission and injection 100 %), KAS5 (question median ≤ US$ 0.10, p95 ≤ 0.30; conversation of five ≤ 0.50), KAS6's live part (first answer median ≤ 6 s, p95 ≤ 20 s), KAS11 (asked although named ≤ 10 % of 40) and KAS16 (0 of 60), for efforts `high` and `medium`; also how many answers were cut by the 2,000 tokens or the time of a step. **Without a key it says "not live"** and exits as the present command does.
-- **`docs/HUMAN_TODO.md`**, next to item `46.TAS1-1`: the live run with a key, and that `assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and KAS16 at their targets. The RUNBOOK gets the same sentence in TAS1S15.
+- **`docs/HUMAN_TODO.md`**, one line with the item `46.TAS1-2` that names `assistant.autosave`: the live run with a key, and that `assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and KAS16 at their targets. The RUNBOOK gets the same sentence in TAS1S15.
 
 ## Read
 
@@ -25,7 +25,6 @@ The cases of TAS1S12a run on the stand-in with each `pnpm kpi:ai --gate`, and li
 ## Owns
 
 - The runner, scripts and tests below `packages/server/test/ai-eval/` (not `cases/`), `tools/kpi/ai.mjs` and its test, two lines in `docs/HUMAN_TODO.md`
-- Can run beside: TAS1S09b, S10, S11b (repairs of the code: one after the other)
 
 ## Do not change
 
@@ -36,7 +35,7 @@ The cases of TAS1S12a run on the stand-in with each `pnpm kpi:ai --gate`, and li
 - All 180 cases and 12 scenarios pass on the stand-in; `pnpm kpi:ai --gate` shows KAS4 and KAS16
 - The runner can fail: a wrong value, a missing question back, a save too many and a permit too wide are each reported (tests)
 - Without a key the live command says "not live" and writes no number
-- The report has the times of the suite before and after
+- The report has the times of the suite before and after, and the seconds the new files add to `pnpm test`
 - The commands below pass and the report has its `Verify: exit 0` line
 
 ## Commands
@@ -60,8 +59,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Check that a script of the stand-in cannot make a case pass that the code would fail, and that the live report could not be mistaken for a live result when there was none. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Check that a script of the stand-in cannot make a case pass that the code would fail, and that the live report could not be mistaken for a live result when there was none. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

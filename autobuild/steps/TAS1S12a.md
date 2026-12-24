@@ -30,7 +30,6 @@ The stand-in's scripts are **not** part of the cases: S12b writes them in files 
 ## Owns
 
 - `assistant-case.ts`, `assistant-cases.test.ts`, `cases/assistant/**` in `packages/server/test/ai-eval/`
-- Can run beside: every step before TAS8
 
 ## Do not change
 
@@ -64,8 +63,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Take 20 cases at random and answer them yourself from the world before reading `expect`. Check that every permit message really asks for nothing, and every request really names all. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Take 20 cases at random and answer them yourself from the world before reading `expect`. Check that every permit message really asks for nothing, and every request really names all. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

@@ -13,7 +13,7 @@ The database can hold a turn of the assistant, and T13B's proposals can hold any
 | `id` | `uuid` | made by the browser; also the message id of the question |
 | `user_id`; `conversation_id` | `uuid not null`; `uuid` | the second null for a new conversation until the turn ends; no foreign key |
 | `state` | `text not null` | `working`, `done`, `stopped`, `cancelled`, `failed` |
-| `code` | `text` | why it stopped or failed (at most 64 characters); while `working`: `slow` or `declined`, what the last call ran into |
+| `code` | `text` | why it stopped or failed (at most 64 characters); while `working` only `declined`: the first model declined, and the rest of the turn runs on the fallback model |
 | `text` | `text not null` | at most 8,000 characters; emptied at the end |
 | `files` | `uuid[] not null default '{}'` | at most 5 |
 | `typed`; `place` | `jsonb` | `{ from, to }[]`; `{ pageId?, typeId?, recordId? }` |
@@ -27,13 +27,14 @@ The database can hold a turn of the assistant, and T13B's proposals can hold any
 | `lease_id`, `lease_until` | `uuid`, `timestamptz` | both or neither |
 | `created_at`, `updated_at`, `expires_at` | `timestamptz not null` | `expires_at` one day after |
 | **`attempts`** | `int not null default 0` | raised when a call takes the lease: a call killed in its first step leaves no other trace, so without it a turn can be paid for without end |
+| **`cut_steps`** | `int not null default 0` | steps cut off by time since the last finished one: "asked again once" (Q46.22) must survive a call, and `code` already holds another fact |
 | **`grounds`** | `jsonb not null default '{}'` | record ids by type, at most 200 (as `ai_messages.grounds`), size at most 64 kB: a record out of reach after a kill must still count, because a proposal may carry its value |
 | **`grounds_overflow`** | `boolean not null default false` | goes with `grounds` |
 | **`yes_statement_hash`** | `text` | sha-256 of the sentence the user was given: a "yes" to another sentence confirms nothing |
 
 Indexes `(tenant_id, user_id, created_at desc)` and `(tenant_id, expires_at)`. Each rule is a named constraint.
 
-**The four bold columns are not in the design's table** ("exactly as design section 3", Q46.20). They are additive, on our own new table, and needed before the first use. Write **one line in `docs/DECISIONS.md`** that names each with its reason above, and says that two more were asked for and left out because the design's columns do the same: `cut_steps` (`code = 'slow'` of a `working` turn remembers it) and `permit_asked_at` (a marker in `permit` does).
+**The five bold columns are not in the design's table** ("exactly as design section 3", Q46.20). They are additive, on our own new table, and needed before the first use. Write **one line in `docs/DECISIONS.md`** that names each with its reason above, and says that `permit_asked_at` was asked for too and left out, because a marker in the design's own column `permit` does the same.
 
 **`4611_ai_proposals_actions.sql`** widens `tenant.ai_proposals` (migration 1330): `kind` also `action`; `state` also `running`, `unknown`. New: `procedure text`, `input jsonb`, `turn_id uuid` (no foreign key: the turn's row goes after a day, the proposal lives with its conversation), `depends_on uuid[] not null default '{}'`, `decided_by text check (decided_by in ('user','words','switch'))`, `turn_key text` (a hash of what is proposed; **null for a `failed` row**, which gives its key up), unique `(tenant_id, turn_id, turn_key)` where `turn_id` is set.
 `conversation_id` and `message_seq` become nullable, with a check: both or neither, and one of `conversation_id` and `turn_id` is there. A row of kind `action` has `procedure` and `input`; no other row has them.
@@ -45,8 +46,7 @@ Indexes `(tenant_id, user_id, created_at desc)` and `(tenant_id, expires_at)`. E
 
 ## Owns
 
-- The two migrations; `packages/db/src/schema/tenant.ts`; `tenant-tables.ts` (`assistant_turns: { restore: 'keep' }`, as `ai_proposals`); `packages/db/test/tenant-rows.ts`, `client-role.extras.json`; new `packages/db/test/assistant-turns-table.test.ts`; the seed in `packages/server/test/isolation/world.ts` only if K1 asks for it
-- Can run beside: TAS1S02a, S02b, S09a, S12a (no file in common but `docs/DECISIONS.md`)
+- The two migrations; `packages/db/src/schema/tenant.ts`; `tenant-tables.ts` (`assistant_turns: { restore: 'keep' }`, as `ai_proposals`); `packages/db/test/tenant-rows.ts`, `client-role.extras.json`; `packages/db/test/tenant-tables.test.ts` (it counts the tables of kind `keep`, today 64 in all and 62 without the feed: raise both counts by one and add TAS1 to the list in the title; that is no loosened test); new `packages/db/test/assistant-turns-table.test.ts`; the seed in `packages/server/test/isolation/world.ts` only if K1 asks for it
 
 ## Do not change
 
@@ -65,7 +65,7 @@ Indexes `(tenant_id, user_id, created_at desc)` and `(tenant_id, expires_at)`. E
 - The table test proves each constraint by a row that breaks it, the defaults, both indexes, the role's rights, and that another tenant's context sees and changes nothing
 - For `ai_proposals`: an old-style row still goes in; `action` without `procedure`, and neither conversation nor turn, do not; the same `turn_key` twice in a turn does not, two null keys do
 - `packages/server/test/ai` passes with no file of it changed; `pnpm kpi:k1 --gate` counts the table; `pnpm kpi:k4 --gate` has 0 failed requests
-- The DECISIONS line about the four columns is there
+- The DECISIONS line about the five columns is there
 - The commands below pass and the report has its `Verify: exit 0` line
 
 ## Commands
@@ -89,8 +89,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Check the locks on `ai_proposals`, that no constraint refuses a row main writes today, the restore kind, and that nothing leans on migrations 4600, 4601 or a higher part. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Check the locks on `ai_proposals`, that no constraint refuses a row main writes today, the restore kind, and that nothing leans on migrations 4600, 4601 or a higher part. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

@@ -25,10 +25,10 @@ export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; me
 - **One `runModelSteps`**: task `assistant`, `route: routeOf(ctx.features)`, `maxSteps` = 12 less the steps the turn has had (1 with `lastStepOnly`), `stepTimeoutMs` and `timeoutMs` from the clock, `toolCallConcurrency: 1`, `maxRetries: 0` (the next call is the retry; the SDK's own waits up to 60 seconds and would start a request after the stop, P12), `onRefusal: 'return'`, `lastStepNote: ASSISTANT_LAST_STEP`, `abortSignal` of one controller that `ToolRun.end` fires. No transaction is open while the model runs.
 - **The one place between two steps is `stopWhen`** (it is waited for). In this order: `run.ended` is set: stop; write `run.waiting` with the counters and grounds so far in **one** write (which also tells of a cancel or a lost lease); `deps.state()`; the four limits; the clock. The same look happens once before the first step, whatever the state of the turn. So the entries of all reads of a step are stored before the next request, with one audit row for them all (P15).
 - **After the run, returned or thrown, read `run.ended` first**: our own reasons decide, never the name of an error. `lost` and `cancelled` write nothing more. `off`: `stopped`, code `assistant_off`; features gone: the same code.
-- **A step cut off by time** counts as slow only if it had at least 15 seconds: the first time `working`/`slow` (the row keeps `code = 'slow'`), when the row has that code already `stopped`, code `slow`. Any finished step clears it. Cut with less time: `working`/`time`. Its tokens are counted by estimate from `onCutStep` (a quarter of the characters).
-- **Busy** (`TenantBusyError`, an overloaded provider, a 429 with any `retry-after`): `working`/`busy` with `retryAfterMs` (at most 10,000). Route missing or a request the provider refuses for good: `failed` (`ai_route`, `ai_request`). A provider that is down: the lease is given back, the turn stays `working`, and the `ModelUnavailableError` is thrown on.
+- **A step cut off by time** counts as slow only if it had at least 15 seconds: `cut_steps` rises by one; at 1 the outcome is `working`/`slow`, at 2 `stopped`, code `slow`. Any finished step sets it back to 0. Cut with less time: `working`/`time`. Its tokens are counted by estimate from `onCutStep` (a quarter of the characters).
+- **Busy** (`TenantBusyError`, an overloaded provider, a 429 with any `retry-after`): `working`/`busy` with `retryAfterMs` (at most 10,000); when no step finished or was cut in this call, the release says `unused`. Route missing or a request the provider refuses for good: `failed` (`ai_route`, `ai_request`). A provider that is down: the lease is given back, the turn stays `working`, and the `ModelUnavailableError` is thrown on.
 - **How a run ended** (P24): text with stop `end`: `done`; `max_tokens`: the text with `step_limit`; past a limit: the text if there is one, with `step_limit` and the limit's code, else `stopped`; a tool call in the last step (the SDK throws): `stopped`.
-- **Declined** (S23, P10): when `calls` is empty and time is left, once more with `attempt: 'fallback'`; otherwise `working`/`declined`, the row keeps `code = 'declined'`, and the next round goes on from what is done with `attempt: 'fallback'`. Declined again, or no fallback model: `answer` with `stopped: 'declined'`.
+- **Declined** (S23, P10): when `calls` is empty and time is left, once more with `attempt: 'fallback'`; otherwise `working`/`declined`, the row gets `code = 'declined'`, which stays for the rest of the turn: every later call asks with `attempt: 'fallback'`. Declined again, or no fallback model: `answer` with `stopped: 'declined'`.
 - `countModelUsage(ctx.usage, 'assistant', turn)` for every step, also after a lost lease and for a `ModelUnavailableError` that carries usage.
 
 ## Read
@@ -38,7 +38,6 @@ export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; me
 ## Owns
 
 - `packages/server/src/assistant/turns/call.ts`; new `packages/server/test/assistant/turns.test.ts`; small repairs in the four files above, named in the report
-- Can run beside: TAS1S11a, S09a, S12a
 
 ## Do not change
 
@@ -54,7 +53,7 @@ export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; me
 - With a scripted model and clock: an answer after three reads (one write for them); no request after second 13; a step of 21 seconds cut; nothing past second 25; slow once, then stopped; a cut with 12 seconds is not slow
 - **Lost lease, cancel, `off`, busy, each found in a tool, between tool and step, and before the first step: the model is asked 0 more times and nothing is written after it**
 - A 429 with `retry-after: 30` leaves the turn `working` with `retryAfterMs`, after one request; provider down; refused route
-- Declined with an empty turn, declined after a tool, declined twice; each of the four limits; a model without a price; `max_tokens`
+- Declined with an empty turn, after a tool, twice; **declined, then slow, then an answer from the fallback model; slow, then declined, then slow: `stopped`**; each of the four limits; a model without a price; `max_tokens`
 - Thirty tool calls in one step run one after the other and the 31st is refused by the limit
 - While the model runs no transaction is open (a test that looks at the pool or `pg_stat_activity`)
 - The commands below pass and the report has its `Verify: exit 0` line
@@ -80,8 +79,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Follow every error from where it is thrown to the state it leaves, and every path to a second request after the stop. Compare the clock with the spec: earlier is allowed, later is not. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Follow every error from where it is thrown to the state it leaves, and every path to a second request after the stop. Compare the clock with the spec: earlier is allowed, later is not. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

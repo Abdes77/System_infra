@@ -1,6 +1,6 @@
 # TAS1S05 · after TAS8: proposals of any action
 
-Covers Q46.26, Q46.28. Build: opus, high. Needs: TAS1S04b, TAS1S03d.
+Covers Q46.26, Q46.28. Build: opus, high. Needs: TAS1S04b, TAS1S04c.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
 Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
@@ -15,9 +15,10 @@ The tools `find_actions({ query })` and `use_action({ action, input })`, and pro
 - **One door for one change** (S10, P13): `records.create` and `records.update` become the kinds `create` and `update` through `proposeChecks`, so both tools give the same `turn_key`. **A `commandId` in a model's input is refused for every action**, as is an `id` for a new record: the server makes both.
 - **A "read" that sends something out is no read** (S6). `dataSources.rows` has effect `read` and passes its `params` to an outside system: a planted text could send values out through it. Rule for every row of TAS8's action rules: a procedure that sends any part of its input outside the platform is `always` or `never`. Look through all rows of class `read`, `dataSources.*` first, and correct what breaks it; each correction is a line in DECISIONS.
 - **After reads that overflowed** (S8): `proposalHeld` answers "holds" for a proposal `without values`, which was meant for workflow starts, and a row of kind `action` keeps its values in `input`. The test becomes "kind is `workflow`". And since such a proposal could then never be confirmed, `use_action` and the other proposing tools refuse it at once, as `pastBound` does in `ai/loop.ts`: say to the model what to do instead (read less).
-- **Stored**: procedure and input, nothing else. **The card is made each time** the conversation, the turn or the proposal is read, and at confirm (`cardOf`); `hidden` shows the proposal as `expired`, worked out when read, never written. Wrong `cardOf` answers never fall back to the model's words.
+- **Stored**: procedure and input, nothing else. **The card is made each time** the conversation, the turn or the proposal is read, and at confirm (`cardOf`); `hidden` shows the proposal as `expired`, worked out when read, never written. The model's words never stand in for a card.
+- **One function `cardOfProposal(ctx, row)`** makes the card of every kind: `create` and `update` become the inputs of `records.create` and `records.update`, `workflow` that of `workflows.start`, `action` its own. TAS1S06b (`cardHash`) and S06c (the sentence) use it and nothing else.
 - **API**: `PROPOSAL_ACTIONS` gains `'action'`; the part of the answer gains `card` (TAS8's `ActionCard` without `hidden`) and `cardHash`: a sha-256 of the card's canonical JSON (S13). `AskPart` in `packages/blocks/src/hooks.ts` follows. The old chat shows such a part as nothing.
-- **A proposal that names a record not saved yet** (S28): its card takes the name from the **earlier proposal's own card**, never from the model; `depends_on` comes from the server.
+- **A proposal that names a record not saved yet** (S28): `cardOf` hides a card whose id has no name to show (`CardHiddenError`), so it gets **one optional argument**: names the server made, by id, only for open creates of the same turn, taken from **their own cards**, never from the model. Without the argument it behaves as today (its tests stay). `depends_on` comes from the server.
 - Texts the model was given cut (`forModel` cuts at 499 and "…") and sends back: refused, compared as TAS1S03a does; one place for the cut of all tools.
 - A refused action has `issues`, for a version conflict even the current record: **only the `code`** goes into `calls`, `result`, audit rows and logs (S27).
 
@@ -27,19 +28,18 @@ The tools `find_actions({ query })` and `use_action({ action, input })`, and pro
 
 ## Owns
 
-- The two tools; `ai/proposals.ts` and `ai/actions.ts`; `schemas/ai.ts`, `AskPart`; single rows of `assistant/rules/**`; new `packages/server/test/assistant/actions.test.ts`
-- Can run beside: TAS1S07, S11b
+- The two tools; `ai/proposals.ts` and `ai/actions.ts`; `schemas/ai.ts`, `AskPart`; single rows of `assistant/rules/**`; the optional argument in `assistant/card.ts`; new `packages/server/test/assistant/actions.test.ts`
 
 ## Do not change
 
-- TAS8's gate, `runAction`, `cardOf`. Classes are only ever made stricter.
+- TAS8's gate and `runAction`; `cardOf` beyond the one optional argument. Classes are only ever made stricter.
 
 ## Done when
 
 - A comment, a notification and a list export go through `use_action`: run or proposed as their class says; `never`, unknown and not allowed answer alike
 - Both doors for one update in one turn, and the second after a kill: one proposal; `commandId` given: refused
 - **Every row of class `read` runs once against a network stand-in that fails on any outgoing request**
-- Overflowing read, then a comment: refused with the hint; one stored before is `answer_withheld` at confirm
+- Overflowing read, then a comment: refused with the hint; **a comment proposed, then an overflowing read by `use_action`: the read answers `too_many_records` and the card can be confirmed**
 - Card: a hidden field, a record out of reach (`expired`), an action whose record is not saved yet; planted text in the model's words is on no card
 - A version conflict on a record that holds "SECRET-1": found in no table, log or event
 - The commands below pass and the report has its `Verify: exit 0` line
@@ -65,8 +65,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Walk the class `read` rows yourself and ask of each what leaves the platform. Try to reach a save, or words on a card, that come from the model. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Walk the class `read` rows yourself and ask of each what leaves the platform. Try to reach a save, or words on a card, that come from the model. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

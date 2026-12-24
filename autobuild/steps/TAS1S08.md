@@ -1,6 +1,6 @@
 # TAS1S08 · after TAS8: saving without asking
 
-Covers Q46.30. Build: opus, high. Needs: TAS1S06c, TAS1S07.
+Covers Q46.30. Build: opus, high. Needs: TAS1S06c, TAS1S07, TAS1S04b.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
 Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
@@ -12,18 +12,18 @@ With the user's switch "ask before saving" off, `propose_create`, `propose_updat
 
 **Deciding**, after the checks of the proposal and before it is stored:
 
-1. `decide(input)` of TAS8 with `dayAllowed: true`: class, `assistantMode()`, features `assistant.core` and `assistant.autosave` read again (`TurnDeps.state`, `fresh`), the user's setting **read from its table now**, `covered` (`permitCovers(permit, change)` gives an unused entry; the permit is asked for only here), `reactsTo` of the type, `savesInTurn`. No save after second 22 of the call: then it is a card.
+1. **First without the permit**: `decide` of TAS8 with `covered: true` and `dayAllowed: true`. Anything but `run` is a card, and the permit is not asked for: with the switch on, no model is ever paid for one (Q46.31, "only when `decide` needs it"). On `run`, ask for the permit and decide again with what it says. What goes in: class, `assistantMode()`, features `assistant.core` and `assistant.autosave` read again (`TurnDeps.state`, `fresh`), the user's setting **read from its table now**, `covered` (`permitCovers(permit, change)` gives an unused entry), `reactsTo` of the type, `savesInTurn`. No save after second 22 of the call: then it is a card.
 2. On `run` count the day (`savesKey(tenantId, userId)`, 200) and decide again with the answer. At most 20 a turn.
 3. A create counts as covered only without a record id of the model; the id we made is taken off before the check. An update names its record.
 
 **Storing and saving**
 
-- **One transaction** (S3, P9): under the turn's lock (`lockTurn`) look again that the permit's entry is unused and `saves` is below 20, mark it used, `saves + 1`, insert the proposal **as `running`** with `decided_by: 'switch'` and `decided_at`, and write the entry in `calls` (`storeInTurn` with `begin`). When a look fails: an ordinary open card. So a call killed right after it has left a `running` row, not a card nobody knows was meant to be saved.
+- **One transaction** (S3, P9): under the turn's lock (`lockTurn`) look again that the permit's entry is unused and `saves` is below 20, set its `permit.changes[i].used`, `saves + 1`, insert the proposal **as `running`** with `decided_by: 'switch'` and `decided_at`, and write the entry in `calls` (`storeInTurn` with `begin`). When a look fails: an ordinary open card. So a call killed right after it has left a `running` row, not a card nobody knows was meant to be saved.
 - Then at once the same `confirmProposal(ctx, id, { decidedBy: 'switch', lease, begun: 'now' })`. It is the only function that saves. `runAction` gets `approval: 'permit'` for `switch`, never `'confirmed'`, and the confirm is refused unless the mode is `on` (S14).
 - Audit action `ai.action_auto` beside the store's own row, as `ai.action_confirm`: ids, kind, type, `decidedBy`; never values. The part of the answer is the proposal in state `confirmed`; the model is told "saved".
 - A refusal of the store (a version conflict, a unique value): `failed`; its permit entry stays used; a new try is a card.
 
-**Going on after a kill** (S12) changes for rows with `decided_by: 'switch'` that are `running`: first the evidence (`carriedOut`): saved: `confirmed`. Not saved: **everything under "Deciding" is asked again with values of now** (setting, mode, features, `reactsTo`, the permit's ten minutes; its own entry counts as unused, the day is not counted twice). `run`: finish it with the same command id. Anything else: back to `proposed`, an open card. The clean-up job saves nothing.
+**Going on after a kill** (S12) changes for rows with `decided_by: 'switch'` that are `running`: first the evidence (`carriedOut`): saved: `confirmed`. Not saved: **everything under "Deciding" is asked again with values of now** (setting, mode, features, `reactsTo`, the permit's ten minutes; its own entry, which is the used one whose change is this proposal's, counts as unused, and the day is not counted twice). `run`: finish it with the same command id. Anything else: an open card again, by a **new write in `ai/proposals.ts`** (`reopenProposal`): under the locks and the lease, with `carriedOut` empty **in the same transaction**, it sets `state = 'proposed', decided_at = null, decided_by = null`. Without the two nulls `isBegun` stays true: the card could not be dismissed and would count as started. The clean-up job saves nothing.
 
 **No second path**: `one-path.test.ts` searches the source: `performAction` and `runAction` with `'permit'` or `'confirmed'` are called only from `confirmProposal`; no file of `assistant/` calls a write of the record store or `commitChange` on records; every `execute` of a tool, registered ones too, is covered; `assistant/sort-file.ts` (TAS2) is on the list of files looked at as soon as it exists.
 
@@ -33,8 +33,7 @@ With the user's switch "ask before saving" off, `propose_create`, `propose_updat
 
 ## Owns
 
-- `packages/server/src/assistant/turns/autosave.ts` and its calls in `tools.ts`, `proposals.ts`, `resume.ts`; new `packages/server/test/assistant/{turn-autosave,one-path}.test.ts`
-- Can run beside: TAS1S11b
+- `packages/server/src/assistant/turns/autosave.ts` and its calls in `tools.ts`, `proposals.ts`, `resume.ts`; `reopenProposal` in `ai/proposals.ts`; new `packages/server/test/assistant/{turn-autosave,one-path}.test.ts`
 
 ## Do not change
 
@@ -43,8 +42,9 @@ With the user's switch "ask before saving" off, `propose_create`, `propose_updat
 ## Done when
 
 - Switch off, record and every value typed: saved, one version, both audit rows, part `confirmed`; switch on, no permit, one value more, a type with a workflow or a webhook, a class `always` action: a card
-- **In one step: the same change twice, also through both tools: one save; 25 creates the message covers: 20 saves, 5 cards; the 201st save of a day: a card**
-- **Killed at each point** (stored, saved, marked): one save, none lost; with the setting, the mode, the feature or a new workflow changed in between: no unasked save, an open card; the same twenty hours later
+- **In one step: the same change twice, also through both tools: one save; 25 different creates of which the permit names 10 (TAS8's most): 10 saves, 10 cards, 5 refused `too_many_proposals`; a turn with 20 saves stored: the next is a card; the 201st save of a day: a card**
+- With the switch on, without the feature, or for a type that something reacts to: **0 requests for a permit**
+- **Killed at each point** (stored, saved, marked): one save, none lost; with the setting, the mode, the feature or a new workflow changed in between: no unasked save, an open card **that can be dismissed, and confirmed with `decided_by` `user`**; the same twenty hours later
 - Cancel between `decide` and the transaction: 0 saves; a lost lease: 0 saves
 - 4 modes × 4 kinds with `switch`: saved only with `on` and class `write`
 - `one-path.test.ts` fails when a second caller is added (shown by a test on a small sample text)
@@ -71,8 +71,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Assume the model is hostile and the browser honest, then the reverse. For every save found, name the typed words that allowed it. Look at each moment between decision and save for a change that should have stopped it. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Assume the model is hostile and the browser honest, then the reverse. For every save found, name the typed words that allowed it. Look at each moment between decision and save for a change that should have stopped it. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

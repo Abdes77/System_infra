@@ -1,6 +1,6 @@
 # TAS1S04 · after TAS8: the four procedures
 
-Covers Q46.21, Q46.33, Q46.35, Q46.39. Build: opus, high. Needs: TAS1S02a, TAS1S02b, TAS1S03c, TAS1S11a, TAS1S09a, TAS1S12a.
+Covers Q46.21, Q46.35, Q46.39. Build: opus, high. Needs: TAS1S02a, TAS1S02b, TAS1S03c.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
 Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
@@ -16,23 +16,22 @@ review. Where the merged code differs, the code is right: follow it and name it 
 | `turn`; `cancel` | `{ turnId }` → the same | `read`; `change` |
 
 - In `contract/assistant.ts` and `procedures/assistant.ts`, beside TAS8's settings; feature `assistant.core`. All four rows of TAS8's action rules get class `never` (the assistant does not call itself; the check `assistant-actions` asks for the rows).
-- **Order of `send`**: refusals that count nothing (support sign-in, preview, portal visitor, restricted workspace: Q46.35; `feature_off` when `ai.chat`, `ai.history` or `ai.actions` is missing; `assistant_off`; `empty` when there is neither text nor file); `endLeft`; the conversation (own, open, not full); `startTurn`, which counts; `workOn`; `showTurn`. Refusals are `VALIDATION` issues `{ path, code }` with the codes of `TURN_REFUSALS`, as `ai.converse` answers its own. A turn, conversation or file that is not the caller's: `NOT_FOUND`, always the same.
+- **Order of `send`**: refusals that count nothing (support sign-in, preview, portal visitor, restricted workspace: Q46.35; `feature_off` when `ai.chat`, `ai.history` or `ai.actions` is missing; `assistant_off`; `empty` when there is neither text nor file); `endLeft`; the conversation (own, open, not full); `startTurn`; `workOn`; `showTurn` with what `workOn` has just written, so that the call which finished the turn shows its answer even when its grounds overflowed. `startTurn`'s `counted` allows everything until TAS1S04c gives it the limits of a day. Refusals are `VALIDATION` issues `{ path, code }` with the codes of `TURN_REFUSALS`, as `ai.converse` answers its own. A turn, conversation or file that is not the caller's: `NOT_FOUND`, always the same.
 - **`continue`, `turn` and `cancel` are never refused for the mode or a missing feature key of the assistant's parts**: with mode `off` `continue` **ends** the turn (`stopped`, `assistant_off`) with what was saved; a refusal would leave it `working` for a day. When `assistant.core` itself is gone the gate refuses, and the clean-up ends it.
-- **Limits of a day**: `assistant.user_day` (200) and `assistant.tenant_day` (5,000) are members of `FAIR_USE` (`packages/config/src/fair-use.ts`), read by `fairUseOf(ctx.limits)`; counted once a turn with `countDailyKey`, before the model, inside `startTurn`'s `counted`. Metric `assistant_turns`; tokens as `ai_tokens.assistant`. Both `spend` procedures stand in `QUOTA_SITES['ai.tokens_month']` (`packages/api-contract/src/quota.ts`).
-- **At most 3 turns of a user work at a time** (S24): a fourth `send` stores the turn without a lease and answers `working` with `retryAfterMs`; `continue` takes the lease when there is room. The limits of a month are looked at only when a call starts, so 200 turns side by side would pass them.
-- **`TurnDeps`**: `text` from TAS8's server catalog (`assistantText`), `state` from `assistantMode()` and `ctx.features` for now (S04b reads them again). New texts, keys `assistant:progress.<tool>` and `assistant:turn.stopped`, in every language file of `packages/i18n/locales` (`pnpm i18n:test-language` writes `ar-XB.json`) and in the server catalog, which must stay equal.
+- Both `spend` procedures stand in `QUOTA_SITES['ai.tokens_month']` (`packages/api-contract/src/quota.ts`); tokens count as `ai_tokens.assistant`.
+- **No room** (3 turns of this user work already, `store.ts`): `send` has stored the turn and answers `working` with `retryAfterMs`; `continue` takes a lease when there is one. The limits of a month are looked at only when a call starts, so 200 turns side by side would pass them.
+- **`TurnDeps`**: `text` from TAS8's server catalog (`assistantText`), `state` from `assistantMode()` and `ctx.features` for now (S04b reads them again). New texts, keys `assistant:progress.<tool>` and `assistant:turn.stopped`, in `packages/i18n/locales/en.json`, the only written language file (`pnpm i18n:test-language` makes `ar-XB.json` from it), and in the server catalog `assistant/locales/en.json`, which must stay equal.
 - `startedAt` is when the request arrived, if the request context holds it, else the start of the handler (then say so).
 - A provider that is down: `AI_UNAVAILABLE`, and the turn stays `working`. No other error text leaves.
 
 ## Read
 
 - `packages/server/src/procedures/ai.ts` (`converse`, `refusalError`), `procedures/assistant.ts`, `procedures/assistant-files.ts`; `device/mode.ts` (`previewAsked`); `assistant/{mode,run,text}.ts` (`outsideAssistant`), `assistant/rules/**`; `packages/server/src/assistant/turns/work.ts`
-- `docs/HOWTO.md`: "Set `effect` on a new procedure", "Add a fair-use limit key", TAS8's "Tell the assistant about a new procedure"; `packages/server/test/isolation-inputs/assistant.ts`
+- `docs/HOWTO.md`: "Set `effect` on a new procedure", TAS8's "Tell the assistant about a new procedure"; `packages/server/test/isolation-inputs/assistant.ts`
 
 ## Owns
 
-- The contract, handlers, rules rows, catalog keys, `fair-use.ts` and its test, `quota.ts`, isolation inputs; new `packages/server/test/assistant/turn-procedures.test.ts`
-- Can run beside: nothing (every later step builds on it)
+- The contract, handlers, rules rows, catalog keys, `quota.ts`, isolation inputs; new `packages/server/test/assistant/turn-procedures.test.ts`
 
 ## Do not change
 
@@ -42,9 +41,8 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 - Each refusal has a case that proves **nothing was counted and no model asked**, a restricted workspace and a portal visitor too
 - Attack cases of the design: a role taken away between two calls (3); A's turn id used by B and by a colleague in A, on all four (4); `continue` twice at once (11): one answer
-- 201st turn of a user and 5,001st of a tenant: `user_day`, `tenant_day`; repeated with the same id: the same refusal, no model
 - 10 sends of one user at once: 3 work, 7 answer `working` with `retryAfterMs` and finish later; mode `off` between two calls ends the turn
-- A question on the stand-in runs from `send` to a stored conversation that `ai.conversationGet` shows
+- A question on the stand-in runs from `send` to a stored conversation that `ai.conversationGet` shows; one whose `totals` covers 201 records is shown by the `send` or `continue` that finished it and withheld by the next `turn`
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` count the four; the commands below pass and the report has its `Verify: exit 0` line
 
 ## Commands
@@ -68,12 +66,13 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Order of the checks in `send`: anything counted or stored before a refusal is a fault. Try foreign ids on every member of the input. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Order of the checks in `send`: anything counted or stored before a refusal is a fault. Try foreign ids on every member of the input. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 
-Reading the stop again during a call (S04b), the clean-up (S03d), actions (S05), files as content (TAS2).
+The limits of a day (S04c), reading the stop again during a call (S04b), the clean-up (S03d), actions (S05), files as content (TAS2).
 
 ## Rules for this step
 

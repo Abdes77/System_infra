@@ -22,6 +22,7 @@ export type Begin = { decidedBy: 'switch'; also(tx: TenantWriteTx, turn: TurnRow
 - **Depending on an earlier proposal**: a create's result tells the model the record id it will have (`recordId`). A later proposal of the turn may name it: as a link value, or as the record of a workflow. **The server works `depends_on` out from the ids of this turn's rows; it is never taken from the model** (S28). Find out in `checkWrite` (`packages/records/src/store/rights.ts`) and `checkButtonStart` what they say of a record that does not exist yet, and let pass only that one refusal, only for ids of open creates of the same turn and the right type. An update of such a record is refused with `not_saved_yet` and the hint to put the values into the create.
 - `insertProposals` (`ai/proposals.ts`) is written for a conversation; widen it (`{ conversationId, messageSeq, userId } | { turnId, turnKey, dependsOn, userId, … }`), so that there is one insert. `ProposalRow` gains `turnId`, `dependsOn`, `decidedBy`, `procedure`, `input`; `conversationId` and `messageSeq` may be null there. What needs a conversation (`scopeOf`, `proposalHeld`, `lockOpen`, audit details) refuses a row without one with `not_open` and closes nothing; TAS1S06a gives it its rule.
 - **Texts that were cut** (S20): `sendsCutText` looks for the text up to the cut and "…". Our tools also pass `neutral()`, which turns `<` into `‹`, so compare after the same `neutral` on both sides, and refuse a value that equals the stored one but for these signs: a Confirm would overwrite the whole text with its copy.
+- `storeInTurn` sets `run.holdsValues` after a proposal that is no workflow start, and a call that goes on begins with it set when the turn has such a row. In the other direction a proposal with values after an overflow is refused, as `pastBound` does.
 - Audit action `ai.action_propose`: ids, kind, type; never values.
 
 ## Read
@@ -31,7 +32,6 @@ export type Begin = { decidedBy: 'switch'; also(tx: TenantWriteTx, turn: TurnRow
 ## Owns
 
 - `packages/server/src/assistant/turns/proposals.ts`; the four tools in `packages/server/src/assistant/turns/tools.ts`; `ai/{actions,proposals}.ts`; new `packages/server/test/assistant/turn-proposals.test.ts`
-- Can run beside: TAS1S11a, S09a, S12a; TAS1S02e only with care (both touch `tools.ts`)
 
 ## Do not change
 
@@ -44,6 +44,7 @@ export type Begin = { decidedBy: 'switch'; also(tx: TenantWriteTx, turn: TurnRow
 - The 21st proposal is refused with `too_many_proposals`; the chat still stops at 3
 - A deal that names a company proposed before it: stored with `depends_on`; naming a dismissed one, one of another turn, of the wrong type, or an invented id: refused; in reverse order within one step: refused
 - A note of 600 characters read through `list_records`, with and without `<` near the cut, sent back: refused
+- **A proposal, then a `totals` over 201 records, in one call and after going on: the read is refused, the answer is shown and the card can be confirmed**
 - `ai.actionConfirm` for a proposal of a working turn: `not_open`, and its state unchanged; a colleague's or another tenant's: `NOT_FOUND`
 - The commands below pass and the report has its `Verify: exit 0` line
 
@@ -68,8 +69,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Check that no second insert of a proposal exists, that the tolerated refusal cannot be reached with an id the user may not see, and that the hash cannot be equal for two different changes. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Check that no second insert of a proposal exists, that the tolerated refusal cannot be reached with an id the user may not see, and that the hash cannot be equal for two different changes. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

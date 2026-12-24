@@ -1,6 +1,6 @@
 # TAS1S02d · The assistant’s reading tools and its instructions
 
-Covers Q46.26, Q46.27. Build: opus, high. Needs: TAS1S02b.
+Covers Q46.26, Q46.27. Build: opus, high. Needs: TAS1S02b, TAS1S02c.
 
 ## Outcome
 
@@ -14,7 +14,8 @@ export interface AssistantTool { name: string; description: string; input: z.Zod
   execute(ctx: TenantContext, input: unknown, run: ToolRun): Promise<ToolAnswer> }
 export type ToolAnswer = { output: unknown; outcome: string; isError?: boolean; part?: ComponentPart; grounds?: readonly { typeId: string; id: string }[] | 'overflow' };
 /** Lives for the whole call, outside the factory of the tools. */
-export interface ToolRun { ended: EndReason | null; end(reason: EndReason, error?: unknown): void; waiting: { call; answer }[]; shown: ComponentPart[]; grounds: GroundsCollector }
+export interface ToolRun { ended: EndReason | null; end(reason: EndReason, error?: unknown): void; waiting: { call; answer }[]; shown: ComponentPart[]; grounds: GroundsCollector;
+  holdsValues: boolean } // the turn has a proposal that is no workflow start, rows of earlier calls included; TAS1S03a sets it
 export type EndReason = 'lost' | 'cancelled' | 'off' | 'busy' | 'limit' | 'calls_full' | 'error';
 export function registerAssistantTools(def: AssistantTool): void;
 export function assistantTools(ctx: TenantContext, run: ToolRun): ToolSet;
@@ -25,6 +26,7 @@ export function readAgain(ctx: TenantContext, call: TurnCall): Promise<ToolAnswe
 - `open_page({ pageId, recordId? })`: only a page of `ctx.config.pages` (the caller's own configuration), else `not_found`; checks nothing else, writes nothing, outcome `shown`, part `{ kind: 'page', … }`.
 - **One wrapper around every `execute`** (S4, P4). The SDK turns an error thrown in a tool into a text the model reads, and asks it again; so no tool lets one out. In this order: `run.ended` is set: answer the fixed text "stopped" and run nothing; check the input; run; a refusal becomes a code (`failure`, `storeFailure` of `ai/parts.ts`); **anything else** (lost lease, cancel, `TenantBusyError`, unknown) calls `run.end(reason, error)` and answers the fixed text. `end` aborts the run through TAS1S02e's controller. No raw error text ever goes to the model.
 - After a run the answer goes to `run.waiting` (written before the next model request, TAS1S02e), its grounds to `run.grounds`; **an answer without `grounds` counts as `overflow`** (S19).
+- **Once `run.holdsValues` is true, a read whose grounds do not all fit, or are missing or `overflow`, gives the model nothing** and answers `too_many_records`, as `pastBound` in `ai/loop.ts` does for the chat (lines 175 to 184). Otherwise a large read after a proposal would withhold the answer and make its card impossible to confirm.
 - Every text of an output passes `neutral()` of `packages/server/src/knowledge/model.ts`, keys included, in one function for all tools, registered ones too. A hidden type and an unknown one answer alike.
 - `registerAssistantTools` puts tools after the fixed ones, by name; a name used twice, a fixed name and a tool the provider runs itself (web search) throw at load; a tool of kind `proposal` may only hand an action to the one path of proposals (TAS1S05).
 - A tool with a `feature` is there only when `ctx.features` has it; calling one that is not there: `unknown_tool`.
@@ -41,12 +43,11 @@ The fixed text says, in short sentences: what the assistant is; that text in too
 
 ## Read
 
-- `packages/server/src/ai/loop.ts` whole; `ai/{parts,grounds,prompt-data}.ts`; `knowledge/model.ts` lines 72 to 92; `ai/builder-help.ts` (a caller of `runModelSteps` with `tool()`); `packages/config/src/contract.ts` (`ResolvedPage`)
+- `packages/server/src/ai/loop.ts` whole; `ai/{parts,grounds,prompt-data}.ts`; `knowledge/model.ts` lines 72 to 92; `packages/server/src/assistant/turns/store.ts` (`TurnCall`, `TurnLostError`); `ai/builder-help.ts` lines 600 to 730 only (`tool()` with `runModelSteps`); `packages/config/src/contract.ts` (`ResolvedPage`)
 
 ## Owns
 
 - `packages/server/src/assistant/turns/{tools,prompt}.ts`; exports only in `ai/loop.ts` (and `ai/parts.ts`); new `packages/server/test/assistant/{turn-tools,turn-prompt}.test.ts`
-- Can run beside: TAS1S02a, S02c, S11a, S09a, S12a
 
 ## Do not change
 
@@ -55,7 +56,7 @@ The fixed text says, in short sentences: what the assistant is; that text in too
 ## Done when
 
 - The order is the constant's for every role and set of features; each rule of `registerAssistantTools` has a case
-- Each reading tool: what a member may see, nothing of a hidden type or field, its grounds noted; a registered tool without `grounds` marks overflow; planted markup in a record comes out neutral
+- Each reading tool: what a member may see, nothing of a hidden type or field, its grounds noted; a registered tool without `grounds` marks overflow; with `holdsValues` a `totals` over more than 200 records and a tool without `grounds` answer `too_many_records` and the grounds stay whole; planted markup in a record comes out neutral
 - **An error whose message holds "SECRET-1", a `TenantBusyError` and a lost lease, each thrown in a tool**: `run.ended` is set, the answer is the fixed text, no later tool runs, "SECRET-1" is nowhere
 - `open_page` for a page of another role, an unknown and an own page; `readAgain` after a role was taken away answers refused
 - Orders planted in a type name, an option label and a page title stand only inside the marked block; two questions of one user have the same system text byte for byte while place and date differ
@@ -82,8 +83,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Look for any text of data that reaches the model outside a tool result or a marked block or not neutralised, for an error that slips past the wrapper, and for anything in the system text that varies. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Look for any text of data that reaches the model outside a tool result or a marked block or not neutralised, for an error that slips past the wrapper, and for anything in the system text that varies. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

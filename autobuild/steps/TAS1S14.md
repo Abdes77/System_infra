@@ -8,47 +8,50 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 ## Outcome
 
-The finished track is measured on its final code, and the numbers are written down. You change no product code. What fails is reported, not repaired: `STATUS: BLOCKED` with the command, its last 40 lines, and whether it fails twice.
+The finished track is measured once, on its final code. **The gate of this step is that one real run** (about 3 hours): the full `pnpm verify`, the browser suite, the frozen-file checks and every KPI with `--gate`. You do **not** run them. You prepare what the gate and the merge need, and read K3, which has no gate.
 
-Run, one after the other and nothing beside them (together about 3 hours):
-
-1. `pnpm verify` to its end. `pnpm accept:run --only verify` is **not** used: that suite stops at 1,000 seconds, the full run takes 1,000 to 1,600 on this machine, and a limit is never raised. This differs from the spec's acceptance command: one DECISIONS line.
-2. `pnpm accept:run --only check:selftest --strict`, `pnpm accept:run --only test:e2e --strict`.
-3. `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed` (first `git fetch -q --unshallow origin`).
-4. The KPIs with `--gate`: `kpi:k1`, `kpi:k2`, `kpi:k4`, `kpi:k5`, `kpi:k6`, `kpi:k7`, `kpi:ai`, `kpi:assistant`; `pnpm kpi:k3` is read and compared.
+`pnpm accept:run --only verify` is not used: that suite stops at 1,000 seconds, the full run takes 1,000 to 1,600 on this machine, and a limit is never raised. This differs from the spec's acceptance command: one DECISIONS line.
 
 **Report** (`autobuild/reports/TAS1S14.md`), these lines from the first character:
 
-- `Before (branch start):` K3, K5, K6 and K7 as `docs/KPI_LOG.md` has them before this track's first commit, beside today's numbers. "Not worse" means within the spread of the last three readings; say which.
-- `KPI:` one line each for KAS3, KAS4 and KAS16 (stand-in), KAS6, KAS7, KAS8, KAS10, K1, K2, K4; KAS5, KAS11 and the live parts: `not live`.
-- `Deploy:` what the merge needs, in order: migrations `4610`, `4611`; no new variable; feature keys stay off; the worker has a new job. Whether an old server works with the new tables (K4).
+- `Before (branch start): K3 <n>, K5 <n>, K6 <n>, K7 <n>`: the last readings in `docs/KPI_LOG.md` before this track's first commit, each with its number and date. Below it, K3 of now beside it: "not worse" means within the spread of the last three readings; worse is `STATUS: BLOCKED`.
+- `Deploy:` what the merge needs, in order: migrations `4610`, `4611`; no new variable; feature keys stay off; the worker has a new job. Whether an old server works with the new tables (the K4 reading of TAS1S01).
 - `Deleted files:` from `git diff --diff-filter=D --name-only $(git merge-base origin/main HEAD)`, or `none`.
-- `For the closing merge:` what the session must still do: the text for `docs/plan/COSTS.md` (TAS1S15), the four extra columns that `docs/design/part-46.md` section 3 does not show, open questions about acceptance suites from S10 and S12b, lines in `autobuild/FABLE_OWED.md` if there are any.
+- `For the closing merge:` what the session must still do: the text for `docs/plan/COSTS.md` (from TAS1S15), the five extra columns that `docs/design/part-46.md` section 3 does not show, the questions about acceptance suites from S10b and S12b, a line in `autobuild/FABLE_OWED.md` if there is one.
 
-Each KPI reading gets its row in `docs/KPI_LOG.md` (the scripts write it; look that the step says TAS1S14: `KAS_STEP`, `K3_STEP`, `K4_STEP`, `KX_STEP`).
+**A red gate is not repaired by trying again.** You may not change product code, and a second attempt costs three hours. The session reads the gate's log, plans a repair step before this one, and runs this step again after it.
 
 ## Read
 
-- This brief, `docs/KPI_LOG.md`, `autobuild/state.json`, the reports of the steps
+- This brief; `docs/KPI_LOG.md`; of the reports only `Question for the chain session:` in TAS1S10b and TAS1S12b, and the verdict in `TAS1S13.review.md`
 
 ## Owns
 
-- `autobuild/reports/TAS1S14.md`, rows in `docs/KPI_LOG.md`, one line in `docs/DECISIONS.md`
-- Can run beside: nothing
+- `autobuild/reports/TAS1S14.md`, one line in `docs/DECISIONS.md`; what the commands themselves write: rows in `docs/KPI_LOG.md`, `autobuild/kpi.json`, `docs/acceptance/suites.json`
 
 ## Do not change
 
 - Everything else.
 
+## Commands
+
+```sh
+pg_ctlcluster 16 main start
+mkdir -p .tmp/tas1; nohup setsid sh -c 'K3_STEP=TAS1S14 pnpm kpi:k3 > .tmp/tas1/k3.log 2>&1; echo "END exit $?" >> .tmp/tas1/k3.log' > /dev/null 2>&1 &
+timeout 580 bash -c 'until grep -q "^END" .tmp/tas1/k3.log 2>/dev/null; do sleep 10; done'; tail -n 5 .tmp/tas1/k3.log
+```
+
+Repeat the last line until `END` shows. Nothing else runs beside it.
+
 ## Done when
 
-- Every command above ended with exit 0 on the final code, or the report is `STATUS: BLOCKED`
-- Every earlier step's review is applied (`autobuild/state.json`), TAS1S13's says `Verdict: ships`
-- The report has the five lines above, with numbers and not words
+- `docs/KPI_LOG.md` has a K3 row with step TAS1S14
+- The report has the four lines above, with numbers and not words
+- `docs/DECISIONS.md` has the line of TAS1S14
 
 ## Out of scope
 
-Repairs, documents (S15), the merge.
+Repairs, documents (S15; it also writes the KPI table from the gate), the merge.
 
 ## Rules for this step
 

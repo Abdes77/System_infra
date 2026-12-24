@@ -6,10 +6,17 @@
   "verify_timeout_s": 1000,
   "max_attempts": 4,
   "models": [
-    "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
+  ],
+  "notes": [
+    "Boundary: TAS1S01 to TAS1S12a need nothing of TAS8; every step from TAS1S04 on does (its title says \"after TAS8\"). Before the first of them the session runs the precondition test of its brief itself (packages/server/src/assistant/ has decide, runAction, cardOf). While it fails: node autobuild/ab.mjs pause \"waits for TAS8\"; no agent is issued. The test stays in the briefs as a safety net.",
+    "Models: only sonnet and opus are listed, so no retry and no third review climbs to Fable. TAS1S13: after its build has passed and just before its review is issued, the session reads the Fable usage; under 70 % it adds fable to models, sets the review of TAS1S13 to fable, high, and runs replan (not earlier, or build retries climb to Fable; take fable out again after that review); otherwise autobuild/FABLE_OWED.md gets the line \"| TAS1 | TAS1S13 | ... |\". The gate of TAS1S13 fails when neither was done.",
+    "Before TAS1S13 is issued, a Sonnet agent may draft the table of the points S1 to S28 and P1 to P26 of the two readings with file and line in autobuild/wip/TAS1-points.md; the builder of TAS1S13 checks it.",
+    "TAS1S14: its gate is the one real acceptance run, about 3 hours. A red gate is not tried again: the session replans a repair step before it.",
+    "After TAS1S10a and TAS1S10b the session lowers the limits of their KPI checks (2,400 s) to what was measured plus room.",
+    "Side by side only in a separate worktree with its own database and its own full verify; steps run one after the other in this checkout. Pairs with disjoint files (docs/DECISIONS.md aside) and no dependency path: S01 with S02a, S02b, S09a, S11a, S12a; S02a with S02b, S02c, S02d, S09a, S11a, S12a; S02b with S02c, S09a, S12a; S09a with any step but S09b and later ones that need it; S12a with any but S12b, S13 and later; S11a with any server step (S02c to S10b, S12b) but not S11b; S07 with S04b, S03d, S05, S06b, S06c; S11b with S07, S08, S09b, S10a, S10b, S12b; S12b with S09b, S10a, S10b. (All ids begin with TAS1.) Not S09b with S10a: both repair files of the turn.",
+    "Design: five columns of tenant.assistant_turns (attempts, cut_steps, grounds, grounds_overflow, yes_statement_hash) are not in docs/design/part-46.md section 3; the session adds them there when it closes the track."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYh99g942KikmZkmKss",
   "requirements": {
@@ -70,7 +77,7 @@
       "name": "Our own share of one call",
       "target": "<= 400 ms at p95",
       "how": "pnpm kpi:assistant --only KAS6 --gate",
-      "step": "TAS1S10"
+      "step": "TAS1S10b"
     },
     {
       "id": "KAS6-live",
@@ -84,21 +91,21 @@
       "name": "200 turns with 60 saves, killed and sent twice",
       "target": "0 lost, 0 double",
       "how": "pnpm kpi:assistant --only KAS7 --gate",
-      "step": "TAS1S10"
+      "step": "TAS1S10a"
     },
     {
       "id": "KAS8",
       "name": "5,000 tenants, 1,000,000 turns: statements of one send",
       "target": "<= 50 ms at p95 together, index scans only, clean-up <= 1 s a tenant",
       "how": "pnpm kpi:assistant --only KAS8 --gate",
-      "step": "TAS1S10"
+      "step": "TAS1S10b"
     },
     {
       "id": "KAS10",
       "name": "Last model request and last save after switching off",
       "target": "<= 30 s (one tenant), <= 10 s (all)",
       "how": "pnpm kpi:assistant --only KAS10 --gate",
-      "step": "TAS1S10"
+      "step": "TAS1S10b"
     },
     {
       "id": "KAS11",
@@ -340,9 +347,9 @@
       "title": "The shapes of a turn",
       "milestone": "M1",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Schemas with every member written down here and a mirror type; no behaviour. Sonnet at medium, reviewed by Opus because all later steps and TAS7 build on the names.",
+      "model": "opus",
+      "effort": "high",
+      "why": "Touches api-contract, blocks, server and runtime, and decides how the old chat treats new states: a step across packages, so Opus at high.",
       "depends_on": [],
       "covers": [
         "Q46.21"
@@ -486,7 +493,8 @@
       "effort": "high",
       "why": "The tools decide what a model is given of a tenant’s data, and the instructions are judged by no unit test. Opus at high, independent review.",
       "depends_on": [
-        "TAS1S02b"
+        "TAS1S02b",
+        "TAS1S02c"
       ],
       "covers": [
         "Q46.26",
@@ -1132,24 +1140,20 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "The door to the assistant: refusals, counting, isolation, across contract, server and tests. Opus at high, independent review.",
+      "why": "The door to the assistant: refusals and isolation, across contract, server and tests. Opus at high, independent review.",
       "depends_on": [
         "TAS1S02a",
         "TAS1S02b",
-        "TAS1S03c",
-        "TAS1S11a",
-        "TAS1S09a",
-        "TAS1S12a"
+        "TAS1S03c"
       ],
       "covers": [
         "Q46.21",
-        "Q46.33",
         "Q46.35",
         "Q46.39"
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant packages/server/test/isolation packages/api-contract/test packages/config/test/fair-use.test.ts packages/server/test/billing-stage/matrix.test.ts packages/i18n; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant packages/server/test/isolation packages/api-contract/test packages/config/test/fair-use.test.ts packages/server/test/billing-stage/matrix.test.ts packages/i18n",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/i18n; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/i18n",
           "timeout_s": 1500
         },
         {
@@ -1208,7 +1212,82 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S04c",
+      "title": "after TAS8: the limits of a day",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Counting against races and repeats, across config and server; it bounds what a user can cost. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S04"
+      ],
+      "covers": [
+        "Q46.33"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-limits.test.ts packages/server/test/assistant/turn-procedures.test.ts packages/config/test/fair-use.test.ts packages/server/test/limits; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-limits.test.ts packages/server/test/assistant/turn-procedures.test.ts packages/config/test/fair-use.test.ts packages/server/test/limits",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S04c.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S04c.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S04c.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S04c: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S04c'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -1279,7 +1358,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -1300,8 +1381,8 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-expire.test.ts packages/server/test/assistant/turn-end.test.ts packages/server/test/isolation/jobs.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-expire.test.ts packages/server/test/assistant/turn-end.test.ts packages/server/test/isolation/jobs.test.ts",
-          "timeout_s": 1200
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-expire.test.ts packages/server/test/assistant/turn-end.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-expire.test.ts packages/server/test/assistant/turn-end.test.ts",
+          "timeout_s": 900
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
@@ -1355,7 +1436,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -1369,7 +1452,7 @@
       "why": "Opens every procedure to the assistant behind TAS8’s gate; one wrong class would let planted text act. Opus at high, independent review.",
       "depends_on": [
         "TAS1S04b",
-        "TAS1S03d"
+        "TAS1S04c"
       ],
       "covers": [
         "Q46.26",
@@ -1381,8 +1464,8 @@
           "timeout_s": 1500
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
-          "timeout_s": 1500
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-valid.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-valid.test.ts",
+          "timeout_s": 900
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1432,7 +1515,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -1504,7 +1589,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -1575,7 +1662,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -1588,7 +1677,7 @@
       "effort": "high",
       "why": "Decides which words of the user allow a save; the input to it comes from the browser. Opus at high, independent review.",
       "depends_on": [
-        "TAS1S04"
+        "TAS1S04c"
       ],
       "covers": [
         "Q46.31"
@@ -1646,7 +1735,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -1660,7 +1751,8 @@
       "why": "The only place where something is saved unasked; the most dangerous step of the track. Opus at high, independent review; TAS1S13 reads it again on Fable.",
       "depends_on": [
         "TAS1S06c",
-        "TAS1S07"
+        "TAS1S07",
+        "TAS1S04b"
       ],
       "covers": [
         "Q46.30"
@@ -1671,8 +1763,8 @@
           "timeout_s": 1500
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
-          "timeout_s": 1500
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-valid.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-valid.test.ts",
+          "timeout_s": 900
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1722,7 +1814,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -1735,7 +1829,8 @@
       "effort": "high",
       "why": "Proves the walls with an obeying model; a wrong harness would prove nothing. Opus at high, independent review.",
       "depends_on": [
-        "TAS1S08"
+        "TAS1S08",
+        "TAS1S09a"
       ],
       "covers": [
         "Q46.36",
@@ -1796,18 +1891,19 @@
         "playwright.pwa.config.ts",
         "e2e",
         "packages/db/migrations",
-        "packages/server/test/assistant/injection-cases.ts"
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
     {
-      "id": "TAS1S10",
-      "title": "after TAS8: killed, repeated, many tenants, switched off",
+      "id": "TAS1S10a",
+      "title": "after TAS8: killed and repeated (KAS7)",
       "milestone": "M4",
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "A measuring script with killed processes and a million rows: its honesty is the proof of the track. Opus at high, independent review.",
+      "why": "A harness that kills processes at named points; its honesty is the proof that nothing is lost or doubled. Opus at high, independent review.",
       "depends_on": [
         "TAS1S08",
         "TAS1S03d"
@@ -1817,20 +1913,12 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in tools/kpi/test; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test tools/kpi/test",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in tools/kpi/test packages/server/test/assistant/kill-points.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test tools/kpi/test packages/server/test/assistant/kill-points.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10 pnpm kpi:assistant --only KAS7 --gate",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10a pnpm kpi:assistant --only KAS7 --gate",
           "timeout_s": 2400
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10 pnpm kpi:assistant --only KAS8 --gate",
-          "timeout_s": 2400
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10 pnpm kpi:assistant --only KAS6,KAS10 --gate",
-          "timeout_s": 1500
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1844,8 +1932,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S10.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S10.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S10.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
-        "grep -qE '^- TAS1S10: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S10'; exit 1; }"
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S10a.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S10a.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S10a.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S10a: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S10a'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1879,7 +1967,94 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S10b",
+      "title": "after TAS8: speed, many tenants, switched off (KAS3, KAS6, KAS8, KAS10)",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A million rows, query plans and a stop measured with full caches: Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S09b",
+        "TAS1S10a"
+      ],
+      "covers": [
+        "Q46.37"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in tools/kpi/test; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test tools/kpi/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10b pnpm kpi:assistant --only KAS3 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10b pnpm kpi:assistant --only KAS6,KAS10 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10b pnpm kpi:assistant --only KAS8 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S10b.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S10b.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S10b.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S10b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S10b'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -1955,7 +2130,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -1984,7 +2161,7 @@
           "timeout_s": 600
         },
         "git diff --quiet HEAD -- packages/server/test/ai-eval/cases || { echo \"the frozen cases were changed\"; exit 1; }",
-        "grep -q \"46.TAS1\" docs/HUMAN_TODO.md || { echo \"docs/HUMAN_TODO.md has no item 46.TAS1-...\"; exit 1; }",
+        "grep -E \"46\\.TAS1-2\\b\" docs/HUMAN_TODO.md | grep -q \"assistant.autosave\" || { echo \"docs/HUMAN_TODO.md has no line 46.TAS1-2 with assistant.autosave\"; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -2033,6 +2210,7 @@
         "playwright.pwa.config.ts",
         "e2e",
         "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
         "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
@@ -2044,10 +2222,10 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Reads isolation, permissions and saving unasked before the merge: COORDINATION section 13, point 1, asks for Fable at high as the independent reviewer; a builder on Opus prepares and repairs.",
+      "why": "Reads isolation, permissions and saving unasked before the merge. COORDINATION section 13, point 1, wants its review on Fable at high: the plan says Opus so that no retry climbs to Fable, and the session switches the review just before it is issued (see the notes of the plan).",
       "depends_on": [
         "TAS1S09b",
-        "TAS1S10",
+        "TAS1S10b",
         "TAS1S11b",
         "TAS1S12b"
       ],
@@ -2058,8 +2236,8 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant packages/server/test/ai packages/server/test/isolation; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant packages/server/test/ai packages/server/test/isolation",
-          "timeout_s": 1800
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant packages/server/test/ai; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant packages/server/test/ai",
+          "timeout_s": 1500
         },
         "for n in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -qE \"^Q$n: (holds|repaired \\(F-TAS1-[0-9]+\\))\" autobuild/reports/TAS1S13.md || { echo \"no answer Q$n in the report\"; exit 1; }; done",
         "node tools/checks/findings.mjs --closed TAS1S13",
@@ -2092,7 +2270,7 @@
         "grep -qE '^- TAS1S13: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S13'; exit 1; }"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "protect": [
@@ -2114,7 +2292,6 @@
         "autobuild/specs",
         "autobuild/kit",
         "autobuild/reviews",
-        "tools/kpi",
         "tools/checks",
         "tools/accept",
         "tools/verify.mjs",
@@ -2124,7 +2301,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -2135,7 +2314,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs commands and writes down what they say; no judgment, so Sonnet at medium and no review.",
+      "why": "The gate runs the commands; the builder only writes down facts from git and the KPI log. No judgment, so Sonnet at medium and no review.",
       "depends_on": [
         "TAS1S13"
       ],
@@ -2147,9 +2326,11 @@
         "Q46.39"
       ],
       "checks": [
-        "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\",\"utf8\"));const bad=[\"TAS1S01\",\"TAS1S02a\",\"TAS1S02b\",\"TAS1S02c\",\"TAS1S02d\",\"TAS1S02e\",\"TAS1S03a\",\"TAS1S06a\",\"TAS1S03b\",\"TAS1S03c\",\"TAS1S11a\",\"TAS1S09a\",\"TAS1S12a\",\"TAS1S04\",\"TAS1S04b\",\"TAS1S03d\",\"TAS1S05\",\"TAS1S06b\",\"TAS1S06c\",\"TAS1S07\",\"TAS1S08\",\"TAS1S09b\",\"TAS1S10\",\"TAS1S11b\",\"TAS1S12b\",\"TAS1S13\"].filter((i)=>s.steps?.[i]?.review!==\"applied\");if(bad.length){console.error(\"review not applied: \"+bad.join(\", \"));process.exit(1)}'",
+        "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\",\"utf8\"));const bad=[\"TAS1S01\",\"TAS1S02a\",\"TAS1S02b\",\"TAS1S02c\",\"TAS1S02d\",\"TAS1S02e\",\"TAS1S03a\",\"TAS1S06a\",\"TAS1S03b\",\"TAS1S03c\",\"TAS1S11a\",\"TAS1S09a\",\"TAS1S12a\",\"TAS1S04\",\"TAS1S04c\",\"TAS1S04b\",\"TAS1S03d\",\"TAS1S05\",\"TAS1S06b\",\"TAS1S06c\",\"TAS1S07\",\"TAS1S08\",\"TAS1S09b\",\"TAS1S10a\",\"TAS1S10b\",\"TAS1S11b\",\"TAS1S12b\",\"TAS1S13\"].filter((i)=>s.steps?.[i]?.review!==\"applied\");if(bad.length){console.error(\"review not applied: \"+bad.join(\", \"));process.exit(1)}'",
         "grep -qE '^Verdict: ships' autobuild/reports/TAS1S13.review.md || { echo 'the independent review does not say \"Verdict: ships\"'; exit 1; }",
-        "for w in 'Before (branch start):' 'KPI:' 'Deploy:' 'Deleted files:' 'For the closing merge:'; do grep -q \"^$w\" autobuild/reports/TAS1S14.md || { echo \"the report lacks a line that starts with $w\"; exit 1; }; done",
+        "for w in 'Before (branch start):' 'Deploy:' 'Deleted files:' 'For the closing merge:'; do grep -q \"^$w\" autobuild/reports/TAS1S14.md || { echo \"the report lacks a line that starts with $w\"; exit 1; }; done",
+        "for k in K3 K5 K6 K7; do grep -qE \"^Before \\(branch start\\):.*\\b$k [^,]*[0-9]\" autobuild/reports/TAS1S14.md || { echo \"the line Before has no number for $k\"; exit 1; }; done",
+        "grep -qE '^\\|[^|]*\\| *TAS1S14 *\\| *K3 *\\|' docs/KPI_LOG.md || { echo 'docs/KPI_LOG.md has no K3 row of TAS1S14'; exit 1; }",
         "grep -qE '^- TAS1S14: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S14'; exit 1; }",
         {
           "cmd": "git fetch -q --unshallow origin 2>/dev/null || true; node tools/checks/frozen.mjs --reviewed",
@@ -2234,7 +2415,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     },
@@ -2245,7 +2428,7 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Writes down what is built, from code and reports; Sonnet at medium, and a second Sonnet compares each sentence with the code, as the spec says.",
+      "why": "Writes down what is built, from code and reports: Sonnet at medium. The review is Opus at high as section 13 says for every step (the spec’s table says Sonnet): the threat model and the rule about assistant.autosave are in it.",
       "depends_on": [
         "TAS1S14"
       ],
@@ -2254,7 +2437,8 @@
       ],
       "checks": [
         "grep -q '^## The assistant (track TAS1)' docs/ARCHITECTURE.md && grep -q '^## Give the assistant a tool' docs/HOWTO.md && grep -q '^## Read an evaluation report' docs/HOWTO.md && grep -q '^## The assistant' docs/RUNBOOK.md && grep -q 'assistant_turns' docs/THREAT_MODEL.md || { echo 'a section is missing'; exit 1; }",
-        "grep -q '46.TAS1' docs/HUMAN_TODO.md && grep -q 'assistant.autosave' docs/RUNBOOK.md || { echo 'the rule about assistant.autosave is missing'; exit 1; }",
+        "grep -E '46\\.TAS1-3\\b' docs/HUMAN_TODO.md | grep -q 'ai.tokens_month' && grep -q 'assistant.autosave' docs/RUNBOOK.md || { echo 'item 46.TAS1-3 with ai.tokens_month, or the rule about assistant.autosave, is missing'; exit 1; }",
+        "for k in KAS3 KAS4 KAS6 KAS7 KAS8 KAS10 KAS16 K1 K2 K3 K4 K5 K6 K7; do grep -qE \"^KPI: $k .*[0-9]\" autobuild/reports/TAS1S15.md || { echo \"the report has no KPI line with a number for $k\"; exit 1; }; done",
         "for w in 'For the track session: docs/plan/COSTS.md'; do grep -q \"^$w\" autobuild/reports/TAS1S15.md || { echo \"the report lacks a line that starts with $w\"; exit 1; }; done",
         "node tools/checks/findings.mjs --schema",
         "node tools/checks/findings.mjs --report",
@@ -2265,8 +2449,8 @@
         "grep -qE '^- TAS1S15: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S15'; exit 1; }"
       ],
       "review": {
-        "model": "sonnet",
-        "effort": "medium"
+        "model": "opus",
+        "effort": "high"
       },
       "protect": [
         "packages/blocks/test/contract",
@@ -2297,7 +2481,9 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "e2e",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts",
+        "packages/server/test/ai-eval/cases"
       ],
       "skip_verify": true
     }

@@ -7,26 +7,27 @@ Covers Q46.29, Q46.28. Build: opus, high. Needs: TAS1S03a.
 `confirmProposal` and `dismissProposal` (`packages/server/src/ai/actions.ts`) also decide proposals made in a turn, for T13B's three kinds. Kind `action` follows in TAS1S06b on the same path.
 
 ```ts
-export function confirmProposal(ctx: TenantContext, id: string, by?: { decidedBy: 'user' | 'words' | 'switch'; lease?: Lease; begun?: 'now' | 'before' }): Promise<…as today…>;
-// default: { decidedBy: 'user' }. `begun`: the row is `running` already: 'now' by this very call (its first run), 'before' by an earlier one (a repeat)
+export function confirmProposal(ctx: TenantContext, id: string, by?: { decidedBy: 'user' | 'words' | 'switch'; lease?: Lease; begun?: 'now' | 'before'; also?(tx: TenantWriteTx): Promise<void> }): Promise<…as today…>;
+// default: { decidedBy: 'user' }. `begun`: the row is `running` already: 'now' by this very call (its first run), 'before' by an earlier one (a repeat).
+// `lease`: the turn of the CALLER. `also` runs in the transaction that sets `running`, only when this call set it.
 ```
 
 - **Two ways to begin, one meaning** (P5). T13B's row stays `proposed` with `decided_at` set; new code writes `running` for proposals with a `turn_id`. `isBegun` = `running`, or `proposed`/`failed` with `decided_at`. Every place that compares states uses it: `showParts`, `settle`, `lockOpen`, `refuseUnlessProposed`, `markFailed` (which today marks only `proposed`), `markConfirmed`, `markDismissed`. Rows and running servers of the old form keep working.
 - **To `running` in one statement** that checks the state, the hour and, inside a turn, `state = 'working' and lease_id = mine` under the turn's lock. After a cancel nothing new starts; what was `running` before it is finished. A caller whose statement changed no row reads what it finds.
 - **Who may decide a proposal without a conversation** (S16): only the call that holds the turn's lease, with the turn's `access_digest` compared under the lock. From `ai.actionConfirm` such a row is refused with `not_open`, whether the turn works, was cancelled or ended `access_changed`; nothing is closed. A plain "no conversation means open" would let anyone confirm without digest and grounds.
+- **`lease` is the caller's turn, not always the proposal's**: it must equal the proposal's `turn_id` only while the proposal has no conversation. A "yes" (TAS1S06c) is a **new** turn that confirms a proposal of an earlier, ended one; it writes its own entry through `also`. Every start with a lease checks that turn as above. Lock order: conversation, the caller's turn, proposal.
 - **Grounds inside a turn** are those of the turn's row, not of a message.
 - **`failed` only for a refusal of a first run** (P6). `INTERNAL` and `TENANT_BUSY` leave the row `running`. On a repeat: first look for evidence (`carriedOut`: the version by command id, or the run by its trigger key): found: `confirmed`; not found: run again with the **same** command id; refused then (role, feature or quota gone): the row goes `failed` only because the evidence says that nothing was written. Marking it `confirmed` needs no lease: a late finisher may always do that. The hour counts at the start, not for a begun one.
 - **Order**: every id of `depends_on` must be `confirmed`, read under lock: else the new code `confirm_first` (also while it is `running`), and the proposal stays `proposed`. When one of them is `dismissed`, `failed` or expired, the later one is **shown** as `expired`; `expired` is worked out when read, never written.
-- The audit row `ai.action_confirm` gains `decidedBy` and `turnId`; ids, kind and type as today, never values. Lock order: conversation, turn, proposal.
+- The audit row `ai.action_confirm` gains `decidedBy` and `turnId`; ids, kind and type as today, never values.
 
 ## Read
 
-- `packages/server/src/ai/actions.ts` from "confirm and dismiss", `ai/proposals.ts` whole, `procedures/ai.ts` (`refusalError`), `packages/server/src/assistant/turns/{store,proposals}.ts`; `packages/server/test/ai/actions.test.ts` (how two presses and a crash are tried)
+- `packages/server/src/ai/actions.ts` from "confirm and dismiss", `ai/proposals.ts` whole, `procedures/ai.ts` (`refusalError`), `packages/server/src/assistant/turns/{store,proposals}.ts`; of `packages/server/test/ai/actions.test.ts` (108 kB) only the cases "T13B case 2" (two presses, a crash; lines 1044 to 1215, 1511 to 1540, 1659 to 1700, 2273 to 2310)
 
 ## Owns
 
 - `ai/{actions,proposals}.ts`; `refusalError` in `procedures/ai.ts` if it needs the new code; new `packages/server/test/assistant/turn-confirm.test.ts`
-- Can run beside: TAS1S02e, S11a, S09a, S12a
 
 ## Do not change
 
@@ -42,6 +43,7 @@ export function confirmProposal(ctx: TenantContext, id: string, by?: { decidedBy
 - **Killed at begin, after the save, and before the mark, for create, update and workflow**: the next confirm ends in `confirmed` with one record; a row begun by the old code too
 - **Saved, killed, then the role is taken away: the repeat says `confirmed`, not `failed`**; an `INTERNAL` after the commit never says `failed`
 - Cancel between the look and `running`: nothing starts; a lease another call took: nothing starts
+- A new turn confirms a proposal of an ended one, with `also`: entry and `running` together or not at all; with another call's lease: nothing
 - Through `ai.actionConfirm`, proposals of a working, a cancelled and an `access_changed` turn: `not_open`; a colleague's id: `NOT_FOUND`
 - `confirm_first` while the first is open or `running`; shown `expired` when it is dismissed, failed or over; after confirming it the second works and the link is there
 - The chat's suites pass with no file changed; the commands below pass and the report has its `Verify: exit 0` line
@@ -67,8 +69,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Two begin mechanisms live side by side: look for a reader that knows only one. Try every pair of confirm, dismiss, cancel, expiry and a dead call. Look for a save that ends as `failed`. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Two begin mechanisms live side by side: look for a reader that knows only one. Try every pair of confirm, dismiss, cancel, expiry and a dead call. Look for a save that ends as `failed`. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

@@ -34,7 +34,6 @@ Also exported: `isTimeout(error: unknown): boolean`, true for the `DOMException`
 ## Owns
 
 - `adapters/model.ts`, `ai/tasks.ts`; `packages/server/test/ai/model-steps.test.ts`, `tasks.test.ts` (cases added, the list extended)
-- Can run beside: TAS1S01, S02b, S09a, S12a
 
 ## Do not change
 
@@ -74,8 +73,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Check that no present caller sends anything new, and that a timeout never becomes a `ModelUnavailableError` or the reverse. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Check that no present caller sends anything new, and that a timeout never becomes a `ModelUnavailableError` or the reverse. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

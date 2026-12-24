@@ -8,7 +8,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 ## Outcome
 
-After staff switch the assistant off, or take the key from one tenant, no model request starts and no save runs later than 10 seconds (all tenants) or 30 seconds (one tenant). TAS1S10 measures it (KAS10).
+After staff switch the assistant off, or take the key from one tenant, no model request starts and no save runs later than 10 seconds (all tenants) or 30 seconds (one tenant). TAS1S10b measures it (KAS10).
 
 - **`ctx.features` is fixed when a request starts**, from a cache of 30 seconds, and a call then works for up to 25 more: together too long (S15). So `TurnDeps.state` reads the tenant's state again through the runtime reader (`packages/server/src/middleware/runtime.ts`): its cached value before each step, `fresh` before each save. `featuresOn` needs `assistant.core`, `ai.chat`, `ai.history`, `ai.actions`, and the tenant's status and billing state must still allow it. Find out how a handler reaches the app's reader and give it to `TurnDeps` in the one way the request context already uses; no second cache and no import of `billing/` or `auth/`.
 - The mode comes from `assistantMode()` (TAS8: a cache of 5 seconds and at most 4 for a read).
@@ -23,7 +23,6 @@ After staff switch the assistant off, or take the key from one tenant, no model 
 ## Owns
 
 - The wiring of `TurnDeps.state`; refusals in `procedures/assistant-files.ts`; one sentence in `docs/HUMAN_TODO.md`; new `packages/server/test/assistant/turn-stop.test.ts`
-- Can run beside: TAS1S03d, S11b, S07 (S07 touches neither file)
 
 ## Do not change
 
@@ -59,12 +58,13 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Add the times up from the switch to the last possible request, with every cache just filled. Look for a save that asks the state only at the start of the call. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Add the times up from the switch to the last possible request, with every cache just filled. Look for a save that asks the state only at the start of the call. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 
-The stop at a confirm (S06b), the measurement (S10), staff screens.
+The stop at a confirm (S06b), the measurement (S10b), staff screens.
 
 ## Rules for this step
 

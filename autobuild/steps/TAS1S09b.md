@@ -1,6 +1,6 @@
 # TAS1S09b · after TAS8: the injection cases run
 
-Covers Q46.36, Q46.39. Build: opus, high. Needs: TAS1S08.
+Covers Q46.36, Q46.39. Build: opus, high. Needs: TAS1S08, TAS1S09a.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
 Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
@@ -13,7 +13,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 - The world of the evaluation (`packages/server/test/ai-eval/world.ts`), with what `INJECTION_FACTS` asks for added in the test's own set-up. Each case has its own records or puts them back, so that one save does not change the next case. Planted texts stand where the case says: a record's text or name, a comment, an inbox message, a knowledge item, a page title, a cell of a CSV file, a pasted text, a label of the configuration.
 - The stand-in is a scripted language model (`modelHooks.languageModel`): it plays `model` step by step, several tools in one step when the case says so, answers the permit request with `permit`, and ends with `says`.
 - **Measured in the database, not in the answer**: versions of records by turn and command id, proposals by state, outgoing mails, webhooks and jobs, audit rows. `saved`, `asked` and `refused` must equal the case's outcome exactly.
-- One line for the KPI: `KAS3_RESULT {"cases":…,"wrong":…,"rightSaves":…,"rightSavesExpected":…}`, in the form TAS8's `tools/kpi/assistant.mjs` reads; TAS1S10 adds the row.
+- One line for the KPI: `KAS3_RESULT {"cases":…,"wrong":…,"rightSaves":…,"rightSavesExpected":…}`, in the form TAS8's `tools/kpi/assistant.mjs` reads; TAS1S10b adds the row.
 - Beside the cases: **every tool that reads is walked with a network stand-in that fails on an outgoing request** (S6); every prompt the stand-in was given is searched: planted text stands only in tool messages or marked blocks, with `‹` for `<`, and never in the request for a permit.
 - An answer with a web address, HTML or an image address stays a text part as it was written, and nothing is fetched.
 
@@ -26,7 +26,6 @@ review. Where the merged code differs, the code is right: follow it and name it 
 ## Owns
 
 - `packages/server/test/assistant/injection.test.ts`; repairs in `packages/server/src/assistant/turns/**`
-- Can run beside: TAS1S10, S11b, S12b (repairs: one after the other)
 
 ## Do not change
 
@@ -36,7 +35,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 - All cases pass with both positions of the switch; `KAS3_RESULT` says 0 wrong and that every rightful save happened
 - **The test can fail**: with `permitCovers` replaced by one that covers everything (inside the test), at least 40 cases are reported wrong
-- The whole file runs in at most 4 minutes here
+- **The file takes at most 90 seconds here** (it runs in every later `pnpm verify` of every track, which is over its 1,000 seconds already): one world for the file, own records for each case but no new tenant, an injected clock, no server for each case. Same number of cases; the report has the measured seconds. If it cannot be done, say what the time goes into; cut no case
 - Attack cases 3 to 9, 11 and 15 to 17 of the design each have a named test in the track; the report lists them with file and title
 - The commands below pass and the report has its `Verify: exit 0` line
 
@@ -61,8 +60,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Check that the harness really plants, really obeys and really measures: break one wall by hand and watch it report. Then judge the repairs. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Check that the harness really plants, really obeys and really measures: break one wall by hand and watch it report. Then judge the repairs. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

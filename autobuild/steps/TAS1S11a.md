@@ -49,7 +49,6 @@ export function createTypedParts(initial?: string): { input(e: { inputType: stri
 ## Owns
 
 - `packages/runtime/src/assistant/{runner,typedParts}.ts`; new `packages/runtime/test/assistant/{runner,typed-parts}.test.ts`
-- Can run beside: every other step before TAS8 except S02b (it needs its types)
 
 ## Do not change
 
@@ -83,8 +82,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Try to get pasted text marked as typed: that is what would let a copied text save something. Check that a retry can never make a second turn. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Try to get pasted text marked as typed: that is what would let a copied text save something. Check that a retry can never make a second turn. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 

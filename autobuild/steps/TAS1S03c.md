@@ -10,9 +10,9 @@ Covers Q46.24, Q46.25. Build: opus, high. Needs: TAS1S03b.
 export function endTurn(at: EndPort, turn: { row: TurnRow; lease: Lease | null }, end: { text: string; stopped: 'done' | 'step_limit' | 'declined'; state: 'done' | 'stopped' | 'cancelled' | 'failed'; code?: string; model: string }): Promise<TurnRow>;
 export interface EndPort { db: TenantDb; actor: Actor; keepDays: number; stoppedText: string; accessChanged: boolean } // no TenantContext: the job of TAS1S03d has no user
 export function startTurn(ctx, input, counted: () => Promise<TurnRefusal | null>): Promise<{ row: TurnRow; lease: Lease | null } | { answer: AssistantTurn }>;
-export function workOn(ctx, held, startedAt: number, deps: TurnDeps): Promise<TurnRow>;   // resume, call, end or give the lease back
+export function workOn(ctx, held, startedAt: number, deps: TurnDeps): Promise<{ row: TurnRow; written?: WrittenAnswer }>; // `written`: the message this call has just stored
 export function endLeft(ctx, deps): Promise<void>;                                       // this user's turns that were left
-export function showTurn(ctx, row: TurnRow): Promise<AssistantTurn>;
+export function showTurn(ctx, row: TurnRow, written?: WrittenAnswer): Promise<AssistantTurn>;
 ```
 
 **The end is one `commitChange`** (P7): messages, turn, and `conversation_id`, `message_seq` of its proposals. `createConversation` and `appendExchange` (`ai/conversations.ts`) each run their own; both get an optional member `also?: (tx, at: { conversationId; seq }) => Promise<void>` that runs in the same transaction after the messages. The turn passes `proposals: []` and does its part in `also`, under lock, state and lease; a lost turn throws there and rolls everything back. Present callers pass nothing and stay as they are. A `23505` on the message id: another call ended it; read and answer that.
@@ -23,11 +23,12 @@ export function showTurn(ctx, row: TurnRow): Promise<AssistantTurn>;
 - After **every** end, whatever the state (S26): `text` = '', `calls` = [], `parts` = [], `permit`, `typed`, `place`, lease = null.
 - **Without a model's answer** (`cancelled`, `stopped`, `failed`, `access_changed`, left): a turn with a saved, `running` **or open** proposal writes the question, the catalog text "stopped" and the proposals; a turn with none writes only its state.
 - **The conversation is full, closed or gone** and the turn has such a proposal (P8): it goes into a **new** conversation with the digest of now; after `access_changed` it holds the question, the catalog text and the proposals only, no model text. Without a proposal the turn alone ends, with its code. A save must never be untold (DECISIONS). This also settles two turns of one conversation.
-- **Cancelled**: `cancelTurn` has marked it and emptied the lease; the cancelling call then writes the end from `cancelled` with `conversation_id` null, in one statement that one call wins.
+- **Cancelled**: `cancelTurn` has marked it and emptied the lease; the cancelling call then writes the end while the turn **still owes it** (`owesEnd` of `store.ts`: a proposal of the turn has no conversation yet), under the turn's lock, so that one call wins. `conversation_id` null says nothing here: a turn in an existing conversation has one from the start. When the cancelling call dies in between, `endLeft` and the job of TAS1S03d find the turn by the same condition; no row and no proposal is deleted before.
 - **The same message** (S17, P18): `startTurn` looks for the row, then with `findAsked` for a stored question of that id, and only then inserts (`on conflict do nothing`) and counts. Mine: the stored answer. Not mine, or the id of an answer: `NOT_FOUND`. A refused count ends the inserted row as `failed` with its code, so a repeat does not run it for free.
-- **Left alone** (P3): `endLeft` ends at most 5 turns of this user that are `working` and free, or whose lease has been over, for 2 minutes. TAS1S04 calls it on each `send`.
+- **Left alone** (P3): `endLeft` ends at most 5 turns of this user that were left alone for 2 minutes (`leftTurns`, cancelled ones that owe their end included). TAS1S04 calls it on each `send`.
 - An error of our own: `failed`, code `internal`, reported without data. The end is tried a second time on `TENANT_BUSY` while time is left.
-- **One function gives a stored message out** (S18): `showTurn` of an ended turn reads through `findAsked`, `closedFor`, `answerShown` and `showParts`, exactly as `replay` in `procedures/ai.ts`: withheld or closed answers have no parts and no `statement`. `working` gives `progress` (keys `assistant:progress.<tool>`, with the type id where the user may read it) and `retryAfterMs` while another call holds it. It starts nothing.
+- **The call that ended the turn shows its answer at once**: with `written`, `showTurn` passes the parts through `showParts` only, as `ai.converse` does with a fresh exchange (`shownAnswer`). `answerShown` is false whenever the grounds overflowed (a `totals` over more than 200 records), so without this such an answer would never be seen at all.
+- **Every later look** (S18): `showTurn` without `written` reads an ended turn through `findAsked`, `closedFor`, `answerShown` and `showParts`, exactly as `replay` in `procedures/ai.ts`: withheld or closed answers have no parts and no `statement`. `working` gives `progress` (keys `assistant:progress.<tool>`, with the type id where the user may read it) and `retryAfterMs` while another call holds it. It starts nothing.
 
 ## Read
 
@@ -36,7 +37,6 @@ export function showTurn(ctx, row: TurnRow): Promise<AssistantTurn>;
 ## Owns
 
 - `packages/server/src/assistant/turns/{end,work}.ts`; `ai/conversations.ts` (the optional member); small repairs in `packages/server/src/assistant/turns/**`; new `packages/server/test/assistant/turn-end.test.ts`
-- Can run beside: TAS1S11a, S09a, S12a
 
 ## Do not change
 
@@ -47,6 +47,8 @@ export function showTurn(ctx, row: TurnRow): Promise<AssistantTurn>;
 - First message and tenth in one transaction (a fault in `also` leaves nothing); **end against cancel against a second call, 200 times: one end, no `40P01`**
 - The same `turnId` after `done`, while `working`, from two browsers at once, and **after the row is gone**: no model, no second conversation, nothing counted; a colleague's id then: `NOT_FOUND`
 - Conversation full (two turns at 38 messages), removed, closed, each after one save: the save is told in a new conversation; without a save only the state
+- **An answer after a `totals` over 201 records is shown by the call that finished it and withheld afterwards**
+- Cancel in an **existing** and in a new conversation, killed between the cancel and the end: the next `send` tells what was saved
 - Cancelled, stopped, failed, each with a save, with an open proposal and with nothing; a `running` save that lands after the cancel is in the answer
 - Left after a save: the next `send` of the user shows it; after every end the row holds no text, call, permit or place
 - Shown again after a role was taken, a record is out of reach, the conversation removed: through `turn` and through the same `send`, nothing of it
@@ -73,8 +75,9 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Compare what the chat writes before and after the change of its two functions. Look for a saved record that no conversation tells of, and for a turn that can end twice or never. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
-acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+You did not see the work. Compare what the chat writes before and after the change of its two functions. Look for a saved record that no conversation tells of, and for a turn that can end twice or never. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
+step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 
