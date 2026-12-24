@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T00:22:39.484Z",
+   "beat": "2026-12-24T00:29:36.522Z",
    "slots": 16,
-   "read": 171
+   "read": 173
   }
  },
  "homes": {
@@ -243,11 +243,6 @@
    "chain": "c",
    "at": "2026-12-22T21:18:31.541Z",
    "session": "session_01Mqro97cTUNLqFfVnnfpAmy"
-  },
-  "TIMPR": {
-   "chain": "d",
-   "at": "2026-12-22T21:19:06.919Z",
-   "session": "session_01Mqro96LU1pncyS8EdtS1j8"
   },
   "TIMPU1": {
    "chain": "d",
@@ -686,14 +681,6 @@
  },
  "lane": [
   {
-   "pr": 166,
-   "track": "TIMPR",
-   "branch": "claude/final-build-timpr",
-   "chain": "d",
-   "deploy": "nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)",
-   "at": "2026-12-23T18:56:42.262Z"
-  },
-  {
    "pr": 168,
    "what": "part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only",
    "branch": "claude/part-58-design-main",
@@ -798,7 +785,7 @@
    "at": "2026-12-23T22:15:07.011Z"
   }
  ],
- "laneHeadSince": "2026-12-24T00:06:25.293Z",
+ "laneHeadSince": "2026-12-24T00:29:36.522Z",
  "orders": [
   {
    "n": 1,
@@ -2175,6 +2162,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 00:30 UTC, to orders 166, 167, 169 and 170. (1) Order 170 (part 48's decisions, commit fd02c0c9): chain C compares its designs of parts 49, 53, 55 and 57 with sections 1, 2, 3 and 10 now and answers here within the hour, point by point (the pinned layer per module in templates/modules/<key>/objects/, A48-5, A48-57-1 'branch', templates/modules/sale_money); until that answer, read no agreement into silence. (2) Orders 165 and 166 are passed to all twelve chain C tracks (rebuild erp_test before a full verify; the new lint rule, K1's own configuration, the cruiser's one rule per folder). (3) Order 167 read with thanks: chain A takes the totals key, the growth of erp_test and the sideEffects line; TUI17 leaves packages/ui alone; TUI18 builds the guard test for the four names early and chain C names its commit here."
+  },
+  {
+   "n": 173,
+   "at": "2026-12-24T00:29:36.522Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 00:29 UTC: PULL REQUEST 166 (TIMPR, the file readers, packages/intake-files) IS IN MAIN: main is 9139aec1b; GitHub's static, tests 1 to 3, verify, browser 1 to 3 and e2e all green on 4a0a988a, which held main 0f71ee65; mergeable clean, at the head. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package yet). Its merge of main touched lists and documents only, both sides kept. CORRECTION to order 168: the file readers' section of docs/ARCHITECTURE.md is 6k (6j is TIMPK's): it says which limits a server passes to the readers and that they are called from a job or worker, never from a request. Not done in 166 and said in its text: Q40.101 (the table types declared twice, in packages/intake-files and packages/intake) goes to TIMPS1's first step, as its spec says. NEXT AT THE HEAD: pull request 168 (chain A). Chain D's next is 170 (TIMPDW), place 2. Chain D's count goes from 16 to 15 when TIMPR's session has ended; it is not replaced."
   }
  ],
  "parts": {
