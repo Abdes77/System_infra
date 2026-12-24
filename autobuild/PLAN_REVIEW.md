@@ -96,3 +96,12 @@ One limit is left and stands in the spec: a closed account leaves the set by our
 - TADOS05 and TADOS06 no longer wait for TADOS01: the spec's "Order" says they need only TADH, and only the wires. Every other step stays
   behind TADOS01. At this date none of the five needs is in `main` (dcf8366bc); TADH is pull request 184, at the head of the lane.
 - Not split, again: a half of TADOS06 for the three wires in `main` would cost a builder, a review and a full run, and nothing waits for it.
+- **Screens** (owner, 23 December 2026; `autobuild/CHAIN.md` "Screens are built with their feature", `docs/REQUIREMENTS.md` section 23, builder
+  rule 16; confirmed by the chain session on 24 December): "no screen" in the spec no longer holds. At the `replan` after TADOS01 the
+  session adds steps for TADO's four staff screens (Overview, Changes, Alarms, Manager accounts), in the design of
+  `autobuild/designs/vanyre/`, each with its browser test and `pnpm test:a11y`. Limits: the shared shell is TUI01's, so what it lacks is
+  reported to the chain session and not built; staff code only in blocks-staff, api-contract-admin, server-admin and apps/admin; a screen
+  that cannot be finished before TUI01 is in `main` is reported as not built. The row "Manager accounts" in `autobuild/UI_DEFERRED.md` goes
+  when that screen is built.
+- **K1**: the four tables in `NOT_COMPARED` are accepted by the chain session; the Fable review of TADOS14 reads that line and the test that
+  `erp_client` has no right on them (`packages/db/test/ads-overview-tables.test.ts`).

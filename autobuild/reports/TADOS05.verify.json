@@ -1,0 +1,18 @@
+{
+ "step": "TADOS05",
+ "at": "2026-12-24T21:51:02.987Z",
+ "exit": 0,
+ "seconds": 3225,
+ "files": 2398,
+ "tests": 98501,
+ "failedTests": 0,
+ "hash": "a31a58bced89856b16258efe45b08a73dd617666add39899143de5d126c19025",
+ "head": "592c6b5c6a06cbffc992544d4ff7a01f98a96288",
+ "code": {
+  "packages/server-admin/src/fleet/ads-quota.ts": "7bb26de48b228c1664c8593247cef05ff2f00531",
+  "packages/server-admin/src/fleet/tick.ts": "e5b898a6b9a111a6140bb6bb52a5a458d8cdf4f5",
+  "packages/server-admin/test/advertising/overview/quota.test.ts": "37f328afd676b44c3177f3a4b6e46e4a73f67110",
+  "packages/server-admin/test/experiments/tick.test.ts": "55c99a06d731faf003594f2b24a07dcce647a342",
+  "packages/server-admin/test/playbooks/work.test.ts": "89df84852ba6b363f111839069fff719dcd43b0c"
+ }
+}

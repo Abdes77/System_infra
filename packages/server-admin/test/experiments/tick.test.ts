@@ -156,6 +156,7 @@ describe('the part', () => {
       'credits',
       'health',
       'sweep',
+      'adsQuota',
     ]);
     expect(PLATFORM_TICK_STEPS.map(({ name }) => name)).toEqual([
       'closing',
