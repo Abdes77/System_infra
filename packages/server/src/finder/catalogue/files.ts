@@ -53,7 +53,11 @@ export interface WantedFile<T> {
 export type SharedStore = Pick<ObjectStore, 'readShared'>;
 
 export interface CatalogueFiles {
-  /** `catalogue_missing` for a file that is not there or not the right one. Do not change the answer. */
+  /**
+   * `catalogue_missing` when the store says that the file is not there, or gives one that is not the
+   * right one. An error of the store passes through as it is: also `store_failed` for a missing file
+   * when S3 answers 403, as it does to a key that may not list. Do not change the answer.
+   */
   readFile<T>(wanted: WantedFile<T>): Promise<T>;
   /** What is in memory now. */
   kept(): { files: number; bytes: number };

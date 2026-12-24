@@ -129,7 +129,7 @@ async function countCountry(
  *   postal prefix only the first 3 characters count; with a region or city it is the smaller of the
  *   two sums. A radius counts the places of all squares it touches, in a country with at most 4 city
  *   parts at most those of the cities whose surroundings it touches: with a category it is only a
- *   ROUGH upper limit in the US, which has more;
+ *   ROUGH upper limit in a country with more (the US and France);
  * - never above the total of an area, of the squares of all areas, or of the country. An area that
  *   lies in another of the search (a city in a chosen region, the same city twice) counts once;
  *   areas that only overlap (two circles) may count what they share twice.
@@ -141,10 +141,16 @@ async function countCountry(
  * left to look at. A cursor of an older release starts the walk of the release in use from the
  * front, so places may come again then.
  *
- * `catalogue_missing` when there is no release, or a file of it is missing or not the right one;
+ * `catalogue_missing` when there is no release or no store, or when the store says that a file is not
+ * there or gives one that is not the right one;
  * `search_invalid` for more than 100 places or 400 categories, an area that cannot be asked for, or
  * a salt that is not 1 to 200 characters; `cursor_invalid` for a cursor that is damaged or of
  * another search or salt. A region, city or code nobody has gives nothing.
+ *
+ * What the store or the record of the release throws passes through as it is. **A missing file can
+ * come that way too**: the app's key may only read, so S3 answers 403 for a file that is not there,
+ * and that is an `ObjectStoreError` `store_failed`, as for any refusal: the store did not say that
+ * there is no file. A caller handles both errors; neither is ever an empty answer.
  */
 export function createCatalogueReader({
   store,

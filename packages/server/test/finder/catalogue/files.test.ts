@@ -153,6 +153,21 @@ describe('catalogue_missing', () => {
     const activeRelease = async () => invented.release;
     const store = { readShared: () => Promise.reject(down) };
     await expect(createCatalogueReader({ store, activeRelease }).count(search)).rejects.toBe(down);
+    // S3 answers 403 for a missing file to a key that may not list: here for the part, not the index.
+    const refused = new ObjectStoreError('store_failed', 'read failed: 403');
+    const good = memoryStore(invented.files);
+    const reader = createCatalogueReader({
+      store: {
+        readShared: (key) =>
+          key === regionPartKey(invented.release, 'SE', 1)
+            ? Promise.reject(refused)
+            : good.readShared(key),
+      },
+      activeRelease,
+    });
+    await expect(reader.count(search)).rejects.toBe(refused);
+    await expect(reader.page(search, 'salt', null)).rejects.toBe(refused);
+    await expect(reader.describePlace(REGION)).rejects.toBe(refused);
     const gone = new Error('no connection');
     await expect(
       createCatalogueReader({ store, activeRelease: () => Promise.reject(gone) }).count(search),

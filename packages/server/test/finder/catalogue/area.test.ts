@@ -286,6 +286,8 @@ describe('places that name a city and no region', () => {
     const alone = { region: '', places: [1, 2], limit: 2, sameName: 2, squares: 1 };
     expect(await look(of)).toEqual(alone);
     expect(await look(of, { region: 'S' })).toMatchObject({ places: [0], limit: 1, sameName: 1 });
+    // No place says that this York is in N, and a region is never guessed: not found, not a wrong one.
+    expect(await look(of, { region: 'N' })).toMatchObject({ places: [], limit: 0, sameName: 0 });
   });
 
   it('are near up to 25 km from the box of the city, also over longitude 180', async () => {
