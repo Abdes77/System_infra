@@ -1,8 +1,8 @@
 // The locks of the shelf of learned import profiles (track TIMPL1, TIMPL1R1; the order of a
-// deletion is written in `src/procedures/delete.ts`, that of a withdrawal in migration 4033): a
+// deletion is written in `src/lifecycle/delete.ts`, that of a withdrawal in migration 4033): a
 // deletion meets a withdrawal, a publish and another deletion in both orders and none waits for
 // the other in a ring, and a withdrawal or a deletion that finds the workspace's row held gives up
-// whole, with a code that says "try again".
+// whole, with a code that says "try again"; the deletion tick then does.
 //
 // This file has databases of its own, copies of the run's: the shelf has one lock for everybody,
 // and the cases that wait out the limit would hold up the other test files. So the sessions that
@@ -10,9 +10,10 @@
 import { PlatformApiError, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { deleteTenant } from '../../src/procedures/delete.ts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createDeleteRunner, deleteTenant, SHELF_WAIT_MS } from '../../src/lifecycle/delete.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { operationRow, platformCount, runToEnd, stubStores } from '../lifecycle/delete-support.ts';
 import {
   createScratchLayout,
   SCRATCH_LAYOUT_TIMEOUT_MS,
@@ -34,6 +35,7 @@ import {
   profilesWith,
   publishTestTemplate,
   refusalOf,
+  removeWorkspace,
   rowsHolding,
   rowText,
   waiterOf,
@@ -55,9 +57,11 @@ beforeAll(async () => {
     envBefore.set(key, process.env[key]);
     process.env[key] = value;
   }
+  stubStores();
   [owner, template] = await Promise.all([signInStaff('owner'), publishTestTemplate()]);
 }, SCRATCH_LAYOUT_TIMEOUT_MS);
 afterAll(() => {
+  vi.unstubAllEnvs();
   for (const [key, value] of envBefore) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -137,7 +141,7 @@ describe('no ring: a deletion takes the shelf before the row of its workspace', 
       await c.query('begin');
       const [me] = await c.query<{ pid: number }>('select pg_catalog.pg_backend_pid() as pid');
       await c.query(SHELF);
-      const running = deleteTenant(offer.tenantId);
+      const running = removeWorkspace(offer.tenantId);
       await waiterOf(c, 'deletion', running, [Number(me?.pid)]);
       await c.query('select platform_api.intake_profile_withdraw($1::uuid, $2::uuid)', [
         offer.tenantId,
@@ -158,7 +162,7 @@ describe('no ring: a deletion takes the shelf before the row of its workspace', 
       await meetAt(
         offer.id,
         () => withdraw(offer.tenantId, offer.id),
-        () => deleteTenant(offer.tenantId),
+        () => removeWorkspace(offer.tenantId),
       ),
     ).toEqual([DONE, DELETED]);
     expect(await profilesWith([offer.signature])).toMatchObject([{ state: 'withdrawn' }]);
@@ -171,7 +175,7 @@ describe('no ring: a deletion takes the shelf before the row of its workspace', 
     expect(
       await meetAt(
         offer.id,
-        () => deleteTenant(offer.tenantId),
+        () => removeWorkspace(offer.tenantId),
         () => withdraw(offer.tenantId, offer.id),
       ),
     ).toEqual([DELETED, DONE]);
@@ -186,8 +190,8 @@ describe('no ring: a deletion takes the shelf before the row of its workspace', 
     expect(
       await meetAt(
         one.id,
-        () => deleteTenant(one.tenantId),
-        () => deleteTenant(two.tenantId),
+        () => removeWorkspace(one.tenantId),
+        () => removeWorkspace(two.tenantId),
       ),
     ).toEqual([DELETED, DELETED]);
     expect(await profilesWith([one.signature])).toMatchObject([
@@ -218,8 +222,8 @@ describe('no ring: a deletion takes the shelf before the row of its workspace', 
     expect(
       await meetAt(
         a.id,
-        () => deleteTenant(a.tenantId),
-        () => deleteTenant(b.tenantId),
+        () => removeWorkspace(a.tenantId),
+        () => removeWorkspace(b.tenantId),
       ),
     ).toEqual([DELETED, DELETED]);
     expect(await profilesWith([a.signature, b.signature])).toMatchObject([
@@ -234,7 +238,7 @@ describe('no ring: a deletion takes the shelf before the row of its workspace', 
     const [deleted, late] = await meetAt(
       offer.id,
       // The row the test holds is that of an open offer: the delete itself waits for it.
-      () => deleteTenant(offer.tenantId),
+      () => removeWorkspace(offer.tenantId),
       () =>
         call('staff.intakeProfiles.publish', {
           offerId: offer.id,
@@ -258,7 +262,7 @@ describe('no ring: a deletion takes the shelf before the row of its workspace', 
           name: NAME,
           confirmHeaders: [offer.word],
         }),
-      () => deleteTenant(offer.tenantId),
+      () => removeWorkspace(offer.tenantId),
     );
     expect(answer.status, JSON.stringify(answer.data)).toBe(200);
     expect(deleted).toEqual(DELETED);
@@ -327,109 +331,208 @@ describe('a withdrawal that finds the row of its workspace held gives up whole',
   );
 });
 
-describe('a deletion that finds the row of the workspace held gives up whole', () => {
-  /** Every row the deletion would remove or change, as text. */
-  const standing = async (offer: Offered) =>
-    (
+/** Every row the deletion would remove or change, as text. */
+const standing = async (offer: Offered) =>
+  (
+    await asMigrator(
+      `select 'tenant ' || x::text as row from platform.tenants x where id = $1::uuid
+       union all select 'domain ' || x::text from platform.tenant_domains x where tenant_id = $1::uuid
+       union all select 'offer ' || x::text from ${OFFERS} x where tenant_id = $1::uuid
+       union all select 'profile ' || x::text from ${PROFILES} x where signatures && $2::text[]
+       order by 1`,
+      [offer.tenantId, [offer.signature]],
+    )
+  ).map(({ row }) => String(row));
+/** The rows of the workspace in its own database that say how its records are kept. */
+const ownRows = (tenantId: string) =>
+  onTenant(tenantId, (q) =>
+    q('select * from tenant.storage_state where tenant_id = $1::uuid', [tenantId]),
+  );
+const codeOf = async (deletion: Promise<unknown>) => {
+  const error = await deletion.then(
+    () => 'resolved',
+    (e: unknown) => e,
+  );
+  return error instanceof PlatformApiError ? error.code : error;
+};
+
+describe('a deletion that finds a lock of the shelf held gives up whole', () => {
+  const HOLDS = [
+    ['the row of the workspace', TENANT, (offer: Offered) => [offer.tenantId]],
+    ['the shelf', SHELF, () => []],
+  ] as const;
+
+  it.each(HOLDS)(
+    'when %s is held: with SHELF_BUSY before its last step, every platform row stands, and running it again finishes',
+    async (_what, lock, params) => {
+      const [offer, other] = [await offered(), await offered()];
+      await publishedFrom(offer);
+      await publishedFrom(other);
+      const [before, ofOther] = [await standing(offer), await standing(other)];
+      expect(before).toHaveLength(4);
+      const last = vi.fn(async () => {});
+      await holding(lock, params(offer), async () => {
+        expect(await codeOf(deleteTenant(offer.tenantId, last))).toBe('SHELF_BUSY');
+        expect(await standing(offer)).toEqual(before);
+      });
+      expect(last).not.toHaveBeenCalled();
+      expect(await deleteTenant(offer.tenantId, last)).toEqual(DELETED);
+      expect(last).toHaveBeenCalledTimes(1);
+      await expectGone(offer);
+      // Once more, on a workspace that is gone: the same end.
+      expect(await deleteTenant(offer.tenantId)).toEqual(DELETED);
+      await expectGone(offer);
+      expect(await standing(other)).toEqual(ofOther);
+    },
+    WAIT_CASE_MS,
+  );
+
+  it('waits less than 2 seconds in all: three locks at most, one after the other', () => {
+    expect(3 * SHELF_WAIT_MS).toBeLessThan(2_000);
+  });
+
+  it(
+    'a failure between leaving the shelf and the row of the workspace undoes both, and the next run finishes',
+    async () => {
+      const [offer, other] = [await offered(), await offered()];
+      await publishedFrom(offer);
+      await publishedFrom(other);
+      const [before, ofOther] = [await standing(offer), await standing(other)];
+      // The delete of the row itself fails, once the offers of the workspace are gone.
       await asMigrator(
-        `select 'tenant ' || x::text as row from platform.tenants x where id = $1::uuid
-         union all select 'domain ' || x::text from platform.tenant_domains x where tenant_id = $1::uuid
-         union all select 'offer ' || x::text from ${OFFERS} x where tenant_id = $1::uuid
-         union all select 'profile ' || x::text from ${PROFILES} x where signatures && $2::text[]
-         order by 1`,
-        [offer.tenantId, [offer.signature]],
-      )
-    ).map(({ row }) => String(row));
-  /** The rows of the workspace in its own database that say how its records are kept. */
-  const ownRows = (tenantId: string) =>
-    onTenant(tenantId, (q) =>
-      q('select * from tenant.storage_state where tenant_id = $1::uuid', [tenantId]),
-    );
-  const codeOf = async (deletion: Promise<unknown>) => {
-    const error = await deletion.then(
-      () => 'resolved',
-      (e: unknown) => e,
-    );
-    return error instanceof PlatformApiError ? error.code : error;
+        `create function platform.test_no_delete() returns trigger language plpgsql as $fn$
+         begin
+           if exists (select 1 from ${OFFERS} where tenant_id = old.id) then
+             raise exception 'the offers are still there';
+           end if;
+           raise exception 'planted';
+         end $fn$`,
+      );
+      await asMigrator(
+        `create trigger test_no_delete before delete on platform.tenants for each row
+           when (old.id = '${offer.tenantId}') execute function platform.test_no_delete()`,
+      );
+      try {
+        await expect(deleteTenant(offer.tenantId)).rejects.toThrow('planted');
+      } finally {
+        await asMigrator('drop trigger test_no_delete on platform.tenants');
+        await asMigrator('drop function platform.test_no_delete()');
+      }
+      expect(await standing(offer)).toEqual(before);
+      expect(await deleteTenant(offer.tenantId)).toEqual(DELETED);
+      await expectGone(offer);
+      expect(await profilesWith([offer.signature])).toMatchObject([
+        { state: 'withdrawn', body: null },
+      ]);
+      expect(await standing(other)).toEqual(ofOther);
+    },
+    WAIT_CASE_MS,
+  );
+});
+
+describe('the staff procedure and the deletion tick', () => {
+  const runner = createDeleteRunner();
+  const certificates = (tenantId: string) =>
+    platformCount('platform.deletion_certificates where tenant_id = $1::uuid', tenantId);
+  const quietly = async <T>(fn: () => Promise<T>): Promise<T> => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      return await fn();
+    } finally {
+      said.mockRestore();
+    }
+  };
+  /** What `tenants.delete` answers: always 200 with its operation, finished in the request or not. */
+  const ask = async (of: { tenantId: string; subdomain: string }) => {
+    const answer = await call('tenants.delete', {
+      tenantId: of.tenantId,
+      confirmSubdomain: of.subdomain,
+    });
+    expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+    expect(answer.data).toEqual({
+      deleted: expect.any(Boolean),
+      operationId: expect.any(String),
+    });
+    return answer.data as { deleted: boolean; operationId: string };
+  };
+  /** Asks, and runs what the request left to its end, as the tick would. */
+  const askAndFinish = async (of: { tenantId: string; subdomain: string }) => {
+    const { deleted, operationId } = await ask(of);
+    if (!deleted) expect((await runToEnd(operationId, { runner })).state).toBe('done');
+    expect((await operationRow(operationId))?.state).toBe('done');
+    expect(await certificates(of.tenantId)).toBe(1);
+    expect(await tenantGone(of.tenantId)).toBe(true);
   };
 
   it(
-    'at its start: nothing is removed, and the staff procedure says to try again',
+    'a held row: the answer is not deleted, the operation goes on, and the tick finishes it',
     async () => {
       const offer = await offered();
       await publishedFrom(offer);
       const before = await standing(offer);
-      expect(before).toHaveLength(4);
-      const own = await ownRows(offer.tenantId);
-      expect(own).toHaveLength(1);
-      await holding(TENANT, [offer.tenantId], async () => {
-        const answer = await call('tenants.delete', {
-          tenantId: offer.tenantId,
-          confirmSubdomain: offer.subdomain,
-        });
-        expect(answer).toMatchObject({
-          status: 409,
-          data: { code: 'CONFLICT', data: { reason: 'shelf_busy' } },
-        });
-        expect(await standing(offer)).toEqual(before);
-        expect(await ownRows(offer.tenantId)).toEqual(own);
-      });
-      const again = await call('tenants.delete', {
-        tenantId: offer.tenantId,
-        confirmSubdomain: offer.subdomain,
-      });
-      expect(again.status, JSON.stringify(again.data)).toBe(200);
+      const operationId = await quietly(() =>
+        holding(TENANT, [offer.tenantId], async () => {
+          const asked = await ask(offer);
+          expect(asked.deleted).toBe(false);
+          // A slow request leaves earlier phases to the tick: run on until the row was asked for.
+          for (let n = 0; n < 20; n++) {
+            if ((await operationRow(asked.operationId))?.error_code === 'SHELF_BUSY') break;
+            await runToEnd(asked.operationId, { runner, maxRuns: 1 });
+          }
+          expect(await operationRow(asked.operationId)).toMatchObject({
+            state: 'running',
+            error_code: 'SHELF_BUSY',
+            progress: { phase: 'platform' },
+          });
+          expect(await standing(offer)).toEqual(before);
+          expect(await certificates(offer.tenantId)).toBe(0);
+          return asked.operationId;
+        }),
+      );
+      expect((await runToEnd(operationId, { runner })).state).toBe('done');
+      expect(await operationRow(operationId)).toMatchObject({ state: 'done', error_code: null });
+      expect(await certificates(offer.tenantId)).toBe(1);
       await expectGone(offer);
     },
-    WAIT_CASE_MS,
+    2 * WAIT_CASE_MS,
   );
 
   it(
-    'at its end, until its last try: every platform row stands, and running it again finishes',
+    'held for every attempt: it ends failed with the platform rows left, and asked again it finishes',
     async () => {
       const offer = await offered();
       await publishedFrom(offer);
       const before = await standing(offer);
-      const refused = await holding(SHELF, [], async (shelf) => {
-        const deletion = deleteTenant(offer.tenantId);
-        const answer = codeOf(deletion);
-        await watching('deletion', deletion, shelf.pid);
-        return holding(TENANT, [offer.tenantId], async () => {
-          await shelf.query('rollback');
-          expect(await answer).toBe('SHELF_BUSY');
-          return standing(offer);
-        });
-      });
-      expect(refused).toEqual(before);
-      expect(await deleteTenant(offer.tenantId)).toEqual(DELETED);
+      await quietly(() =>
+        holding(TENANT, [offer.tenantId], async () => {
+          const { operationId } = await ask(offer);
+          expect((await runToEnd(operationId, { runner })).state).toBe('failed');
+          expect(await operationRow(operationId)).toMatchObject({ error_code: 'SHELF_BUSY' });
+        }),
+      );
+      // Its records are gone, what staff see it by is not.
+      expect(await ownRows(offer.tenantId)).toEqual([]);
+      expect(await standing(offer)).toEqual(before);
+      expect(await certificates(offer.tenantId)).toBe(0);
+      await askAndFinish(offer);
       await expectGone(offer);
     },
-    WAIT_CASE_MS,
+    2 * WAIT_CASE_MS,
   );
 
   it(
-    'at its end, for one try: it goes on by itself, so that it is not left half done',
+    'a workspace without an offer is answered as before the shelf, and never waits for it',
     async () => {
-      const offer = await offered();
-      await publishedFrom(offer);
-      const running = await holding(SHELF, [], async (shelf) => {
-        const deletion = deleteTenant(offer.tenantId);
-        await watching('deletion', deletion, shelf.pid);
-        await holding(TENANT, [offer.tenantId], async ({ pid }) => {
-          await shelf.query('rollback');
-          // It has the shelf and waits for the row, so the test gets the shelf only once that try
-          // was refused and undone.
-          await watching('deletion', deletion, pid);
-          await shelf.query('begin');
-          await shelf.query(SHELF);
-          expect(await ownRows(offer.tenantId)).toEqual([]);
-          expect(await tenantGone(offer.tenantId)).toBe(false);
-        });
-        return { deletion };
-      });
-      expect(await running.deletion).toEqual(DELETED);
+      const [without, beside, offer] = [
+        await createTestTenant({ status: 'closed' }),
+        await createTestTenant({ status: 'closed' }),
+        await offered(),
+      ];
+      await askAndFinish(without);
+      await holding(SHELF, [], () => askAndFinish(beside));
+      await askAndFinish(offer);
       await expectGone(offer);
     },
-    WAIT_CASE_MS,
+    2 * WAIT_CASE_MS,
   );
 });

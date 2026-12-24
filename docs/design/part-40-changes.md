@@ -780,7 +780,7 @@ Definer functions, for `erp_client` and `erp_admin`, by the rules of `docs/HOWTO
 | `platform_api.intake_profile_withdraw(p_tenant_id, p_offer_id)` | L9 in one statement; an offer of another tenant: nothing; the tenant's row held for more than 5 seconds: `SHELF_BUSY`, nothing changed, try again (`4033`) |
 | `platform_api.intake_profiles_by_signature(p_signatures)` | published profiles with one of them: id, name, version, signatures, body; at most 20; no tenant, no count; asked with more than 20 signatures or with one that is none: nothing (`4033`) |
 
-`deleteTenant` (`packages/server-admin/src/procedures/delete.ts`, before the row of
+`deleteTenant` (`packages/server-admin/src/lifecycle/delete.ts`, before the row of
 `platform.tenants`, which the offers reference): withdraws the published offers with the function
 above, then deletes them all (L9). One line: `RESTORE_OUTSIDE` (`platform.intake_profile_offers`: `keep`; a restore must not undo a withdrawal).
 

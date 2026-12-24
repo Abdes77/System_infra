@@ -8,7 +8,6 @@
 import { newId } from '@erp/db/id';
 import { createTestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { deleteTenant } from '../../src/procedures/delete.ts';
 import {
   advanceRun,
   loadRestoreRun,
@@ -37,6 +36,7 @@ import {
   plantedWord,
   profilesWith,
   publishTestTemplate,
+  removeWorkspace,
   rowsHolding,
   rowText,
   withdraw,
@@ -89,7 +89,7 @@ async function offer(tenantId: string, signature = newSignature(), word = plante
   const id = newId();
   await asClient(
     `select platform_api.intake_profile_offer(
-       $1::uuid, $2::uuid, $3::uuid, $4::text[], $5::jsonb, $6::text[])`,
+       $1::uuid, $2::uuid, $3::uuid, $4::text[], $5::text::jsonb, $6::text[])`,
     [tenantId, id, newId(), [signature], JSON.stringify(body), [word]],
   );
   return { id, word, signature, body };
@@ -180,7 +180,7 @@ describe('leaving', () => {
     expect(await rowsHolding(made.word)).toEqual([OFFERS, PROFILES]);
     expect(await answeredBy(signature)).toEqual([profileId]);
 
-    await deleteTenant(a);
+    await removeWorkspace(a);
 
     expect(await tenantGone(a)).toBe(true);
     expect(await profilesWith([signature])).toMatchObject([
@@ -197,7 +197,7 @@ describe('leaving', () => {
     await staffCall('retire', { profileId });
     expect(await rowsHolding(made.word)).toEqual([OFFERS, PROFILES]);
 
-    await deleteTenant(a);
+    await removeWorkspace(a);
 
     expect(await profilesWith([made.signature])).toMatchObject([
       { id: profileId, state: 'withdrawn', body: null },
@@ -212,7 +212,7 @@ describe('leaving', () => {
     const bOpen = await rowText(OFFERS, s.bOpen.id);
     expect(bOpen).not.toBeNull();
 
-    await deleteTenant(s.a);
+    await removeWorkspace(s.a);
 
     expect(await tenantGone(s.a)).toBe(true);
     expect(await offersOfTenant(s.a)).toBe(0);
@@ -247,7 +247,7 @@ describe('leaving', () => {
     const before = [await rowText(PROFILES, profileId), await rowText(OFFERS, ofB.id)];
     expect(before).not.toContain(null);
 
-    await deleteTenant(a);
+    await removeWorkspace(a);
 
     expect(await offersOfTenant(a)).toBe(0);
     expect([await rowText(PROFILES, profileId), await rowText(OFFERS, ofB.id)]).toEqual(before);
@@ -270,7 +270,7 @@ describe('leaving', () => {
     const profileId = await publish(first);
     await publish(again, profileId);
 
-    await deleteTenant(a);
+    await removeWorkspace(a);
 
     expect(await offersOfTenant(a)).toBe(0);
     expect(await profilesWith([first.signature])).toMatchObject([
@@ -285,7 +285,7 @@ describe('leaving', () => {
     const row = await rowText(OFFERS, theirs.id);
     expect(row).not.toBeNull();
 
-    await expect(deleteTenant(none)).resolves.toMatchObject({ stripeSubscriptionIds: [] });
+    await expect(removeWorkspace(none)).resolves.toMatchObject({ stripeSubscriptionIds: [] });
 
     expect(await tenantGone(none)).toBe(true);
     expect(await tenantGone(other)).toBe(false);
@@ -486,7 +486,7 @@ describe('restoring a workspace leaves the shelf as it is', () => {
       await kit.capture(takenAt);
       const putBack = await keptRows(rc);
 
-      await deleteTenant(rc.tenantId);
+      await removeWorkspace(rc.tenantId);
       expect(await tenantGone(rc.tenantId)).toBe(true);
       await putBack();
       await restore(rc, new Date(takenAt.getTime() + 30_000));

@@ -7,7 +7,6 @@ import { newId } from '@erp/db/id';
 import { createTestTenant } from '@erp/db/testing';
 import { seedTenant, testApp } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { deleteTenant } from '../../src/procedures/delete.ts';
 import {
   ADMIN_TEST_HOST,
   type AdminCallResult,
@@ -28,6 +27,7 @@ import {
   plantedWord,
   plantOffer,
   publishTestTemplate,
+  removeWorkspace,
   rowsHolding,
   rowText,
   withdraw,
@@ -479,7 +479,7 @@ describe('seeded random changes of the shelf, two at a time', () => {
           await asMigrator(`update platform.tenants set status = 'closed' where id = $1::uuid`, [
             gone,
           ]);
-          return () => deleteTenant(gone);
+          return () => removeWorkspace(gone);
         }
         return async () => undefined;
       };

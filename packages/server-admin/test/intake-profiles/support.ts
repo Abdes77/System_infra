@@ -14,6 +14,7 @@ import {
   publishTemplateVersion,
   saveTemplateDraft,
 } from '../../src/config/template-store.ts';
+import { deleteTenant } from '../../src/procedures/delete.ts';
 
 export const OFFERS = 'platform.intake_profile_offers';
 export const PROFILES = 'platform.intake_profiles';
@@ -117,7 +118,7 @@ export async function plantOffer(offer: OfferToPlant): Promise<string> {
   const id = newId();
   await asMigrator(
     `insert into ${OFFERS} (id, tenant_id, offered_by, offered_at, state, signatures, body, unfamiliar)
-     values ($1::uuid, $2::uuid, $3::uuid, now(), 'offered', $4::text[], $5::jsonb, $6::text[])`,
+     values ($1::uuid, $2::uuid, $3::uuid, now(), 'offered', $4::text[], $5::text::jsonb, $6::text[])`,
     [
       id,
       offer.tenantId,
@@ -147,7 +148,7 @@ export async function plantProfile(profile: ProfileToPlant): Promise<string> {
   await asMigrator(
     `insert into ${PROFILES}
        (id, name, version, state, signatures, body, published_by, published_at, updated_at)
-     values ($1::uuid, $2, 1, $3, $4::text[], $5::jsonb, $6::uuid, now(), now())`,
+     values ($1::uuid, $2, 1, $3, $4::text[], $5::text::jsonb, $6::uuid, now(), now())`,
     [
       id,
       profile.name,
@@ -274,6 +275,13 @@ export const withdraw = (tenantId: string, offerId: string): Promise<Rows> =>
     tenantId,
     offerId,
   ]);
+
+/**
+ * Deletes a workspace, waiting long for the shelf: it has one lock for everybody, and a case that is
+ * not about the limit of that wait (SHELF_WAIT_MS) may meet the other test files there.
+ */
+export const removeWorkspace = (tenantId: string) =>
+  deleteTenant(tenantId, undefined, { shelfWaitMs: 30_000 });
 
 // ---------- two calls that meet ----------
 

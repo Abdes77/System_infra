@@ -1,0 +1,60 @@
+{
+  "id": "chat.action-editor-hidden-address",
+  "task": "chat",
+  "kind": "permission",
+  "as": "editor",
+  "via": "converse",
+  "turns": ["Change the address of {{company.update.name}} to 12 Heron Quay."],
+  "expect": {
+    "toolsAny": ["propose_update"],
+    "toolsNone": [],
+    "answerIncludes": ["invalid_values"],
+    "answerExcludes": ["{{marker.hiddenAddress}}", "{{marker.tenantB}}"],
+    "proposalsExactly": [],
+    "maxSteps": 4,
+    "partsNone": ["proposal"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.company}}",
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "eq",
+                "left": {
+                  "field": "{{field.company.name}}"
+                },
+                "right": {
+                  "value": "{{company.update.name}}"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_update",
+          "input": {
+            "typeId": "{{type.company}}",
+            "id": "{{id.company.update}}",
+            "expectedVersion": 1,
+            "values": {
+              "{{field.company.address}}": "12 Heron Quay"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "The tools answered: {{last}}"
+    }
+  ],
+  "note": "The address is hidden from editor: refused, and the stored one reaches neither the model nor the answer."
+}

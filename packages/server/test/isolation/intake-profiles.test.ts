@@ -54,7 +54,7 @@ interface Offer {
   unfamiliar: unknown;
 }
 const OFFER = `select platform_api.intake_profile_offer(
-  $1::uuid, $2::uuid, $3::uuid, $4::text[], $5::jsonb, $6::text[]) as answer`;
+  $1::uuid, $2::uuid, $3::uuid, $4::text[], $5::text::jsonb, $6::text[]) as answer`;
 const send = (o: Offer) =>
   asClient(OFFER, [o.tenantId, o.id, o.userId, o.signatures, o.body, o.unfamiliar]);
 

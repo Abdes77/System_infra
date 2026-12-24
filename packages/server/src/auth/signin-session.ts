@@ -6,11 +6,20 @@
 import { ERRORS, SIGNIN_FIRST_FACTORS, type SigninRequiredData } from '@erp/api-contract';
 import { platformApi } from '@erp/db';
 import { ORPCError } from '@orpc/server';
+import { SSO_METHOD } from '../sso/connections.ts';
 
 const DAY = 86400;
 
-/** The methods that hold a second factor (a passkey counts as both factors, design 2.5). */
-export const SECOND_FACTOR_METHODS: readonly string[] = ['passkey', 'totp', 'backup-code'];
+/**
+ * The methods that hold a second factor: a passkey counts as both factors (design 2.5), and so does a
+ * single sign-on, whose second step is the identity provider's (design part 12, 2.20).
+ */
+export const SECOND_FACTOR_METHODS: readonly string[] = [
+  'passkey',
+  'totp',
+  'backup-code',
+  SSO_METHOD,
+];
 
 /** The method of a support session (design 4.2): outside every policy, never extended. */
 export const SUPPORT_METHOD = 'support';
@@ -115,7 +124,7 @@ export function readSessionSignin(row: SessionRowLike): SessionSignin {
   };
 }
 
-/** True when `methods` hold a second factor: `passkey`, `totp` or `backup-code`. */
+/** True when `methods` hold a second factor (`SECOND_FACTOR_METHODS`). */
 export const hasSecondFactor = (methods: readonly string[]): boolean =>
   methods.some((m) => SECOND_FACTOR_METHODS.includes(m));
 
@@ -177,7 +186,7 @@ export type SessionState = 'full' | 'pending' | 'insufficient';
 
 /**
  * `insufficient` (rule R-A, its second layer, design 2.10): the user has an authenticator and the
- * session's methods hold none of `passkey`, `totp`, `backup-code`; never for a support session.
+ * session's methods hold no second factor (`SECOND_FACTOR_METHODS`); never for a support session.
  * `pending`: an enrolment-only session (`pending = 'second-factor'`, rule R-B). Else `full`.
  */
 export function sessionState(
