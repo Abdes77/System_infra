@@ -2,19 +2,11 @@
 // days (`limits.report`, the range is in the address). A workspace's name leads to its plan tab.
 // Nothing is changed here. Seen with `usage.read`; without it nothing is asked.
 import { useTranslation } from '@erp/i18n';
-import {
-  Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { PageState, StaffPage, TableBox } from '../../views/page-parts';
-import { limitName } from '../plans/limit-names';
+import { countedName } from './counted-name';
 import {
   DEFAULT_RANGE,
   dayText,
@@ -105,7 +97,7 @@ function Report() {
                         </Link>
                       </th>
                       <TableCell>{row.planKey}</TableCell>
-                      <TableCell>{limitName(t, row.key)}</TableCell>
+                      <TableCell>{countedName(t, row.key)}</TableCell>
                       <TableCell className="text-end tabular-nums">
                         {number.format(row.over)}
                       </TableCell>

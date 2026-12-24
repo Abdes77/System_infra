@@ -8388,6 +8388,8 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI08S08: the plan column shows the plan's key, as `limits.report` answers it (names would need `plans.list` and `tenants.read`). The menu entry "Limits" (`usage.read`) stands after Trials.
 - TUI08S08: a range is three buttons, not the pills of `/trials`, which are local to that page. "Today" stands for `days=1`, the server's one UTC day.
 - TUI08S08: in the usage tab the "last day" of a limit is the newest day of the chosen range with a value above 0. The tab also got the loading state and "Try again" of `PageState` and keeps its table when a later read fails.
+- TUI08S08 review: both views say that a limit is counted only while it is not enforced (`limitsMode` counts `over.<key>` in `observe` alone, so an empty report does not mean that nobody was refused) and that days are UTC days.
+- TUI08S08 review: `import.inline`, which `records.importCsv` counts and no plan holds, has a name in `/limits` and the usage tab (`routes/limits/counted-name.ts`) and stays out of `KNOWN_LIMIT_KEYS`, whose keys the plan pages offer to set.
 - TUI08S09: a value is set in a drawer and removed after a question; the cards show the built-in and the preset's value through the shared setting field, disabled. "Set" and "Remove" are the same words for a plan's and a named preset; without `plans.write` a row offers "View".
 - TUI08S09: the number of workspaces on a plan is `plans.list`'s `tenantCount`, which counts closed workspaces; the page says so, and says it in the drawer and in the question before a removal.
 - TUI08S09: who changed a value is shown as the staff id the procedure answers; names would need `staffUsers.list` and `staff.manage`.

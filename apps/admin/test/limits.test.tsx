@@ -13,7 +13,9 @@ import {
 } from '@tanstack/react-router';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IMPORT_INLINE } from '../src/routes/limits/counted-name';
 import { dayText, MAX_ROWS, validateLimitsSearch } from '../src/routes/limits/queries';
+import { KNOWN_LIMIT_KEYS } from '../src/routes/plans/limit-names';
 import {
   accessProblems,
   button,
@@ -139,6 +141,25 @@ describe('the limits report', () => {
     expect(accessProblems(page.host)).toEqual([]);
   });
 
+  it('names what the platform counts and no plan holds: rows written at once by an import', async () => {
+    // The key as the server counts it (`records.importCsv` in observe mode).
+    expect(readFileSync('packages/server/src/procedures/csv.ts', 'utf8')).toContain(
+      `'${IMPORT_INLINE}');`,
+    );
+    expect(KNOWN_LIMIT_KEYS).not.toContain(IMPORT_INLINE);
+    fake.report.mockResolvedValue({ rows: [row({ key: IMPORT_INLINE })] });
+    await draw();
+    expect(cells(rows()[0])[2]).toBe(label('importInline'));
+  });
+
+  it('says that only limits that are not enforced are counted, and that days are UTC days', async () => {
+    await draw();
+    expect(page.host.textContent).toContain(label('intro'));
+    expect(label('intro')).toContain('not enforced');
+    expect(label('intro')).toContain('UTC');
+    expect(label('emptyText')).toContain('enforced');
+  });
+
   it('the three ranges stand in the address and are asked for', async () => {
     await draw('/limits?days=30');
     expect(fake.report).toHaveBeenLastCalledWith({ days: 30 });
@@ -251,9 +272,8 @@ describe('the states of the limits report', () => {
 
   it('read-only: the page changes nothing, it has the ranges and the links only', async () => {
     await draw();
-    expect([...page.host.querySelectorAll('button')].map((b) => b.getAttribute('data-value'))).toEqual(
-      ['1', '7', '30'],
-    );
+    const buttons = [...page.host.querySelectorAll('button')];
+    expect(buttons.map((b) => b.getAttribute('data-value'))).toEqual(['1', '7', '30']);
     expect(page.host.querySelectorAll('input, select, textarea, form')).toHaveLength(0);
   });
 });
@@ -300,14 +320,16 @@ describe('use beyond a limit in the usage tab', () => {
       days: [
         day('2026-12-01', { 'over.records.count': 3, 'over.made.up_key': 1 }),
         day('2026-12-02', {}),
-        day('2026-12-03', { 'over.records.count': 1000 }),
+        day('2026-12-03', { 'over.records.count': 1000, 'over.import.inline': 2 }),
         day('2026-12-04', {}),
       ],
     });
     await drawUsage();
     expect(columns()).toEqual(['api_calls', 'seats', 'records']);
     expect(page.host.querySelectorAll('[data-slot="usage-table"] tr[data-day]')).toHaveLength(4);
+    expect(over().textContent).toContain(tx('usage.over.text'));
     expect([...over().querySelectorAll('tbody tr')].map(cells)).toEqual([
+      [label('importInline'), '2', dayText('2026-12-03', 'en')],
       ['made.up_key', '1', dayText('2026-12-01', 'en')],
       [tx('limitNames.records_count'), '1,003', dayText('2026-12-03', 'en')],
     ]);

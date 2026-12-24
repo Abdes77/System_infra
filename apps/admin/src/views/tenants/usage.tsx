@@ -18,8 +18,8 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api';
+import { countedName } from '../../routes/limits/counted-name';
 import { dayText } from '../../routes/limits/queries';
-import { limitName } from '../../routes/plans/limit-names';
 import { PageState, TableBox, TOUCH } from '../page-parts';
 import { EmptyState } from '../shell';
 
@@ -109,8 +109,9 @@ function BeyondLimits({ days }: { days: UsageDay[] }) {
   return (
     <div data-slot="usage-over" className="flex min-w-0 flex-col gap-2">
       <h2 className="m-0 text-base font-semibold">{t('usage.over.title')}</h2>
+      <p className="m-0 text-sm text-muted-foreground">{t('usage.over.text')}</p>
       {rows.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">{t('usage.over.none')}</p>
+        <p className="m-0 text-sm">{t('usage.over.none')}</p>
       ) : (
         <TableBox label={t('usage.over.title')}>
           <Table>
@@ -125,7 +126,7 @@ function BeyondLimits({ days }: { days: UsageDay[] }) {
               {rows.map((row) => (
                 <TableRow key={row.key} data-limit={row.key}>
                   <th scope="row" className="px-3 py-2 text-start align-middle font-normal">
-                    {limitName(t, row.key)}
+                    {countedName(t, row.key)}
                   </th>
                   <TableCell className="text-end tabular-nums">{number.format(row.sum)}</TableCell>
                   <TableCell>{dayText(row.lastDay, i18n.language)}</TableCell>
@@ -194,7 +195,9 @@ export function UsageTab({ tenantId }: { tenantId: string }) {
                       <TableRow key={d.day} data-day={d.day}>
                         <TableCell>{d.day}</TableCell>
                         {metrics.map((metric) => (
-                          <TableCell key={metric}>{number.format(metricValue(d, metric))}</TableCell>
+                          <TableCell key={metric}>
+                            {number.format(metricValue(d, metric))}
+                          </TableCell>
                         ))}
                       </TableRow>
                     ))}

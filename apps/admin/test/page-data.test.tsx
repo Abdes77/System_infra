@@ -27,6 +27,7 @@ const CALLS = [
   'billingPolicies.list',
   'trials.offers.list',
   'plans.list',
+  'limits.report',
 ] as const;
 type Call = (typeof CALLS)[number];
 
@@ -228,6 +229,18 @@ const ANSWERS: Record<Call, unknown> = {
     ],
   },
   'plans.list': { plans: [] },
+  'limits.report': {
+    rows: [
+      {
+        tenantId: 't1',
+        name: 'Globex Holdings',
+        planKey: 'pro',
+        key: 'records.count',
+        over: 12,
+        lastDay: '2026-01-02',
+      },
+    ],
+  },
 };
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
@@ -694,6 +707,25 @@ describe('admin pages load their data before they show', () => {
     ]);
     // One call: the loader asked for exactly the list that the page draws.
     expect(fake.counts['trials.offers.list']).toBe(1);
+  });
+
+  it('the range in the address of /limits reaches its page through the router; a role without the right asks for nothing', async () => {
+    const as = (permissions: string[]) => (name: string) =>
+      name === 'staff.me' ? { ...ME, permissions } : ANSWERS[name as Call];
+    fake.answer = as(['tenants.read', 'usage.read']);
+    const app = await mountApp('/limits?days=30');
+    await vi.waitFor(() => expect(has(app.host, 'Globex Holdings')).toBe(true));
+    const chosen = app.host.querySelectorAll('[data-filter="days"] [aria-pressed="true"]');
+    expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual(['30']);
+    expect(app.host.querySelector('table a')?.getAttribute('href')).toBe('/tenants/t1?tab=plan');
+    expect(fake.counts['limits.report']).toBe(1);
+
+    fake.counts = {};
+    fake.answer = as(['tenants.read']);
+    const refused = await mountApp('/limits');
+    await vi.waitFor(() => expect(has(refused.host, tx('pageParts.notAllowed'))).toBe(true));
+    expect(refused.host.querySelector('a[href="/limits"]')).toBeNull();
+    expect(fake.counts['limits.report']).toBeUndefined();
   });
 
   it('waits again for the data on a second visit', async () => {

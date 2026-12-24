@@ -2059,6 +2059,7 @@
       },
       "over": {
         "title": "Use beyond a limit",
+        "text": "How often a limit would have acted, counted while limits are not enforced. Days are UTC days.",
         "none": "No limit would have acted in this period.",
         "limit": "Limit",
         "times": "How often",
@@ -2715,7 +2716,7 @@
     "limits": "Limits",
     "limitsPage": {
       "title": "Limits",
-      "intro": "How often a limit would have acted, where limits are only counted. Open a workspace to see or change its plan.",
+      "intro": "How often a limit would have acted, counted while limits are not enforced. Days are UTC days. Open a workspace to see or change its plan.",
       "range": "Period",
       "days": {
         "1": "Today",
@@ -2725,8 +2726,9 @@
       "loading": "Loading the limits report…",
       "failed": "The limits report could not be loaded.",
       "empty": "No limit would have acted",
-      "emptyText": "In this period no workspace ran into a limit.",
+      "emptyText": "Nothing was counted in this period. Where limits are enforced, a refusal is not counted here.",
       "capped": "Only the {{max}} rows with the most are shown.",
+      "importInline": "Rows of an import written at once",
       "workspace": "Workspace",
       "plan": "Plan",
       "limit": "Limit",
