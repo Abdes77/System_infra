@@ -496,7 +496,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIMPU2: chain d, since 2026-12-22T22:22Z
 - TIMPVG: chain d, since 2026-12-22T21:21Z
 - TIMPVM: chain d, since 2026-12-22T22:22Z
-- TINB4: chain a, since 2026-12-22T16:13Z
+- TINB4: chain e, since 2026-12-24T21:14Z
 - TLFK: chain e, since 2026-12-24T21:12Z
 - TLFR: chain e, since 2026-12-23T02:05Z
 - TPO10: chain a, since 2026-12-24T05:27Z
