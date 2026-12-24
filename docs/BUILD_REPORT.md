@@ -4608,4 +4608,4 @@ Not met or not verified:
 - `pnpm kpi:k1` took 200 to 224 s on a clean local test database against its limit of 240 s, and passed the limit on a
   bloated one (`vacuumdb --full --analyze` repairs it). The setup of the isolation suite was made cheaper; the limit
   was not raised.
-- K4 failed once in the first gate of T13BS01 and passed on the repeat and in the acceptance run.
+- K4 failed once in the review gate of T13BS01 and passed on the repeat and in the acceptance run.
