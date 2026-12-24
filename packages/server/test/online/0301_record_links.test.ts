@@ -4,7 +4,7 @@
 // are known; the rows are then deleted (pre-T03 data) and the step must give back exactly those,
 // tenant by tenant, on both storage settings, after a stop, with a save in the middle of a page
 // (between the list read and the insert) and when run again.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   backfillRecordLinks,
   backfillTypesLinks,
@@ -43,10 +43,16 @@ async function relink(s: Seeded, type: RecordTypeDef, id: string, ref: string, m
 }
 const linesOf = (all: string[], id: string) => all.filter((l) => l.split(' ')[2] === id);
 
+/** The tenants of the first case, a large and a small one: their 64 saves are its set-up. */
+let two: { a: Seeded; b: Seeded };
+beforeAll(async () => {
+  const [a, b] = await Promise.all([seed(), seed(5, 10)]);
+  two = { a, b };
+});
+
 describe('the online step 0301_record_links', () => {
   it('gives every tenant exactly the link rows of its values, nothing of one in the other', async () => {
-    const a = await seed();
-    const b = await seed(5, 10);
+    const { a, b } = two;
     const before = { a: await links(a), b: await links(b) };
     expect(before.a.length).toBeGreaterThan(40);
     expect(before.a).toEqual(await linksOfValues(a));
@@ -74,7 +80,7 @@ describe('the online step 0301_record_links', () => {
   });
 
   it('a run stopped after its first page and started again ends with the rows of one run', async () => {
-    const a = await seed();
+    const a = await seed(5, 10);
     const before = await links(a);
     await makePreT03(a);
     let pages = 0;
@@ -95,7 +101,7 @@ describe('the online step 0301_record_links', () => {
   });
 
   it('an update between the list read and the insert leaves exactly the links of the new value', async () => {
-    const a = await seed();
+    const a = await seed(5, 10);
     await makePreT03(a);
     const [x, y, z] = a.targets as [string, string, string];
     let changed = '';
@@ -129,7 +135,7 @@ describe('the online step 0301_record_links', () => {
   });
 
   it('a save made while the step runs keeps its own rows', async () => {
-    const a = await seed();
+    const a = await seed(5, 10);
     await makePreT03(a);
     const [x] = a.targets as [string];
     const later = a.pointing[a.pointing.length - 1] as string;
