@@ -281,6 +281,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 6. Pull request 180, T11F, chain a. Deploy: migrations platform/1130_lifecycle_ops.sql and tenant/1135_purge_batch.sql (additive, no online step); new variables, all optional at start: OPS_S3_BUCKET, OPS_S3_REGION, VANYRE_AWS_ACCESS_KEY_ID, VANYRE_AWS_SECRET_ACCESS_KEY, LIFECYCLE_TICKS, OPS_DIR, OPS_SIGNING_SECRET. CONDITION OF THE NEXT HOSTED RELEASE: OPS_S3_BUCKET exists, else staff exports stop with no_store and automatic deletions wait
 7. Pull request 187, TAB1, chain a. Deploy: migrations platform 4300, 4302, 4303, 4304 and tenant 4301, 4305 (additive); no new variable, no start-up check; experiments.core is off and stays off until TAB2 is in main
 8. Pull request 188, repairs of main by cause, batch 5: chance failures, the leak check's blind spot, build tools, CI, chain a. Deploy: nothing
+9. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
 
 ## Who builds what
 
@@ -371,7 +372,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-24T06:43Z, orders read 266 of 266; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 266; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T06:37Z, orders read 263 of 266; 12 places
-- d: last heard from 2026-12-24T06:41Z, orders read 265 of 266; 14 places
+- d: last heard from 2026-12-24T06:43Z, orders read 265 of 266; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 266; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
