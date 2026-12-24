@@ -87,7 +87,8 @@ export function UnitPicker(props: FieldInputProps) {
   const state = useUnits();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
+  /** The option the person moved to; null until then. */
+  const [active, setActive] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const selected = typeof value === 'string' && value !== '' ? value : null;
   const selectedText = useUnitText(state, selected ?? '');
@@ -105,12 +106,15 @@ export function UnitPicker(props: FieldInputProps) {
     [open, offered, search],
   );
   const shown = matches.slice(0, UNIT_OPTIONS_SHOWN);
-  const current = shown.length > 0 ? Math.min(active, shown.length - 1) : -1;
+  // The list opens on the stored unit, so that Enter alone never replaces it. One that is not in
+  // the list (archived, unknown, further down) leaves no option active.
+  const start = active ?? (selected ? shown.findIndex((u) => u.id === selected) : 0);
+  const current = Math.min(start, shown.length - 1);
   const expanded = open && shown.length > 0;
   const optionId = (i: number) => `${id}-option-${i}`;
 
   useEffect(() => {
-    if (expanded) {
+    if (expanded && current >= 0) {
       document.getElementById(`${id}-option-${current}`)?.scrollIntoView?.({ block: 'nearest' });
     }
   }, [expanded, current, id]);
@@ -131,7 +135,7 @@ export function UnitPicker(props: FieldInputProps) {
   const close = () => {
     setOpen(false);
     setSearch('');
-    setActive(0);
+    setActive(null);
   };
   const pick = (next: string | null) => {
     const r = normalizeValue(field, next);
@@ -143,7 +147,8 @@ export function UnitPicker(props: FieldInputProps) {
   };
   const move = (step: 1 | -1) => {
     if (!open) setOpen(true);
-    else if (shown.length > 0) setActive((current + step + shown.length) % shown.length);
+    else if (current < 0) setActive(step === 1 ? 0 : Math.max(shown.length - 1, 0));
+    else setActive((current + step + shown.length) % shown.length);
   };
 
   let note: string | null = null;
@@ -164,7 +169,7 @@ export function UnitPicker(props: FieldInputProps) {
           aria-expanded={expanded}
           aria-controls={expanded ? `${id}-list` : undefined}
           aria-autocomplete="list"
-          aria-activedescendant={expanded ? optionId(current) : undefined}
+          aria-activedescendant={expanded && current >= 0 ? optionId(current) : undefined}
           aria-label={props.label}
           aria-describedby={props.describedBy}
           autoComplete="off"
@@ -177,7 +182,7 @@ export function UnitPicker(props: FieldInputProps) {
           onBlur={close}
           onChange={(e) => {
             setSearch(e.target.value);
-            setActive(0);
+            setActive(e.target.value.trim() === '' ? null : 0);
             setOpen(true);
           }}
           onKeyDown={(e) => {
@@ -197,7 +202,11 @@ export function UnitPicker(props: FieldInputProps) {
             type="button"
             className="min-h-9 shrink-0 text-sm underline"
             disabled={props.disabled}
-            onClick={() => pick(null)}
+            onClick={() => {
+              pick(null);
+              // This button goes with the value; the focus must not go with it.
+              input.current?.focus();
+            }}
           >
             {t('unit.clear')}
           </button>
@@ -264,7 +273,9 @@ export function UnitPicker(props: FieldInputProps) {
           <Retry state={state} />
         </span>
       )}
-      {state.status === 'success' && selected && !open && (
+      {/* Also under the open list: a line that came back when the focus leaves would move the
+          button below away from the press that took the focus. */}
+      {state.status === 'success' && selected && (
         <span className="text-sm" data-slot="unit-selected">
           {selectedText}
         </span>

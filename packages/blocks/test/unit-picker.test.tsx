@@ -155,6 +155,51 @@ describe('UnitPicker', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it('opens on the stored unit, so that Enter alone does not replace it', async () => {
+    const { host, onChange, box } = await edit(uid(1));
+    act(() => box.focus());
+    const active = () => box.getAttribute('aria-activedescendant');
+    expect(active()).toBe(options(host)[2]?.id);
+    key(box, 'Enter');
+    expect(onChange.mock.calls.flat()).toEqual([uid(1)]);
+    key(box, 'ArrowDown');
+    expect(active()).toBe(options(host)[2]?.id);
+    key(box, 'ArrowDown');
+    expect(active()).toBe(options(host)[3]?.id);
+    // A search that was taken back is no choice either.
+    type(box, 'berg');
+    expect(active()).toBe(options(host)[0]?.id);
+    type(box, '');
+    expect(active()).toBe(options(host)[2]?.id);
+  });
+
+  it.each([
+    ['archived', uid(5)],
+    ['unknown', uid(99)],
+  ])('keeps a stored %s unit on Enter until an option is chosen', async (_, stored) => {
+    const { host, onChange, box } = await edit(stored);
+    act(() => box.focus());
+    expect(box.getAttribute('aria-expanded')).toBe('true');
+    expect(box.getAttribute('aria-activedescendant')).toBeNull();
+    expect(key(box, 'Enter').defaultPrevented).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+    key(box, 'ArrowUp');
+    expect(box.getAttribute('aria-activedescendant')).toBe(options(host)[3]?.id);
+    key(box, 'ArrowDown');
+    expect(box.getAttribute('aria-activedescendant')).toBe(options(host)[0]?.id);
+    key(box, 'Enter');
+    expect(onChange.mock.calls).toEqual([[uid(3)]]);
+  });
+
+  it('keeps the line with the name while the list is open, so nothing below moves', async () => {
+    const { host, box } = await edit(uid(2));
+    act(() => box.focus());
+    expect(options(host).length).toBe(4);
+    expect(selected(host)).toBe('Sales');
+    act(() => box.blur());
+    expect(selected(host)).toBe('Sales');
+  });
+
   it('searches, picks with a click, and closes when the focus leaves', async () => {
     const { host, onChange, box } = await edit(null);
     act(() => box.focus());
@@ -178,8 +223,13 @@ describe('UnitPicker', () => {
     noIds(host);
     const clear = host.querySelector('button') as HTMLButtonElement;
     expect(clear.textContent).toBe('Clear unit');
-    act(() => clear.click());
+    act(() => {
+      clear.focus();
+      clear.click();
+    });
     expect(onChange).toHaveBeenLastCalledWith(null);
+    // The button goes with the value: the focus is on the input, not lost with it.
+    expect(document.activeElement).toBe(box);
   });
 
   it('keeps an archived unit that is stored, and lets it be replaced', async () => {
