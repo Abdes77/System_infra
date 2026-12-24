@@ -101,6 +101,7 @@ describe('the context of an entity', () => {
     expect(seller).toMatchObject({ id, country: 'SE', vatNumber: SELLER });
     expect(pack).toEqual(SE);
     expect(context.pack).toBe(pack);
+    expect(context.day).toBe(DAY);
     expect(context.codes).toEqual(taxCodesOn(SE, DAY, 'sales'));
     // The pack has codes for purchases only, and none of them is here.
     expect(taxCodesOn(SE, DAY).length).toBeGreaterThan(context.codes.length);
@@ -127,6 +128,16 @@ describe('the context of an entity', () => {
     expect((await taxContextFor(f.db, id, '2026-07-01')).registrations).toEqual([
       { country: 'SE', region: null, scheme: 'oss' },
     ]);
+  });
+
+  it('a new rate of another member state holds from its day, and the context names the day', async () => {
+    const f = await fresh();
+    const id = await sweden(f);
+    const from = { country: 'SE', scheme: 'oss' as const, validFrom: '2024-01-01' };
+    await createRegistration(f.ctx, { legalEntityId: id, ...from });
+    expect(await sold(f, id, '2024-08-31', 'FI')).toEqual(['OSS_FI_STD 24 oss']);
+    expect(await sold(f, id, '2024-09-01', 'FI')).toEqual(['OSS_FI_STD 25.5 oss']);
+    expect((await taxContextFor(f.db, id, '2024-08-31')).context.day).toBe('2024-08-31');
   });
 
   it('a code no longer offered still calculates, and a chosen default is used', async () => {

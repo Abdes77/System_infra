@@ -58,7 +58,7 @@ export async function taxContextFor(
   return {
     entity,
     pack,
-    context: { pack, codes, find, defaultCode: settings.defaultSalesCode },
+    context: { pack, day, codes, find, defaultCode: settings.defaultSalesCode },
     registrations,
   };
 }

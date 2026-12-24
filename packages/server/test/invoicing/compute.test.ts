@@ -53,12 +53,13 @@ const vat = { country: 'SE', scheme: 'vat' as const };
 const oss = { country: 'SE', scheme: 'oss' as const };
 
 function input(lines: InvoiceLine[], over: Partial<InvoiceInput> = {}): InvoiceInput {
+  const header = over.header ?? { currency: null, issueDate: null, deliveryDate: null };
   return {
     kind: 'invoice',
     engine: packEngine,
-    taxContext: packContext(SE, DAY),
+    taxContext: packContext(SE, taxPointOf(header, DAY)),
     entity: { country: 'SE', baseCurrency: 'SEK', registrations: [vat], today: DAY },
-    header: { currency: null, issueDate: null, deliveryDate: null },
+    header,
     buyer: buyer(),
     vatValid: null,
     lines,
@@ -129,6 +130,14 @@ describe('computeInvoice', () => {
     expect(taxPointOf(header, DAY)).toBe('2026-06-01');
     expect(taxPointOf({ ...header, deliveryDate: null }, DAY)).toBe('2026-06-02');
     expect((await run([line('a')], { header })).taxPoint).toBe('2026-06-01');
+  });
+
+  it('throws for a tax context of another day than the tax point', async () => {
+    const header = { currency: null, issueDate: '2026-06-02', deliveryDate: '2026-06-01' };
+    const given = input([line('a')], { header, taxContext: packContext(SE, '2026-06-02') });
+    await expect(computeInvoice(given)).rejects.toThrow(/tax point 2026-06-01/);
+    const unchecked = { ...given, buyer: german() };
+    expect(() => vatQuestion(unchecked)).toThrow(/tax point 2026-06-01/);
   });
 
   it('takes the header currency, else the base currency', async () => {

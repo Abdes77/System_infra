@@ -15,7 +15,7 @@ import {
 } from '../../packages/records/src/formula/server.ts';
 import type { RecordRow, RecordStore } from '../../packages/records/src/index.ts';
 import { systemPolicy } from '../../packages/records/src/system.ts';
-import { seedOrder, valueFor } from './index.mjs';
+import { seededTypes, seedOrder, valueFor } from './index.mjs';
 import { readTemplate, templatesDir } from './templates.mjs';
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
@@ -45,6 +45,15 @@ describe('seed order of the CRM schema', () => {
     const at = (k: string) => order.indexOf(k);
     for (const k of ['deal', 'company', 'contact']) expect(at('quote')).toBeGreaterThan(at(k));
     expect(at('quote_line')).toBeGreaterThan(at('quote'));
+  });
+});
+
+describe('the record types the seed fills', () => {
+  it('are all of the CRM but the invoice, its lines and its tax rows', () => {
+    const seeded = seededTypes(schema.types).map((t: { key: string }) => t.key);
+    const left = schema.types.map((t) => t.key).filter((k) => !seeded.includes(k));
+    expect(left.sort()).toEqual(['invoice', 'invoice_line', 'invoice_tax']);
+    expect(seeded).toHaveLength(schema.types.length - 3);
   });
 });
 

@@ -6,8 +6,9 @@
 // stored in (1 whole documents, 2 rows per object; default 2), so a rehearsal can seed tenants in
 // the old form.
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
-//                 of that name, ten records per record type; acme also has sales2@acme.test
-//                 (for tests that change roles) and branding (logo and two colours)
+//                 of that name, ten records per record type (none of a document table); acme
+//                 also has sales2@acme.test (for tests that change roles) and branding (logo and
+//                 two colours)
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
 //   multi@demo.test belongs to acme and globex
 //   staff         owner@staff.test and support@staff.test (roles owner and support) for the admin
@@ -26,6 +27,7 @@ import {
   loadDbEnv as readDbEnv,
   targetFromArgs,
 } from '../../packages/db/src/env.ts';
+import { typedTable } from '../../packages/records/src/model/index.ts';
 import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
 import { errorText, standbyCleaner } from '../standby/secrets.mjs';
 
@@ -123,6 +125,18 @@ export function seedOrder(types) {
     done.add(next.id);
   }
   return out;
+}
+
+/**
+ * The record types the seed makes records of: all but documents, their lines and their rows. A
+ * document takes a legal entity and is numbered and posted, and its rows are the system's: made
+ * up values would be no invoice, and no role of the template may create one.
+ */
+export function seededTypes(types) {
+  return types.filter((t) => {
+    const table = t.storage === 'table' && t.table !== undefined ? typedTable(t.table) : null;
+    return !table?.document && !table?.parent;
+  });
 }
 
 /** A value for a field of a seeded record; null where none is made. */
@@ -346,7 +360,7 @@ async function main({ storage, target }) {
       actor: actorOf(adminId),
     });
     const created = new Map();
-    const types = seedOrder(access.schema.types);
+    const types = seedOrder(seededTypes(access.schema.types));
     for (const type of types) {
       if (onlyTypeKey && type.key !== onlyTypeKey) continue;
       const have = await store.list({ typeId: type.id, limit: 200 });

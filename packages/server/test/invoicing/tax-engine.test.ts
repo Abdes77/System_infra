@@ -85,10 +85,32 @@ const oss = {
 
 describe('tax engine context', () => {
   it('tax engine packContext holds the sales codes of the day and the default', () => {
+    expect(ctx.day).toBe(DAY);
     expect(ctx.codes).toEqual(taxCodesOn(SE, DAY, 'sales'));
     expect(ctx.codes.map((c) => c.code)).not.toContain('PEG25');
     expect(ctx.defaultCode).toBe('S25');
     expect(ctx.find('SE', { category: 'K' })?.code).toBe('K');
+  });
+
+  it('tax engine packContext takes the default of sales, not the one of purchases', async () => {
+    const pack: CountryPack = structuredClone(SE);
+    if (pack.tax) pack.tax.defaults = { ...pack.tax.defaults, sales: 'S12', purchases: 'S6' };
+    const own = packContext(pack, DAY);
+    expect(own.defaultCode).toBe('S12');
+    expect(await good(doc([line('a')]), own)).toMatchObject({ taxTotal: 2_400, total: 22_400 });
+  });
+
+  it('tax engine throws for a context of another day than the tax point', async () => {
+    const finn = { seller: oss, buyer: buyer({ country: 'FI' }) };
+    const before = doc([line('a')], { ...finn, taxPoint: '2024-08-31' });
+    const after = doc([line('a')], { ...finn, taxPoint: '2024-09-01' });
+    const [august, september] = [packContext(SE, '2024-08-31'), packContext(SE, '2024-09-01')];
+    await expect(compute(before, september)).rejects.toThrow(
+      'tax context of 2024-09-01 for a document with tax point 2024-08-31',
+    );
+    await expect(compute(after, august)).rejects.toThrow(/tax point 2024-09-01/);
+    expect(() => needsVatCheck(september, before)).toThrow(/tax point 2024-08-31/);
+    expect((await good(before, august)).lines[0]?.rate).toBe('24');
   });
 });
 
@@ -197,6 +219,33 @@ describe('tax engine issues', () => {
   });
 });
 
+describe('tax engine provider rates', () => {
+  // The `0` of a provider's code is no rate: as one it would be a sale without tax.
+  const rated: CountryPack = structuredClone(XU);
+  if (rated.tax) rated.tax.regime = 'eu_vat';
+  const context = packContext(rated, DAY);
+  const sale = (country: string, over: Partial<Buyer>, lineOver: Partial<TaxDocLine>) =>
+    doc([line('a', lineOver)], {
+      seller: { country: 'XU', registrations: [] },
+      buyer: buyer({ country, ...over }),
+    });
+  const refused = [{ lineId: 'a', code: 'regime_not_supported' }];
+
+  it('tax engine refuses a chosen code that a provider rates', async () => {
+    expect(context.codes.every((c) => c.providerRated && c.rate === '0')).toBe(true);
+    expect(await issues(sale('XU', {}, {}), context)).toEqual(refused);
+  });
+
+  it('tax engine refuses a code that a provider rates when the rules find it', async () => {
+    const abroad = sale('US', { vatNumber: 'US12345' }, { supply: 'services' });
+    expect(context.find('XU', { category: 'O' })?.code).toBe('US_NT');
+    expect(await issues(abroad, context)).toEqual(refused);
+    // The code the line asks for is rated here; only the found one is not.
+    const mixed = { ...ctx, find: context.find };
+    expect(await issues(abroad, mixed)).toEqual(refused);
+  });
+});
+
 describe('tax engine rows', () => {
   it('tax engine adds up two rates as calculateDocument does', async () => {
     const lines = [
@@ -219,6 +268,7 @@ describe('tax engine rows', () => {
       })),
     );
     expect(result.lines.map((l) => l.net)).toEqual(direct.lines.map((l) => l.net));
+    expect(result.lines.map((l) => l.rate)).toEqual(['25', '12', '25']);
     expect(result).toMatchObject({ netTotal: 19_001, taxTotal: 2_410, total: 21_411 });
   });
 
@@ -264,6 +314,62 @@ describe('tax engine rows', () => {
     });
   });
 
+  it('tax engine keeps rows of one rate and two categories apart', async () => {
+    const result = await good(doc([line('a', { taxCode: 'Z' }), line('b', { taxCode: 'E' })]));
+    expect(result.rows.map((r) => [r.category, r.rate, r.taxCode, r.exemptionCode])).toEqual([
+      ['E', '0', 'E', 'VATEX-EU-132'],
+      ['Z', '0', 'Z', null],
+    ]);
+  });
+
+  it('tax engine keeps the decimals of a rate', async () => {
+    const lines = [
+      line('a', { quantity: 3, unitPrice: 3_333 }),
+      line('b', { taxCode: 'S12', quantity: 1, unitPrice: 1_000 }),
+    ];
+    const result = await good(doc(lines, { seller: oss, buyer: buyer({ country: 'FI' }) }));
+    expect(result.lines.map((l) => [l.taxCode, l.rate, l.net])).toEqual([
+      ['OSS_FI_STD', '25.5', 9_999],
+      ['OSS_FI_RED', '13.5', 1_000],
+    ]);
+    // 9999 at 25.5 % is 2549.745.
+    expect(result.rows.map((r) => [r.rate, r.taxable, r.tax])).toEqual([
+      ['13.5', 1_000, 135],
+      ['25.5', 9_999, 2_550],
+    ]);
+    expect(result).toMatchObject({ netTotal: 10_999, taxTotal: 2_685, total: 13_684 });
+  });
+
+  it('tax engine keeps the sign of a negative line and a negative row', async () => {
+    const lines = [
+      line('a', { quantity: 2, unitPrice: 10_001 }),
+      line('b', { quantity: -1, unitPrice: 3_335 }),
+      line('c', { taxCode: 'S12', quantity: -1, unitPrice: 1_004 }),
+    ];
+    const result = await good(doc(lines));
+    expect(result.lines.map((l) => l.net)).toEqual([20_002, -3_335, -1_004]);
+    // -1004 at 12 % is -120.48; 16667 at 25 % is 4166.75.
+    expect(result.rows.map((r) => [r.rate, r.taxable, r.tax])).toEqual([
+      ['12', -1_004, -120],
+      ['25', 16_667, 4_167],
+    ]);
+    expect(result).toMatchObject({ netTotal: 15_663, taxTotal: 4_047, total: 19_710 });
+    expect(result.rows.reduce((sum, r) => sum + r.tax, 0)).toBe(result.taxTotal);
+  });
+
+  it('tax engine lets a VAT registration in the state of the buyer change nothing', async () => {
+    // Only a one-stop-shop registration does (docs/DECISIONS.md, T15TS06).
+    const seller = {
+      country: 'SE',
+      registrations: [
+        { country: 'SE', scheme: 'vat' as const },
+        { country: 'DE', scheme: 'vat' as const },
+      ],
+    };
+    const result = await good(doc([line('a')], { seller, buyer: buyer({ country: 'DE' }) }));
+    expect(result.lines[0]).toMatchObject({ taxCode: 'S25', rate: '25', reason: 'domestic' });
+  });
+
   it('tax engine takes the default code for a line without one', async () => {
     const result = await good(doc([line('a', { taxCode: null })]));
     expect(result.lines[0]?.taxCode).toBe('S25');
@@ -292,6 +398,17 @@ describe('tax engine rows', () => {
     expect((await xa('2026-12-31')).taxTotal).toBe(4_000);
     expect((await xa('2027-01-01')).lines[0]?.rate).toBe('21');
     expect((await xa('2027-01-01')).taxTotal).toBe(4_200);
+  });
+
+  it('tax engine takes a rate change of another member state on its day', async () => {
+    const finn = (day: string) =>
+      good(
+        doc([line('a')], { taxPoint: day, seller: oss, buyer: buyer({ country: 'FI' }) }),
+        packContext(SE, day),
+      );
+    const [august, september] = [await finn('2024-08-31'), await finn('2024-09-01')];
+    expect([august.lines[0]?.rate, august.taxTotal]).toEqual(['24', 4_800]);
+    expect([september.lines[0]?.rate, september.taxTotal]).toEqual(['25.5', 5_100]);
   });
 });
 

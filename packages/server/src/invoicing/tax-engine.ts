@@ -35,7 +35,7 @@ export interface TaxDocLine {
 }
 
 export interface TaxDoc {
-  /** `YYYY-MM-DD`; the context is built for this day, so it alone picks the rates. */
+  /** `YYYY-MM-DD`; the context must be built for this day, which alone picks the rates. */
   taxPoint: string;
   seller: { country: string; registrations: SaleTaxInput['seller']['registrations'] };
   buyer: SaleTaxInput['buyer'];
@@ -45,6 +45,8 @@ export interface TaxDoc {
 /** What an engine needs of a pack (or of an entity) on one day. */
 export interface TaxContext {
   pack: CountryPack;
+  /** `YYYY-MM-DD`: the day `codes` and `find` answer for; an engine takes no document of another */
+  day: string;
   /** the sales codes valid on the day */
   codes: PackTaxCodeInfo[];
   find: DetermineInput['find'];
@@ -100,6 +102,7 @@ export interface TaxEngine {
 export function packContext(pack: CountryPack, day: string): TaxContext {
   return {
     pack,
+    day,
     codes: taxCodesOn(pack, day, 'sales'),
     find: findTaxCode(pack, day),
     defaultCode: pack.tax?.defaults.sales ?? null,
@@ -113,8 +116,18 @@ interface Judged {
   reason: string;
 }
 
-/** Decides every line; a line is either judged or an issue, never both. */
+/** True for a code of a provider's pack: its rate `'0'` stands for "not known here", not for 0 %. */
+const isProviderRated = (code: TaxCodeInfo): boolean =>
+  (code as Partial<PackTaxCodeInfo>).providerRated === true;
+
+/**
+ * Decides every line; a line is either judged or an issue, never both. Throws when the context is
+ * of another day than the tax point: the caller's mistake, and its rates would look right.
+ */
 function judge(ctx: TaxContext, doc: TaxDoc): { judged: Judged[]; issues: TaxIssue[] } {
+  if (ctx.day !== doc.taxPoint) {
+    throw new Error(`tax context of ${ctx.day} for a document with tax point ${doc.taxPoint}`);
+  }
   const judged: Judged[] = [];
   const issues: TaxIssue[] = [];
   const regime = ctx.pack.tax?.regime;
@@ -141,7 +154,7 @@ function judge(ctx: TaxContext, doc: TaxDoc): { judged: Judged[]; issues: TaxIss
       refuse(answer.issue);
       continue;
     }
-    if (answer.engine !== 'pack') {
+    if (answer.engine !== 'pack' || isProviderRated(answer.code)) {
       refuse('regime_not_supported');
       continue;
     }
