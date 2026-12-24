@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-22T21:43:07Z",
-  "runner": "016VpDmmk5Lkx1mMKBET737C",
-  "lean": true,
+  "runner": "016RdqYk63yCG3QakfXSwUQs",
+  "lean": false,
   "current": null,
   "steps": {
     "TEVL2S01": {
@@ -92,7 +92,8 @@
     "TEVL2S08",
     "TEVL2S09"
   ],
-  "watchdog": "trig_01X7Pcrq8NYyPg3vNEz6fmCG",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T21:43:09Z",
-  "reason": "waits for TINB4 in main"
+  "reason": "waits for TINB4 in main",
+  "taken_over_at": "2026-12-24T23:14:43Z"
 }
