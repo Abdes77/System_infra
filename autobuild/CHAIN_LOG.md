@@ -513,3 +513,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 08:21 UTC: TUI16 parked (40166ccaa, 3 of 16).
 - 2026-12-24 08:28 UTC: 199: everything green but tests (2): KINB9 8,151 of 8,000 ms, the known unsteady case, no part of the bundle; re-run once. TWS5 and TINB4 told to stop.
 - 2026-12-24 08:28 UTC: TSI1 (e55695406), TAS8 and TINB4 (bdc306594) parked.
+- 2026-12-24 08:35 UTC: TWS5 parked (f172136d3, 15 of 17). EVERY track of chain A is parked and pushed; only the re-run of 199 is open.
