@@ -39,7 +39,7 @@ A track is continued on a copy of its branch by its own session's rules: `node a
 
 "see log": the run is archived (its track is finished or closing).
 
-Ready, finished tracks that only chain A lands, after 29 December 16:00 UTC (order 278): 185 (T13B), 180 (T11F), 192 (TS7B), 196 (TVSP2), 187 (TAB1, see below). In main since the morning: 182, 186, 188, 193, 199 (TS9B, T20B): TS9C can go on.
+Ready, finished tracks that only chain A lands, after 29 December 16:00 UTC (order 278): 192 (TS7B; settle the time of `kpi:k1` first, it asks for 360 s; main in, `auth/instance.ts` read by a reviewer) and 196 (TVSP2; one merge of main, every new test file with its undo block). In main since the morning of 24 December: 182, 186, 188, 193, 199 (TS9B, T20B) and 202 (TAB1, T13B, T11F; main ad16bedf9). So these can go on: TS9C (TS9B), TAB2 and TAB3 (TAB1), TAS1 (T13B, with TAS8), T12H (T11F).
 
 Waiting for something: TS7C (TS6B), TEVL2 (TINB4), TS9C (TS9B), TS6E (TS6B, TS6D), TS10S (TS10B). TINB4's three screens wait for TUI17 and TUI01.
 
@@ -54,7 +54,7 @@ Next in this order; every line has its details in `autobuild/FINDINGS.md`:
 4. **KINB1** red on main alone ("still busy after 200 passes"), `kpi:k1:selftest` over its 300 s (a file list for the leak `policy`), the acceptance budget exactly full (12,600 s).
 5. **The isolation world books the next half hour** (red when a run crosses :00 or :30); `staff-roles` over 30 s; no type check reads the server's tests.
 
-In main or named as open: the guard of protected files (`ab.mjs`) and the guard of `fingerprint` are in pull request 188 with the repair of main's red sign-in test. Conditions that hold until their repair is in main: `sites.core` off (tenant migrations 3811 to 3814 together), `experiments.core` off (until TAB2), `intake.documents` off, no hosted release before `OPS_S3_BUCKET` exists once 180 is in main.
+In main or named as open: the guard of protected files (`ab.mjs`) and the guard of `fingerprint` are in pull request 188 with the repair of main's red sign-in test. Conditions that hold until their repair is in main: `sites.core` off (tenant migrations 3811 to 3814 together), `experiments.core` off (until TAB2), `intake.documents` off, **no hosted release before `OPS_S3_BUCKET` exists (T11F is in main now)**.
 
 ## Parked sessions of chain A and their check-ins (off; chain A wakes them)
 
@@ -68,8 +68,8 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TPO10: 3 of 15, `autobuild/reports/TPO10.handover.md`; next TPO10S03. Check-in trig_01KaNWyasLKPdh3Pwvo9nxcx.
 - TUI04: 4 of 23 closed, head 39e22cfb6, `autobuild/handoff/TUI04.md`; next S01b, half built as the wip commit 08c69182c (rights on the template-upgrade path, packages/server-admin/src/config/upgrade-check.ts): no `workflows.*` key goes on before it is closed.
 - TAB2: 26 of 27, head a1d5588d9 (TAB1's head merged, no full verify on it yet), `autobuild/HANDOVER_TAB2.md`; next TAB2S12, closing.
-- T13B: ready, pull request 185, pushed merge 840058bc9 (main 3dc414200), traps in `autobuild/archive/T13B/HANDOVER.md`.
-- T20B: ready, pull request 195, 5e9ee3628 (main cc4631227), deploy: nothing; before a tenant opens a portal to real customers the two editor warnings T20B-F19 and F20 must exist.
+- T13B: in main (202); `ai.actions` off.
+- T20B: in main (199); before a tenant opens a portal to real customers the two editor warnings T20B-F19 and F20 must exist.
 - TS7B: 21 of 21, READY, pull request 192, head b0c04a8bf (main cc4631227); condition: GitHub green on it; at its next merge of main `packages/server/src/auth/instance.ts` is read by an independent reviewer (git joined both sides there). TS6B joins on this head. Before the release: the query of HUMAN_TODO 9.TS7B-4. Before North America: TS7B-F2 and F4.
 - TS9B: 19 of 19, in pull request 199. `totals.rollups` stays off until the online step 0250_records_split is finished. TS9C: its spec's KT1 and KT2 are TS9B-KT1 and TS9B-KT2.
 - T20B: in pull request 199 with its last commit fb4b23306.
@@ -87,6 +87,6 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TAS8: 15 of 17 closed; TAS8S11r (review of the whole track, eight repairs) is only a patch, `autobuild/failed/TAS8S11r.wip.patch`, neither gated nor reviewed; `autobuild/failed/TAS8-HANDOVER.md`. Its findings F-38 to F-45 collide with main (F-38 is TAS9's): renumber. TAS5 also names clause 5.7 of permissions.md: it takes the next free number.
 - TWS5: 15 of 17, head f172136d3, `autobuild/wip/TWS5S15.md`; next S15 (acceptance: only the full verify is missing; `kpi:k1` and `kpi:k2` are stopped on time in `accept:run`, 337 and 100 s when run directly), S16, closing. For TWS11 (chain D): row TWS5-TWS5S14a-2 in its FINDINGS.
 - TINB4: 14 of 18 closed, S08d built and NOT proven as `autobuild/wip/TINB4S08d.patch`, head bdc306594, `autobuild/PAUSED.md`.
-- TAB1: 18 of 18, pull request 187, and merged with TS9B on `claude/bundle-6-a` (e2bae3552, pushed; 14 conflicts, K1 0 leaks of 3,492, tests by file green). To settle first: its `tools/accept/suites.json` moves time to `kpi:k1` (240 to 360 s) and `kpi:k1:selftest` (300 to 580 s) from other suites. That is written with its measurements in docs/DECISIONS.md (TAB1S10) and follows CHAIN.md, "Room in the acceptance time budget" (the caps stay); TS7B (360 s) and TS6C (465 s) did the same. But the standing word is that no limit of a gate is raised, so chain A makes `kpi:k1` faster by cause first (item 0 above) and then lands them with main's 240 and 300 s; if that cannot be done, the owner decides. Then an independent review (stronger model) of the merge, `packages/server-admin/src/tenant-access.ts` above all, main, GitHub.
+- TAB1: in main (202) with main's time limits for `kpi:k1`; `experiments.core` stays off until TAB2 is in main.
 - TS7B: GitHub green on b0c04a8bf (08:15 UTC); check-in trig_01T88bUZ62KCQbLyocXMRxro off; hand-over `autobuild/archive/TS7B/HANDOVER.md`.
 - TUI10 also takes order 306 (rows for calendar, list, detail and form in setting-ties.ts), TUI01 order 311 (a wide block beside the open sidebar at 768 px scrolls the page sideways: app-shell.tsx near line 568).

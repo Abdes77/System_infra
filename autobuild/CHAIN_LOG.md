@@ -526,3 +526,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 10:34 UTC: 0.80 READ AT 10:33: TUI01, TUI02, TUI04, TUI10 told to stop; 196 left the lane; only 202 may still land if its running check is green.
 - 2026-12-24 10:35 UTC: TUI01 (7c5d249eb), TUI04 (39e22cfb6) and TUI10 (ad5cd9e64) parked again; the leak test's repair reviewed (may land).
 - 2026-12-24 10:35 UTC: TUI02 parked (092424c30). Every track of chain A stands still; hand-over table of 10:36 UTC.
+- 2026-12-24 10:58 UTC: 202 LANDED (main ad16bedf9): TAB1, T13B, T11F; 180, 185, 187 closed. CHAIN A STOPS until Tuesday 29 December 16:00 UTC. First on return: main's health, wake the tracks by autobuild/handoff/CHAIN_A.md (screens first), kpi:k1's time, 192, 196.
