@@ -1,28 +1,115 @@
-From c59788977ef5f8d06c9ae4d49c9ceaf135ca3db7 Mon Sep 17 00:00:00 2001
+From 0ef09dfb8a4fc045ad1c0f36da3fc69ccc5df5cb Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 11:03:34 +0000
+Date: Thu, 24 Dec 2026 13:59:32 +0000
 Subject: [PATCH] local only: S09
 
 ---
+ autobuild/reports/TUI05-untouched-save.md     |  70 ++
  autobuild/reports/TUI05S09.md                 |  60 ++
- autobuild/reports/TUI05S09.review.md          |  62 +++
- docs/DECISIONS.md                             |   6 +
+ autobuild/reports/TUI05S09.review.md          | 107 +++
+ docs/DECISIONS.md                             |   9 +
  .../src/formulas/LazyFormulaEditor.tsx        |  73 ++-
  .../builder/src/formulas/useFormulaStatus.ts  |  90 +++
- .../builder/src/schema-editor/RulesEditor.tsx | 351 ++++++++++++
- .../src/schema-editor/SchemaEditor.tsx        | 252 ++++++---
- .../builder/test/formulas/lazy-load.test.tsx  |  98 ++++
- .../test/schema-editor/field-status.test.tsx  | 390 +++++++++++++
- .../test/schema-editor/rules-editor.test.tsx  | 527 ++++++++++++++++++
- 10 files changed, 1817 insertions(+), 92 deletions(-)
+ .../builder/src/schema-editor/FieldForm.tsx   |  34 +-
+ .../src/schema-editor/FormulaSection.tsx      |  75 ++-
+ .../builder/src/schema-editor/RulesEditor.tsx | 362 +++++++++++
+ .../src/schema-editor/SchemaEditor.tsx        | 292 ++++++---
+ packages/builder/src/schema-editor/model.ts   |  83 ++-
+ .../builder/src/schema-editor/useRebased.ts   |  29 +
+ .../builder/test/formulas/lazy-load.test.tsx  |  98 +++
+ .../test/schema-editor/field-status.test.tsx  | 390 +++++++++++
+ .../schema-editor/formula-section.test.tsx    | 374 ++++++++++-
+ .../builder/test/schema-editor/model.test.ts  |  88 +++
+ .../test/schema-editor/rules-editor.test.tsx  | 608 ++++++++++++++++++
+ packages/i18n/locales/ar-XB.json              |   1 +
+ packages/i18n/locales/en.json                 |   1 +
+ 19 files changed, 2718 insertions(+), 126 deletions(-)
+ create mode 100644 autobuild/reports/TUI05-untouched-save.md
  create mode 100644 autobuild/reports/TUI05S09.md
  create mode 100644 autobuild/reports/TUI05S09.review.md
  create mode 100644 packages/builder/src/formulas/useFormulaStatus.ts
  create mode 100644 packages/builder/src/schema-editor/RulesEditor.tsx
+ create mode 100644 packages/builder/src/schema-editor/useRebased.ts
  create mode 100644 packages/builder/test/formulas/lazy-load.test.tsx
  create mode 100644 packages/builder/test/schema-editor/field-status.test.tsx
  create mode 100644 packages/builder/test/schema-editor/rules-editor.test.tsx
 
+diff --git a/autobuild/reports/TUI05-untouched-save.md b/autobuild/reports/TUI05-untouched-save.md
+new file mode 100644
+index 000000000..ffba1d535
+--- /dev/null
++++ b/autobuild/reports/TUI05-untouched-save.md
+@@ -0,0 +1,70 @@
++# TUI05: what a form sends when nobody touched it
++
++Reviewer Q1, worktree wt-Q at 20b7b66b9. Nothing committed.
++Verify: shared run, not run yet
++
++Three questions per form: (1) new and untouched = what the server does by itself? (2) edit and untouched = nothing changed? (3) does the procedure read a missing member as none?
++
++## Answers
++
++**Form block, live parts (S05)** (`useFormLogic`; the block on screen calls it from S30 on)
++1. Yes, for the fields measured: only the formula defaults the person saw are sent, no `null`, nothing for locked, numbered, computed, empty, unit, company and hidden fields; the store's own functions make the same values and computed fields from it as from `{}`. One exception, see Open 1.
++2. Yes: the patch is `{}` with stored values beside the form, a hidden field with a value, `0`, `false` and spaces; after one change only that field is sent.
++3. No. Create: missing = the store's default; `null` = cleared. Update: missing = unchanged.
++Proof: `form-formula.test.tsx`, "a save that touches nothing" (2 new tests). The block on screen today (`Component.tsx`, older): `form/component.test.tsx`. The list has no in-line edit.
++
++**Field form (S08)**
++1. Yes: with only the minimum filled in, the 14 types the form offers send `typeId, type, name, order` and the options or target chosen, with and without the formula tools (probe).
++2. It was not, in three cases, now mended (below). After that 160 stored bodies x 2 (with tools, without) go back strictly equal: all types; tags, order, unique, index, `false` members, onDelete, orgUnitDefault, three languages, showWhen, `stored: false`, 8 shapes of autoNumber. See Open 2 for the operation itself.
++3. Yes: `update` replaces the whole body, so a missing member is removed. That is why every member must go back.
++Proof: `formula-section.test.tsx`, "a save that touches nothing" (3 new tests; the kept set is 7 special bodies and two per type).
++
++**Rules editor (S09)**
++1. A new rule needs a formula and a text; it sends no `fieldId` for "whole record".
++2. Yes when nobody else changed the rule: the whole record type goes back strictly equal, with a message in one and in three languages and a removed `fieldId`. No when somebody did: mended.
++3. Yes: the whole `rules` list and the type's body are replaced.
++Proof: `rules-editor.test.tsx`, 2 new tests.
++A message without English cannot be saved here (the button stays disabled); nothing is lost by it.
++
++**Settings form and condition editor (S10)**
++1. Opening sends nothing. An edit writes no default beside it. (A new block gets the schema's defaults written out by `emptySettings`, older; for the list they equal the missing ones.)
++2. Yes: 99 stored settings of 11 block types x 2 lookups (full, empty): 0 calls on opening; 190 single edits changed that one member only (unknown members, removed fields, viewId, 13 shapes of conditions, page variables, other languages). The condition editor with its formula tab: 13 of 13 silent.
++3. The settings are replaced as a whole; a missing setting is read as the schema's default, a missing filter as no filter.
++Proof: `settings-form.test.tsx` (one new test per block, one for the list); the counts are from the probe.
++`lookups.ts` only builds what the pickers offer; it sends nothing.
++
++**List with a saved view (S12)**
++1./2. `columns: []`, `sort: []` written out and the same members missing parse to the same settings and give the same columns with a view (probe). An edit keeps `viewId` and adds no `columns` (new test).
++3. Empty columns mean "those of the view, else the first six", never "none".
++
++## Changes per step (each red before, or red with the line taken out)
++
++S08
++- `schema-editor/model.ts` `rebased`, `FieldForm.tsx`: after somebody else changed the field under an open form, the second Save put the old name, default, condition and required back over theirs, and dropped `dateFieldId` of an untouched numbering. Now only what was changed in the form is saved, over the newest field, and the form shows it.
++- `model.ts` `fieldBody`: a stored `indexed: false` was removed from a field calculated when shown. (Removing `indexed: true` there is right: the server refuses it, `formula/plans.ts:597`.)
++- `FormulaSection.tsx`: a section that gets a setting this way opens; closed, its formula was never checked and Save stayed disabled.
++- Tests: `formula-section.test.tsx`. Line in `docs/DECISIONS.md` (TUI05S08).
++
++S09
++- `RulesEditor.tsx` `RuleForm`: the same fault for formula, message and field of a rule. Tests: `rules-editor.test.tsx`. Line in `docs/DECISIONS.md` (TUI05S09).
++
++S05: tests only (`form-formula.test.tsx`). S10 and S12: tests only (`settings-form.test.tsx`). S07, S07b: no change; no form of their own was tested.
++No frozen contract test changed, no expectation weakened, nothing copied from elsewhere.
++
++## Open (not mended)
++
++1. S05/S30, a decision: a default the form shows is sent, and the store then works out the defaults of fields NOT on the form from it. With `discount = q / 4` shown and `fee = discount * 10 + 1` not shown, q = 4: without the form `fee` is empty, with the untouched form it is 11. `form-formula.test.tsx:369` expects this. It follows QU05.8 (what is shown is what is saved), so I left it.
++2. Older: an untouched Save of a field still sends an `update` with an equal body. On a tenant's own field that raises its `rev` (1 to 2, measured with `applyOps`); on a template's field nothing is stored. `updateFieldOps` had this before the track, and `field-settings.test.ts:69` and QU05.28 expect the operation.
++3. Older: a required yes/no field nobody touched on a new record is not sent; the form calls it filled (`missingRequired`, `form/model.ts`), the store refuses with `required` (both measured).
++
++## What I ran (all through `heavy` and `tui05-iso.sh Q1`)
++
++- New tests on the old code: exit 1; 3 builder tests red for the faults above (a fourth red was my own wrong expectation of the untrimmed default).
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each, on the final tree.
++- `pnpm test packages/builder/test packages/blocks/test/form-formula.test.tsx packages/blocks/test/{form,list,view}`: exit 0, 61 files, 837 tests, on the final tree.
++- Guards out one at a time: no rebase, numbering always taken from the form, `indexed: false` dropped, section stays closed, rule not followed: 1 red each; settings form that drops what it does not show: 26 red.
++- Three probe files (the counts named "probe"), removed from the tree. No server, browser or real database create was run: the store side is its own functions.
++
++## What I read
++
++`blocks/form/{live,Component}.tsx`, `form/{model,formula}.ts`, `fields/{FieldInput,UserPicker}.tsx`, `blocks/view.ts`, `list/{settings,definition}.ts`; `records/src/store/{write,computed}.ts`, `model/{values,schema}.ts`, `formula/{plans,issues}.ts`, `expr/schema.ts` (part); `config/src/ops.ts`; `builder/src/{store.ts,schema-editor/*,forms/*,formulas/*,page-editor/lookups.ts,puck/convert.ts,puck/save.ts}`; the tests of these.
 diff --git a/autobuild/reports/TUI05S09.md b/autobuild/reports/TUI05S09.md
 new file mode 100644
 index 000000000..32c44d4de
@@ -91,10 +178,10 @@ index 000000000..32c44d4de
 +None.
 diff --git a/autobuild/reports/TUI05S09.review.md b/autobuild/reports/TUI05S09.review.md
 new file mode 100644
-index 000000000..221b83658
+index 000000000..08574e009
 --- /dev/null
 +++ b/autobuild/reports/TUI05S09.review.md
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,107 @@
 +# TUI05S09: review
 +
 +Verify: shared run, not run yet
@@ -157,11 +244,56 @@ index 000000000..221b83658
 +- `packages/records/src`: `model/{pattern,schema}.ts`, `formula/{plans,env,values}.ts`, `store/computed.ts` (reconcile); `packages/config/src/format/schema.ts`; `packages/server/src/procedures/formulas.ts`, `jobs/formula-reconcile.ts`; `packages/api-contract/src/contract/formulas.ts`.
 +- `apps/client/src`: `api.ts`, `pwa/{chunk-errors.ts,refresh-prompt.tsx}`.
 +- Callers: `patternReady`, `formulasReady` and `DEFAULT_TYPES` are used only in `FieldForm.tsx`, `FormulaSection.tsx` and `model.ts`; `useFormulaStatus` only in `SchemaEditor.tsx`; `LazyFormulaEditor` in `RulesEditor.tsx` and `FormulaSection.tsx`.
++
++## Untouched save
++
++Second look, at the mends of `TUI05-untouched-save.md` (commit `cd3c674b6`). Verify: shared run, not run yet
++
++The four mends held for the cases they were written for: an untouched save changes nothing. The form over somebody else's change had six more faults. The first five were each red in a new test before the mend; the sixth I read.
++
++1. **Serious: a person could not put somebody else's change back.** `rebased` compared with the state at opening, so unticking "Required" after somebody else ticked it, or typing the old name again, counted as untouched and jumped back. Now each newer state is taken in once, against the one before it (`useRebased.ts`, used by both forms).
++2. **Serious: languages and options were taken whole.** With my `en` and their `fr`, the second Save put the old `fr` back, in the field's name and in a rule's message; the same for an option they added or renamed. Now the name and messages go by language and options by id, the units of `packages/config/src/merge.ts`. `computed`, `defaultValue`, `showWhen` and `autoNumber` stay one piece each, as there: the form's wins when both sides changed the same one, and the form shows it.
++3. **Medium: a field that somebody else removed took its open form away without a word.** A line now says so, with a Close button (new text `builder:data.field.gone`). The typed changes are lost; adding the field again would give it a new id without its values. The form of a removed rule stays, and Save adds the rule again.
++4. **Medium: a section closed by the person hid a formula somebody else had changed**, and Save did not wait for its check. Such a section now opens.
++5. **Medium, older than this step: a new option could not be typed when the start of its label is the id of a stored one** ("Apple" beside `a`): its id stuck at `a` and Save stayed off.
++6. **Small:** "Index this field" ticked and unticked counted as changed. The rows of options now keep the focus when somebody else's option comes in above.
++
++Found right: type change in add mode (there is no stored state to merge; the existing tests hold), `computedMode` kept only with its formula, a default emptied here stays empty over their change, a refused draft keeps the form, a moved rule. No endless drawing: a new state is compared by its content and taken in once. The focus and the typed text stay in the option and rule message fields (the two tested).
++
++### The three questions, for the rules editor
++
++1. **Opened and saved without touching anything:** for a new rule Save is off until there is a checked formula and an English text, and "The whole record" sends no `fieldId`. The server fills in nothing by itself: the schema has no defaults, and a rule without `fieldId` is one of the whole record.
++2. **An untouched edit changes nothing:** the record type is sent strictly equal, for rules with and without a field, with several languages and with a field that is gone. By reading `ops.ts`: for a template's type an equal body leaves no entry in the draft; for an own type only `rev` goes up.
++3. **A missing member means "none":** `update` replaces the body, so no `rules` is no rule and no `fieldId` is the whole record. Nothing is read as "unlimited"; 50 rules is the limit either way. The editor sends the whole newest body, so nothing goes missing by accident.
++
++### Open, not changed
++
++- When both sides changed the same member, the form's value wins on the second Save. The first Save shows the refusal, but no text says which member the other person had changed.
++- An untouched Save of a field still sends an equal `update` (the finder's open point).
++
++### What was run
++
++Through `heavy … tui05-iso.sh U9`, on the final product code unless said:
++
++- `pnpm test packages/builder/test/schema-editor packages/builder/test/formulas packages/i18n`: exit 0, 13 files, 210 tests.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- `pnpm test:e2e e2e/builder-schema.spec.ts e2e/builder-flow.spec.ts`: exit 0, 3 passed. Neither spec has two people in one draft; that is tested only with the memory source, in happy-dom.
++- Before the mends, the new tests on the old code: 8 red. Six showed the faults above; one was a fault of the test itself (`window.confirm`), and the one for the focus stopped at fault 5.
++- Planted faults, one at a time: 40, of which 36 red. Of the other 4, two guards were not needed and are gone, two got a test. A second run of 5 on the final code, these two among them: all red.
++- Outside iso: `titles` (rules-editor 30 38, formula-section 23-29 38, field-status 31 34) and `asserts TUI05S09`: exit 0; `pnpm i18n:test-language`; biome on the changed folders: no findings.
++- Not run: the full verify, `pnpm test:a11y`, a browser run with two people.
++
++### What was read
++
++- The finder's report, the diff of `cd3c674b6`, its lines in `docs/DECISIONS.md` (replaced: they described the old behaviour).
++- `packages/builder/src`: `schema-editor/{model.ts,FieldForm,FormulaSection,RulesEditor,SchemaEditor}`, `store.ts`, `formulas/{LazyFormulaEditor.tsx,useFormulaStatus.ts}`, `forms/LocalizedTextEditor.tsx`; `packages/ui/src/formula-editor/FormulaEditor.tsx`.
++- `packages/config/src`: `merge.ts` (units, options, `rebasePatch`), `ops.ts` (`update`), `format/schema.ts` (`recordTypeBodySchema`), `contract.ts` (`FieldOption`, `RecordRuleBody`).
++- `packages/builder/test/schema-editor`: `helpers.tsx`, `model.test.ts`, `formula-section.test.tsx`, `rules-editor.test.tsx`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index be726a68d..53ea6b9b2 100644
+index be726a68d..c8eba4a68 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -10081,3 +10081,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+@@ -10081,3 +10081,12 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
  - TUI05S07: a field of a type the list does not know is shown but not sorted or totalled by, and the filter offers only "is empty" and "is not empty" for it.
  - TUI05S07 review: when a `job` field stops being calculated the list reads its rows again once (`useReadWhenReady`): the cell then shows the row's own value, and the rows in memory still hold the one from before the calculation (up to 30 seconds without the change feed).
  - TUI05S07 review: `FieldValue` (one branch outside "Owns") shows a value of a field type it does not know as text, as `printValue` does; before, the cell was blank. `multiReference` and `attachment` stay blank as they were.
@@ -171,6 +303,9 @@ index be726a68d..53ea6b9b2 100644
 +- TUI05S09 (review): after a publish the status of a record type with calculated fields is asked up to three more times, 5 seconds apart, until something is filling: a publish only queues `formula.reconcile`, so the first answer can still be the old state and the line would never appear. Every other question follows A3.5.
 +- TUI05S09 (review): the form of a rule has a heading that takes the focus when it opens (it stands under a list of up to 50 rules), and while the draft is being saved no field can be saved or removed: such a change may write the record type's body as it was before a rule.
 +- TUI05S09 (review): when "Try again" fails too, the formula editor says to copy what was typed and load the page again (`formula:editor.loadFailedAgain`). Rejected: importing the chunk under another address, which a build with hashed names does not offer without reading it out of an error message.
++- TUI05S08 (review, untouched save): the open field form lies over the newest state of the field: each newer state is taken in once, against the one before it, so only what was changed in the form is saved and what a person sets back afterwards counts too; the form shows it (`rebased` and `useRebased` in `schema-editor`). The units are those of a template update (`packages/config/src/merge.ts`): the name by language, options by id with their labels by language, every other member (`computed`, `defaultValue`, `showWhen`, `autoNumber`) in one piece, the form's when both sides changed it. A stored `indexed: false` stays on a field calculated when shown.
++- TUI05S08 (review, untouched save): when somebody else removed the field whose form is open, the form goes away and a line says so (`builder:data.field.gone`). Rejected: adding the field again under a new id, which would leave the saved values behind.
++- TUI05S09 (review, untouched save): the same for the form of a rule: formula and field in one piece, the message by language. When somebody else removed the rule, the form stays and Save adds it again under a new id.
 diff --git a/packages/builder/src/formulas/LazyFormulaEditor.tsx b/packages/builder/src/formulas/LazyFormulaEditor.tsx
 index 249f58fcd..4ce6ded1c 100644
 --- a/packages/builder/src/formulas/LazyFormulaEditor.tsx
@@ -362,12 +497,316 @@ index 000000000..c68fb6f14
 +    },
 +  };
 +}
+diff --git a/packages/builder/src/schema-editor/FieldForm.tsx b/packages/builder/src/schema-editor/FieldForm.tsx
+index 98750b999..e9a48b619 100644
+--- a/packages/builder/src/schema-editor/FieldForm.tsx
++++ b/packages/builder/src/schema-editor/FieldForm.tsx
+@@ -27,10 +27,12 @@ import {
+   forType,
+   fullKey,
+   OPTION_TYPES,
++  rebased,
+   slug,
+   textValid,
+   typesOf,
+ } from './model.ts';
++import { useRebased } from './useRebased.ts';
+ 
+ /**
+  * The types a person may choose; `multiReference` and `attachment` come with their feature
+@@ -70,14 +72,11 @@ export function FieldForm({
+   const prefix = useKeyPrefix();
+   const { store } = useBuilder();
+   const base = useId();
+-  const [typed, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
++  // `initial` is always the newest state of the field.
++  const [typed, set] = useRebased<FieldDraft>(initial, emptyDraft, rebased);
+   const draft = useMemo(() => (mode === 'add' ? forType(typed) : typed), [mode, typed]);
+   // The key follows the label until the person types in the key itself.
+   const [keyTouched, setKeyTouched] = useState(false);
+-  const set = useCallback(
+-    (patch: Partial<FieldDraft>) => setDraft((d) => ({ ...d, ...patch })),
+-    [],
+-  );
+   const tools = useFormulaTools();
+   /** Which formulas have a correct check for their present text. */
+   const [checked, setChecked] = useState<Partial<Record<FormulaKind, boolean>>>({});
+@@ -93,13 +92,22 @@ export function FieldForm({
+   const known = new Set(issues);
+   const hasOptions = OPTION_TYPES.includes(draft.type);
+   const existing = new Set((initial?.options ?? []).map((o) => o.id));
++  /** The rows of stored options; a second row with such an id is a new one, still being typed. */
++  const storedRows = draft.options.map(
++    (o, i) => existing.has(o.id) && draft.options.findIndex((x) => x.id === o.id) === i,
++  );
++  // An option that somebody else added above moves the new rows, and the focus with them.
++  const rowKey = (i: number) =>
++    storedRows[i]
++      ? `stored:${draft.options[i]?.id}`
++      : `new:${storedRows.slice(0, i).filter((stored) => !stored).length}`;
+   const computed = draft.computed !== undefined;
+   const fields = useMemo(
+     () => typesOf(store.objects, new Set()).find((x) => x.id === typeId)?.fields ?? [],
+     [store.objects, typeId],
+   );
+   const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial, fields));
+-  const section = { draft, set, typeId, tools, checked, onOk };
++  const section = { draft, initial, set, typeId, tools, checked, onOk };
+   const errorsOf = (...names: (typeof issues)[number][]) =>
+     names.filter((n) => known.has(n)).map((n) => t(`data.issue.${n}`));
+ 
+@@ -205,7 +213,11 @@ export function FieldForm({
+         >
+           <legend className="px-1 text-sm font-medium">{t('data.field.options')}</legend>
+           {draft.options.map((o, i) => (
+-            <div key={i} data-slot="field-option" className="flex flex-wrap items-center gap-2">
++            <div
++              key={rowKey(i)}
++              data-slot="field-option"
++              className="flex flex-wrap items-center gap-2"
++            >
+               <Input
+                 aria-label={t('data.option.label', { n: i + 1 })}
+                 value={o.label.en ?? ''}
+@@ -214,7 +226,7 @@ export function FieldForm({
+                   const label = { ...o.label, en: e.target.value };
+                   // A new option's id follows its label until it is typed in.
+                   const id =
+-                    existing.has(o.id) || o.id !== slug(o.label.en ?? '', 64).replaceAll('_', '-')
++                    storedRows[i] || o.id !== slug(o.label.en ?? '', 64).replaceAll('_', '-')
+                       ? o.id
+                       : slug(e.target.value, 64).replaceAll('_', '-');
+                   set({ options: draft.options.map((x, j) => (j === i ? { id, label } : x)) });
+@@ -223,7 +235,7 @@ export function FieldForm({
+               <Input
+                 aria-label={t('data.option.id', { n: i + 1 })}
+                 value={o.id}
+-                readOnly={existing.has(o.id)}
++                readOnly={storedRows[i]}
+                 className="w-40"
+                 aria-invalid={!/^[A-Za-z0-9_-]{1,64}$/.test(o.id) || undefined}
+                 onChange={(e) =>
+@@ -290,7 +302,7 @@ export function FieldForm({
+               <input
+                 type="checkbox"
+                 checked={draft.indexed === true}
+-                onChange={(e) => set({ indexed: e.target.checked })}
++                onChange={(e) => set({ indexed: e.target.checked || undefined })}
+               />
+               {t('data.formula.indexed')}
+             </label>
+@@ -300,7 +312,7 @@ export function FieldForm({
+             <ValueSection key="default" kind="defaultValue" {...section} />
+           ) : null}
+           <ValueSection key="showWhen" kind="showWhen" {...section} />
+-          {draft.type === 'text' ? <PatternSection {...section} initial={initial} /> : null}
++          {draft.type === 'text' ? <PatternSection {...section} /> : null}
+         </>
+       ) : null}
+ 
+diff --git a/packages/builder/src/schema-editor/FormulaSection.tsx b/packages/builder/src/schema-editor/FormulaSection.tsx
+index 297dcf451..666fd60bc 100644
+--- a/packages/builder/src/schema-editor/FormulaSection.tsx
++++ b/packages/builder/src/schema-editor/FormulaSection.tsx
+@@ -29,7 +29,14 @@ import {
+ } from '../formulas/LazyFormulaEditor.tsx';
+ import { formulaNames } from '../formulas/names.ts';
+ import type { FormulaCheckInput, FormulaTools } from '../formulas/tools.tsx';
+-import { COMPUTED_TYPES, DEFAULT_TYPES, type FieldDraft, type TypeView, typesOf } from './model.ts';
++import {
++  COMPUTED_TYPES,
++  DEFAULT_TYPES,
++  type FieldDraft,
++  same,
++  type TypeView,
++  typesOf,
++} from './model.ts';
+ 
+ /** The members of a draft that hold one formula. */
+ export type FormulaKind = 'computed' | 'defaultValue' | 'showWhen';
+@@ -37,6 +44,8 @@ type Checked = Partial<Record<FormulaKind, boolean>>;
+ 
+ export interface SectionProps {
+   draft: FieldDraft;
++  /** The field as it is stored now; undefined for a new one. */
++  initial: FieldDraft | undefined;
+   set(patch: Partial<FieldDraft>): void;
+   typeId: string;
+   tools: FormulaTools | null;
+@@ -104,23 +113,46 @@ export function ComputedReadOnly({ id, formula }: { id: string; formula: string
+   );
+ }
+ 
++/**
++ * What a switch gives back when it is turned on again: what was typed here, or the newest stored
++ * setting. What was only stored is not held: somebody else may have changed it meanwhile.
++ */
++function useLast<T>(stored: T | undefined) {
++  const typed = useRef<T | undefined>(undefined);
++  return {
++    keep: (value: T | undefined) => {
++      typed.current = same(value, stored) ? undefined : value;
++    },
++    get: () => typed.current ?? stored,
++  };
++}
++
+ /** One section, closed unless its setting is there. A closed one says when it holds back the save. */
+ function Section({
+   name,
+   title,
+   isSet,
++  stored,
+   ready,
+   children,
+ }: {
+   name: string;
+   title: string;
+   isSet: boolean;
++  /** The setting as it is stored now. */
++  stored: unknown;
+   ready: boolean;
+   children: ReactNode;
+ }) {
+   const { t } = useTranslation('builder');
+   const id = useId();
+   const [open, setOpen] = useState(isSet);
++  // A setting somebody else made or changed meanwhile is shown, and so its formula is checked.
++  const [was, setWas] = useState(stored);
++  if (!same(stored, was)) {
++    setWas(stored);
++    if (isSet) setOpen(true);
++  }
+   return (
+     <section
+       data-slot="formula-section"
+@@ -227,15 +259,22 @@ function Editor({
+   );
+ }
+ 
+-export function ComputedSection({ draft, set, typeId, tools, checked, onOk }: SectionProps) {
++export function ComputedSection({
++  draft,
++  initial,
++  set,
++  typeId,
++  tools,
++  checked,
++  onOk,
++}: SectionProps) {
+   const { t } = useTranslation('builder');
+   const [result, setResult] = useState<FormulaCheckResult | null>(null);
+   const [asking, setAsking] = useState(false);
+   const storedRef = useRef<HTMLButtonElement>(null);
+   const storedId = useId();
+   const { computed, computedMode: mode } = draft;
+-  /** What the switch took away: turned on again, it is there again. */
+-  const last = useRef(computed);
++  const last = useLast(initial?.computed);
+   if (!tools) return null;
+   const stored = computed?.stored === true;
+   const refused = stored && result?.issues.some((i) => i.code === 'invalid_setting');
+@@ -252,6 +291,7 @@ export function ComputedSection({ draft, set, typeId, tools, checked, onOk }: Se
+       name="computed"
+       title={t('data.formula.computed.title')}
+       isSet={computed !== undefined}
++      stored={initial?.computed}
+       ready={computed === undefined || checked.computed === true}
+     >
+       <OnSwitch
+@@ -260,9 +300,9 @@ export function ComputedSection({ draft, set, typeId, tools, checked, onOk }: Se
+         onChange={(on) => {
+           onOk('computed', false);
+           setResult(null);
+-          if (!on) last.current = computed;
++          if (!on) last.keep(computed);
+           set({
+-            computed: on ? (last.current ?? { formula: '' }) : undefined,
++            computed: on ? (last.get() ?? { formula: '' }) : undefined,
+             computedMode: undefined,
+           });
+         }}
+@@ -351,6 +391,7 @@ export function ComputedSection({ draft, set, typeId, tools, checked, onOk }: Se
+ export function ValueSection({
+   kind,
+   draft,
++  initial,
+   set,
+   typeId,
+   tools,
+@@ -360,8 +401,7 @@ export function ValueSection({
+   const { t } = useTranslation('builder');
+   const excluded = useId();
+   const value = draft[kind];
+-  /** What the switch took away: turned on again, it is there again. */
+-  const last = useRef(value);
++  const last = useLast(initial?.[kind]);
+   if (!tools) return null;
+   const isDefault = kind === 'defaultValue';
+   const text = isDefault ? 'default' : 'showWhen';
+@@ -372,6 +412,7 @@ export function ValueSection({
+       name={text}
+       title={t(`data.formula.${text}.title`)}
+       isSet={value !== undefined && !off}
++      stored={initial?.[kind]}
+       ready={value === undefined || off || checked[kind] === true}
+     >
+       <OnSwitch
+@@ -381,8 +422,8 @@ export function ValueSection({
+         describedBy={off ? excluded : undefined}
+         onChange={(on) => {
+           onOk(kind, false);
+-          if (!on) last.current = value;
+-          set({ [kind]: on ? (last.current ?? { formula: '' }) : undefined });
++          if (!on) last.keep(value);
++          set({ [kind]: on ? (last.get() ?? { formula: '' }) : undefined });
+         }}
+       />
+       {off ? hint(t('data.formula.computed.excludes'), excluded) : null}
+@@ -412,16 +453,11 @@ export function ValueSection({
+   );
+ }
+ 
+-export function PatternSection({
+-  draft,
+-  set,
+-  typeId,
+-  initial,
+-}: SectionProps & { initial: FieldDraft | undefined }) {
++export function PatternSection({ draft, initial, set, typeId }: SectionProps) {
+   const { t, i18n } = useTranslation('builder');
+   const { store } = useBuilder();
+   const id = useId();
+-  const last = useRef(draft.autoNumber);
++  const last = useLast(initial?.autoNumber);
+   const numbering = draft.computed ? undefined : draft.autoNumber;
+   // Settings that exclude a numbering; one that is there all the same can be turned off.
+   const reason = draft.computed
+@@ -484,6 +520,7 @@ export function PatternSection({
+       name="pattern"
+       title={t('data.formula.pattern.title')}
+       isSet={numbering !== undefined}
++      stored={initial?.autoNumber}
+       ready={patternReady(draft, initial, fields)}
+     >
+       <OnSwitch
+@@ -492,8 +529,8 @@ export function PatternSection({
+         disabled={off}
+         describedBy={off ? `${id}-off` : undefined}
+         onChange={(on) => {
+-          if (!on) last.current = draft.autoNumber;
+-          set({ autoNumber: on ? (last.current ?? {}) : undefined });
++          if (!on) last.keep(draft.autoNumber);
++          set({ autoNumber: on ? (last.get() ?? {}) : undefined });
+         }}
+       />
+       {reason ? hint(reason, `${id}-off`) : null}
 diff --git a/packages/builder/src/schema-editor/RulesEditor.tsx b/packages/builder/src/schema-editor/RulesEditor.tsx
 new file mode 100644
-index 000000000..a93dc58ff
+index 000000000..a21f3ede0
 --- /dev/null
 +++ b/packages/builder/src/schema-editor/RulesEditor.tsx
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,362 @@
 +// The rules of a record type (QU05.30): a record is saved only when the formula of every rule is
 +// true. Who has no formula tools sees the rules and cannot change them.
 +
@@ -390,7 +829,15 @@ index 000000000..a93dc58ff
 +import { LazyFormulaEditor } from '../formulas/LazyFormulaEditor.tsx';
 +import { formulaNames } from '../formulas/names.ts';
 +import { type FormulaTools, useFormulaTools } from '../formulas/tools.tsx';
-+import { TEXT_MAX, type TypeView, textValid, typesOf } from './model.ts';
++import {
++  type RuleDraft,
++  rebasedRule,
++  TEXT_MAX,
++  type TypeView,
++  textValid,
++  typesOf,
++} from './model.ts';
++import { useRebased } from './useRebased.ts';
 +
 +export const RULES_MAX = 50;
 +
@@ -636,9 +1083,12 @@ index 000000000..a93dc58ff
 +  const { t, i18n } = useTranslation(['builder', 'records']);
 +  const { store } = useBuilder();
 +  const id = useId();
-+  const [check, setCheck] = useState(initial?.check ?? '');
-+  const [message, setMessage] = useState<Record<string, string>>(initial?.message ?? { en: '' });
-+  const [fieldId, setFieldId] = useState(initial?.fieldId ?? '');
++  // `initial` is always the newest state of the rule; the draft stays when somebody removed it.
++  const [{ check, message, fieldId }, set] = useRebased<RuleDraft>(
++    initial && { check: initial.check, message: initial.message, fieldId: initial.fieldId ?? '' },
++    () => ({ check: '', message: { en: '' }, fieldId: '' }),
++    rebasedRule,
++  );
 +  /** Whether the present text of the formula was checked and found correct. */
 +  const [ok, setOk] = useState(false);
 +  // The form stands under the list, which can be long: it takes the focus, and so comes into view.
@@ -664,7 +1114,7 @@ index 000000000..a93dc58ff
 +      <LazyFormulaEditor
 +        label={t('data.rules.formula')}
 +        value={check}
-+        onChange={setCheck}
++        onChange={(value) => set({ check: value })}
 +        names={names}
 +        functions={tools.functions}
 +        check={(formula) => tools.check({ typeId: type.id, formula, purpose: 'rule' })}
@@ -673,7 +1123,7 @@ index 000000000..a93dc58ff
 +      <LocalizedTextEditor
 +        label={t('data.rules.message')}
 +        value={message}
-+        onChange={setMessage}
++        onChange={(value) => set({ message: value })}
 +        errors={messageErrors}
 +      />
 +      <div className="flex min-w-0 flex-col gap-1.5">
@@ -682,7 +1132,7 @@ index 000000000..a93dc58ff
 +          id={`${id}-field`}
 +          className={selectClass}
 +          value={fieldId}
-+          onChange={(e) => setFieldId(e.target.value)}
++          onChange={(e) => set({ fieldId: e.target.value })}
 +        >
 +          <option value="">{t('data.rules.wholeRecord')}</option>
 +          {type.fields.map((f) => (
@@ -720,7 +1170,7 @@ index 000000000..a93dc58ff
 +  );
 +}
 diff --git a/packages/builder/src/schema-editor/SchemaEditor.tsx b/packages/builder/src/schema-editor/SchemaEditor.tsx
-index 4b3957a23..d8f5fa003 100644
+index 4b3957a23..1f29c7654 100644
 --- a/packages/builder/src/schema-editor/SchemaEditor.tsx
 +++ b/packages/builder/src/schema-editor/SchemaEditor.tsx
 @@ -4,10 +4,12 @@
@@ -728,7 +1178,7 @@ index 4b3957a23..d8f5fa003 100644
  import { text, useTranslation } from '@erp/i18n';
  import { Button, Input, Label } from '@erp/ui';
 -import { Fragment, useId, useMemo, useState } from 'react';
-+import { Fragment, type ReactNode, useId, useMemo, useState } from 'react';
++import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
  import { useBuilder, useKeyPrefix } from '../context.tsx';
  import { LocalizedTextEditor } from '../forms/index.ts';
  import { ErrorList } from '../forms/parts.tsx';
@@ -745,15 +1195,33 @@ index 4b3957a23..d8f5fa003 100644
  
  export function SchemaEditor() {
    const { t, i18n } = useTranslation('builder');
-@@ -32,6 +35,7 @@ export function SchemaEditor() {
+@@ -30,8 +33,11 @@ export function SchemaEditor() {
+   const prefix = useKeyPrefix();
+   const [typeId, setTypeId] = useState<string | null>(null);
    const [adding, setAdding] = useState(false);
-   const [editing, setEditing] = useState<string | null>(null);
+-  const [editing, setEditing] = useState<string | null>(null);
++  /** The field in the form, and its name for when somebody else removes it meanwhile. */
++  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
++  const add = useRef<HTMLButtonElement>(null);
    const [creating, setCreating] = useState(false);
 +  const problemsOf = useFormulaProblems();
  
    // What the tenant's own document holds without a `base` is its own (not a template's).
    const ownIds = useMemo(
-@@ -143,90 +147,99 @@ export function SchemaEditor() {
+@@ -70,6 +76,12 @@ export function SchemaEditor() {
+     return ok;
+   }
+ 
++  async function removeField(x: TypeView, fieldId: string) {
++    if (await store.applyOps(removeFieldOps(x, fieldId))) {
++      setEditing((e) => (e?.id === fieldId ? null : e));
++    }
++  }
++
+   async function createPages(x: TypeView) {
+     const title = (key: string, name: Record<string, string>) => ({
+       en: t(key, { name: name.en ?? x.key, lng: 'en' }),
+@@ -143,90 +155,108 @@ export function SchemaEditor() {
                {t('data.typeKey')}: <code data-slot="type-key">{type.key}</code>
              </p>
  
@@ -881,9 +1349,9 @@ index 4b3957a23..d8f5fa003 100644
 +                                    variant="outline"
 +                                    data-field-edit=""
 +                                    aria-label={t('data.field.edit', { name })}
-+                                    aria-expanded={editing === f.id}
++                                    aria-expanded={editing?.id === f.id}
 +                                    onClick={() => {
-+                                      setEditing(editing === f.id ? null : f.id);
++                                      setEditing(editing?.id === f.id ? null : { id: f.id, name });
 +                                      setAdding(false);
 +                                    }}
 +                                  >
@@ -897,7 +1365,7 @@ index 4b3957a23..d8f5fa003 100644
 +                                    disabled={store.saving}
 +                                    onClick={() => {
 +                                      if (window.confirm(t('data.field.confirmRemove', { name }))) {
-+                                        void store.applyOps(removeFieldOps(type, f.id));
++                                        void removeField(type, f.id);
 +                                      }
 +                                    }}
 +                                  >
@@ -906,7 +1374,7 @@ index 4b3957a23..d8f5fa003 100644
 +                                </div>
 +                              </td>
 +                            </tr>
-+                            {editing === f.id ? (
++                            {editing?.id === f.id ? (
 +                              <tr data-slot="field-edit-row">
 +                                <td colSpan={4} className="py-2 text-start">
 +                                  <FieldForm
@@ -934,10 +1402,19 @@ index 4b3957a23..d8f5fa003 100644
 +                </div>
 +              )}
 +            </FieldStatuses>
++            {editing && !type.fields.some((f) => f.id === editing.id) ? (
++              <FieldGone
++                name={editing.name}
++                onClose={() => {
++                  setEditing(null);
++                  add.current?.focus();
++                }}
++              />
++            ) : null}
              {type.fields.length === 0 ? (
                <p className="m-0 text-sm text-muted-foreground">{t('data.noFields')}</p>
              ) : null}
-@@ -237,6 +250,7 @@ export function SchemaEditor() {
+@@ -237,6 +267,7 @@ export function SchemaEditor() {
                  typeId={type.id}
                  taken={new Set(type.fields.map((f) => f.key))}
                  targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
@@ -945,7 +1422,15 @@ index 4b3957a23..d8f5fa003 100644
                  onCancel={() => setAdding(false)}
                  onSubmit={async (draft) => {
                    if (await store.applyOps(addFieldOps(type, newId(), draft, prefix)))
-@@ -271,6 +285,7 @@ export function SchemaEditor() {
+@@ -246,6 +277,7 @@ export function SchemaEditor() {
+             ) : (
+               <div className="flex flex-wrap gap-2">
+                 <Button
++                  ref={add}
+                   type="button"
+                   size="sm"
+                   onClick={() => {
+@@ -271,6 +303,7 @@ export function SchemaEditor() {
              {editsPages ? (
                <p className="m-0 text-xs text-muted-foreground">{t('data.createPagesHint')}</p>
              ) : null}
@@ -953,7 +1438,7 @@ index 4b3957a23..d8f5fa003 100644
            </section>
          )}
        </div>
-@@ -278,6 +293,73 @@ export function SchemaEditor() {
+@@ -278,6 +311,93 @@ export function SchemaEditor() {
    );
  }
  
@@ -966,6 +1451,26 @@ index 4b3957a23..d8f5fa003 100644
 +  children(status: FormulaStatus): ReactNode;
 +}) {
 +  return children(useFormulaStatus(typeId));
++}
++
++/** The form of a field went away with the field, which somebody else removed. */
++function FieldGone({ name, onClose }: { name: string; onClose(): void }) {
++  const { t } = useTranslation(['builder', 'common']);
++  const close = useRef<HTMLButtonElement>(null);
++  // The focus was in the form; it stays where it is when the person was elsewhere.
++  useEffect(() => {
++    if (document.activeElement === document.body) close.current?.focus();
++  }, []);
++  return (
++    <div data-slot="field-gone" className="flex flex-wrap items-center gap-2">
++      <p role="alert" className="m-0 min-w-0 text-sm text-destructive">
++        {t('data.field.gone', { name })}
++      </p>
++      <Button ref={close} type="button" size="sm" variant="outline" onClick={onClose}>
++        {t('common:close')}
++      </Button>
++    </div>
++  );
 +}
 +
 +/** How far a stored calculation is, under the name of its field; nothing when it is ready. */
@@ -1027,6 +1532,149 @@ index 4b3957a23..d8f5fa003 100644
  function TypeForm({
    taken,
    onSubmit,
+diff --git a/packages/builder/src/schema-editor/model.ts b/packages/builder/src/schema-editor/model.ts
+index 894bb675b..0ae7e1dc6 100644
+--- a/packages/builder/src/schema-editor/model.ts
++++ b/packages/builder/src/schema-editor/model.ts
+@@ -191,7 +191,7 @@ export function fieldBody(
+   else delete body.autoNumber;
+   if (draft.indexed) body.indexed = true;
+   else if (previous?.indexed !== false) delete body.indexed;
+-  if (body.autoNumber?.pattern !== undefined && body.autoNumber !== previous?.autoNumber) {
++  if (body.autoNumber?.pattern !== undefined && !same(body.autoNumber, previous?.autoNumber)) {
+     const { prefix: _prefix, digits: _digits, ...pattern } = body.autoNumber;
+     if (parsePattern(pattern.pattern)?.period === 'none') delete pattern.dateFieldId;
+     body.autoNumber = pattern;
+@@ -201,7 +201,7 @@ export function fieldBody(
+     delete body.autoNumber;
+     if (body.required !== false) delete body.required;
+     if (body.unique !== false) delete body.unique;
+-    if (draft.computedMode === 'read') delete body.indexed;
++    if (draft.computedMode === 'read' && body.indexed !== false) delete body.indexed;
+   }
+   return body;
+ }
+@@ -315,6 +315,85 @@ export function addFieldOps(
+   return ops;
+ }
+ 
++export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
++
++/** The languages changed in `mine` since `was`, over the text as it is `now`. */
++function rebasedText(mine: LocalizedText, was: LocalizedText, now: LocalizedText): LocalizedText {
++  const out: Record<string, string> = { ...now };
++  for (const lang of new Set([...Object.keys(was), ...Object.keys(mine)])) {
++    const text = mine[lang];
++    if (text === was[lang]) continue;
++    if (text === undefined) delete out[lang];
++    else out[lang] = text;
++  }
++  return out;
++}
++
++/**
++ * The options changed in `mine` since `was`, over those there are `now`: by id, and each label by
++ * language. New ones come last; one that was removed meanwhile but changed here stays.
++ */
++function rebasedOptions(mine: FieldOption[], was: FieldOption[], now: FieldOption[]) {
++  const before = new Map(was.map((o) => [o.id, o]));
++  const kept = new Map<string, FieldOption>();
++  const added: FieldOption[] = [];
++  for (const o of mine) {
++    // A second row with the id of a stored option is a new one, still being typed.
++    if (before.has(o.id) && !kept.has(o.id)) kept.set(o.id, o);
++    else added.push(o);
++  }
++  const out = now.flatMap((o) => {
++    const old = before.get(o.id);
++    if (old) {
++      const here = kept.get(o.id);
++      kept.delete(o.id);
++      return here ? [{ ...o, label: rebasedText(here.label, old.label, o.label) }] : [];
++    }
++    // Added on both sides: one option.
++    const twin = added.findIndex((x) => x.id === o.id);
++    if (twin < 0) return [o];
++    return added.splice(twin, 1).map((x) => ({ ...o, label: { ...o.label, ...x.label } }));
++  });
++  const again = [...kept.values()].filter((o) => !same(o, before.get(o.id)));
++  return [...out, ...again, ...added];
++}
++
++/**
++ * What was changed in `draft` since the state `was`, on the field as it is `now`: what nobody
++ * touched here stays as somebody else has left it in the meantime. The name goes by language and
++ * the options by id, as a template update merges them; every other member is one piece.
++ */
++export function rebased(draft: FieldDraft, was: FieldDraft, now: FieldDraft): FieldDraft {
++  const { computedMode, name, options, ...members } = { ...was, ...draft };
++  const touched = Object.entries(members).filter(
++    ([key, value]) => !same(value, was[key as keyof FieldDraft]),
++  );
++  const out: FieldDraft = {
++    ...now,
++    ...Object.fromEntries(touched),
++    name: rebasedText(name, was.name, now.name),
++    options: rebasedOptions(options, was.options, now.options),
++  };
++  // The mode belongs to the formula it was answered for.
++  return same(out.computed, draft.computed) ? { ...out, computedMode } : out;
++}
++
++/** A rule as its form holds it; without a field the message is shown at the whole record. */
++export interface RuleDraft {
++  check: string;
++  message: LocalizedText;
++  fieldId: string;
++}
++
++/** `rebased` for a rule; its message goes by language. */
++export function rebasedRule(draft: RuleDraft, was: RuleDraft, now: RuleDraft): RuleDraft {
++  return {
++    check: draft.check === was.check ? now.check : draft.check,
++    message: rebasedText(draft.message, was.message, now.message),
++    fieldId: draft.fieldId === was.fieldId ? now.fieldId : draft.fieldId,
++  };
++}
++
+ export function updateFieldOps(
+   type: TypeView,
+   field: { id: string; body: FieldBody },
+diff --git a/packages/builder/src/schema-editor/useRebased.ts b/packages/builder/src/schema-editor/useRebased.ts
+new file mode 100644
+index 000000000..c9a832be5
+--- /dev/null
++++ b/packages/builder/src/schema-editor/useRebased.ts
+@@ -0,0 +1,29 @@
++// The draft of a form that is open while somebody else may change what it edits: only what was
++// changed in the form lies over the newest state, and the form shows both.
++import { useCallback, useState } from 'react';
++import { same } from './model.ts';
++
++/**
++ * `now` is the newest stored state; undefined for something new, or while it is gone: the draft
++ * then stays as it is. Each new state is taken in once, against the one before it, so that what
++ * a person sets back afterwards counts as a change of theirs.
++ */
++export function useRebased<T extends object>(
++  now: T | undefined,
++  empty: () => T,
++  merge: (draft: T, was: T, now: T) => T,
++): [draft: T, set: (patch: Partial<T>) => void] {
++  const [held, setHeld] = useState(() => {
++    const draft = now ?? empty();
++    return { draft, was: draft };
++  });
++  // By content: `now` may be a new object at every drawing.
++  if (now && !same(now, held.was)) {
++    setHeld(({ draft, was }) => ({ draft: merge(draft, was, now), was: now }));
++  }
++  const set = useCallback(
++    (patch: Partial<T>) => setHeld((h) => ({ ...h, draft: { ...h.draft, ...patch } })),
++    [],
++  );
++  return [held.draft, set];
++}
 diff --git a/packages/builder/test/formulas/lazy-load.test.tsx b/packages/builder/test/formulas/lazy-load.test.tsx
 new file mode 100644
 index 000000000..80461a32e
@@ -1527,12 +2175,509 @@ index 000000000..179211c00
 +    );
 +  });
 +});
+diff --git a/packages/builder/test/schema-editor/formula-section.test.tsx b/packages/builder/test/schema-editor/formula-section.test.tsx
+index 43023e6f5..badfa7e5d 100644
+--- a/packages/builder/test/schema-editor/formula-section.test.tsx
++++ b/packages/builder/test/schema-editor/formula-section.test.tsx
+@@ -7,9 +7,10 @@ import { join } from 'node:path';
+ import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+ import type { DraftOp, FieldBody, GrantKey, Grants } from '@erp/config';
+ import { I18nextProvider, initI18n } from '@erp/i18n';
++import { FIELD_TYPE_KEYS } from '@erp/records/model';
+ import { act, type ReactNode } from 'react';
+ import { createRoot } from 'react-dom/client';
+-import { afterEach, describe, expect, it } from 'vitest';
++import { afterEach, describe, expect, it, vi } from 'vitest';
+ import { allGrants, Builder, type BuilderApi, noGrants } from '../../src/index.tsx';
+ import { FieldForm } from '../../src/schema-editor/FieldForm.tsx';
+ import {
+@@ -839,6 +840,377 @@ describe('the number pattern', () => {
+   });
+ });
+ 
++describe('a save that touches nothing', () => {
++  const NAME = { en: 'Kept', fr: 'Gardé', ar: 'محفوظ' };
++  const more = (type: FieldBody['type']): Partial<FieldBody> => ({
++    ...(type === 'choice' || type === 'multiChoice'
++      ? { options: [{ id: 'open', label: { en: 'Open', fr: 'Ouvert' } }] }
++      : {}),
++    ...(type === 'reference' || type === 'multiReference'
++      ? { targetTypeId: COMPANY, onDelete: 'block' }
++      : {}),
++    ...(type === 'orgUnit' ? { orgUnitDefault: 'creator' } : {}),
++  });
++  const KEPT: Partial<FieldBody>[] = [
++    ...FIELD_TYPE_KEYS.flatMap((type) => [
++      { ...more(type), type, required: true, indexed: true, tags: ['pii'] } as Partial<FieldBody>,
++      { ...more(type), type, required: false, indexed: false, unique: false } as Partial<FieldBody>,
++    ]),
++    { type: 'text', unique: true, defaultValue: { formula: ' "a" ' } },
++    { type: 'number', computed: { formula: 'x_amount * 2', stored: false }, indexed: true },
++    { type: 'number', computed: { formula: 'rel.amount', stored: true }, indexed: true },
++    { type: 'number', computed: { formula: 'rel.amount' }, indexed: false, required: false },
++    { autoNumber: {} },
++    { autoNumber: { prefix: 'A', digits: 3, dateFieldId: DAY } },
++    { autoNumber: { pattern: 'A{seq}', dateFieldId: DAY, perFieldId: STAGE } },
++  ];
++
++  it.each([
++    ['with the formula tools', {}],
++    ['without them', { features: ['core', 'builder'] }],
++  ])(
++    'QU05.28 sends every field as it is stored, %s',
++    async (_name, given) => {
++      const o = await open({
++        ...given,
++        fields: [
++          ...FIELDS,
++          ...KEPT.map((body, i) =>
++            field(id(100 + i), `x_kept${i}`, {
++              name: NAME,
++              order: 33.5,
++              showWhen: { formula: 'x_amount > 0' },
++              ...body,
++            }),
++          ),
++        ],
++      });
++      for (const i of KEPT.keys()) {
++        const before = structuredClone(bodyOf(o.source, `x_kept${i}`));
++        const calls = o.source.calls.length;
++        await press(o.host.querySelector(`[data-field-key="x_kept${i}"] [data-field-edit]`));
++        await vi.waitFor(async () => {
++          await settle();
++          expect(saveButton(o, 'edit').disabled).toBe(false);
++        });
++        await press(saveButton(o, 'edit'));
++        expect(o.source.calls.slice(calls), JSON.stringify(KEPT[i])).toStrictEqual([
++          [{ op: 'update', id: id(100 + i), body: before }],
++        ]);
++      }
++    },
++    60_000,
++  );
++
++  it("QU05.28 puts nothing old over somebody else's change of the same field", async () => {
++    const o = await open({
++      fields: [
++        ...FIELDS,
++        field(id(58), 'x_dated', {
++          autoNumber: { pattern: 'A{seq}', dateFieldId: DAY, perFieldId: STAGE },
++        }),
++      ],
++    });
++    const others = (key: string, fieldId: string, change: Partial<FieldBody>) =>
++      o.source.apply(o.source.state(), [
++        { op: 'update', id: fieldId, body: { ...bodyOf(o.source, key), ...change } },
++      ]);
++    const saveTwice = async () => {
++      // The first save is refused: the draft is an old one. The form stays, on the new state.
++      await press(saveButton(o, 'edit'));
++      await settle(400);
++      await press(saveButton(o, 'edit'));
++      expect(o.host.querySelector('[data-slot="field-form"]')).toBeNull();
++    };
++
++    await editField(o, 'labelled');
++    await areaOf(o, 'default');
++    await press(get(form(o), 'checkbox', o.t('data.field.required')));
++    await settle(400);
++    await others('x_labelled', LABELLED, {
++      name: { en: 'Theirs' },
++      showWhen: { formula: 'x_amount > 7' },
++      defaultValue: { formula: '"theirs"' },
++    });
++    const theirs = bodyOf(o.source, 'x_labelled');
++    await saveTwice();
++    expect(bodyOf(o.source, 'x_labelled')).toStrictEqual({ ...theirs, required: true });
++
++    await editField(o, 'dated');
++    await settle(400);
++    await others('x_dated', id(58), { tags: ['pii'] });
++    const dated = bodyOf(o.source, 'x_dated');
++    await saveTwice();
++    expect(bodyOf(o.source, 'x_dated')).toStrictEqual(dated);
++  });
++
++  /** The form of `key`, open and ready, and somebody else's change that a refused save shows. */
++  async function met(
++    fields: DraftOp[],
++    key: string,
++    mine: (o: Opened) => Promise<void>,
++    theirs: (body: FieldBody) => FieldBody | null,
++  ) {
++    const o = await open({ fields: [...FIELDS, ...fields] });
++    await editField(o, key.slice(2));
++    await mine(o);
++    await settle(400);
++    const { id: fieldId } = live(o.source).find((x) => x.key === key) as { id: string };
++    const body = theirs(bodyOf(o.source, key));
++    await o.source.apply(o.source.state(), [
++      body ? { op: 'update', id: fieldId, body } : { op: 'remove', id: fieldId },
++    ]);
++    await press(saveButton(o, 'edit'));
++    expect(o.host.querySelector('[data-slot="builder-error"]')?.textContent).toBe('stale rev');
++    await settle(400);
++    return o;
++  }
++  const textIn = (o: Opened, lang: string) =>
++    form(o).querySelector(`input[aria-label="Text in ${lang}"]`) as HTMLInputElement;
++  const required = (o: Opened) =>
++    get(form(o), 'checkbox', o.t('data.field.required')) as HTMLInputElement;
++  const saved = async (o: Opened, key: string) => {
++    await press(saveButton(o, 'edit'));
++    expect(form(o)).toBeNull();
++    return bodyOf(o.source, key);
++  };
++
++  it("QU05.28 lets a person put somebody else's change back to what it was", async () => {
++    const o = await met(
++      [],
++      'x_code',
++      async () => undefined,
++      (body) => ({ ...body, name: { en: 'Theirs' }, required: true }),
++    );
++    expect(textIn(o, 'en').value).toBe('Theirs');
++    expect(required(o).checked).toBe(true);
++    await press(required(o));
++    expect(required(o).checked).toBe(false);
++    await setValue(textIn(o, 'en'), 'code');
++    expect(textIn(o, 'en').value).toBe('code');
++    const body = await saved(o, 'x_code');
++    expect(body.name).toEqual({ en: 'code' });
++    expect(body).not.toHaveProperty('required');
++  });
++
++  it('QU05.28 keeps the language each side changed, and shows both', async () => {
++    const o = await met(
++      [field(id(58), 'x_named', { name: { en: 'named', fr: 'Ancien', de: 'Alt' } })],
++      'x_named',
++      async (o) => setValue(textIn(o, 'en'), 'Mine'),
++      (body) => ({ ...body, name: { en: 'named', fr: 'Nouveau', ar: 'جديد' } }),
++    );
++    expect([textIn(o, 'en').value, textIn(o, 'fr').value, textIn(o, 'ar').value]).toEqual([
++      'Mine',
++      'Nouveau',
++      'جديد',
++    ]);
++    expect(textIn(o, 'de')).toBeNull();
++    expect((await saved(o, 'x_named')).name).toEqual({ en: 'Mine', fr: 'Nouveau', ar: 'جديد' });
++  });
++
++  it('QU05.28 keeps the options each side changed, and shows them', async () => {
++    const option = (key: string, en: string) => ({ id: key, label: { en } });
++    const o = await met(
++      [
++        field(id(58), 'x_state', {
++          type: 'choice',
++          options: [option('a', 'A'), option('b', 'B'), option('c', 'C')],
++        }),
++      ],
++      'x_state',
++      async (o) => {
++        await setValue(get(form(o), 'textbox', o.t('data.option.label', { n: 1 })), 'Mine');
++        await press(get(form(o), 'button', o.t('data.option.remove', { n: 2 })));
++        await press(get(form(o), 'button', o.t('data.option.add')));
++        await setValue(get(form(o), 'textbox', o.t('data.option.label', { n: 3 })), 'New');
++      },
++      (body) => ({
++        ...body,
++        options: [option('a', 'A'), option('b', 'B'), option('c', 'Theirs'), option('d', 'D')],
++      }),
++    );
++    const want = [
++      option('a', 'Mine'),
++      option('c', 'Theirs'),
++      option('d', 'D'),
++      option('new', 'New'),
++    ];
++    expect(
++      want.map(
++        (_, i) =>
++          (get(form(o), 'textbox', o.t('data.option.label', { n: i + 1 })) as HTMLInputElement)
++            .value,
++      ),
++    ).toEqual(want.map((x) => x.label.en));
++    expect((await saved(o, 'x_state')).options).toEqual(want);
++  });
++
++  it("QU05.28 keeps the focus and the typed text when somebody else's option comes in above", async () => {
++    let typed: HTMLElement | undefined;
++    const o = await met(
++      [
++        field(id(58), 'x_state', {
++          type: 'choice',
++          options: [{ id: 'a', label: { en: 'A' } }],
++        }),
++      ],
++      'x_state',
++      async (o) => {
++        await press(get(form(o), 'button', o.t('data.option.add')));
++        typed = get(form(o), 'textbox', o.t('data.option.label', { n: 2 }));
++        typed.focus();
++        // While it is typed the id is that of the option above for a moment.
++        await setValue(typed, 'A');
++        await setValue(typed, 'Apple');
++      },
++      (body) => ({
++        ...body,
++        options: [...(body.options ?? []), { id: 'b', label: { en: 'B' } }],
++      }),
++    );
++    expect(document.activeElement).toBe(typed);
++    expect(get(form(o), 'textbox', o.t('data.option.label', { n: 3 }))).toBe(typed);
++    expect((await saved(o, 'x_state')).options).toEqual([
++      { id: 'a', label: { en: 'A' } },
++      { id: 'b', label: { en: 'B' } },
++      { id: 'apple', label: { en: 'Apple' } },
++    ]);
++  });
++
++  it("QU05.28 turned off and on again, a setting is somebody else's newest one", async () => {
++    const flip = async (o: Opened) => {
++      await press(get(section(o, 'default'), 'switch', o.t('data.formula.default.on')));
++      await press(get(section(o, 'pattern'), 'switch', o.t('data.formula.pattern.on')));
++    };
++    const o = await met([], 'x_labelled', flip, (body) => ({
++      ...body,
++      defaultValue: { formula: '"theirs"' },
++      autoNumber: { pattern: 'T-{seq}' },
++    }));
++    // Turned off here, so off; what comes back is no old state.
++    expect(section(o, 'default').querySelector('textarea')).toBeNull();
++    await flip(o);
++    expect(((await areaOf(o, 'default')) as HTMLTextAreaElement).value).toBe('"theirs"');
++    await settle(400);
++    const body = await saved(o, 'x_labelled');
++    expect(body.defaultValue).toEqual({ formula: '"theirs"' });
++    expect(body.autoNumber).toEqual({ pattern: 'T-{seq}' });
++  });
++
++  it('QU05.28 turned off and on again, a setting typed here is there again', async () => {
++    const flip = async (o: Opened) =>
++      press(get(section(o, 'default'), 'switch', o.t('data.formula.default.on')));
++    const o = await met(
++      [],
++      'x_labelled',
++      async (o) => {
++        await write(o, 'default', '"mine"');
++        await flip(o);
++      },
++      (body) => ({ ...body, defaultValue: { formula: '"theirs"' } }),
++    );
++    await flip(o);
++    await areaOf(o, 'default');
++    await settle(400);
++    expect((await saved(o, 'x_labelled')).defaultValue).toEqual({ formula: '"mine"' });
++  });
++
++  it('QU05.29 an index ticked and unticked here is not touched', async () => {
++    const box = (o: Opened) =>
++      get(form(o), 'checkbox', o.t('data.formula.indexed')) as HTMLInputElement;
++    const o = await met(
++      [],
++      'x_parent',
++      async (o) => {
++        await press(box(o));
++        await press(box(o));
++      },
++      (body) => ({ ...body, indexed: true }),
++    );
++    expect(box(o).checked).toBe(true);
++    expect((await saved(o, 'x_parent')).indexed).toBe(true);
++  });
++
++  it("QU05.28 what was emptied here stays empty over somebody else's change", async () => {
++    const o = await met(
++      [],
++      'x_labelled',
++      async (o) => press(get(section(o, 'default'), 'switch', o.t('data.formula.default.on'))),
++      (body) => ({ ...body, defaultValue: { formula: '"theirs"' }, required: true }),
++    );
++    const body = await saved(o, 'x_labelled');
++    expect(body).not.toHaveProperty('defaultValue');
++    expect(body.required).toBe(true);
++  });
++
++  it("QU05.28 checks and shows somebody else's formula, also in a section closed here", async () => {
++    const o = await met(
++      [],
++      'x_total',
++      async (o) => {
++        await areaOf(o, 'showWhen');
++        await settle(400);
++        await press(get(section(o, 'showWhen'), 'button', o.t('data.formula.showWhen.title')));
++      },
++      (body) => ({ ...body, computed: { formula: 'rel.sum' }, showWhen: { formula: 'bad' } }),
++    );
++    expect(((await areaOf(o, 'showWhen')) as HTMLTextAreaElement).value).toBe('bad');
++    expect(((await areaOf(o, 'computed')) as HTMLTextAreaElement).value).toBe('rel.sum');
++    await settle(400);
++    expect(form(o).querySelector('[data-slot="formula-mode"]')?.textContent).toBe(
++      o.t('data.formula.mode.read'),
++    );
++    expect(saveButton(o, 'edit').disabled).toBe(true);
++    await write(o, 'showWhen', 'x_amount > 1');
++    const body = await saved(o, 'x_total');
++    expect(body.computed).toEqual({ formula: 'rel.sum' });
++    // Calculated when shown: such a field has no index.
++    expect(body).not.toHaveProperty('indexed');
++  });
++
++  it('QU05.28 says so when somebody else removed the field whose form is open', async () => {
++    const o = await met(
++      [],
++      'x_code',
++      async (o) => {
++        textIn(o, 'en').focus();
++        await setValue(textIn(o, 'en'), 'Mine');
++      },
++      () => null,
++    );
++    expect(form(o)).toBeNull();
++    const told = o.host.querySelector('[data-slot="field-gone"]') as HTMLElement;
++    expect(told?.querySelector('[role="alert"]')?.textContent).toBe(
++      o.t('data.field.gone', { name: 'code' }),
++    );
++    const close = get(told, 'button', o.t('common:close'));
++    expect(document.activeElement).toBe(close);
++    await press(close);
++    expect(o.host.querySelector('[data-slot="field-gone"]')).toBeNull();
++    expect(document.activeElement).toBe(get(o.host, 'button', o.t('data.field.add')));
++    expect(o.source.calls.flat().filter((x) => x.op === 'add').length).toBe(FIELDS.length);
++  });
++
++  it('QU05.28 says nothing when the field was removed here', async () => {
++    const o = await open();
++    await editField(o, 'code');
++    vi.stubGlobal('confirm', () => true);
++    const told: Element[] = [];
++    const seen = new MutationObserver(() => {
++      told.push(...o.host.querySelectorAll('[data-slot="field-gone"]'));
++    });
++    seen.observe(o.host, { childList: true, subtree: true });
++    await press(get(o.host, 'button', o.t('data.field.remove', { name: 'code' })));
++    vi.unstubAllGlobals();
++    seen.disconnect();
++    expect(told).toEqual([]);
++    expect(bodyOf(o.source, 'x_code')).toBeUndefined();
++    expect(form(o)).toBeNull();
++    expect(o.host.querySelector('[data-slot="field-gone"]')).toBeNull();
++  });
++});
++
+ describe('a formula that is not checked', () => {
+   it('QU05.27 keeps the form from being saved while unchecked or refused', async () => {
+     const o = await open();
+diff --git a/packages/builder/test/schema-editor/model.test.ts b/packages/builder/test/schema-editor/model.test.ts
+index a42a2accd..161591212 100644
+--- a/packages/builder/test/schema-editor/model.test.ts
++++ b/packages/builder/test/schema-editor/model.test.ts
+@@ -25,6 +25,8 @@ import {
+   emptyDraft,
+   fieldIssues,
+   freeKey,
++  rebased,
++  rebasedRule,
+   removeFieldOps,
+   slug,
+   typePagesOps,
+@@ -322,3 +324,89 @@ describe('record types and fields', () => {
+     expect(freeKey('x_a', id(1), new Set())).toBe('x_a');
+   });
+ });
++
++describe('a form over what somebody else changed meanwhile', () => {
++  const option = (key: string, en: string, more: Record<string, string> = {}) => ({
++    id: key,
++    label: { en, ...more },
++  });
++  const was = {
++    ...emptyDraft('choice'),
++    name: { en: 'State', fr: 'État' },
++    options: [option('a', 'A', { fr: 'a' }), option('b', 'B'), option('c', 'C')],
++    autoNumber: { pattern: 'A{seq}', perFieldId: id(1) },
++  };
++
++  it('is the newest state, to the letter, when nothing was changed here', () => {
++    const now = {
++      ...was,
++      name: { fr: 'Statut', en: 'State' },
++      options: [option('c', 'C'), option('a', 'A')],
++      required: true,
++      indexed: true,
++    };
++    const { autoNumber: _gone, ...without } = now;
++    expect(JSON.stringify(rebased(was, was, now))).toBe(JSON.stringify(now));
++    expect(rebased(was, was, without)).toStrictEqual({ ...without, computedMode: undefined });
++  });
++
++  it('merges the options by id and their labels by language', () => {
++    const merge = (mine: typeof was.options, now: typeof was.options) =>
++      rebased({ ...was, options: mine }, was, { ...was, options: now }).options;
++    const [a, b, c] = was.options as [
++      (typeof was.options)[0],
++      (typeof was.options)[0],
++      (typeof was.options)[0],
++    ];
++    // One label, two languages.
++    expect(
++      merge([option('a', 'Mine', { fr: 'a' }), b, c], [option('a', 'A', { fr: 'x' }), b, c])[0],
++    ).toEqual(option('a', 'Mine', { fr: 'x' }));
++    // Removed there: gone when it was not changed here, there again when it was.
++    expect(merge([a, option('b', 'Mine'), c], [b])).toEqual([option('b', 'Mine')]);
++    expect(merge([a, option('b', 'Mine'), c], [c])).toEqual([c, option('b', 'Mine')]);
++    // Removed here: gone, whatever became of it there.
++    expect(merge([a, c], [a, option('b', 'Theirs'), c])).toEqual([a, c]);
++    // The same new one on both sides is one option.
++    expect(merge([a, b, c, option('d', 'Mine')], [a, b, c, option('d', 'D', { fr: 'd' })])).toEqual(
++      [a, b, c, option('d', 'Mine', { fr: 'd' })],
++    );
++    // Rows still being typed, one of them with the id of a stored option, are kept as they are.
++    expect(merge([a, b, c, option('', ''), option('a', 'A new')], [a, option('e', 'E')])).toEqual([
++      a,
++      option('e', 'E'),
++      option('', ''),
++      option('a', 'A new'),
++    ]);
++  });
++
++  it('keeps a language removed here, and every other member in one piece', () => {
++    const out = rebased(
++      { ...was, name: { en: 'State' }, autoNumber: { pattern: 'B{seq}', perFieldId: id(1) } },
++      was,
++      { ...was, name: { en: 'Theirs', fr: 'Statut' }, autoNumber: { pattern: 'A{seq}' } },
++    );
++    expect(out.name).toEqual({ en: 'Theirs' });
++    expect(out.autoNumber).toEqual({ pattern: 'B{seq}', perFieldId: id(1) });
++  });
++
++  it('keeps the mode of a formula only with the formula it was answered for', () => {
++    const from = { ...emptyDraft('number'), computed: { formula: 'a' } };
++    const mine = { ...from, computedMode: 'read' as const };
++    expect(rebased(mine, from, { ...from, required: true }).computedMode).toBe('read');
++    expect(
++      rebased(mine, from, { ...from, computed: { formula: 'b' } }).computedMode,
++    ).toBeUndefined();
++  });
++
++  it('merges a rule member by member', () => {
++    const before = { check: 'a', message: { en: 'A', fr: 'a' }, fieldId: '' };
++    const now = { check: 'b', message: { en: 'B', fr: 'b' }, fieldId: id(2) };
++    expect(rebasedRule(before, before, now)).toEqual(now);
++    expect(rebasedRule({ ...before, check: 'c' }, before, now)).toEqual({ ...now, check: 'c' });
++    expect(rebasedRule({ ...before, fieldId: id(3) }, before, now).fieldId).toBe(id(3));
++    expect(rebasedRule({ ...before, message: { en: 'C' } }, before, now).message).toEqual({
++      en: 'C',
++    });
++  });
++});
 diff --git a/packages/builder/test/schema-editor/rules-editor.test.tsx b/packages/builder/test/schema-editor/rules-editor.test.tsx
 new file mode 100644
-index 000000000..3b41ae1e9
+index 000000000..7d72342f9
 --- /dev/null
 +++ b/packages/builder/test/schema-editor/rules-editor.test.tsx
-@@ -0,0 +1,527 @@
+@@ -0,0 +1,608 @@
 +// The rules of a record type (QU05.30) and the roles and names of their controls (QU05.38). The API
 +// is the app's own oRPC client with only its link faked, and the draft is the memory source that
 +// applies the operations as the server does.
@@ -1869,6 +3014,87 @@ index 000000000..3b41ae1e9
 +    ]);
 +  });
 +
++  it('QU05.30 a save that touches nothing sends the record type as it is stored', async () => {
++    const rules: Rule[] = [
++      rule(1),
++      { ...rule(2), message: { en: 'Two', fr: 'Deux', ar: 'اثنان' } },
++      { ...rule(3), fieldId: '0190f000-0000-7000-8000-000000000077' },
++    ];
++    const o = await open({ rules });
++    const before = structuredClone(o.body());
++    for (const n of [1, 2, 3]) {
++      await press(get(editor(o), 'button', o.t('data.rules.edit', { n })));
++      await area(o);
++      await settle(400);
++      await press(save(o));
++      expect(sentBody(o)).toStrictEqual(before);
++    }
++  });
++
++  it("QU05.30 puts nothing old over somebody else's change of the same rule", async () => {
++    const o = await open({ rules: [rule(1)] });
++    await press(get(editor(o), 'button', o.t('data.rules.edit', { n: 1 })));
++    await area(o);
++    await message(o, 'Mine');
++    await settle(400);
++    await o.source.apply(o.source.state(), [
++      {
++        op: 'update',
++        id: COMPANY,
++        body: { ...o.body(), rules: [{ ...rule(1), check: 'x_amount > 7' }] },
++      },
++    ]);
++    await press(save(o));
++    await settle(400);
++    // The form shows what it will save.
++    expect(ruleForm(o)?.querySelector('textarea')?.value).toBe('x_amount > 7');
++    await press(save(o));
++    expect(sentBody(o).rules).toEqual([
++      { ...rule(1), check: 'x_amount > 7', message: { en: 'Mine' } },
++    ]);
++  });
++
++  it("QU05.30 merges each language, and lets a person put somebody else's change back", async () => {
++    const before = rule(1, { message: { en: 'Old', fr: 'Ancien' }, fieldId: AMOUNT });
++    const o = await open({ rules: [before] });
++    await press(get(editor(o), 'button', o.t('data.rules.edit', { n: 1 })));
++    await area(o);
++    await message(o, 'Mine');
++    await settle(400);
++    const theirs = rule(1, {
++      check: 'x_amount > 7',
++      message: { en: 'Old', fr: 'Nouveau' },
++      fieldId: ENTITY,
++    });
++    await o.source.apply(o.source.state(), [
++      { op: 'update', id: COMPANY, body: { ...o.body(), rules: [theirs] } },
++    ]);
++    const typed = ruleForm(o)?.querySelector('input') as HTMLInputElement;
++    typed.focus();
++    // Not `press`: the focus stays in the text, as when the draft is loaded again by itself.
++    await act(async () => save(o).click());
++    await settle(400);
++    expect(document.activeElement).toBe(typed);
++    const shown = () =>
++      [...(ruleForm(o)?.querySelectorAll('input, textarea, select') ?? [])]
++        .slice(0, 4)
++        .map((x) => (x as HTMLInputElement).value);
++    expect(shown()).toEqual(['x_amount > 7', 'Mine', 'Nouveau', expect.any(String)]);
++    const at = ruleForm(o)?.querySelector<HTMLSelectElement>(
++      `#${CSS.escape(get(ruleForm(o) as HTMLElement, 'combobox', o.t('data.rules.field')).id)}`,
++    );
++    expect(at?.value).toBe(ENTITY);
++    // Back to what they were when the form was opened, on purpose.
++    await write(o, 'x_amount > 1');
++    await setValue(at, AMOUNT);
++    expect(((await area(o)) as HTMLTextAreaElement).value).toBe('x_amount > 1');
++    expect(at?.value).toBe(AMOUNT);
++    await press(save(o));
++    expect(sentBody(o).rules).toStrictEqual([
++      { ...before, message: { en: 'Mine', fr: 'Nouveau' } },
++    ]);
++  });
++
 +  it('QU05.30 keeps the form of a rule somebody else removed or moved', async () => {
 +    const o = await open({ rules: [rule(1), rule(2)] });
 +    await press(get(editor(o), 'button', o.t('data.rules.edit', { n: 1 })));
@@ -2060,6 +3286,30 @@ index 000000000..3b41ae1e9
 +    expect(line?.textContent).toBe(o.t('data.status.fillingOpen'));
 +  });
 +});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index ee8a6701f..b2723227c 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -1247,6 +1247,7 @@
+         "editShort": "⟦Çĥáñĝé⟧",
+         "remove": "⟦Ŕéɱöṽé ƒíéļð {{name}}⟧",
+         "confirmRemove": "⟦Ŕéɱöṽé ţĥé ƒíéļð {{name}}? Ṽáļüéš áļŕéáðý šáṽéð áŕé ķéþţ ƀüţ ñö ļöñĝéŕ šĥöŵñ.⟧",
++        "gone": "⟦Ţĥé ƒíéļð {{name}} ŵáš ŕéɱöṽéð íñ ţĥé ɱéáñţíɱé. Ýöüŕ çĥáñĝéš ţö íţ ŵéŕé ñöţ šáṽéð.⟧",
+         "add": "⟦Åðð á ƒíéļð⟧"
+       },
+       "option": {
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 984c9c7ab..cc2701778 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -1247,6 +1247,7 @@
+         "editShort": "Change",
+         "remove": "Remove field {{name}}",
+         "confirmRemove": "Remove the field {{name}}? Values already saved are kept but no longer shown.",
++        "gone": "The field {{name}} was removed in the meantime. Your changes to it were not saved.",
+         "add": "Add a field"
+       },
+       "option": {
 -- 
 2.43.0
 

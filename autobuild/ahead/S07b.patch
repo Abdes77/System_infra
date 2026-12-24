@@ -1,4 +1,4 @@
-From 46894aaaa1bc17cd02ff2ba76d08245ee7ac07e5 Mon Sep 17 00:00:00 2001
+From 9d05eddc847baba2e810826271bad934cc1e58b0 Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
 Date: Thu, 24 Dec 2026 11:04:01 +0000
 Subject: [PATCH] local only: S07b
@@ -433,13 +433,13 @@ index 000000000..c44cc1b87
 +
 +The brief, the builder's report, `autobuild/RULES.md`, SPEC sections 3 and A3.2 and QU05.10 to .15 and .38, the review of S07; `blocks/board/{Component.tsx,model.ts,definition.ts,settings.ts}`, `blocks/list/Component.tsx`, `blocks/tabs/Component.tsx`, `fields/{computed.ts,ComputedValue.tsx,FieldValue.tsx,index.ts}`; in the runtime `data/{formulas,queries,optimistic,cache,errors}.ts`, parts of `RuntimeDataProvider.tsx`, `nav/prefetch.ts`; in the record store parts of `store/computed.ts` and `formula/{plans,values}.ts`; the tests named above and `e2e/blocks-board.spec.ts`. Callers of the changed shared parts: only the board and the list use `useRowComputed`, `useReadWhenReady` and `Filling`; `ComputedValue` is also used by `blocks/form/live.tsx`, whose tests are in the run above.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 53ea6b9b2..a8e054711 100644
+index c51744e58..09a526547 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -10087,3 +10087,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - TUI05S09 (review): after a publish the status of a record type with calculated fields is asked up to three more times, 5 seconds apart, until something is filling: a publish only queues `formula.reconcile`, so the first answer can still be the old state and the line would never appear. Every other question follows A3.5.
- - TUI05S09 (review): the form of a rule has a heading that takes the focus when it opens (it stands under a list of up to 50 rules), and while the draft is being saved no field can be saved or removed: such a change may write the record type's body as it was before a rule.
- - TUI05S09 (review): when "Try again" fails too, the formula editor says to copy what was typed and load the page again (`formula:editor.loadFailedAgain`). Rejected: importing the chunk under another address, which a build with hashed names does not offer without reading it out of an error message.
+@@ -10102,3 +10102,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S23 (third review): the accepted gap of a key used again has a second form. When the draft removes a hidden field and makes it again under the same id with another key, the browser cannot know its published key, and a new field of the proposal with that key is drawn, marked and empty. Closing it needs the server to say which keys are taken, as for the first form.
+ - TUI05S23 (fitted to the customer portal, configuration.md 5.13): an answer without any `config.*` grant is never a person's own preview (8.2), and every preview as portal roles is such an answer. `resolveProposed` then draws nothing (no type, page, menu, view, source or role) instead of drawing members' pages for a portal. A preview as members' roles that keeps a `config.*` grant cannot be told apart; the rule that a caller never passes one stays.
+ - TUI05S23 (fitted to the customer portal): a role published as a portal role opens no data source of a proposal, also when the draft calls it a member's role: data sources are judged by the published roles a person holds (8.3), and no member holds a portal role.
 +- TUI05S07b: a card leaves a field out only when its shown value is empty and there is nothing to say about it: a mark (partial, being calculated, error) or a value still loading keeps it, so that no note explains a mark that is not there. The drag's announcements and move messages name a card by the shown title.
 +- TUI05S07b: while a sum is "being calculated" every column header says so and the first one asks again every 5 seconds; a board has no sort or filter of the person's, so "being calculated" has no button to take one away.
 +- TUI05S07b: the link test of the board stands in `apps/client/test/board-computed-link.test.tsx` (outside "Owns", as S07's): `packages/blocks` may import neither `apps/client/src/api.ts` nor the runtime.

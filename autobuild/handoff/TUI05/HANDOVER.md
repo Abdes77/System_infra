@@ -4,10 +4,9 @@ Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Bra
 
 ## Where it stands (13:00 UTC)
 - Closed (gated, reviewed, pushed; 10 of 35): S00, S01, S04, S06, S03, S01b, S20, S05, S08, S10. S07 is issued. Main 42dad6d6b is merged in.
-- Built and reviewed, verify owed: S07, S09 (on top of the five), S07b, S12 (all on main 42dad6d6b).
-- S23: three reviews passed; fitted to main 42dad6d6b (portal), that fitting is in review. A check "untouched save changes nothing" over all forms of S05, S07-S10, S12 runs (report autobuild/reports/TUI05-untouched-save.md).
+- Built and reviewed: S07, S09 (with the mends of the untouched-save check), S23: their shared full verify (V5) was started 14:10 UTC. S07b, S12: next shared verify (V6).
 - Not begun: S11, S12b, S14, S15, S21, S22, S22b, S24, S25, S30, S31, S13, S16-S19, S26-S29.
-- Next shared verifies: S07 S09 S23; then S07b S12.
+- After V5: gates of S07 S09 S23, then V6, then S11.
 
 ## Where the unfinished work lies: autobuild/ahead/
 `<step>.patch` = its local commits (built, each review) for `git am -3`; made on main 6eb2b25d1 and later; `<step>.open.patch` = uncommitted work of a running agent. Reports lie in the patches. `tools.tar.gz` = scripts and all notes (`todo-between-steps.md`: read it), newest briefs (`plan-draft`). Order to apply: S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12.

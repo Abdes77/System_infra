@@ -1,4 +1,4 @@
-From 0bd57ead36666aa6f4974467c67596f6e2508148 Mon Sep 17 00:00:00 2001
+From d610a99d99d6a772c18b87604b4cf3d8abf5cbcb Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
 Date: Thu, 24 Dec 2026 12:42:53 +0000
 Subject: [PATCH] local only: S23
@@ -6,25 +6,25 @@ Subject: [PATCH] local only: S23
 ---
  autobuild/FABLE_OWED.md                       |    1 +
  autobuild/reports/TUI05S23.md                 |   34 +
- autobuild/reports/TUI05S23.review.md          |  187 +++
- docs/DECISIONS.md                             |   10 +
+ autobuild/reports/TUI05S23.review.md          |  245 ++++
+ docs/DECISIONS.md                             |   12 +
  packages/config/src/index.ts                  |    2 +
- packages/config/src/resolve.ts                |  296 ++++-
- packages/config/test/resolve-proposed.test.ts | 1111 +++++++++++++++++
- 7 files changed, 1637 insertions(+), 4 deletions(-)
+ packages/config/src/resolve.ts                |  305 +++-
+ packages/config/test/resolve-proposed.test.ts | 1276 +++++++++++++++++
+ 7 files changed, 1871 insertions(+), 4 deletions(-)
  create mode 100644 autobuild/reports/TUI05S23.md
  create mode 100644 autobuild/reports/TUI05S23.review.md
  create mode 100644 packages/config/test/resolve-proposed.test.ts
 
 diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index ef02f4418..6873ddd26 100644
+index ef02f4418..1bf87101d 100644
 --- a/autobuild/FABLE_OWED.md
 +++ b/autobuild/FABLE_OWED.md
 @@ -501,6 +501,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
  | TINB2 | TINB2S12 review | review of the whole-track isolation review's repairs done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12'`: 5a202a54 (and this review's commit, made by the orchestrator) |
  | TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
  | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
-+| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): three independent reviews done on Opus at high (`autobuild/reports/TUI05S23.review.md`). The second one read the repairs of the first on the newest main and found them right, repaired the call main had renamed and closed six more ways to see more than the server's preview shows. Two named gaps stay, neither with a value or the name of a hidden field: the published key of a hidden field the draft removed, or made again with another key, used again, and its id, given by the draft to another object. The third one read the repairs of the second and compared with the server's preview cut to the member's own access policy (`withinMember`): both right, only comments and tests changed. Fable second look owed | `git log --oneline --grep '^TUI05S23'` |
++| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): three independent reviews done on Opus at high (`autobuild/reports/TUI05S23.review.md`). The second one read the repairs of the first on the newest main and found them right, repaired the call main had renamed and closed six more ways to see more than the server's preview shows. Two named gaps stay, neither with a value or the name of a hidden field: the published key of a hidden field the draft removed, or made again with another key, used again, and its id, given by the draft to another object. The third one read the repairs of the second and compared with the server's preview cut to the member's own access policy (`withinMember`): both right, only comments and tests changed. Then fitted to the customer portal (configuration.md 5.13) by the orchestrator and checked by the third reviewer, who repaired two things (an answer made as portal roles draws nothing; a published portal role opens no data source); no other reviewer saw these two. Fable second look owed, over these too | `git log --oneline --grep '^TUI05S23'` |
  - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
  | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
  
@@ -70,10 +70,10 @@ index 000000000..a4591c315
 +Skipped: none.
 diff --git a/autobuild/reports/TUI05S23.review.md b/autobuild/reports/TUI05S23.review.md
 new file mode 100644
-index 000000000..7fa368395
+index 000000000..e4ae5308e
 --- /dev/null
 +++ b/autobuild/reports/TUI05S23.review.md
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,245 @@
 +# Review of TUI05S23: `resolveProposed`
 +
 +**Verdict: good after repair.** As built, the function showed more than the server's preview in seven ways the report did not say, or called harmless. All seven are closed. One narrow gap stays, and it shows nothing of a hidden field.
@@ -261,14 +261,72 @@ index 000000000..7fa368395
 +
 +- The full verify and the Fable look are owed.
 +- For the chain that owns permissions: configuration.md 5.8 still says the policy is built with `{ id: user.id }` only, so that the result never depends on a user's attributes. Since `withinMember` it does. I left the frozen text alone.
++
++## Fitted to main 42dad6d6b
++
++**Verdict: the fitting is right; two repairs beside it.** By the reviewer of the third review; the fitting itself was new to me.
++
++Verify: shared run, not run yet
++
++### Checked
++
++- **`'members'` in `pagesFor`, `resolveNavigation` and `resolveViews`:** right. What names no role stays, what names a portal role only goes, what names both stays, in both previews.
++- **A role the proposal makes a portal role is no longer held:** right for a full preview. In a preview of `pages` it stays held, as on the server, because the roles there are the published ones.
++- **New members of `ResolvedConfig`:** only `audience: 'portal'` on `roles`, passed on as the server gave it. Dropping it now turns a test red.
++- **An unknown audience** is refused by the shape check: `resolveProposed` and the server's preview both throw `ConfigFormatError`.
++
++### Repaired (`packages/config/src/resolve.ts`)
++
++1. **Low: an answer made as portal roles, passed by mistake,** was drawn by the rules for members, so every page and menu item without roles appeared, which the portal hides. An answer without any `config.*` grant now draws nothing at all. A person's own preview always has such a grant (8.2), and a preview as portal roles never has.
++2. **Low: a data source limited by the proposal to a role that is published as a portal role** was given when the draft calls that role a member's. The server judges sources by the published roles. No published version comes from such a draft (`audience_changed`), but a draft may hold it.
++
++### Comparison with the server
++
++Own generator (throwaway, removed), three seeds: portal roles among five, pages, blocks, menu items, views and sources limited to portal roles, to both kinds or to none, audiences set, changed and removed by draft and proposal, both previews, two member policies.
++
++| Final code | Cases |
++| --- | --- |
++| Compared with `resolvePreview(proposed).drawn` | 12,290 |
++| Equal / shows less | 9,710 / 2,567 |
++| Shows more | 13 |
++| Proposal changes an audience / draft changes one | 4,070 / 3,524 |
++| Answer made as portal roles passed in: anything drawn | 0 of 7,701 |
++| Answer made as members' roles passed in: shows more than that preview | 194 of 9,741 |
++
++- **The 13:** 12 are the accepted gap (key or id of a hidden field used again). One is another, very rare form of what the second review named: the person is assigned a role that the draft took from them (here by its audience) and the proposal gives it back. The server then holds the role again and its rules hide a field that only the draft has; the browser is not told of the assignment and keeps drawing that field, marked and empty, as it was before the proposal. No field of the published version is concerned. Not repaired: the browser cannot know.
++- **An answer made as members' roles** that keeps a `config.*` grant cannot be told apart. In the 20 cases I sorted, 15 came from a role the proposal removes and that stayed held. No published field appeared that the answer passed in did not list. The rule that no caller passes one stays (`docs/DECISIONS.md`); S24 offers no "View as".
++
++### Tests
++
++Six added to `packages/config/test/resolve-proposed.test.ts` (63 now). Eight faults planted one at a time in a throwaway copy: seven turn tests red, among them each of the four places of the fitting and both repairs. The eighth, `rolesOf` with audience `any` for the proposal's own rules, turns none red: a full preview has already left out portal roles there. That line is not part of the fitting; I left it untested.
++
++### What I ran (in `tui05-iso.sh P5`)
++
++| Command | Result |
++| --- | --- |
++| `pnpm test` with resolve-proposed, -preview, -roles, -computed, member-policy, the three portal files, test/contract | exit 0, 13 files, 587 passed |
++| `verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
++| `tui05-checks.mjs asserts TUI05S23`; `titles ... 83` | exit 0 each |
++| The random comparison | two seeds exit 0; one exit 1 for the one case described above, which I ran again alone |
++
++Not run: the full `pnpm verify`, browser tests, `pnpm bundle:report` (a few lines added to a function nothing calls yet).
++
++### What I read
++
++`packages/config/src/`: portal.ts, portal-policy.ts, the changed parts of resolve.ts, `rolesOf` and the audience rules in format/stack.ts, `loadAccess` in server/loader.ts. configuration.md 2.8, 5.1, 5.5 to 5.13 where they name the audience, and 8.3. The commit "local only: S23".
++
++### Also changed, and open
++
++- `docs/DECISIONS.md`: two lines. `autobuild/FABLE_OWED.md`: the row. No frozen file changed.
++- Open: the full verify, and the Fable look, over the two repairs too, which no other reviewer has seen.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 53ea6b9b2..92082f0b6 100644
+index c8eba4a68..c51744e58 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -10087,3 +10087,13 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - TUI05S09 (review): after a publish the status of a record type with calculated fields is asked up to three more times, 5 seconds apart, until something is filling: a publish only queues `formula.reconcile`, so the first answer can still be the old state and the line would never appear. Every other question follows A3.5.
- - TUI05S09 (review): the form of a rule has a heading that takes the focus when it opens (it stands under a list of up to 50 rules), and while the draft is being saved no field can be saved or removed: such a change may write the record type's body as it was before a rule.
- - TUI05S09 (review): when "Try again" fails too, the formula editor says to copy what was typed and load the page again (`formula:editor.loadFailedAgain`). Rejected: importing the chunk under another address, which a build with hashed names does not offer without reading it out of an error message.
+@@ -10090,3 +10090,15 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S08 (review, untouched save): the open field form lies over the newest state of the field: each newer state is taken in once, against the one before it, so only what was changed in the form is saved and what a person sets back afterwards counts too; the form shows it (`rebased` and `useRebased` in `schema-editor`). The units are those of a template update (`packages/config/src/merge.ts`): the name by language, options by id with their labels by language, every other member (`computed`, `defaultValue`, `showWhen`, `autoNumber`) in one piece, the form's when both sides changed it. A stored `indexed: false` stays on a field calculated when shown.
+ - TUI05S08 (review, untouched save): when somebody else removed the field whose form is open, the form goes away and a line says so (`builder:data.field.gone`). Rejected: adding the field again under a new id, which would leave the saved values behind.
+ - TUI05S09 (review, untouched save): the same for the form of a rule: formula and field in one piece, the message by language. When somebody else removed the rule, the form stays and Save adds it again under a new id.
 +- TUI05S23: `resolveProposed` counts a field as hidden unless something proves it is not: the server's answer lists it, it is new to the layers and the draft, or the server's own pages of the draft name it. SPEC C4 rule 2 would also have named the fields of a type the person cannot read when the role of the draft or of the proposal shows it; configuration.md 8.3 forbids that, and the brief says "never more", so the block stays and no field of it is named. A field the draft removed is hidden on pages too, not only the live ones.
 +- TUI05S23: a proposed field whose id is unknown but whose `rev` is above 1 is not new: `applyOps` gives that `rev` only to an id the published document had. A proposed field may take the key of a field the server's answer lists (a shown field made again), as the server's rule has it.
 +- TUI05S23: a field of the workspace's own that is published, hidden from the person and removed in the draft leaves no entry the browser holds. An id, or a word of a formula starting with `x_`, that nothing the browser holds explains and the server's own pages of the draft do not name, is therefore named by no proposed page. What stays: a new field of the proposal with the key of such a removed field is drawn, marked and empty, under its own id, where the server's preview would leave it out, and a formula keeps the word when a shown field has the same key; nothing of the hidden field is shown and no record is asked for it. Closing it needs the server to say which keys are taken; not built.
@@ -279,6 +337,8 @@ index 53ea6b9b2..92082f0b6 100644
 +- TUI05S23 (second review): `drawn` must be the answer of the person's own preview, never of a preview as roles, because its grants then do not tell which stack the server drew. S24 offers no "View as" on a proposal.
 +- TUI05S23 (third review): the member's own access policy reaches `resolveProposed` only through the server's answer (`drawn`), already cut by it; the browser neither has nor guesses that policy. A role whose condition is refused for the member is still held, so pages, blocks, menu items and views limited to it are drawn, and a new field of the proposal is judged by the rules of the roles alone, so its name is drawn, marked and empty, also where only such a role opens it. Both are what the server's own preview does; nothing of the published version comes with it.
 +- TUI05S23 (third review): the accepted gap of a key used again has a second form. When the draft removes a hidden field and makes it again under the same id with another key, the browser cannot know its published key, and a new field of the proposal with that key is drawn, marked and empty. Closing it needs the server to say which keys are taken, as for the first form.
++- TUI05S23 (fitted to the customer portal, configuration.md 5.13): an answer without any `config.*` grant is never a person's own preview (8.2), and every preview as portal roles is such an answer. `resolveProposed` then draws nothing (no type, page, menu, view, source or role) instead of drawing members' pages for a portal. A preview as members' roles that keeps a `config.*` grant cannot be told apart; the rule that a caller never passes one stays.
++- TUI05S23 (fitted to the customer portal): a role published as a portal role opens no data source of a proposal, also when the draft calls it a member's role: data sources are judged by the published roles a person holds (8.3), and no member holds a portal role.
 diff --git a/packages/config/src/index.ts b/packages/config/src/index.ts
 index 42cbcda80..5eaa0f815 100644
 --- a/packages/config/src/index.ts
@@ -295,10 +355,10 @@ index 42cbcda80..5eaa0f815 100644
  } from './resolve.ts';
  export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
 diff --git a/packages/config/src/resolve.ts b/packages/config/src/resolve.ts
-index 4751e17e5..6bab9ad49 100644
+index 4751e17e5..3e7694ee4 100644
 --- a/packages/config/src/resolve.ts
 +++ b/packages/config/src/resolve.ts
-@@ -11,7 +11,8 @@
+@@ -11,9 +11,11 @@
  // the same effective policy decides what a page may name. In a preview (§8.3) that policy is the
  // published one, and a page may also name the fields only the draft has that the preview draws
  // (`hiddenInPreview`). Step TS10AS20: the optional settings listed in `solo-settings.ts` go alone
@@ -307,8 +367,11 @@ index 4751e17e5..6bab9ad49 100644
 +// browser what a person sees of a proposed draft, over the server's own preview answer.
  import {
    buildAccessPolicy,
++  CONFIG_GRANT_KEYS,
    EXPORT_ACTION,
-@@ -38,7 +39,10 @@ import {
+   GRANT_KEYS,
+   type Grants,
+@@ -38,7 +40,10 @@ import {
  } from '@erp/records/model';
  import type {
    BlockNode,
@@ -319,7 +382,7 @@ index 4751e17e5..6bab9ad49 100644
    DataSourceBody,
    EffectiveConfig,
    FieldBody,
-@@ -53,12 +57,14 @@ import type {
+@@ -53,12 +58,14 @@ import type {
    ResolvedRole,
    ResolvedView,
  } from './contract.ts';
@@ -336,7 +399,7 @@ index 4751e17e5..6bab9ad49 100644
  import { soloSettingsOf } from './solo-settings.ts';
  
  type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
-@@ -690,7 +696,7 @@ export function previewsDraftSources(grants: Grants): boolean {
+@@ -690,7 +697,7 @@ export function previewsDraftSources(grants: Grants): boolean {
   */
  function resolveDataSources(
    sources: readonly Of<'data_source'>[],
@@ -345,7 +408,7 @@ index 4751e17e5..6bab9ad49 100644
    features: readonly string[],
  ): ResolvedDataSource[] {
    const held = holders.map((roles) => roles.map((r) => r.id));
-@@ -946,6 +952,288 @@ export function resolvePreview(
+@@ -946,6 +953,296 @@ export function resolvePreview(
    return resolve(input, roles, user, options?.audience ?? 'members', live);
  }
  
@@ -355,7 +418,8 @@ index 4751e17e5..6bab9ad49 100644
 +   * What `config.resolved` answered for the person's own preview of the draft: their rights, by the
 +   * server, cut to their own access policy (`withinMember`), which the browser cannot work out: a
 +   * role that opens nothing for them is still held. Never the answer of a preview as roles, whose
-+   * grants do not tell which stack was drawn.
++   * grants do not tell which stack was drawn. One without any `config.*` grant (every preview as
++   * portal roles, §5.13) is told from their own, which has one (§8.2): then nothing is drawn.
 +   */
 +  drawn: ResolvedConfig;
 +  layers: readonly ConfigLayer[];
@@ -459,7 +523,8 @@ index 4751e17e5..6bab9ad49 100644
 +  const given = drawn.dataSources ?? [];
 +  if (!previewsDraftSources(drawn.grants)) return given;
 +  const ids = new Set(given.map((s) => s.id));
-+  const published = new Set(drawn.roles.map((r) => r.id));
++  // A role published as a portal role is held by no member, whatever the draft makes of it (§5.5).
++  const published = new Set(drawn.roles.filter(isMemberRole).map((r) => r.id));
 +  const held = drawn.heldRoleIds.filter((id) => published.has(id)).map((id) => ({ id }));
 +  const left = ofKind(objects, 'data_source').filter((s) => ids.has(s.id));
 +  return resolveDataSources(left, [held], features);
@@ -492,6 +557,12 @@ index 4751e17e5..6bab9ad49 100644
 + */
 +export function resolveProposed(input: ProposedInput): ResolvedConfig {
 +  const { drawn, layers, user } = input;
++  // §8.2: whoever has a preview of their own has a `config.*` grant. An answer without one was made
++  // for something else, such as a preview as portal roles, whose rules are not those below.
++  if (!CONFIG_GRANT_KEYS.some((key) => drawn.grants[key])) {
++    const { grants } = drawn;
++    return { recordTypes: [], navigation: [], pages: [], roles: [], heldRoleIds: [], grants };
++  }
 +  const features = new Set(input.features);
 +  /** Which of the two previews of §8.3 the server drew: the whole draft, or only its pages. */
 +  const full = drawn.grants['config.publish'];
@@ -636,10 +707,10 @@ index 4751e17e5..6bab9ad49 100644
    roles: readonly string[],
 diff --git a/packages/config/test/resolve-proposed.test.ts b/packages/config/test/resolve-proposed.test.ts
 new file mode 100644
-index 000000000..135fe0f00
+index 000000000..aabbc5327
 --- /dev/null
 +++ b/packages/config/test/resolve-proposed.test.ts
-@@ -0,0 +1,1111 @@
+@@ -0,0 +1,1276 @@
 +// `resolveProposed` (track TUI05, SPEC section C4): what one person sees of a proposed draft that is
 +// stored nowhere, worked out in the browser over the server's own preview answer. The oracle is the
 +// server's rule itself: `resolvePreview` of the proposed document with the published side, which the
@@ -814,6 +885,8 @@ index 000000000..135fe0f00
 +  publishedLayers?: ConfigLayer[];
 +  /** The person may not publish: the server draws only the pages, menu and theme of a draft. */
 +  pagesOnly?: boolean;
++  /** The roles assigned to the person; default ROLE alone. */
++  assigned?: string[];
 +}
 +const add = (o: ConfigObject): DraftOp => {
 +  const { id: objectId, kind, key, body } = o as Extract<ConfigObject, { body: unknown }>;
@@ -831,15 +904,16 @@ index 000000000..135fe0f00
 +    layers = [layer],
 +    publishedLayers = layers,
 +    pagesOnly = false,
++    assigned = [ROLE],
 +  }: Case = {},
 +  more: Partial<ProposedInput> = {},
 +) {
 +  const published = pagesOnly ? withoutPublish(publishedDoc) : publishedDoc;
 +  const live = effectiveConfig({ layers: publishedLayers, doc: docOf(published) });
-+  const side = { effective: live, held: rolesOf(live, [ROLE]) };
++  const side = { effective: live, held: rolesOf(live, assigned) };
 +  const server = (whole: ConfigDoc): ResolvedConfig => {
 +    const doc = pagesOnly ? previewDoc(docOf(published), whole) : whole;
-+    return resolvePreview({ layers, doc, features } satisfies ConfigInput, [ROLE], user, side)
++    return resolvePreview({ layers, doc, features } satisfies ConfigInput, assigned, user, side)
 +      .drawn;
 +  };
 +  const doc = docOf(draft);
@@ -1749,6 +1823,168 @@ index 000000000..135fe0f00
 +      readonly: true,
 +      unpublished: true,
 +    });
++  });
++});
++
++// The customer portal (§2.8, §5.13): no member holds a portal role, and a proposal is drawn for a
++// member. So what names portal roles only is left out, and what names no role stays.
++describe('a proposal and the roles of the customer portal (QU05.83)', () => {
++  const PORTAL = id(22);
++  const PORTAL_PAGE = id(53);
++  const BOTH_PAGE = id(54);
++  const portalRole = (more: Body = {}): ConfigObject =>
++    object(PORTAL, 'role', 'x_portal', {
++      name: { en: 'Customer' },
++      grants: {},
++      rules: { [ITEM]: all, [OTHER]: all },
++      audience: 'portal',
++      ...more,
++    });
++  const published = [...PUBLISHED, portalRole()];
++  const draft = [...DRAFT.filter((o) => o.id !== PAGE_2), portalRole()];
++  // Somebody with the id of a portal role among theirs: it gives a member nothing.
++  const fixture: Case = { published, draft, assigned: [ROLE, PORTAL] };
++  const limited = (o: ConfigObject, roles: string[]): ConfigObject =>
++    ({ ...o, body: { ...(o as { body: Body }).body, roles } }) as unknown as ConfigObject;
++  const pageIds = (c: ResolvedConfig) => c.pages.map((p) => p.id);
++  const ask: DraftOp[] = [
++    add(page(ROLE_PAGE, ITEM, [NAME, SECRET])),
++    add(limited(page(PORTAL_PAGE, ITEM, [NAME]), [PORTAL])),
++    add(limited(page(BOTH_PAGE, ITEM, [NAME]), [PORTAL, ROLE])),
++    add(nav(NAV_2, 'x_nav_2', ROLE_PAGE)),
++    add(limited(nav(id(60), 'x_nav_3', ROLE_PAGE), [PORTAL])),
++    add(limited(nav(id(61), 'x_nav_4', BOTH_PAGE), [PORTAL, ROLE])),
++    add(view(VIEW_2, 'x_view_2', NAME)),
++    add(limited(view(id(62), 'x_view_3', NAME), [PORTAL])),
++    add(limited(view(id(63), 'x_view_4', NAME), [PORTAL, ROLE])),
++  ];
++
++  it('draws what names no role or one of a member, and not what names a portal role only', () => {
++    for (const pagesOnly of [false, true]) {
++      const r = propose(ask, { ...fixture, pagesOnly });
++      same(r);
++      expect(r.got.heldRoleIds).toEqual([ROLE]);
++      expect(pageIds(r.got)).toEqual(expect.arrayContaining([PAGE, ROLE_PAGE, BOTH_PAGE]));
++      expect(pageIds(r.got)).not.toContain(PORTAL_PAGE);
++      expect(r.got.navigation.map((n) => n.id).sort()).toEqual([NAV, NAV_2, id(61)]);
++      expect(r.got.views?.map((v) => v.id)).toEqual(pagesOnly ? [VIEW] : [VIEW, VIEW_2, id(63)]);
++      // The mark of a portal role is carried, for the lists of roles that leave it out.
++      expect(r.got.roles.map((x) => [x.id, x.audience])).toEqual([
++        [PORTAL, 'portal'],
++        [ROLE, undefined],
++      ]);
++    }
++  });
++
++  it('holds a role no more that the proposal makes a portal role', () => {
++    const rights = (more: Body) => update(role(OPEN, more));
++    const only: DraftOp[] = [
++      add(limited(page(ROLE_PAGE, ITEM, [NAME]), [ROLE])),
++      add(limited(nav(NAV_2, 'x_nav_2', PAGE), [ROLE])),
++      add(limited(view(VIEW_2, 'x_view_2', NAME), [ROLE])),
++      add(field(ADDED, ITEM, 'x_added')),
++      update(limitedBlock(PAGE)),
++    ];
++    const gone = propose([rights({ audience: 'portal' }), ...only], fixture);
++    same(gone);
++    expect(gone.got.heldRoleIds).toEqual([]);
++    expect(pageIds(gone.got)).not.toContain(ROLE_PAGE);
++    expect(JSON.stringify(gone.got)).not.toContain(ADDED);
++    // `members` says what no audience says.
++    const kept = propose([rights({ audience: 'members' }), ...only], fixture);
++    same(kept);
++    expect(pageIds(kept.got)).toContain(ROLE_PAGE);
++    // In a preview of pages the roles are the published ones.
++    const pagesOnly = propose([rights({ audience: 'portal' }), ...only], {
++      ...fixture,
++      pagesOnly: true,
++    });
++    same(pagesOnly);
++    expect(pagesOnly.got.heldRoleIds).toEqual([ROLE]);
++  });
++
++  it('gives back nothing when the proposal undoes the audience of the draft or of a portal role', () => {
++    const made = draft.map((o) => (o.id === ROLE ? role(OPEN, { audience: 'portal' }) : o));
++    const only = add(limited(page(ROLE_PAGE, ITEM, [NAME]), [ROLE, PORTAL]));
++    for (const ops of [
++      // The server would hold the role again; the browser cannot know that it was assigned.
++      [update(role(OPEN)), only],
++      [update(portalRole({ audience: 'members' })), only],
++      [{ op: 'remove', id: PORTAL } as DraftOp, only],
++    ]) {
++      const { drawn, got } = propose(ops, { ...fixture, draft: made });
++      expect(drawn.heldRoleIds).toEqual([]);
++      expect(got.heldRoleIds).toEqual([]);
++      expect(pageIds(got)).not.toContain(ROLE_PAGE);
++    }
++  });
++
++  it('gives no data source for a role that is published as a portal role', () => {
++    const mayWrite = { grants: { 'config.publish': true, 'config.edit.workflows': true } };
++    const source = (roles?: string[]) =>
++      object(id(80), 'data_source', 'x_rows', {
++        name: { en: 'Rows' },
++        kind: 'connector',
++        connectionKey: 'c',
++        operation: 'o',
++        input: {},
++        params: [],
++        rows: { format: 'json', pointer: '' },
++        columns: [{ key: 'one', name: { en: 'One' }, type: 'text', from: '/one' }],
++        ...(roles === undefined ? {} : { roles }),
++      });
++    const own = [...PUBLISHED.filter((o) => o.id !== ROLE), role(closed, mayWrite), source()];
++    // The draft calls the portal role a member's, so it is held there, but not as published.
++    const r = propose([update(source([PORTAL]))], {
++      published: [...own, portalRole()],
++      draft: [...own, portalRole({ audience: 'members' })],
++      assigned: [ROLE, PORTAL],
++    });
++    expect(r.drawn.heldRoleIds).toEqual([ROLE, PORTAL]);
++    expect(r.drawn.dataSources).toHaveLength(1);
++    expect(r.wanted).not.toHaveProperty('dataSources');
++    same(r);
++  });
++
++  it('draws nothing on an answer that was made as portal roles', () => {
++    const live = effectiveConfig({ layers: [layer], doc: docOf(published) });
++    const viewed = rolesOf(live, [PORTAL], undefined, 'portal');
++    const side = { effective: live, held: rolesOf(live, [ROLE]), viewed };
++    const doc = docOf(draft);
++    const asPortal = (d: ConfigDoc) =>
++      resolvePreview({ layers: [layer], doc: d, features }, [PORTAL], user, side, {
++        audience: 'portal',
++      }).drawn;
++    const proposed = applyOps(
++      { owner: 'tenant', layers: [layer], base: docOf(published), doc },
++      ask,
++    );
++    // The portal shows its own pages only; the rules of a member would add every page without roles.
++    const drawn = asPortal(doc);
++    expect(drawn.heldRoleIds).toEqual([PORTAL]);
++    expect(pageIds(asPortal(proposed))).toEqual([PORTAL_PAGE, BOTH_PAGE]);
++    const got = resolveProposed({ drawn, layers: [layer], doc, proposed, features, user });
++    expect(got).toEqual({
++      recordTypes: [],
++      navigation: [],
++      pages: [],
++      roles: [],
++      heldRoleIds: [],
++      grants: drawn.grants,
++    });
++    // Nor for a person without any right to configure, who has no preview.
++    const none = { ...propose(ask, fixture).drawn, grants: drawn.grants };
++    expect(
++      resolveProposed({ drawn: none, layers: [layer], doc, proposed, features, user }).pages,
++    ).toEqual([]);
++  });
++
++  it('refuses an audience it does not know, as the server does', () => {
++    const odd = docOf(draft.map((o) => (o.id === ROLE ? role(OPEN, { audience: 'guests' }) : o)));
++    const { drawn } = propose(ask, fixture);
++    const input = { drawn, layers: [layer], doc: docOf(draft), features, user };
++    expect(() => resolveProposed({ ...input, proposed: odd })).toThrow(ConfigFormatError);
++    expect(() => propose(() => odd, fixture)).toThrow(ConfigFormatError);
 +  });
 +});
 -- 

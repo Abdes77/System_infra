@@ -1,15 +1,15 @@
-From 091e16a825d096ea5157a8489caca88c7735296f Mon Sep 17 00:00:00 2001
+From 2fb77eae18b0869e187ed57f66b0ccd414f5dc39 Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
 Date: Thu, 24 Dec 2026 11:04:02 +0000
 Subject: [PATCH] local only: S12
 
 ---
  apps/client/test/list-view-link.test.tsx      | 184 +++++++++++
- autobuild/reports/TUI05S12.md                 |  78 +++++
+ autobuild/reports/TUI05S12.md                 |  80 +++++
  autobuild/reports/TUI05S12.review.md          |  64 ++++
  docs/ARCHITECTURE.md                          |   2 +-
  docs/BLOCKS.md                                |   9 +-
- docs/DECISIONS.md                             |   6 +
+ docs/DECISIONS.md                             |   7 +
  docs/HOWTO.md                                 |   2 +-
  packages/blocks/src/blocks/list/Component.tsx |  91 +++++-
  packages/blocks/src/blocks/list/definition.ts |   2 +-
@@ -18,11 +18,12 @@ Subject: [PATCH] local only: S12
  packages/blocks/src/blocks/view.ts            |  88 +++++
  packages/blocks/src/contract.ts               |  12 +-
  packages/blocks/src/index.ts                  |   2 +-
+ packages/blocks/test/form-formula.test.tsx    |  43 +++
  packages/blocks/test/list/definition.test.ts  |  45 +++
  packages/blocks/test/list/helpers.tsx         |  10 +-
  packages/blocks/test/view/list.test.tsx       | 303 ++++++++++++++++++
  packages/blocks/test/view/with-view.test.ts   | 297 +++++++++++++++++
- .../builder/test/forms/settings-form.test.tsx |   9 +-
+ .../builder/test/forms/settings-form.test.tsx |  36 ++-
  packages/runtime/src/data/views.ts            |  37 +--
  packages/runtime/src/nav/prefetch.ts          |   4 +-
  .../runtime/test/nav/views-prefetch.test.tsx  | 225 +++++++++++++
@@ -42,7 +43,7 @@ Subject: [PATCH] local only: S12
  .../server/test/assistant/screens-support.ts  |   5 +
  .../server/test/assistant/screens.test.ts     |  25 +-
  .../server/test/isolation-inputs/screens.ts   |   4 +-
- 38 files changed, 2156 insertions(+), 112 deletions(-)
+ 39 files changed, 2229 insertions(+), 112 deletions(-)
  create mode 100644 apps/client/test/list-view-link.test.tsx
  create mode 100644 autobuild/reports/TUI05S12.md
  create mode 100644 autobuild/reports/TUI05S12.review.md
@@ -246,10 +247,10 @@ index 000000000..8fbc61045
 +});
 diff --git a/autobuild/reports/TUI05S12.md b/autobuild/reports/TUI05S12.md
 new file mode 100644
-index 000000000..e0ad40df1
+index 000000000..4e2046a01
 --- /dev/null
 +++ b/autobuild/reports/TUI05S12.md
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,80 @@
 +STATUS: DONE
 +
 +Verify: shared run, not run yet
@@ -328,6 +329,8 @@ index 000000000..e0ad40df1
 +None.
 +
 +*Orchestrator, after the review:* the test over 1,500 screens in `screen-versions.test.ts` took 4.1 s alone and passed the limit of 5 s on a busy machine; it now has the 60 s of its neighbours in the same folder. No expectation changed.
++
++*Orchestrator:* two test files came in with this step from the check "an untouched save changes nothing" (`autobuild/reports/TUI05-untouched-save.md`): cases for the form block in `packages/blocks/test/form-formula.test.tsx` and for the settings form in `packages/builder/test/forms/settings-form.test.tsx`; no product code.
 diff --git a/autobuild/reports/TUI05S12.review.md b/autobuild/reports/TUI05S12.review.md
 new file mode 100644
 index 000000000..792e33ea4
@@ -445,10 +448,10 @@ index e53b3074e..143051404 100644
  | `calendar` | 1 to 3 sources (record type, start, end, title, colour, filter), view, first day of week, `allowMove` (accepted, nothing moves), label | a start or end that is no date or date-time |
  | `detail` | record type, `recordId`, 1 to 20 sections of fields with titles, `showPdf` (accepted, no button) | `recordId` as a page variable; a field twice |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index a8e054711..d97cbe273 100644
+index 09a526547..18ed24f78 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -10093,3 +10093,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+@@ -10108,3 +10108,10 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
  - TUI05S07b review: each column's header reads the board's totals itself (`ColumnSum`, one request for all) in place of `WithSums` above the board: with a calculated sum field the plans say only after the first render that there is a sum, and the board was then built anew, which lost the focus, a drag and a message.
  - TUI05S07b review: "being calculated" (`Filling`, so the list too) asks nothing while the browser tab is in the background.
  - TUI05S07b review: `useRowComputed` forgets the values of a row that is no longer shown, so after a change of the person's rights no calculated value from before comes back while, or when, the new read fails.
@@ -458,6 +461,7 @@ index a8e054711..d97cbe273 100644
 +- TUI05S12: a screen of the assistant takes no `viewId` (`SCREEN_REFS`: `refused`) and its list still needs a column (`judgeBlock`, `get_blocks`), because the list's JSON schema no longer says so. Rejected: letting a screen name a view, which needs the probe and the cut to follow the view.
 +- TUI05S12: a list of version 1 in a screen of the assistant stays: `SCREEN_OLDER_VERSIONS` (`packages/server/src/assistant/screen-versions.ts`) names by block type the older versions whose settings the current version reads unchanged; the server judges them by today's rules and keeps `v: 1`, and only the client migrates, when it draws. Rejected: raising `v` on the server, a second place that migrates, and one a browser still on the old code could not draw.
 +- TUI05S12: the settings form lets the last column of a list go (it may come from a view) and then says "a list needs a column or a saved view"; until S15 the setting "Saved view" is a plain text box there.
++- TUI05S12 (rule on untouched forms): a default the form shows is sent, so the store works out the defaults of fields that are not on the form from what the person saw; without the form they may stay empty. Kept: what is shown is what is saved (QU05.8).
 diff --git a/docs/HOWTO.md b/docs/HOWTO.md
 index 1c71e27c0..d8498ee24 100644
 --- a/docs/HOWTO.md
@@ -920,6 +924,60 @@ index 500863f57..eed4a83f5 100644
  export * from './contract.ts';
  export * from './fields/index.ts';
  export * from './hooks.ts';
+diff --git a/packages/blocks/test/form-formula.test.tsx b/packages/blocks/test/form-formula.test.tsx
+index a3b8dc9d2..fbd8aa6af 100644
+--- a/packages/blocks/test/form-formula.test.tsx
++++ b/packages/blocks/test/form-formula.test.tsx
+@@ -1475,6 +1475,49 @@ describe('QU05.8: formula defaults in a new record’s form', () => {
+   });
+ });
+ 
++describe('a save that touches nothing', () => {
++  const w = world({
++    ...INVOICE,
++    // Conditions: one that holds on a new record, one that does not.
++    seen: { type: 'text', defaultValue: formula('"seen"'), showWhen: formula('ISBLANK(title)') },
++    unseen: { type: 'text', defaultValue: formula('"unseen"'), showWhen: formula('title = "x"') },
++    must: { type: 'number', required: true, defaultValue: formula('7') },
++    active: { type: 'boolean' },
++    entity: { type: 'legalEntity' },
++  });
++
++  beforeEach(() => {
++    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
++  });
++  afterEach(() => {
++    vi.useRealTimers();
++  });
++
++  it('a new record is the one the store makes by itself', async () => {
++    const rt = await show(w);
++    await rt.save();
++    // Only defaults the person saw are sent: nothing for the locked, the numbered, the computed
++    // and the empty fields, the unit and the company, and no `null`.
++    expect(rt.sent()).toStrictEqual({ note: ' by  ', day: '2026-03-04', seen: 'seen', must: 7 });
++    expect(stores(w, rt.rt.creates[0]?.values ?? {})).toStrictEqual(stores(w, {}));
++  });
++
++  it('an edit sends nothing, whatever the record holds beside the form', async () => {
++    const rt = await show(
++      w,
++      { editing: true, sections: [['title', 'quantity', 'note', 'net', 'region', 'unseen']] },
++      { title: ' as it was ', quantity: 0, fee: 3, unseen: 'kept', active: false, nr: 'I-1' },
++    );
++    await rt.save();
++    expect(rt.rt.creates).toEqual([]);
++    expect(rt.rt.updates.map((u) => u.values)).toEqual([{}]);
++    // One field changed: that field alone, no default over an empty one.
++    await rt.type('quantity', '4');
++    await rt.save();
++    expect(rt.sent()).toStrictEqual({ quantity: 4 });
++  });
++});
++
+ describe('a field type this form does not know', () => {
+   it('breaks neither the form nor the computed value', async () => {
+     const w = world({
 diff --git a/packages/blocks/test/list/definition.test.ts b/packages/blocks/test/list/definition.test.ts
 index d355a6ec5..205a6107f 100644
 --- a/packages/blocks/test/list/definition.test.ts
@@ -1630,10 +1688,44 @@ index 000000000..2f379264f
 +  });
 +});
 diff --git a/packages/builder/test/forms/settings-form.test.tsx b/packages/builder/test/forms/settings-form.test.tsx
-index 21c2f2f9d..f50daaf0c 100644
+index 21c2f2f9d..978d93e3d 100644
 --- a/packages/builder/test/forms/settings-form.test.tsx
 +++ b/packages/builder/test/forms/settings-form.test.tsx
-@@ -366,8 +366,13 @@ describe('widgets', () => {
+@@ -212,6 +212,33 @@ describe('the settings form of every standard block', () => {
+     });
+   }
+ 
++  for (const def of registry.list()) {
++    it(`${def.type}: sends nothing by itself, and an edit keeps what the form does not show`, async () => {
++      const stored: Settings = { ...SAMPLES[def.type], later: { a: [] } };
++      const seen = await show(def, stored);
++      expect(seen).toEqual([]);
++      await (EDITS[def.type] as (h: HTMLElement) => Promise<unknown>)(view.host);
++      const value = seen.at(-1)?.value as Settings;
++      const changed = Object.keys({ ...stored, ...value }).filter(
++        (key) => JSON.stringify(stored[key]) !== JSON.stringify(value[key]),
++      );
++      expect(changed).toHaveLength(1);
++    });
++  }
++
++  it('list: an edit writes no default over a setting that is not there', async () => {
++    const stored: Settings = {
++      typeId: TYPE,
++      viewId: PAGE,
++      // A field the lookups do not know: the condition is shown as JSON.
++      filter: { v: 1, root: { op: 'empty', arg: { field: PAGE_2 } } },
++    };
++    const seen = await show(registry.get('list') as AnyBlockDefinition, stored);
++    expect(seen).toEqual([]);
++    await setValue(byLabel(view.host, 'Rows per page'), '50');
++    expect(seen.at(-1)?.value).toStrictEqual({ ...stored, pageSize: 50 });
++  });
++
+   it('covers every block of registerStandardBlocks', () => {
+     expect(registry.list().map((d) => d.type)).toEqual(Object.keys(SAMPLES).sort());
+   });
+@@ -366,8 +393,13 @@ describe('widgets', () => {
      expect(columns()).toEqual([QTY, TITLE]);
      await click(button(view.host, 'Remove item 2'));
      expect(columns()).toEqual([QTY]);
