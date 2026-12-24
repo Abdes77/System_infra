@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T21:04:00Z",
   "runner": "01Mqro97f7xdwmHy6DMVQo9i",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI05S04",
+    "phase": "review",
+    "attempt": 2,
+    "base": "fe9a4e23695dcc3ad4e21557e3949d9d2abfc87a",
+    "issued": false,
+    "issued_at": "2026-12-24T08:18:47Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI05S00": {
       "status": "done",
@@ -29,7 +38,7 @@
     },
     "TUI05S04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TUI05S23": {
       "status": "todo",
@@ -194,5 +203,13 @@
     "TUI05S28"
   ],
   "watchdog": "trig_01J9FfvZTa6cEg8uXubPjexs",
-  "runner_started_at": "2026-12-23T21:04:05Z"
+  "runner_started_at": "2026-12-23T21:04:05Z",
+  "last_failure": {
+    "id": "TUI05S04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/formula-editor packages/formula/test/messages.test.ts\" exited with code 1 (twice in a row). Last output:\n…ent\";\n ❯ TransformPluginContext._formatLog node_modules/.pnpm/vite@8.4.1_@types+node@22.20.7_esbuild@0.28.2_jiti@2.6.1_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:8811:39\n ❯ TransformPluginContext.error node_modules/.pnpm/vite@8.4.1_@types+node@22.20.7_esbuild@0.28.2_jiti@2.6.1_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:8808:14\n ❯ resolveId node_modules/.pnpm/vite@8.4.1_@types+node@22.20.7_esbuild@0.28.2_jiti@2.6.1_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:27769:18\n ❯ node_modules/.pnpm/vite@8.4.1_@types+node@22.20.7_esbuild@0.28.2_jiti@2.6.1_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:27868:23\n ❯ TransformPluginContext.transform node_modules/.pnpm/vite@8.4.1_@types+node@22.20.7_esbuild@0.28.2_jiti@2.6.1_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:27841:4\n ❯ EnvironmentPluginContainer.transform node_modules/.pnpm/vite@8.4.1_@types+node@22.20.7_esbuild@0.28.2_jiti@2.6.1_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:8581:14\n ❯ loadAndTransform node_modules/.pnpm/vite@8.4.1_@types+node@22.20.7_esbuild@0.28.2_jiti@2.6.1_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/node.js:19126:26\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 2 passed (3)\n      Tests  61 passed (61)\n   Start at  08:18:46\n   Duration  613ms (environment 66%, transform 19%, import 9%, tests 5%, worker 2%)\n\n ELIFECYCLE  Test failed. See above for more details.",
+    "log": "autobuild/logs/TUI05S04.build.1.log",
+    "at": "2026-12-24T08:18:47Z"
+  }
 }
