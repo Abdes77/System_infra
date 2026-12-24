@@ -1,0 +1,359 @@
+{
+  "version": 1,
+  "project": "erp-final-TIP14",
+  "branch": "claude/final-build-tip14",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYhqdExtVU6yiz49CRD",
+  "requirements": {
+    "Q48.1401": "Panels: registerRecordPanel and the block module_panels, by place, feature, order and needs; not met is absent; hide and order in settings; own boundary; nothing loaded before a tab is opened",
+    "Q48.1402": "lockedModules in @erp/config: pure, name and features only, never a record or a count",
+    "Q48.1403": "The block once on the record pages of templates/crm that exist (company, contact, deal), with its place; without panels as before; a company's own changes stay at the upgrade"
+  },
+  "kpis": [
+    {
+      "id": "KTIP14A",
+      "name": "Code or data of a panel the page asks for before its tab is opened",
+      "target": "0",
+      "how": "pnpm test packages/blocks/test/module-panels.test.tsx (calls of the loaders) and the test 'panels of modules on a record page' in e2e/a11y/client.spec.ts (requests)",
+      "step": "TIP14S04"
+    },
+    {
+      "id": "KTIP14B",
+      "name": "Serious findings of the accessibility scan",
+      "target": "0, in both reading directions",
+      "how": "pnpm test:a11y",
+      "step": "TIP14S05"
+    },
+    {
+      "id": "K6",
+      "name": "Feel after first load",
+      "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+      "how": "K6_STEP=TIP14S05 pnpm accept:run --only kpi:k6 --strict",
+      "step": "TIP14S05"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Registry, block, builder and locks"
+    },
+    {
+      "id": "M2",
+      "title": "On the pages, accepted"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TIP14S01",
+      "title": "Registry of panels, the judging of needs, and blocks that are absent",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Across packages (blocks, runtime, client), and seven tracks build on the interface. It decides only what is drawn; the panel's own procedure refuses. Its reviewer confirms that no server code changed and nothing more is sent to the browser.",
+      "depends_on": [],
+      "covers": [
+        "Q48.1401"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks packages/runtime/test/nav packages/runtime/test/render apps/client/test/device-preload.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP14S01.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "packages/config",
+        "packages/server",
+        "packages/blocks/src/standard.ts"
+      ]
+    },
+    {
+      "id": "TIP14S02",
+      "title": "The block module_panels",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Across packages (blocks, i18n, the AI catalogue, the builder's tests): the row 'a build step across packages' of COORDINATION.md section 13. Lazy loading, retry, focus and a hook that may be absent meet in one component.",
+      "depends_on": [
+        "TIP14S01"
+      ],
+      "covers": [
+        "Q48.1401"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks packages/builder/test/forms tools/ai/test packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP14S02.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "packages/config",
+        "packages/blocks/src/blocks/tabs",
+        "packages/blocks/test/layout",
+        "packages/blocks/test/print",
+        "packages/blocks/test/audiences.test.ts",
+        "packages/blocks/test/screen-settings.test.ts"
+      ]
+    },
+    {
+      "id": "TIP14S03",
+      "title": "lockedModules, and the block in the builder",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Across packages (config, builder, i18n): the row 'a build step across packages' of COORDINATION.md section 13.",
+      "depends_on": [
+        "TIP14S02"
+      ],
+      "covers": [
+        "Q48.1401",
+        "Q48.1402"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/config/test/locked-modules.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/builder/test/forms packages/builder/test/puck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP14S03.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "packages/blocks",
+        "packages/builder/src/forms/ListEditor.tsx",
+        "packages/builder/src/puck/env.tsx",
+        "templates",
+        "e2e"
+      ]
+    },
+    {
+      "id": "TIP14S04",
+      "title": "The block on the pages of crm, and the browser test",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Across packages and on the database: the upgrade is proven in both storages, and one browser test has to fit a suite that is full.",
+      "depends_on": [
+        "TIP14S03"
+      ],
+      "covers": [
+        "Q48.1401",
+        "Q48.1403"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/config/test/templates packages/runtime/test/render packages/server-admin/test/crm-upgrade.test.ts packages/server-admin/test/crm-panels-upgrade.test.ts packages/builder/test/puck packages/blocks/test/module-panels.test.tsx packages/blocks/test/shown.test.tsx packages/blocks/test/layout",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -q \"^test('panels of modules on a record page'\" e2e/a11y/client.spec.ts || grep -q \"^  test('panels of modules on a record page'\" e2e/a11y/client.spec.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/a11y/client.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "cd .tmp/tip14-pictures && test -s desktop.png && test -s phone-360.png && test -s ar-xb.png && test -s failed.png",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP14S04.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -Eq '^Browser: client.spec.ts [0-9.]+ s before, [0-9.]+ s after' autobuild/reports/TIP14S04.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "apps",
+        "packages/builder/src",
+        "packages/runtime/src",
+        "packages/config/src",
+        "packages/blocks/src/panels.ts",
+        "playwright.config.ts",
+        "e2e/helpers.ts",
+        "e2e/ui.ts",
+        "e2e/a11y/scan.ts",
+        "tools/accept/suites.json"
+      ]
+    },
+    {
+      "id": "TIP14S05",
+      "title": "Acceptance and documents",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs the suites once and writes documents from code and readings; opus reads them against the code, because other tracks build from them.",
+      "depends_on": [
+        "TIP14S01",
+        "TIP14S02",
+        "TIP14S03",
+        "TIP14S04"
+      ],
+      "covers": [
+        "Q48.1401",
+        "Q48.1402",
+        "Q48.1403"
+      ],
+      "checks": [
+        {
+          "cmd": "for l in 'Main:' 'Verify: exit 0' 'Finding for the keeper:' 'For the chain session:'; do grep -Eq \"^[*-]* *$l\" autobuild/reports/TIP14S05.md || { echo \"the report has no line $l\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node -e \"const {execSync:x}=require('child_process');const fs=require('fs');x('git diff --quiet HEAD -- packages apps e2e templates');const t=a=>1000*Number(x('git log -1 --format=%ct '+a).toString());const last=Math.max(t('-- packages apps e2e templates'),t('--merges --first-parent'));const bad=m=>{console.error(m);process.exit(1)};const r=JSON.parse(fs.readFileSync('.tmp/tip14s05-verify.json','utf8'));if(!r.success||r.numFailedTests||r.numFailedTestSuites)bad('the full verify did not pass');if(r.startTime<last)bad('the full verify is older than the code');for(const f of ['packages/blocks/test/panels.test.ts','packages/blocks/test/shown.test.tsx','packages/blocks/test/module-panels.test.tsx','packages/config/test/locked-modules.test.ts','packages/builder/test/forms/record-panel-picker.test.tsx','packages/config/test/templates/crm-panels.test.ts','packages/runtime/test/render/module-panels.test.tsx','packages/server-admin/test/crm-panels-upgrade.test.ts']){const e=r.testResults.find(z=>z.name.endsWith('/'+f));if(!e||e.status!=='passed'||!e.assertionResults.some(a=>a.status==='passed'))bad(f+' did not run and pass')}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const {execSync:x}=require('child_process');const fs=require('fs');x('git diff --quiet HEAD -- packages apps e2e templates');const t=a=>1000*Number(x('git log -1 --format=%ct '+a).toString());const last=Math.max(t('-- packages apps e2e templates'),t('--merges --first-parent'));const bad=m=>{console.error(m);process.exit(1)};const F='docs/acceptance/suites.json';const now=JSON.parse(fs.readFileSync(F,'utf8'));const main=JSON.parse(x('git show '+x('git merge-base origin/main HEAD').toString().trim()+':'+F,{maxBuffer:1e8}).toString());for(const id of ['test:e2e','test:a11y','kpi:k2','kpi:k5','kpi:k6','kpi:k7']){const e=now.find(r=>r.id===id);const m=main.find(r=>r.id===id);if(!e||e.result!=='pass')bad(id+' has no passing run');if(m&&m.at===e.at)bad(id+' is the entry of main');if(Date.parse(e.at)<last)bad(id+' is older than the code');if(id==='test:a11y'&&!(e.counts&&e.counts.passed>=30))bad('test:a11y passed fewer than 30')}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -q \"^## Panels of modules on a record's page (track TIP14)\" docs/ARCHITECTURE.md && grep -q \"^## Add a panel to a record's page\" docs/HOWTO.md && grep -q '^## Final build, track TIP14' docs/BUILD_REPORT.md && grep -q '^## Final build, track TIP14' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for k in KTIP14A KTIP14B K6; do grep -Eq \"^\\| [0-9-]+ \\| TIP14S05 \\| $k \\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md has no row of TIP14S05 for $k\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "e2e",
+        "templates"
+      ]
+    }
+  ]
+}
