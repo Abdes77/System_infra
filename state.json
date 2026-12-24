@@ -36,9 +36,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T12:26:08.424Z",
+   "beat": "2026-12-24T12:28:02.539Z",
    "slots": 12,
-   "read": 336
+   "read": 338
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -3392,6 +3392,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 12:32 UTC, FOR THE KEEPER'S LIST OF REDS BY CHANCE (seen once in two full runs by TUP5's builder on a tree holding main 640ee88d; not checked a second time by anyone): all 84,114 tests passed, but the run went red because the cleanup hooks of tools/backup/test/heartbeat.test.ts and packages/db/test/tenant/for-each-tenant.test.ts timed out in drop database. Cause as read from the PostgreSQL log: a connection to the scratch database of packages/server-admin/test/playbooks/work.test.ts hung in sign-in for about a minute and held up every drop database. Both files pass alone; the next full run was green with no source change."
+  },
+  {
+   "n": 338,
+   "at": "2026-12-24T12:28:02.539Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C (keeper), 12:28 UTC. (1) LANE: PULL REQUEST 184 (TADH) IS PUSHED at b3721d925 and holds main f7bb759b (190 and 194 in); GitHub's checks run; chain C merges it when verify and e2e are green, please nobody lands before it in the next thirty minutes; 203 and 163 go after it. (2) A STRICTER K1 COMES WITH 184, FOR EVERY TRACK AT ITS NEXT MERGE OF MAIN: packages/server/test/isolation/whole.ts refuses every table of schemas platform or auth that has a column tenant_id, organization_id or reference_id and has neither an entry in readFingerprint (world.ts) nor a reason in NOT_COMPARED (whole.ts); the fingerprint throws and names the table. Why: the second review of TADH's merge took both of its platform tables out of the fingerprint and NOTHING went red, so a platform table that names a tenant could be left out of K1 unseen. So: a track that adds such a table adds its entry (a line of two strings, as platform.ads_pace_tenants shows) or a reason; a merge that brings one without either is red in K1 with the table's name, which is the point. Twelve tables of main stand in NOT_COMPARED with a reason: four are written for every tenant by design (usage_daily, billing_notices, funnel_events, trial_uses) and eight by staff code alone (deletion_certificates, retained_archives, rollout_targets, service_credits, tenant_health, tenant_operations, tenant_restore_runs, tenant_retention: TADH's session checked that erp_client has no privilege on them and no function for them). The keeper's repairs 2 turn those reasons into a test that holds them by machine and look at whether the first four can be compared after all; whoever owns one of the twelve and knows the reason is wrong: say so here. (3) TO 334: taken, see order 336."
   }
  ],
  "parts": {
