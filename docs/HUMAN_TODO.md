@@ -1243,6 +1243,11 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.
    - Confirm: the test passes and the email arrives.
+7. **T20B: set the client project's file variables on the portal project too** (`FILES_S3_BUCKET`,
+   `FILES_S3_REGION`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`; read access is enough, the
+   portal only signs downloads) before a tenant shows files in its portal. Without them the portal starts and
+   lists files, and a download answers `files_not_configured`.
+   - Confirm: on tenant one's portal, `portal.files.download` of a clean file answers a link that downloads it.
 - [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
 
 ## AI adapter, EU route, evaluation (track T13C)
@@ -1473,3 +1478,56 @@ Each platform must approve the owner's company's app before it may publish posts
    - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
 12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
    - Confirm: the texts are in the catalog and the notice.
+
+## Stored totals (part 32, track TS9B)
+
+Stored totals are built and off. In this order:
+
+- **TS9B-1** **Switch stored totals on for the first workspace that needs them.** When: the first
+  dashboard over a record type with 50,000 or more records appears. In the staff application open the
+  tenant, then Overrides, set `totals.rollups` to on (steps and the one condition:
+  `docs/RUNBOOK.md`, "Stored totals: switching on, reading, repairing"). Confirm: within a day
+  `totalsRollups.tenant` shows the workspace's stored totals as `live`. Usual time: 5 minutes.
+- **TS9B-2** **Measure the answer time on the hosted database, once**, after TS9B-1. Open that
+  dashboard, reload it several times and read the time of the `records.totals` calls in the browser's
+  developer tools; an answer from stored totals carries `computedAt`. The build's target is 150 ms at
+  the database side; the browser's time includes the network. Write the reading as a new row at the
+  end of `docs/KPI_LOG.md`, marked "hosted, TS9B-KT1". Usual time: 15 minutes.
+- **TS9B-3** **A proposal for your decision: one sentence in `CLAUDE.md`.** `CLAUDE.md`, "Data", says
+  a copy of record data is returned only after the record store re-checked the ids. Stored totals are
+  the one exception (`docs/contracts/permissions.md` §5.2). The proposed sentence is "Stored totals
+  (`tenant.totals_*`) answer only through the record store's `totals`, at most 120 seconds old
+  (permissions.md §5.2)." `CLAUDE.md` was not edited. Confirm: you say yes or no. Usual time: 5 minutes.
+
+## Connected platforms: Pipedrive (track TIMPV1)
+
+- [ ] **TIMPV1-1 (owner, first): the terms.** Read Pipedrive's terms in full, or have a lawyer do it, on one
+  question: may a competing product read a customer's data at that customer's request? Until this is ticked: no
+  account, no app, no live check, and `intake.pipedrive` stays off. Nobody has read the full terms; the notes of
+  part 40 report that a direct competitor may not use the service (`docs/design/part-40-sources.md` section 7.1;
+  the same question for eight vendors is item 12.TIMP-1).
+  - Confirm: a yes or no is an `OWNER:` line of `docs/DECISIONS.md`. On a no, the connector stays off.
+- [ ] TIMPV1-2 (only after a yes to TIMPV1-1): **a Pipedrive test account with sample data** (organisations,
+  persons, deals with archived ones and product lines, leads with custom fields, activities, notes, files).
+- [ ] TIMPV1-3 (after TIMPV1-2): **run the live check.** Set the account's personal token as
+  `INTAKE_PIPEDRIVE_TOKEN` (never in the repository), run `pnpm db:setup`, then `pnpm test:live intake-pipedrive`.
+  It only reads and prints counts and codes. The token can write, so revoke it afterwards.
+  - Confirm: the run passes and every object that has data gives rows.
+- [ ] TIMPV1-4 (Claude, with TIMPV1-3, before `intake.pipedrive` is switched on): **check the facts no live answer
+  has shown.** The counts do not show all of them; look at the answers where needed.
+  - Where leads and lead fields say that there is more, and whether `next_start` comes with it.
+  - Whether `activityFields` and `noteFields` exist as read and have a second page.
+  - `sort` with two names on `/leads/archived` and with a direction on `/files`; whether ids of notes and files
+    grow with time.
+  - The form of custom fields on leads, and of a custom phone field.
+  - The unit of `x-ratelimit-reset` (read as seconds; look at it first), what 429 and 403 mean, and whether
+    `next_start` counts rows the token may not see.
+  - Whether a changed line moves its deal's update time, and whether `/deals/products` gives the lines of archived
+    deals.
+  - The zone of times written `YYYY-MM-DD HH:MM:SS` (read as UTC).
+  - Whether person fields and rows say `emails` or `email`, `phones` or `phone`, `ims` or `im`, and `label_ids` or
+    `label`; which columns of activities stay empty.
+  - Whether lists can hold rows marked deleted, give `null` for an empty list, or give a cursor longer than 2,048
+    characters; whether a personal token works at `api.pipedrive.com` for every account.
+  - Confirm: each point is ticked in the head of `intake/sources/pipedrive.ts` or
+    `connectors/types/pipedrive.ts`, or the code is corrected.
