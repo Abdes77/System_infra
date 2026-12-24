@@ -1,8 +1,10 @@
 // The reading process: the one file a `ReaderRunner` starts, with plain node. It takes jobs from
 // standard input, one after another until that closes, and answers on standard output
 // (protocol.ts). Every parser runs in here and nowhere else.
+//
+// `process` is the global one on purpose: `node:process` hands out its functions as they are when it
+// is first loaded, so no file that is loaded before `close` has run may import it.
 import { realpathSync } from 'node:fs';
-import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import type { DocAttachment, DocErrorCode, DocFormat, DocPage, PageImage } from '../types.ts';
 import { FrameReader, writeFrame } from './frames.ts';
@@ -42,22 +44,42 @@ const TASKS: Tasks = {
   draw: async () => (await import('../pictures/page.ts')).drawHere,
 };
 
-/** Closes the ways out and the ways to write between the answers. */
+/** Puts a function that throws in the place of `of[name]`, for good. */
+function refuse(of: object, name: string): void {
+  // A function, so that `new` throws the same error.
+  const value = function refused(): never {
+    throw new Error(`${name} is closed in the reading process`);
+  };
+  Object.defineProperty(of, name, { value, writable: false, configurable: false });
+}
+
+/** Standard input is a pipe, so its class is that of every socket, and all of Node's own ways to
+ * connect (TLS and HTTP too) call the `connect` of that class. */
+function refuseConnect(): void {
+  let of: object | null = process.stdin;
+  while (of && !Object.hasOwn(of, 'connect')) of = Object.getPrototypeOf(of);
+  if (!of) throw new Error('standard input is no pipe');
+  refuse(of, 'connect');
+}
+
+/**
+ * Closes the ways out and the ways to write between the answers. All of this is closed in JavaScript
+ * only and holds no code that sets out to get around it. Still open are datagrams, questions for
+ * the address of a host, listening, and the raw handles under the sockets
+ * (docs/design/part-40-documents.md, D14).
+ */
 function close(): void {
-  for (const name of ['fetch', 'WebSocket', 'EventSource']) {
-    // A function, so that `new` throws the same error.
-    const value = function refused(): never {
-      throw new Error(`${name} is closed in the reading process`);
-    };
-    Object.defineProperty(globalThis, name, { value, writable: false, configurable: false });
-  }
+  for (const name of ['fetch', 'WebSocket', 'EventSource']) refuse(globalThis, name);
+  refuseConnect(); // the one place where the network is closed
+  // To signal the caller; the last one would open the debugger of the caller.
+  for (const name of ['kill', '_kill', '_debugProcess']) refuse(process, name);
   const quiet = console as unknown as Record<string, unknown>;
   for (const name of Object.keys(quiet)) {
     if (typeof quiet[name] === 'function') quiet[name] = () => {};
   }
 }
 
-/** Runs `tasks` until standard input closes. */
+/** Runs `tasks` until standard input closes; then the process ends, also in the middle of a job. */
 export async function serve(tasks: Tasks): Promise<void> {
   close();
   // When two things in a font are wrong, pdf.js goes on after the first and lets a promise fail that
@@ -104,9 +126,10 @@ export async function serve(tasks: Tasks): Promise<void> {
 
   // The caller is trusted: it checked the size of the file before it sent it.
   const frames = new FrameReader(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
-  await send({ type: 'ready' });
-  for await (const chunk of process.stdin) {
-    frames.push(chunk as Uint8Array);
+  let working = false;
+  async function work(): Promise<void> {
+    if (working) return;
+    working = true;
     for (let job = frames.next(); job !== null; job = frames.next()) {
       let outcome: Outcome;
       try {
@@ -117,7 +140,18 @@ export async function serve(tasks: Tasks): Promise<void> {
       }
       await send(outcome ? { type: 'failed', ...outcome } : { type: 'done' });
     }
+    working = false;
   }
+  await send({ type: 'ready' });
+  await new Promise<never>((_, failed) => {
+    process.stdin.on('data', (chunk) => {
+      frames.push(chunk as Uint8Array);
+      work().catch(failed);
+    });
+    // The caller has ended, also when it was killed: nobody waits for an answer any more. A job in
+    // an endless loop never comes to this.
+    process.stdin.on('end', () => process.exit());
+  });
 }
 
 // Started as a program, not imported (the tests bring tasks of their own to `serve`).

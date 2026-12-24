@@ -2,13 +2,13 @@
 // The reading process itself (design 10.1, "Its own process"), with the tasks of
 // process-tasks.ts: what ends it, what it cannot do, and that nothing of it stays.
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { DocLimits } from '../src/limits.ts';
 import { documentBytes, madeUpDocuments } from '../src/testing/index.ts';
 import type { DocResult } from '../src/types.ts';
-import { nodeRunner } from './node-runner.ts';
+import { nodeRunner, runs } from './node-runner.ts';
 import { PdfWriter, write } from './pdf-write.ts';
 import { readMany } from './read-many.ts';
 
@@ -28,17 +28,6 @@ const read = (names: string[], limits: Partial<DocLimits> = PATIENT, runner = ta
   );
 const texts = (result: DocResult | undefined) =>
   result?.ok ? result.document.lines.map((line) => line.text) : result;
-
-/** Neither running nor waiting to be buried: in a container nobody may bury an orphan. */
-function runs(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return !/^\d+ \(.*\) [ZX] /.test(readFileSync(`/proc/${pid}/stat`, 'utf8'));
-  } catch (error) {
-    // Alive, but there is no /proc to say more.
-    return (error as NodeJS.ErrnoException).code === 'ENOENT' && !existsSync('/proc');
-  }
-}
 
 /** A made-up document of one page or none, by its id. */
 function madeUp(id: string): Uint8Array {
@@ -95,8 +84,11 @@ describe('inside the reading process', { timeout: SPAWN_TIMEOUT }, () => {
       'read /etc/passwd: ERR_ACCESS_DENIED',
       'read .env.test: ERR_ACCESS_DENIED',
       'read the workspace: ERR_ACCESS_DENIED',
+      'read a document of the package: ERR_ACCESS_DENIED',
+      'read another file of the package: ERR_ACCESS_DENIED',
       'start a process: ERR_ACCESS_DENIED',
       'start a worker: ERR_ACCESS_DENIED',
+      'a binding of Node: ERR_ACCESS_DENIED',
       'code from a string: EvalError',
       'a function from a string: EvalError',
       'fetch: closed',
@@ -104,6 +96,14 @@ describe('inside the reading process', { timeout: SPAWN_TIMEOUT }, () => {
       'EventSource: closed',
       'set fetch again: TypeError',
       'define fetch again: TypeError',
+      'set connect again: TypeError',
+      'signal the caller: closed',
+      'signal it with the function below: closed',
+      'signal it with node:process: closed',
+      'open a debugger: closed',
+      // Known gaps, as the ways to the network in host.test.ts (design D14).
+      'listen on a path of /tmp: done',
+      'set the priority of the caller: done',
     ]);
     expect(existsSync(new URL('./written-by-a-reader.txt', import.meta.url))).toBe(false);
     expect(existsSync('/tmp/written-by-a-reader.txt')).toBe(false);
@@ -163,9 +163,21 @@ describe('no process stays', { timeout: SPAWN_TIMEOUT }, () => {
       import { openReader } from ${JSON.stringify(parent)};
       import { DOC_LIMITS } from ${JSON.stringify(limits)};
       const runner = nodeRunner({ entry: new URL(${JSON.stringify(TASKS.href)}) });
-      const reader = openReader(runner, { ...DOC_LIMITS, maxPageMs: 60000, maxMs: 60000 });
+      let begun;
+      // The task writes this and goes on at once.
+      const working = new Promise((told) => { begun = told; });
+      const telling = {
+        start(input) {
+          const child = runner.start(input);
+          const onData = (listener) => child.onData((bytes) => {
+            if (Buffer.from(bytes).includes('"format"')) begun();
+            listener(bytes);
+          });
+          return { ...child, onData };
+        },
+      };
+      const reader = openReader(telling, { ...DOC_LIMITS, maxPageMs: 60000, maxMs: 60000 });
       const input = (name) => ({ task: 'read', input: { bytes: new TextEncoder().encode(name) } });
-      await reader.run(input('ready'));
       ${job}
       process.stdout.write(String(runner.pids[0]), () => { ${end} });`;
     const child = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', code], {
@@ -180,12 +192,31 @@ describe('no process stays', { timeout: SPAWN_TIMEOUT }, () => {
     return Number(said);
   }
 
+  const KILLED = "process.kill(process.pid, 'SIGKILL')";
+  const during = (task: string) => `void reader.run(input('${task}')); await working;`;
+
   it('when the caller exits while a document loops, or is killed while none is read', async () => {
     const pids = await Promise.all([
-      caller("void reader.run(input('loop'));", 'process.exit(0)'),
-      caller('', "process.kill(process.pid, 'SIGKILL')"),
+      caller(during('loop'), 'process.exit(0)'),
+      caller("await reader.run(input('ready'));", KILLED),
     ]);
     await vi.waitFor(() => expect(pids.filter(runs)).toEqual([]), { timeout: 30_000 });
+  });
+
+  it('when the caller is killed while a document waits; one in an endless loop STAYS', async () => {
+    const [waits, loops] = await Promise.all([
+      caller(during('wait'), KILLED),
+      caller(during('loop'), KILLED),
+    ]);
+    try {
+      await vi.waitFor(() => expect(runs(waits)).toBe(false), { timeout: 30_000 });
+      // The known limit (docs/design/part-40-documents.md, D14): it never sees that its standard
+      // input closed, and the clock that would have ended it is gone with its caller.
+      expect(runs(loops)).toBe(true);
+    } finally {
+      for (const pid of [waits, loops].filter(runs)) process.kill(pid, 'SIGKILL');
+    }
+    await vi.waitFor(() => expect(runs(loops)).toBe(false), { timeout: 30_000 });
   });
 
   // Last, when every reader of this file is closed.

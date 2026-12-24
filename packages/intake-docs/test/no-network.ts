@@ -44,4 +44,15 @@ trap('dns', dns, LOOKS);
 trap('dns.promises', dns.promises, LOOKS);
 trap('dns.Resolver', dns.Resolver.prototype, LOOKS);
 trap('dns.promises.Resolver', dns.promises.Resolver.prototype, LOOKS);
+// The entry puts a function that throws in the place of `connect`. It is told of here, and then the
+// entry's own function is called.
+const { defineProperty } = Object;
+Object.defineProperty = ((of: object, key: PropertyKey, how: PropertyDescriptor) => {
+  if (of !== net.Socket.prototype || key !== 'connect') return defineProperty(of, key, how);
+  const value = function (this: unknown, ...given: unknown[]): unknown {
+    say('net.Socket.connect');
+    return Reflect.apply(how.value, this, given);
+  };
+  return defineProperty(of, key, { ...how, value });
+}) as typeof Object.defineProperty;
 syncBuiltinESMExports();

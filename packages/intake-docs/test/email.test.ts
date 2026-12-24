@@ -26,13 +26,17 @@ const SECRET = 'SECRET';
 /** Small limits, so that a few small files pass them. */
 const LIMITS = { maxBytes: 100_000, maxElements: 5_000 };
 
-/** Ends the process when it asks for a connection or for the address of a host. */
+/** Ends the process when it asks for a connection or for the address of a host. The entry puts a
+ * function that throws in the place of `connect`: this one takes that place. */
 const NO_NETWORK = `
 import dns from 'node:dns';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 const end = () => process.exit(97);
 net.Socket.prototype.connect = end;
+const { defineProperty } = Object;
+Object.defineProperty = (of, key, how) =>
+  defineProperty(of, key, of === net.Socket.prototype && key === 'connect' ? { ...how, value: end } : how);
 dns.lookup = end;
 dns.promises.lookup = end;
 syncBuiltinESMExports();
@@ -482,6 +486,11 @@ describe('an e-mail', () => {
   it('would have seen it: the preloaded file ends a process that goes out', () => {
     for (const script of [
       "require('node:net').connect(9, '127.0.0.1')",
+      // As the entry closes it.
+      `const net = require('node:net');
+      const value = () => { throw new Error('closed') };
+      Object.defineProperty(net.Socket.prototype, 'connect', { value, writable: false });
+      net.connect(9, '127.0.0.1')`,
       "require('node:dns').lookup('example.invalid', () => {})",
     ]) {
       const { status } = spawnSync(process.execPath, ['--import', preload, '-e', script]);

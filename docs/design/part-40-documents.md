@@ -171,7 +171,7 @@ leave the workspace, and that does not depend on its length.
 | Pasted text | 1,000,000 characters | more is a file |
 | Unpacked size of a Word file | 100 MB, 2,000 entries | zip bombs |
 | XML or HTML elements of a document | 300,000 | a 14 kB Word file of 1.5 million empty paragraphs is only 9 MB unpacked, but took 14 s and 2.6 GB |
-| Time and memory of the reader | its own process, killed at 5 s a page (5 s for a file without pages) or 512 MB | a PDF of 102 kB held the event loop for 8.7 s, one of 778 kB took 1.7 GB |
+| Time and memory of the reader | its own process, killed at 5 s a page (5 s for a file without pages) or 512 MB, looked at every 25 ms (below) | a PDF of 102 kB held the event loop for 8.7 s, one of 778 kB took 1.7 GB |
 | Pages read exactly | 500 | about a minute over a few runs |
 | Pages read by the model in one document | 50 | bounds the cost; the rest is noticed (`pages_over_limit`) |
 | Picture given | 50 megapixels, checked from its header before decoding | memory |
@@ -183,6 +183,27 @@ leave the workspace, and that does not depend on its length.
 | Tokens for one document | twice the estimate, then it stops and asks again | the customer agreed to a size |
 
 The page limit is the limit key `intake.document_pages` (default 50), so staff can raise it.
+
+What holds the reader's process (`packages/intake-docs/src/process/host.ts`; Node 22, tried in
+`test/host.test.ts` and `test/process.test.ts`):
+
+| | What | By |
+| --- | --- | --- |
+| Refused by the runtime | writing to files; reading other files than the package's own and its dependencies'; starting a process or a worker; `process.binding`; code from a string | `--permission` and `--disallow-code-generation-from-strings`. Node says that its permission model gives no guarantee against malicious code |
+| Closed in JavaScript only | connecting by `net`, `tls`, `http`, `https`, `http2`, a raw or a unix socket, `fetch`, `WebSocket`, `EventSource`; signals to the caller, and opening its debugger | functions that throw, set by `entry.ts` before a parser loads |
+| Open | UDP (`dgram`), DNS questions (`dns`), listening (on a path it leaves an empty file there), the raw handles under the sockets (TCP and unix), the priority of the caller; native code (`--allow-addons`, for the canvas) | closing the first three needs a second allowed file, `src/process/doors.ts`, which the owner has not allowed |
+
+- The smallest example of the gap, for code that already runs in the process:
+  `(await import('node:dgram')).createSocket('udp4').send('x', 9, '127.0.0.1')`. No reader does this
+  with any document of the tests; a parser taken over by a document could.
+- Memory can pass 512 MB for a moment before the process is killed (558 and 591 MB measured).
+- The end of the caller: when it exits, it kills the process. When it is killed, the process sees its
+  input close and ends itself, but one in an endless loop cannot notice and stays. For a job worker
+  that is stopped with `SIGTERM` this does not arise, it exits; one that is killed leaves a looping
+  process until its container ends or somebody kills it. For a hosted function it rests on the host
+  ending or freezing the whole instance, which is untested.
+- Whether a hosted function may start a process at all is untested (`docs/HUMAN_TODO.md`,
+  12.TIMP-10); `intake.documents` stays off until that is checked.
 
 **D15. Cost and allowance.** At $4 and $20 per million tokens in and out, a picture page of 3 bands
 is about 9,000 tokens in and 3,000 to 6,000 out: **about $0.10 to $0.16**. A full page of text for
@@ -484,12 +505,13 @@ then returns the pages read, with `resume`; other formats answer `time`).
   pages would; the rest of an open table comes as a `FoundTable` with the same `number` and
   `continues`. A table once given stays one: a page that breaks its rules ends it.
 - **Its own process**: `readDocument` and `drawPage` do their work in a child process of Node with a
-  heap limit, an empty environment and, where Node's permission model allows it, no writing and no
-  further processes (`packages/script-sandbox/src/local.ts` is the pattern). The parent kills it at
-  `maxPageMs`, `maxMs`, `maxMemory` or `signal`. A PDF page killed for time or memory is given as
-  `empty` with the notice `page_unread` and reading goes on after it, after three such pages the
-  answer is `time`; for other formats `time` or `unpacked_too_large`. A `worker_threads` worker does
-  not do: ended at 5 s while drawing, it stopped after 16.8 s, and its memory is the host's.
+  heap limit and an empty environment, which a `ReaderRunner` starts: `processRunner` of
+  `@erp/intake-docs/process`, on Linux only. What it is refused and what stays open is under D14.
+  The parent kills it at `maxPageMs`, `maxMs`, `maxMemory` or `signal`. A PDF page killed for time or
+  memory is given as `empty` with the notice `page_unread` and reading goes on after it, after three
+  such pages the answer is `time`; for other formats `time` or `unpacked_too_large`. A
+  `worker_threads` worker does not do: ended at 5 s while drawing, it stopped after 16.8 s, and its
+  memory is the host's.
 - **Kind**: from the bytes (`file-type`) for PDF, Word and pictures; the hint chooses among e-mail,
   HTML and text. HEIC answers `heic`, so the customer can be told to save it as JPEG.
 - **PDF lines**: items with the same baseline (within 0.3 of the text height) and a gap under 1.5
@@ -508,7 +530,8 @@ then returns the pages read, with `resume`; other formats answer `time`).
 - **Text**: tab, `;`, `|` separated lines, at least 3 with the same number of parts, are a table; a
   comma only when every part count agrees and there is no space after any comma.
 - Never throws for bad input; never runs code of a document (proven under Node's
-  `--disallow-code-generation-from-strings`); makes no network call; writes nothing to disk.
+  `--disallow-code-generation-from-strings`); writes nothing to disk. No
+  reader goes to the network (tested with every format and every attack); the process could (D14).
 
 ### 10.2 The task (TIMPU2, TIMPU3)
 

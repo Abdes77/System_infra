@@ -2,7 +2,8 @@
 // The import rules of the package (TIMPU1S01). A file under `src` imports only its own files
 // (relative, ending in `.ts`, so that plain node runs them), the dependencies of package.json and
 // a few Node modules that only name paths, bytes and the process it runs in. It never imports a
-// workspace package, and nothing the package ships starts a process or a thread.
+// workspace package, and nothing the package ships starts a process or a thread but one file:
+// src/process/host.ts, which the owner allowed on 22 December 2026 (docs/DECISIONS.md).
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,18 @@ const NODE_MODULES = ['node:url', 'node:path', 'node:fs', 'node:buffer', 'node:p
 const STARTERS = ['child_process', 'worker_threads', 'cluster'];
 /** Named anywhere in a file of `src`, a comment included, these are refused. */
 const NEVER_NAMED = ['child_process', 'worker_threads', 'node:cluster', 'getBuiltinModule'];
+
+/** The one file that may take `spawn`, and nothing else, from the module that starts processes. */
+const HOST = 'src/process/host.ts';
+const SPAWN = /^import \{ (?:type ChildProcess, )?spawn \} from 'node:child_process';$/m;
+/** Named anywhere in that file, a comment included, these are refused: the check `egress-only` does
+ * not read it. The first are the other ways to start something, the second those to the network. */
+const NEVER_IN_HOST = [
+  /\b(?:exec|execSync|execFile|execFileSync|fork|spawnSync|_forkChild|binding|dlopen)\s*\(/,
+  /\bcluster\b|\bshell\s*:|\bprocess\s*\.\s*env\b/,
+  /\b(?:node:)?(?:net|tls|https?|http2|dgram|dns|inspector|module|vm|undici)(?:\/\w+)?['"`]/,
+  /\bfetch\b|\bWebSocket\b|\bEventSource\b|\bcreateRequire\b/,
+];
 
 /** What an import, export-from, dynamic import, require or `import.meta.resolve` names. */
 function specifiers(source: string): string[] {
@@ -43,7 +56,16 @@ function specifiers(source: string): string[] {
 /** `files` maps a path relative to the package folder (`src/index.ts`) to its source. */
 function importViolations(files: Record<string, string>): string[] {
   const errors: string[] = [];
-  for (const [file, source] of Object.entries(files)) {
+  for (const [file, whole] of Object.entries(files)) {
+    let source = whole;
+    if (file === HOST) {
+      // Its one import goes, once; whatever else names the module is refused as everywhere.
+      source = whole.replace(SPAWN, '');
+      for (const word of NEVER_IN_HOST) {
+        const found = word.exec(source);
+        if (found) errors.push(`${file} names ${found[0]}`);
+      }
+    }
     for (const word of NEVER_NAMED) {
       if (source.includes(word)) errors.push(`${file} names ${word}`);
     }
@@ -151,5 +173,56 @@ describe('imports of packages/intake-docs/src', () => {
     }
     expect(refused('// uses child_process')).toEqual(['src/a.ts names child_process']);
     expect(refused('process.getBuiltinModule(name);')).toHaveLength(1);
+  });
+
+  const ALLOWED = "import { type ChildProcess, spawn } from 'node:child_process';\n";
+
+  it('lets src/process/host.ts alone take spawn', () => {
+    expect(refused(ALLOWED, HOST)).toEqual([]);
+    expect(refused("import { spawn } from 'node:child_process';", HOST)).toEqual([]);
+    for (const neighbour of [
+      'src/process/parent.ts',
+      'src/process/runner.ts',
+      'src/process/host.js',
+      'src/process/host/index.ts',
+      'src/host.ts',
+      'src/a/src/process/host.ts',
+    ]) {
+      expect(refused(ALLOWED, neighbour), neighbour).toHaveLength(2);
+    }
+  });
+
+  it('refuses another starter in host.ts, and the module in any other way', () => {
+    for (const more of [
+      "import { exec } from 'node:child_process';",
+      "import * as all from 'node:child_process';",
+      "import { spawn as go } from 'node:child_process';",
+      "export { spawn } from 'node:child_process';",
+      "const all = await import('node:child_process');",
+      "const all = require('child_process');",
+      ALLOWED,
+      "import { Worker } from 'node:worker_threads';",
+      "import cluster from 'node:cluster';",
+      "process.getBuiltinModule('os');",
+      "process.binding('spawn_sync');",
+      'child.fork (file);',
+      "spawn('ls', { shell: true });",
+      'spawn(program, { env: process.env });',
+    ]) {
+      expect(refused(ALLOWED + more, HOST), more).not.toEqual([]);
+    }
+  });
+
+  it('refuses the network in host.ts, which `egress-only` does not read', () => {
+    for (const name of ['net', 'tls', 'http', 'https', 'http2', 'dgram', 'dns', 'module']) {
+      for (const spec of [name, `node:${name}`]) {
+        expect(refused(`${ALLOWED}import x from '${spec}';`, HOST), spec).not.toEqual([]);
+        // Also where no import is seen.
+        expect(refused(`${ALLOWED}load("${spec}");`, HOST), spec).not.toEqual([]);
+      }
+    }
+    for (const call of ["fetch('a')", "globalThis['fetch']", 'new WebSocket(a)', 'EventSource']) {
+      expect(refused(ALLOWED + call, HOST), call).not.toEqual([]);
+    }
   });
 });

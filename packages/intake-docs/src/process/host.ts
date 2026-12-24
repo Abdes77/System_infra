@@ -1,0 +1,196 @@
+// The one file of the package that starts a process, and one of the two that the checks
+// `script-sandbox` and `egress-only` allow (docs/DECISIONS.md, track TIMPU1, the OWNER line of
+// 22 December 2026). It starts the entry of the reading process as a child process of Node and
+// makes no call of its own. Nothing of a document, of a tenant or of this process's environment
+// goes into the program, its arguments, its folder or its environment: a document goes through
+// standard input only.
+//
+// What holds the child, and what does not (docs/design/part-40-documents.md, D14):
+// - Node's permission model refuses it writing to files, reading others, processes, workers and
+//   `process.binding`. Node says of it that it gives no guarantee against malicious code; native
+//   code is allowed, because the canvas is native.
+// - The entry closes the ways to connect and to signal another process, in JavaScript only.
+//   Datagrams, questions for the address of a host, listening and the raw handles stay open.
+// - Memory is looked at every 25 ms, so a child can pass `maxMemory` for a moment.
+// - A child ends with its caller: at once when the caller exits, and when the caller is killed as
+//   soon as the child sees its standard input close. One in an endless loop sees nothing.
+import { type ChildProcess, spawn } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { ReaderProcess, ReaderRunner } from '../types.ts';
+
+const ENTRY = new URL('./entry.ts', import.meta.url);
+const PACKAGE = realpathSync(fileURLToPath(new URL('../..', import.meta.url)));
+/** What of the package's own folder the child reads. */
+const OWN = ['src', 'package.json', 'node_modules'];
+const MB = 1_048_576;
+/** The most heap: under the 512 MB of the default `maxMemory`. */
+const HEAP_MB = 384;
+const WATCH_MS = 25;
+
+interface Manifest {
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+}
+
+/** The folder a package's import of `name` finds, as Node looks for it: upwards, by real path. */
+function findPackage(from: string, name: string): string | null {
+  for (let dir = from; ; dir = dirname(dir)) {
+    const at = join(dir, 'node_modules', name);
+    if (existsSync(join(at, 'package.json'))) return realpathSync(at);
+    if (dir === dirname(dir)) return null;
+  }
+}
+
+/** What the package needs of its own folder, and the `node_modules` folder around each package that
+ * it or one of its dependencies needs. */
+function readablePaths(): string[] {
+  const paths = new Set(OWN.map((name) => join(PACKAGE, name)));
+  const seen = new Set<string>();
+  const queue = [PACKAGE];
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    if (seen.has(at)) continue;
+    seen.add(at);
+    const manifest = JSON.parse(readFileSync(join(at, 'package.json'), 'utf8')) as Manifest;
+    const needs = { ...manifest.peerDependencies, ...manifest.optionalDependencies };
+    for (const name of Object.keys({ ...needs, ...manifest.dependencies })) {
+      const found = findPackage(at, name);
+      // Left out on purpose (`tesseract.js`, pnpm-workspace.yaml), or optional.
+      if (found === null) continue;
+      paths.add(found.slice(0, -name.length - 1));
+      queue.push(found);
+    }
+  }
+  return [...paths];
+}
+
+let readable: string[] | undefined;
+
+const alive = new Set<ChildProcess>();
+const endAll = (): void => {
+  for (const child of alive) child.kill('SIGKILL');
+};
+
+export interface ChildReader extends ReaderProcess {
+  readonly pid: number;
+}
+export interface ChildRunner extends ReaderRunner {
+  start(input: { entry: URL; maxMemory: number }): ChildReader;
+}
+
+/**
+ * For the tests of this package; everybody else gets `processRunner` (runner.ts). `flags` go behind
+ * the runner's own, so they win. `entry` is started in place of the package's own.
+ */
+export function childRunner(options: { flags?: string[]; entry?: URL } = {}): ChildRunner {
+  return {
+    start({ entry, maxMemory }) {
+      if (entry.href !== ENTRY.href) throw new Error('not the entry of the reading process');
+      if (!Number.isSafeInteger(maxMemory) || maxMemory <= 0) {
+        throw new RangeError('maxMemory is a whole number of bytes above 0');
+      }
+      // Without /proc (not Linux) nothing would hold the child to `maxMemory`.
+      if (residentBytes(process.pid) === null) {
+        throw new Error('the memory of a reading process cannot be read on this machine');
+      }
+      readable ??= readablePaths();
+      const heap = Math.max(16, Math.min(HEAP_MB, Math.floor((maxMemory / MB) * 0.75)));
+      const child = spawn(
+        process.execPath,
+        [
+          '--permission',
+          '--allow-addons',
+          ...readable.map((path) => `--allow-fs-read=${path}`),
+          '--disallow-code-generation-from-strings',
+          `--max-old-space-size=${heap}`,
+          '--no-warnings',
+          ...(options.flags ?? []),
+          realpathSync(fileURLToPath(options.entry ?? ENTRY)),
+        ],
+        { cwd: PACKAGE, env: {}, stdio: 'pipe' },
+      );
+      if (child.pid === undefined) {
+        child.on('error', () => {}); // it says the same, later
+        throw new Error('the reading process did not start');
+      }
+      return watch(child, child.pid, maxMemory);
+    },
+  };
+}
+
+/** Resident memory; null when there is no /proc or the process is gone. */
+function residentBytes(pid: number): number | null {
+  try {
+    const status = readFileSync(`/proc/${pid}/status`, 'utf8');
+    const kB = status.match(/^VmRSS:\s+(\d+) kB$/m)?.[1];
+    return kB === undefined ? null : Number(kB) * 1_024;
+  } catch {
+    return null;
+  }
+}
+
+function watch(child: ChildProcess, pid: number, maxMemory: number): ChildReader {
+  const { stdin, stdout, stderr } = child;
+  if (!stdin || !stdout || !stderr) throw new Error('the reading process has no pipes');
+  let outOfMemory = false;
+  let said = '';
+  let ended: { reason: 'ended' | 'memory' } | null = null;
+  let onEnd: ((end: { reason: 'ended' | 'memory' }) => void) | null = null;
+
+  if (alive.size === 0) process.on('exit', endAll);
+  alive.add(child);
+  const kill = (): void => {
+    child.kill('SIGKILL');
+    // The end is told when the pipes are closed, and a paused one with bytes in it never closes.
+    stdout.destroy();
+  };
+  const watcher = setInterval(() => {
+    const bytes = residentBytes(pid);
+    if (bytes !== null && bytes < maxMemory) return;
+    // One whose memory cannot be read is not left running; mostly it has just ended by itself.
+    if (bytes !== null) outOfMemory = true;
+    child.kill('SIGKILL');
+  }, WATCH_MS);
+  const finish = (): void => {
+    if (ended) return;
+    clearInterval(watcher);
+    alive.delete(child);
+    if (alive.size === 0) process.off('exit', endAll);
+    ended = { reason: outOfMemory ? 'memory' : 'ended' };
+    onEnd?.(ended);
+  };
+
+  // V8 ends the process itself at the heap limit and says so here.
+  stderr.on('data', (chunk: Buffer) => {
+    said = (said + chunk.toString('latin1')).slice(-4_096);
+    if (/heap out of memory|Allocation failed/.test(said)) outOfMemory = true;
+  });
+  stdin.on('error', () => {}); // told by the callback of `write`
+  stdout.on('error', () => {});
+  child.on('error', () => {}); // of a signal that could not be sent; `close` tells the end
+  child.on('close', finish);
+
+  return {
+    pid,
+    send: (bytes) =>
+      new Promise((sent, failed) => {
+        stdin.write(bytes, (error) => (error ? failed(error) : sent()));
+      }),
+    onData: (listener) => {
+      stdout.on('data', listener);
+    },
+    pause: () => {
+      stdout.pause();
+    },
+    resume: () => {
+      stdout.resume();
+    },
+    onEnd: (listener) => {
+      onEnd = listener;
+      if (ended) listener(ended);
+    },
+    kill,
+  };
+}

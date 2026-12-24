@@ -103,18 +103,20 @@ export interface Band {
   toPage(box: Box): Box; // band fractions to page fractions
 }
 
-// The runner of the reading process. The package starts no process itself: whoever calls it
-// brings a runner.
+// The runner of the reading process. Whoever calls the package brings one: `processRunner` of
+// `@erp/intake-docs/process` on a server.
 
 /**
- * Starts `entry`, a TypeScript file, with plain Node in a process of its own. The package ships none.
+ * Starts `entry`, a TypeScript file, with plain Node in a process of its own.
  * The process reads bytes a stranger made, so a runner sees to it that it
- * - reads only the package's folder and the packages it depends on, and writes nothing;
+ * - reads only the package's own files and the packages it depends on, and writes nothing;
  * - starts no process and no worker, and runs no code made from strings;
  * - has an empty environment;
  * - has a heap limit under `maxMemory`, and is ended with the reason `memory` when it reaches that
- *   limit or `maxMemory` bytes of resident memory (typed arrays are outside the heap);
- * - is gone when the caller ends, however that ends.
+ *   limit or `maxMemory` bytes of resident memory (typed arrays are outside the heap); it may pass
+ *   that for the moment until the runner looks again;
+ * - is gone when the caller ends. When the caller is killed, a process in an endless loop may stay.
+ * What keeps it from the network, and what does not, is told in process/host.ts.
  * Its standard input and output are `send` and `onData`; its standard error is read and thrown
  * away. `start` throws when there is no process to be had; that error reaches the caller.
  */

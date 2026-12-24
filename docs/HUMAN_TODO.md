@@ -1300,8 +1300,10 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: no value typed here was lost, and the vendor's settings no longer list the access.
 12.TIMP-8 (**owner, with the privacy notice**) **Add two sentences for the import**: column names, never contents, may be shared as a learned profile if an administrator allows it; and a trial period reads the old system on a schedule. The other lines for the notice are in `docs/design/part-40.md`, section 11.
    - Confirm: both sentences are in the published notice.
-12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
+12.TIMP-9 (done 22 December 2026: the owner allowed the one named file, `docs/DECISIONS.md`, track TIMPU1) (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
+12.TIMP-10 (Claude, not the owner; accounts: `docs/ACCOUNTS.md`; before `intake.documents` is switched on for anybody) **Try the reading process on a deployed preview**: that a hosted function can start it (`processRunner` of `@erp/intake-docs/process`), that `/proc` can be read and the limits of time and memory end it there, what the process can reach on the network, and what becomes of one in an endless loop when the function is ended.
+   - Confirm: a document is read on the preview, an endless one is ended at 5 s, and the list of what is open is the one of `docs/design/part-40-documents.md`, D14, or is corrected there. Until then `intake.documents` stays off.
 
 ## Part 45: websites and the shared knowledge base
 

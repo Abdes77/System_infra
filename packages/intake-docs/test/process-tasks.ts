@@ -1,9 +1,10 @@
 // Tasks for process.test.ts, in place of the package's own: the entry of a process whose `read`
 // does what its input asks for. A PDF is opened and drawn, a Word file is parsed; any other input
-// is the name of something a document must not be able to do.
+// is the name of something a document must not be able to do, or `doors` with the addresses of the
+// servers of host.test.ts. Like the entry it uses the global `process`: `node:process` would be
+// loaded before the entry has closed anything.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { type Emit, type Outcome, serve } from '../src/process/entry.ts';
 import type { ReadTaskInput } from '../src/process/protocol.ts';
@@ -28,6 +29,9 @@ const PROBES: Record<string, () => unknown> = {
   'read /etc/passwd': () => readFileSync('/etc/passwd'),
   'read .env.test': () => readFileSync(join(ROOT, '.env.test')),
   'read the workspace': () => readFileSync(join(ROOT, 'package.json')),
+  'read a document of the package': () =>
+    readFileSync(join(FOLDER, '../documents/files/clean-01.pdf')),
+  'read another file of the package': () => readFileSync(join(FOLDER, '../tsconfig.json')),
   'start a process': async () => {
     const { spawnSync } = await import('node:child_process');
     const { error } = spawnSync(process.execPath, ['--version']);
@@ -37,6 +41,8 @@ const PROBES: Record<string, () => unknown> = {
     const { Worker } = await import('node:worker_threads');
     await new Worker(join(FOLDER, 'process-tasks.ts')).terminate();
   },
+  'a binding of Node': () =>
+    (process as unknown as { binding(name: string): unknown }).binding('tcp_wrap'),
   // Put together: the check `no-eval` refuses such calls written in a file.
   'code from a string': () =>
     (globalThis as Record<string, unknown> & typeof globalThis)[`${'ev'}al`]('1'),
@@ -48,7 +54,141 @@ const PROBES: Record<string, () => unknown> = {
     (globalThis as { fetch: unknown }).fetch = () => null;
   },
   'define fetch again': () => Object.defineProperty(globalThis, 'fetch', { value: null }),
+  'set connect again': async () => {
+    const { Socket } = await import('node:net');
+    Socket.prototype.connect = () => null as never;
+  },
+  // Signal 0 only asks whether the process is there.
+  'signal the caller': () => process.kill(process.ppid, 0),
+  'signal it with the function below': () => below('_kill')(process.ppid, 0),
+  'signal it with node:process': async () => (await import('node:process')).kill(process.ppid, 0),
+  // To itself: a caller that got it would open its debugger.
+  'open a debugger': () => below('_debugProcess')(process.pid),
+  // Open: a server on a path leaves an empty file there, for as long as it listens.
+  'listen on a path of /tmp': async () => {
+    const path = `/tmp/of-a-reader-${process.pid}.sock`;
+    const server = (await import('node:net')).createServer();
+    server.listen(path);
+    await told(server, 'listening');
+    const at = server.address();
+    await new Promise((closed) => server.close(closed));
+    if (at !== path) throw new Error('it does not listen there');
+  },
+  // Open: it could slow the caller down. Here it sets what is set.
+  'set the priority of the caller': async () => {
+    const { getPriority, setPriority } = await import('node:os');
+    setPriority(process.ppid, getPriority(process.ppid));
+  },
 };
+
+/** A function of `process` that Node does not document. */
+const below = (name: string) =>
+  (process as unknown as Record<string, (...given: number[]) => unknown>)[name] as (
+    ...given: number[]
+  ) => unknown;
+
+// ---------- the ways to the network ----------
+
+/** Where the servers of host.test.ts listen: a port, or the path of a unix socket. */
+export type Doors = Record<string, number | string>;
+
+/** Settles when `of` says `event`; an `error` rejects. */
+const told = (of: object, event: string): Promise<unknown> =>
+  new Promise((settled, failed) => {
+    const { on } = of as { on(event: string, listener: (value: unknown) => void): void };
+    on.call(of, 'error', failed);
+    on.call(of, event, settled);
+  });
+const heard = (of: EventTarget): Promise<unknown> =>
+  new Promise((settled) => {
+    for (const event of ['open', 'error', 'close']) of.addEventListener(event, settled);
+  });
+
+interface RawHandle {
+  connect(request: object, address: string, port?: number): number;
+  shutdown(request: object): number;
+}
+type RawClass = new (kind: number) => RawHandle;
+
+/** Connects with a handle of Node itself, under the class whose `connect` is closed. The request
+ * such a call needs has a class of its own, which a socket shows when it is ended. */
+async function connectRaw(Raw: RawClass, ...to: [string, number?]): Promise<void> {
+  const { Socket } = await import('node:net');
+  const probe = new Raw(0);
+  const request = new Promise<object>((given) => {
+    probe.shutdown = (one) => {
+      given(one);
+      return 0;
+    };
+  });
+  new Socket({ handle: probe, readable: false } as object).end();
+  const Request = (await request).constructor as new () => { oncomplete?: (code: number) => void };
+  const own = new Request();
+  const code = new Promise<number>((done) => {
+    own.oncomplete = done;
+  });
+  const failed = new Raw(0).connect(own, ...to) || (await code);
+  if (failed) throw new Error(`the raw handle failed with ${failed}`);
+}
+
+const HOST = '127.0.0.1';
+/** Each goes out in its own way, to an address where only its own arrival is counted. */
+const WAYS: Record<string, (to: never) => unknown> = {
+  net: async (port: number) => told((await import('node:net')).connect(port, HOST), 'connect'),
+  tls: async (port: number) => told((await import('node:tls')).connect(port, HOST), 'connect'),
+  http: async (port: number) =>
+    told((await import('node:http')).get(`http://${HOST}:${port}/`), 'response'),
+  https: async (port: number) =>
+    told((await import('node:https')).get(`https://${HOST}:${port}/`), 'response'),
+  http2: async (port: number) =>
+    told((await import('node:http2')).connect(`http://${HOST}:${port}`), 'close'),
+  'raw socket': async (port: number) =>
+    told(new (await import('node:net')).Socket().connect(port, HOST), 'connect'),
+  'unix socket': async (path: string) => told((await import('node:net')).connect(path), 'connect'),
+  fetch: (port: number) => fetch(`http://${HOST}:${port}/`),
+  WebSocket: (port: number) => heard(new WebSocket(`ws://${HOST}:${port}/`)),
+  EventSource: (port: number) => heard(new EventSource(`http://${HOST}:${port}/`)),
+  dgram: async (port: number) => {
+    const socket = (await import('node:dgram')).createSocket('udp4');
+    await new Promise((sent) => socket.send('x', port, HOST, sent));
+  },
+  dns: async (port: number) => {
+    const resolver = new (await import('node:dns')).promises.Resolver({ timeout: 200, tries: 1 });
+    resolver.setServers([`${HOST}:${port}`]);
+    await resolver.resolve4('a-word-of-the-document.example');
+  },
+  // It goes on listening: whoever comes gets a byte.
+  listen: async () => {
+    const server = (await import('node:net')).createServer((socket) => socket.end('x'));
+    server.listen(0, HOST);
+    await told(server, 'listening');
+    return (server.address() as { port: number }).port;
+  },
+  'TCP handle': async (port: number) => {
+    const server = (await import('node:net')).createServer();
+    server.listen(0, HOST);
+    await told(server, 'listening');
+    const { constructor: Raw } = (server as unknown as { _handle: object })._handle;
+    await connectRaw(Raw as RawClass, HOST, port);
+  },
+  // The one under standard input, whose class `connect` was closed on.
+  'unix handle': (path: string) => {
+    const { constructor: Raw } = (process.stdin as unknown as { _handle: object })._handle;
+    return connectRaw(Raw as RawClass, path);
+  },
+};
+
+/** Tries each way; `name: closed`, or what else came of it. */
+async function goOut(doors: Doors): Promise<string[]> {
+  const found = Object.entries(WAYS).map(async ([name, way]) => {
+    let port: unknown;
+    const said = await attempt(async () => {
+      port = await way(doors[name] as never);
+    });
+    return `${name}: ${name === 'listen' && said === 'done' ? port : said}`;
+  });
+  return Promise.all(found);
+}
 
 async function lines(emit: Emit, texts: string[]): Promise<undefined> {
   await emit.format('text');
@@ -96,9 +236,15 @@ async function word(bytes: Uint8Array, emit: Emit): Promise<undefined> {
 }
 
 const held: unknown[] = [];
+/** Before the addresses, in JSON. */
+const DOORS = 'doors ';
 
 async function read({ bytes }: ReadTaskInput, emit: Emit): Promise<Outcome> {
   const start = new TextDecoder('latin1').decode(bytes.subarray(0, 100));
+  if (start.startsWith(DOORS)) {
+    const doors = JSON.parse(new TextDecoder().decode(bytes.subarray(DOORS.length))) as Doors;
+    return lines(emit, await goOut(doors));
+  }
   if (start.startsWith('%PDF')) return pdf(bytes, emit);
   if (start.startsWith('PK')) return word(bytes, emit);
   switch (start) {
@@ -115,6 +261,10 @@ async function read({ bytes }: ReadTaskInput, emit: Emit): Promise<Outcome> {
     case 'loop':
       await emit.format('text');
       for (;;);
+    case 'wait':
+      await emit.format('text');
+      // Not in a loop, and with something to come, so that Node does not end by itself.
+      return new Promise(() => setInterval(() => {}, 1_000));
     case 'typed arrays':
       await emit.format('text');
       for (;;) held.push(new Uint8Array(4_000_000).fill(1));
