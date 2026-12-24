@@ -7,6 +7,8 @@ export {
   readChildren,
   replaceSystemRows,
   type SystemCtx,
+  takePostingNumber,
   writeSystemColumns,
 } from './store/documents.ts';
+export { forCaller } from './store/system-fields.ts';
 export { systemPolicy } from './system.mts';

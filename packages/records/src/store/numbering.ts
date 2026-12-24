@@ -18,6 +18,10 @@
 // same transaction: a number without a date is dated by the entity's own calendar day, `{ENTITY}`
 // prints its code, and `{FY}` or `{FYY}` count and print its fiscal year (scope `FY<label>|<id>`).
 // A pattern with one of these tokens numbers no record without an entity.
+//
+// A field with `at: 'post'` (docs/design/part-15.md D8), the number of a document, is numbered by
+// `takePostingNumber` of store/documents.ts alone: `create` gives it no value and the fill never
+// touches it. Nor does the fill touch a document that is not a draft, or a line of one.
 import {
   type Change,
   commitChange,
@@ -34,6 +38,7 @@ import {
   patternNeedsEntity,
   patternPeriod,
 } from '../model/pattern.ts';
+import { isSystemField } from '../model/typed-tables.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 import { afterSave, type WriteChanges } from './after-write.ts';
 import {
@@ -44,9 +49,11 @@ import {
   systemRow,
   txTime,
 } from './computed.ts';
+import { canBeFixed, lockDrafts, lockWithParents, notFixed } from './document-locks.ts';
 import { entitiesIn, type LegalEntity, lockEntitiesIn } from './entities.ts';
-import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
+import { rowColumns, tableOf, UUID } from './get.ts';
 import type { SystemWriteContext } from './links.ts';
+import { databaseRefusal } from './system-fields.ts';
 import { NUMBER_FILL_JOB } from './unique.ts';
 
 export { NUMBER_FILL_JOB };
@@ -56,11 +63,14 @@ export const NUMBER_PAGE_MAX = 500;
 export const NUMBER_DIGITS_DEFAULT = 5;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 const NUMBER_REQUEST = NUMBER_FILL_JOB;
-type RawRow = Parameters<typeof toRow>[1];
 
 /** A field whose value the store gives: `text` with the option `autoNumber`. */
 export const isNumbered = (field: FieldDef): boolean =>
   field.type === 'text' && field.autoNumber !== undefined && field.autoNumber !== null;
+
+/** A numbered field whose number is taken when its document is posted, never before. */
+export const numberedAtPosting = (field: FieldDef): boolean =>
+  isNumbered(field) && field.autoNumber?.at === 'post';
 
 /** The fields of `type` that are numbered by the store. */
 export const numberedFields = (type: RecordTypeDef): FieldDef[] => type.fields.filter(isNumbered);
@@ -137,7 +147,7 @@ const FISCAL_DAY_MIN = '0002-01-01';
 const FISCAL_DAY_MAX = '9998-12-31';
 
 /** A pattern that needs a legal entity was asked for a number of a record without one. */
-class NoEntity extends Error {
+export class NoEntity extends Error {
   constructor(field: FieldDef) {
     super(`the number pattern of field ${field.key} needs a legal entity, the record has none`);
     this.name = 'NoEntity';
@@ -237,8 +247,11 @@ function perTypeOf(type: RecordTypeDef, field: FieldDef): Pick<PatternRow, 'perT
   return per === undefined ? {} : { perType: per.type };
 }
 
-/** The next number of `field` for `row`: by its pattern, or T03's counter. */
-const numberOf = (
+/**
+ * The next number of `field` for `row`: by its pattern, or T03's counter. The counter row stays
+ * locked until `tx` ends.
+ */
+export const numberOf = (
   tx: TenantWriteTx,
   type: RecordTypeDef,
   field: FieldDef,
@@ -252,7 +265,7 @@ const numberOf = (
  * `values` of a create with the next number of every numbered field of `type` (design D11), taken
  * in the create's own transaction `tx`. A type without such a field changes nothing. A field with
  * a pattern is numbered by `nextPatternNumber` on `values` (after defaults), the others by T03's
- * counter.
+ * counter. A field with `at: 'post'` gets no value.
  */
 export async function assignNumbers<V extends Record<string, unknown>>(
   tx: TenantWriteTx,
@@ -261,7 +274,8 @@ export async function assignNumbers<V extends Record<string, unknown>>(
 ): Promise<V> {
   const out: Record<string, unknown> = { ...values };
   // Field id order, so two creates of one type lock their counters in the same order.
-  for (const field of numberedFields(type).sort((a, b) => a.id.localeCompare(b.id))) {
+  const fields = numberedFields(type).filter((f) => !numberedAtPosting(f));
+  for (const field of fields.sort((a, b) => a.id.localeCompare(b.id))) {
     out[field.id] = await numberOf(tx, type, field, { values });
   }
   return out as V;
@@ -317,14 +331,19 @@ function numberableSql(type: RecordTypeDef, field: FieldDef): string | null {
   return `(${conditions.join(' and ')})`;
 }
 
-/** The field of `fieldId` in `schema` with its type, when it is still numbered. */
+/**
+ * The field of `fieldId` in `schema` with its type, when the fill still numbers it: never a field
+ * with `at: 'post'`, nor any other system column, which only the system's own writes may set.
+ */
 function numberedOf(
   schema: SchemaView,
   fieldId: string,
 ): { type: RecordTypeDef; field: FieldDef } | null {
   for (const type of schema.types) {
     const field = type.fields.find((f) => f.id === fieldId);
-    if (field) return isNumbered(field) ? { type, field } : null;
+    if (!field) continue;
+    const left = !isNumbered(field) || numberedAtPosting(field) || isSystemField(type, field);
+    return left ? null : { type, field };
   }
   return null;
 }
@@ -342,6 +361,11 @@ interface Numbered {
   changes: WriteChanges;
 }
 
+/** True for a refusal of the guards: the document of the record was posted meanwhile. */
+const fixedMeanwhile = (type: RecordTypeDef, error: unknown): boolean =>
+  canBeFixed(type) &&
+  databaseRefusal(type, error)?.issues.some((i) => i.code === 'document_posted') === true;
+
 /** The one system write of the fill: record `id` gets the next number of `field`. */
 function numberChange(
   ctx: SystemWriteContext & { db: TenantDb },
@@ -358,12 +382,9 @@ function numberChange(
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      const [before] = await tx.query<RawRow & Record<string, unknown>>(
-        `select ${rowColumns(type)} from ${tableOf(type)} r
-         where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null
-         for update of r`,
-        [type.id, id],
-      );
+      const [before] = canBeFixed(type)
+        ? await lockDrafts(tx, type, [id])
+        : (await lockWithParents(tx, type, [id])).rows;
       const was = before?.vals?.[field.id];
       if (!before || (was !== undefined && was !== null && was !== '')) throw new Skip();
       const value = await numberOf(tx, type, field, {
@@ -406,13 +427,17 @@ function numberChange(
         sets.push(`${data} = jsonb_strip_nulls(r.${data} || $${params.length}::jsonb)`);
       }
       const base = params.length;
-      const [raw] = await tx.query<{ version: number; vals: Values | null }>(
-        `update ${tableOf(type)} as r set ${sets.join(', ')}
+      const [raw] = await tx
+        .query<{ version: number; vals: Values | null }>(
+          `update ${tableOf(type)} as r set ${sets.join(', ')}
          where r.type_id = $${base + 1}::uuid and r.id = $${base + 2}::uuid
            and r.deleted_at is null and r.version = $${base + 3}::int
          returning ${rowColumns(type)}`,
-        [...params, type.id, id, Number(before.version)],
-      );
+          [...params, type.id, id, Number(before.version)],
+        )
+        .catch((error: unknown) => {
+          throw fixedMeanwhile(type, error) ? new Skip() : error;
+        });
       if (!raw) throw new Skip();
       const version = Number(raw.version);
       const changes: WriteChanges = { [field.id]: [null, value] };
@@ -452,6 +477,8 @@ function numberChange(
  * A pattern that needs a legal entity leaves out the records it cannot number (no entity, or a day
  * at the edge of the calendar): they are in no page, so `more` never waits for them, and the last
  * page counts them in `unnumbered`. A later fill numbers them once they can be numbered.
+ * A document that is not a draft, and a line of one, is in no page and not counted; one posted after
+ * the page was read is left alone. A field with `at: 'post'` ends the fill at once.
  */
 export async function fillNumbers(
   ctx: SystemWriteContext,
@@ -473,7 +500,7 @@ export async function fillNumbers(
     const rows = await tx.query<{ id: string }>(
       `select r.id::text as id from ${tableOf(type)} r
        where r.type_id = $1::uuid and r.deleted_at is null
-         and (${value} is null or ${value} = '')${numberable === null ? '' : ` and ${numberable}`}
+         and (${value} is null or ${value} = '')${numberable === null ? '' : ` and ${numberable}`}${notFixed(type)}
        order by r.created_at, r.id
        limit $2::int`,
       [type.id, limit + 1],
@@ -498,7 +525,7 @@ export async function fillNumbers(
     const [row] = await tx.query<{ n: number }>(
       `select count(*)::int as n from ${tableOf(type)} r
        where r.type_id = $1::uuid and r.deleted_at is null
-         and (${value} is null or ${value} = '') and ${numberable} is not true`,
+         and (${value} is null or ${value} = '') and ${numberable} is not true${notFixed(type)}`,
       [type.id],
     );
     return Number(row?.n ?? 0);

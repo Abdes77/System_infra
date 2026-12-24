@@ -39,6 +39,7 @@ import {
   type RecordTypeDef,
   type SchemaView,
 } from '../contract.ts';
+import { parsePattern } from '../model/pattern.ts';
 import {
   documentTypeOf,
   fieldOfColumn,
@@ -54,7 +55,7 @@ import { type LockedRow, lockParents, lockWithParents } from './document-locks.t
 import { rowColumns, tableOf, toRow, UUID } from './get.ts';
 import type { VersionRow } from './history.ts';
 import { sameValue } from './merge.ts';
-import { isNumbered } from './numbering.ts';
+import { isNumbered, NoEntity, numberedAtPosting, numberOf } from './numbering.ts';
 import { databaseRefusal, dropSystem, systemWriteSetting, tableDefaults } from './system-fields.ts';
 import { insertRows, type NewRow, splitValues } from './write.ts';
 
@@ -639,4 +640,51 @@ export async function replaceSystemRows(
     }
     return { changed: true };
   });
+}
+
+/**
+ * Takes the next number of the document `row` from the counter of the field with `at: 'post'`
+ * (docs/design/part-15.md D8), and answers it with the id of that field. It writes nothing but the
+ * counter: the caller gives the value to `writeSystemColumns` in the same transaction. That is what
+ * keeps a series without a gap. The counter row stays locked until the transaction ends, so the next
+ * posting waits for this one, and a rollback gives the number back; a number that is taken, not
+ * written and committed would be lost. The counter comes last in the lock order at the head of this
+ * file: a posting has locked the company by then.
+ *
+ * The number is taken for the document as it is stored: it is locked and read here again, so a row
+ * the caller read earlier neither counts by an old date nor takes a second number. A type without
+ * such a field, and a document that has its number: `InvalidChangeError`. No live document:
+ * `NotFoundError`. No company when the pattern counts per company, and no date when it has a period:
+ * `ValidationError` `required` at the field; nothing is taken, and no other day stands in.
+ */
+export async function takePostingNumber(
+  c: SystemCtx,
+  typeId: string,
+  row: RecordRow,
+): Promise<{ fieldId: string; value: string }> {
+  const { type } = typeOn(c, typeId);
+  const field = type.fields.find(numberedAtPosting);
+  if (!field) throw invalid(`${type.key} has no field that is numbered at posting`);
+  if (typeof row.id !== 'string' || !UUID.test(row.id)) throw new NotFoundError('record not found');
+  const { rows } = await lockWithParents(c.tx, type, [row.id]);
+  const [stored] = rows;
+  if (!stored) throw new NotFoundError('record not found');
+  const values = stored.vals ?? {};
+  const lacks = (id: string | undefined): id is string =>
+    id !== undefined && (values[id] ?? '') === '';
+  if (!lacks(field.id)) throw invalid(`the ${type.key} has a number already`);
+  const { perFieldId, dateFieldId, pattern: text } = field.autoNumber ?? {};
+  const pattern = parsePattern(text);
+  const missing = [
+    pattern !== null && lacks(perFieldId) ? perFieldId : null,
+    pattern !== null && pattern.period !== 'none' && lacks(dateFieldId) ? dateFieldId : null,
+  ].filter((id) => id !== null);
+  const required = (ids: string[]) =>
+    new ValidationError(ids.map((path) => ({ path, code: 'required' })));
+  if (missing.length > 0) throw required(missing);
+  const createdAt = stored.created_at;
+  const value = await numberOf(c.tx, type, field, { values, createdAt }).catch((error: unknown) => {
+    throw error instanceof NoEntity ? required([perFieldId ?? '']) : error;
+  });
+  return { fieldId: field.id, value };
 }
