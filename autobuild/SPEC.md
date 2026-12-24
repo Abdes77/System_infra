@@ -707,7 +707,9 @@ range.
   `no_funds`, `ignore_since`, `free_lowering` (E4 let through), `linkedin_as_tiktok`, `utc_days`,
   `half_rate`, `forget_left_month` (while the accounts stand in two months, a change of an account in the older
   one is judged without the accounts that have left it: the fault found after TADKS13). A raise held back
-  because its month's total is not known occurs in at least 1 % of the histories.
+  because its month's total is not known occurs in at least 1 % of the histories. **The watchdog is dead from
+  beginning to end in about half of the histories** (never fewer than 40 %, never more than 60 %): the guard alone must hold
+  1 to 7 there too, because a watchdog that looks in time hides what the guard lets through (review of TADKS16).
 - **Q41.131 The command** (Q41.5). `node tools/kpi/ads-kernel.mjs [--histories <n>] [--seed <n>]
   [--plant <name>|all] [--gate]`: default 100,000 histories and a fixed seed; children `node
   --import tsx packages/ads/test/kad1/worker.ts`, one per processor; the histories are cut into

@@ -9,7 +9,7 @@ fault is found. This is the number the owner's money rests on.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 699 to 724 (Q41.130 to Q41.132), 746 to 755, 938 to 940
+- autobuild/SPEC.md lines 699 to 726 (Q41.130 to Q41.132), 748 to 757, 940 to 942
 - packages/ads/test/kad1/worker.ts, checks.ts, plant.ts; autobuild/reports/TADKS17.md and its review
 - tools/kpi/limits.mjs (the head comment, `parseArgs`, how children are started and stopped),
   tools/kpi/lib.mjs (`record`), `logRow` of tools/kpi/k3.mjs, tools/kpi/test/limits.test.ts
@@ -39,7 +39,8 @@ fault is found. This is the number the owner's money rests on.
   `reasons` (every `GuardReason`), `platforms`, and `guardMedianMs` (a fraction). With `--plant`:
   `.tmp/tadk/planted-<seed>.json` with `seed` and `faults: { <name>: { histories, violations } }`. The gate
   works the shares out again from these files; `--gate` fails on the same rules, the watchdog in at least
-  a quarter of the histories included.
+  a quarter of the histories included, and also when the histories without the watchdog (`histories` less
+  `watchdogHistories`) are fewer than 40 % (Q41.130); `detail` names their number.
 - `record('KAD1', { value: <violations>, target, pass, detail })`; `pass` needs 0 violations and every
   share. `detail` contains the words `100000 histories` (digits without a separator), the seed, months
   and moments checked, the shares, the months above the limit in force at their end, the median time

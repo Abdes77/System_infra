@@ -368,3 +368,8 @@ databases again):
 - `guardChanges` takes 4.1 to 5.1 ms (median) against the 5 ms of Q41.132: plan room, never a higher target.
 - The package's tests take 14.9 s of the 17 s allowed at TADKS13; over 17 s after TADKS14 means a small extra step.
 - Merge `origin/main`, set `START` in tadk-checks.mjs to it, `seal`, build the test databases again.
+
+## After TADKS16 (24 December 2026)
+
+The review of TADKS16 saw a limit passed only in histories without the watchdog (4 of 32,000, mended). Q41.130, TADKS17 and
+TADKS17B now ask for 40 to 60 % of the histories without it. The check script, its hash and every target are unchanged.

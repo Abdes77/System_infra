@@ -8,7 +8,7 @@ how to change a platform's rule, and how to read a failing history. Nothing in t
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 738 to 759 (Q41.134, KPIs) and 775 to 802 (decisions 1 to 6)
+- autobuild/SPEC.md lines 740 to 761 (Q41.134, KPIs) and 777 to 804 (decisions 1 to 6)
 - autobuild/reports/TADKS*.md and *.review.md: the lines `Settled details:`, `Mended:`, `Violations
   found:`, `Finds:`, `KAD1:`, `Planted faults:`, `Pages read:`, `Deviations:`
 - docs/ARCHITECTURE.md lines 36 to 130 (the package list) and its last two sections (the form);

@@ -8,7 +8,7 @@ planted faults show that the checks can see. If a property breaks, the function 
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 678 to 724 (Q41.129 to Q41.132), 938 to 940
+- autobuild/SPEC.md lines 678 to 726 (Q41.129 to Q41.132), 940 to 942
 - packages/ads/test/kad1/history.ts, pipeline.ts, pipeline.test.ts; autobuild/reports/TADKS16.md and
   its review
 - packages/ads/src/** where a violation leads you
@@ -31,6 +31,10 @@ planted faults show that the checks can see. If a property breaks, the function 
   amounts in `BigInt`; the number of months above the limit in force at their end is counted apart,
   with its cause. They convert with their own exact `BigInt` arithmetic and use none of the kernel's cost
   functions nor `src/convert.ts` (`tadk-checks.mjs proof-imports` looks).
+- **Half of the histories have no watchdog** (Q41.130). `history.ts` gives `hasWatchdog: true` to every history today;
+  the generator now draws it, dead in 40 to 60 % of them. All seven properties hold there as well; none is left out or
+  softened because nobody looks. The review of TADKS16 found a limit passed in 4 of 32,000 histories only with the watchdog
+  dead (docs/DECISIONS.md, "TADKS16 review"), and `forget_in_flight` was seen only there. A shrunk case keeps its `hasWatchdog`.
 - `plant.ts`: the eleven faults of Q41.130 by name. `forget_left_month` is the fault found after TADKS13: while the accounts stand
   in two months, a change of an account in the older one is judged without the accounts that have left it.
 - **Property 2 is summed on the platform's side**: for every calendar month the spending of every account in its own month,
@@ -72,7 +76,8 @@ planted faults show that the checks can see. If a property breaks, the function 
 - `node autobuild/steps/tadk-checks.mjs once plants` passes: each of the eleven planted faults gives a
   violation within 20,000 histories (up to 50 minutes: in the background); the report line
   `Planted faults: ` gives for each the number of histories needed
-- the shares of Q41.130, the held raises among them, hold on 4,000 histories; the report line `Shares: ` gives them
+- the shares of Q41.130, the held raises among them, hold on 4,000 histories; the report line `Shares: ` gives them,
+  and the histories without the watchdog with their violations apart (`without the watchdog: <n>, violations 0`)
 - `node autobuild/steps/tadk-checks.mjs time 30` and `... proof-imports` pass
 - the report has the line `Plan changes needed: ` (what TADKS17B to TADKS19 must know, or `none`)
 - the report has the line `Violations found: ` with each one, its cause and its case, or `none`
