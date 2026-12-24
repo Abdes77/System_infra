@@ -11,6 +11,8 @@ import { type Access, i18n, type MountedBlock, mountBlock } from '../mount-block
 
 const CLIENT = { inbox: {}, schedule: {}, files: {} };
 const ALL = ['core', 'inbox.core', 'inbox.ai.reply', 'files.attachments', 'schedule.core'];
+// Taken before a test fakes the timers, which puts another `Intl` in place over this one.
+const ZONES = Intl.DateTimeFormat.prototype;
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** A client with the given namespaces, whose `me` has the features and the grants. */
@@ -120,6 +122,50 @@ describe('the members `inbox` and `meetings` of the runtime', () => {
     await flush();
     expect(inbox).toEqual({ ai: false, files: true, mayCustomize: true });
     expect(meetings).toBeNull();
+  });
+
+  // One member alone each time: a change of the other would renew the runtime for both.
+  it.each(['inbox.core', 'schedule.core'])(
+    'follow a new grant while the features stay as they are (%s)',
+    async (feature) => {
+      let grants: Record<string, boolean> = {};
+      const api = {
+        ...fakeApi().api,
+        ...CLIENT,
+        me: { get: async () => ({ ...meOf(), features: ['core', feature], grants }) },
+      } as unknown as RuntimeApi;
+      const { client } = await mount(api);
+      expect([inbox, meetings].filter(Boolean)).toHaveLength(1);
+      for (const customize of [true, false]) {
+        grants = { customize };
+        await act(async () => {
+          await client.refetchQueries({ queryKey: ME_KEY });
+        });
+        await flush();
+        expect((inbox ?? meetings)?.mayCustomize).toBe(customize);
+      }
+    },
+  );
+
+  it('`timeZoneOfMember` is the zone of the browser, and UTC when it names none', async () => {
+    // The machine's own zone may be UTC, which would prove nothing.
+    const real = ZONES.resolvedOptions;
+    let timeZone = 'America/New_York';
+    const spy = vi.spyOn(ZONES, 'resolvedOptions').mockImplementation(function (
+      this: Intl.DateTimeFormat,
+    ) {
+      return { ...real.call(this), timeZone };
+    });
+    try {
+      await mount(apiOf(CLIENT, ALL));
+      expect(meetings?.timeZoneOfMember).toBe('America/New_York');
+      await mounted?.unmount();
+      timeZone = '';
+      await mount(apiOf(CLIENT, ALL));
+      expect(meetings?.timeZoneOfMember).toBe('UTC');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('stay the same object over a render, with a client that answers each read anew', async () => {
