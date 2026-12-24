@@ -60,6 +60,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "convertMoney": {
+          "title": "Convert amounts to the base currency",
+          "x-label": "records:board.settings.convertMoney",
+          "type": "boolean"
         }
       },
       "required": [
@@ -333,6 +338,11 @@
             "type": "string",
             "maxLength": 200
           }
+        },
+        "convertMoney": {
+          "title": "Convert amounts to the base currency",
+          "x-label": "records:chart.settings.convertMoney",
+          "type": "boolean"
         }
       },
       "required": [
@@ -564,6 +574,11 @@
             "standard",
             "compact"
           ]
+        },
+        "convertMoney": {
+          "title": "Convert amounts to the base currency",
+          "x-label": "records:figure.settings.convertMoney",
+          "type": "boolean"
         }
       },
       "required": [
@@ -870,6 +885,11 @@
           "default": true,
           "title": "Users may filter",
           "x-label": "records:list.settings.userFilter",
+          "type": "boolean"
+        },
+        "convertMoney": {
+          "title": "Convert amounts to the base currency",
+          "x-label": "records:list.settings.convertMoney",
           "type": "boolean"
         }
       },

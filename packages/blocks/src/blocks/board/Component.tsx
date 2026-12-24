@@ -23,15 +23,18 @@ import type { RecordRow } from '@erp/records/model';
 import { Button, cn } from '@erp/ui';
 import { type KeyboardEvent, useCallback, useId, useMemo, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
+import { ConvertedNote } from '../../fields/ConvertedNote.tsx';
+import { ConvertGate } from '../../fields/ConvertGate.tsx';
+import { shownAmounts } from '../../fields/convertedTotal.ts';
 import { formatMoney } from '../../fields/format.ts';
 import { FieldValue } from '../../fields/index.ts';
+import { useConvertedTotals } from '../../fields/useConvertedTotals.ts';
 import {
   type BlockDataError,
   type MeasureMoney,
   useAction,
   usePageScope,
   useRecords,
-  useTotals,
 } from '../../hooks.ts';
 import { bindScope } from '../list/query.ts';
 import { columnCollision, columnKeyboardOptions } from './dnd.ts';
@@ -86,25 +89,43 @@ function BoardView(props: ViewProps) {
   const { scope } = usePageScope();
   const query = totalsOf(type, settings, scope);
   // `useTotals` is a hook: it is called in a component that exists only when the board sums.
-  return query ? <WithSums {...props} query={query} /> : <Board {...props} sums={undefined} />;
+  if (!query) return <Board {...props} sums={undefined} />;
+  return (
+    // The whole board waits for the money context: mounted once, it keeps what the user does.
+    <ConvertGate on={settings.convertMoney} pending={<BoardPending id={props.id} />}>
+      {(convert) => <WithSums {...props} query={query} convert={convert} />}
+    </ConvertGate>
+  );
 }
 
-function WithSums(props: ViewProps & { query: NonNullable<ReturnType<typeof totalsOf>> }) {
+function BoardPending({ id }: { id: string }) {
+  const { t } = useTranslation('records');
+  return (
+    <section data-slot="board-block" data-block-id={id}>
+      <p className="text-muted-foreground text-sm">{t('list.loading')}</p>
+    </section>
+  );
+}
+
+function WithSums(
+  props: ViewProps & { query: NonNullable<ReturnType<typeof totalsOf>>; convert: boolean },
+) {
   const { i18n } = useTranslation();
-  const totals = useTotals(props.query);
+  const totals = useConvertedTotals(props.query, props.convert);
   const sums = useMemo(() => {
     const out = new Map<string, string>();
     for (const g of totals.groups) {
       const v = g.values[0];
-      const money = Array.isArray(v) ? (v as MeasureMoney[]) : [];
+      const money = Array.isArray(v) ? shownAmounts(v as MeasureMoney[], totals.conversion) : [];
       out.set(
         typeof g.key === 'string' ? g.key : NO_VALUE,
         money.length === 0 ? '—' : money.map((m) => formatMoney(m, i18n.language)).join(', '),
       );
     }
     return out;
-  }, [totals.groups, i18n.language]);
-  return <Board {...props} sums={totals.status === 'success' ? sums : 'pending'} />;
+  }, [totals.groups, totals.conversion, i18n.language]);
+  const note = <ConvertedNote conversion={totals.conversion} refused={totals.refused} />;
+  return <Board {...props} sums={totals.status === 'success' ? sums : 'pending'} note={note} />;
 }
 
 function Board({
@@ -114,7 +135,12 @@ function Board({
   type,
   column,
   sums,
-}: ViewProps & { sums: ReadonlyMap<string, string> | 'pending' | undefined }) {
+  note,
+}: ViewProps & {
+  sums: ReadonlyMap<string, string> | 'pending' | undefined;
+  /** What is said about converted column sums. */
+  note?: React.ReactNode;
+}) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const { scope } = usePageScope();
@@ -226,6 +252,7 @@ function Board({
           {notice}
         </p>
       ) : null}
+      {note}
       <DndContext
         id={dndId}
         sensors={canMove ? sensors : []}

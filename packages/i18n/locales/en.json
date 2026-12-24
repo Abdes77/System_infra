@@ -409,7 +409,8 @@
         "sort": "Sort",
         "dir": "Direction",
         "pageSize": "Rows per page",
-        "userFilter": "Users may filter"
+        "userFilter": "Users may filter",
+        "convertMoney": "Convert amounts to the base currency"
       },
       "system": {
         "id": "Id",
@@ -506,7 +507,8 @@
         "cardFieldIds": "Card fields",
         "filter": "Default filter",
         "sumFieldId": "Sum per column (money field)",
-        "pageSize": "Cards per page"
+        "pageSize": "Cards per page",
+        "convertMoney": "Convert amounts to the base currency"
       }
     },
     "form": {
@@ -624,7 +626,8 @@
         "measureFn": "Measure",
         "measureField": "Field",
         "label": "Label",
-        "format": "Number format"
+        "format": "Number format",
+        "convertMoney": "Convert amounts to the base currency"
       }
     },
     "chart": {
@@ -641,7 +644,8 @@
         "groupBy": "Group by",
         "groupField": "Group by",
         "period": "Period",
-        "kind": "Chart kind"
+        "kind": "Chart kind",
+        "convertMoney": "Convert amounts to the base currency"
       }
     },
     "calendar": {
@@ -3376,6 +3380,14 @@
         "invalid_cursor": "The list had changed, so it was read again.",
         "general": "That did not work. Try again."
       }
+    },
+    "totals": {
+      "converted": "converted",
+      "rate": "1 {{code}} = {{rate}} {{currency}} ({{day}})",
+      "ratesUsed": "Rates used: {{rates}}",
+      "refused": "These amounts could not be converted.",
+      "notDrawn": "Not converted and not in the chart:",
+      "group": "{{group}}: {{amounts}}"
     }
   },
   "datasources": {},

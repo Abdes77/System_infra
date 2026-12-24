@@ -90,7 +90,8 @@ export function boardNeeds(settings: BoardSettings, scope: Scope): DataNeed[] {
       limit: settings.pageSize,
     },
   ];
-  if (settings.sumFieldId) {
+  // A converted total is not read before the money context has answered.
+  if (settings.sumFieldId && !settings.convertMoney) {
     needs.push({
       source: 'records',
       kind: 'totals',

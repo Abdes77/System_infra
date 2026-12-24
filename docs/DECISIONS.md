@@ -7875,3 +7875,11 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S05: the input a person types in shows no converted amount (it asks the context only); a form shows it at a field the person may not change, through `FieldValue`.
 - TUI06S05: the converted amount is written with its code ("1,234.00 SEK") from the exact decimal text, not with the currency sign as the value beside it; it is hidden while rates and context name different bases, and an old rate whose day is not known shows no day.
 - TUI06S05 (review): a currency chosen for a refused or empty amount is forgotten as soon as the value changes from outside, also when the same value comes back later; before, the select named the refused currency beside the stored amount.
+- TUI06S06a: with `convertMoney` on, the four blocks declare no totals read in `data()`: whether `convert` is sent depends on the money context, so a prefetch would warm a query the block does not ask; they show "loading" until `money.context` has answered (the whole board waits, so that it is mounted once and keeps its state).
+- TUI06S06a: a money context that cannot be read counts as "no default company": the setting does nothing and the totals are asked as without it.
+- TUI06S06a: the server does not say which group or column of a total had a foreign currency, so "converted" (with the rates and the oldest old rate's day) is one note per block: above the board's columns, under the chart, under the figure and in a second row of the list's totals row; a total none of whose amounts was converted has none.
+- TUI06S06a: a refused conversion is remembered for the query it was refused for (another filter asks converted again), not stored.
+- TUI06S06a: the chart draws the base currency's series also when a group holds only amounts without a rate; those are listed under the chart with their group, and the hidden table holds what is drawn.
+- TUI06S06a: the label of the setting is "Convert amounts to the base currency" in all four blocks.
+- TUI06S06a: a `figure` whose field is not available no longer sends the totals query it sent before (its answer was never shown).
+- TUI06S06a: tests of the builder's switch and of the two calls through the real provider are in `packages/builder/test/forms` and `packages/runtime/test/money`, outside "Owns", because `blocks` may import neither package.

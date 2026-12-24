@@ -84,6 +84,25 @@ date-time type) holding an ISO instant with `Z` or an offset.
   in a live region), tabs follow the arrow keys in the reading direction and Home/End, and a
   chart carries a visually hidden table of its numbers.
 
+## Converted totals (`convertMoney`)
+
+`figure`, `chart`, `board` and `list` have the optional setting `convertMoney` (a switch, off when
+absent; no version raise). On, in a workspace with `money.currencies` and a default company, the
+block asks its totals with `convert: {}`; otherwise the setting does nothing, and a block without
+it asks nothing about money.
+
+- `figure`: the amount in the base currency, then the amounts of currencies without a rate.
+- `chart`: currencies without a rate are not drawn; they are named under the chart, and the hidden
+  table holds what is drawn.
+- `board`: the sums of the column heads; one note above the columns.
+- `list`: the totals row; one note in a row under it.
+
+The note says "converted" (the rates used in a tooltip and in text for screen readers) and the day
+of an old rate; a total without a foreign currency has none. When the server refuses the conversion
+(`out_of_range` at `convert`) the block asks once more without it and says so. With the setting on
+`data()` declares no totals need: the query depends on the money context. A block uses
+`ConvertGate`, `useConvertedTotals` and `ConvertedNote` of `src/fields/`.
+
 ## Calendar
 
 Block `calendar` (feature `calendar.view`, off unless granted; version 1) shows the records of up

@@ -20,6 +20,8 @@ export function chartQuery(settings: ChartSettings, scope: Scope): TotalsQuery {
 }
 
 export function chartNeeds(settings: ChartSettings, scope: Scope): DataNeed[] {
+  // As the figure's: a converted total is not read before the money context has answered.
+  if (settings.convertMoney) return [];
   return [{ source: 'records', kind: 'totals', ...chartQuery(settings, scope) }];
 }
 
@@ -43,6 +45,8 @@ export interface ChartData {
 export function chartData(
   groups: readonly TotalsGroupState[],
   name: (key: TotalsGroupState['key']) => string,
+  /** The series of money groups that hold no amount at all (a converted total without any). */
+  fallback?: string,
 ): ChartData {
   const currencies = new Set<string>();
   for (const g of groups) {
@@ -50,6 +54,7 @@ export function chartData(
     if (Array.isArray(v)) for (const m of v) currencies.add(m.currency);
   }
   const money = groups.some((g) => Array.isArray(g.values[0]));
+  if (money && currencies.size === 0 && fallback) currencies.add(fallback);
   const series: Series[] = money
     ? [...currencies].sort().map((currency) => ({ key: `c:${currency}`, currency }))
     : [{ key: 'value' }];

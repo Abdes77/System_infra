@@ -158,7 +158,9 @@ export function listNeeds(settings: ListSettings, scope: Scope): DataNeed[] {
     filter,
     settings.columns.map((column) => ({ column })),
   );
-  if (totals) needs.push({ source: 'records', kind: 'totals', ...totals.query });
+  // A converted total is not read before the money context has answered.
+  if (totals && !settings.convertMoney)
+    needs.push({ source: 'records', kind: 'totals', ...totals.query });
   return needs;
 }
 

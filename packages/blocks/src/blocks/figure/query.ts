@@ -20,5 +20,7 @@ export function figureQuery(settings: FigureSettings, scope: Scope): TotalsQuery
 
 /** What the figure reads before the user acts (`BlockDefinition.data`). */
 export function figureNeeds(settings: FigureSettings, scope: Scope): DataNeed[] {
+  // A converted total depends on the default company, which is not known here: nothing to warm.
+  if (settings.convertMoney) return [];
   return [{ source: 'records', kind: 'totals', ...figureQuery(settings, scope) }];
 }

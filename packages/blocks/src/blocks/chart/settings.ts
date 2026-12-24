@@ -31,6 +31,10 @@ export const chartSettings = z.object({
     .default('bar')
     .meta(label('chart', 'kind', 'Chart kind')),
   label: textMap.optional().meta(label('chart', 'label', 'Label')),
+  convertMoney: z
+    .boolean()
+    .optional()
+    .meta(label('chart', 'convertMoney', 'Convert amounts to the base currency')),
 });
 
 export type ChartSettings = z.infer<typeof chartSettings>;
