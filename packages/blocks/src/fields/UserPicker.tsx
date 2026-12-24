@@ -54,6 +54,7 @@ export function UserPicker(props: FieldInputProps) {
           aria-expanded={open}
           aria-controls={`${id}-list`}
           aria-autocomplete="list"
+          aria-describedby={props.describedBy}
           aria-activedescendant={current >= 0 ? optionId(current) : undefined}
           className={CONTROL}
           disabled={props.disabled}

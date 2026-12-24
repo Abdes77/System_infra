@@ -1,6 +1,7 @@
 // `form/formula.ts`: what a form works out in the browser before a save, against the record store's
 // own functions (`applyDefaults`, `validateValues`, `computeStored`). The store's side is fed with
-// what the form would send, never with the row the form built.
+// what the form would send, never with the row the form built. Then the parts of `form/live.tsx` on
+// a small form that calls them as the form block will.
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import {
   type FieldDef,
@@ -12,12 +13,22 @@ import {
   type ValuesPatch,
   validateValues,
 } from '@erp/records/model';
-import { describe, expect, it, vi } from 'vitest';
+import { act, type FormEvent, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { plansOf } from '../../records/src/formula/server.ts';
 import { dropLocked } from '../../records/src/store/access.ts';
 import { applyDefaults, computeStored, dropComputed } from '../../records/src/store/computed.ts';
 import { dropNumbered, withoutNumberedRequired } from '../../records/src/store/numbering.ts';
-import type { TypePlans } from '../src';
+import {
+  type BlockDataError,
+  BlockRuntimeContext,
+  type ComputedState,
+  ComputedValue,
+  FieldInput,
+  type TypePlans,
+  useAction,
+  useRecord,
+} from '../src';
 import {
   createRow,
   defaultsFor,
@@ -26,7 +37,15 @@ import {
   liveValues,
   ruleIssues,
 } from '../src/blocks/form/formula.ts';
-import { createValues } from '../src/blocks/form/model.ts';
+import { FieldMessages, FormMessages, LiveField, useFormLogic } from '../src/blocks/form/live.tsx';
+import {
+  changedPatch,
+  createValues,
+  missingRequired,
+  resolveSections,
+} from '../src/blocks/form/model.ts';
+import { type Mounted, mount } from './contract/helpers.tsx';
+import { click, type FormRuntime, formRuntime, RECORD, setValue, wait } from './form/helpers.tsx';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TYPE = id(1);
@@ -448,11 +467,11 @@ describe('QU05.2: an evaluation error of a `save` field', () => {
 describe('QU05.2, QU05.6: a formula the browser has no time for', () => {
   const wide = (n: number): string =>
     n === 1 ? 'a' : `(${wide(Math.floor(n / 2))} + ${wide(Math.ceil(n / 2))})`;
-  /** `run` with a clock that has passed every limit at its second reading. */
-  const withoutTime = (run: () => void) => {
+  /** Runs with a clock that moves by `step` each time it is read, however busy the machine is. */
+  const withClock = (step: number, run: () => void) => {
     let clock = 0;
     const now = vi.spyOn(performance, 'now').mockImplementation(() => {
-      clock += 1000;
+      clock += step;
       return clock;
     });
     try {
@@ -461,6 +480,8 @@ describe('QU05.2, QU05.6: a formula the browser has no time for', () => {
       now.mockRestore();
     }
   };
+  /** `run` with a clock that has passed every limit at its second reading. */
+  const withoutTime = (run: () => void) => withClock(1000, run);
 
   it('a default it has no time for leaves the field open: the store may fill it', () => {
     const w = world(
@@ -503,7 +524,9 @@ describe('QU05.2, QU05.6: a formula the browser has no time for', () => {
       { [`${wide(200)} < 0`]: 'slow rule', 'after < 0': 'after', 'a < 0': 'quick' },
     );
     const row = newRow(w.values({ a: 1 }) as Values);
-    expect(w.keys(liveValues(w.plans, w.type, row, base)).after).toEqual({ value: 201 });
+    withClock(0, () => {
+      expect(w.keys(liveValues(w.plans, w.type, row, base)).after).toEqual({ value: 201 });
+    });
     withoutTime(() => {
       expect(liveValues(w.plans, w.type, row, base)).toEqual({});
       expect(rulesOf(w, row)).toEqual({
@@ -764,5 +787,734 @@ describe('QU05.4: fields with a condition', () => {
     expect(hidden({ n: 6, kind: 'other' })).not.toContain('far');
     expect(hidden({ n: 6, kind: 'other', remote: 'Beta' })).toEqual(['far']);
     expect(hidden({ n: 6, kind: 'other', remote: 'Acme' })).toEqual([]);
+  });
+});
+
+// ---------- the small form ----------
+
+interface Options {
+  editing?: boolean;
+  /** The keys of the fields, section by section; all fields in one section without it. */
+  sections?: string[][];
+  defaults?: Record<string, unknown>;
+  copied?: Record<string, unknown>;
+}
+
+/** The parts in the order the form block calls them (SPEC section 3). */
+function SmallForm({ w, options }: { w: World; options: Options }) {
+  const editing = options.editing === true;
+  const record = useRecord(TYPE, editing ? RECORD : null);
+  const actions = useAction();
+  const [sections] = useState(() =>
+    resolveSections(
+      w.type,
+      (
+        options.sections ?? [
+          Object.keys(w.keys(Object.fromEntries(w.type.fields.map((f) => [f.id, 0])))),
+        ]
+      ).map((keys) => ({ fields: keys.map(w.at) })),
+      true,
+    ),
+  );
+  const [starting] = useState(() => ({
+    defaults: w.values(options.defaults ?? {}) as Values,
+    ...(options.copied ? { copied: w.values(options.copied) as Values } : {}),
+  }));
+  const [draft, setDraft] = useState<ValuesPatch>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [invalid, setInvalid] = useState<readonly string[]>([]);
+  const logic = useFormLogic({
+    type: w.type,
+    sections,
+    editing,
+    submitted,
+    draft,
+    starting,
+    base: editing ? record.row : null,
+  });
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitted(true);
+    setFailed(false);
+    if (invalid.length > 0 || !logic.check()) return;
+    const fields = sections.flatMap((s) => s.fields);
+    if (missingRequired(fields, logic.valueFor).length > 0) return;
+    try {
+      if (editing && record.row) {
+        const patch = changedPatch(record.row.values, draft);
+        await actions.updateRecord(TYPE, record.row.id, record.row.version, patch);
+      } else await actions.createRecord(TYPE, logic.valuesToCreate());
+      setDraft({});
+      setSubmitted(false);
+      logic.reset();
+    } catch (error) {
+      if (!logic.refused(error as Partial<BlockDataError>)) setFailed(true);
+    }
+  };
+  return (
+    <form noValidate onSubmit={save}>
+      <FormMessages logic={logic} />
+      {failed ? <p data-slot="form-error">failed</p> : null}
+      {logic.loading ? (
+        <p data-slot="loading">loading</p>
+      ) : (
+        logic.sections.map((section) => (
+          <fieldset key={section.key} data-slot="body">
+            {section.fields.map(({ ref, field, name }) => (
+              <div key={ref} data-field={ref}>
+                <label htmlFor={`f-${ref}`}>{name?.en}</label>
+                <LiveField logic={logic} field={field} id={`f-${ref}`}>
+                  {(describedBy) => (
+                    <FieldInput
+                      id={`f-${ref}`}
+                      field={field}
+                      value={logic.valueFor(ref)}
+                      describedBy={describedBy}
+                      onChange={(value) => setDraft((d) => ({ ...d, [ref]: value }))}
+                      onIssue={(issue) =>
+                        setInvalid((cur) => {
+                          if (cur.includes(ref) === (issue !== null)) return cur;
+                          return issue === null ? cur.filter((x) => x !== ref) : [...cur, ref];
+                        })
+                      }
+                    />
+                  )}
+                </LiveField>
+                <FieldMessages logic={logic} field={ref} />
+              </div>
+            ))}
+          </fieldset>
+        ))
+      )}
+      <button type="submit">Save</button>
+    </form>
+  );
+}
+
+interface Shown {
+  w: World;
+  rt: FormRuntime;
+  computed: ComputedState['values'];
+  asked: (readonly string[])[];
+  /** When set, the next saves are refused with it. */
+  refuse: Partial<BlockDataError> | null;
+  q(selector: string): HTMLElement | null;
+  input(key: string): HTMLInputElement;
+  /** What the computed field shows. */
+  output(key: string): string | undefined;
+  type(key: string, value: string): Promise<void>;
+  save(): Promise<void>;
+  /** The message slots under a field. */
+  messages(key: string, slot?: string): (string | null)[];
+  top(): (string | null)[];
+  sent(): Record<string, unknown> | undefined;
+}
+
+let view: Mounted;
+let plansNow: TypePlans | null;
+
+async function show(w: World, options: Options = {}, record?: Record<string, unknown>) {
+  plansNow ??= w.plans;
+  const rt = formRuntime({ type: w.type });
+  if (record) rt.server.row = newRow(w.values(record) as Values);
+  if (record && rt.server.row) rt.server.row.id = RECORD;
+  const actions = rt.runtime.useAction();
+  const shown = {
+    w,
+    rt,
+    computed: {} as ComputedState['values'],
+    asked: [] as (readonly string[])[],
+    refuse: null as Partial<BlockDataError> | null,
+  } as Shown;
+  const refusing = async <T,>(write: () => Promise<T>) => {
+    if (shown.refuse) throw Object.assign(new Error('refused'), shown.refuse);
+    return write();
+  };
+  const wrapped = {
+    ...actions,
+    createRecord: (...a: Parameters<typeof actions.createRecord>) =>
+      refusing(() => actions.createRecord(...a)),
+    updateRecord: (...a: Parameters<typeof actions.updateRecord>) =>
+      refusing(() => actions.updateRecord(...a)),
+  };
+  rt.runtime.useAction = () => wrapped;
+  const plans = plansNow;
+  rt.runtime.formulas = {
+    usePlans: () => plans,
+    useComputed: (_typeId: string, ids: readonly string[]) => {
+      shown.asked.push(ids);
+      return { values: shown.computed, loading: false, error: null };
+    },
+  };
+  shown.q = (selector) => view.host.querySelector<HTMLElement>(selector);
+  shown.input = (key) =>
+    shown.q(`[data-field="${w.at(key)}"] :is(input, select)`) as HTMLInputElement;
+  shown.output = (key) => shown.q(`[data-field="${w.at(key)}"] output`)?.textContent ?? undefined;
+  shown.type = (key, value) => setValue(shown.input(key), value);
+  shown.save = () => click(shown.q('button[type="submit"]') as HTMLButtonElement);
+  shown.messages = (key, slot = 'field-rule') =>
+    [...view.host.querySelectorAll(`[data-field="${w.at(key)}"] [data-slot="${slot}"]`)].map(
+      (m) => m.textContent,
+    );
+  shown.top = () =>
+    [...view.host.querySelectorAll('[data-slot="form-rules"] li')].map((m) => m.textContent);
+  shown.sent = () => {
+    const values = rt.creates.at(-1)?.values ?? rt.updates.at(-1)?.values;
+    return values && w.keys(values);
+  };
+  const render = () =>
+    view.render(
+      <BlockRuntimeContext.Provider value={rt.runtime}>
+        <SmallForm w={w} options={options} />
+      </BlockRuntimeContext.Provider>,
+    );
+  await render();
+  for (let i = 0; i < 100 && shown.q('[data-slot="loading"]'); i++) await wait(10);
+  return { ...shown, render, ref: shown } as Shown & { render(): Promise<void>; ref: Shown };
+}
+
+const money = (amount: number, currency = 'EUR') => ({ amount, currency });
+const EDIT = { editing: true };
+
+beforeEach(() => {
+  view = mount();
+  plansNow = null;
+});
+afterEach(() => {
+  view.unmount();
+});
+
+// First among the form's tests: the module of the formulas is loaded once and then kept.
+describe('QU05.9: a form whose type has no plans', () => {
+  const w = world({ a: { type: 'number' }, twice: { type: 'number', computed: formula('a * 2') } });
+  const plain = world({ a: { type: 'number' }, b: { type: 'text' } });
+
+  it('behaves as before and loads no evaluation code; a type with plans loads it', async () => {
+    const loads = vi.fn();
+    let broken = true;
+    vi.doMock('../src/blocks/form/formula.ts', async (original) => {
+      loads();
+      if (broken) throw new Error('chunk lost');
+      return original();
+    });
+    try {
+      plansNow = null;
+      const rt = await show({ ...plain, plans: null as unknown as TypePlans }, {});
+      await rt.type('a', '4');
+      await rt.save();
+      expect(rt.sent()).toEqual({ a: 4 });
+      expect(loads).not.toHaveBeenCalled();
+      view.unmount();
+
+      // The code cannot be loaded: the form works without live values, the server decides.
+      view = mount();
+      plansNow = null;
+      const lost = await show(w);
+      for (let i = 0; i < 100 && lost.q('[data-slot="loading"]'); i++) await wait(10);
+      expect(loads).toHaveBeenCalled();
+      await lost.type('a', '4');
+      expect(lost.output('twice')).toBe('Calculated after saving');
+      await lost.save();
+      expect(lost.sent()).toEqual({ a: 4 });
+      view.unmount();
+
+      broken = false;
+      vi.doUnmock('../src/blocks/form/formula.ts');
+      view = mount();
+      const loaded = await show(w);
+      await loaded.type('a', '4');
+      expect(loaded.output('twice')).toBe('8');
+    } finally {
+      vi.doUnmock('../src/blocks/form/formula.ts');
+    }
+  });
+
+  it('imports formula.ts only when asked: live.tsx has no static value import of it', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync('packages/blocks/src/blocks/form/live.tsx', 'utf8');
+    const statics = [...source.matchAll(/^import\s+(?!type\b)[^;]*?from '\.\/formula\.ts';/gm)];
+    expect(statics).toEqual([]);
+  });
+});
+
+describe('QU05.1: live values of `save` fields in the form', () => {
+  const fields: Record<string, Field> = {
+    doubled: { type: 'money', computed: formula('ROUND(total * 2, 2)') },
+    total: { type: 'money', computed: formula('ROUND(price * quantity, 2)') },
+    code: { type: 'text', computed: formula('nr & "!"') },
+    quantity: { type: 'number', defaultValue: formula('2') },
+    price: { type: 'money' },
+    nr: { type: 'text', autoNumber: { prefix: 'I-' } },
+  };
+  const w = world(fields);
+
+  it('show read-only after every edit in a new record, and are never sent', async () => {
+    const rt = await show(w);
+    expect(rt.output('code')).toBe('Calculated after saving');
+    await rt.type('price', '10');
+    expect(rt.output('total')).toBe('$20.00');
+    expect(rt.output('doubled')).toBe('$40.00');
+    await rt.type('quantity', '3');
+    expect(rt.output('total')).toBe('$30.00');
+    expect(rt.input('total')).toBeNull();
+    await rt.save();
+    expect(rt.sent()).toEqual({ quantity: 3, price: money(1000, 'USD') });
+  });
+
+  it('show the saved value until an edit, then the live one, and are never sent', async () => {
+    const rt = await show(w, EDIT, { quantity: 1, price: money(500), total: money(500) });
+    expect(rt.output('total')).toBe('€5.00');
+    await rt.type('quantity', '4');
+    expect(rt.output('total')).toBe('€20.00');
+    expect(rt.output('doubled')).toBe('€40.00');
+    await rt.save();
+    expect(rt.sent()).toEqual({ quantity: 4 });
+  });
+
+  it('count a default of a field the form does not show', async () => {
+    const rt = await show(w, { sections: [['total', 'price']] });
+    await rt.type('price', '10');
+    expect(rt.output('total')).toBe('$20.00');
+    await rt.save();
+    expect(rt.sent()).toEqual({ price: money(1000, 'USD') });
+  });
+});
+
+describe('QU05.2: an evaluation error in the form', () => {
+  const w = world({
+    a: { type: 'number' },
+    b: { type: 'number' },
+    x: { type: 'money' },
+    y: { type: 'money' },
+    ratio: { type: 'number', computed: formula('a / b') },
+    sum: { type: 'money', computed: formula('x + y') },
+  });
+
+  it('shows the empty value with the mark and the text', async () => {
+    const rt = await show(w);
+    await rt.type('a', '1');
+    await rt.type('b', '0');
+    const output = rt.q(`[data-field="${w.at('ratio')}"] output`);
+    expect(output?.querySelector('[data-empty]')).not.toBeNull();
+    expect(output?.querySelector('[data-kind="error"]')?.getAttribute('title')).toBe(
+      'The formula divides by zero.',
+    );
+    expect(rt.messages('ratio', 'field-computed-error')).toEqual(['The formula divides by zero.']);
+    await rt.save();
+    expect(rt.sent()).toEqual({ a: 1, b: 0 });
+  });
+
+  it('blocks Save on currency_mix found in the browser, with the focus at the field', async () => {
+    const rt = await show(w, { copied: { x: money(100), y: money(100, 'USD') } });
+    await rt.save();
+    expect(rt.rt.creates).toEqual([]);
+    expect(rt.messages('sum', 'field-computed-error')).toEqual([
+      'The formula mixes two currencies; amounts must be in the same currency.',
+    ]);
+    expect(document.activeElement).toBe(rt.q(`#f-${w.at('sum')}`));
+  });
+
+  it('says it at the top when the field is not on the form', async () => {
+    const rt = await show(w, {
+      sections: [['x', 'y']],
+      copied: { x: money(100), y: money(100, 'USD') },
+    });
+    await rt.save();
+    expect(rt.rt.creates).toEqual([]);
+    expect(rt.top()).toEqual([
+      'The formula mixes two currencies; amounts must be in the same currency.',
+    ]);
+    expect(document.activeElement).toBe(rt.q('[data-slot="form-rules"]'));
+  });
+
+  it('takes it from the server at the field, and blocks Save until an edit', async () => {
+    const rt = await show(w);
+    rt.ref.refuse = { code: 'VALIDATION', issues: [{ path: w.at('sum'), code: 'currency_mix' }] };
+    await rt.type('a', '1');
+    await rt.save();
+    expect(rt.messages('sum', 'field-computed-error')).toHaveLength(1);
+    expect(rt.q('[data-slot="form-error"]')).toBeNull();
+    rt.ref.refuse = null;
+    await rt.save();
+    expect(rt.rt.creates).toEqual([]);
+    await rt.type('a', '2');
+    expect(rt.messages('sum', 'field-computed-error')).toEqual([]);
+    await rt.save();
+    expect(rt.sent()).toEqual({ a: 2 });
+  });
+});
+
+describe('QU05.3: `read` and `job` fields in the form', () => {
+  const w = world({
+    company: { type: 'reference', targetTypeId: OTHER, indexed: true },
+    note: { type: 'text' },
+    read: { type: 'text', computed: formula('company.name') },
+    job: { type: 'text', computed: { formula: 'company.name', stored: true } },
+  });
+  const sections = [['note', 'read', 'job']];
+
+  it('show the saved record’s value in edit mode, never a live one', async () => {
+    const rt = await show(w, { editing: true, sections }, { job: 'Stored', note: 'n' });
+    expect(rt.asked.at(-1)).toEqual([RECORD]);
+    expect(rt.output('job')).toBe('Stored');
+    rt.ref.computed = {
+      [RECORD]: {
+        [w.at('read')]: { value: 'Acme', partial: true },
+        [w.at('job')]: { value: 'Newer', partial: false, stale: true },
+      },
+    };
+    await rt.render();
+    await rt.type('note', 'edited');
+    expect(rt.output('read')).toContain('Acme');
+    expect(rt.output('job')).toContain('Newer');
+    expect(rt.q(`[data-field="${w.at('read')}"] [data-kind="partial"]`)).not.toBeNull();
+    expect(rt.q(`[data-field="${w.at('job')}"] [data-kind="stale"]`)).not.toBeNull();
+  });
+
+  it('say "Calculated after saving" in a new record and ask nothing', async () => {
+    const rt = await show(w, { sections });
+    expect(rt.output('read')).toBe('Calculated after saving');
+    expect(rt.output('job')).toBe('Calculated after saving');
+    expect(rt.asked.every((ids) => ids.length === 0)).toBe(true);
+  });
+});
+
+describe('QU05.4: a field whose condition is not true', () => {
+  const w = world({
+    kind: { type: 'text' },
+    detail: { type: 'text', showWhen: formula('kind = "other"') },
+  });
+
+  it('is not drawn, keeps its value, is sent, and is announced', async () => {
+    const rt = await show(w, { sections: [['detail'], ['kind']] });
+    expect(rt.input('detail')).toBeNull();
+    const status = () => rt.q('[data-slot="form-changes"]')?.textContent;
+    await rt.type('kind', 'other');
+    expect(status()).toBe('Shown: detail');
+    await rt.type('detail', 'Why');
+    const kind = rt.input('kind');
+    kind.focus();
+    await rt.type('kind', 'x');
+    expect(rt.input('detail')).toBeNull();
+    expect(status()).toBe('Hidden: detail');
+    // The section that went does not remount the one that stays.
+    expect(rt.input('kind')).toBe(kind);
+    expect(document.activeElement).toBe(kind);
+    await rt.type('kind', 'other');
+    expect(rt.input('detail').value).toBe('Why');
+    await rt.type('kind', 'x');
+    await rt.save();
+    expect(rt.sent()).toEqual({ kind: 'x', detail: 'Why' });
+  });
+
+  it('keeps a value of the record that is hidden', async () => {
+    const rt = await show(w, EDIT, { kind: 'a', detail: 'kept' });
+    expect(rt.input('detail')).toBeNull();
+    await rt.type('kind', 'other');
+    expect(rt.input('detail').value).toBe('kept');
+  });
+});
+
+describe('QU05.4: a condition over a `read` field, in edit mode', () => {
+  const w = world({
+    company: { type: 'reference', targetTypeId: OTHER, indexed: true },
+    remote: { type: 'text', computed: formula('company.name') },
+    detail: { type: 'text', showWhen: formula('remote = "Acme"') },
+  });
+  const answer = (value: string | null, error?: string) => ({
+    [RECORD]: { [w.at('remote')]: { value, partial: false, ...(error ? { error } : {}) } },
+  });
+
+  it('follows the answer of the server, an empty one too; without one the field is drawn', async () => {
+    const rt = await show(w, { editing: true, sections: [['detail']] }, { detail: 'kept' });
+    expect(rt.input('detail')).not.toBeNull();
+    for (const [computed, drawn] of [
+      [answer('Other'), false],
+      [answer('Acme'), true],
+      [answer(null), false],
+      [answer(null, 'div_zero'), true],
+    ] as const) {
+      rt.ref.computed = computed;
+      await rt.render();
+      expect(rt.input('detail') !== null).toBe(drawn);
+    }
+  });
+});
+
+describe('QU05.5: a required field without a value', () => {
+  const w = world({
+    kind: { type: 'text' },
+    reason: { type: 'text', required: true, showWhen: formula('kind = "other"') },
+  });
+
+  it('is drawn whatever its condition says, and stays while it is typed in', async () => {
+    const rt = await show(w);
+    const reason = rt.input('reason');
+    expect(reason).not.toBeNull();
+    reason.focus();
+    await rt.type('reason', 'b');
+    await rt.type('reason', 'because');
+    expect(rt.input('reason')).toBe(reason);
+    expect(document.activeElement).toBe(reason);
+    // Another edit takes it away now that it has a value.
+    await rt.type('kind', 'x');
+    expect(rt.input('reason')).toBeNull();
+    await rt.save();
+    expect(rt.sent()).toEqual({ kind: 'x', reason: 'because' });
+  });
+});
+
+describe('QU05.6: rules on Save', () => {
+  const w = world(
+    {
+      quantity: { type: 'number' },
+      title: { type: 'text' },
+      hidden: { type: 'number', defaultValue: formula('1') },
+    },
+    {
+      'quantity > 0': 'More than none.',
+      'title = "ok"': 'Title must be ok.',
+      'hidden > 0': 'never',
+      '10 / quantity > 0': 'Division.',
+    },
+  );
+  const [first] = w.plans.rules;
+  if (first) first.fieldId = w.at('quantity');
+
+  it('shows them at the field or at the top, sends nothing and follows the edits', async () => {
+    const rt = await show(w, { sections: [['title', 'quantity']] });
+    await rt.type('quantity', '0');
+    expect(rt.messages('quantity')).toEqual([]);
+    await rt.save();
+    expect(rt.rt.creates).toEqual([]);
+    expect(rt.messages('quantity')).toEqual(['More than none.']);
+    expect(rt.top()).toEqual([
+      'Title must be ok.',
+      'This rule could not be checked, so the record was not saved: Division.',
+    ]);
+    const rule = rt.q(`[data-field="${w.at('quantity')}"] [data-slot="field-rule"]`);
+    expect(rt.input('quantity').getAttribute('aria-describedby')).toBe(rule?.id);
+    expect(document.activeElement).toBe(rt.input('quantity'));
+    await rt.type('quantity', '2');
+    expect(rt.messages('quantity')).toEqual([]);
+    await rt.type('title', 'ok');
+    expect(rt.top()).toEqual([]);
+    await rt.save();
+    expect(rt.sent()).toEqual({ title: 'ok', quantity: 2 });
+  });
+
+  it('moves the focus to what stops the save, not to a value that cannot be calculated', async () => {
+    const t = world(
+      {
+        ratio: { type: 'number', computed: formula('1 / a') },
+        a: { type: 'number' },
+        b: { type: 'number' },
+      },
+      { 'b > 0': 'at b', 'a + b > 5': 'top' },
+    );
+    const [atB] = t.plans.rules;
+    if (atB) atB.fieldId = t.at('b');
+    const rt = await show(t);
+    await rt.type('a', '0');
+    await rt.type('b', '0');
+    expect(rt.messages('ratio', 'field-computed-error')).toHaveLength(1);
+    await rt.save();
+    expect(document.activeElement).toBe(rt.input('b'));
+    await rt.type('b', '1');
+    await rt.save();
+    expect(rt.top()).toEqual(['top']);
+    expect(document.activeElement).toBe(rt.q('[data-slot="form-rules"]'));
+    expect(rt.rt.creates).toEqual([]);
+  });
+
+  it('puts a rule of a field that is not drawn at the top', async () => {
+    const rt = await show(w, { sections: [['title']], copied: { quantity: 0 } });
+    await rt.type('title', 'ok');
+    await rt.save();
+    expect(rt.top()).toContain('More than none.');
+  });
+
+  it('never stops a save for a value the store still fills in', async () => {
+    const t = world(
+      { a: { type: 'text' }, nr: { type: 'text', autoNumber: { prefix: 'I-' } } },
+      { 'NOT ISBLANK(nr)': 'number' },
+    );
+    const rt = await show(t, { sections: [['a']] });
+    await rt.save();
+    expect(rt.rt.creates).toHaveLength(1);
+  });
+});
+
+describe('QU05.7: a refusal of the server', () => {
+  const w = world(
+    { a: { type: 'number' }, company: { type: 'reference', targetTypeId: OTHER, indexed: true } },
+    { 'company.name = "Acme"': 'Only Acme.' },
+  );
+  const [rule] = w.plans.rules;
+  if (rule) rule.fieldId = w.at('a');
+  const refusal = (
+    code: string,
+    ruleId: string | undefined,
+    path = '',
+  ): Partial<BlockDataError> => ({
+    code: 'VALIDATION',
+    issues: [{ path, code, ...(ruleId ? { ruleId } : {}) }],
+  });
+
+  it('shows the message of the rule named by ruleId and keeps the input', async () => {
+    const rt = await show(w, { sections: [['a']] });
+    await rt.type('a', '5');
+    rt.ref.refuse = refusal('rule_failed', rule?.id, w.at('a'));
+    await rt.save();
+    expect(rt.messages('a')).toEqual(['Only Acme.']);
+    expect(rt.input('a').value).toBe('5');
+    expect(document.activeElement).toBe(rt.input('a'));
+    expect(rt.q('[data-slot="form-error"]')).toBeNull();
+    // The browser cannot decide this rule: its message stays through an edit, until the next save.
+    await rt.type('a', '6');
+    expect(rt.messages('a')).toEqual(['Only Acme.']);
+    rt.ref.refuse = null;
+    await rt.save();
+    expect(rt.messages('a')).toEqual([]);
+    expect(rt.sent()).toEqual({ a: 6 });
+  });
+
+  it('says rule_error with the message of the rule', async () => {
+    const rt = await show(w, { sections: [['a']] });
+    rt.ref.refuse = refusal('rule_error', rule?.id);
+    await rt.save();
+    expect(rt.messages('a')).toEqual([
+      'This rule could not be checked, so the record was not saved: Only Acme.',
+    ]);
+  });
+
+  it('gives the general text for a rule the plans do not hold', async () => {
+    const rt = await show(w, { sections: [['a']] });
+    rt.ref.refuse = refusal('rule_failed', id(999));
+    await rt.save();
+    expect(rt.top()).toEqual([
+      'A rule of this record type does not hold, so the record was not saved.',
+    ]);
+  });
+
+  it('leaves another refusal to the form', async () => {
+    const rt = await show(w, { sections: [['a']] });
+    rt.ref.refuse = { code: 'VALIDATION', issues: [{ path: w.at('a'), code: 'too_long' }] };
+    await rt.save();
+    expect(rt.q('[data-slot="form-error"]')).not.toBeNull();
+  });
+});
+
+describe('QU05.8: formula defaults in a new record’s form', () => {
+  const w = world({
+    source: { type: 'text' },
+    note: { type: 'text', defaultValue: formula('"formula " & source') },
+  });
+
+  it('a person types: it wins over a copied, a starting value and the formula', async () => {
+    const rt = await show(w, { copied: { note: 'copied' }, defaults: { note: 'start' } });
+    await rt.type('note', 'typed');
+    await rt.save();
+    expect(rt.sent()).toEqual({ note: 'typed' });
+  });
+
+  it('a copied value wins over a starting value and the formula', async () => {
+    const rt = await show(w, { copied: { note: 'copied' }, defaults: { note: 'start' } });
+    expect(rt.input('note').value).toBe('copied');
+    await rt.save();
+    expect(rt.sent()).toEqual({ note: 'copied' });
+  });
+
+  it('a starting value wins over the formula', async () => {
+    const rt = await show(w, { defaults: { note: 'start' } });
+    expect(rt.input('note').value).toBe('start');
+    await rt.save();
+    expect(rt.sent()).toEqual({ note: 'start' });
+  });
+
+  it('the formula default stands alone, follows its inputs and is sent', async () => {
+    const rt = await show(w);
+    expect(rt.input('note').value).toBe('formula ');
+    await rt.type('source', 'web');
+    expect(rt.input('note').value).toBe('formula web');
+    await rt.save();
+    expect(rt.sent()).toEqual({ source: 'web', note: 'formula web' });
+  });
+
+  it('a new default takes the place of a refused input, which then stops no save', async () => {
+    const n = world({
+      quantity: { type: 'number' },
+      twice: { type: 'number', defaultValue: formula('quantity * 2') },
+    });
+    const rt = await show(n);
+    await rt.type('quantity', '1');
+    await rt.type('twice', 'abc');
+    await rt.save();
+    expect(rt.rt.creates).toEqual([]);
+    await rt.type('quantity', '2');
+    expect(rt.input('twice').value).toBe('4');
+    await rt.save();
+    expect(rt.sent()).toEqual({ quantity: 2, twice: 4 });
+  });
+
+  it('a cleared default stays cleared and is sent as null', async () => {
+    const rt = await show(w);
+    await rt.type('note', '');
+    await rt.type('source', 'web');
+    expect(rt.input('note').value).toBe('');
+    await rt.save();
+    expect(rt.sent()).toEqual({ source: 'web', note: null });
+  });
+
+  it('a default of a field that is not on the form is left to the store', async () => {
+    const rt = await show(w, { sections: [['source']] });
+    await rt.type('source', 'web');
+    await rt.save();
+    expect(rt.sent()).toEqual({ source: 'web' });
+  });
+});
+
+describe('a field type this form does not know', () => {
+  it('breaks neither the form nor the computed value', async () => {
+    const w = world({
+      a: { type: 'number' },
+      twice: { type: 'number', computed: formula('a * 2') },
+    });
+    const odd = {
+      id: id(901),
+      key: 'odd',
+      typeId: TYPE,
+      type: 'somethingNew',
+      name: { en: 'odd' },
+    };
+    w.type = { ...w.type, fields: [...w.type.fields, odd as unknown as ResolvedField] };
+    const names = w.values;
+    w.values = (byKey) => {
+      const { odd: value, ...rest } = byKey;
+      return value === undefined ? names(rest) : { ...names(rest), [odd.id]: value };
+    };
+    const at = w.at;
+    w.at = (key) => (key === 'odd' ? odd.id : at(key));
+    const rt = await show(w, { editing: true, sections: [['odd', 'a', 'twice']] }, { odd: 'x' });
+    expect(rt.q(`[data-field="${odd.id}"] label`)?.textContent).toBe('odd');
+    await rt.type('a', '2');
+    expect(rt.output('twice')).toBe('4');
+    await rt.save();
+    expect(rt.rt.updates.at(-1)?.values).toEqual({ [at('a')]: 2 });
+    await act(async () => {
+      view.unmount();
+    });
+    view = mount();
+    await view.render(
+      <BlockRuntimeContext.Provider value={rt.rt.runtime}>
+        <ComputedValue
+          field={odd as unknown as ResolvedField}
+          value="x"
+          entry={{ value: 'y', partial: true }}
+        />
+      </BlockRuntimeContext.Provider>,
+    );
+    expect(view.host.querySelector('[data-kind="partial"]')).not.toBeNull();
   });
 });
