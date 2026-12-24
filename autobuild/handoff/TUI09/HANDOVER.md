@@ -5,13 +5,14 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 ## Where it stands (24 December 2026)
 
 - Closed, reviewed, pushed: S01 form look, S02 detail look, S03 `copyFrom`/`createLabel`, S04 detail delete and tab feature (2588982a0, given to TUI02, TUI05, TUI06), S05 calendar look (654461f2c), S05a calendar on a phone (ab69fe82d), S05b money in the form's save (7730be662, sent to the chain session).
-- Main 615c860cc is merged after S05b (e7149a28e; typecheck, lint, check and the unit tests of blocks, config, print, runtime pass; no full verify on the merge alone).
-- Issued now: S06, the builder.
+- Main 615c860cc is merged after S05b (e7149a28e; typecheck, lint, check and the unit tests of blocks, config, print, runtime pass; covered by S06a's full verify).
+- Closed after that: S06a (878c80dbe): `useRecordHistory` and three entries in main's `SCREEN_REFS`; full verify exit 0 with 90,529 tests, so the merge is covered.
+- Issued now: S07, the builder.
 - `node autobuild/ab.mjs status` and `autobuild/plan.json` say the rest; briefs in `autobuild/steps/TUI09S*.md`, reports in `autobuild/reports/`.
 
 ## What comes next, in order
 
-1. S06 to S11 timeline (hook, reading, composer, reply/edit/delete, related records, gallery page), S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
+1. S07 to S11 timeline (reading, composer, reply/edit/delete, related records, gallery page), S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
 2. Close: archive to `autobuild/archive/TUI09/`, delete `autobuild/specs/TUI09/`, merge main, checks, pull request "Final build, TUI09: ...", "ready" to the chain session, wait for "at the head, merge main".
 
 ## Rulings not built yet
@@ -26,7 +27,8 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 
 ## Owed to other tracks
 
-- Calendar findings of order 274 (a source nobody may read; a phone that scrolls sideways): S05a repaired the phone. The hidden source is confirmed and OPEN, and not ours to build (ruling of 24 Dec: do not touch `packages/config/src/resolve.ts` or `solo-settings.ts`): it is one row, `calendar: { needed: 'sources', tied: [] }`, in TUI10's `packages/config/src/setting-ties.ts` (TUI10S03 on `claude/final-build-tui10`; the rows are its step TUI10S06a, interrupted until 29 December, order 316); the same for list `columns`, detail `sections`, form `sections`. To test once it is in main: a member for whom the calendar's only source is hidden gets no block and no box "settings could not be upgraded"; as the page's root, page and menu item go and the home page passes it over; an admin still sees it.
+- At closing: one line in `autobuild/FABLE_OWED.md` for S06a (review of what the assistant may write, done on Opus at high).
+- Calendar findings of order 274 (a source nobody may read; a phone that scrolls sideways): S05a repaired the phone. The hidden source is confirmed and OPEN, and not ours to build (ruling of 24 Dec: do not touch `packages/config/src/resolve.ts` or `solo-settings.ts`): it is one row, `calendar: { needed: 'sources', tied: [] }`, in TUI10's `packages/config/src/setting-ties.ts` (TUI10S03 on `claude/final-build-tui10`; the rows are closed in 8d35c67cd on `claude/final-build-tui10-d`; never cherry-pick, it comes with main); the same for list `columns`, detail `sections`, form `sections`. To test once it is in main: a member for whom the calendar's only source is hidden gets no block and no box "settings could not be upgraded"; as the page's root, page and menu item go and the home page passes it over; an admin still sees it.
 
 ## Not verified
 
@@ -37,6 +39,7 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 
 ## Traps
 
+- `packages/records/test/rollup/store-answer.test.ts` "memory-separate" ran over its 5 s in two of three full runs of S06a's review (FINDINGS TS9B-16-1), passes alone; not in `KNOWN`, the chain session is asked. The full verify takes 50 to 57 minutes since the merge.
 - Red by chance, pass alone: `packages/db/test/isolation-probe.test.ts` (known race); once `theme-public` and `schedule_slot_unavailable`, cause unknown. The full verify takes about 1,900 s; rebuild `erp_test` first (gate note of every brief).
 - Briefs and plan are guarded while a step is issued. To change them: after the REVIEW agent finished: `pause`, `gate`, edit, `replan`, `resume`, `next`.
 - A second attempt of a Sonnet step starts on Opus high, whatever `ab.mjs` prints.
