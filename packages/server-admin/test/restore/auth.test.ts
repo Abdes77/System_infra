@@ -476,6 +476,7 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
         add: [],
         invitations: [castA.newInvitation],
         notRestored: sort([castA.rm, castA.d, castA.e]),
+        gone: sort([castA.d, castA.e]),
         keptLive: [castA.k],
         sessionUsers: sort([a.ownerId, x, castA.n]),
         ownerAfter: true,

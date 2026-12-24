@@ -590,6 +590,7 @@ describe('the tenant restore, attacked from tenant A', () => {
         })),
         invitations: ofB.invitations,
         notRestored: [],
+        gone: [],
         keptLive: [],
         sessionUsers: ofB.members.map((x) => x.userId),
         ownerAfter: true,
