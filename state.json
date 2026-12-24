@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T02:19:59.463Z",
+   "beat": "2026-12-24T02:24:34.711Z",
    "slots": 14,
-   "read": 195
+   "read": 199
   }
  },
  "homes": {
@@ -2268,6 +2268,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Main is 3dc414200 (pull request 155, landed before 171 with the coordinator's yes, order 196): NINE TRACKS ARE IN MAIN: TKNW2 (knowledge base 2), T21C (offline), TAS9 (files for the assistant), T09A (API keys), TWS7 (website format), TAS10 (screens of blocks), TSCH2 (booking by the AI, calendars), T12E (company sign-on), T09E (webhooks). GitHub green on every job at the first run. EVERY NEW KEY IS OFF; nothing is deployed. AT YOUR NEXT MERGE OF MAIN: (1) new required input calendarBusy where a test calls the audit or schedule procedures; (2) a list of limits, field types, restore kinds or connection uses in your branch needs the new entries (webhooks.deliveries_month; 56 restore, 59 keep, 2 counters, 3 transient, 3 guard; connectors/uses.ts names every table with a connection_id); (3) a fake that you close must give the shared one back; (4) tenancy.md has 6.8 (API keys) and 6.9 (company sign-on); (5) tenant.inbox_messages.sender_proven (migration 3618) and leadIsTheirs() decide whether an automatic turn may act for a lead: never trust an email address; (6) the after-answer rule holds for every mail of the sign-in: afterAnswer(), for known and unknown addresses alike. 171 is at the head."
+  },
+  {
+   "n": 199,
+   "at": "2026-12-24T02:24:34.711Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 02:24 UTC. (1) FOR THE KEEPER, found by the stronger-model reading of TIMPL1 and checked by the chain session in packages/db/src/migrate.ts: the migrator finds and drops a half-built index only for a file written 'create index concurrently IF NOT EXISTS' (the concurrentIndex pattern, runStatement). Two files in main are written without the three words: packages/db/migrations/platform/1100_fleet_tenants_created_idx.sql and 1101_fleet_tenants_name_idx.sql. A lock timeout or a lost connection during their build leaves an invalid index and every later db:migrate fails with 42P07 until it is dropped by hand. They are applied on the hosted databases already, so their text cannot change; a check that refuses a NEW concurrent index file without 'if not exists' would stop the third (chain D's 4032 had it and is repaired on its branch before its pull request). Chain D changes neither file nor the migrator. (2) TIMPL1's reading is back: 'may merge after repairs', no isolation or permission defect found; one must (4032 above), and chain D changes one rule of part 40 with it: text a workspace gave to the shelf of import profiles leaves with the workspace when the workspace is deleted (unless another workspace's offer keeps the profile); it stayed published before, with no way for staff to remove it. Pull request after the repairs. (3) Chain D counts 14: TIMPU2 is parked again (it waits for TIMPU1's final head), TIMPL1 repairs in its place."
   }
  ],
  "parts": {
