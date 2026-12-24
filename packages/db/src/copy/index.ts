@@ -1,6 +1,6 @@
 // The copy engine of a tenant move (docs/design/part-30.md 2.18 to 2.21, 4.4), exported as
-// `@erp/db/copy`. It works on connections of the migrator, which `openCopySide` opens
-// (`replayGenerated` opens its own by the migrator's URLs), so only `tools/` and tests import it
+// `@erp/db/copy`; `runMove` puts its parts together. It works on connections of the migrator, which
+// open.ts opens (`replayGenerated` opens its own by the migrator's URLs), so only `tools/` and tests import it
 // (rule `db-copy-only-tools` of `.dependency-cruiser.cjs`); no app holds such a connection.
 export {
   type CopyProgress,
@@ -28,6 +28,15 @@ export {
   setHosting,
   WindowLockError,
 } from './hosting.ts';
+export {
+  type Move,
+  type MoveDeps,
+  type MoveLimits,
+  type MoveRun,
+  type MoveSides,
+  type MoveStep,
+  runMove,
+} from './move.ts';
 export { type OpenCopySide, openCopySide } from './open.ts';
 export {
   type EstimateWindowOptions,
@@ -48,7 +57,13 @@ export {
   type TableName,
   WHOLE_MAX_ROWS,
 } from './policies.ts';
-export { databaseRefusals, type Refusal, type RefusalCode } from './preflight.ts';
+export {
+  databaseRefusals,
+  type MovePreflightOptions,
+  movePreflight,
+  type Refusal,
+  type RefusalCode,
+} from './preflight.ts';
 export { type ReportingCopySight, reportingCopySees } from './reporting-copy.ts';
 export {
   loadMove,
@@ -57,6 +72,7 @@ export {
   type MoveRow,
   MoveStateError,
   saveCursor,
+  saveError,
   saveStats,
   setState,
 } from './rows.ts';

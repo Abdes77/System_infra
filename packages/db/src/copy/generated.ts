@@ -17,6 +17,8 @@ export interface ReplayGeneratedCopyOptions {
   log?: (line: string) => void;
   /** Where `STANDBY_URLS` is read; default: the process environment. */
   env?: Env;
+  /** How long to wait for the lock of the hourly phase in each database. Default 60 s. */
+  lockWaitMs?: number;
 }
 
 /**
@@ -42,9 +44,9 @@ function failed(cause: unknown): GeneratedFailedError {
   return new GeneratedFailedError(typeof code === 'string' && CODE.test(code) ? code : 'unknown');
 }
 
-// The lock of the hourly phase and of the replay (../generated/replay.ts), waited for as long.
+// The lock of the hourly phase and of the replay (../generated/replay.ts).
 const LOCK = 'erp:migrate:meta';
-const LOCK_WAIT = { ms: 60_000, busy: () => new GeneratedFailedError('lock_busy') };
+const LOCK_WAIT_MS = 60_000;
 
 interface Ledger {
   /** The names of the tenant's rows. */
@@ -55,10 +57,10 @@ interface Ledger {
 
 /**
  * The tenant's ledger in one database, read in one statement: a table the phase is making is
- * either planned still or recorded. `settled`: under the lock of the phase, so nothing is being
- * made.
+ * either planned still or recorded. With `settledMs`, under the lock of the phase, waited for that
+ * long, so nothing is being made.
  */
-async function ledgerOf(url: string, tenantId: string, settled = false): Promise<Ledger> {
+async function ledgerOf(url: string, tenantId: string, settledMs?: number): Promise<Ledger> {
   const sql = connect(url);
   const read = (): Promise<Ledger> =>
     sql.begin(async (tx) => {
@@ -72,7 +74,9 @@ async function ledgerOf(url: string, tenantId: string, settled = false): Promise
       return { names: (row?.names ?? []) as string[], planned: row?.planned === true };
     }) as Promise<Ledger>;
   try {
-    return await (settled ? withTryLock(sql, LOCK, read, LOCK_WAIT) : read());
+    if (settledMs === undefined) return await read();
+    const busy = () => new GeneratedFailedError('lock_busy');
+    return await withTryLock(sql, LOCK, read, { ms: settledMs, busy });
   } finally {
     await sql.end({ timeout: 5 });
   }
@@ -87,20 +91,20 @@ async function ledgerOf(url: string, tenantId: string, settled = false): Promise
 export async function replayGenerated(
   options: ReplayGeneratedCopyOptions,
 ): Promise<ReplayGeneratedResult> {
-  const { from, to, tenantId, log, env = process.env } = options;
+  const { from, to, tenantId, log, env = process.env, lockWaitMs = LOCK_WAIT_MS } = options;
   try {
     const { names, planned } = await ledgerOf(from, tenantId);
     if (names.length === 0 && !planned) return { applied: [], present: [] };
     // A change of structure must reach a standby before its primary, and `pnpm standby:migrate`
     // leaves the generated migrations out.
     if (standbyRefusal(env)) {
-      const wanted = await ledgerOf(from, tenantId, true);
+      const wanted = await ledgerOf(from, tenantId, lockWaitMs);
       const present = new Set((await ledgerOf(to, tenantId)).names);
       if (wanted.names.some((name) => !present.has(name))) {
         throw new GeneratedFailedError('standby_configured');
       }
     }
-    return await replayGeneratedMigrations({ tenantId, from, to, log });
+    return await replayGeneratedMigrations({ tenantId, from, to, log, lockWaitMs });
   } catch (cause) {
     throw failed(cause);
   }

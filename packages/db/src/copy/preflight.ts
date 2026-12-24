@@ -1,8 +1,10 @@
 // Why a pair of databases may not be used for the move of a tenant (docs/design/part-30.md 2.18,
-// 2.19): what the two databases themselves can say. It writes nothing; what needs the registry is
-// checked by the runner of a move, which calls this.
-import type { SqlRunner } from '../contract.ts';
+// 2.19): what the two databases themselves can say (`databaseRefusals`), and with it what the
+// platform database knows (`movePreflight`, for the runner of a move). Nothing here writes.
+import type { MoveState, SqlRunner } from '../contract.ts';
 import { quoteIdent } from '../migrate.ts';
+import { loadSteps } from '../online.ts';
+import { type HostingState, readHosting } from './hosting.ts';
 import {
   type CatalogColumn,
   type CatalogTable,
@@ -14,6 +16,7 @@ import {
   tenantTables,
   WHOLE_MAX_ROWS,
 } from './policies.ts';
+import type { MoveRow } from './rows.ts';
 import { type CopySide, readTenant, writeTenant } from './session.ts';
 
 export type RefusalCode =
@@ -30,7 +33,19 @@ export type RefusalCode =
   | 'generated_failed'
   | 'storage_default_differs'
   | 'logs_flag_differs'
-  | 'target_not_empty';
+  | 'target_not_empty'
+  // Found by `movePreflight` alone.
+  | 'not_migrated'
+  | 'database_state'
+  | 'own_id_differs'
+  | 'route_differs'
+  | 'not_hosted'
+  | 'target_not_served'
+  | 'online_step_running'
+  | 'operation_open'
+  | 'archived_month'
+  // Found by the runner (move.ts) at its start.
+  | 'client_urls_missing';
 
 /** Texts name tables, columns, files, settings and database ids, never a value of a row. */
 export interface Refusal {
@@ -167,16 +182,16 @@ const typeOf = (column: CatalogColumn): string =>
 
 /**
  * Tables on one side only are left to `policy_missing`: they lack an entry or an entry its table.
- * What only the source has of a generated table (columns, or all of it) the replay brings after
- * the first preflight: a difference only when the move resumes.
+ * What only the source has of a generated table (columns, or all of it) the replay brings: a
+ * difference only once it has run.
  */
-function columnDifferences(source: Facts, target: Facts, resuming: boolean): string[] {
+function columnDifferences(source: Facts, target: Facts, replayed: boolean): string[] {
   const targets = new Map(target.catalog.map((t) => [t.name, t]));
   return source.catalog.filter(isCopied).flatMap((table) => {
     const other = targets.get(table.name);
     const generated = isGenerated(table.name);
     const onlySource = (at: string): string[] =>
-      generated && !resuming ? [] : [`${at}: only in "${source.databaseId}"`];
+      generated && !replayed ? [] : [`${at}: only in "${source.databaseId}"`];
     if (!other) return generated ? onlySource(table.name) : [];
     const a = new Map(table.columns.map((c) => [c.name, typeOf(c)]));
     const b = new Map(other.columns.map((c) => [c.name, typeOf(c)]));
@@ -290,13 +305,14 @@ const some = (entries: readonly string[]): string =>
 /**
  * Every reason why `tenantId` may not be moved from `source` to `target`, one entry per code;
  * empty when there is none. `resuming`: the move copied rows already, so the target may hold some.
- * Uses the first lane of each side.
+ * `replayed`: the target has the tenant's generated tables by now (default: when resuming). Uses the
+ * first lane of each side.
  */
 export async function databaseRefusals(
   source: CopySide,
   target: CopySide,
   tenantId: string,
-  { resuming }: { resuming: boolean },
+  { resuming, replayed = resuming }: { resuming: boolean; replayed?: boolean },
 ): Promise<Refusal[]> {
   const from = await factsOf(source, tenantId, { needsStats: true });
   const to = await factsOf(target, tenantId, { needsStats: false });
@@ -328,7 +344,7 @@ export async function databaseRefusals(
     ].map((issue) => `${s.databaseId}: ${issue}`),
   );
   refuse('policy_missing', policies, `the move policies do not fit: ${some(policies)}`);
-  const columns = columnDifferences(from, to, resuming);
+  const columns = columnDifferences(from, to, replayed);
   refuse('columns_differ', columns, `the columns of copied tables differ: ${some(columns)}`);
 
   const wholes = from.catalog
@@ -383,5 +399,216 @@ export async function databaseRefusals(
       `"${to.databaseId}" holds rows of the tenant already: ${some(held)}`,
     );
   }
+  return refusals;
+}
+
+// ---------- what the platform database knows ----------
+
+type Hosted = HostingState | null;
+interface HostedPair {
+  source: readonly Hosted[];
+  target: readonly Hosted[];
+}
+const SERVED: readonly Hosted[] = [null, 'active'];
+
+/** The hosting rows a run may find on both sides, by the state of its move; null: no row. */
+const HOSTED: Record<MoveState, readonly HostedPair[]> = {
+  scheduled: [{ source: SERVED, target: [null, 'moved'] }],
+  // The state is stored before the target's row is set.
+  copying: [{ source: SERVED, target: [null, 'moved', 'incoming'] }],
+  ready: [{ source: SERVED, target: ['incoming'] }],
+  read_only: [{ source: [null, 'active', 'read_only'], target: ['incoming'] }],
+  verifying: [{ source: [null, 'active', 'read_only'], target: ['incoming'] }],
+  switching: [
+    { source: ['read_only'], target: ['incoming', 'active'] },
+    { source: ['active'], target: ['incoming'] },
+  ],
+  switched: [{ source: ['read_only', 'moved'], target: ['active'] }],
+  cleaning: [{ source: ['moved'], target: ['active'] }],
+  done: [],
+  aborted: [],
+  failed: [],
+};
+
+/** The lock `pnpm db:online` holds for its whole run, in the platform database. */
+export const ONLINE_LOCK = 'erp:online:meta';
+
+export interface MovePreflightOptions {
+  /** A connection of the migrator to the platform database, outside a transaction. */
+  platform: SqlRunner;
+  source: CopySide;
+  target: CopySide;
+  move: Pick<MoveRow, 'tenantId' | 'fromDatabaseId' | 'toDatabaseId' | 'state'>;
+  /** As for `databaseRefusals`. */
+  resuming: boolean;
+  replayed?: boolean;
+}
+
+async function isMigrated(side: CopySide): Promise<boolean> {
+  const [row] = await laneOf(side).query<{ migrated: boolean }>(
+    `select to_regclass('meta.schema_migrations') is not null
+        and to_regnamespace('tenant') is not null as migrated`,
+  );
+  return row?.migrated === true;
+}
+
+// Reading the files takes about a second, and a row of an old step would ask for it on every turn.
+let stepFiles: Promise<ReadonlySet<string>> | undefined;
+function knownSteps(): Promise<ReadonlySet<string>> {
+  if (stepFiles) return stepFiles;
+  const read = loadSteps().then((steps) => new Set(steps.map((step) => step.id)));
+  stepFiles = read;
+  read.catch(() => {
+    stepFiles = undefined;
+  });
+  return read;
+}
+
+/** The ids of the online steps that are half done; an old row without a file stays for ever. */
+async function stepsRunning(platform: SqlRunner): Promise<string[]> {
+  const [table] = await platform.query<{ present: boolean }>(
+    `select to_regclass('meta.online_steps') is not null as present`,
+  );
+  if (!table?.present) return [];
+  const rows = await platform.query<{ id: string }>(
+    `select id from meta.online_steps where status = 'running' order by id`,
+  );
+  if (rows.length === 0) return [];
+  const known = await knownSteps();
+  return rows.map((row) => row.id).filter((id) => known.has(id));
+}
+
+/** The archived month parts of the target that hold an audit row of the tenant in the source. */
+async function archivedMonths({ platform, source, move }: MovePreflightOptions): Promise<string[]> {
+  const runs = await platform.query<{ part: string; from: string; to: string }>(
+    `select part, period_from::text as from, period_to::text as to
+       from platform.archive_runs where database_id = $1`,
+    [move.toDatabaseId],
+  );
+  if (runs.length === 0) return [];
+  const within = `a.tenant_id = $1::uuid
+    and a.id >= tenant_fn.uuid7_floor(r."from") and a.id < tenant_fn.uuid7_floor(r."to")`;
+  const found = await readTenant(laneOf(source), move.tenantId, (tx) =>
+    tx.query<{ part: string }>(
+      `select r.part
+         from json_to_recordset($2::text::json) as r(part text, "from" timestamptz, "to" timestamptz)
+        where exists (select from tenant.audit_log_v2 a where ${within})
+           or exists (select from tenant.audit_log a where ${within})
+        order by r.part`,
+      [move.tenantId, JSON.stringify(runs)],
+    ),
+  );
+  return found.map((row) => row.part);
+}
+
+/**
+ * Every reason why the move may not go on now, one entry per code; empty when there is none. Uses
+ * the first lane of each side. A session that holds `ONLINE_LOCK` itself does not refuse itself.
+ */
+export async function movePreflight(options: MovePreflightOptions): Promise<Refusal[]> {
+  const { platform, source, target, move, resuming, replayed } = options;
+  const { tenantId, fromDatabaseId: from, toDatabaseId: to } = move;
+  const refusals: Refusal[] = [];
+  const refuse = (code: RefusalCode, detail: readonly string[], message: string): void => {
+    if (detail.length > 0) refusals.push({ code, message, detail });
+  };
+
+  const states = await platform.query<{ id: string; state: string }>(
+    'select id, state from platform.databases where id in ($1, $2)',
+    [from, to],
+  );
+  const stateOf = new Map(states.map((row) => [row.id, row.state]));
+  const unfit = [
+    ...(['disabled', 'retired', undefined].includes(stateOf.get(from)) ? [from] : []),
+    ...(stateOf.get(to) === 'active' ? [] : [to]),
+  ].map((id) => `${id}: ${stateOf.get(id) ?? 'not registered'}`);
+  refuse('database_state', unfit, `the registry does not allow this move: ${unfit.join('; ')}`);
+
+  const [tenant] = await platform.query<{ database: string }>(
+    'select database_id as database from platform.tenants where id = $1::uuid',
+    [tenantId],
+  );
+  refuse(
+    'route_differs',
+    tenant?.database === from ? [] : [tenant?.database ?? 'no such tenant'],
+    `the tenant does not live in "${from}", the source of this move`,
+  );
+
+  // A lock of the statement's own transaction: free again when it returns.
+  const [online] = await platform.query<{ free: boolean }>(
+    'select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as free',
+    [ONLINE_LOCK],
+  );
+  const running = [...(online?.free ? [] : ['pnpm db:online']), ...(await stepsRunning(platform))];
+  refuse(
+    'online_step_running',
+    running,
+    `an online step is running or half done (end it with \`pnpm db:online\`): ${some(running)}`,
+  );
+
+  const open = await platform.query<{ kind: string }>(
+    `select 'deletion' as kind from platform.tenant_operations
+      where tenant_id = $1::uuid and kind = 'delete' and state in ('queued', 'running')
+     union all
+     select 'restore' from platform.tenant_restore_runs
+      where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')`,
+    [tenantId],
+  );
+  const operations = open.map((row) => row.kind);
+  refuse('operation_open', operations, `the tenant has an open ${operations.join(' and ')}`);
+
+  const bare: string[] = [];
+  for (const side of [source, target]) if (!(await isMigrated(side))) bare.push(side.databaseId);
+  refuse('not_migrated', bare, `run \`pnpm db:migrate\` for ${bare.join(' and ')} first`);
+  // Every other check reads tables of both databases.
+  if (bare.length > 0) return refusals;
+
+  const wrong: string[] = [];
+  for (const side of [source, target]) {
+    const [own] = await laneOf(side).query<{ value: string }>(
+      `select value from hosting.settings where key = 'database_id'`,
+    );
+    if (own?.value !== side.databaseId) {
+      wrong.push(`${side.databaseId}: says ${own ? `"${own.value}"` : 'nothing'}`);
+    }
+  }
+  refuse(
+    'own_id_differs',
+    wrong,
+    `a database does not hold its own id (\`pnpm db:migrate\` writes it): ${wrong.join('; ')}`,
+  );
+
+  const rows = [
+    (await readHosting(laneOf(source), tenantId))?.state ?? null,
+    (await readHosting(laneOf(target), tenantId))?.state ?? null,
+  ] as const;
+  const fits = HOSTED[move.state].some(
+    (pair) => pair.source.includes(rows[0]) && pair.target.includes(rows[1]),
+  );
+  refuse(
+    'not_hosted',
+    fits ? [] : [`${from}: ${rows[0] ?? 'no row'}`, `${to}: ${rows[1] ?? 'no row'}`],
+    `the hosting rows of the tenant do not belong to a move in state ${move.state}`,
+  );
+
+  const [worker] = await laneOf(target).query<{ served: boolean }>(
+    `select exists (select from jobs.workers
+                     where seen_at > now() - interval '5 minutes') as served`,
+  );
+  refuse(
+    'target_not_served',
+    worker?.served ? [] : [to],
+    `no worker was seen in "${to}" in the last 5 minutes, so nobody would run the tenant's jobs there`,
+  );
+
+  const months = await archivedMonths(options);
+  refuse(
+    'archived_month',
+    months,
+    `the tenant has audit rows of months that "${to}" has archived already, or is archiving; they ` +
+      `would never be archived there (the source archives the same months soon): ${some(months)}`,
+  );
+
+  refusals.push(...(await databaseRefusals(source, target, tenantId, { resuming, replayed })));
   return refusals;
 }

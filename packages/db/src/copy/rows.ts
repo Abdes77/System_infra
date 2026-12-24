@@ -173,18 +173,43 @@ async function writeState(
   );
 }
 
-async function save(platform: SqlRunner, id: string, set: string, value: object): Promise<void> {
+async function save(
+  platform: SqlRunner,
+  id: string,
+  set: string,
+  ...values: readonly (string | null)[]
+): Promise<void> {
   const saved = await platform.query(
     `update platform.tenant_moves set ${set}, updated_at = now() where id = $1::uuid returning id`,
-    [id, JSON.stringify(value)],
+    [id, ...values],
   );
   if (saved.length === 0) throw new MoveStateError(id, 'move_state_changed', null);
 }
 
-/** Saves where the copy is, as the key `copy` of the cursor; its other keys stay as they are. */
-export const saveCursor = (platform: SqlRunner, id: string, copy: object): Promise<void> =>
-  save(platform, id, `cursor = jsonb_set(cursor, '{copy}', $2::text::jsonb)`, copy);
+const MERGE_STATS = 'stats = stats || ';
+
+/**
+ * Saves where the copy is, as the key `copy` of the cursor; its other keys stay as they are. The
+ * given keys of the stats are written in the same update, so a count never runs ahead.
+ */
+export const saveCursor = (
+  platform: SqlRunner,
+  id: string,
+  copy: object,
+  stats: object = {},
+): Promise<void> =>
+  save(
+    platform,
+    id,
+    `cursor = jsonb_set(cursor, '{copy}', $2::text::jsonb), ${MERGE_STATS}$3::text::jsonb`,
+    JSON.stringify(copy),
+    JSON.stringify(stats),
+  );
 
 /** Writes the given keys of the stats; the others stay as they are. */
 export const saveStats = (platform: SqlRunner, id: string, stats: object): Promise<void> =>
-  save(platform, id, 'stats = stats || $2::text::jsonb', stats);
+  save(platform, id, `${MERGE_STATS}$2::text::jsonb`, JSON.stringify(stats));
+
+/** Writes why the move does not go on, a code; null clears it. The state stays, whatever it is. */
+export const saveError = (platform: SqlRunner, id: string, error: string | null): Promise<void> =>
+  save(platform, id, 'error = $2::text', error);

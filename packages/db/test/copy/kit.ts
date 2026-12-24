@@ -10,6 +10,7 @@ import type { MoveState, Row, SqlRunner } from '../../src/contract.ts';
 import type { Throttle } from '../../src/copy/bulk.ts';
 import { readHorizon } from '../../src/copy/catchup.ts';
 import { MOVE_POLICIES, type TableName } from '../../src/copy/policies.ts';
+import { loadMove, type MoveRow } from '../../src/copy/rows.ts';
 import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.ts';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
@@ -146,6 +147,28 @@ export async function plantMove(
      values ($1::uuid, 'worker', '{}', now(), now())`,
   );
   return { moveId, tenantId };
+}
+
+/** The row of a move that exists. */
+export async function moveOf(env: Env, moveId: string): Promise<MoveRow> {
+  const move = await withConn('migrator', 'platform', (c) => loadMove(c, moveId), env);
+  if (!move) throw new Error(`there is no move ${moveId}`);
+  return move;
+}
+
+/**
+ * Ends the backend that holds the lock of a move's runner, before it returns: from then on the run
+ * can store nothing, as if its process had been killed at this moment.
+ */
+export function cutRunner(platform: ScratchDb, moveId: string): void {
+  const ended = platform.psql(
+    `select pg_terminate_backend(l.pid, 5000) from pg_locks l
+       join pg_database d on d.oid = l.database and d.datname = current_database()
+      where l.locktype = 'advisory' and l.objsubid = 1 and l.granted
+        and (l.classid::bigint << 32) | l.objid::bigint
+            = hashtextextended('erp:move:${moveId}', 0)`,
+  );
+  if (ended !== 't') throw new Error('cutRunner: no runner holds the move');
 }
 
 /** The backends of this connection's database that hold the tool lock of a tenant, with its mode. */
