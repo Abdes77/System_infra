@@ -300,6 +300,19 @@ describe('the money input: an amount typed before the money context is there', (
     expect(f.select()?.value).toBe('EUR');
   });
 
+  it('nor when the amount is typed on while the context is read anew', async () => {
+    const f = await input(ready(contextOf(['SEK', 'EUR'])));
+    f.type('12');
+    f.choose('EUR');
+    await f.show(LOADING);
+    f.type('13');
+    expect(f.onChange).toHaveBeenLastCalledWith(money(1300, 'EUR'));
+    f.onChange.mockClear();
+    await f.show(ready(contextOf(['SEK', 'EUR'])));
+    expect(f.onChange).not.toHaveBeenCalled();
+    expect(f.select()?.value).toBe('EUR');
+  });
+
   it('a context that fails or is missing changes nothing; one that comes later does', async () => {
     const f = await input(LOADING);
     f.type('12');

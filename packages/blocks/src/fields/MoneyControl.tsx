@@ -74,8 +74,13 @@ export function MoneyControl(props: FieldInputProps) {
     outside.current = value;
     waited.current = false;
   }, [value]);
+  // `holding` without `waited`: the person works in a currency named before the context was lost
+  // (it is read anew after a change of rights); that one stays.
   const isNew = () =>
-    props.currency === undefined && !context && (outside.current ?? null) === null;
+    props.currency === undefined &&
+    !context &&
+    (outside.current ?? null) === null &&
+    (holding === undefined || waited.current);
 
   // Codes that are not usable but were selected here, so that the person can go back to them.
   const [kept, setKept] = useState<readonly string[]>([]);

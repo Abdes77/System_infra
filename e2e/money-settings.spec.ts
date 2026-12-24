@@ -43,7 +43,8 @@ test('money: company, country rules, currency, rate, then an amount and its conv
   // The base is the default company's currency; the new one is the default only when it is the first.
   const before = await ask(page, 'money.context');
   const base: string = before.defaultEntityId === null ? 'SEK' : before.baseCurrency;
-  const second = base === 'EUR' ? 'USD' : 'EUR';
+  // One that is not in use yet, also when another company has it as its base.
+  const second = ['EUR', 'USD', 'GBP'].find((c) => !before.currencies.includes(c)) as string;
 
   // The company: Sweden brings its usual currency along.
   await page.goto(`http://${GALLERY}/settings/legal-entities`);
