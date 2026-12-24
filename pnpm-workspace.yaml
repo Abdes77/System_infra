@@ -128,6 +128,9 @@ catalog:
   "openid-client": 6.9.1
   "@node-saml/node-saml": 5.2.0
   "xml-crypto": 6.4.0
+  # What counts as one emoji and which last labels of a host exist, @erp/posts (TPO9S03a; both MIT).
+  emoji-regex: 11.0.0
+  tlds: 1.261.0
 
 onlyBuiltDependencies:
   - esbuild

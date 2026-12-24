@@ -1,0 +1,27 @@
+{
+  "name": "@erp/posts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./stand-in": "./src/stand-in/index.ts",
+    "./stand-in/contract": "./src/stand-in/contract.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@date-fns/tz": "catalog:",
+    "emoji-regex": "catalog:",
+    "tlds": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "fast-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
