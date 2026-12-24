@@ -171,7 +171,7 @@ describe('the shared stages', () => {
     for (const host of [hostOf(on), 'unknown.example', `nope.${portalDomain()}`]) {
       const res = await get(host, '/api/health');
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ ok: true });
+      expect(await res.json()).toEqual({ ok: true, region: 'eu' });
       expectPortalHeaders(res);
     }
   });

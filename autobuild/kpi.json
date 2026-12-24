@@ -3,31 +3,31 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "3376 cases, 0 failed; tenant tables covered 123 of 123; tenant procedures covered 293 of 293; tenant jobs covered 65 of 65"
+    "detail": "3421 cases, 0 failed; tenant tables covered 123 of 123; tenant procedures covered 294 of 294; tenant jobs covered 65 of 65"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "19573 of 19573 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 11272)"
+    "detail": "19594 of 19594 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 11293)"
   },
   "K3": {
-    "value": 57.2,
+    "value": 50.6,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 57.2 ms, grouped total 906.5 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 56.1 ms; page 21 p95 57.2 ms; count and money sum by status 906.5 ms; count by month 587.5 ms; pages found by walk1 231)"
+    "detail": "list p95 50.6 ms, grouped total 670.8 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 46.5 ms; page 21 p95 50.6 ms; count and money sum by status 670.8 ms; count by month 526.8 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5170 requests (60/s over 86 s; A 1633, B 3537; latency p50 5382 ms, p95 7864 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1199 ms; jobs: 1552 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/0901_api_key_hours.sql, platform/1206_signin_company.sql, platform/3711_knowledge_playbooks.sql, tenant/0900_api_keys.sql, tenant/0902_command_log_principal.sql, tenant/0930_webhooks.sql, tenant/0931_webhook_deliveries_due.sql, tenant/1210_signin_company.sql, tenant/3618_inbox_messages_sender.sql, tenant/3710_knowledge_playbook_overrides.sql, tenant/3730_schedule_calendars.sql, tenant/3731_schedule_holds_caller.sql, tenant/3732_schedule_offers.sql, tenant/3733_schedule_holds_caller_idx.sql, tenant/4630_assistant_files.sql (release before: main at 21abb65dc961)"
+    "detail": "0 failed of 5110 requests (60/s over 85 s; A 914, B 4196; latency p50 25 ms, p95 1183 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 20 open request(s) in 166 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/3110_regions.sql, platform/3111_provision_tenant_region.sql, platform/3112_tenants_region_idx.sql, platform/3113_database_region.sql, platform/3114_database_id_fixed.sql (release before: main at cc4631227492)"
   },
   "K5": {
-    "value": 7.86,
+    "value": 6.58,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 7.86 s end to end, provisioning 1.38 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 6.58 s end to end, provisioning 1.28 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
@@ -42,7 +42,7 @@
     "value": 100,
     "target": "100% of fixtures",
     "pass": true,
-    "detail": "69 of 69 fixture cases open, 0 fail"
+    "detail": "70 of 70 fixture cases open, 0 fail"
   },
   "K8": {
     "value": null,
@@ -63,19 +63,19 @@
     },
     "target": "0 lost, 0 effects twice: 2000 events x 2 jobs, worker killed 5 times",
     "pass": true,
-    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 1883 (42 effects), 1931 (72 effects), 1971 (66 effects), 2016 (74 effects), 2055 (97 effects); 0 lost, 0 database effects twice; all in after 153 s"
+    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 12154 (44 effects), 12203 (57 effects), 12244 (73 effects), 12285 (85 effects), 12326 (33 effects); 0 lost, 0 database effects twice; all in after 148 s"
   },
   "KJ2": {
-    "value": 1.38,
+    "value": 1.31,
     "target": "p95 commit to handler start <= 3 s over 500 events",
     "pass": true,
-    "detail": "p95 1.38 s, p50 0.83 s, max 2.68 s from commit to handler start over 500 events (100 ms apart, one worker)"
+    "detail": "p95 1.31 s, p50 0.78 s, max 2.06 s from commit to handler start over 500 events (100 ms apart, one worker)"
   },
   "KJ3": {
-    "value": 1.07,
+    "value": 1.35,
     "target": "p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs",
     "pass": true,
-    "detail": "p95 1.07 s, p50 0.76 s, max 1.61 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1403 not yet started at the end)"
+    "detail": "p95 1.35 s, p50 0.67 s, max 2.2 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1393 not yet started at the end)"
   },
   "KI1": {
     "value": 385,
@@ -160,13 +160,13 @@
     "value": 30.65,
     "target": "the new plan's features within 60 s of billing.change and of the webhook",
     "pass": true,
-    "detail": "billing.change -> features 30.65 s, customer.subscription.updated -> features 30.55 s (me.get once a second in another process, its tenant state cached)"
+    "detail": "billing.change -> features 30.58 s, customer.subscription.updated -> features 30.65 s (me.get once a second in another process, its tenant state cached)"
   },
   "KB2": {
     "value": 100,
     "target": "100% of the stage matrix, states, staff matrix and billing-role cases",
     "pass": true,
-    "detail": "425 of 425 cases pass: packages/server/test/billing-stage/states.test.ts 97/97, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 270/270, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 425/425"
+    "detail": "473 of 473 cases pass: packages/server/test/billing-stage/states.test.ts 97/97, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 318/318, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 473/473"
   },
   "KB3": {
     "value": {
@@ -180,7 +180,7 @@
     },
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
-    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 9389 (9 sent, 3 open), 9447 (11 sent, 4 open), 9493 (8 sent, 8 open), 9533 (20 sent, 4 open), 9579 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 14907 (4 sent, 4 open), 15014 (8 sent, 8 open), 15058 (20 sent, 4 open), 15110 (8 sent, 4 open), 15156 (12 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   },
   "KTP1": {
     "value": {
@@ -317,5 +317,35 @@
     "target": "per base rate 2, 5, 10, 20, 50, 80, 95 % and offset 0, +2 and -2 points, caps reached with 20 times the units, grades in pairs, traffic in working hours or with an hour of four times the mean, weekends at a fifth: four figures <= 5 %, each count <= 3.5 %, all causes <= 15 %; halved result found in >= 95 % at 5, 20, 80 %; in 14 days after the trial, means 0.1 to 50 and 1, 2, 5, 20 and 200 tenants: a burst sends back <= 1 %, after failures 3, 5 and 10 times as many for good <= 1 % a week from the third week on, one tenant with 60 failing units <= 2 % from 5 tenants on, a breakdown sent back within 15 minutes (median) from a mean of 1 on; under 60 s",
     "pass": false,
     "detail": "105 cells missed of 484; one count: 75 missed, worst 5.7 % (5 % 0 busy: most); all causes: 21 missed, worst 19.7 % (5 % 0 busy: all); halved result found: 1 missed, worst 84.4 % (halved 5 % -2 quiet); breakdown, minutes: 8 missed, worst 96 min (breakdown, mean 1, 2 tenants, peak); 36.7 s"
+  },
+  "KSB1": {
+    "value": 0,
+    "target": "lag under write load: p95 <= 5 s, never above 60 s",
+    "pass": true,
+    "detail": "lag p95 0 s, max 0 s over 14 sample(s) every 2 s under write load"
+  },
+  "KSB2": {
+    "value": 1.6,
+    "target": "disaster switch: scripted stages <= 300 s; sign-in and a known record after; 0 acknowledged writes older than dataUpTo lost",
+    "pass": true,
+    "detail": "disaster switch: scripted stages 1.6 s; sign-in ok; known record ok; 0 of 112 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2026-12-24T04:00:21.160Z)"
+  },
+  "KSB3": {
+    "value": 0.3,
+    "target": "planned switch back: 0 acknowledged writes lost; pause <= 120 s",
+    "pass": true,
+    "detail": "planned switch back: pause 0.3 s (fence to hosting); 0 of 67 acknowledged writes lost"
+  },
+  "KL1": {
+    "value": 0,
+    "target": "0 failed of >= 5000; 0 audit rows lost or doubled; 0 events lost; mismatched 0",
+    "pass": true,
+    "detail": "0 failed of 7574 requests (6477 while the switch ran); audit rows: 0 lost, 0 doubled (875 kept before the switch, 2271 rows of the load's 2271 saves); events: 0 lost, 0 run twice of 2272; mismatched 0; copied 2201, deleted 2201; flag v2"
+  },
+  "KL2": {
+    "value": 3.7,
+    "target": "p95 of a save on v2 at most 10 % above legacy (200 saves each)",
+    "pass": true,
+    "detail": "p95 v2 11.1 ms against legacy 10.7 ms (+3.7 %); p50 v2 8.7 ms, legacy 8.4 ms; 200 saves each, interleaved save by save after 20 untimed, on one database"
   }
 }

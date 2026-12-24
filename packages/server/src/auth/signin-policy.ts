@@ -277,8 +277,8 @@ export interface PolicyOf {
   version: number;
 }
 
-/** The tenant's features as `tenant_runtime` gives them. */
-async function runtimeFeatures(tenantId: string): Promise<readonly string[]> {
+/** A tenant's features as the platform's `tenant_runtime` gives them; no tenant database is opened. */
+export async function runtimeFeatures(tenantId: string): Promise<readonly string[]> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   return runtime?.features ?? [];
 }

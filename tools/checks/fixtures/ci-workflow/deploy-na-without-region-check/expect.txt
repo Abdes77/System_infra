@@ -1,0 +1,1 @@
+must run "node tools/deploy/region-env.mjs --region na" between "vercel pull" and "vercel build"

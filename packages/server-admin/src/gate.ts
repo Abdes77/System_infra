@@ -39,10 +39,17 @@ export interface AdminEnv {
 
 export type AdminErrorCode = keyof typeof ADMIN_ERRORS;
 
-/** The answer for an error code of the staff contract, in the shape of the oRPC protocol. */
-export function adminErrorResponse(code: AdminErrorCode, requestId?: string): Response {
+/**
+ * The answer for an error code of the staff contract, in the shape of the oRPC protocol; `data`
+ * only where the code's own schema has it (`CONFLICT` with a reason).
+ */
+export function adminErrorResponse(
+  code: AdminErrorCode,
+  requestId?: string,
+  data?: { reason: string },
+): Response {
   const { status, message } = ADMIN_ERRORS[code];
-  const body = { json: { defined: true, code, status, message, data: undefined }, meta: [] };
+  const body = { json: { defined: true, code, status, message, data }, meta: [] };
   const headers = new Headers({ 'content-type': 'application/json' });
   if (requestId) headers.set('x-request-id', requestId);
   return new Response(JSON.stringify(body), { status, headers });

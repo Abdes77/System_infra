@@ -15,6 +15,16 @@
       "region": "eu",
       "healthUrl": "https://admin.<domain>/api/health",
       "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"]
+    },
+    {
+      "name": "client-na",
+      "driver": "vercel",
+      "project": "VERCEL_CLIENT_NA_PROJECT_ID",
+      "region": "na",
+      "hostingRegion": "iad1",
+      "optional": true,
+      "healthUrl": "https://na.<domain>/api/health",
+      "variables": ["PLATFORM_DATABASE_URL"]
     }
   ]
 }

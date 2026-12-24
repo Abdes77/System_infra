@@ -41,6 +41,7 @@ import {
   hostingRefusal,
   hostingRefusalResponse,
   logDatabaseMismatch,
+  wrongRegionRefusal,
 } from '../middleware/hosting.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
@@ -152,6 +153,8 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
     // outside a handler: an answer to retry, not a failure, as in the member API. A wrong route
     // stays the internal error and writes its one log line of database ids.
     if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    // A database another region serves: an unknown host, as in the member API.
+    if (wrongRegionRefusal(error)) return errorResponse('NOT_FOUND', undefined, requestId);
     logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     // A connection failure of the database outside a handler (the host, the gate, a sign-in route,

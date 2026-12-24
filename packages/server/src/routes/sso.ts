@@ -30,6 +30,7 @@ import {
   isDbUnavailable,
   normaliseHost,
   TenantBusyError,
+  WrongRegionError,
 } from '@erp/db';
 import type { APIError } from 'better-auth/api';
 import type { Context } from 'hono';
@@ -129,12 +130,14 @@ function refusalCode(error: unknown): string | null {
 
 /**
  * Whether the error says something of the tenant's database and nothing of the person: the cap on
- * database work, a lost connection, a tenant on the move, a wrong route. The app has the one answer
- * to each (../app.ts): `429 TENANT_BUSY`, `503 SERVICE_UNAVAILABLE`, `503 TENANT_MOVING`, 500.
+ * database work, a lost connection, a tenant on the move, a wrong route, a database another region
+ * serves. The app has the one answer to each (../app.ts): `429 TENANT_BUSY`, `503
+ * SERVICE_UNAVAILABLE`, `503 TENANT_MOVING`, 500, `404` as for an unknown host.
  */
 const ofTheDatabase = (error: unknown): boolean =>
   error instanceof TenantBusyError ||
   error instanceof DatabaseMismatchError ||
+  error instanceof WrongRegionError ||
   hostingRefusal(error) !== null ||
   isDbUnavailable(error);
 

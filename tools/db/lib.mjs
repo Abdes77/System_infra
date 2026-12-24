@@ -28,6 +28,11 @@ export const databases = [
   'erp_multi_platform',
   'erp_multi_a',
   'erp_multi_b',
+  // Target `regions`: the platform database, `main` in region `eu` and `na1` in region `na`.
+  // Only created here; tools/db/regions-target.mjs migrates and registers them on first use.
+  'erp_reg_platform',
+  'erp_reg_eu',
+  'erp_reg_na',
   // The target `moved`: tests that make generated tables (design part 33, 2.3).
   'erp_moved_platform',
   'erp_moved_tenant',

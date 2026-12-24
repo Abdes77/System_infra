@@ -10,9 +10,16 @@
 // (`../auth/tenant-data.ts`; users who belong to other tenants keep their account) and writes the
 // `staff_audit` row, whose detail names the organization's `stripe_customer_id` and the
 // `stripe_subscription_id` of every deleted subscription row. A tenant with an open restore run is
-// refused (`CONFLICT` `restore_open`). Only the local tools that delete test tenants with stand-in
+// refused (`CONFLICT` `restore_open`), and so is one of another region than the control plane's
+// (`CONFLICT` `other_region`, `servedElsewhere`). Only the local tools that delete test tenants with stand-in
 // Stripe ids skip the cancelling (`{ cancelSubscriptions: false }`); the procedure never does.
-import { authDb, purgeTenantData, type SqlRunner } from '@erp/db';
+import {
+  authDb,
+  CONTROL_PLANE_REGION,
+  purgeTenantData,
+  type SqlRunner,
+  servingRegion,
+} from '@erp/db';
 import { cancelSubscription, createStripeClient } from '@erp/server';
 import { objectStore } from '@erp/server/adapters';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
@@ -170,14 +177,28 @@ export async function hasOpenRestoreRun(
   return open !== undefined;
 }
 
+/**
+ * The reason `tenants.delete` and `tenants.export` answer (`CONFLICT`) for a tenant another region
+ * than the control plane's serves. The staff server has the object store of the EU only and nothing
+ * takes the workspace's address off its region's hosting project: the deletion would leave its files
+ * and its address behind, the archive would lack its files, both without a word (security review of
+ * track TS7B, F3 and F4). It goes with finding TS7B-F4 of autobuild/FINDINGS.md.
+ */
+export const OTHER_REGION = 'other_region';
+export const servedElsewhere = (region: string): boolean =>
+  servingRegion(region) !== CONTROL_PLANE_REGION;
+
 export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context, errors }) => {
   if (!UUID.test(input.tenantId)) {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
-  const [tenant] = await authDb('admin').query<{ status: string; subdomain: string }>(
-    'select status, subdomain from platform.tenants where id = $1::uuid',
-    [input.tenantId],
-  );
+  const [tenant] = await authDb('admin').query<{
+    status: string;
+    subdomain: string;
+    region: string;
+  }>('select status, subdomain, region from platform.tenants where id = $1::uuid', [
+    input.tenantId,
+  ]);
   if (!tenant) throw errors.NOT_FOUND();
   if (tenant.status !== 'closed') {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'not_closed' }] } });
@@ -187,6 +208,7 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
       data: { issues: [{ path: 'confirmSubdomain', code: 'subdomain_mismatch' }] },
     });
   }
+  if (servedElsewhere(tenant.region)) throw errors.CONFLICT({ data: { reason: OTHER_REGION } });
   // An open restore run (part 38) is ended (`done`, `failed`, `cancelled`) before its tenant goes.
   if (await hasOpenRestoreRun(input.tenantId)) {
     throw errors.CONFLICT({ data: { reason: 'restore_open' } });

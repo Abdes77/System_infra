@@ -306,6 +306,9 @@ jobs:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_CLIENT_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
       VERCEL_ADMIN_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
+      # The North American client project (docs/design/part-31.md 2.20). The gate does not ask for
+      # it: while it is unset the last step is skipped and the rest deploys as before.
+      VERCEL_CLIENT_NA_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_NA_PROJECT_ID }}
       MIGRATED: ${{ needs.migrate.outputs.ran }}
     steps:
       - name: Check the secrets and the migration
@@ -347,6 +350,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
         run: |
           pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          node tools/deploy/region-env.mjs --region eu
           pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
           pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
 
@@ -356,5 +360,17 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
         run: |
           pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      # Last: it rewrites the region in the checkout, and its failure must not hold back the EU.
+      - name: Deploy the North American client app
+        if: steps.gate.outputs.run == 'true' && env.VERCEL_CLIENT_NA_PROJECT_ID != ''
+        env:
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_NA_PROJECT_ID }}
+        run: |
+          node tools/deploy/regions.mjs --region iad1
+          pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          node tools/deploy/region-env.mjs --region na
           pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
           pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"

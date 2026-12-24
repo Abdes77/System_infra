@@ -49,6 +49,7 @@ import {
   hostingRefusal,
   hostingRefusalResponse,
   logDatabaseMismatch,
+  wrongRegionRefusal,
 } from './middleware/hosting.ts';
 import { networkGate } from './middleware/network.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
@@ -247,6 +248,9 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     }
     // The tenant's database refuses the request (a move or restore): an answer to retry, not a failure.
     if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    // A tenant whose database another region serves (an open webhook route, whose tenant comes from
+    // a provider's id): an unknown host.
+    if (wrongRegionRefusal(error)) return errorResponse('NOT_FOUND', undefined, requestId);
     logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId);

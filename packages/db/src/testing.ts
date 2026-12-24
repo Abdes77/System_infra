@@ -340,7 +340,7 @@ export async function poolProbe<R extends Row = Row>(
   const as = role ?? currentDbRole();
   const rows =
     opts?.copy === 'reporting'
-      ? await reportingPool(databaseId).unsafe(text)
+      ? await (await reportingPool(databaseId)).unsafe(text)
       : await tenantStatement(
           await openTenantPool(databaseId, as),
           databaseId,

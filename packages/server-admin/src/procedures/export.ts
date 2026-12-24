@@ -10,7 +10,9 @@
 // sign-in rows (read through `../auth/tenant-data.ts`), every file as an entry of its own (the
 // bytes of `tenant.files` as `files/<id>`, those of the object store as `file_objects/<id>`), and
 // `manifest.json` with the row count of each table. It is the one staff procedure that returns
-// record data, so it is audited.
+// record data, so it is audited. A tenant of another region than the control plane's is refused
+// (`CONFLICT` `other_region`): its files are in its own region's object store, which the staff
+// server does not reach, and an archive without them would look whole.
 //
 // The contract's output of `tenants.export` is an opaque object; the archive cannot travel in an
 // oRPC answer, so `createAdminApp` answers a call of the procedure with `exportResponse` (the same
@@ -25,6 +27,7 @@ import { exportAuthRows } from '../auth/tenant-data.ts';
 import { staffTenantDb } from '../tenant-access.ts';
 import type { AdminContext } from './base.ts';
 import { impl } from './base.ts';
+import { OTHER_REGION, servedElsewhere } from './delete.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -256,28 +259,30 @@ export async function exportTenant(
   await finished;
 }
 
-/** The subdomain of a tenant, or null when there is none. */
-async function subdomainOf(tenantId: string): Promise<string | null> {
-  const [row] = await authDb('admin').query<{ subdomain: string }>(
-    'select subdomain from platform.tenants where id = $1::uuid',
+/** The subdomain and the region of a tenant, or null when there is none. */
+async function tenantRow(tenantId: string): Promise<{ subdomain: string; region: string } | null> {
+  const [row] = await authDb('admin').query<{ subdomain: string; region: string }>(
+    'select subdomain, region from platform.tenants where id = $1::uuid',
     [tenantId],
   );
-  return row?.subdomain ?? null;
+  return row ?? null;
 }
 
 /**
  * The answer of `createAdminApp` to `tenants.export`: the archive as a stream, written while it is
- * read. An unknown tenant or an id that is not a UUID is answered as the router answers it.
+ * read. An unknown tenant, an id that is not a UUID and a tenant of another region are answered as
+ * the router answers them.
  */
 export async function exportResponse(
   input: unknown,
   context: AdminContext,
-  fail: (code: 'VALIDATION' | 'NOT_FOUND') => Response,
+  fail: (code: 'VALIDATION' | 'NOT_FOUND' | 'CONFLICT', data?: { reason: string }) => Response,
 ): Promise<Response> {
   const tenantId = (input as { tenantId?: unknown } | null | undefined)?.tenantId;
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) return fail('VALIDATION');
-  const subdomain = await subdomainOf(tenantId);
-  if (subdomain === null) return fail('NOT_FOUND');
+  const tenant = await tenantRow(tenantId);
+  if (tenant === null) return fail('NOT_FOUND');
+  if (servedElsewhere(tenant.region)) return fail('CONFLICT', { reason: OTHER_REGION });
   // The tenant's own log row first: when it cannot be written nothing is read and no archive is
   // answered.
   const db = await staffTenantDb(context, tenantId, 'export', 'admin');
@@ -288,7 +293,7 @@ export async function exportResponse(
     status: 200,
     headers: {
       'content-type': ARCHIVE_CONTENT_TYPE,
-      'content-disposition': `attachment; filename="${archiveName(subdomain)}"`,
+      'content-disposition': `attachment; filename="${archiveName(tenant.subdomain)}"`,
       'cache-control': 'no-store',
       'x-request-id': context.requestId,
     },
@@ -300,7 +305,12 @@ export const tenantsExport = impl.tenants.export.handler(async ({ input, errors 
   if (!UUID.test(input.tenantId)) {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
-  const subdomain = await subdomainOf(input.tenantId);
-  if (subdomain === null) throw errors.NOT_FOUND();
-  return { contentType: ARCHIVE_CONTENT_TYPE, filename: archiveName(subdomain), stream: true };
+  const tenant = await tenantRow(input.tenantId);
+  if (tenant === null) throw errors.NOT_FOUND();
+  if (servedElsewhere(tenant.region)) throw errors.CONFLICT({ data: { reason: OTHER_REGION } });
+  return {
+    contentType: ARCHIVE_CONTENT_TYPE,
+    filename: archiveName(tenant.subdomain),
+    stream: true,
+  };
 });

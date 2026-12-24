@@ -8,6 +8,10 @@ import { procedure } from '../meta.ts';
 export const SIGNUP_STATUSES = ['started', 'paid', 'trial', 'provisioned'] as const;
 
 export const signup = {
+  /** The regions a new workspace may choose, ids only; `default` is the one without a choice. */
+  regions: procedure({ feature: 'core', scope: 'app', effect: 'read' }).output(
+    z.object({ regions: z.array(z.object({ id: z.string(), default: z.boolean() })) }),
+  ),
   start: procedure({ feature: 'core', scope: 'app', effect: 'change' })
     .input(
       z.object({
@@ -21,6 +25,8 @@ export const signup = {
         planKey: z.string().optional(),
         /** A campaign code (`?offer=` of the link); trimmed and lower-cased. */
         offer: z.string().trim().toLowerCase().max(40).optional(),
+        /** Where the workspace's data is stored, one of `signup.regions`; `eu` when absent. */
+        region: z.string().trim().toLowerCase().max(8).optional(),
       }),
     )
     .output(

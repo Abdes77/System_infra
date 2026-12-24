@@ -6140,6 +6140,56 @@ way while it is parsed (section 6k, "Limits for a server"); and nine accepted de
 section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). At the closing, before `main` was merged: `pnpm verify`
 exit 0 in 1,210 s (63,327 tests), `pnpm test:e2e` exit 0 in 2,012 s (190 tests), K6 navigation p95 54.8 ms, shell 319.71 kB.
 
+## Final build, track TS7B
+
+Track TS7B built the North American region: regions as data (`platform.regions`), the region of a signup and of its tenant, a guard that keeps each deployment to the tenants and databases of its region, loops per region, hostnames on the region's hosting project, the North American deployment in CI and at a switch-over, and two regions on one machine (`pnpm dev:stack --regions`). **While only the EU is open nobody notices anything.** **North America is closed**: the row `na` is not open and `pnpm regions:set --id na --open true` refuses on a hosted platform database; it stays so until tracks TS6B and TS6C have landed and findings `TS7B-F2`, `TS7B-F3` and `TS7B-F4` are repaired. Once it is open, the signup asks where the data is stored (the choice is a procedure today, not a screen), North American workspaces are served in North America, and until TS7E each of their requests also reads the EU platform database. Operating it: `docs/RUNBOOK.md`, "Open the North American region" and "A request reached the wrong region".
+
+Deploy: platform migrations `3110` to `3114` run with the release; `APP_REGION` stays empty on the existing projects. Before it, the read-only query of `docs/HUMAN_TODO.md` `9.TS7B-4`.
+
+| Requirement | Result | Files | Proof | Step |
+| --- | --- | --- | --- | --- |
+| Q31.40 regions as data | met | platform `3110`, `3112` | `packages/db/test/regions/functions.test.ts` | TS7BS01 |
+| Q31.41 region of a new tenant | met | platform `3111` | `packages/db/test/regions/placement.test.ts` | TS7BS09, 12 |
+| Q31.42 regions in code, local target, operator command | met; TS6B takes over Neon's region, no database in an unknown region, the local target through the sealed credential | `packages/db/src/regions.ts`, `tools/regions/set.mjs`, `tools/db/regions-target.mjs` | `agree.test.ts`, `env.test.ts`, `tools/regions/test/set.test.ts`, `tools/db/test/regions-target.slow.test.ts` | TS7BS02, 08, 10, 11, 16c |
+| Q31.43 the guard | met; TS6B takes over the guard over its own connections and the one role check | `regions/guard.ts`, `tenant-db.ts`, `region-scope.ts` | `packages/db/test/regions/guard.test.ts`, `packages/server/test/regions/host-guard.test.ts`, `pool-guard.test.ts`, `cross-region-callers.test.ts` | TS7BS03, 03b, 12 |
+| Q31.44 loops per region | met; TS6B takes over putting its own lists side by side | `region-sweep.ts`, `tools/checks/region-sweeps.mjs` | `loops.test.ts`, `database-loops.test.ts`, `packages/jobs/test/region-loops.test.ts`, `region-databases.test.ts` | TS7BS04, 13 |
+| Q31.45 signup with a region | met as procedures; the radio group and its accessibility scan are deferred (`autobuild/UI_DEFERRED.md`) | `procedures/signup.ts`, `regions/offered.ts` | `packages/server/test/signup/region.test.ts`, `packages/server-admin/test/tenants/region.test.ts` | TS7BS06 |
+| Q31.46 hostnames on the region's project | met against the mock; nothing checked at the provider | `adapters/hosting.ts`, `regions/workspace-host.ts` | `packages/server/test/regions/hosting.test.ts`, `provision.test.ts` | TS7BS05, 12 |
+| Q31.47 the North American deployment | met in the checks; no project exists; TS6B takes over the merged job `migrate` in five fixtures | `.github/workflows/ci.yml`, `tools/deploy/region-env.mjs`, `tools/standby/targets.json` | `pnpm check`, `tools/standby/test/regions.test.ts` | TS7BS14, 17 |
+| Q31.48 local regions | met at API level; no Playwright project `regions` (the screen is deferred) | `tools/dev/region-router.mjs`, `regions-stack.mjs` | `tools/dev/test/regions-signup.slow.test.ts` (suite `regions-signup`) | TS7BS07, 15 |
+| Q31.49 isolation | met; TS6B runs the cases, K1 and K2 again on the joined code | `packages/server/test/isolation/regions.test.ts` | suite `regions-guard`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | TS7BS16, 17 |
+| Q31.50 documents | this section and the added lines of ARCHITECTURE, RUNBOOK, HOWTO, HUMAN_TODO, THREAT_MODEL | `docs/` | `pnpm check` | TS7BS19 |
+
+Independent security reviews of the track: three (`autobuild/archive/TS7B/reports/TS7B-security-review*.md`); the first one's findings were repaired by TS7BS17 or recorded, the rest stands in `autobuild/FINDINGS.md` (`TS7B-F2` to `TS7B-F7`; `F7` is `main`'s own).
+
+Readings of TS7BS18 (`autobuild/archive/TS7B/reports/TS7BS18.md`, 24 December 2026, `main` `9139aec1` merged):
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KRG2 region guard | 100 % of the guard's cases | 18 of 18 | met |
+| KRG3 North American signup | passes | passed; signup 774 ms, provisioning 252 ms, database `na1` | met |
+| K1 isolation | 0 leaks, full coverage | 0 of 3,053 | met |
+| K2 permission matrix | 100 % | 19,063 of 19,063 | met |
+| K4 upgrade under load | 0 failed of at least 5,000 | 0 of 5,106 | met |
+| K3 list speed | not worse than main | list p95 50.6 ms, grouped total 670.8 ms (main 57.2 and 906.5 ms) | met |
+| K5 signup | not worse than main | 6.58 s, provisioning 1.28 s (main 7.86 and 1.38 s) | met |
+| K6 navigation and shell | not worse than main | p95 70.9 ms, shell 321.48 kB (main 102.9 ms, 331.26 kB) | met |
+| K7 fixtures | 100 % | 70 of 70 | met |
+
+`pnpm verify` of TS7BS18: exit 0 in 1,864 s (79,298 tests passed, 51 skipped). The 1,000 s limit of the suite `verify` was **missed**.
+
+After the third merge of `main` (70fff32f, 24 December 2026; `autobuild/archive/TS7B/reports/TS7B-merge-main-3.md`): `pnpm verify` exit 0 in 2,008 s (84,393 tests passed, 62 skipped), `pnpm test:e2e` 191 passed, K1 0 leaks of 3,413 cases, K2 19,594 of 19,594, K4 0 failed of 5,102 requests. K3, K5, K6 and K7 were not measured again.
+
+Suites this track adds, and two of track TS7A that had no row (`docs/acceptance/suites.json`):
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| regions-guard | `pnpm test` over the region tests (`docs/acceptance/suites.json`) | pass |
+| regions-signup | `ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts` | pass |
+| standby | `ERP_SLOW_TESTS=1 pnpm test tools/standby/test` | pass |
+| rehearse:standby | `pnpm rehearse:standby --gate` | pass |
+
+**Not verified:** nothing hosted (Vercel, Neon, DNS), and nothing with TS6B. **What the owner must do:** `docs/HUMAN_TODO.md` `9.TS7B-1` to `9.TS7B-5`, nothing before the first North American customer but `9.TS7B-4`. **UI deferred:** the radio group of regions on the signup page.
 
 ## Final build, track T14N
 

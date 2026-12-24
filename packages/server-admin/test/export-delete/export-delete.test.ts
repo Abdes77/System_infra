@@ -546,6 +546,55 @@ describe('tenant export and deletion', () => {
     expect(await auditRows('tenants.delete', a.tenantId)).toHaveLength(0);
   });
 
+  it('refuses to export or delete a tenant another region serves, before anything is written', async () => {
+    const far = await makeTenant('far', [`${unique('far')}@example.test`]);
+    const object = { tenantId: far.tenantId, fileId: newId() };
+    await store.write({
+      ...object,
+      bytes: new TextEncoder().encode('kept'),
+      contentType: 'text/plain',
+    });
+    expect((await app.call('tenants.close', { tenantId: far.tenantId }, owner.cookie)).status).toBe(
+      200,
+    );
+    const before = await tenantCounts(far.tenantId);
+    const inRegion = (region: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('update platform.tenants set region = $2 where id = $1::uuid', [
+          far.tenantId,
+          region,
+        ]),
+      );
+    // `ca` has no deployment of its own: the one of `na` serves it.
+    for (const region of ['na', 'ca']) {
+      await inRegion(region);
+      const refused = await del(owner, far.tenantId, far.subdomain);
+      expect(refused.status).toBe(409);
+      expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
+      const archive = await exportOf(owner, far.tenantId);
+      expect(archive.status).toBe(409);
+      expect(archive.headers.get('content-disposition')).toBeNull();
+      expect(await archive.json()).toMatchObject({
+        json: { code: 'CONFLICT', data: { reason: 'other_region' } },
+      });
+      // The tenant's own rows too: no log row of a staff member who looked at it.
+      expect(await tenantCounts(far.tenantId)).toEqual(before);
+      expect(await store.read(object)).not.toBeNull();
+      for (const action of ['tenants.delete', 'tenants.export']) {
+        expect(await auditRows(action, far.tenantId)).toEqual([]);
+      }
+      const subscriptions = 'auth.subscription where reference_id = $1::uuid';
+      expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
+    }
+    // A tenant of the EU is answered as before.
+    await inRegion('eu');
+    const archive = await exportOf(owner, far.tenantId);
+    expect(archive.status).toBe(200);
+    await archive.arrayBuffer();
+    expect((await del(owner, far.tenantId, far.subdomain)).status).toBe(200);
+    expect(await store.read(object)).toBeNull();
+  });
+
   it('deletes A completely and changes nothing of B', async () => {
     const before = await tenantCounts(b.tenantId);
     const mailOfB = await mailRows(b.tenantId);

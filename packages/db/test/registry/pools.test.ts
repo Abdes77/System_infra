@@ -15,7 +15,12 @@ import { isDbUnavailable, raisedInTransaction } from '../../src/connection-failu
 import { UnknownDatabaseError } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
-import { databaseUrl, resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
+import {
+  databaseUrl,
+  listDatabases,
+  resetRegistryCaches,
+  tenantDatabaseIds,
+} from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../src/seal.ts';
 import {
   endTenantPools,
@@ -39,7 +44,7 @@ const run = `r${randomBytes(4).toString('hex')}`;
 const id = (suffix: string): string => `${run}${suffix}`;
 const secret = (): string => randomBytes(12).toString('hex');
 
-// Databases named by the client's environment only.
+// Databases the client's environment names, without a credential.
 const EA = id('ea');
 const EB = id('eb');
 const EC = id('ec');
@@ -147,8 +152,9 @@ beforeAll(async () => {
     `insert into platform.databases (id, region, kind, host, state)
      values ($1, 'eu', 'shared', 'local', 'active'), ($2, 'eu', 'dedicated', 'local', 'active'),
             ($3, 'eu', 'restore', 'local', 'active'), ($4, 'eu', 'shared', 'local', 'active'),
-            ($5, 'eu', 'shared', 'local', 'active')`,
-    [SH, DE, RE, W, ROT],
+            ($5, 'eu', 'shared', 'local', 'active'), ($6, 'eu', 'shared', 'local', 'active'),
+            ($7, 'eu', 'shared', 'local', 'active'), ($8, 'eu', 'shared', 'local', 'active')`,
+    [SH, DE, RE, W, ROT, EA, EB, EC],
   );
   for (const db of [SH, DE, RE]) await seal(db, scratchUrl(db));
   await seal(W, wrongUrl(W));
@@ -235,15 +241,53 @@ describe('openTenantPool', () => {
     down.port = '1';
     down.searchParams.set('connect_timeout', '2');
     secrets.push(down.password);
-    const offline: Env = { ...env, CLIENT_PLATFORM_DATABASE_URL: down.toString() };
+    // As the admin: the role `client` needs the database's region first (TS7BS12, the case below).
+    const offline: Env = {
+      ...env,
+      CLIENT_PLATFORM_DATABASE_URL: down.toString(),
+      ADMIN_PLATFORM_DATABASE_URL: down.toString(),
+      [`ADMIN_TENANT_DATABASE_URL_${EA.toUpperCase()}`]: scratchUrl(EA),
+    };
     const started = performance.now();
-    const sql = await openTenantPool(EA, 'client', offline);
+    const sql = await openTenantPool(EA, 'admin', offline);
     expect(performance.now() - started).toBeLessThan(1000);
     expect(await one(sql)).toBe(1);
     // a registry id needs the platform: it is refused, and the error names no URL or password
     const refused = await rejection(openTenantPool(SH, 'client', offline));
     expect(refused).not.toBeInstanceOf(UnknownDatabaseError);
     expectClean(refused);
+  });
+
+  it('refuses the client an id of the environment while its region cannot be read, without a connection', async () => {
+    const down = new URL(platformUrlFor('client', scratch).toString());
+    down.hostname = '127.0.0.1';
+    down.port = '1';
+    down.searchParams.set('connect_timeout', '2');
+    secrets.push(down.password);
+    const app = `offline_${EA}`;
+    const offline: Env = {
+      ...env,
+      CLIENT_PLATFORM_DATABASE_URL: down.toString(),
+      [`CLIENT_TENANT_DATABASE_URL_${EA.toUpperCase()}`]: scratchUrl(app),
+    };
+    const connections = async () =>
+      Number(
+        (
+          await migrator?.unsafe(
+            'select count(*)::int as n from pg_stat_activity where application_name = $1',
+            [`pools_${app}`],
+          )
+        )?.[0]?.n,
+      );
+    const refused = await rejection(openTenantPool(EA, 'client', offline));
+    expect(refused).not.toBeInstanceOf(UnknownDatabaseError);
+    expect(refused.code).toBe('ECONNREFUSED');
+    expectClean(refused);
+    expect(await connections()).toBe(0);
+    // The probe sees the connection the same URL makes once the region can be read.
+    const online = { ...offline, CLIENT_PLATFORM_DATABASE_URL: env.CLIENT_PLATFORM_DATABASE_URL };
+    expect(await one(await openTenantPool(EA, 'client', online))).toBe(1);
+    expect(await connections()).toBe(1);
   });
 
   it('rejects an id that neither the environment nor the registry knows', async () => {
@@ -301,6 +345,7 @@ describe('an authentication failure (28P01) of a sealed URL', () => {
   it('drops a pool tenantPool opened from a stale credential before handing it out', async () => {
     await seal(W, wrongUrl(W));
     await databaseUrl(W, 'client', env);
+    await listDatabases({ role: 'client', env }); // `tenantPool` needs the database's region too
     const stale = tenantPool(W, 'client', env); // opened without a connection
     await seal(W, scratchUrl(W));
     const { outcome, lines } = await refetches(() => openTenantPool(W, 'client', env));

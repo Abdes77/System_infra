@@ -11,7 +11,7 @@ import type { DbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
-  dispatchDatabaseIds,
+  localDispatchIds,
   openQueue,
   type Queue,
   type WorkerKind,
@@ -55,8 +55,9 @@ export interface DrainOptions {
   /** Test seam: a scratch pg-boss schema; its queues were created by the test. */
   schema?: string;
   /**
-   * Test seam: the tenant databases to drain (default: every one with a dispatch URL). A scratch
-   * `schema` exists in one database only, so a test that passes `schema` names that database.
+   * Test seam: the tenant databases to drain (default: `localDispatchIds`, those with a dispatch
+   * URL the deployment's region serves; for the role `admin` of every region). A scratch `schema`
+   * exists in one database only, so a test that passes `schema` names that database.
    */
   databaseIds?: readonly string[];
   /**
@@ -108,10 +109,12 @@ function logError(fields: Record<string, unknown>, error: unknown): void {
 }
 
 /**
- * One bounded pass of the worker's job over the configured tenant databases. A database with a
- * live heartbeat of `kind` is skipped and logs nothing. Throws `DbEnvError` when the dispatch URL
- * is not set and `TypeError` for a database id without one; an error inside one database is
- * logged (`drain.error`) and the next database is tried.
+ * One bounded pass of the worker's job over the tenant databases the deployment's region serves (as
+ * `admin`: over all). A database with a live heartbeat of `kind` is skipped and logs nothing;
+ * without a database nothing runs. Throws `DbEnvError` when the dispatch URL is not set
+ * (`assertDispatchConfigured`: never in a regional deployment) and `TypeError` for a database id
+ * without one; an error inside one database is logged (`drain.error`) and the next database is
+ * tried.
  */
 export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
   const { budgetMs, role, kind, dispatch } = options;
@@ -121,10 +124,11 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
   const started = Date.now();
   const left = () => budgetMs - (Date.now() - started);
   assertDispatchConfigured();
-  const configured = dispatchDatabaseIds();
-  const databaseIds = options.databaseIds ? [...options.databaseIds] : configured;
+  // Given databases stay as given, whatever their region; each needs a dispatch URL.
+  const reachable = await localDispatchIds(undefined, options.databaseIds ? 'admin' : role);
+  const databaseIds = options.databaseIds ? [...options.databaseIds] : reachable;
   for (const databaseId of databaseIds) {
-    if (!configured.includes(databaseId)) {
+    if (!reachable.includes(databaseId)) {
       throw new TypeError(`drainOnce: no dispatch URL for tenant database "${databaseId}"`);
     }
   }

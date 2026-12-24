@@ -905,6 +905,17 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    - Confirm: with 9.T15P-2, the address error, `not_collecting` and `txcd_00000000` are answered
      as the driver maps them (`packages/server/src/adapters/tax-provider-stripe.ts`).
 
+9.TS7B-1 (from TS7BS19, track TS7B) **Open North America**, when the first North American customer signs (D9). Nothing to do until then. North America is closed until tracks TS6B (has joined) and TS6C (is in use) have landed, and findings `TS7B-F2` (Meta's webhook), `TS7B-F3` (generated migrations) and `TS7B-F4` (staff deletion and export) are repaired. Then: a second Vercel project from `apps/client`, the GitHub secret `VERCEL_CLIENT_NA_PROJECT_ID`, the database `na1` (its commands come with track TS6B) and `pnpm regions:set --id na --open true`, as in `docs/RUNBOOK.md`, "Open the North American region". Store `APP_REGION` and `HOSTING_PROJECT_ID` there as plain (not sensitive) variables, or the deploy is refused; keep the project id, `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS` with the variables of the switch-over.
+   - Confirm: `pnpm regions:set --list` shows `na` with `open=yes`, and `https://na.<domain>/api/health` answers `"region":"na"`.
+9.TS7B-2 (from TS7BS19, track TS7B) **A subdomain on another project than the wildcard.** Check at Vercel that `<name>.<tenant-domain>` can be attached to the North American project while `*.<tenant-domain>` stays on the EU one. If not, tell Claude Code: every address is then put on its project one by one. Vendor behaviour not checked.
+   - Confirm: a test name attached to the second project is served by it.
+9.TS7B-3 (from TS7BS19, track TS7B) **The North American providers**, on the North American project: a files bucket in `us-east-1` with malware scanning (`FILES_SCAN=guardduty`), `EMAIL_REGION=us-east-1`, the AI key (`ANTHROPIC_API_KEY`).
+   - Confirm: an upload is scanned, and a sign-in mail of a North American workspace arrives.
+9.TS7B-4 (from TS7BS19, track TS7B) **Claude: before the release that carries track TS7B**, a read-only query on the hosted platform database: `select id, region from platform.databases where region <> 'eu'` and `select region, count(*) from platform.tenants where region <> 'eu' group by region`.
+   - Confirm: both answer no row.
+9.TS7B-5 (from TS7BS19, track TS7B) **Two hosting mistakes no code can see**, to be looked at when the projects are set up: a wrong id in `HOSTING_PROJECT_ID_NA` that is none of the deployment's own ids (always so on the admin project, which has no `HOSTING_PROJECT_ID` to compare with), and a North American project whose only id, under `HOSTING_PROJECT_ID`, is the EU's.
+   - Confirm: each id is compared by eye with the project's id at Vercel.
+
 ## 10. CI workflow
 
 (from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against

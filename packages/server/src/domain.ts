@@ -15,6 +15,7 @@
 // nothing (`deploy-mode-invalid`), and while `DEPLOY_MODE` is set at all the platform's own hosts
 // never resolve to a workspace (`resolveWorkspace`). With `DEPLOY_MODE` unset nothing changes.
 import {
+  appRegionProblem,
   hostChanges,
   platformApi,
   RESERVED_SUBDOMAINS,
@@ -354,11 +355,15 @@ export function staffSettingsRefusal(): SettingsRefusal | null {
 /** The reason `/api/health` gives while `aiTaskOverridesProblem()` is not null. */
 export const AI_TASK_OVERRIDES_INVALID = 'ai-task-overrides-invalid';
 
+/** The reason `/api/health` gives while `appRegionProblem()` is not null. */
+export const APP_REGION_INVALID = 'app-region-invalid';
+
 /**
  * The first unfit setting of the client API, or null: the test hosting mode
  * (`deploy-mode-invalid`), the tenant domain (`tenant-domain-invalid`), the hosting's CNAME
  * target (`hosting-cname-missing`), then the AI task overrides (`ai-task-overrides-invalid`,
- * in every environment: a malformed `AI_TASK_OVERRIDES` would fail every model call).
+ * in every environment: a malformed `AI_TASK_OVERRIDES` would fail every model call), then the
+ * region (`app-region-invalid`, in every environment: a deployment of no region serves nobody).
  */
 export function settingsRefusal(): SettingsRefusal | null {
   const mode = deployModeProblem();
@@ -369,6 +374,8 @@ export function settingsRefusal(): SettingsRefusal | null {
   if (hosting !== null) return { reason: HOSTING_CNAME_MISSING, problem: hosting };
   const overrides = aiTaskOverridesProblem();
   if (overrides !== null) return { reason: AI_TASK_OVERRIDES_INVALID, problem: overrides };
+  const region = appRegionProblem();
+  if (region !== null) return { reason: APP_REGION_INVALID, problem: region };
   return null;
 }
 
