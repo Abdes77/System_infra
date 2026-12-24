@@ -28,7 +28,7 @@ import { DrawerCheck, DrawerCheckNote } from './DrawerCheck.tsx';
 import { EditorDrawer } from './EditorDrawer.tsx';
 import { FormulaInput } from './inputs/FormulaInput.tsx';
 import { issueText } from './issue-text.ts';
-import { needsRole, type RunAs, RunAsPicker } from './RunAsPicker.tsx';
+import { LEGEND, needsRole, type RunAs, RunAsPicker } from './RunAsPicker.tsx';
 import { browserZone, ScheduleFields } from './ScheduleFields.tsx';
 import { useCheck } from './use-workflow-check.ts';
 import { WebhookInputs } from './WebhookInputs.tsx';
@@ -243,7 +243,9 @@ function RecordFields({
         aria-describedby={`${id}-alone`}
         className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
       >
-        <legend className="mb-1 p-0 text-sm font-semibold">{t('trigger.events')}</legend>
+        <legend className="p-0 text-sm font-semibold" style={LEGEND}>
+          {t('trigger.events')}
+        </legend>
         {EVENTS.map((event) => (
           <label key={event} className="flex gap-2 text-sm">
             <input
@@ -261,7 +263,8 @@ function RecordFields({
         </p>
         <ErrorList errors={eventProblems} />
       </fieldset>
-      {value.on.includes('updated') && value.typeId ? (
+      {/* Fields stored without "Changed" narrow the start too: they are shown, not kept unseen. */}
+      {(value.on.includes('updated') || (value.fields?.length ?? 0) > 0) && value.typeId ? (
         <div className="flex min-w-0 flex-col gap-1.5">
           <FieldListPicker
             label={t('trigger.fields')}
@@ -355,7 +358,10 @@ export function TriggerDrawer({ lookups, offText, onClose }: TriggerDrawerProps)
   const { t } = useTranslation('workflowEditor');
   const { id, body, locked, save } = useWorkflowEditor();
   const [trigger, setTrigger] = useState<Trigger>(body.trigger);
-  const [runAs, setRunAs] = useState<RunAs>(body.runAs);
+  /** The role asked for here; null: the rights are those of the draft, also when it is loaded again. */
+  const [chosen, setChosen] = useState<RunAs | null>(null);
+  const asksRole = needsRole(trigger.kind) && body.runAs.kind === 'trigger';
+  const runAs = asksRole && chosen !== null ? chosen : body.runAs;
   const next: WorkflowBody = { ...body, trigger, runAs };
   const parsed = workflowBodySchema.safeParse(next);
   const elsewhere =
@@ -384,13 +390,11 @@ export function TriggerDrawer({ lookups, offText, onClose }: TriggerDrawerProps)
             value={trigger}
             onChange={(value) => {
               setTrigger(value);
-              if (!needsRole(value.kind)) setRunAs(body.runAs);
+              if (!needsRole(value.kind)) setChosen(null);
             }}
           />
         </FormLookupsProvider>
-        {needsRole(trigger.kind) && body.runAs.kind === 'trigger' ? (
-          <RunAsPicker value={runAs} trigger={trigger} onChange={setRunAs} />
-        ) : null}
+        {asksRole ? <RunAsPicker value={runAs} trigger={trigger} onChange={setChosen} /> : null}
       </EditorDrawer>
     </DrawerCheck>
   );

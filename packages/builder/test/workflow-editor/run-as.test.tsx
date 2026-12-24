@@ -37,8 +37,10 @@ async function open(
   runAs: WorkflowBody['runAs'],
   trigger: WorkflowBody['trigger'] = { kind: 'button' },
   options: Parameters<typeof openWorkflows>[0] = {},
+  without: string[] = [],
 ) {
   const source = memorySource({
+    without,
     workflows: [{ id: ON_DEAL, key: 'a_deal', body: flow('Tell sales', trigger, { runAs }) }],
   });
   const opened = await openWorkflows({ source, ...options });
@@ -112,6 +114,70 @@ describe('whose rights', () => {
     expect(role()?.getAttribute('aria-invalid')).toBe('true');
     await save();
     expect(source.calls).toEqual([]);
+  });
+
+  it('says that there is no role yet, and cannot be saved as one', async () => {
+    const source = await open({ kind: 'trigger' }, { kind: 'button' }, {}, [SALES]);
+    expect(slot('run-as-no-roles')).toBeNull();
+    await click(radio('role'));
+    expect(slot('run-as-no-roles')?.textContent).toBe(
+      'There is no role yet. Make one in the section Roles.',
+    );
+    expect([...(role()?.options ?? [])].map((o) => o.value)).toEqual(['']);
+    await save();
+    expect(source.calls).toEqual([]);
+    await click(radio('trigger'));
+    expect(slot('run-as-no-roles')).toBeNull();
+    await save();
+    expect(dialog()).toBeNull();
+    expect(source.calls).toEqual([]);
+  });
+
+  it('says so at once for a schedule, which needs a role', async () => {
+    const source = await open(
+      { kind: 'trigger' },
+      { kind: 'schedule', every: 'hour', minute: 0, timeZone: 'UTC' },
+      {},
+      [SALES],
+    );
+    expect(slot('run-as-no-roles')).not.toBeNull();
+    expect(drawer().querySelector('input[type="radio"]')).toBeNull();
+    await save();
+    expect(source.calls).toEqual([]);
+  });
+
+  it('says a failed check in the drawer, marks nothing, and checks again', async () => {
+    const issue = { path: 'runAs.roleId', code: 'missing_ref' };
+    const check = vi.fn(async () => ({ issues: [issue], features: [] as string[] }));
+    await open({ kind: 'role', roleId: id(99) }, { kind: 'button' }, { check });
+    const says = (text: string) =>
+      vi.waitFor(
+        async () => {
+          await settle();
+          expect(drawer().textContent).toContain(text);
+        },
+        { timeout: 10_000 },
+      );
+    await says('Something it names no longer exists.');
+    check.mockRejectedValueOnce(new Error('server words'));
+    await setValue(role(), SALES);
+    await says('The check for problems did not work.');
+    expect(role()?.getAttribute('aria-invalid')).toBeNull();
+    expect(role()?.value).toBe(SALES);
+    await press(slot('drawer-check-failed')?.querySelector('button'), 'Enter');
+    expect(slot('drawer-check-failed')).toBeNull();
+    await says('Something it names no longer exists.');
+  });
+
+  it('a save of the rights leaves every other member as it was', async () => {
+    const source = await open(
+      { kind: 'trigger' },
+      { kind: 'schedule', every: 'day', hour: 0, minute: 0, timeZone: 'Asia/Tokyo' },
+    );
+    const before = structuredClone(stored(source));
+    await setValue(role(), SALES);
+    await save();
+    expect(stored(source)).toEqual({ ...before, runAs: { kind: 'role', roleId: SALES } });
   });
 
   it('never trades the role of a schedule for the person', async () => {

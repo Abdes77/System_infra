@@ -81,6 +81,11 @@ export function EditorDrawer(props: EditorDrawerProps) {
           data-slot="editor-drawer"
           style={DRAWER}
           {...(description ? {} : { 'aria-describedby': undefined })}
+          onEscapeKeyDown={(e) => {
+            // The drawer hears the key first: with a list open (`RolePicker`) it closes only that.
+            const at = e.target instanceof Element ? e.target : null;
+            if (at?.getAttribute('aria-expanded') === 'true') e.preventDefault();
+          }}
           onOpenAutoFocus={() => {
             discarding.current = false;
             opener.current = document.activeElement as HTMLElement | null;

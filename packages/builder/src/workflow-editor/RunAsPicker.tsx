@@ -12,6 +12,9 @@ import { EditorDrawer } from './EditorDrawer.tsx';
 import { issueText } from './issue-text.ts';
 import { useCheck } from './use-workflow-check.ts';
 
+// The app's build has no class for it here (it reads the classes of `@erp/ui`).
+export const LEGEND = { marginBottom: 4 } as const;
+
 export type RunAs = WorkflowBody['runAs'];
 
 /** A schedule and an incoming call have no person who starts them. */
@@ -77,7 +80,9 @@ export function RunAsPicker({ value, trigger, onChange }: RunAsPickerProps) {
 
   return (
     <fieldset data-slot="run-as" className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-      <legend className="mb-1 p-0 text-sm font-semibold">{t('editor.rights.title')}</legend>
+      <legend className="p-0 text-sm font-semibold" style={LEGEND}>
+        {t('editor.rights.title')}
+      </legend>
       {offersPerson ? (
         <>
           <label className="flex gap-2 text-sm">

@@ -1,7 +1,14 @@
 // The workspace of `fixtures.ts` in a draft kept in memory that applies the operations with the real `applyOps`, and the ways a person acts on the
 // section "Workflows".
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
-import { applyOps, type DraftOp, effectiveConfig, type Grants, type LiveObject } from '@erp/config';
+import {
+  applyOps,
+  type ConfigDoc,
+  type DraftOp,
+  effectiveConfig,
+  type Grants,
+  type LiveObject,
+} from '@erp/config';
 import { act } from 'react';
 import { expect, vi } from 'vitest';
 import {
@@ -23,14 +30,20 @@ export interface SourceOptions {
   workflows?: typeof FOUR;
   issues?: DraftIssue[];
   grants?: Grants;
+  /** Ids of `fixtures.ts` the workspace does not have. */
+  without?: readonly string[];
 }
 
 export function memorySource({
   workflows = FOUR,
   issues = [],
   grants = allGrants(),
+  without = [],
 }: SourceOptions = {}) {
-  const layer = layerOf(workflows);
+  const all = layerOf(workflows);
+  const doc = all.doc as ConfigDoc;
+  const objects = doc.objects.filter((o) => !without.includes(o.id));
+  const layer = { ...all, doc: { ...doc, objects } };
   let state: DraftState = {
     open: false,
     baseVersion: 1,

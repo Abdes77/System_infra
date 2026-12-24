@@ -175,6 +175,17 @@ describe('a record', () => {
     expect(source.calls).toEqual([]);
   });
 
+  it('shows fields stored without "changed", which narrow the start too', async () => {
+    const source = await open({ kind: 'record', typeId: DEAL, on: ['created'], fields: [STAGE] });
+    expect(field('Fields to watch').value).toBe(STAGE);
+    await click(drawer().querySelector('[aria-label="Remove item 1"]'));
+    expect((await saved(source)).trigger).toEqual({
+      kind: 'record',
+      typeId: DEAL,
+      on: ['created'],
+    });
+  });
+
   it('says what a stored trigger names that is gone, at its field', async () => {
     await open({ kind: 'record', typeId: id(99), on: ['created', 'deleted'] });
     await words('The record type that starts it does not exist.');
@@ -193,6 +204,83 @@ describe('a record', () => {
     expect(slot('drawer-save')?.getAttribute('aria-disabled')).toBe('true');
     await save();
     expect(source.calls).toEqual([]);
+  });
+});
+
+describe('an untouched save', () => {
+  const zone = 'Europe/Stockholm';
+  const full: Partial<WorkflowBody> = {
+    description: { en: 'Why', sv: 'Varför' },
+    enabled: true,
+    start: STEP,
+    steps: [{ id: STEP, type: 'wait', hours: 1 }],
+  };
+  const TRIGGERS: [string, WorkflowBody['trigger']][] = [
+    [
+      'a record, every member',
+      {
+        kind: 'record',
+        typeId: DEAL,
+        on: ['updated', 'created'],
+        fields: [TITLE, STAGE],
+        when: { formula: 'title = "a"' },
+      },
+    ],
+    ['a record, no optional member', { kind: 'record', typeId: DEAL, on: ['updated'] }],
+    [
+      'a record, empty members',
+      { kind: 'record', typeId: DEAL, on: ['updated'], fields: [], when: { formula: '' } },
+    ],
+    ['every hour', { kind: 'schedule', every: 'hour', minute: 5, timeZone: zone }],
+    ['every day', { kind: 'schedule', every: 'day', hour: 0, minute: 0, timeZone: 'UTC' }],
+    [
+      'every week',
+      { kind: 'schedule', every: 'week', weekday: 7, hour: 23, minute: 59, timeZone: zone },
+    ],
+    [
+      'every month',
+      { kind: 'schedule', every: 'month', monthDay: 28, hour: 3, minute: 1, timeZone: zone },
+    ],
+    ['a button, every member', { kind: 'button', typeId: DEAL, roles: [SALES] }],
+    ['a button, no optional member', { kind: 'button' }],
+    ['a button, an empty list of roles', { kind: 'button', roles: [] }],
+    ['a call with inputs', { kind: 'webhook', inputs: [{ name: 'a', type: 'date' }] }],
+    ['a call without inputs', { kind: 'webhook', inputs: [] }],
+  ];
+  const RIGHTS: WorkflowBody['runAs'][] = [{ kind: 'trigger' }, { kind: 'role', roleId: SALES }];
+  const table = TRIGGERS.flatMap(([name, trigger]) =>
+    RIGHTS.flatMap((runAs) =>
+      [full, {}].map((more) => ({
+        name: `${name}, ${runAs.kind}, ${more === full ? 'full' : 'bare'} body`,
+        trigger,
+        more: { ...more, runAs },
+      })),
+    ),
+  );
+
+  it.each(table)('sends nothing: $name', async ({ trigger, more }) => {
+    const source = await open(trigger, more);
+    const before = structuredClone(stored(source));
+    expect(slot('drawer-save')?.getAttribute('aria-disabled')).toBeNull();
+    await save();
+    expect(dialog()).toBeNull();
+    expect(source.calls).toEqual([]);
+    expect(stored(source)).toEqual(before);
+  });
+
+  it('and a save of one member leaves every other as it was', async () => {
+    const trigger: WorkflowBody['trigger'] = {
+      kind: 'schedule',
+      every: 'month',
+      monthDay: 28,
+      hour: 3,
+      minute: 1,
+      timeZone: zone,
+    };
+    const source = await open(trigger, full);
+    const before = structuredClone(stored(source));
+    await setValue(field('Minute'), '2');
+    expect(await saved(source)).toEqual({ ...before, trigger: { ...trigger, minute: 2 } });
   });
 });
 
@@ -238,9 +326,20 @@ describe('a schedule', () => {
   });
 
   it('presets the zone of the browser', async () => {
-    await open(CALL);
-    await kind('schedule');
-    expect(field('Time zone').value).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    // Not the zone of the machine: where that is UTC, a fixed `UTC` would pass too.
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const spy = vi
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockImplementation(function (this: Intl.DateTimeFormat) {
+        return { ...real.call(this), timeZone: 'America/Lima' };
+      });
+    try {
+      await open(CALL);
+      await kind('schedule');
+      expect(field('Time zone').value).toBe('America/Lima');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('shows what is stored and sends nothing untouched', async () => {
@@ -360,6 +459,19 @@ describe('a button', () => {
     expect(dialog()).toBeNull();
   });
 
+  it('closes the open list of roles with Escape, not the drawer', async () => {
+    await open({ kind: 'button' });
+    const picker = drawer().querySelector<HTMLElement>('[role="combobox"]') as HTMLElement;
+    await act(async () => picker.focus());
+    expect(picker.getAttribute('aria-expanded')).toBe('true');
+    await press(picker, 'Escape');
+    expect(slot('editor-drawer')).not.toBeNull();
+    expect(focused()).toBe(picker);
+    expect(picker.getAttribute('aria-expanded')).toBe('false');
+    await press(picker, 'Escape');
+    expect(dialog()).toBeNull();
+  });
+
   it('says a role that is gone at the roles', async () => {
     await open({ kind: 'button', roles: [id(99)] });
     await words('Something it names no longer exists.');
@@ -428,6 +540,11 @@ describe('the kind', () => {
     expect(slot('kind-change')?.textContent).toContain('The steps stay.');
     await press(button('Keep it as it is'), 'Enter');
     expect(field('Starts when').value).toBe('record');
+    await kind('button');
+    await press(button('Keep it as it is'), 'Escape');
+    expect(slot('kind-change')).toBeNull();
+    expect(slot('drawer-discard')).toBeNull();
+    expect(field('Starts when').value).toBe('record');
     expect(focused()).toBe(field('Starts when'));
     await kind('button');
     await press(slot('kind-change-confirm'), 'Enter');
@@ -464,6 +581,38 @@ describe('the kind', () => {
     await words('must run with the rights of a role');
     await setValue(byLabel(picker, 'Role'), SALES);
     expect((await saved(source)).runAs).toEqual({ kind: 'role', roleId: SALES });
+  });
+
+  it.each([
+    ['older rights', () => click(box('updated')), { ...record, on: ['created', 'updated'] }, SALES],
+    [
+      'the role asked for here',
+      async () => {
+        await kind('webhook');
+        await setValue(byLabel(slot('run-as') as HTMLElement, 'Role'), SALES);
+      },
+      CALL,
+      id(99),
+    ],
+  ])('never writes %s over a role another person gave it meanwhile', async (...row) => {
+    const [, type, trigger, roleId] = row;
+    const source = await open(record, { runAs: { kind: 'trigger' } });
+    await type();
+    const runAs: WorkflowBody['runAs'] = { kind: 'role', roleId };
+    // Somebody else gives it a role; the draft is loaded again when this save is refused.
+    await source.apply(await source.load(), [
+      { op: 'update', id: ON_DEAL, body: { ...stored(source), runAs } },
+    ]);
+    source.refuse = Object.assign(new Error('x'), {
+      code: 'CONFLICT',
+      data: { reason: 'draft_rev' },
+    });
+    await save();
+    expect(slot('workflow-refused', drawer())).not.toBeNull();
+    source.refuse = null;
+    await save();
+    expect(dialog()).toBeNull();
+    expect(stored(source)).toMatchObject({ trigger, runAs });
   });
 
   it('takes the role back when the kind goes back', async () => {
@@ -523,6 +672,30 @@ describe('the drawer', () => {
     expect(source.calls).toHaveLength(1);
     expect(source.calls[0]).toHaveLength(1);
     expect(focused().dataset.slot).toBe('workflow-edit-trigger');
+  });
+
+  it('says a failed check of what is typed, marks nothing, and checks again', async () => {
+    const issue = { path: 'trigger.typeId', code: 'missing_ref' };
+    const check = vi.fn(async () => ({ issues: [issue], features: [] as string[] }));
+    await open(record, {}, { check });
+    const gone = 'Something it names no longer exists.';
+    await words(gone);
+    check.mockRejectedValueOnce(new Error('server words'));
+    await click(box('updated'));
+    await words('The check for problems did not work.');
+    const note = slot('drawer-check-failed', drawer()) as HTMLElement;
+    expect(note.getAttribute('role')).toBe('alert');
+    expect(note.textContent).not.toContain('server words');
+    expect(drawer().textContent).not.toContain(gone);
+    expect(field('Record type').getAttribute('aria-invalid')).toBeNull();
+    // What was typed can still be saved: the check stops nothing.
+    expect(slot('drawer-save')?.getAttribute('aria-disabled')).toBeNull();
+    await press(button('Check again', note), 'Enter');
+    expect(slot('drawer-check-failed')).toBeNull();
+    // The button went with the note; the focus stays in the drawer.
+    expect(drawer().contains(focused())).toBe(true);
+    await words(gone);
+    expect(box('updated')?.checked).toBe(true);
   });
 
   it('cannot be opened in a read-only workspace', async () => {

@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "01Mqro99RJ4NbdKnPQqjDDt1",
   "lean": true,
-  "current": {
-    "id": "TUI04S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4dd42b7b82379c63a0f30705eb47e77437b73248",
-    "issued": true,
-    "issued_at": "2026-12-24T20:04:19Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "bbbc139486047183bcab826dab30dcfab3c75b9e"
-  },
+  "current": null,
   "steps": {
     "TUI04S01": {
       "status": "done",
@@ -49,8 +39,12 @@
       "review": "applied"
     },
     "TUI04S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T21:40:54Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI04S05": {
       "status": "todo",
@@ -165,5 +159,6 @@
   ],
   "watchdog": "trig_01AMbYTsBuoXnkFAsvYRnxfo",
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-24T11:42:30Z"
+  "taken_over_at": "2026-12-24T11:42:30Z",
+  "reason": "S01d planned after S04"
 }

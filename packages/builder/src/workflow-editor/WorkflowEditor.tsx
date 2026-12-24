@@ -37,6 +37,7 @@ import {
 const CARDS = { gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))' } as const;
 const LIST = { paddingInlineStart: 16 } as const;
 const BAR = { width: 192 } as const;
+const CARD_BUTTON = { marginTop: 12 } as const;
 
 export interface WorkflowEditorContext {
   id: string;
@@ -258,8 +259,10 @@ function StartsCard({ words, ...edit }: CardEdit & { words: string }) {
   const { t } = useTranslation('workflowEditor');
   return (
     <Card slot="workflow-starts" title={t('list.starts')}>
-      <p className="m-0 mb-3 text-sm">{words}</p>
-      <EditButton slot="workflow-edit-trigger" label={t('trigger.edit')} {...edit} />
+      <p className="m-0 text-sm">{words}</p>
+      <div style={CARD_BUTTON}>
+        <EditButton slot="workflow-edit-trigger" label={t('trigger.edit')} {...edit} />
+      </div>
     </Card>
   );
 }
@@ -285,7 +288,7 @@ function RightsCard({ body, ...edit }: CardEdit & { body: WorkflowBody }) {
       {api.workflows ? (
         <p className="m-0 text-sm text-muted-foreground">{t('editor.rights.publish')}</p>
       ) : null}
-      <div className="mt-3">
+      <div style={CARD_BUTTON}>
         <EditButton slot="workflow-edit-rights" label={t('runAs.edit')} {...edit} />
       </div>
     </Card>
