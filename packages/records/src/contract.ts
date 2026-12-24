@@ -23,6 +23,7 @@ export const FIELD_TYPE_KEYS = [
   'multiReference',
   'attachment',
   'orgUnit',
+  'legalEntity',
 ] as const;
 export type FieldTypeKey = (typeof FIELD_TYPE_KEYS)[number];
 
@@ -101,6 +102,7 @@ export const FIELD_TYPES: Readonly<Record<FieldTypeKey, FieldTypeInfo>> = {
   multiReference: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
   attachment: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
   orgUnit: info('uuid', 'id', ID_OPS, 'g'),
+  legalEntity: info('uuid', 'id', ID_OPS, 'g'),
 };
 
 /** The system values of every record: a field name, its column and the type it behaves as (§2.5). */
@@ -176,11 +178,14 @@ export interface FieldDef {
   autoNumber?: {
     prefix?: string;
     digits?: number;
-    /** A number pattern (docs/design/part-07.md 2.27); never together with `prefix` or `digits`. */
+    /**
+     * A number pattern (docs/design/part-07.md 2.27); never together with `prefix` or `digits`.
+     * `{ENTITY}`, `{FY}` and `{FYY}` need `perFieldId` to be a `required` `legalEntity` field.
+     */
     pattern?: string;
     /** A `date` field of the type whose value the pattern's date parts read. */
     dateFieldId?: string;
-    /** A `choice` or `reference` field of the type: one counter per value. */
+    /** A `choice`, `reference` or `legalEntity` field of the type: one counter per value. */
     perFieldId?: string;
   };
   /**
@@ -195,7 +200,20 @@ export interface FieldDef {
   showWhen?: { formula: string };
   /** `orgUnit` only: `create` fills an empty value with the creator's primary unit (§6.8). */
   orgUnitDefault?: 'creator';
+  /**
+   * Classification tags (docs/design/part-12.md 2.12): 1 to `FIELD_TAGS_MAX` entries, each
+   * matching `TAG_PATTERN`, each once. The store never reads them; tag rules (permissions) and the
+   * device copy do. In a `SchemaView` of the configuration they are the field's effective tags:
+   * sorted, and on a computed field the union with those of every field its formula reads.
+   */
+  tags?: string[];
 }
+/** The most tags of one field (docs/design/part-12.md 2.12). */
+export const FIELD_TAGS_MAX = 20;
+/** A tag: built in or the tenant's own, the shape of a short key. */
+export const TAG_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+/** The tags every tenant has (docs/design/part-12.md 2.12); any other tag of `TAG_PATTERN` may be used too. */
+export const BUILT_IN_TAGS = ['personal', 'financial', 'secret'] as const;
 /** A rule of a record type: `check` is a boolean formula that must hold for a record to be saved. */
 export interface RecordRuleDef {
   /** A lower-case UUID, unique within the type. */
@@ -250,6 +268,12 @@ export interface TypePolicy {
   create: AccessRule;
   update: AccessRule;
   delete: AccessRule;
+  /**
+   * Named actions (permissions.md §1.3, §2.2; design part 12, 2.14), keyed by action key: the union
+   * per key like the four actions. An absent `export` is `read`; any other absent key allows
+   * nothing (`namedRule` of `@erp/permissions`).
+   */
+  actions?: Record<string, AccessRule>;
   /** Field ids. */
   hidden: string[];
   /** Field ids. */
@@ -384,6 +408,12 @@ export interface ListQuery {
   cursor?: string;
   limit?: number;
   scope?: QueryScope;
+  /**
+   * §6.2 (design part 12, 2.14): a named action, `export` for a CSV export; absent is `read`. The
+   * list then holds the records on which `read` and this action both hold; a type on which the
+   * action is not allowed is `ForbiddenError`. The cursor belongs to the action too.
+   */
+  action?: string;
 }
 /** §6.13: on a guarded list that finished, the fields whose index would help it. */
 export interface ListNotice {
@@ -438,6 +468,8 @@ export interface TotalsGroup {
   /** One per measure, in the order of the query. */
   values: MeasureValue[];
 }
+/** Why stored totals cannot answer a query, in the order the matcher checks. */
+export type Advice = 'preparing' | 'behind' | 'scope' | 'filter' | 'group' | 'measure' | 'none';
 export interface TotalsResult {
   groups: TotalsGroup[];
   /**
@@ -450,6 +482,16 @@ export interface TotalsResult {
    * 10,000 (records.md §6.7): the number of rows is 10,000 or more.
    */
   capped?: true;
+  /**
+   * Present only on an answer from stored totals (permissions.md §5.2): the ISO instant up to which
+   * every committed change is in it, at most 120 seconds ago; later changes may be in it too.
+   */
+  computedAt?: string;
+  /**
+   * Only with `RecordStoreDeps.explainTotals`, on a total computed live: why stored totals did not
+   * answer. The reason alone: no value, count or field.
+   */
+  advice?: { reason: Advice };
 }
 export interface CreateInput {
   /** A lower-case UUID made by the caller with `newId()`; made by the store when absent. */
@@ -514,7 +556,10 @@ export interface HistoryOptions {
 export interface TotalsOptions {
   /**
    * Computed now, never answered from the totals memory (design part-06 2.6): the browser asks so
-   * for 5 seconds after its own write. Without a memory every total is computed anyway.
+   * for 5 seconds after its own write. Stored totals (`RecordStoreDeps.rollups`) may still answer,
+   * but only when no change of the type is waiting to be added to them: they then hold every
+   * committed change, that write included. Without a memory and stored totals every total is
+   * computed anyway.
    */
   fresh?: boolean;
 }
@@ -557,7 +602,8 @@ export interface RecordStore {
   get(typeId: string, id: string): Promise<RecordRow | null>;
   /**
    * records.md §6.7. With `RecordStoreDeps.totals` an equal total of a caller with an equal key
-   * may come from memory (at most 60 s old); `fresh: true` always computes.
+   * may come from memory (at most 60 s old), and with `RecordStoreDeps.rollups` a total may come
+   * from stored totals (`computedAt`); `fresh: true` is as `TotalsOptions.fresh` says.
    */
   totals(q: TotalsQuery, options?: TotalsOptions): Promise<TotalsResult>;
   labels(typeId: string, ids: string[]): Promise<Record<string, string>>;
@@ -575,6 +621,13 @@ export interface RecordStore {
    * fields the caller may see now. An unknown or unreadable record is `NotFoundError`.
    */
   history(typeId: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
+  /**
+   * records.md §6.16 (design part 12, 2.14): whether the caller may do `action` (one of the four
+   * actions or a named key such as `export`). Without `recordId`, on the type; with it, on that
+   * record, which must exist and be readable by the caller. A named action always needs `read`.
+   * An unknown type is `NotFoundError`; every other refusal is `false`.
+   */
+  allows(typeId: string, action: string, recordId?: string): Promise<boolean>;
   /**
    * records.md §1.9, docs/design/part-07.md 2.21, 4.7: for at most `GET_MANY_IDS_MAX` ids, the
    * values of the type's fields computed on read (`read`), and of its `job` fields that are not
@@ -623,6 +676,16 @@ export interface RecordStoreDeps {
    * request of a tenant with `changes.feed` that is not a preview.
    */
   totals?: RecordStoreTotals;
+  /**
+   * `store.totals` may be answered from stored totals (`totals.rollups`, permissions.md §5.2);
+   * absent: always computed live. What a save, a rule or a formula reads is always computed live.
+   */
+  rollups?: boolean;
+  /**
+   * With `rollups`: a total computed live says in `advice` why stored totals did not answer, on a
+   * type that has some or is large enough for them; for the builder's preview only.
+   */
+  explainTotals?: boolean;
 }
 
 export class NotFoundError extends Error {

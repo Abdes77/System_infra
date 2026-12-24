@@ -22,7 +22,7 @@ import { clearStaffRoleCache } from '../../src/staff-roles.ts';
 import { staffApp } from '../../src/testing.ts';
 import { recordFaults } from './faulty-record.ts';
 import { deleteFigures } from './figures-platform-home.ts';
-import { auditOf, LOOK, NOTHING, staffMember, tenantCookies } from './staff-tools.ts';
+import { auditOf, LOOK, NOTHING, OPENED, staffMember, tenantCookies } from './staff-tools.ts';
 
 vi.mock('@erp/db', async (importOriginal) =>
   (await import('./faulty-record.ts')).faultyRecord(
@@ -119,6 +119,7 @@ beforeEach(async () => {
   [ofA, ofB, ofPlatform] = [await plantedIn(a), await plantedIn(b), await plantedOnPlatform()];
 });
 afterEach(() => {
+  recordFaults.access = false;
   recordFaults.tenant = false;
   recordFaults.staffAudit = false;
 });
@@ -159,8 +160,8 @@ describe('attack 9, the staff and the figures', () => {
         // Not which sources there are: one of the platform's is the id of a tenant.
         expect(JSON.stringify(data)).not.toContain(a.tenantId);
       }
-      // The platform's own tests leave none.
-      const left = 'tenantId' in home ? { staff: [LOOK], tenant: [LOOK] } : NOTHING;
+      // The platform's own tests leave none; in the tenant each request leaves its row, the look one a day.
+      const left = 'tenantId' in home ? { staff: [LOOK], tenant: [OPENED, LOOK, OPENED] } : NOTHING;
       expect(await auditOf(a.tenantId, who.staffId)).toEqual(left);
     }
     expect((await auditOf(b.tenantId, who.staffId)).tenant).toEqual([]);
@@ -175,7 +176,13 @@ describe('attack 9, the staff and the figures', () => {
     );
     for (const answer of answers) expect(answer?.status).toBe(200);
     for (const { staffId } of staff) {
-      expect(await auditOf(a.tenantId, staffId)).toEqual({ staff: [LOOK], tenant: [LOOK] });
+      const { staff: inStaff, tenant } = await auditOf(a.tenantId, staffId);
+      expect(inStaff).toEqual([LOOK]);
+      // The row of each of the ten requests, and one record of the look.
+      expect([...tenant].sort()).toEqual(
+        [LOOK, ...Array.from({ length: 10 }, () => OPENED)].sort(),
+      );
+      expect(tenant[0]).toBe(OPENED);
     }
   });
 
@@ -200,7 +207,7 @@ describe('attack 9, the staff and the figures', () => {
     },
   );
 
-  it.each(['tenant', 'staffAudit'] as const)(
+  it.each(['access', 'tenant', 'staffAudit'] as const)(
     'TAB2 attack 9: a read whose record fails in the half "%s" answers no figure, not one of ten at once either',
     async (half) => {
       const who = staffMember('support');
@@ -218,7 +225,12 @@ describe('attack 9, the staff and the figures', () => {
       recordFaults[half] = false;
       // The next look writes what is missing, once.
       expect((await who.call('report', input)).status).toBe(200);
-      expect(await auditOf(a.tenantId, who.staffId)).toEqual({ staff: [LOOK], tenant: [LOOK] });
+      const { staff, tenant } = await auditOf(a.tenantId, who.staffId);
+      expect(staff).toEqual([LOOK]);
+      expect(tenant.filter((action) => action === LOOK)).toEqual([LOOK]);
+      // The row of a request is there but when it could not be written: then nothing of the ten is.
+      const rows = tenant.filter((action) => action === OPENED);
+      expect(rows).toHaveLength(half === 'access' ? 1 : 11);
     },
   );
 
@@ -238,7 +250,13 @@ describe('attack 9, the staff and the figures', () => {
       }
     }
     // A was looked into, B was not, though its test was named.
-    expect((await auditOf(a.tenantId, who.staffId)).tenant).toEqual([LOOK]);
+    expect((await auditOf(a.tenantId, who.staffId)).tenant).toEqual([
+      OPENED,
+      LOOK,
+      OPENED,
+      OPENED,
+      OPENED,
+    ]);
     expect((await auditOf(b.tenantId, who.staffId)).tenant).toEqual([]);
   });
 

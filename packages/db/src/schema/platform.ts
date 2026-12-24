@@ -6,6 +6,7 @@
 
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -27,11 +28,63 @@ export const platformSchema = pgSchema('platform');
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
-export const databases = platformSchema.table('databases', {
-  id: text('id').primaryKey(),
-  region: text('region').notNull(),
-  note: text('note'),
-});
+// The registry of tenant databases (migration 3000, docs/design/part-30.md 3.1).
+export const databases = platformSchema.table(
+  'databases',
+  {
+    id: text('id').primaryKey(),
+    region: text('region').notNull(),
+    note: text('note'),
+    kind: text('kind', { enum: ['shared', 'dedicated', 'restore'] })
+      .notNull()
+      .default('shared'),
+    host: text('host', { enum: ['neon', 'postgres', 'local'] })
+      .notNull()
+      .default('postgres'),
+    state: text('state', { enum: ['preparing', 'active', 'draining', 'disabled', 'retired'] })
+      .notNull()
+      .default('active'),
+    acceptsNew: boolean('accepts_new').notNull().default(true),
+    maxTenants: integer('max_tenants').notNull().default(2000),
+    maxBytes: bigint('max_bytes', { mode: 'number' }).notNull().default(1099511627776),
+    providerRef: jsonb('provider_ref').notNull().default({}),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }),
+    sizeMeasuredAt: at('size_measured_at'),
+    touchedAt: at('touched_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('databases_kind_check', sql`${t.kind} in ('shared', 'dedicated', 'restore')`),
+    check('databases_host_check', sql`${t.host} in ('neon', 'postgres', 'local')`),
+    check(
+      'databases_state_check',
+      sql`${t.state} in ('preparing', 'active', 'draining', 'disabled', 'retired')`,
+    ),
+    check('databases_max_tenants_check', sql`${t.maxTenants} > 0`),
+    check('databases_max_bytes_check', sql`${t.maxBytes} > 0`),
+    check('databases_provider_ref_check', sql`jsonb_typeof(${t.providerRef}) = 'object'`),
+  ],
+);
+
+// The sealed connection URL of each (database, role). Owned and read by the migrator; erp_admin
+// holds nothing on it and every role reads its own row through `platform_api.database_endpoint`.
+export const databaseCredentials = platformSchema.table(
+  'database_credentials',
+  {
+    databaseId: text('database_id')
+      .notNull()
+      .references(() => databases.id),
+    role: text('role').notNull(),
+    sealed: text('sealed').notNull(),
+    keyId: text('key_id').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.databaseId, t.role] }),
+    check('database_credentials_role_check', sql`${t.role} ~ '^[a-z]{2,16}$'`),
+  ],
+);
 
 export const features = platformSchema.table('features', {
   key: text('key').primaryKey(),
@@ -290,6 +343,122 @@ export const designSettings = platformSchema.table(
 );
 
 /**
+ * The releases of the place catalogue of lead finding (track TLFC, migration 3900): no tenant, at
+ * most one `active`. `cleanedAt`: its files are gone. erp_admin only reads it; the switch is
+ * `platform_api.finder_catalogue_activate`, erp_client reads `platform_api.finder_catalogue_active`.
+ */
+export const finderCatalogues = platformSchema.table(
+  'finder_catalogues',
+  {
+    release: text('release').primaryKey(),
+    source: text('source').notNull(),
+    state: text('state').notNull(),
+    places: bigint('places', { mode: 'number' }),
+    countries: jsonb('countries').notNull().default({}),
+    measured: jsonb('measured').notNull().default({}),
+    importedAt: at('imported_at'),
+    activatedAt: at('activated_at'),
+    cleanedAt: at('cleaned_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'finder_catalogues_release_check',
+      sql`${t.release} ~ '^20[0-9]{2}-[0-9]{2}-[0-9]{2}[.][0-9]{1,3}$'`,
+    ),
+    check('finder_catalogues_source_check', sql`${t.source} in ('overture')`),
+    check(
+      'finder_catalogues_state_check',
+      sql`${t.state} in ('importing', 'ready', 'active', 'old')`,
+    ),
+    check('finder_catalogues_places_check', sql`${t.places} >= 0`),
+    check('finder_catalogues_countries_check', sql`jsonb_typeof(${t.countries}) = 'object'`),
+    check('finder_catalogues_measured_check', sql`jsonb_typeof(${t.measured}) = 'object'`),
+    check(
+      'finder_catalogues_active_files_check',
+      sql`${t.state} <> 'active' or ${t.cleanedAt} is null`,
+    ),
+    uniqueIndex('finder_catalogues_active_idx').on(t.state).where(sql`${t.state} = 'active'`),
+  ],
+);
+
+/**
+ * Every change of lead finding that holds for all tenants (track TLFC, migration 3901), with what
+ * undoes it: no tenant. erp_admin inserts and reads, and never changes a row. `before` and `after`
+ * are null for "no value"; `undoOf` names the change this one undid.
+ */
+export const finderChanges = platformSchema.table(
+  'finder_changes',
+  {
+    id: uuid('id').primaryKey(),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    undoOf: uuid('undo_of').references((): AnyPgColumn => finderChanges.id),
+    createdAt: at('created_at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    check('finder_changes_kind_check', sql`${t.kind} ~ '^[a-z][a-z_]{1,39}$'`),
+    check('finder_changes_subject_check', sql`char_length(${t.subject}) between 1 and 200`),
+    check('finder_changes_before_check', sql`jsonb_typeof(${t.before}) <> 'null'`),
+    check('finder_changes_after_check', sql`jsonb_typeof(${t.after}) <> 'null'`),
+    check('finder_changes_reason_check', sql`char_length(${t.reason}) between 1 and 500`),
+    unique('finder_changes_undo_of_key').on(t.undoOf),
+    index('finder_changes_newest_idx').on(t.createdAt.desc(), t.id.desc()),
+  ],
+);
+
+/**
+ * One row, the id of this database, which the import of the place catalogue writes into the bucket
+ * (migration 3902). Only erp_migrator reads it; `platform_api.finder_database_id` gives the id to
+ * the import.
+ */
+export const finderIdentity = platformSchema.table(
+  'finder_identity',
+  {
+    onlyRow: boolean('only_row').primaryKey().default(true),
+    id: uuid('id').notNull().default(sql`gen_random_uuid()`),
+  },
+  (t) => [check('finder_identity_only_row_check', sql`${t.onlyRow}`)],
+);
+
+/**
+ * The businesses staff took out of the place catalogue (migration 3902): ids and the reason, never a
+ * name or an address, and no tenant. erp_admin reads it and writes it through
+ * `platform_api.finder_removal_add` and `finder_removal_take_back`; the reader of the catalogue
+ * asks `platform_api.finder_removed`. erp_finder_import reads the three columns of ids.
+ */
+export const finderRemovals = platformSchema.table(
+  'finder_removals',
+  {
+    id: uuid('id').primaryKey(),
+    placeId: text('place_id'),
+    source: text('source'),
+    recordId: text('record_id'),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    at: at('at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    check(
+      'finder_removals_names_check',
+      sql`(${t.source} is null) = (${t.recordId} is null) and (${t.placeId} is not null or ${t.source} is not null)`,
+    ),
+    check('finder_removals_place_id_check', sql`char_length(${t.placeId}) between 1 and 200`),
+    check('finder_removals_source_check', sql`char_length(${t.source}) between 1 and 100`),
+    check('finder_removals_record_id_check', sql`char_length(${t.recordId}) between 1 and 500`),
+    check('finder_removals_reason_check', sql`char_length(${t.reason}) between 3 and 500`),
+    unique('finder_removals_place_key').on(t.placeId),
+    unique('finder_removals_record_key').on(t.source, t.recordId),
+    index('finder_removals_newest_idx').on(t.at.desc(), t.id.desc()),
+  ],
+);
+
+/**
  * A provider's account id held by one tenant's inbox channel (track TINB, migration 3600):
  * reached by erp_client only through `platform_api.inbox_route_*`.
  */
@@ -503,6 +672,25 @@ export const oauthStates = platformSchema.table(
 );
 
 /**
+ * The use of one API key in one UTC hour (track T09A, migration 0901); reached by erp_client only
+ * through `platform_api.api_key_usage_*`.
+ */
+export const apiKeyHours = platformSchema.table(
+  'api_key_hours',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    keyId: uuid('key_id').notNull(),
+    hour: at('hour').notNull(),
+    calls: integer('calls').notNull().default(0),
+    errors: integer('errors').notNull().default(0),
+    addresses: text('addresses').array().notNull().default(sql`'{}'::text[]`),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.keyId, t.hour] })],
+);
+
+/**
  * One setting of a preset (track TSET, migration 3791): `plan:<plan key>` or a named preset,
  * written by staff; reached by erp_client only through `platform_api.module_setting_presets_of`.
  */
@@ -528,6 +716,67 @@ export const moduleSettingPresets = platformSchema.table(
       sql`char_length(${t.key}) <= 64 and ${t.key} ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)*$'`,
     ),
     check('module_setting_presets_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+  ],
+);
+
+/**
+ * One version of a segment's industry playbook (track TKNW2, migration 3711), written by staff;
+ * reached by erp_client only through `platform_api.knowledge_playbook_published`.
+ */
+export const knowledgePlaybooks = platformSchema.table(
+  'knowledge_playbooks',
+  {
+    segment: text('segment').notNull(),
+    version: integer('version').notNull(),
+    status: text('status').notNull(),
+    origin: text('origin').notNull(),
+    /** What staff asked for; a generation whose lease was lost starts again from it. */
+    brief: jsonb('brief').notNull().default({}),
+    document: jsonb('document'),
+    sources: jsonb('sources').notNull().default([]),
+    errorCode: text('error_code'),
+    tokens: bigint('tokens', { mode: 'number' }).notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    leaseUntil: at('lease_until'),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    publishedAt: at('published_at'),
+    publishedBy: uuid('published_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.segment, t.version] }),
+    check('knowledge_playbooks_segment_check', sql`${t.segment} ~ '^[a-z][a-z0-9-]{0,39}$'`),
+    check('knowledge_playbooks_version_check', sql`${t.version} >= 1`),
+    check(
+      'knowledge_playbooks_status_check',
+      sql`${t.status} in ('generating', 'draft', 'published', 'retired', 'failed')`,
+    ),
+    check('knowledge_playbooks_origin_check', sql`${t.origin} in ('generated', 'edited')`),
+    check(
+      'knowledge_playbooks_document_check',
+      sql`(${t.document} is not null) = (${t.status} in ('draft', 'published', 'retired'))`,
+    ),
+    check(
+      'knowledge_playbooks_error_check',
+      sql`(${t.errorCode} is not null) = (${t.status} = 'failed')`,
+    ),
+    check('knowledge_playbooks_error_code_check', sql`${t.errorCode} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+    check(
+      'knowledge_playbooks_published_check',
+      sql`${t.publishedAt} is not null or ${t.status} not in ('published', 'retired')`,
+    ),
+    check('knowledge_playbooks_tokens_check', sql`${t.tokens} >= 0`),
+    check('knowledge_playbooks_attempts_check', sql`${t.attempts} >= 0`),
+    check('knowledge_playbooks_document_size', sql`octet_length(${t.document}::text) <= 262144`),
+    check('knowledge_playbooks_brief_size', sql`octet_length(${t.brief}::text) <= 4096`),
+    uniqueIndex('knowledge_playbooks_published_idx')
+      .on(t.segment)
+      .where(sql`${t.status} = 'published'`),
+    uniqueIndex('knowledge_playbooks_generating_idx')
+      .on(t.segment)
+      .where(sql`${t.status} = 'generating'`),
+    index('knowledge_playbooks_lease_idx').on(t.status, t.leaseUntil),
   ],
 );
 

@@ -13,7 +13,7 @@ export const TOTALS_ROLLUPS_PER_TENANT = 24;
 /** A rollup older than this is behind: the live path answers. */
 export const TOTALS_MAX_AGE_SECONDS = 120;
 /** The pause of the upkeep loop when no work is left. */
-export const TOTALS_SYNC_SECONDS = 20;
+export const TOTALS_SYNC_SECONDS = 15;
 /** Records read per backfill batch of the loop. */
 export const TOTALS_BATCH = 1000;
 /** A rollup must save at least one row per this many members, else it is switched off. */

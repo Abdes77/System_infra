@@ -2,6 +2,7 @@
 // (docs/contracts/tenancy.md §3). This is the only way the client role reaches platform data.
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
+import { markInTransaction } from './connection-failure.ts';
 import type {
   BillingAdvance,
   BillingNotice,
@@ -11,6 +12,7 @@ import type {
   BillingStateName,
   Branding,
   CustomDomain,
+  DatabaseEntry,
   DbRole,
   DueDomain,
   EmailDomain,
@@ -34,6 +36,8 @@ import type {
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
+  RecordTypeMoveReport,
+  RecordTypeMoveRequests,
   RevenueEntry,
   RevenueWorkspace,
   Row,
@@ -79,12 +83,52 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'NO_DATABASE',
+  'DATABASE_IN_USE',
+  'DATABASE_NOT_ACTIVE',
   'USER_REQUIRED',
   'INVALID_DRAW',
   'INVALID_UNIT',
   'TEST_TAKEN',
   'INVALID_TOUCH',
+  'INVALID_HOUR',
+  'INVALID_COUNT',
+  'INVALID_RANGE',
 ]);
+
+/**
+ * The key of the lock of staff changes: the same bigint as `STAFF_CHANGE_LOCK_KEY` of
+ * packages/server-admin/src/auth/managers.ts (every staff change holds it exclusively until it
+ * commits). `handoff_staff_allowed` takes it shared before it asks.
+ */
+const STAFF_CHANGE_LOCK_KEY = '7310028786351826534';
+
+/**
+ * The longest a support sign-in waits for a running staff change, in milliseconds: both shared
+ * waits on the lock of staff changes (the redeem's question below and `support.start`'s
+ * `lockStaffChangesShared`). A change holds the lock for the time of one short transaction; one
+ * that does not end must not keep the few connections of the pool, which serves every request.
+ */
+const STAFF_CHANGE_WAIT_MS = 3000;
+let staffChangeWait = STAFF_CHANGE_WAIT_MS;
+
+/** The limit in force for a shared wait on the lock of staff changes, in milliseconds. */
+export function staffChangeWaitMs(): number {
+  return staffChangeWait;
+}
+
+/**
+ * Sets (or with `null` restores) that limit and returns the one it replaces; tests only: they hold
+ * the lock past the limit, and with a short one the staff changes of other test files go on.
+ */
+export function setStaffChangeWaitForTests(ms: number | null): number {
+  const before = staffChangeWait;
+  staffChangeWait = ms ?? STAFF_CHANGE_WAIT_MS;
+  return before;
+}
+
+/** The code of a statement PostgreSQL ended because its `lock_timeout` ran out. */
+const LOCK_NOT_AVAILABLE = '55P03';
 
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
@@ -194,6 +238,23 @@ function toPlatformError(error: unknown): unknown {
     return new PlatformApiError(e.message as PlatformErrorCode);
   }
   return error;
+}
+
+/** A time of a jsonb answer (ISO text with its offset), or null. */
+const timeOf = (value: string | null | undefined): Date | null =>
+  value === null || value === undefined ? null : new Date(value);
+
+/**
+ * A reported type as the SQL function reads it: times as ISO text (UTC); a member the caller
+ * left out stays out, so the function stores its default.
+ */
+function moveReportJson(item: RecordTypeMoveReport): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(item)) {
+    if (value === undefined) continue;
+    out[key] = value instanceof Date ? iso(value) : value;
+  }
+  return out;
 }
 
 const signupOf = (r: Row): Signup => ({
@@ -317,6 +378,8 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
 
 /** Sends one statement with its parameters and answers its rows. */
 type Send = (text: string, params: unknown[]) => Promise<readonly Row[]>;
+/** Runs `ask` in a read committed transaction of its own. */
+type Alone = (ask: (send: Send) => Promise<boolean>) => Promise<boolean>;
 
 /**
  * The typed functions of `platform_api`, called as `role` (default: the process role, `client`
@@ -326,8 +389,13 @@ type Send = (text: string, params: unknown[]) => Promise<readonly Row[]>;
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
-  return apiOver(async (text, params) =>
-    poolOf(role ?? currentDbRole(), env).unsafe<Row[]>(text, params as never[]),
+  const pool = () => poolOf(role ?? currentDbRole(), env);
+  return apiOver(
+    async (text, params) => pool().unsafe<Row[]>(text, params as never[]),
+    (ask) =>
+      pool().begin('isolation level read committed', (tx) =>
+        ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
+      ),
   );
 }
 
@@ -336,13 +404,19 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
  * role: they see what it wrote, and take no second connection of the pool of 4, for which a few
  * such transactions at once would wait for ever. As with every statement of a transaction, one that
  * fails ends it. A function that moves a hostname counts the change before the commit, so its
- * caller calls `noteHostChange` once more after it.
+ * caller calls `noteHostChange` once more after it. `handoff_staff_allowed` needs a transaction of
+ * its own, whose lock limit and snapshots are not those of `tx`: it is refused here.
  */
 export function platformApiIn(tx: SqlRunner): PlatformApi {
-  return apiOver((text, params) => tx.query(text, params));
+  return apiOver(
+    (text, params) => tx.query(text, params),
+    async () => {
+      throw new TypeError('handoff_staff_allowed: only platformApi() has a transaction of its own');
+    },
+  );
 }
 
-function apiOver(send: Send): PlatformApi {
+function apiOver(send: Send, alone: Alone): PlatformApi {
   async function rows(text: string, params: unknown[] = []): Promise<Row[]> {
     try {
       return (await send(text, params)).map((row) => ({ ...row }));
@@ -612,6 +686,30 @@ function apiOver(send: Send): PlatformApi {
       };
       return staff;
     },
+    async handoff_staff_allowed(handoffId) {
+      // The question waits for a staff change that is still running: it takes the lock of staff
+      // changes in its shared form first, in a read committed transaction, and asks in the next
+      // statement, whose snapshot then holds the ban or the role the change committed. Without
+      // the wait, a change that deleted the staff member's support sessions just before the
+      // redeem made its own would leave that session, as the old row still answers true.
+      // Shared holders do not wait for each other. The wait has a limit (`staffChangeWaitMs`); a
+      // question that could not be asked in time is answered `false`, so the redeem fails closed.
+      // The limit is for the lock alone: the question runs with the connection's own setting.
+      try {
+        return await alone(async (ask) => {
+          await ask(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`, []);
+          await ask('select pg_advisory_xact_lock_shared($1::bigint)', [STAFF_CHANGE_LOCK_KEY]);
+          await ask('set local lock_timeout to default', []);
+          const [r] = await ask('select platform_api.handoff_staff_allowed($1::uuid) as allowed', [
+            handoffId,
+          ]);
+          return r?.allowed === true;
+        });
+      } catch (error) {
+        if ((error as { code?: unknown } | null)?.code === LOCK_NOT_AVAILABLE) return false;
+        throw toPlatformError(error);
+      }
+    },
     async signin_session_touch(token) {
       const r = await first('select platform_api.signin_session_touch($1::text) as expires_at', [
         token,
@@ -687,6 +785,32 @@ function apiOver(send: Send): PlatformApi {
       );
       return Number((r as Row).deleted);
     },
+    async signin_sessions_end_method(tenantId, method) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_method($1::uuid, $2::text) as ended',
+        [tenantId, method],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_sso_required(input) {
+      const r = await first(
+        `select platform_api.signin_sessions_sso_required($1::uuid, ${textArray(2)}, $3::uuid,
+           ${textArray(4)}, $5::boolean, $6::int, $7::int, $8::int, $9::text, $10::boolean) as ended`,
+        [
+          input.tenantId,
+          jsonText(input.domains),
+          input.exemptUserId,
+          jsonText(input.methods),
+          input.secondFactor,
+          input.idleSeconds,
+          input.rememberIdleSeconds,
+          input.absoluteSeconds,
+          input.keepToken,
+          input.dryRun,
+        ],
+      );
+      return Number((r as Row).ended);
+    },
     async signin_handoff_create(userId, tenantId, proof) {
       const r = (await first(
         `select * from platform_api.signin_handoff_create($1::uuid, $2::uuid, ${textArray(3)},
@@ -742,6 +866,32 @@ function apiOver(send: Send): PlatformApi {
         latestDay: r.latest_day as string,
         monthSum: Number(r.month_sum),
       }));
+    },
+    async api_key_usage_add(tenantId, keyId, hour, calls, errors, address) {
+      await rows(
+        `select platform_api.api_key_usage_add($1::uuid, $2::uuid, $3::timestamptz, $4::int,
+           $5::int, $6::text)`,
+        [tenantId, keyId, iso(hour), calls, errors, address],
+      );
+    },
+    async api_key_usage_of(tenantId, from, to) {
+      const found = await rows(
+        'select * from platform_api.api_key_usage_of($1::uuid, $2::timestamptz, $3::timestamptz)',
+        [tenantId, iso(from), iso(to)],
+      );
+      return found.map((r) => ({
+        keyId: r.key_id as string,
+        hour: r.hour as Date,
+        calls: Number(r.calls),
+        errors: Number(r.errors),
+        addresses: r.addresses as string[],
+      }));
+    },
+    async api_key_usage_prune(tenantId) {
+      const r = await first('select platform_api.api_key_usage_prune($1::uuid) as deleted', [
+        tenantId,
+      ]);
+      return Number((r as Row).deleted);
     },
     async funnel_track(signupId, tenantId, event: FunnelEvent) {
       const r = await first(
@@ -853,6 +1003,13 @@ function apiOver(send: Send): PlatformApi {
       );
       return (r as Row).released as boolean;
     },
+    async inbox_route_release_channel(tenantId, kind, externalId, channelId) {
+      const r = await first(
+        'select platform_api.inbox_route_release_channel($1::uuid, $2::text, $3::text, $4::uuid) as released',
+        [tenantId, kind, externalId, channelId],
+      );
+      return (r as Row).released as boolean;
+    },
     async inbox_route_find(kind, externalId) {
       const r = await first('select * from platform_api.inbox_route_find($1::text, $2::text)', [
         kind,
@@ -869,6 +1026,40 @@ function apiOver(send: Send): PlatformApi {
         channelId: r.channel_id as string,
         createdAt: r.created_at as Date,
       }));
+    },
+    async record_type_move_report(tenantId, items) {
+      await rows('select platform_api.record_type_move_report($1::uuid, $2::text::jsonb)', [
+        tenantId,
+        jsonText(items.map(moveReportJson)),
+      ]);
+    },
+    async record_type_moves_for(tenantId) {
+      const r = (await first('select platform_api.record_type_moves_for($1::uuid) as moves', [
+        tenantId,
+      ])) as Row;
+      const moves = r.moves as {
+        settings: {
+          autoSwitch: boolean;
+          quietFrom: number;
+          quietTo: number;
+          maxTablesPerDatabase: number;
+        };
+        tablesInDatabase: number;
+        items: Record<string, string | null>[];
+      };
+      return {
+        settings: { ...moves.settings },
+        tablesInDatabase: Number(moves.tablesInDatabase),
+        items: moves.items.map(
+          (i): RecordTypeMoveRequests => ({
+            typeId: i.typeId as string,
+            requestedAt: timeOf(i.requestedAt),
+            confirmedAt: timeOf(i.confirmedAt),
+            cancelRequestedAt: timeOf(i.cancelRequestedAt),
+            retryRequestedAt: timeOf(i.retryRequestedAt),
+          }),
+        ),
+      };
     },
     async script_run_target(tenantId, scriptId, key) {
       const r = await first(
@@ -939,6 +1130,13 @@ function apiOver(send: Send): PlatformApi {
       ]);
       return ((r as Row).preset as string | null) ?? null;
     },
+    async knowledge_playbook_published(segment) {
+      const r = await first(
+        'select version, document from platform_api.knowledge_playbook_published($1::text)',
+        [segment],
+      );
+      return r ? { version: Number(r.version), document: r.document as Json } : null;
+    },
     async schedule_route_claim(tenantId, kind, externalId, connectionId) {
       await rows(
         'select platform_api.schedule_route_claim($1::uuid, $2::text, $3::text, $4::uuid)',
@@ -989,6 +1187,24 @@ function apiOver(send: Send): PlatformApi {
         [kind, testId, version, code, never, tenantId],
       );
       return (r as Row).effect as ExperimentTouchEffect;
+    },
+    async databases_list() {
+      const result = await rows('select * from platform_api.databases_list()');
+      return result.map((r) => ({
+        id: r.id as string,
+        kind: r.kind as DatabaseEntry['kind'],
+        host: r.host as DatabaseEntry['host'],
+        region: r.region as string,
+        state: r.state as DatabaseEntry['state'],
+        acceptsNew: r.accepts_new as boolean,
+        touchedAt: r.touched_at as Date | null,
+      }));
+    },
+    async database_endpoint(databaseId) {
+      const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
+        databaseId,
+      ]);
+      return (r?.sealed as string | null | undefined) ?? null;
     },
     async experiments_open() {
       return (await rows('select * from platform_api.experiments_open()')).map(experimentOf);
@@ -1146,6 +1362,18 @@ function apiOver(send: Send): PlatformApi {
       const r = await first('select platform_api.design_default() as pack');
       return String((r as Row).pack);
     },
+    async finder_catalogue_active() {
+      const r = await first('select platform_api.finder_catalogue_active() as release');
+      return (r as Row).release as string | null;
+    },
+    async finder_catalogue_in_use() {
+      const r = await first('select platform_api.finder_catalogue_in_use() as in_use');
+      return (r as Row).in_use as { release: string; index: Record<string, string> } | null;
+    },
+    async finder_removed(ids) {
+      const r = await first('select platform_api.finder_removed($1::text[]) as removed', [ids]);
+      return (r as Row).removed as string[];
+    },
   };
 }
 
@@ -1179,7 +1407,17 @@ export function authDb(role?: DbRole, env?: Env): AuthDb {
   return {
     query: (text, params) => sqlRunner(pick()).query(text, params),
     async transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
-      return (await pick().begin((tx) => fn(sqlRunner(tx)))) as T;
+      // A failure once `begin` succeeded belongs to a started transaction (connection-failure.ts).
+      let started = false;
+      try {
+        return (await pick().begin((tx) => {
+          started = true;
+          return fn(sqlRunner(tx));
+        })) as T;
+      } catch (failure) {
+        if (started) markInTransaction(failure);
+        throw failure;
+      }
     },
   };
 }

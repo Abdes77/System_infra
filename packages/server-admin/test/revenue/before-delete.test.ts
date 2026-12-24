@@ -12,8 +12,11 @@ import { resetReportThrottle } from '@erp/jobs/testing';
 import { createStripeClient, putChargeRefunds, type StripeClient } from '@erp/server';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { deleteRunner } from '../../src/lifecycle/delete.ts';
+import { createOperation } from '../../src/lifecycle/operations.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import { BEFORE_DELETE_MS, storeRevenueBeforeDelete } from '../../src/revenue/index.ts';
+import { runToEnd, setStatus, stubStores } from '../lifecycle/delete-support.ts';
 import { DAY, revenueRig, seconds } from './rig.ts';
 
 const reported = vi.hoisted(() => vi.fn<(error: unknown, info: { requestId: string }) => void>());
@@ -171,6 +174,20 @@ describe('deleting a company', () => {
     await plant({ refunds: [{ ...refund, created: seconds(PAID) }] });
     await putChargeRefunds({ stripe, platform: platformApi('admin') }, first.charge.id);
     expect(await rowsOf(back)).toEqual([{ source: 'refund', amount: -1000, ...owner }]);
+  });
+
+  it('the deletion operation stores them too, before the rows that name the company go', async () => {
+    const { tenantId, userId, subscription } = await company();
+    const last = await paid(subscription, PAID);
+    stubStores();
+    await setStatus(tenantId, 'closed');
+    const { id } = await createOperation(tenantId, 'delete');
+    expect((await runToEnd(id, { runner: deleteRunner })).state).toBe('done');
+    expect(await isGone(tenantId)).toBe(true);
+    expect(await rowsOf(last.id)).toEqual([
+      { source: 'invoice', amount: 3000, tenant: null, person: userId },
+    ]);
+    expect(reported).not.toHaveBeenCalled();
   });
 
   it('Stripe out of reach does not stop a deletion', async () => {

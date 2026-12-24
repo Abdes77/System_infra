@@ -101,14 +101,14 @@ const holds = (property: (s: Situation, seen: Seen) => void) =>
   );
 
 describe('chooseVersion', () => {
-  it('never gives a dropped version', () => {
-    holds((s, { got }) => {
+  it('never gives a dropped version', async () => {
+    await holds((s, { got }) => {
       expect(s.dropped).not.toContain(got.give);
     });
   });
 
-  it('gives only a version that check was asked for and allowed, with at most two questions', () => {
-    holds((s, { got, checked }) => {
+  it('gives only a version that check was asked for and allowed, with at most two questions', async () => {
+    await holds((s, { got, checked }) => {
       expect([1, 2]).toContain(checked.length);
       if (got.give === 'none') {
         expect(checked).toContain('a');
@@ -120,9 +120,9 @@ describe('chooseVersion', () => {
     });
   });
 
-  it('gives a or none, and draws nothing, when there is no test or it is off, returning or paused', () => {
+  it('gives a or none, and draws nothing, when there is no test or it is off, returning or paused', async () => {
     const seen = new Set<string>();
-    holds((s, { got, draws, checked }) => {
+    await holds((s, { got, draws, checked }) => {
       if (s.isOpen && !s.off && !s.returnWanted && !isPaused(s)) return;
       seen.add(got.why);
       expect(['a', 'none']).toContain(got.give);
@@ -133,8 +133,8 @@ describe('chooseVersion', () => {
     expect([...seen].sort()).toEqual(['no_test', 'none_allowed', 'off', 'paused', 'returning']);
   });
 
-  it('pauses for every reason alone, also a time that cannot be read', () => {
-    holds((s) => {
+  it('pauses for every reason alone, also a time that cannot be read', async () => {
+    await holds((s) => {
       const calm = { ...s, isOpen: true, off: false, returnWanted: false };
       const allowed = { ...calm, answers: { ...s.answers, a: { ok: true } as const } };
       const { got } = run(allowed);
@@ -142,24 +142,24 @@ describe('chooseVersion', () => {
     });
   });
 
-  it('counts the unit in the drawn version whenever one was drawn, and draws once at most', () => {
-    holds((s, { got, draws }) => {
+  it('counts the unit in the drawn version whenever one was drawn, and draws once at most', async () => {
+    await holds((s, { got, draws }) => {
       expect(draws).toBeLessThanOrEqual(1);
       expect(got.counts).toBe(draws === 1 ? s.drawn : null);
     });
   });
 
-  it('gives the version in use to a unit outside the test: the winner only while it is watched', () => {
-    holds((s, { got }) => {
+  it('gives the version in use to a unit outside the test: the winner only while it is watched', async () => {
+    await holds((s, { got }) => {
       if (got.why !== 'not_taking_part') return;
       const isWinner = s.state === 'watching' && s.winner !== null && !s.dropped.includes(s.winner);
       expect(got.give).toBe(isWinner ? s.winner : 'a');
     });
   });
 
-  it('while watching gives nothing only when no version that may stand in is allowed', () => {
+  it('while watching gives nothing only when no version that may stand in is allowed', async () => {
     const seen = new Set<string>();
-    holds((s, { got }) => {
+    await holds((s, { got }) => {
       const isGoing = s.isOpen && !s.off && !s.returnWanted && !isPaused(s);
       if (!isGoing || s.state !== 'watching' || !s.winner || s.dropped.includes(s.winner)) return;
       const refused = (asked: Key) => !s.answers[asked].ok;
@@ -174,8 +174,8 @@ describe('chooseVersion', () => {
     expect([...seen].sort()).toEqual(['for a', 'for b', 'for c', 'for d', 'for null']);
   });
 
-  it('reports the first refusal, and only a refusal', () => {
-    holds((s, { got, checked }) => {
+  it('reports the first refusal, and only a refusal', async () => {
+    await holds((s, { got, checked }) => {
       const refused = checked.find((asked) => !s.answers[asked].ok);
       const first = refused && s.answers[refused];
       expect(got.touch).toEqual(first && !first.ok ? { key: refused, code: first.code } : null);

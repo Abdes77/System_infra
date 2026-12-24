@@ -1,0 +1,11 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Curie;Marie;;;
+FN:Marie Curie
+EMAIL;type=INTERNET;type=HOME;type=pref:marie@example.com
+item1.TEL;type=pref:+33 1 1
+item1.X-ABLabel:Office
+TEL;type=IPHONE;type=CELL;type=VOICE;type=pref:+33 6 2
+item2.ADR;type=HOME;type=pref:;;5 Rue de Rivoli;Paris;;75001;France
+item2.X-ABADR:fr
+END:VCARD

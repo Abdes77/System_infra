@@ -10,6 +10,8 @@ const FOREIGN: IdKind[] = ['memberRowId', 'invitationId', 'subscriptionId'];
 
 const HOUR = 3_600_000;
 const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+/** The start of the current UTC hour. */
+const wholeHour = (): string => new Date(Math.floor(Date.now() / HOUR) * HOUR).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
 /** The SHA-256 (hex) of a text, as OAuth states are stored. */
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -186,6 +188,13 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // Whether the staff member of a support hand-off may still sign in (migration 1204, T12GS01):
+  // an id of another kind, A's or B's, names no hand-off and answers false; it changes nothing.
+  handoff_staff_allowed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   usage_add: {
     args: [
       {
@@ -199,6 +208,30 @@ export const functions: PlatformInputs = {
   // The tenant's measured usage (migration 0620): like usage_add it takes a tenant id and trusts
   // the caller; an id of another kind or of tenant B names no row of A.
   usage_now: {
+    args: [{ type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN }],
+  },
+  // The hourly use of the API keys (T09AS01, migration 0901): like usage_add and usage_now each
+  // function takes a tenant id and trusts the caller (tenancy.md §3); an id of another kind names
+  // no tenant: the add is refused by the foreign key, the read answers no row and the prune deletes
+  // none. The key id is free inside the tenant: with B's id as A's key id the add writes A's row only.
+  api_key_usage_add: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId'] },
+      { type: 'timestamptz', value: () => wholeHour() },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 0 },
+      { type: 'text', value: () => '192.0.2.1' },
+    ],
+  },
+  api_key_usage_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => later(-24 * HOUR) },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  api_key_usage_prune: {
     args: [{ type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN }],
   },
   funnel_track: {
@@ -868,6 +901,22 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // The channel-checked release (TINB2S15a, migration 3610): B's tenant id with A's account, A's
+  // tenant id with B's account, or B's channel id in place of A's: no row of B's matches, so B's
+  // route is never released by A.
+  inbox_route_release_channel: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-route-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+    ],
+  },
   // The webhook finds the route by the provider's account id alone (design D4), read from the
   // unproven body only to find the route and the secret, like `email_send_find`: B's account
   // answers B's tenant and channel, nothing else; the routes of a tenant are listed by its id, as
@@ -885,6 +934,28 @@ export const functions: PlatformInputs = {
     trusted: ['tenantId'],
   },
   inbox_routes_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // Type moves (TS10AS02, migration 3300). The world plants for each tenant a row of its own type
+  // with a staff request. The report trusts the tenant id (as `usage_add`), so only ids of B that
+  // name no tenant replace A's: nothing is written. B's type id under A's tenant id writes a row
+  // of A (no request column) and leaves B's row as it was. The settings and the requests are read
+  // by the tenant id the server passes, as `inbox_routes_of` lists the routes (tenancy.md §3).
+  record_type_move_report: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'jsonb',
+        value: (t) => [{ typeId: t.typeId, state: 'flagged', ddlPending: false, liveCount: 1 }],
+        id: 'typeId',
+        swap: ['typeId', ...FOREIGN],
+      },
+    ],
+  },
+  record_type_moves_for: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
@@ -1039,6 +1110,30 @@ export const functions: PlatformInputs = {
       { type: 'boolean', value: () => true },
     ],
   },
+  // A's tenant id with B's swapped in. It is no dry run, so the method is one no seeded session
+  // holds (`sso`): nothing of B (or of A) ends.
+  signin_sessions_end_method: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'sso' },
+    ],
+  },
+  // A dry run, as `signin_sessions_apply_policy`: it counts, and changes nothing even with B's
+  // tenant id.
+  signin_sessions_sso_required: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text[]', value: () => '{example.test}' },
+      { type: 'uuid', value: () => null },
+      { type: 'text[]', value: () => '{email-code}' },
+      { type: 'boolean', value: () => false },
+      { type: 'int', value: () => 3600 },
+      { type: 'int', value: () => null },
+      { type: 'int', value: () => 86400 },
+      { type: 'text', value: (t) => t.sessionToken },
+      { type: 'boolean', value: () => true },
+    ],
+  },
   signin_handoff_create: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId },
@@ -1138,6 +1233,19 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Industry playbooks (TKNW2S02). A published playbook is platform data of no tenant, read by its
+  // segment: the segment `k1-<tenant id>` (a valid one) carries A's id, and with B's id in its
+  // place the call answers only the playbook of the segment so named, nothing of B's.
+  knowledge_playbook_published: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   // Calendly routes (TSCHS03b). The world plants for each tenant the route `test` /
   // `k1-sroute-<tenant id>` of a connection with the id of its record. With B's tenant id and A's
   // key the claim is ROUTE_TAKEN and the release finds no row of B's; with A's tenant id and B's
@@ -1222,6 +1330,16 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // The registry of tenant databases (track TS6A, migration 3000). `databases_list` takes no
+  // argument and answers database rows only (ids, kinds, hosts, regions, states), nothing of any
+  // tenant. `database_endpoint` answers the caller's own sealed credential of a database id; A's
+  // tenant id rides in that argument, which names no database, so each swap answers null.
+  databases_list: { args: [] },
+  database_endpoint: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
@@ -1287,5 +1405,22 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
     trusted: ['tenantId'],
+  },
+  // The release of the place catalogue in use (migration 3900): no argument, so no id of B to swap;
+  // it answers one release name or null, the same for every caller, as `design_default` does.
+  finder_catalogue_active: { args: [] },
+  // The same with the hashes of its index files (migration 3902).
+  finder_catalogue_in_use: { args: [] },
+  // Which of the given place ids staff took out of the catalogue (migration 3902). A place is of no
+  // tenant; an id of B, of any kind, is no place id and answers an empty list.
+  finder_removed: {
+    args: [
+      {
+        type: 'text[]',
+        value: (t) => `{${t.tenantId}}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
   },
 };

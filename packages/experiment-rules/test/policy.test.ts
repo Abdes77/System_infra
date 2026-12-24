@@ -79,8 +79,8 @@ describe('modeInForce', () => {
     expect(modeInForce(as({}))).toBe('staff_first');
   });
 
-  it('never gives ai_applies for an incomplete list, whatever is stored', () => {
-    fc.assert(
+  it('never gives ai_applies for an incomplete list, whatever is stored', async () => {
+    await fc.assert(
       fc.property(fc.anything(), fc.anything(), fc.anything(), (own, family, isAutomation) => {
         const input = { own, family, isAutomation, complete: false };
         expect(modeInForce(as(input))).toBe('staff_first');
@@ -206,7 +206,7 @@ describe('valueFaults', () => {
     }
   });
 
-  it('accepts no key that missingCodes still names', () => {
+  it('accepts no key that missingCodes still names', async () => {
     const code = fc.constantFrom('cap', 'sw', 'ls', 'floor', 'constructor');
     const key = code.chain((c) => fc.constantFrom(c, `${c}:EUR`, `${c}:SEK`, `${c}:eur`));
     const value: fc.Arbitrary<FactValue> = fc.oneof(
@@ -215,7 +215,7 @@ describe('valueFaults', () => {
       fc.array(fc.constantFrom('a', 'b'), { maxLength: 2 }),
       fc.constantFrom('a', 1.5, Number.NaN),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.subarray([...SPECS, ...ENGINE_LIMITS]),
         fc.dictionary(key, value, { maxKeys: 8 }),
@@ -344,8 +344,8 @@ describe('engineLimitsHold', () => {
     }
   });
 
-  it('holds whatever it cannot read: only a known watcher or two known others are let off', () => {
-    fc.assert(
+  it('holds whatever it cannot read: only a known watcher or two known others are let off', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...junk, 'engine', 'kind'),
         fc.constantFrom(...junk, ...ORIGINS),
@@ -711,10 +711,10 @@ describe('applyRefusal', () => {
     expect(applyRefusal({ ...open, verdict: without('winner') })).toBe('no_winner');
   });
 
-  it('lets only staff pass in the mode staff_first', () => {
+  it('lets only staff pass in the mode staff_first', async () => {
     const key = fc.constantFrom<Key | null>(null, 'a', 'b', 'c', 'd');
     const verdict = fc.constantFrom(...Object.values(VERDICTS));
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom<Origin>(...ORIGINS),
         fc.boolean(),

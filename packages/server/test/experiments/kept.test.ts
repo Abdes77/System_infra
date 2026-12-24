@@ -153,7 +153,7 @@ describe('a fresh caller with a time of his own', () => {
 
   it('never gets the answer of a read that had begun, however short his time is', async () => {
     const { ask, watch } = makeCache();
-    ask();
+    void ask();
     await settled();
     for (const withinMs of [0, 1, 40, 1_500]) {
       const late = watch({ fresh: true, withinMs });

@@ -420,10 +420,21 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     'packages/server/src/email/daily.ts': ['platform:domainFailedMessage'],
     'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
     'packages/server/src/email/settings.ts': ['tenant:member'],
+    // TINB2S16's mailbox proof: the platform's own verification message (catalog text and a
+    // token) to the one address an email channel claims, sent as platform mail as the brief
+    // decides (`docs/HOWTO.md` "Send email"), within three daily limits and the tenant's
+    // suppression list.
+    'packages/server/src/inbox/channels/store.ts': ['platform:mailboxProofMessage'],
     // T06BS09's billing reminders: the owner's billing mail to the person responsible for
     // payment or the admins (docs/HOWTO.md "Send email"), platform mail counted for the tenant.
     'packages/server/src/jobs/billing-notice.ts': ['platform:billingNoticeMessage'],
     'packages/server/src/jobs/invitation-email.ts': ['tenant:member'],
+    // T12ES05: the notice that a verified company sign-on domain lost its verification, to the
+    // tenant's admins: the platform's own notice about the tenant's setup.
+    'packages/server/src/jobs/sso-domains-recheck.ts': ['platform:ssoDomainUnverifiedMessage'],
+    // T12ES07a: the code that links single sign-on to a person who already has an account, to that
+    // person's own address: platform mail like the other sign-in codes.
+    'packages/server/src/sso/identity.ts': ['platform:ssoLinkCodeMessage'],
     // T20AS07's portal emails: the sign-in code is platform mail (a trial tenant's portal users
     // can still sign in); the invitation is tenant mail to someone outside the workspace.
     'packages/server/src/portal/emails.ts': ['platform:portalCodeMessage', 'tenant:external'],
@@ -434,6 +445,8 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     // T08ES06's email step of a workflow: tenant mail to addresses its formulas compute (part 8,
     // 2.38), so it is external.
     'packages/server/src/workflows/steps/email.ts': ['tenant:external'],
+    // T09ES05's alert to a tenant's admins that a webhook was paused (design part 9, 2.19).
+    'packages/server/src/webhooks/pause-alert.ts': ['tenant:member'],
   };
 
   it('names platform: true or a tenant with its audience in every call', () => {

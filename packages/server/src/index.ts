@@ -69,6 +69,7 @@ export {
   tenantDomain,
 } from './domain.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
+export { TOTALS_SYNC_JOB } from './jobs/totals-sync.ts';
 export type {
   AppEnv,
   HostInfo,
@@ -78,6 +79,20 @@ export type {
   UserInfo,
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
+export {
+  retryAfterOf,
+  SERVICE_RETRY_AFTER_SECONDS,
+  serviceUnavailable,
+  serviceUnavailableError,
+} from './middleware/errors.ts';
+export {
+  hostingRefusal,
+  hostingRefusalError,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
+  TENANT_MOVING_RETRY_SECONDS,
+  withRetryAfter,
+} from './middleware/hosting.ts';
 export { type ErrorReporter, reportError } from './middleware/report.ts';
 export { STAFF_FEATURE } from './middleware/workspace.ts';
 export {
@@ -89,6 +104,20 @@ export {
   rateSourceFor,
   usableCurrencies,
 } from './money/index.ts';
+export {
+  type AppliedPack,
+  appliedPacks,
+  definePackApplier,
+  type EntityPackAnswer,
+  entityPack,
+  type PackApplier,
+  type PackApplierAnswer,
+  type PackApplierContext,
+  type PackArea,
+  packAppliers,
+  packRegistry,
+  requirePack,
+} from './packs/index.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,
@@ -117,6 +146,7 @@ export {
   SettingNotEditableError,
   SettingNotFoundError,
 } from './settings-module/index.ts';
+export { publishedConfigOf } from './usage-sweep.ts';
 export {
   DEFAULT_WORKFLOW_LIMITS,
   WORKFLOW_LIMIT_KEYS,

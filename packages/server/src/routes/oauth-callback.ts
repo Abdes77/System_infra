@@ -8,12 +8,14 @@
 //   (its hostname alone names the tenant), never on the app host even under a preview tenant (else
 //   `404`). The starter's session finishes the
 //   flow; the browser goes back to `/settings/connections?oauth=ok` or
-//   `?oauth=failed&code=<code>` on this host.
+//   `?oauth=failed&code=<code>` on this host. From outside the workspace's network allow-list the
+//   session finishes nothing: `403 NETWORK_NOT_ALLOWED`, the state left for a try from inside.
 //
 // Every answer of both is `cache-control: no-store` and `referrer-policy: no-referrer` (as the
 // hand-off redemption) and echoes nothing of the request but, on the forward, the state and code
 // the finish needs. Neither route logs its query string; a thrown error is logged only through
 // `scrubError`.
+import { isDbUnavailable } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import {
   finishOAuthFlow,
@@ -23,10 +25,11 @@ import {
 } from '../connectors/oauth/callback.ts';
 import { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH } from '../connectors/oauth/redirect.ts';
 import { platformAppHost, resolveWorkspace } from '../domain.ts';
-import { fail, internalError } from '../middleware/errors.ts';
+import { fail, internalError, serviceUnavailable } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
 
-const PRIVATE: Readonly<Record<string, string>> = {
+/** What an answer to an address with a code or a state in it carries (`./sso.ts` too). */
+export const PRIVATE: Readonly<Record<string, string>> = {
   'cache-control': 'no-store',
   'referrer-policy': 'no-referrer',
 };
@@ -36,7 +39,7 @@ function answer(status: number, headers: Record<string, string>, body: string | 
 }
 
 /** An answer of the shared error forms, made private like every other answer here. */
-function privately(response: Response): Response {
+export function privately(response: Response): Response {
   for (const [name, value] of Object.entries(PRIVATE)) response.headers.set(name, value);
   return response;
 }
@@ -71,7 +74,12 @@ export const oauthCallbackRoute: RouteModule = {
         return location === null ? invalidState() : redirect(location);
       } catch (error) {
         console.error(`oauth callback: ${scrubError(error)}`);
-        return privately(internalError(c.get('requestId')));
+        // Nothing was used up by the peek: while the database refuses connections (design part 31,
+        // 2.10) the same address works again shortly.
+        const requestId = c.get('requestId');
+        return privately(
+          isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId),
+        );
       }
     });
 
@@ -98,6 +106,7 @@ export const oauthCallbackRoute: RouteModule = {
           query,
         });
         if (outcome.kind === 'invalid') return invalidState();
+        if (outcome.kind === 'network') return privately(fail(c, 'NETWORK_NOT_ALLOWED'));
         return backToSettings(outcome.kind === 'ok' ? null : outcome.code);
       } catch (error) {
         console.error(`oauth finish: ${scrubError(error)}`);

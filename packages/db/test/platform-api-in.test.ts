@@ -67,6 +67,15 @@ describe('platformApiIn', () => {
     expect(inside).toEqual(outside);
   });
 
+  it('refuses the function that needs a transaction of its own, and its transaction goes on', async () => {
+    const after = await rolledBack(async (tx) => {
+      const api = platformApiIn(tx);
+      await expect(api.handoff_staff_allowed(newId())).rejects.toThrow(/transaction of its own/);
+      return api.design_default();
+    });
+    expect(after).toBe(await platformApi('admin').design_default());
+  });
+
   it('eight transactions at once, of which four hold every connection, all end', {
     timeout: 20_000,
   }, async () => {

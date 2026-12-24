@@ -1,5 +1,6 @@
 // Server-side types of docs/contracts/configuration.md §7. Only files under `src/server` may
 // import `@erp/db`, so the tenant store's types are not in `../contract.ts`.
+import type { SqlRunner } from '@erp/db';
 import type {
   ConfigDoc,
   ConfigIssue,
@@ -88,7 +89,22 @@ export interface PublishCheckInput {
   after: ConfigStack;
   /** The role ids of a user in `tenant.user_roles`, ascending, read in the write's transaction. */
   roleIdsOf(userId: string): Promise<string[]>;
+  /**
+   * Runs `run` with the write's transaction, under the write's lock (design part 12, 2.13): the
+   * caller takes the per-tenant lock of role assignments there and counts the holders of a role
+   * (`last_admin`). The check only reads; what `run` throws refuses the write.
+   */
+  inTransaction<T>(run: (tx: PublishCheckTx) => Promise<T>): Promise<T>;
+  /**
+   * The ids of `ids` under which no version of the tenant holds an entry, in its document or in a
+   * template layer it pinned. Read in the write's transaction, from the versions written so far.
+   * Records of a record type among them may still exist: a preview could write them under a type
+   * only the draft had until §8.3 gave previews the published types.
+   */
+  neverHeld(ids: readonly string[]): Promise<string[]>;
 }
+/** The write's transaction as a publish check sees it: queries of the tenant of the write. */
+export type PublishCheckTx = SqlRunner & { readonly tenantId: string };
 /** Refuses the write by throwing; nothing is written then. */
 export type PublishCheck = (input: PublishCheckInput) => Promise<void>;
 /** Writes a version with given pins: the first one of a tenant, or a template upgrade. */

@@ -7,14 +7,15 @@
 //     into `erp_rehearsal_copy`; the row count of every table in every schema must match. Then
 //     `pnpm feed:reset -- --all` (tools/db/feed-reset.mjs) runs against the copy, and every
 //     tenant's feed epoch there must be above the source's.
-//  3. Tenant `acme` is exported with `exportTenant`; the manifest must match the live counts and
-//     the lines of each file of the archive. It is closed and deleted with `deleteTenant`; its
-//     rows must be gone and `globex` must be unchanged.
+//  3. Tenant `acme` is exported by an export operation (T11FS07) run to its end in this process,
+//     into the local ops store under the work folder; the archive (format 2) is read back from
+//     there, and its manifest must match the live counts and the lines of each table's entries.
+//     It is closed and deleted with `deleteTenant`; its rows must be gone and `globex` must be
+//     unchanged.
 // One line per check; exits 1 on the first failure.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
 import { TRANSIENT_TABLES } from '../../packages/db/src/tenant-tables.ts';
 import { psql, superuser } from '../db/lib.mjs';
@@ -102,7 +103,7 @@ function tableCounts(db) {
   return out;
 }
 
-/** The entries of a tar archive (ustar, as exportTenant writes it) by name. */
+/** The entries of a tar archive (ustar, as the export operation writes it) by name. */
 function readTar(buffer) {
   const entries = new Map();
   let at = 0;
@@ -237,9 +238,12 @@ async function main() {
   );
   finishOnFailure();
 
-  // 3. Export, close, delete one tenant.
-  Object.assign(process.env, rehearsalEnv);
-  const { exportTenant, deleteTenant } = await import('../../packages/server-admin/src/index.ts');
+  // 3. Export, close, delete one tenant. The export's file goes to a local ops store of its own.
+  Object.assign(process.env, rehearsalEnv, { OPS_S3_BUCKET: '', OPS_DIR: join(WORK, 'ops') });
+  const { createOperation, deleteTenant, getOperation, runOperationInline } = await import(
+    '../../packages/server-admin/src/index.ts'
+  );
+  const { opsStore } = await import('../../packages/server-admin/src/lifecycle/ops-store.ts');
   const idOf = (sub) =>
     psql(`select id from platform.tenants where subdomain = '${sub}'`, {
       db: SOURCE,
@@ -263,13 +267,45 @@ async function main() {
   delete beforeAcme['tenant.restore_stage'];
   // Globex is compared on every table, the index tables included: deleting acme touches none.
   const beforeGlobex = liveCounts(globex, { all: true });
-  const chunks = [];
-  const sink = new PassThrough();
-  sink.on('data', (c) => chunks.push(c));
-  await exportTenant(acme, sink);
-  const entries = readTar(gunzipSync(Buffer.concat(chunks)));
+  const exportStarted = Date.now();
+  const operation = await createOperation(acme, 'export', { notBefore: new Date() });
+  let state = null;
+  let runs = 0;
+  // Each run after a stop is a minute later on the tick's time line, past a lease a throw kept.
+  while (runs < 100 && !['done', 'failed', 'cancelled'].includes(state)) {
+    state = await runOperationInline(operation.id, 20_000, {
+      now: new Date(Date.now() + runs * 61_000),
+    });
+    runs += 1;
+  }
+  const exported = await getOperation(operation.id);
+  check(
+    'export operation done',
+    state === 'done',
+    `${state}${exported?.errorCode ? ` ${exported.errorCode}` : ''}, ${runs} runs, ${Date.now() - exportStarted} ms`,
+  );
+  finishOnFailure();
+  const file = await opsStore()?.read(String(exported?.result?.key));
+  check('export file in the ops store', Boolean(file), String(exported?.result?.key));
+  finishOnFailure();
+  const entries = readTar(gunzipSync(Buffer.from(file)));
+  /** The lines of a table: every entry `tenant/<table>/<n>.jsonl`, or `<schema>/<table>.jsonl`. */
+  const linesOf = (schema, table) => {
+    const names =
+      schema === 'tenant'
+        ? [...entries.keys()].filter((n) => n.startsWith(`tenant/${table}/`))
+        : [`${schema}/${table}.jsonl`].filter((n) => entries.has(n));
+    if (names.length === 0 && schema !== 'tenant') return -1;
+    return names
+      .map((n) => entries.get(n).toString('utf8').split('\n').filter(Boolean).length)
+      .reduce((x, y) => x + y, 0);
+  };
   const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}');
-  check('export has a manifest of acme', manifest.tenantId === acme, `${entries.size} entries`);
+  check(
+    'export has a manifest of acme, format 2',
+    manifest.tenantId === acme && manifest.format === 2,
+    `${entries.size} entries`,
+  );
   const live = Object.fromEntries(
     Object.entries(manifest.counts ?? {})
       .filter(([k]) => k in beforeAcme)
@@ -281,7 +317,9 @@ async function main() {
   check(
     'neither index table is in the archive or its manifest',
     DERIVED.every(
-      (t) => !entries.has(`tenant/${t}.jsonl`) && !(`tenant.${t}` in (manifest.counts ?? {})),
+      (t) =>
+        ![...entries.keys()].some((n) => n.startsWith(`tenant/${t}/`)) &&
+        !(`tenant.${t}` in (manifest.counts ?? {})),
     ),
     DERIVED.join(', '),
   );
@@ -292,11 +330,7 @@ async function main() {
   );
   const lineCounts = Object.entries(manifest.counts ?? {}).filter(([key]) => {
     const [schema, table] = key.split('.');
-    const entry = entries.get(
-      schema === 'tenant' ? `tenant/${table}.jsonl` : `${schema}/${table}.jsonl`,
-    );
-    const lines = entry ? entry.toString('utf8').split('\n').filter(Boolean).length : -1;
-    return lines !== manifest.counts[key];
+    return linesOf(schema, table) !== manifest.counts[key];
   });
   check(
     'each file of the archive has the rows of the manifest',

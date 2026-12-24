@@ -1,4 +1,4 @@
-// The five alert rules of track T11D (docs/design/part-11.md section 2.21, Q11.44,
+// The alert rules of the fleet tick: five of track T11D (docs/design/part-11.md section 2.21, Q11.44,
 // autobuild/steps/T11D-contract.md section 6) and the `rules` part of the fleet tick.
 //
 //   tenant_bad        warning, tenant     900 s   an active tenant's snapshot is `bad`
@@ -10,6 +10,8 @@
 // and one of track TAB2 (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
+//
+// and `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s).
 //
 // The rules read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`) and, through the staff process's queue opener (as
@@ -36,6 +38,7 @@ import {
   fitsParamKind,
 } from './alerts.ts';
 import { claimSlot } from './cursors.ts';
+import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import {
   FLEET_STOP_MARGIN_MS,
@@ -276,7 +279,7 @@ export const CREDITS_PENDING_RULE: AlertRule = defineAlertRule({
   },
 });
 
-/** The rules of the `rules` part, in the order the part evaluates them. */
+/** The rules, in the order the part evaluates them. */
 export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   TENANT_BAD_RULE,
   WORKER_DOWN_RULE,
@@ -284,6 +287,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
   figuresMissingRule,
+  FINDER_CANARY_RULE,
 ]);
 
 /** Seams of the `rules` part (contract section 3); the product passes none. */
