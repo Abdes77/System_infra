@@ -1,35 +1,41 @@
-From 86e228df3c5e35ca83150b6ef8394144944c5871 Mon Sep 17 00:00:00 2001
+From 46894aaaa1bc17cd02ff2ba76d08245ee7ac07e5 Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 08:12:05 +0000
-Subject: [PATCH] local only: S07b built ahead
+Date: Thu, 24 Dec 2026 11:04:01 +0000
+Subject: [PATCH] local only: S07b
 
 ---
- apps/client/test/board-computed-link.test.tsx | 229 ++++++++++
+ apps/client/test/board-computed-link.test.tsx | 314 ++++++++++++
  autobuild/reports/TUI05S07b.md                |  32 ++
- docs/DECISIONS.md                             |   3 +
- .../blocks/src/blocks/board/Component.tsx     | 144 +++++--
+ autobuild/reports/TUI05S07b.review.md         |  49 ++
+ docs/DECISIONS.md                             |   6 +
+ .../blocks/src/blocks/board/Component.tsx     | 168 ++++---
  packages/blocks/src/blocks/board/model.ts     |  20 +-
- packages/blocks/test/computed-board.test.tsx  | 407 ++++++++++++++++++
- 6 files changed, 799 insertions(+), 36 deletions(-)
+ packages/blocks/src/fields/ComputedValue.tsx  |  20 +-
+ packages/blocks/src/fields/computed.ts        |  19 +-
+ packages/blocks/test/computed-board.test.tsx  | 449 ++++++++++++++++++
+ 9 files changed, 1010 insertions(+), 67 deletions(-)
  create mode 100644 apps/client/test/board-computed-link.test.tsx
  create mode 100644 autobuild/reports/TUI05S07b.md
+ create mode 100644 autobuild/reports/TUI05S07b.review.md
  create mode 100644 packages/blocks/test/computed-board.test.tsx
 
 diff --git a/apps/client/test/board-computed-link.test.tsx b/apps/client/test/board-computed-link.test.tsx
 new file mode 100644
-index 000000000..4505089a6
+index 000000000..55e770f1b
 --- /dev/null
 +++ b/apps/client/test/board-computed-link.test.tsx
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,314 @@
 +// A board of calculated values under the real runtime and the real oRPC client of `src/api.ts`;
 +// only the link is a fake, so a call the client would not send is seen. The sum is of a field
-+// that is being calculated: the columns say so, ask again, and then show the sums.
++// that is being calculated: the columns say so, ask again, and then show the sums. And a card that
++// is moved shows the value computed after the move, or its old one when the move is refused.
 +import { readFileSync } from 'node:fs';
 +import {
 +  BlockBoundary,
 +  BlockRuntimeContext,
 +  createRegistry,
 +  registerStandardBlocks,
++  useAction,
 +  useBlockRuntime,
 +} from '@erp/blocks';
 +import { I18nextProvider, initI18n } from '@erp/i18n';
@@ -80,7 +86,10 @@ index 000000000..4505089a6
 +      type: 'choice',
 +      name: { en: 'Status' },
 +      order: 2,
-+      options: [{ id: 'open', label: { en: 'Open' } }],
++      options: [
++        { id: 'open', label: { en: 'Open' } },
++        { id: 'closed', label: { en: 'Closed' } },
++      ],
 +    },
 +    {
 +      id: AGE,
@@ -127,7 +136,39 @@ index 000000000..4505089a6
 +  await unmount?.();
 +  unmount = undefined;
 +  vi.useRealTimers();
++  fake.calls.length = 0;
 +});
++
++const ME = {
++  user: { id: 'u1', email: 'a@b.c', name: 'A' },
++  tenant: { id: 't1', name: 'T', subdomain: 't' },
++  roles: [],
++  grants: {},
++  features: ['core'],
++  permissionsVersion: 1,
++  configVersion: 1,
++  billingAlert: null,
++  locked: false,
++  support: null,
++};
++const PLANS = {
++  types: {
++    [TYPE]: {
++      computed: { [AGE]: { plan: {}, mode: 'read' }, [COST]: { plan: {}, mode: 'job' } },
++      defaults: {},
++      showWhen: {},
++      rules: [],
++    },
++  },
++};
++
++/** The move of a card, as the board's drop makes it. */
++let move: (() => Promise<unknown>) | undefined;
++function Mover() {
++  const { updateRecord } = useAction();
++  move = () => updateRecord(TYPE, ID, 1, { [STATUS]: 'closed' });
++  return null;
++}
 +
 +function WithScope({ children }: { children: React.ReactNode }) {
 +  const runtime = useBlockRuntime();
@@ -146,37 +187,58 @@ index 000000000..4505089a6
 +
 +const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 +
++async function showBoard(): Promise<HTMLElement> {
++  const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
++  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++  vi.useFakeTimers();
++  const registry = createRegistry();
++  registerStandardBlocks(registry);
++  await registry.get('board')?.component();
++  const host = document.createElement('div');
++  document.body.append(host);
++  const root = createRoot(host);
++  unmount = async () => {
++    await act(async () => root.unmount());
++    host.remove();
++  };
++  const node = {
++    id: ID,
++    type: 'board',
++    v: 1,
++    settings: {
++      typeId: TYPE,
++      columnFieldId: STATUS,
++      titleFieldId: TITLE,
++      cardFieldIds: [AGE],
++      sumFieldId: COST,
++      pageSize: 10,
++    },
++  };
++  await act(async () => {
++    root.render(
++      <I18nextProvider i18n={i18n}>
++        <RuntimeDataProvider api={api} queryClient={createRuntimeQueryClient()} fallback={null}>
++          <WithScope>
++            <BlockBoundary registry={registry} node={node as never} emit={() => {}} />
++            <Mover />
++          </WithScope>
++        </RuntimeDataProvider>
++      </I18nextProvider>,
++    );
++  });
++  for (let i = 0; i < 10; i++) await tick(1);
++  return host;
++}
++
 +describe('a board of calculated values over the oRPC client', () => {
 +  it('shows computed cards and waits for a sum of a field that is being calculated', async () => {
-+    const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
-+    const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
 +    let ready = false;
 +    fake.answer = (path) => {
 +      switch (path) {
 +        case 'me.get':
-+          return {
-+            user: { id: 'u1', email: 'a@b.c', name: 'A' },
-+            tenant: { id: 't1', name: 'T', subdomain: 't' },
-+            roles: [],
-+            grants: {},
-+            features: ['core'],
-+            permissionsVersion: 1,
-+            configVersion: 1,
-+            billingAlert: null,
-+            locked: false,
-+            support: null,
-+          };
++          return ME;
 +        case 'formulas.plans':
-+          return {
-+            types: {
-+              [TYPE]: {
-+                computed: { [AGE]: { plan: {}, mode: 'read' }, [COST]: { plan: {}, mode: 'job' } },
-+                defaults: {},
-+                showWhen: {},
-+                rules: [],
-+              },
-+            },
-+          };
++          return PLANS;
 +        case 'records.list':
 +          return { rows: [row], nextCursor: null };
 +        case 'records.computed':
@@ -195,42 +257,7 @@ index 000000000..4505089a6
 +          throw new ORPCError('NOT_FOUND');
 +      }
 +    };
-+    vi.useFakeTimers();
-+    const registry = createRegistry();
-+    registerStandardBlocks(registry);
-+    await registry.get('board')?.component();
-+    const host = document.createElement('div');
-+    document.body.append(host);
-+    const root = createRoot(host);
-+    unmount = async () => {
-+      await act(async () => root.unmount());
-+      host.remove();
-+    };
-+    const node = {
-+      id: ID,
-+      type: 'board',
-+      v: 1,
-+      settings: {
-+        typeId: TYPE,
-+        columnFieldId: STATUS,
-+        titleFieldId: TITLE,
-+        cardFieldIds: [AGE],
-+        sumFieldId: COST,
-+        pageSize: 10,
-+      },
-+    };
-+    await act(async () => {
-+      root.render(
-+        <I18nextProvider i18n={i18n}>
-+          <RuntimeDataProvider api={api} queryClient={createRuntimeQueryClient()} fallback={null}>
-+            <WithScope>
-+              <BlockBoundary registry={registry} node={node as never} emit={() => {}} />
-+            </WithScope>
-+          </RuntimeDataProvider>
-+        </I18nextProvider>,
-+      );
-+    });
-+    for (let i = 0; i < 10; i++) await tick(1);
++    const host = await showBoard();
 +    const total = () => host.querySelector('[data-slot="board-column-total"]')?.textContent;
 +    expect(total()).toBe('Being calculated');
 +    expect(host.querySelector(`[data-field-id="${AGE}"]`)?.textContent).toBe(
@@ -241,13 +268,75 @@ index 000000000..4505089a6
 +      ids: [ID],
 +    });
 +    const asked = () => fake.calls.filter((c) => c.path === 'records.totals').length;
++    // Two columns, one read.
 +    const before = asked();
++    expect(before).toBe(1);
 +
 +    ready = true;
 +    await tick(5_000);
 +    for (let i = 0; i < 10; i++) await tick(1);
 +    expect(asked()).toBe(before + 1);
 +    expect(total()).toBe('€43.00');
++  });
++
++  it('shows a moved card with the value computed after the move, a refused one as before', async () => {
++    let held = row;
++    let refuse = true;
++    fake.answer = (path) => {
++      switch (path) {
++        case 'me.get':
++          return ME;
++        case 'formulas.plans':
++          return PLANS;
++        case 'records.list':
++          return { rows: [held], nextCursor: null };
++        case 'records.computed':
++          return { [ID]: { [AGE]: { value: held.version === 1 ? 42 : 7, partial: false } } };
++        case 'records.totals':
++          return {
++            groups: [
++              {
++                key: held.version === 1 ? 'open' : 'closed',
++                values: [[{ currency: 'EUR', amount: 4300 }]],
++              },
++            ],
++            truncated: false,
++          };
++        case 'records.update':
++          if (refuse) throw new ORPCError('FORBIDDEN');
++          held = { ...row, version: 2, values: { ...row.values, [STATUS]: 'closed' } };
++          return held;
++        default:
++          throw new ORPCError('NOT_FOUND');
++      }
++    };
++    const host = await showBoard();
++    const column = (id: string) => host.querySelector(`[data-column-id="${id}"]`);
++    const shown = (id: string) => [
++      column(id)?.querySelector(`[data-field-id="${AGE}"]`)?.textContent,
++      column(id)?.querySelector('[data-slot="board-column-total"]')?.textContent,
++    ];
++    const settle = async () => {
++      for (let i = 0; i < 10; i++) await tick(1);
++    };
++    expect([shown('open'), shown('closed')]).toEqual([
++      ['Age42', '€43.00'],
++      [undefined, '—'],
++    ]);
++    const refused = await act(async () => move?.().catch((e: { code: string }) => e.code));
++    await settle();
++    expect(refused).toBe('FORBIDDEN');
++    expect([shown('open'), shown('closed')]).toEqual([
++      ['Age42', '€43.00'],
++      [undefined, '—'],
++    ]);
++    refuse = false;
++    await act(async () => void (await move?.()));
++    await settle();
++    expect([shown('open'), shown('closed')]).toEqual([
++      [undefined, '—'],
++      ['Age7', '€43.00'],
++    ]);
 +  });
 +});
 diff --git a/autobuild/reports/TUI05S07b.md b/autobuild/reports/TUI05S07b.md
@@ -288,22 +377,80 @@ index 000000000..436686bce
 +## Skipped
 +
 +None.
+diff --git a/autobuild/reports/TUI05S07b.review.md b/autobuild/reports/TUI05S07b.review.md
+new file mode 100644
+index 000000000..c44cc1b87
+--- /dev/null
++++ b/autobuild/reports/TUI05S07b.review.md
+@@ -0,0 +1,49 @@
++# Review of TUI05S07b
++
++Verdict: good after four fixes; every "Done when" item holds, except that the full verify is still to run.
++
++Verify: shared run, not run yet
++
++## Found and changed
++
++1. **High: the board made the whole page scroll.** The hidden text of each mark is placed absolutely and had no positioned parent, so it escaped the scrolling columns. Measured in Chromium with marked cards: at 390 px the page scrolled 305 px sideways, in English and in ar-XB, and it was 1,742 px high in place of 841. QU05.38 forbids the sideways scroll. The marks and the loading sign in `packages/blocks/src/fields/ComputedValue.tsx` are now `relative`; measured again: 0 px sideways, 841 px high. The component tests check the class (they have no layout); the measurement was a throw-away browser spec.
++2. **Medium: the board was built anew when the plans arrived.** With a calculated sum field the plans say only after the first render that there is a sum. `BoardView` then changed from `Board` to `WithSums`, which lost the focus, a drag and a message. Each column header now reads the totals itself (`ColumnSum` in `board/Component.tsx`); `formatSum` stays the one function of the sums. The runtime still sends one request for all columns (link test; in the browser the count is the same as before). Test: "QU05.14: the cards and the focus stay…".
++3. **Medium: a value from before a change of rights could come back.** `useRowComputed` kept the values of rows no longer shown. When the runtime drops its answers after a change of rights, the old calculated value stood on the card until the new read answered, and for good when that read failed. It now forgets a row that is not shown. `useReadWhenReady` waits while values are being read, else each such change would cost one needless read. Test: "QU05.10: no value from before…". Both are in `packages/blocks/src/fields/computed.ts`, so the list is mended too.
++4. **Low: "being calculated" kept asking in a background tab.** `Filling` asked every 5 seconds for as long as the tab was open. It now asks only while the page is visible. Test: in "QU05.13".
++
++Also new, for a gap in the tests: a moved card under the real client and runtime shows the value computed after the move, and its old one when the move is refused (`apps/client/test/board-computed-link.test.tsx`).
++
++Three lines `- TUI05S07b review:` in `docs/DECISIONS.md`. No protected and no frozen file changed; nothing copied, so no `THIRD_PARTY.md` row.
++
++## For the orchestrator
++
++- **S07 and S07b can no longer share one full verify.** Fixes 1, 3 and 4 change `fields/ComputedValue.tsx` and `fields/computed.ts`, which S07 also changed, and `tui05-checks.mjs verify` refuses two steps with a common file.
++- `autobuild/SPEC.md` (lines 139, 359, 620) still names `WithSums`; it is now `ColumnSum`. TUI06 and S12b meet it there.
++
++## First load (`pnpm bundle:report`, exit 0 each, same machine)
++
++Shell, gzip: 320.37 kB before S07b, 320.45 kB as built, 320.53 kB after this review. Target 350 kB; the parser is not in the shell.
++
++## Open, not changed
++
++- A total that fails for another reason than "not ready" shows "…" and no error, on the board as in the list; it was so before.
++- The runtime's prefetch asks the board's totals without the modes: one refused, unused call when the sum field has mode `read`. `packages/runtime/src` is protected.
++- While the plans of a new configuration version load, cards miss `read` values and an unready `job` value stands without its mark, as in the list.
++- No permanent browser test has a board with marks; the scan of QU05.38 belongs to a later step and should include the sideways scroll of the board at 390 px.
++
++## What I ran
++
++All through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh R07b`.
++
++- `pnpm test packages/blocks/test`, both link tests (`apps/client/test/{board,list}-computed-link.test.tsx`) and `packages/runtime/test`: exit 0, 123 files, 2,095 tests.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- `pnpm test:e2e e2e/blocks-board.spec.ts e2e/blocks-list.spec.ts`: exit 0, 6 passed; both specs unchanged.
++- `tui05-checks.mjs titles … 10 11 13 14 15`: exit 0, 5 requirements. `asserts TUI05S07b`: exit 0; no `fc.assert` in either test file.
++- Guards taken out one at a time, 15 in all (reread when ready, "empty" on the shown value, marks and loading keep a field, card name, both "being calculated", one timer, `queryable`, notes, and those of my fixes): each turned a test red. The first try at the notes was a syntax error and proved nothing; I repeated it properly.
++- My tests of fixes 2, 3 and 4 against the code as built: 3 failed, as they should.
++- A throw-away browser spec (not kept) with faked plans, computed values and refused totals, in en and ar-XB at 1280 and 390 px, on the reviewed code and on the code as built: exit 0 each. No serious or critical accessibility finding in any of the eight states. After the field was ready, the sums came by themselves and in the next 12 seconds nothing more was asked than one read of cards, sums and values. I looked at three pictures: en 390 and ar-XB 1280 before fix 1, ar-XB 390 after it.
++- `pnpm bundle:report` three times: exit 0 each.
++
++## What I read
++
++The brief, the builder's report, `autobuild/RULES.md`, SPEC sections 3 and A3.2 and QU05.10 to .15 and .38, the review of S07; `blocks/board/{Component.tsx,model.ts,definition.ts,settings.ts}`, `blocks/list/Component.tsx`, `blocks/tabs/Component.tsx`, `fields/{computed.ts,ComputedValue.tsx,FieldValue.tsx,index.ts}`; in the runtime `data/{formulas,queries,optimistic,cache,errors}.ts`, parts of `RuntimeDataProvider.tsx`, `nav/prefetch.ts`; in the record store parts of `store/computed.ts` and `formula/{plans,values}.ts`; the tests named above and `e2e/blocks-board.spec.ts`. Callers of the changed shared parts: only the board and the list use `useRowComputed`, `useReadWhenReady` and `Filling`; `ComputedValue` is also used by `blocks/form/live.tsx`, whose tests are in the run above.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 43a347222..bccd0e158 100644
+index 53ea6b9b2..a8e054711 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -9699,3 +9699,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - TUI05S07: a field of a type the list does not know is shown but not sorted or totalled by, and the filter offers only "is empty" and "is not empty" for it.
- - TUI05S07 review: when a `job` field stops being calculated the list reads its rows again once (`useReadWhenReady`): the cell then shows the row's own value, and the rows in memory still hold the one from before the calculation (up to 30 seconds without the change feed).
- - TUI05S07 review: `FieldValue` (one branch outside "Owns") shows a value of a field type it does not know as text, as `printValue` does; before, the cell was blank. `multiReference` and `attachment` stay blank as they were.
+@@ -10087,3 +10087,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S09 (review): after a publish the status of a record type with calculated fields is asked up to three more times, 5 seconds apart, until something is filling: a publish only queues `formula.reconcile`, so the first answer can still be the old state and the line would never appear. Every other question follows A3.5.
+ - TUI05S09 (review): the form of a rule has a heading that takes the focus when it opens (it stands under a list of up to 50 rules), and while the draft is being saved no field can be saved or removed: such a change may write the record type's body as it was before a rule.
+ - TUI05S09 (review): when "Try again" fails too, the formula editor says to copy what was typed and load the page again (`formula:editor.loadFailedAgain`). Rejected: importing the chunk under another address, which a build with hashed names does not offer without reading it out of an error message.
 +- TUI05S07b: a card leaves a field out only when its shown value is empty and there is nothing to say about it: a mark (partial, being calculated, error) or a value still loading keeps it, so that no note explains a mark that is not there. The drag's announcements and move messages name a card by the shown title.
 +- TUI05S07b: while a sum is "being calculated" every column header says so and the first one asks again every 5 seconds; a board has no sort or filter of the person's, so "being calculated" has no button to take one away.
 +- TUI05S07b: the link test of the board stands in `apps/client/test/board-computed-link.test.tsx` (outside "Owns", as S07's): `packages/blocks` may import neither `apps/client/src/api.ts` nor the runtime.
++- TUI05S07b review: each column's header reads the board's totals itself (`ColumnSum`, one request for all) in place of `WithSums` above the board: with a calculated sum field the plans say only after the first render that there is a sum, and the board was then built anew, which lost the focus, a drag and a message.
++- TUI05S07b review: "being calculated" (`Filling`, so the list too) asks nothing while the browser tab is in the background.
++- TUI05S07b review: `useRowComputed` forgets the values of a row that is no longer shown, so after a change of the person's rights no calculated value from before comes back while, or when, the new read fails.
 diff --git a/packages/blocks/src/blocks/board/Component.tsx b/packages/blocks/src/blocks/board/Component.tsx
-index 0540b1e50..b6921d448 100644
+index 0540b1e50..53b8d2383 100644
 --- a/packages/blocks/src/blocks/board/Component.tsx
 +++ b/packages/blocks/src/blocks/board/Component.tsx
-@@ -19,16 +19,27 @@ import {
+@@ -19,16 +19,26 @@ import {
  import type { ResolvedField, ResolvedRecordType } from '@erp/config';
  import { text as pickText, useTranslation } from '@erp/i18n';
  import type { ScopeValue } from '@erp/records/expr';
@@ -311,9 +458,10 @@ index 0540b1e50..b6921d448 100644
 +import type { RecordRow, FieldValue as StoredValue } from '@erp/records/model';
  import { Button, cn } from '@erp/ui';
  import { type KeyboardEvent, useCallback, useId, useMemo, useState } from 'react';
- import type { BlockProps } from '../../contract.ts';
+-import type { BlockProps } from '../../contract.ts';
 -import { formatMoney } from '../../fields/format.ts';
 -import { FieldValue } from '../../fields/index.ts';
++import type { BlockProps, TotalsQuery } from '../../contract.ts';
 +import {
 +  type ComputedModes,
 +  ComputedNotes,
@@ -328,13 +476,12 @@ index 0540b1e50..b6921d448 100644
  import {
    type BlockDataError,
    type MeasureMoney,
-+  type TypePlans,
    useAction,
 +  useFormulaPlans,
    usePageScope,
    useRecords,
    useTotals,
-@@ -44,6 +55,7 @@ import {
+@@ -44,6 +54,7 @@ import {
    columnField,
    columnOf,
    dropTarget,
@@ -342,53 +489,42 @@ index 0540b1e50..b6921d448 100644
    NO_VALUE,
    sumField,
    totalsOf,
-@@ -81,40 +93,42 @@ export default function BoardBlock(props: BlockProps<BoardSettings>) {
+@@ -76,48 +87,16 @@ export default function BoardBlock(props: BlockProps<BoardSettings>) {
+       </section>
+     );
+   }
+-  return <BoardView {...props} type={type} column={column} />;
++  return <Board {...props} type={type} column={column} />;
+ }
  
  type ViewProps = BlockProps<BoardSettings> & { type: ResolvedRecordType; column: ResolvedField };
  
-+/** The sums per column, or why there are none yet. */
-+type Sums = ReadonlyMap<string, string> | 'pending' | { retry(): void } | undefined;
-+
- function BoardView(props: ViewProps) {
-   const { type, settings } = props;
-   const { scope } = usePageScope();
+-function BoardView(props: ViewProps) {
+-  const { type, settings } = props;
+-  const { scope } = usePageScope();
 -  const query = totalsOf(type, settings, scope);
-+  const plans = useFormulaPlans(type.id);
-+  const query = totalsOf(type, settings, scope, modesOf(plans));
-   // `useTotals` is a hook: it is called in a component that exists only when the board sums.
+-  // `useTotals` is a hook: it is called in a component that exists only when the board sums.
 -  return query ? <WithSums {...props} query={query} /> : <Board {...props} sums={undefined} />;
-+  return query ? (
-+    <WithSums {...props} plans={plans} query={query} />
-+  ) : (
-+    <Board {...props} plans={plans} sums={undefined} />
-+  );
- }
- 
+-}
+-
 -function WithSums(props: ViewProps & { query: NonNullable<ReturnType<typeof totalsOf>> }) {
-+type PlansProps = ViewProps & { plans: TypePlans | null };
-+
-+function WithSums(props: PlansProps & { query: NonNullable<ReturnType<typeof totalsOf>> }) {
-   const { i18n } = useTranslation();
-   const totals = useTotals(props.query);
-+  const filling = useFilling(totals, JSON.stringify(props.query));
-   const sums = useMemo(() => {
-     const out = new Map<string, string>();
-     for (const g of totals.groups) {
-       const v = g.values[0];
-       const money = Array.isArray(v) ? (v as MeasureMoney[]) : [];
+-  const { i18n } = useTranslation();
+-  const totals = useTotals(props.query);
+-  const sums = useMemo(() => {
+-    const out = new Map<string, string>();
+-    for (const g of totals.groups) {
+-      const v = g.values[0];
+-      const money = Array.isArray(v) ? (v as MeasureMoney[]) : [];
 -      out.set(
 -        typeof g.key === 'string' ? g.key : NO_VALUE,
 -        money.length === 0 ? '—' : money.map((m) => formatMoney(m, i18n.language)).join(', '),
 -      );
-+      out.set(typeof g.key === 'string' ? g.key : NO_VALUE, formatSum(money, i18n.language));
-     }
-     return out;
-   }, [totals.groups, i18n.language]);
+-    }
+-    return out;
+-  }, [totals.groups, i18n.language]);
 -  return <Board {...props} sums={totals.status === 'success' ? sums : 'pending'} />;
-+  const shownSums = totals.status === 'success' ? sums : 'pending';
-+  return <Board {...props} sums={filling ? { retry: () => totals.refetch?.() } : shownSums} />;
- }
- 
+-}
+-
 -function Board({
 -  id,
 -  settings,
@@ -397,11 +533,15 @@ index 0540b1e50..b6921d448 100644
 -  column,
 -  sums,
 -}: ViewProps & { sums: ReadonlyMap<string, string> | 'pending' | undefined }) {
-+function Board({ id, settings, emit, type, column, plans, sums }: PlansProps & { sums: Sums }) {
++function Board({ id, settings, emit, type, column }: ViewProps) {
    const { t, i18n } = useTranslation('records');
    const lang = i18n.language;
    const { scope } = usePageScope();
-@@ -125,6 +139,7 @@ function Board({
++  const plans = useFormulaPlans(type.id);
+   const { updateRecord } = useAction();
+   const filter = bindScope(settings.filter, scope);
+   const records = useRecords({
+@@ -125,6 +104,7 @@ function Board({
      ...(filter ? { filter } : {}),
      limit: settings.pageSize,
    });
@@ -409,13 +549,14 @@ index 0540b1e50..b6921d448 100644
    const [notice, setNotice] = useState<string | null>(null);
    const [activeId, setActiveId] = useState<string | null>(null);
    const dndId = useId();
-@@ -132,7 +147,12 @@ function Board({
+@@ -132,7 +112,13 @@ function Board({
    const canMove = type.access.update.allow && !column.readonly;
    const titleField = type.fields.find((f) => f.id === settings.titleFieldId);
    const shown = useMemo(() => cardFields(type, settings), [type, settings]);
 -  const money = sumField(type, settings);
 +  const modes = useMemo(() => modesOf(plans), [plans]);
 +  const money = sumField(type, settings, modes);
++  const sums = totalsOf(type, settings, scope, modes);
 +  const rowIds = records.rows.map((r) => r.id);
 +  const fieldIds = [...(titleField ? [titleField.id] : []), ...shown.map((f) => f.id)];
 +  const computed = useRowComputed(type.id, rowIds, fieldIds, plans);
@@ -423,7 +564,7 @@ index 0540b1e50..b6921d448 100644
    const columns = useMemo(() => boardColumns(column, records.rows), [column, records.rows]);
    const rowById = useMemo(() => new Map(records.rows.map((r) => [r.id, r])), [records.rows]);
    const optionLabel = useCallback(
-@@ -145,10 +165,10 @@ function Board({
+@@ -145,10 +131,10 @@ function Board({
    );
    const cardName = useCallback(
      (row: RecordRow) => {
@@ -436,7 +577,7 @@ index 0540b1e50..b6921d448 100644
    );
  
    const sensors = useSensors(
-@@ -214,6 +234,8 @@ function Board({
+@@ -214,6 +200,8 @@ function Board({
        titleField={titleField}
        fields={shown}
        lang={lang}
@@ -445,7 +586,7 @@ index 0540b1e50..b6921d448 100644
        overlay={overlay}
        untitled={t('board.untitled')}
      />
-@@ -239,13 +261,13 @@ function Board({
+@@ -239,13 +227,13 @@ function Board({
          onDragCancel={() => setActiveId(null)}
        >
          <div data-slot="board-columns" className="flex items-start gap-3 overflow-x-auto pb-2">
@@ -457,11 +598,11 @@ index 0540b1e50..b6921d448 100644
                label={optionLabel(col.id)}
                droppable={canMove && col.id !== NO_VALUE}
 -              sum={money ? (sums === 'pending' ? '…' : (sums?.get(col.id) ?? '—')) : undefined}
-+              sum={money ? columnSum(sums, col.id, at, lang) : undefined}
++              sum={sums ? <ColumnSum query={sums} columnId={col.id} first={at === 0} /> : undefined}
                sumLabel={money ? pickText(money.name ?? {}, lang) || money.id : ''}
              >
                {col.rows.map((row) => (
-@@ -264,7 +286,13 @@ function Board({
+@@ -264,7 +252,13 @@ function Board({
          </div>
          <DragOverlay dropAnimation={null}>{activeRow ? card(activeRow, true) : null}</DragOverlay>
        </DndContext>
@@ -476,7 +617,7 @@ index 0540b1e50..b6921d448 100644
        {records.hasMore ? (
          <div>
            <Button type="button" variant="outline" size="sm" onClick={records.loadMore}>
-@@ -272,10 +300,38 @@ function Board({
+@@ -272,10 +266,56 @@ function Board({
            </Button>
          </div>
        ) : null}
@@ -497,25 +638,43 @@ index 0540b1e50..b6921d448 100644
 +  return entry ? (entry.value ?? undefined) : row.values[fieldId];
 +}
 +
-+/** The sum in the header of the column at `at`. */
-+function columnSum(sums: Sums, columnId: string, at: number, lang: string): React.ReactNode {
-+  if (sums === 'pending') return '…';
-+  if (sums && 'retry' in sums) {
++/**
++ * The sum in the header of a column. Every column asks the same totals, which the runtime reads
++ * once. The hook stands here and not above the board: the plans may say only later that there is a
++ * sum, and the cards, a drag and the focus stay as they are then.
++ */
++function ColumnSum({
++  query,
++  columnId,
++  first,
++}: {
++  query: TotalsQuery;
++  columnId: string;
++  first: boolean;
++}) {
++  const { t, i18n } = useTranslation('records');
++  const totals = useTotals(query);
++  const filling = useFilling(totals, JSON.stringify(query));
++  if (filling) {
 +    // One column asks again for all of them.
-+    return at === 0 ? <Filling short onRetry={sums.retry} /> : <FillingText />;
++    return first ? (
++      <Filling short onRetry={() => totals.refetch?.()} />
++    ) : (
++      t('computed.fillingShort')
++    );
 +  }
-+  return sums?.get(columnId) ?? formatSum([], lang);
-+}
-+
-+function FillingText() {
-+  const { t } = useTranslation('records');
-+  return <>{t('computed.fillingShort')}</>;
++  if (totals.status !== 'success') return '…';
++  const group = totals.groups.find(
++    (g) => (typeof g.key === 'string' ? g.key : NO_VALUE) === columnId,
++  );
++  const money = group?.values[0];
++  return formatSum(Array.isArray(money) ? (money as MeasureMoney[]) : [], i18n.language);
 +}
 +
  function Column({
    column,
    label,
-@@ -287,7 +343,7 @@ function Column({
+@@ -287,7 +327,7 @@ function Column({
    column: BoardColumn;
    label: string;
    droppable: boolean;
@@ -524,7 +683,7 @@ index 0540b1e50..b6921d448 100644
    sumLabel: string;
    children: React.ReactNode;
  }) {
-@@ -384,6 +440,8 @@ function CardBody({
+@@ -384,6 +424,8 @@ function CardBody({
    titleField,
    fields,
    lang,
@@ -533,7 +692,7 @@ index 0540b1e50..b6921d448 100644
    overlay,
    untitled,
  }: {
-@@ -391,23 +449,37 @@ function CardBody({
+@@ -391,23 +433,37 @@ function CardBody({
    titleField: ResolvedField | undefined;
    fields: readonly ResolvedField[];
    lang: string;
@@ -578,7 +737,7 @@ index 0540b1e50..b6921d448 100644
            </div>
          ),
        )}
-@@ -429,12 +501,18 @@ function BoardStatus({
+@@ -429,12 +485,18 @@ function BoardStatus({
    status,
    count,
    error,
@@ -649,12 +808,128 @@ index 854d8daea..2bb831232 100644
    if (!money) return undefined;
    const filter = bindScope(settings.filter, scope);
    return {
+diff --git a/packages/blocks/src/fields/ComputedValue.tsx b/packages/blocks/src/fields/ComputedValue.tsx
+index 3a26de25f..9a8e10ce1 100644
+--- a/packages/blocks/src/fields/ComputedValue.tsx
++++ b/packages/blocks/src/fields/ComputedValue.tsx
+@@ -16,6 +16,8 @@ export interface ComputedValueProps extends FieldValueProps {
+   error?: string | undefined;
+ }
+ 
++// A mark is `relative`: its text for screen readers is placed absolutely, and without a positioned
++// parent inside a scrolling area (the columns of a board) it would make the whole page scroll.
+ const SIGNS = { partial: '*', stale: '…', error: '!' } as const;
+ 
+ export function ComputedValue({ entry, loading, error, value, ...rest }: ComputedValueProps) {
+@@ -24,7 +26,12 @@ export function ComputedValue({ entry, loading, error, value, ...rest }: Compute
+   const failed = error ?? entry?.error;
+   if (loading && !entry && (shown === null || shown === undefined)) {
+     return (
+-      <span data-slot="field-value" data-type={rest.field.type} data-loading="">
++      <span
++        data-slot="field-value"
++        data-type={rest.field.type}
++        data-loading=""
++        className="relative"
++      >
+         <span aria-hidden="true">{SIGNS.stale}</span>
+         <span className="sr-only">{t('list.loading')}</span>
+       </span>
+@@ -35,7 +42,7 @@ export function ComputedValue({ entry, loading, error, value, ...rest }: Compute
+       data-slot="computed-mark"
+       data-kind={kind}
+       title={title}
+-      className={`ms-1 ${kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
++      className={`relative ms-1 ${kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
+     >
+       <span aria-hidden="true">{SIGNS[kind]}</span>
+       <span className="sr-only">{text}</span>
+@@ -78,8 +85,8 @@ export function ComputedNotes({ entries }: { entries: readonly (ComputedEntry |
+ export const FILLING_RETRY_MS = 5_000;
+ 
+ /**
+- * "Being calculated", in place of an error: asks `onRetry` every five seconds while it is shown.
+- * `short` for a total; `children` are the buttons that take a sort or a filter away.
++ * "Being calculated", in place of an error: asks `onRetry` every five seconds while it is shown
++ * and the page is in front. `short` for a total; `children` are the buttons that take a sort or a filter away.
+  */
+ export function Filling({
+   onRetry,
+@@ -96,7 +103,10 @@ export function Filling({
+     retry.current = onRetry;
+   });
+   useEffect(() => {
+-    const timer = setInterval(() => retry.current(), FILLING_RETRY_MS);
++    const timer = setInterval(() => {
++      // A page in the background asks nothing, as the runtime's own polling.
++      if (document.visibilityState !== 'hidden') retry.current();
++    }, FILLING_RETRY_MS);
+     return () => clearInterval(timer);
+   }, []);
+   if (short) {
+diff --git a/packages/blocks/src/fields/computed.ts b/packages/blocks/src/fields/computed.ts
+index 46766118d..877986b27 100644
+--- a/packages/blocks/src/fields/computed.ts
++++ b/packages/blocks/src/fields/computed.ts
+@@ -40,8 +40,9 @@ const NO_IDS: readonly string[] = Object.freeze([]);
+ /**
+  * The computed values of the rows `rowIds` for the shown fields `fieldIds`; asks nothing when
+  * none of them has mode `read` or `job`. The last answer of each row is kept while the next one
+- * is read (a further page changes the set of ids). When the read fails, a cell without an answer
+- * gets an entry with the error.
++ * is read (a further page changes the set of ids), and only while the row is shown: after a change
++ * of the person's rights the rows are read anew, and a value from before it may not come back.
++ * When the read fails, a cell without an answer gets an entry with the error.
+  */
+ export function useRowComputed(
+   typeId: string,
+@@ -58,10 +59,15 @@ export function useRowComputed(
+     typeId,
+     rows: new Map<string, Record<string, ComputedEntry>>(),
+   });
++  const shownKey = rowIds.join(',');
+   useEffect(() => {
+     if (kept.current.typeId !== typeId) kept.current = { typeId, rows: new Map() };
++    const shown = new Set(shownKey.split(','));
++    for (const rowId of [...kept.current.rows.keys()]) {
++      if (!shown.has(rowId)) kept.current.rows.delete(rowId);
++    }
+     for (const [rowId, fields] of Object.entries(values)) kept.current.rows.set(rowId, fields);
+-  }, [typeId, values]);
++  }, [typeId, values, shownKey]);
+ 
+   const askedKey = asked.join(',');
+   const failed = error?.code;
+@@ -91,19 +97,20 @@ export function useReadWhenReady(
+   refetch: () => void,
+ ): void {
+   const stale = fieldIds.filter((f) => rowIds.some((r) => computed.entry(r, f)?.stale)).join(',');
+-  const shown = rowIds.length > 0;
++  // While the values are being read, a row without an answer says nothing about being ready.
++  const known = rowIds.length > 0 && !computed.loading;
+   const before = useRef('');
+   const again = useRef(refetch);
+   useEffect(() => {
+     again.current = refetch;
+   });
+   useEffect(() => {
+-    if (!shown) return;
++    if (!known) return;
+     const now = stale.split(',');
+     const ready = before.current !== '' && before.current.split(',').some((f) => !now.includes(f));
+     before.current = stale;
+     if (ready) again.current();
+-  }, [shown, stale]);
++  }, [known, stale]);
+ }
+ 
+ const notReady = (error: BlockDataError | null): boolean =>
 diff --git a/packages/blocks/test/computed-board.test.tsx b/packages/blocks/test/computed-board.test.tsx
 new file mode 100644
-index 000000000..71c41ee1a
+index 000000000..d08877b63
 --- /dev/null
 +++ b/packages/blocks/test/computed-board.test.tsx
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,449 @@
 +// Calculated values on the board: card values of `read` and `job` fields with their marks and
 +// notes, "empty" judged on the shown value, "being calculated" for the cards or the sums, and no
 +// sum of a field computed on read. The page runtime is a fake whose formulas the test sets.
@@ -894,6 +1169,24 @@ index 000000000..71c41ee1a
 +    expect(listState.refetch).toHaveBeenCalledTimes(1);
 +  });
 +
++  it('QU05.10: no value from before is shown once the rows were read anew', async () => {
++    // As after a change of the person's rights: the runtime drops every answer and reads again.
++    await show();
++    expect(value(1, AGE)).toBe('11');
++    rt.state.rows = [];
++    formulas.computed = { values: {}, loading: false, error: null };
++    await show({ ...settings, pageSize: 11 });
++    rt.state.rows = rowsOf(1, 2);
++    formulas.computed = { values: {}, loading: true, error: null };
++    await show({ ...settings, pageSize: 12 });
++    expect(value(1, AGE)).toBe('…Loading…');
++    // The job field of item 2 was being calculated before; nothing says yet that it is ready.
++    expect(listState.refetch).toHaveBeenCalledTimes(0);
++    formulas.computed = { values: {}, loading: false, error: { code: 'FORBIDDEN', message: 'x' } };
++    await show({ ...settings, pageSize: 13 });
++    expect(value(1, AGE)).toBe('—!This value could not be calculated.');
++  });
++
 +  it('QU05.11: marks with a text for screen readers, and one note for each kind', async () => {
 +    formulas.computed.values = {
 +      [row(1).id]: { [AGE]: entry(11, { partial: true }), [SUM]: entry(5, { stale: true }) },
@@ -911,6 +1204,10 @@ index 000000000..71c41ee1a
 +      'stale',
 +    ]);
 +    expect(value(2, SUM)).toBe('—!This value could not be calculated.');
++    // The hidden texts stay inside the scrolling columns: else a phone scrolls the whole page.
++    for (const text of all('[data-slot="board-card"] .sr-only')) {
++      expect(text.parentElement?.className).toContain('relative');
++    }
 +    expect(all('[data-slot="computed-notes"]')).toHaveLength(1);
 +    expect(all('[data-slot="computed-notes"] span').map((s) => s.textContent)).toEqual([
 +      '* Based only on the records you may see.',
@@ -945,6 +1242,7 @@ index 000000000..71c41ee1a
 +    formulas.computed = { values: {}, loading: true, error: null };
 +    await show();
 +    expect(value(1, AGE)).toBe('…Loading…');
++    expect(card(1)?.querySelector('.sr-only')?.parentElement?.className).toBe('relative');
 +    expect(value(1, SUM)).toBe('101');
 +  });
 +
@@ -964,6 +1262,13 @@ index 000000000..71c41ee1a
 +    expect(listState.refetch).toHaveBeenCalledTimes(0);
 +    await pass(200);
 +    expect(listState.refetch).toHaveBeenCalledTimes(1);
++    // A page in the background asks nothing, and asks again when it is back in front.
++    const front = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
++    await pass(60_000);
++    expect(listState.refetch).toHaveBeenCalledTimes(1);
++    front.mockRestore();
++    await pass(5_000);
++    expect(listState.refetch).toHaveBeenCalledTimes(2);
 +    listState.error = null;
 +    rt.state.status = 'pending';
 +    await show({ ...settings });
@@ -974,7 +1279,7 @@ index 000000000..71c41ee1a
 +    expect(filling()).toBeNull();
 +    expect(all('[data-slot="board-card"]')).toHaveLength(2);
 +    await pass(20_000);
-+    expect(listState.refetch).toHaveBeenCalledTimes(1);
++    expect(listState.refetch).toHaveBeenCalledTimes(2);
 +  });
 +
 +  it('QU05.14: no sum of a field computed on read or of a mode not known', async () => {
@@ -991,6 +1296,18 @@ index 000000000..71c41ee1a
 +    await show({ ...settings, sumFieldId: COST, pageSize: 12 });
 +    expect(rt.totals.at(-1)?.measures).toEqual([{ fn: 'sum', field: COST }]);
 +    expect([sum('open'), sum('closed')]).toEqual(['€10.00', '—']);
++  });
++
++  it('QU05.14: the cards and the focus stay when the plans say later that there is a sum', async () => {
++    formulas.plans = null;
++    await show({ ...settings, sumFieldId: COST });
++    const first = card(1) as HTMLElement;
++    first.focus();
++    formulas.plans = plans();
++    await show({ ...settings, sumFieldId: COST });
++    expect(sum('open')).toBe('€10.00');
++    expect(card(1)).toBe(first);
++    expect(document.activeElement).toBe(first);
 +  });
 +
 +  it('QU05.14: a stored field is summed while the plans are not loaded', async () => {
@@ -1062,713 +1379,6 @@ index 000000000..71c41ee1a
 +    expect(q('[data-slot="board-column-total"]')).toBeNull();
 +  });
 +});
--- 
-2.43.0
-
-From 169a9ed6183f78a6b58e9b1dd642dedd80281e9e Mon Sep 17 00:00:00 2001
-From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 08:41:20 +0000
-Subject: [PATCH] local only: S07b review
-
----
- apps/client/test/board-computed-link.test.tsx | 209 ++++++++++++------
- autobuild/reports/TUI05S07b.review.md         |  49 ++++
- docs/DECISIONS.md                             |   3 +
- .../blocks/src/blocks/board/Component.tsx     |  86 +++----
- packages/blocks/src/fields/ComputedValue.tsx  |  20 +-
- packages/blocks/src/fields/computed.ts        |  19 +-
- packages/blocks/test/computed-board.test.tsx  |  44 +++-
- 7 files changed, 305 insertions(+), 125 deletions(-)
- create mode 100644 autobuild/reports/TUI05S07b.review.md
-
-diff --git a/apps/client/test/board-computed-link.test.tsx b/apps/client/test/board-computed-link.test.tsx
-index 4505089a6..55e770f1b 100644
---- a/apps/client/test/board-computed-link.test.tsx
-+++ b/apps/client/test/board-computed-link.test.tsx
-@@ -1,12 +1,14 @@
- // A board of calculated values under the real runtime and the real oRPC client of `src/api.ts`;
- // only the link is a fake, so a call the client would not send is seen. The sum is of a field
--// that is being calculated: the columns say so, ask again, and then show the sums.
-+// that is being calculated: the columns say so, ask again, and then show the sums. And a card that
-+// is moved shows the value computed after the move, or its old one when the move is refused.
- import { readFileSync } from 'node:fs';
- import {
-   BlockBoundary,
-   BlockRuntimeContext,
-   createRegistry,
-   registerStandardBlocks,
-+  useAction,
-   useBlockRuntime,
- } from '@erp/blocks';
- import { I18nextProvider, initI18n } from '@erp/i18n';
-@@ -57,7 +59,10 @@ const type = {
-       type: 'choice',
-       name: { en: 'Status' },
-       order: 2,
--      options: [{ id: 'open', label: { en: 'Open' } }],
-+      options: [
-+        { id: 'open', label: { en: 'Open' } },
-+        { id: 'closed', label: { en: 'Closed' } },
-+      ],
-     },
-     {
-       id: AGE,
-@@ -104,8 +109,40 @@ afterEach(async () => {
-   await unmount?.();
-   unmount = undefined;
-   vi.useRealTimers();
-+  fake.calls.length = 0;
- });
- 
-+const ME = {
-+  user: { id: 'u1', email: 'a@b.c', name: 'A' },
-+  tenant: { id: 't1', name: 'T', subdomain: 't' },
-+  roles: [],
-+  grants: {},
-+  features: ['core'],
-+  permissionsVersion: 1,
-+  configVersion: 1,
-+  billingAlert: null,
-+  locked: false,
-+  support: null,
-+};
-+const PLANS = {
-+  types: {
-+    [TYPE]: {
-+      computed: { [AGE]: { plan: {}, mode: 'read' }, [COST]: { plan: {}, mode: 'job' } },
-+      defaults: {},
-+      showWhen: {},
-+      rules: [],
-+    },
-+  },
-+};
-+
-+/** The move of a card, as the board's drop makes it. */
-+let move: (() => Promise<unknown>) | undefined;
-+function Mover() {
-+  const { updateRecord } = useAction();
-+  move = () => updateRecord(TYPE, ID, 1, { [STATUS]: 'closed' });
-+  return null;
-+}
-+
- function WithScope({ children }: { children: React.ReactNode }) {
-   const runtime = useBlockRuntime();
-   const scope = {
-@@ -123,37 +160,58 @@ function WithScope({ children }: { children: React.ReactNode }) {
- 
- const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
- 
-+async function showBoard(): Promise<HTMLElement> {
-+  const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
-+  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
-+  vi.useFakeTimers();
-+  const registry = createRegistry();
-+  registerStandardBlocks(registry);
-+  await registry.get('board')?.component();
-+  const host = document.createElement('div');
-+  document.body.append(host);
-+  const root = createRoot(host);
-+  unmount = async () => {
-+    await act(async () => root.unmount());
-+    host.remove();
-+  };
-+  const node = {
-+    id: ID,
-+    type: 'board',
-+    v: 1,
-+    settings: {
-+      typeId: TYPE,
-+      columnFieldId: STATUS,
-+      titleFieldId: TITLE,
-+      cardFieldIds: [AGE],
-+      sumFieldId: COST,
-+      pageSize: 10,
-+    },
-+  };
-+  await act(async () => {
-+    root.render(
-+      <I18nextProvider i18n={i18n}>
-+        <RuntimeDataProvider api={api} queryClient={createRuntimeQueryClient()} fallback={null}>
-+          <WithScope>
-+            <BlockBoundary registry={registry} node={node as never} emit={() => {}} />
-+            <Mover />
-+          </WithScope>
-+        </RuntimeDataProvider>
-+      </I18nextProvider>,
-+    );
-+  });
-+  for (let i = 0; i < 10; i++) await tick(1);
-+  return host;
-+}
-+
- describe('a board of calculated values over the oRPC client', () => {
-   it('shows computed cards and waits for a sum of a field that is being calculated', async () => {
--    const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
--    const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
-     let ready = false;
-     fake.answer = (path) => {
-       switch (path) {
-         case 'me.get':
--          return {
--            user: { id: 'u1', email: 'a@b.c', name: 'A' },
--            tenant: { id: 't1', name: 'T', subdomain: 't' },
--            roles: [],
--            grants: {},
--            features: ['core'],
--            permissionsVersion: 1,
--            configVersion: 1,
--            billingAlert: null,
--            locked: false,
--            support: null,
--          };
-+          return ME;
-         case 'formulas.plans':
--          return {
--            types: {
--              [TYPE]: {
--                computed: { [AGE]: { plan: {}, mode: 'read' }, [COST]: { plan: {}, mode: 'job' } },
--                defaults: {},
--                showWhen: {},
--                rules: [],
--              },
--            },
--          };
-+          return PLANS;
-         case 'records.list':
-           return { rows: [row], nextCursor: null };
-         case 'records.computed':
-@@ -172,42 +230,7 @@ describe('a board of calculated values over the oRPC client', () => {
-           throw new ORPCError('NOT_FOUND');
-       }
-     };
--    vi.useFakeTimers();
--    const registry = createRegistry();
--    registerStandardBlocks(registry);
--    await registry.get('board')?.component();
--    const host = document.createElement('div');
--    document.body.append(host);
--    const root = createRoot(host);
--    unmount = async () => {
--      await act(async () => root.unmount());
--      host.remove();
--    };
--    const node = {
--      id: ID,
--      type: 'board',
--      v: 1,
--      settings: {
--        typeId: TYPE,
--        columnFieldId: STATUS,
--        titleFieldId: TITLE,
--        cardFieldIds: [AGE],
--        sumFieldId: COST,
--        pageSize: 10,
--      },
--    };
--    await act(async () => {
--      root.render(
--        <I18nextProvider i18n={i18n}>
--          <RuntimeDataProvider api={api} queryClient={createRuntimeQueryClient()} fallback={null}>
--            <WithScope>
--              <BlockBoundary registry={registry} node={node as never} emit={() => {}} />
--            </WithScope>
--          </RuntimeDataProvider>
--        </I18nextProvider>,
--      );
--    });
--    for (let i = 0; i < 10; i++) await tick(1);
-+    const host = await showBoard();
-     const total = () => host.querySelector('[data-slot="board-column-total"]')?.textContent;
-     expect(total()).toBe('Being calculated');
-     expect(host.querySelector(`[data-field-id="${AGE}"]`)?.textContent).toBe(
-@@ -218,7 +241,9 @@ describe('a board of calculated values over the oRPC client', () => {
-       ids: [ID],
-     });
-     const asked = () => fake.calls.filter((c) => c.path === 'records.totals').length;
-+    // Two columns, one read.
-     const before = asked();
-+    expect(before).toBe(1);
- 
-     ready = true;
-     await tick(5_000);
-@@ -226,4 +251,64 @@ describe('a board of calculated values over the oRPC client', () => {
-     expect(asked()).toBe(before + 1);
-     expect(total()).toBe('€43.00');
-   });
-+
-+  it('shows a moved card with the value computed after the move, a refused one as before', async () => {
-+    let held = row;
-+    let refuse = true;
-+    fake.answer = (path) => {
-+      switch (path) {
-+        case 'me.get':
-+          return ME;
-+        case 'formulas.plans':
-+          return PLANS;
-+        case 'records.list':
-+          return { rows: [held], nextCursor: null };
-+        case 'records.computed':
-+          return { [ID]: { [AGE]: { value: held.version === 1 ? 42 : 7, partial: false } } };
-+        case 'records.totals':
-+          return {
-+            groups: [
-+              {
-+                key: held.version === 1 ? 'open' : 'closed',
-+                values: [[{ currency: 'EUR', amount: 4300 }]],
-+              },
-+            ],
-+            truncated: false,
-+          };
-+        case 'records.update':
-+          if (refuse) throw new ORPCError('FORBIDDEN');
-+          held = { ...row, version: 2, values: { ...row.values, [STATUS]: 'closed' } };
-+          return held;
-+        default:
-+          throw new ORPCError('NOT_FOUND');
-+      }
-+    };
-+    const host = await showBoard();
-+    const column = (id: string) => host.querySelector(`[data-column-id="${id}"]`);
-+    const shown = (id: string) => [
-+      column(id)?.querySelector(`[data-field-id="${AGE}"]`)?.textContent,
-+      column(id)?.querySelector('[data-slot="board-column-total"]')?.textContent,
-+    ];
-+    const settle = async () => {
-+      for (let i = 0; i < 10; i++) await tick(1);
-+    };
-+    expect([shown('open'), shown('closed')]).toEqual([
-+      ['Age42', '€43.00'],
-+      [undefined, '—'],
-+    ]);
-+    const refused = await act(async () => move?.().catch((e: { code: string }) => e.code));
-+    await settle();
-+    expect(refused).toBe('FORBIDDEN');
-+    expect([shown('open'), shown('closed')]).toEqual([
-+      ['Age42', '€43.00'],
-+      [undefined, '—'],
-+    ]);
-+    refuse = false;
-+    await act(async () => void (await move?.()));
-+    await settle();
-+    expect([shown('open'), shown('closed')]).toEqual([
-+      [undefined, '—'],
-+      ['Age7', '€43.00'],
-+    ]);
-+  });
- });
-diff --git a/autobuild/reports/TUI05S07b.review.md b/autobuild/reports/TUI05S07b.review.md
-new file mode 100644
-index 000000000..c44cc1b87
---- /dev/null
-+++ b/autobuild/reports/TUI05S07b.review.md
-@@ -0,0 +1,49 @@
-+# Review of TUI05S07b
-+
-+Verdict: good after four fixes; every "Done when" item holds, except that the full verify is still to run.
-+
-+Verify: shared run, not run yet
-+
-+## Found and changed
-+
-+1. **High: the board made the whole page scroll.** The hidden text of each mark is placed absolutely and had no positioned parent, so it escaped the scrolling columns. Measured in Chromium with marked cards: at 390 px the page scrolled 305 px sideways, in English and in ar-XB, and it was 1,742 px high in place of 841. QU05.38 forbids the sideways scroll. The marks and the loading sign in `packages/blocks/src/fields/ComputedValue.tsx` are now `relative`; measured again: 0 px sideways, 841 px high. The component tests check the class (they have no layout); the measurement was a throw-away browser spec.
-+2. **Medium: the board was built anew when the plans arrived.** With a calculated sum field the plans say only after the first render that there is a sum. `BoardView` then changed from `Board` to `WithSums`, which lost the focus, a drag and a message. Each column header now reads the totals itself (`ColumnSum` in `board/Component.tsx`); `formatSum` stays the one function of the sums. The runtime still sends one request for all columns (link test; in the browser the count is the same as before). Test: "QU05.14: the cards and the focus stay…".
-+3. **Medium: a value from before a change of rights could come back.** `useRowComputed` kept the values of rows no longer shown. When the runtime drops its answers after a change of rights, the old calculated value stood on the card until the new read answered, and for good when that read failed. It now forgets a row that is not shown. `useReadWhenReady` waits while values are being read, else each such change would cost one needless read. Test: "QU05.10: no value from before…". Both are in `packages/blocks/src/fields/computed.ts`, so the list is mended too.
-+4. **Low: "being calculated" kept asking in a background tab.** `Filling` asked every 5 seconds for as long as the tab was open. It now asks only while the page is visible. Test: in "QU05.13".
-+
-+Also new, for a gap in the tests: a moved card under the real client and runtime shows the value computed after the move, and its old one when the move is refused (`apps/client/test/board-computed-link.test.tsx`).
-+
-+Three lines `- TUI05S07b review:` in `docs/DECISIONS.md`. No protected and no frozen file changed; nothing copied, so no `THIRD_PARTY.md` row.
-+
-+## For the orchestrator
-+
-+- **S07 and S07b can no longer share one full verify.** Fixes 1, 3 and 4 change `fields/ComputedValue.tsx` and `fields/computed.ts`, which S07 also changed, and `tui05-checks.mjs verify` refuses two steps with a common file.
-+- `autobuild/SPEC.md` (lines 139, 359, 620) still names `WithSums`; it is now `ColumnSum`. TUI06 and S12b meet it there.
-+
-+## First load (`pnpm bundle:report`, exit 0 each, same machine)
-+
-+Shell, gzip: 320.37 kB before S07b, 320.45 kB as built, 320.53 kB after this review. Target 350 kB; the parser is not in the shell.
-+
-+## Open, not changed
-+
-+- A total that fails for another reason than "not ready" shows "…" and no error, on the board as in the list; it was so before.
-+- The runtime's prefetch asks the board's totals without the modes: one refused, unused call when the sum field has mode `read`. `packages/runtime/src` is protected.
-+- While the plans of a new configuration version load, cards miss `read` values and an unready `job` value stands without its mark, as in the list.
-+- No permanent browser test has a board with marks; the scan of QU05.38 belongs to a later step and should include the sideways scroll of the board at 390 px.
-+
-+## What I ran
-+
-+All through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh R07b`.
-+
-+- `pnpm test packages/blocks/test`, both link tests (`apps/client/test/{board,list}-computed-link.test.tsx`) and `packages/runtime/test`: exit 0, 123 files, 2,095 tests.
-+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
-+- `pnpm test:e2e e2e/blocks-board.spec.ts e2e/blocks-list.spec.ts`: exit 0, 6 passed; both specs unchanged.
-+- `tui05-checks.mjs titles … 10 11 13 14 15`: exit 0, 5 requirements. `asserts TUI05S07b`: exit 0; no `fc.assert` in either test file.
-+- Guards taken out one at a time, 15 in all (reread when ready, "empty" on the shown value, marks and loading keep a field, card name, both "being calculated", one timer, `queryable`, notes, and those of my fixes): each turned a test red. The first try at the notes was a syntax error and proved nothing; I repeated it properly.
-+- My tests of fixes 2, 3 and 4 against the code as built: 3 failed, as they should.
-+- A throw-away browser spec (not kept) with faked plans, computed values and refused totals, in en and ar-XB at 1280 and 390 px, on the reviewed code and on the code as built: exit 0 each. No serious or critical accessibility finding in any of the eight states. After the field was ready, the sums came by themselves and in the next 12 seconds nothing more was asked than one read of cards, sums and values. I looked at three pictures: en 390 and ar-XB 1280 before fix 1, ar-XB 390 after it.
-+- `pnpm bundle:report` three times: exit 0 each.
-+
-+## What I read
-+
-+The brief, the builder's report, `autobuild/RULES.md`, SPEC sections 3 and A3.2 and QU05.10 to .15 and .38, the review of S07; `blocks/board/{Component.tsx,model.ts,definition.ts,settings.ts}`, `blocks/list/Component.tsx`, `blocks/tabs/Component.tsx`, `fields/{computed.ts,ComputedValue.tsx,FieldValue.tsx,index.ts}`; in the runtime `data/{formulas,queries,optimistic,cache,errors}.ts`, parts of `RuntimeDataProvider.tsx`, `nav/prefetch.ts`; in the record store parts of `store/computed.ts` and `formula/{plans,values}.ts`; the tests named above and `e2e/blocks-board.spec.ts`. Callers of the changed shared parts: only the board and the list use `useRowComputed`, `useReadWhenReady` and `Filling`; `ComputedValue` is also used by `blocks/form/live.tsx`, whose tests are in the run above.
-diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index bccd0e158..71cd55680 100644
---- a/docs/DECISIONS.md
-+++ b/docs/DECISIONS.md
-@@ -9702,3 +9702,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - TUI05S07b: a card leaves a field out only when its shown value is empty and there is nothing to say about it: a mark (partial, being calculated, error) or a value still loading keeps it, so that no note explains a mark that is not there. The drag's announcements and move messages name a card by the shown title.
- - TUI05S07b: while a sum is "being calculated" every column header says so and the first one asks again every 5 seconds; a board has no sort or filter of the person's, so "being calculated" has no button to take one away.
- - TUI05S07b: the link test of the board stands in `apps/client/test/board-computed-link.test.tsx` (outside "Owns", as S07's): `packages/blocks` may import neither `apps/client/src/api.ts` nor the runtime.
-+- TUI05S07b review: each column's header reads the board's totals itself (`ColumnSum`, one request for all) in place of `WithSums` above the board: with a calculated sum field the plans say only after the first render that there is a sum, and the board was then built anew, which lost the focus, a drag and a message.
-+- TUI05S07b review: "being calculated" (`Filling`, so the list too) asks nothing while the browser tab is in the background.
-+- TUI05S07b review: `useRowComputed` forgets the values of a row that is no longer shown, so after a change of the person's rights no calculated value from before comes back while, or when, the new read fails.
-diff --git a/packages/blocks/src/blocks/board/Component.tsx b/packages/blocks/src/blocks/board/Component.tsx
-index b6921d448..53b8d2383 100644
---- a/packages/blocks/src/blocks/board/Component.tsx
-+++ b/packages/blocks/src/blocks/board/Component.tsx
-@@ -22,7 +22,7 @@ import type { ScopeValue } from '@erp/records/expr';
- import type { RecordRow, FieldValue as StoredValue } from '@erp/records/model';
- import { Button, cn } from '@erp/ui';
- import { type KeyboardEvent, useCallback, useId, useMemo, useState } from 'react';
--import type { BlockProps } from '../../contract.ts';
-+import type { BlockProps, TotalsQuery } from '../../contract.ts';
- import {
-   type ComputedModes,
-   ComputedNotes,
-@@ -37,7 +37,6 @@ import {
- import {
-   type BlockDataError,
-   type MeasureMoney,
--  type TypePlans,
-   useAction,
-   useFormulaPlans,
-   usePageScope,
-@@ -88,50 +87,16 @@ export default function BoardBlock(props: BlockProps<BoardSettings>) {
-       </section>
-     );
-   }
--  return <BoardView {...props} type={type} column={column} />;
-+  return <Board {...props} type={type} column={column} />;
- }
- 
- type ViewProps = BlockProps<BoardSettings> & { type: ResolvedRecordType; column: ResolvedField };
- 
--/** The sums per column, or why there are none yet. */
--type Sums = ReadonlyMap<string, string> | 'pending' | { retry(): void } | undefined;
--
--function BoardView(props: ViewProps) {
--  const { type, settings } = props;
--  const { scope } = usePageScope();
--  const plans = useFormulaPlans(type.id);
--  const query = totalsOf(type, settings, scope, modesOf(plans));
--  // `useTotals` is a hook: it is called in a component that exists only when the board sums.
--  return query ? (
--    <WithSums {...props} plans={plans} query={query} />
--  ) : (
--    <Board {...props} plans={plans} sums={undefined} />
--  );
--}
--
--type PlansProps = ViewProps & { plans: TypePlans | null };
--
--function WithSums(props: PlansProps & { query: NonNullable<ReturnType<typeof totalsOf>> }) {
--  const { i18n } = useTranslation();
--  const totals = useTotals(props.query);
--  const filling = useFilling(totals, JSON.stringify(props.query));
--  const sums = useMemo(() => {
--    const out = new Map<string, string>();
--    for (const g of totals.groups) {
--      const v = g.values[0];
--      const money = Array.isArray(v) ? (v as MeasureMoney[]) : [];
--      out.set(typeof g.key === 'string' ? g.key : NO_VALUE, formatSum(money, i18n.language));
--    }
--    return out;
--  }, [totals.groups, i18n.language]);
--  const shownSums = totals.status === 'success' ? sums : 'pending';
--  return <Board {...props} sums={filling ? { retry: () => totals.refetch?.() } : shownSums} />;
--}
--
--function Board({ id, settings, emit, type, column, plans, sums }: PlansProps & { sums: Sums }) {
-+function Board({ id, settings, emit, type, column }: ViewProps) {
-   const { t, i18n } = useTranslation('records');
-   const lang = i18n.language;
-   const { scope } = usePageScope();
-+  const plans = useFormulaPlans(type.id);
-   const { updateRecord } = useAction();
-   const filter = bindScope(settings.filter, scope);
-   const records = useRecords({
-@@ -149,6 +114,7 @@ function Board({ id, settings, emit, type, column, plans, sums }: PlansProps & {
-   const shown = useMemo(() => cardFields(type, settings), [type, settings]);
-   const modes = useMemo(() => modesOf(plans), [plans]);
-   const money = sumField(type, settings, modes);
-+  const sums = totalsOf(type, settings, scope, modes);
-   const rowIds = records.rows.map((r) => r.id);
-   const fieldIds = [...(titleField ? [titleField.id] : []), ...shown.map((f) => f.id)];
-   const computed = useRowComputed(type.id, rowIds, fieldIds, plans);
-@@ -267,7 +233,7 @@ function Board({ id, settings, emit, type, column, plans, sums }: PlansProps & {
-               column={col}
-               label={optionLabel(col.id)}
-               droppable={canMove && col.id !== NO_VALUE}
--              sum={money ? columnSum(sums, col.id, at, lang) : undefined}
-+              sum={sums ? <ColumnSum query={sums} columnId={col.id} first={at === 0} /> : undefined}
-               sumLabel={money ? pickText(money.name ?? {}, lang) || money.id : ''}
-             >
-               {col.rows.map((row) => (
-@@ -317,19 +283,37 @@ function shownValue(
-   return entry ? (entry.value ?? undefined) : row.values[fieldId];
- }
- 
--/** The sum in the header of the column at `at`. */
--function columnSum(sums: Sums, columnId: string, at: number, lang: string): React.ReactNode {
--  if (sums === 'pending') return '…';
--  if (sums && 'retry' in sums) {
-+/**
-+ * The sum in the header of a column. Every column asks the same totals, which the runtime reads
-+ * once. The hook stands here and not above the board: the plans may say only later that there is a
-+ * sum, and the cards, a drag and the focus stay as they are then.
-+ */
-+function ColumnSum({
-+  query,
-+  columnId,
-+  first,
-+}: {
-+  query: TotalsQuery;
-+  columnId: string;
-+  first: boolean;
-+}) {
-+  const { t, i18n } = useTranslation('records');
-+  const totals = useTotals(query);
-+  const filling = useFilling(totals, JSON.stringify(query));
-+  if (filling) {
-     // One column asks again for all of them.
--    return at === 0 ? <Filling short onRetry={sums.retry} /> : <FillingText />;
-+    return first ? (
-+      <Filling short onRetry={() => totals.refetch?.()} />
-+    ) : (
-+      t('computed.fillingShort')
-+    );
-   }
--  return sums?.get(columnId) ?? formatSum([], lang);
--}
--
--function FillingText() {
--  const { t } = useTranslation('records');
--  return <>{t('computed.fillingShort')}</>;
-+  if (totals.status !== 'success') return '…';
-+  const group = totals.groups.find(
-+    (g) => (typeof g.key === 'string' ? g.key : NO_VALUE) === columnId,
-+  );
-+  const money = group?.values[0];
-+  return formatSum(Array.isArray(money) ? (money as MeasureMoney[]) : [], i18n.language);
- }
- 
- function Column({
-diff --git a/packages/blocks/src/fields/ComputedValue.tsx b/packages/blocks/src/fields/ComputedValue.tsx
-index 3a26de25f..9a8e10ce1 100644
---- a/packages/blocks/src/fields/ComputedValue.tsx
-+++ b/packages/blocks/src/fields/ComputedValue.tsx
-@@ -16,6 +16,8 @@ export interface ComputedValueProps extends FieldValueProps {
-   error?: string | undefined;
- }
- 
-+// A mark is `relative`: its text for screen readers is placed absolutely, and without a positioned
-+// parent inside a scrolling area (the columns of a board) it would make the whole page scroll.
- const SIGNS = { partial: '*', stale: '…', error: '!' } as const;
- 
- export function ComputedValue({ entry, loading, error, value, ...rest }: ComputedValueProps) {
-@@ -24,7 +26,12 @@ export function ComputedValue({ entry, loading, error, value, ...rest }: Compute
-   const failed = error ?? entry?.error;
-   if (loading && !entry && (shown === null || shown === undefined)) {
-     return (
--      <span data-slot="field-value" data-type={rest.field.type} data-loading="">
-+      <span
-+        data-slot="field-value"
-+        data-type={rest.field.type}
-+        data-loading=""
-+        className="relative"
-+      >
-         <span aria-hidden="true">{SIGNS.stale}</span>
-         <span className="sr-only">{t('list.loading')}</span>
-       </span>
-@@ -35,7 +42,7 @@ export function ComputedValue({ entry, loading, error, value, ...rest }: Compute
-       data-slot="computed-mark"
-       data-kind={kind}
-       title={title}
--      className={`ms-1 ${kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
-+      className={`relative ms-1 ${kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
-     >
-       <span aria-hidden="true">{SIGNS[kind]}</span>
-       <span className="sr-only">{text}</span>
-@@ -78,8 +85,8 @@ export function ComputedNotes({ entries }: { entries: readonly (ComputedEntry |
- export const FILLING_RETRY_MS = 5_000;
- 
- /**
-- * "Being calculated", in place of an error: asks `onRetry` every five seconds while it is shown.
-- * `short` for a total; `children` are the buttons that take a sort or a filter away.
-+ * "Being calculated", in place of an error: asks `onRetry` every five seconds while it is shown
-+ * and the page is in front. `short` for a total; `children` are the buttons that take a sort or a filter away.
-  */
- export function Filling({
-   onRetry,
-@@ -96,7 +103,10 @@ export function Filling({
-     retry.current = onRetry;
-   });
-   useEffect(() => {
--    const timer = setInterval(() => retry.current(), FILLING_RETRY_MS);
-+    const timer = setInterval(() => {
-+      // A page in the background asks nothing, as the runtime's own polling.
-+      if (document.visibilityState !== 'hidden') retry.current();
-+    }, FILLING_RETRY_MS);
-     return () => clearInterval(timer);
-   }, []);
-   if (short) {
-diff --git a/packages/blocks/src/fields/computed.ts b/packages/blocks/src/fields/computed.ts
-index 46766118d..877986b27 100644
---- a/packages/blocks/src/fields/computed.ts
-+++ b/packages/blocks/src/fields/computed.ts
-@@ -40,8 +40,9 @@ const NO_IDS: readonly string[] = Object.freeze([]);
- /**
-  * The computed values of the rows `rowIds` for the shown fields `fieldIds`; asks nothing when
-  * none of them has mode `read` or `job`. The last answer of each row is kept while the next one
-- * is read (a further page changes the set of ids). When the read fails, a cell without an answer
-- * gets an entry with the error.
-+ * is read (a further page changes the set of ids), and only while the row is shown: after a change
-+ * of the person's rights the rows are read anew, and a value from before it may not come back.
-+ * When the read fails, a cell without an answer gets an entry with the error.
-  */
- export function useRowComputed(
-   typeId: string,
-@@ -58,10 +59,15 @@ export function useRowComputed(
-     typeId,
-     rows: new Map<string, Record<string, ComputedEntry>>(),
-   });
-+  const shownKey = rowIds.join(',');
-   useEffect(() => {
-     if (kept.current.typeId !== typeId) kept.current = { typeId, rows: new Map() };
-+    const shown = new Set(shownKey.split(','));
-+    for (const rowId of [...kept.current.rows.keys()]) {
-+      if (!shown.has(rowId)) kept.current.rows.delete(rowId);
-+    }
-     for (const [rowId, fields] of Object.entries(values)) kept.current.rows.set(rowId, fields);
--  }, [typeId, values]);
-+  }, [typeId, values, shownKey]);
- 
-   const askedKey = asked.join(',');
-   const failed = error?.code;
-@@ -91,19 +97,20 @@ export function useReadWhenReady(
-   refetch: () => void,
- ): void {
-   const stale = fieldIds.filter((f) => rowIds.some((r) => computed.entry(r, f)?.stale)).join(',');
--  const shown = rowIds.length > 0;
-+  // While the values are being read, a row without an answer says nothing about being ready.
-+  const known = rowIds.length > 0 && !computed.loading;
-   const before = useRef('');
-   const again = useRef(refetch);
-   useEffect(() => {
-     again.current = refetch;
-   });
-   useEffect(() => {
--    if (!shown) return;
-+    if (!known) return;
-     const now = stale.split(',');
-     const ready = before.current !== '' && before.current.split(',').some((f) => !now.includes(f));
-     before.current = stale;
-     if (ready) again.current();
--  }, [shown, stale]);
-+  }, [known, stale]);
- }
- 
- const notReady = (error: BlockDataError | null): boolean =>
-diff --git a/packages/blocks/test/computed-board.test.tsx b/packages/blocks/test/computed-board.test.tsx
-index 71c41ee1a..d08877b63 100644
---- a/packages/blocks/test/computed-board.test.tsx
-+++ b/packages/blocks/test/computed-board.test.tsx
-@@ -237,6 +237,24 @@ describe('calculated values on the board', () => {
-     expect(listState.refetch).toHaveBeenCalledTimes(1);
-   });
- 
-+  it('QU05.10: no value from before is shown once the rows were read anew', async () => {
-+    // As after a change of the person's rights: the runtime drops every answer and reads again.
-+    await show();
-+    expect(value(1, AGE)).toBe('11');
-+    rt.state.rows = [];
-+    formulas.computed = { values: {}, loading: false, error: null };
-+    await show({ ...settings, pageSize: 11 });
-+    rt.state.rows = rowsOf(1, 2);
-+    formulas.computed = { values: {}, loading: true, error: null };
-+    await show({ ...settings, pageSize: 12 });
-+    expect(value(1, AGE)).toBe('…Loading…');
-+    // The job field of item 2 was being calculated before; nothing says yet that it is ready.
-+    expect(listState.refetch).toHaveBeenCalledTimes(0);
-+    formulas.computed = { values: {}, loading: false, error: { code: 'FORBIDDEN', message: 'x' } };
-+    await show({ ...settings, pageSize: 13 });
-+    expect(value(1, AGE)).toBe('—!This value could not be calculated.');
-+  });
-+
-   it('QU05.11: marks with a text for screen readers, and one note for each kind', async () => {
-     formulas.computed.values = {
-       [row(1).id]: { [AGE]: entry(11, { partial: true }), [SUM]: entry(5, { stale: true }) },
-@@ -254,6 +272,10 @@ describe('calculated values on the board', () => {
-       'stale',
-     ]);
-     expect(value(2, SUM)).toBe('—!This value could not be calculated.');
-+    // The hidden texts stay inside the scrolling columns: else a phone scrolls the whole page.
-+    for (const text of all('[data-slot="board-card"] .sr-only')) {
-+      expect(text.parentElement?.className).toContain('relative');
-+    }
-     expect(all('[data-slot="computed-notes"]')).toHaveLength(1);
-     expect(all('[data-slot="computed-notes"] span').map((s) => s.textContent)).toEqual([
-       '* Based only on the records you may see.',
-@@ -288,6 +310,7 @@ describe('calculated values on the board', () => {
-     formulas.computed = { values: {}, loading: true, error: null };
-     await show();
-     expect(value(1, AGE)).toBe('…Loading…');
-+    expect(card(1)?.querySelector('.sr-only')?.parentElement?.className).toBe('relative');
-     expect(value(1, SUM)).toBe('101');
-   });
- 
-@@ -307,6 +330,13 @@ describe('calculated values on the board', () => {
-     expect(listState.refetch).toHaveBeenCalledTimes(0);
-     await pass(200);
-     expect(listState.refetch).toHaveBeenCalledTimes(1);
-+    // A page in the background asks nothing, and asks again when it is back in front.
-+    const front = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-+    await pass(60_000);
-+    expect(listState.refetch).toHaveBeenCalledTimes(1);
-+    front.mockRestore();
-+    await pass(5_000);
-+    expect(listState.refetch).toHaveBeenCalledTimes(2);
-     listState.error = null;
-     rt.state.status = 'pending';
-     await show({ ...settings });
-@@ -317,7 +347,7 @@ describe('calculated values on the board', () => {
-     expect(filling()).toBeNull();
-     expect(all('[data-slot="board-card"]')).toHaveLength(2);
-     await pass(20_000);
--    expect(listState.refetch).toHaveBeenCalledTimes(1);
-+    expect(listState.refetch).toHaveBeenCalledTimes(2);
-   });
- 
-   it('QU05.14: no sum of a field computed on read or of a mode not known', async () => {
-@@ -336,6 +366,18 @@ describe('calculated values on the board', () => {
-     expect([sum('open'), sum('closed')]).toEqual(['€10.00', '—']);
-   });
- 
-+  it('QU05.14: the cards and the focus stay when the plans say later that there is a sum', async () => {
-+    formulas.plans = null;
-+    await show({ ...settings, sumFieldId: COST });
-+    const first = card(1) as HTMLElement;
-+    first.focus();
-+    formulas.plans = plans();
-+    await show({ ...settings, sumFieldId: COST });
-+    expect(sum('open')).toBe('€10.00');
-+    expect(card(1)).toBe(first);
-+    expect(document.activeElement).toBe(first);
-+  });
-+
-   it('QU05.14: a stored field is summed while the plans are not loaded', async () => {
-     formulas.plans = null;
-     await show({ ...settings, sumFieldId: PRICE });
 -- 
 2.43.0
 

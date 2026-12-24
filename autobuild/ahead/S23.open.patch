@@ -1,306 +1,357 @@
-diff --git a/autobuild/reports/TUI05S23.review.md b/autobuild/reports/TUI05S23.review.md
-index 25d088f06..5c7a31bd1 100644
---- a/autobuild/reports/TUI05S23.review.md
-+++ b/autobuild/reports/TUI05S23.review.md
-@@ -120,3 +120,7 @@ Not run: the full `pnpm verify`, and any browser test. Nothing calls `resolvePro
- 
- - No other reviewer has seen the repairs above. Two of them can also give something, both as the server does: a changed data source comes as proposed, and a page may name the id of a field the server's answer lists although the draft removed it. Apart from these and the corrected call, they only take things away. The Fable look is owed.
- - The full verify is owed.
-+
-+## Third review, on main cc4631227
-+
-+**In progress.** Nothing wrong found so far in the repairs of the second review or against the member's own access policy; three tests added, the random comparison still runs.
 diff --git a/packages/config/src/resolve.ts b/packages/config/src/resolve.ts
-index eb9ce1101..74df493ac 100644
+index 6bab9ad49..3e7694ee4 100644
 --- a/packages/config/src/resolve.ts
 +++ b/packages/config/src/resolve.ts
-@@ -910,7 +910,9 @@ export function resolvePreview(
- export interface ProposedInput {
-   /**
+@@ -15,6 +15,7 @@
+ // browser what a person sees of a proposed draft, over the server's own preview answer.
+ import {
+   buildAccessPolicy,
++  CONFIG_GRANT_KEYS,
+   EXPORT_ACTION,
+   GRANT_KEYS,
+   type Grants,
+@@ -958,7 +959,8 @@ export interface ProposedInput {
     * What `config.resolved` answered for the person's own preview of the draft: their rights, by the
--   * server. Never the answer of a preview as roles, whose grants do not tell which stack was drawn.
-+   * server, cut to their own access policy (`withinMember`), which the browser cannot work out: a
-+   * role that opens nothing for them is still held. Never the answer of a preview as roles, whose
-+   * grants do not tell which stack was drawn.
+    * server, cut to their own access policy (`withinMember`), which the browser cannot work out: a
+    * role that opens nothing for them is still held. Never the answer of a preview as roles, whose
+-   * grants do not tell which stack was drawn.
++   * grants do not tell which stack was drawn. One without any `config.*` grant (every preview as
++   * portal roles, §5.13) is told from their own, which has one (§8.2): then nothing is drawn.
     */
    drawn: ResolvedConfig;
    layers: readonly ConfigLayer[];
+@@ -1062,7 +1064,8 @@ function proposedSources(
+   const given = drawn.dataSources ?? [];
+   if (!previewsDraftSources(drawn.grants)) return given;
+   const ids = new Set(given.map((s) => s.id));
+-  const published = new Set(drawn.roles.map((r) => r.id));
++  // A role published as a portal role is held by no member, whatever the draft makes of it (§5.5).
++  const published = new Set(drawn.roles.filter(isMemberRole).map((r) => r.id));
+   const held = drawn.heldRoleIds.filter((id) => published.has(id)).map((id) => ({ id }));
+   const left = ofKind(objects, 'data_source').filter((s) => ids.has(s.id));
+   return resolveDataSources(left, [held], features);
+@@ -1095,6 +1098,12 @@ function proposedSources(
+  */
+ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+   const { drawn, layers, user } = input;
++  // §8.2: whoever has a preview of their own has a `config.*` grant. An answer without one was made
++  // for something else, such as a preview as portal roles, whose rules are not those below.
++  if (!CONFIG_GRANT_KEYS.some((key) => drawn.grants[key])) {
++    const { grants } = drawn;
++    return { recordTypes: [], navigation: [], pages: [], roles: [], heldRoleIds: [], grants };
++  }
+   const features = new Set(input.features);
+   /** Which of the two previews of §8.3 the server drew: the whole draft, or only its pages. */
+   const full = drawn.grants['config.publish'];
 diff --git a/packages/config/test/resolve-proposed.test.ts b/packages/config/test/resolve-proposed.test.ts
-index 75e7733a0..097cf02e9 100644
+index 135fe0f00..aabbc5327 100644
 --- a/packages/config/test/resolve-proposed.test.ts
 +++ b/packages/config/test/resolve-proposed.test.ts
-@@ -2,6 +2,7 @@
- // stored nowhere, worked out in the browser over the server's own preview answer. The oracle is the
- // server's rule itself: `resolvePreview` of the proposed document with the published side, which the
- // browser never has (configuration.md §8.3).
-+import { buildAccessPolicy, type PolicyUser } from '@erp/permissions';
- import { describe, expect, it } from 'vitest';
- import {
-   applyOps,
-@@ -20,6 +21,7 @@ import {
- } from '../src/index.ts';
- import { resolvePreview } from '../src/resolve.ts';
- import { deepFreeze, Rng } from './gen.ts';
-+import * as team from './member-policy-support.ts';
- 
- const id = (n: number): string => `0190f430-0000-7000-8000-${String(n).padStart(12, '0')}`;
- const TEMPLATE = id(9);
-@@ -977,3 +979,109 @@ describe('a proposal never widens what the person sees (QU05.83)', () => {
-     expect(checked).toBeGreaterThan(200);
+@@ -172,6 +172,8 @@ interface Case {
+   publishedLayers?: ConfigLayer[];
+   /** The person may not publish: the server draws only the pages, menu and theme of a draft. */
+   pagesOnly?: boolean;
++  /** The roles assigned to the person; default ROLE alone. */
++  assigned?: string[];
+ }
+ const add = (o: ConfigObject): DraftOp => {
+   const { id: objectId, kind, key, body } = o as Extract<ConfigObject, { body: unknown }>;
+@@ -189,15 +191,16 @@ function propose(
+     layers = [layer],
+     publishedLayers = layers,
+     pagesOnly = false,
++    assigned = [ROLE],
+   }: Case = {},
+   more: Partial<ProposedInput> = {},
+ ) {
+   const published = pagesOnly ? withoutPublish(publishedDoc) : publishedDoc;
+   const live = effectiveConfig({ layers: publishedLayers, doc: docOf(published) });
+-  const side = { effective: live, held: rolesOf(live, [ROLE]) };
++  const side = { effective: live, held: rolesOf(live, assigned) };
+   const server = (whole: ConfigDoc): ResolvedConfig => {
+     const doc = pagesOnly ? previewDoc(docOf(published), whole) : whole;
+-    return resolvePreview({ layers, doc, features } satisfies ConfigInput, [ROLE], user, side)
++    return resolvePreview({ layers, doc, features } satisfies ConfigInput, assigned, user, side)
+       .drawn;
+   };
+   const doc = docOf(draft);
+@@ -1109,3 +1112,165 @@ describe('a proposal within the access policy of one member (QU05.83)', () => {
+     });
    });
  });
 +
-+// The server cuts its answer to the person's own access policy (`withinMember`, §5.5, §5.8): a role
-+// whose condition is refused for them (more colleagues than it may hold) opens nothing any more.
-+// The browser knows neither the policy nor the reason; it has only what the answer lists.
-+describe('a proposal within the access policy of one member (QU05.83)', () => {
-+  const [PLAIN_ROLE, TEAM_ROLE] = team.HELD as [string, string];
-+  const published = docOf(
-+    team.input.doc.objects.map((o) =>
-+      o.id === PLAIN_ROLE && 'body' in o
-+        ? ({ ...o, body: { ...o.body, grants: { 'config.publish': true } } } as ConfigObject)
-+        : o,
-+    ),
-+  );
-+  const live = effectiveConfig({ layers: [], doc: published });
-+  const held = rolesOf(live, team.HELD);
-+  const forMember = (member: PolicyUser, ops: DraftOp[], doc: ConfigDoc = published) => {
-+    const side = { effective: live, held, member: buildAccessPolicy(held, member) };
-+    const server = (d: ConfigDoc) =>
-+      resolvePreview({ layers: [], doc: d, features }, team.HELD, { id: member.id }, side).drawn;
-+    const proposed = applyOps({ owner: 'tenant', layers: [], base: published, doc }, ops);
-+    const drawn = server(doc);
-+    const input = { drawn, layers: [], doc, proposed, features, user: { id: member.id } };
-+    return { drawn, wanted: server(proposed), got: resolveProposed(deepFreeze(input)) };
-+  };
-+  const { DEAL, TEAM_ONLY, NAME: DEAL_NAME, AMOUNT, TEAM_FIELD, MANY, FEW } = team;
-+  const teamRole = (deal: Body, more: Body = {}) =>
-+    object(TEAM_ROLE, 'role', 'x_team', {
-+      name: { en: 'Team' },
++// The customer portal (§2.8, §5.13): no member holds a portal role, and a proposal is drawn for a
++// member. So what names portal roles only is left out, and what names no role stays.
++describe('a proposal and the roles of the customer portal (QU05.83)', () => {
++  const PORTAL = id(22);
++  const PORTAL_PAGE = id(53);
++  const BOTH_PAGE = id(54);
++  const portalRole = (more: Body = {}): ConfigObject =>
++    object(PORTAL, 'role', 'x_portal', {
++      name: { en: 'Customer' },
 +      grants: {},
-+      rules: { [DEAL]: { ...all, ...deal }, [TEAM_ONLY]: all },
++      rules: { [ITEM]: all, [OTHER]: all },
++      audience: 'portal',
 +      ...more,
 +    });
-+  const asks: DraftOp[] = [
-+    // Every rule open to everyone, in the proposal: it opens nothing.
-+    update(teamRole({})),
-+    add(page(ROLE_PAGE, DEAL, [AMOUNT, DEAL_NAME], ['x_amount', 'x_name', 'x_team_field'])),
-+    add(page(id(53), TEAM_ONLY, [TEAM_FIELD], ['x_team_field'])),
-+    add(view(VIEW_2, 'x_amounts', AMOUNT, DEAL)),
-+    add(view(id(59), 'x_teams', TEAM_FIELD, TEAM_ONLY)),
-+    add(field(ADDED, TEAM_ONLY, 'x_added')),
++  const published = [...PUBLISHED, portalRole()];
++  const draft = [...DRAFT.filter((o) => o.id !== PAGE_2), portalRole()];
++  // Somebody with the id of a portal role among theirs: it gives a member nothing.
++  const fixture: Case = { published, draft, assigned: [ROLE, PORTAL] };
++  const limited = (o: ConfigObject, roles: string[]): ConfigObject =>
++    ({ ...o, body: { ...(o as { body: Body }).body, roles } }) as unknown as ConfigObject;
++  const pageIds = (c: ResolvedConfig) => c.pages.map((p) => p.id);
++  const ask: DraftOp[] = [
++    add(page(ROLE_PAGE, ITEM, [NAME, SECRET])),
++    add(limited(page(PORTAL_PAGE, ITEM, [NAME]), [PORTAL])),
++    add(limited(page(BOTH_PAGE, ITEM, [NAME]), [PORTAL, ROLE])),
++    add(nav(NAV_2, 'x_nav_2', ROLE_PAGE)),
++    add(limited(nav(id(60), 'x_nav_3', ROLE_PAGE), [PORTAL])),
++    add(limited(nav(id(61), 'x_nav_4', BOTH_PAGE), [PORTAL, ROLE])),
++    add(view(VIEW_2, 'x_view_2', NAME)),
++    add(limited(view(id(62), 'x_view_3', NAME), [PORTAL])),
++    add(limited(view(id(63), 'x_view_4', NAME), [PORTAL, ROLE])),
 +  ];
 +
-+  it('names nothing that only a role taken out of their policy opened', () => {
-+    const { drawn, wanted, got } = forMember(MANY, asks);
-+    expect(fieldIds(drawn, DEAL)).toEqual([DEAL_NAME]);
-+    expect(seen(got)).toEqual(seen(wanted));
-+    expect(pageOf(got, ROLE_PAGE)).toEqual({
-+      columns: [DEAL_NAME],
-+      figures: [],
-+      formulas: ['x_name'],
-+    });
-+    for (const hidden of [AMOUNT, TEAM_ONLY, TEAM_FIELD, 'x_amount', 'x_team_field']) {
-+      expect(JSON.stringify([got.recordTypes, got.views, pageOf(got, ROLE_PAGE)])).not.toContain(
-+        hidden,
-+      );
-+    }
-+    // The same proposal for a member the condition holds for: they see all of it.
-+    const few = forMember(FEW, asks);
-+    expect(seen(few.got)).toEqual(seen(few.wanted));
-+    expect(pageOf(few.got, ROLE_PAGE).columns).toEqual([AMOUNT, DEAL_NAME]);
-+    expect(fieldIds(few.got, TEAM_ONLY)).toEqual([TEAM_FIELD, ADDED]);
-+  });
-+
-+  it('keeps such a field away when it is made again, moved, or removed in the draft', () => {
-+    const base = { owner: 'tenant' as const, layers: [], base: published };
-+    const gone = applyOps({ ...base, doc: published }, [{ op: 'remove', id: AMOUNT }]);
-+    const cases: [DraftOp[], ConfigDoc?][] = [
-+      [[{ op: 'remove', id: AMOUNT }, add(field(ADDED, DEAL, 'x_amount'))]],
-+      [[{ op: 'remove', id: AMOUNT }, add(field(AMOUNT, DEAL, 'x_again'))]],
-+      [[update(field(AMOUNT, DEAL, 'x_amount', { name: { en: 'Free' } }))]],
-+      [[add(field(AMOUNT, DEAL, 'x_amount'))], gone],
-+      [[add(page(id(53), DEAL, [AMOUNT], ['x_amount']))], gone],
-+    ];
-+    for (const [ops, doc] of cases) {
-+      const proposal = [...ops, add(page(ROLE_PAGE, DEAL, [DEAL_NAME, AMOUNT], ['x_amount']))];
-+      const { wanted, got } = forMember(MANY, proposal, doc);
-+      expect(seen(got)).toEqual(seen(wanted));
-+      expect(fieldIds(got, DEAL)).toEqual([DEAL_NAME]);
-+      expect(JSON.stringify(got)).not.toContain(AMOUNT);
++  it('draws what names no role or one of a member, and not what names a portal role only', () => {
++    for (const pagesOnly of [false, true]) {
++      const r = propose(ask, { ...fixture, pagesOnly });
++      same(r);
++      expect(r.got.heldRoleIds).toEqual([ROLE]);
++      expect(pageIds(r.got)).toEqual(expect.arrayContaining([PAGE, ROLE_PAGE, BOTH_PAGE]));
++      expect(pageIds(r.got)).not.toContain(PORTAL_PAGE);
++      expect(r.got.navigation.map((n) => n.id).sort()).toEqual([NAV, NAV_2, id(61)]);
++      expect(r.got.views?.map((v) => v.id)).toEqual(pagesOnly ? [VIEW] : [VIEW, VIEW_2, id(63)]);
++      // The mark of a portal role is carried, for the lists of roles that leave it out.
++      expect(r.got.roles.map((x) => [x.id, x.audience])).toEqual([
++        [PORTAL, 'portal'],
++        [ROLE, undefined],
++      ]);
 +    }
 +  });
 +
-+  it('draws, as the server does, what is limited to such a role and a new field it alone opens', () => {
-+    // The role is still held (§5.5): only its rules open nothing. A new field is judged by the rules
-+    // of the proposal alone (§8.3), so its name is drawn, marked; no record has a value for it.
-+    const plain = published.objects.find((o) => o.id === PLAIN_ROLE) as { body: Body };
-+    const ops: DraftOp[] = [
-+      update(
-+        object(PLAIN_ROLE, 'role', 'x_plain', {
-+          ...plain.body,
-+          rules: { [DEAL]: { ...all, fields: { [AMOUNT]: 'hidden', [ADDED]: 'hidden' } } },
-+        }),
-+      ),
-+      add(field(ADDED, DEAL, 'x_added')),
-+      add(page(ROLE_PAGE, DEAL, [DEAL_NAME, AMOUNT, ADDED], [], { roles: [TEAM_ROLE] })),
++  it('holds a role no more that the proposal makes a portal role', () => {
++    const rights = (more: Body) => update(role(OPEN, more));
++    const only: DraftOp[] = [
++      add(limited(page(ROLE_PAGE, ITEM, [NAME]), [ROLE])),
++      add(limited(nav(NAV_2, 'x_nav_2', PAGE), [ROLE])),
++      add(limited(view(VIEW_2, 'x_view_2', NAME), [ROLE])),
++      add(field(ADDED, ITEM, 'x_added')),
++      update(limitedBlock(PAGE)),
 +    ];
-+    const { wanted, got } = forMember(MANY, ops);
-+    expect(seen(got)).toEqual(seen(wanted));
-+    expect(got.heldRoleIds).toEqual(team.HELD);
-+    expect(pageOf(got, ROLE_PAGE).columns).toEqual([DEAL_NAME, ADDED]);
-+    expect(got.recordTypes.flatMap((t) => t.fields).find((f) => f.id === ADDED)).toMatchObject({
-+      readonly: true,
-+      unpublished: true,
++    const gone = propose([rights({ audience: 'portal' }), ...only], fixture);
++    same(gone);
++    expect(gone.got.heldRoleIds).toEqual([]);
++    expect(pageIds(gone.got)).not.toContain(ROLE_PAGE);
++    expect(JSON.stringify(gone.got)).not.toContain(ADDED);
++    // `members` says what no audience says.
++    const kept = propose([rights({ audience: 'members' }), ...only], fixture);
++    same(kept);
++    expect(pageIds(kept.got)).toContain(ROLE_PAGE);
++    // In a preview of pages the roles are the published ones.
++    const pagesOnly = propose([rights({ audience: 'portal' }), ...only], {
++      ...fixture,
++      pagesOnly: true,
 +    });
++    same(pagesOnly);
++    expect(pagesOnly.got.heldRoleIds).toEqual([ROLE]);
++  });
++
++  it('gives back nothing when the proposal undoes the audience of the draft or of a portal role', () => {
++    const made = draft.map((o) => (o.id === ROLE ? role(OPEN, { audience: 'portal' }) : o));
++    const only = add(limited(page(ROLE_PAGE, ITEM, [NAME]), [ROLE, PORTAL]));
++    for (const ops of [
++      // The server would hold the role again; the browser cannot know that it was assigned.
++      [update(role(OPEN)), only],
++      [update(portalRole({ audience: 'members' })), only],
++      [{ op: 'remove', id: PORTAL } as DraftOp, only],
++    ]) {
++      const { drawn, got } = propose(ops, { ...fixture, draft: made });
++      expect(drawn.heldRoleIds).toEqual([]);
++      expect(got.heldRoleIds).toEqual([]);
++      expect(pageIds(got)).not.toContain(ROLE_PAGE);
++    }
++  });
++
++  it('gives no data source for a role that is published as a portal role', () => {
++    const mayWrite = { grants: { 'config.publish': true, 'config.edit.workflows': true } };
++    const source = (roles?: string[]) =>
++      object(id(80), 'data_source', 'x_rows', {
++        name: { en: 'Rows' },
++        kind: 'connector',
++        connectionKey: 'c',
++        operation: 'o',
++        input: {},
++        params: [],
++        rows: { format: 'json', pointer: '' },
++        columns: [{ key: 'one', name: { en: 'One' }, type: 'text', from: '/one' }],
++        ...(roles === undefined ? {} : { roles }),
++      });
++    const own = [...PUBLISHED.filter((o) => o.id !== ROLE), role(closed, mayWrite), source()];
++    // The draft calls the portal role a member's, so it is held there, but not as published.
++    const r = propose([update(source([PORTAL]))], {
++      published: [...own, portalRole()],
++      draft: [...own, portalRole({ audience: 'members' })],
++      assigned: [ROLE, PORTAL],
++    });
++    expect(r.drawn.heldRoleIds).toEqual([ROLE, PORTAL]);
++    expect(r.drawn.dataSources).toHaveLength(1);
++    expect(r.wanted).not.toHaveProperty('dataSources');
++    same(r);
++  });
++
++  it('draws nothing on an answer that was made as portal roles', () => {
++    const live = effectiveConfig({ layers: [layer], doc: docOf(published) });
++    const viewed = rolesOf(live, [PORTAL], undefined, 'portal');
++    const side = { effective: live, held: rolesOf(live, [ROLE]), viewed };
++    const doc = docOf(draft);
++    const asPortal = (d: ConfigDoc) =>
++      resolvePreview({ layers: [layer], doc: d, features }, [PORTAL], user, side, {
++        audience: 'portal',
++      }).drawn;
++    const proposed = applyOps(
++      { owner: 'tenant', layers: [layer], base: docOf(published), doc },
++      ask,
++    );
++    // The portal shows its own pages only; the rules of a member would add every page without roles.
++    const drawn = asPortal(doc);
++    expect(drawn.heldRoleIds).toEqual([PORTAL]);
++    expect(pageIds(asPortal(proposed))).toEqual([PORTAL_PAGE, BOTH_PAGE]);
++    const got = resolveProposed({ drawn, layers: [layer], doc, proposed, features, user });
++    expect(got).toEqual({
++      recordTypes: [],
++      navigation: [],
++      pages: [],
++      roles: [],
++      heldRoleIds: [],
++      grants: drawn.grants,
++    });
++    // Nor for a person without any right to configure, who has no preview.
++    const none = { ...propose(ask, fixture).drawn, grants: drawn.grants };
++    expect(
++      resolveProposed({ drawn: none, layers: [layer], doc, proposed, features, user }).pages,
++    ).toEqual([]);
++  });
++
++  it('refuses an audience it does not know, as the server does', () => {
++    const odd = docOf(draft.map((o) => (o.id === ROLE ? role(OPEN, { audience: 'guests' }) : o)));
++    const { drawn } = propose(ask, fixture);
++    const input = { drawn, layers: [layer], doc: docOf(draft), features, user };
++    expect(() => resolveProposed({ ...input, proposed: odd })).toThrow(ConfigFormatError);
++    expect(() => propose(() => odd, fixture)).toThrow(ConfigFormatError);
 +  });
 +});
-diff --git a/packages/config/test/tmp-p23.test.ts b/packages/config/test/tmp-p23.test.ts
+diff --git a/packages/config/test/tmp-p5.test.ts b/packages/config/test/tmp-p5.test.ts
 new file mode 100644
-index 000000000..182c92292
+index 000000000..9a580616c
 --- /dev/null
-+++ b/packages/config/test/tmp-p23.test.ts
-@@ -0,0 +1,211 @@
-+import { buildAccessPolicy, ORG_ATTRIBUTES_CAP, type PolicyUser } from '@erp/permissions';
++++ b/packages/config/test/tmp-p5.test.ts
+@@ -0,0 +1,184 @@
 +import { writeFileSync } from 'node:fs';
++import { buildAccessPolicy, intersectPolicies } from '@erp/permissions';
 +import { expect, it } from 'vitest';
 +import {
-+  applyOps, type ConfigDoc, type ConfigObject, type DraftOp, effectiveConfig, previewDoc,
-+  parseConfigDoc, type ResolvedConfig, resolveProposed, rolesOf,
++  applyOps, type ConfigDoc, type ConfigObject, type DraftOp, effectiveConfig, parseConfigDoc, previewDoc,
++  type ResolvedConfig, resolveProposed, rolesOf, stackIssues,
 +} from '../src/index.ts';
++import { portalPolicy } from '../src/portal-policy.ts';
++import { portalConfigFeatures } from '../src/portal.ts';
++import { toSchemaView } from '../src/format/index.ts';
 +import { resolvePreview } from '../src/resolve.ts';
 +import { Rng } from './gen.ts';
 +
 +const id = (n: number) => `0190f455-0000-7000-8000-${String(n).padStart(12, '0')}`;
 +const range = (a: number, n: number) => Array.from({ length: n }, (_, i) => id(a + i));
-+const TYPES = range(1, 5), FIELDS = range(10, 14), ROLES = range(30, 5), PAGES = range(40, 5);
-+const NAVS = range(50, 3), VIEWS = range(60, 4), SOURCES = range(70, 2);
++const TYPES = range(1, 3), FIELDS = range(10, 9), ROLES = range(30, 5), PAGES = range(40, 5);
++const NAVS = range(50, 4), VIEWS = range(60, 4), SOURCES = range(70, 2);
 +const ALL = [...TYPES, ...FIELDS, ...ROLES, ...PAGES, ...NAVS, ...VIEWS, ...SOURCES];
-+const KEYS = Array.from({ length: 9 }, (_, i) => `x_k${i}`);
-+const features = ['views.core', 'datasources.core'];
-+const T = id(9);
-+const many = range(100000, ORG_ATTRIBUTES_CAP + 1);
-+const refusedAll = { id: id(99), colleagues: 5 as never };
-+const MEMBERS: PolicyUser[] = [
-+  ...(process.env.P23_BIG ? [{ id: id(99), colleagues: many }, { id: id(99), groups: many, colleagues: many.slice(0, 3) }] : []),
-+  refusedAll, refusedAll, refusedAll,
-+  { id: id(99), colleagues: many.slice(0, 2) },
-+];
++const KEYS = Array.from({ length: 12 }, (_, i) => `x_k${i}`);
++const features = ['core', 'views.core', 'datasources.core'];
 +type B = Record<string, unknown>;
 +const some = <X,>(r: Rng, l: readonly X[], p: number) => l.filter(() => r.chance(p));
-+
++let PORTALS: string[] = [];
 +function gen(r: Rng, kind: string, wide: boolean): B {
 +  const n = { en: `n${r.int(1000)}` };
-+  const roles = r.chance(0.3) ? { roles: some(r, ROLES, 0.4).concat(r.pick(ROLES)).filter((x, i, a) => a.indexOf(x) === i) } : {};
++  const x = r.next();
++  const other = ROLES.filter((y) => !PORTALS.includes(y));
++  const roles = x < 0.4 ? {} : { roles: x < 0.6 ? some(r, PORTALS, 0.6).concat(PORTALS[0] as string) : x < 0.8 ? [r.pick(PORTALS), r.pick(other)] : [r.pick(other)] };
++  if (roles.roles) roles.roles = [...new Set(roles.roles)];
 +  if (kind === 'record_type') return { name: n, pluralName: n, storage: 'json' };
 +  if (kind === 'field') {
-+    const x = r.next();
++    const y = r.next();
 +    const base = { typeId: r.pick(TYPES), name: n, order: r.int(5) };
-+    if (x < 0.15) return { ...base, type: 'number', computed: { formula: `${r.pick(KEYS)} + 1` } };
-+    if (x < 0.25) return { ...base, type: 'text', tags: ['pay'] };
-+    if (x < 0.3) return { ...base, type: 'legalEntity' };
-+    if (x < 0.5) return { ...base, type: 'text', required: true };
++    if (y < 0.2) return { ...base, type: 'number', computed: { formula: `${r.pick(KEYS)} + 1`, ...(r.chance(0.5) ? { stored: true } : {}) } };
++    if (y < 0.3) return { ...base, type: 'text', tags: ['pay'] };
 +    return { ...base, type: 'number' };
 +  }
 +  if (kind === 'role') {
-+    const v = r.pick(['user.colleagues', 'user.colleagues', 'user.groups']);
-+    const cond = { allow: true, when: { v: 1, root: { op: 'in', left: { field: 'ownerId' }, right: [{ var: v }] } } };
-+    const act = () => { const x = r.next(); return x < 0.45 ? cond : x < 0.8 ? { allow: true } : { allow: false }; };
++    const cond = { allow: true, when: { v: 1, root: { op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.colleagues' }] } } };
++    const act = () => { const y = r.next(); return y < 0.3 ? cond : y < 0.85 ? { allow: true } : { allow: false }; };
 +    const rules: B = {};
-+    for (const t of TYPES) if (r.chance(wide ? 0.85 : 0.6)) {
-+      const one = act();
-+      const same = r.chance(0.6);
++    for (const t of TYPES) if (r.chance(wide ? 0.85 : 0.7)) {
 +      const fields: B = {};
-+      for (const f of FIELDS) if (r.chance(wide ? 0.05 : 0.3)) fields[f] = r.pick(['hidden', 'hidden', 'readonly']);
-+      rules[t] = { read: one, create: same ? one : act(), update: same ? one : act(), delete: same ? one : act(), fields,
-+        ...(r.chance(0.2) ? { actions: { export: act() } } : {}) };
++      for (const f of FIELDS) if (r.chance(wide ? 0.05 : 0.25)) fields[f] = r.pick(['hidden', 'readonly']);
++      rules[t] = { read: act(), create: act(), update: act(), delete: act(), fields };
 +    }
-+    return { name: n, grants: { 'config.publish': r.chance(0.6), 'config.edit.workflows': r.chance(0.5), 'config.edit.data': true }, rules,
-+      ...(r.chance(0.2) ? { tagRules: { pay: 'hidden' } } : {}), ...(r.chance(0.3) ? { homePageId: r.pick(PAGES) } : {}) };
++    return { name: n, rules, grants: { 'config.publish': r.chance(0.6), 'config.edit.workflows': r.chance(0.5), 'config.edit.data': r.chance(0.7) },
++      ...(r.chance(0.2) ? { tagRules: { pay: 'hidden' } } : {}), ...(r.chance(0.5) ? { homePageId: r.pick(PAGES) } : {}) };
 +  }
 +  if (kind === 'page') {
 +    let k = r.int(1e6) * 100 + 1e9;
 +    const block = (d: number): B => {
-+      const x = r.next();
++      const y = r.next();
 +      const node: B = { id: id(k++), v: 1, type: 'text', settings: {} };
-+      if (r.chance(0.2)) node.roles = [r.pick(ROLES)];
-+      if (r.chance(0.15)) node.visibleWhen = { v: 1, root: { op: 'eq', left: { field: r.pick(FIELDS) }, right: { value: 1 } } };
-+      if (x < 0.35) { node.type = 'list'; node.settings = { typeId: r.pick(TYPES), columns: some(r, FIELDS, 0.5).map((f) => ({ field: f })) }; }
-+      else if (x < 0.55) { node.type = 'print.value'; node.settings = { formula: `${r.pick(KEYS)} + ${r.pick(KEYS)}` }; }
-+      else if (x < 0.65) node.settings = { parts: [{ en: `a {= ${r.pick(KEYS)} } b` }, { en: `see ${r.pick(ALL).toUpperCase()}` }] };
-+      else if (x < 0.72) { node.type = 'board'; node.settings = { typeId: r.pick(TYPES), sumFieldId: r.pick(FIELDS) }; }
-+      else if (x < 0.78) node.settings = { map: { [r.pick(FIELDS)]: 1, other: 2 } };
-+      else if (d < 2) { node.type = 'stack'; node.children = Array.from({ length: 1 + r.int(4) }, () => block(d + 1)); }
++      if (r.chance(0.35)) node.roles = [r.pick(ROLES)];
++      if (y < 0.4) { node.type = 'list'; node.settings = { typeId: r.pick(TYPES), columns: some(r, FIELDS, 0.5).map((f) => ({ field: f })) }; }
++      else if (y < 0.6) { node.type = 'print.value'; node.settings = { formula: `${r.pick(KEYS)} + ${r.pick(KEYS)}` }; }
++      else if (d < 2) { node.type = 'stack'; node.children = Array.from({ length: 1 + r.int(3) }, () => block(d + 1)); }
 +      return node;
 +    };
-+    return { title: r.chance(0.1) ? { en: `T {= ${r.pick(KEYS)} }` } : n, params: [], vars: [], ...roles,
-+      root: { id: id(k++), v: 1, type: 'stack', settings: {}, children: Array.from({ length: 2 + r.int(6) }, () => block(0)) } };
++    return { title: n, params: [], vars: [], ...roles, root: { id: id(k++), v: 1, type: 'stack', settings: {}, children: Array.from({ length: 2 + r.int(5) }, () => block(0)) } };
 +  }
-+  if (kind === 'nav_item') return { label: n, order: r.int(4), pageId: r.pick(PAGES), ...roles };
++  if (kind === 'nav_item') return { label: n, order: r.int(4), ...(r.chance(0.8) ? { pageId: r.pick(PAGES) } : {}), ...(r.chance(0.2) ? { parentId: r.pick(NAVS) } : {}), ...roles };
 +  if (kind === 'view') return { name: n, typeId: r.pick(TYPES), columns: [r.pick(FIELDS)], ...roles };
 +  return { name: n, kind: 'connector', connectionKey: 'c', operation: 'o', input: {}, params: [], rows: { format: 'json', pointer: '' },
 +    columns: [{ key: `c${r.int(9)}`, name: n, type: 'text', from: '/one' }], ...roles };
 +}
 +const KIND: [string, readonly string[]][] = [['record_type', TYPES], ['field', FIELDS], ['role', ROLES], ['page', PAGES], ['nav_item', NAVS], ['view', VIEWS], ['data_source', SOURCES]];
-+const kindOf = (r: Rng, i: string, hostile: boolean) => hostile && r.chance(0.05) ? r.pick(KIND)[0] : (KIND.find(([, l]) => l.includes(i)) as [string, unknown])[0];
-+const keyOf = (r: Rng, k: string, i: string, pre = 'x_') => (k === 'field' ? (pre === 'x_' ? r.pick(KEYS) : `t_k${r.int(4)}`) : `${pre}${k}_${i.slice(-3)}`);
-+
-+const refused: Record<string, number> = {};
-+let done = 0;
-+const invalid: Record<string, number> = {};
-+const valid = (o: ConfigObject): boolean => {
-+  try { parseConfigDoc({ schemaVersion: 1, objects: [o] }); return true; } catch (e) {
-+    const k = `${o.kind} ${JSON.stringify((e as { issues?: { code: string; message?: string }[] }).issues?.map((x) => [x.code, x.message]))} ${o.kind === 'page' || o.kind === 'role' ? '' : JSON.stringify((o as { body: unknown }).body).slice(0, 160)}`;
-+    if (Object.keys(invalid).length < 25) invalid[k] = (invalid[k] ?? 0) + 1;
-+    return false;
-+  }
++const kindOf = (r: Rng, i: string, hostile: boolean) => hostile && r.chance(0.04) ? r.pick(KIND)[0] : (KIND.find(([, l]) => l.includes(i)) as [string, unknown])[0];
++const keyOf = (r: Rng, k: string, i: string, pre: string) => (k === 'field' ? (pre === 'x_' ? r.pick(KEYS) : `t_k${r.int(4)}`) : `${pre}${k}_${i.slice(-3)}`);
++const audienceOf = (r: Rng, i: string, flip: number): B => {
++  const portal = r.chance(flip) ? !PORTALS.includes(i) : PORTALS.includes(i);
++  return portal ? { audience: 'portal' } : r.chance(0.3) ? { audience: 'members' } : {};
 +};
-+/** Ops one at a time; an op the store refuses is left out. */
-+function change(r: Rng, target: { layers: never[]; base: ConfigDoc; doc: ConfigDoc }, count: number, wide: boolean): ConfigDoc {
++function change(r: Rng, target: { layers: never[]; base: ConfigDoc; doc: ConfigDoc }, count: number): ConfigDoc {
 +  let doc = target.doc;
 +  for (let i = 0; i < count; i++) {
-+    const at = r.chance(0.5) ? r.pick(FIELDS) : r.chance(0.35) ? r.pick(PAGES) : r.pick(ALL);
++    const at = r.chance(0.3) ? r.pick(ROLES) : r.chance(0.4) ? r.pick(PAGES) : r.pick(ALL);
 +    const kind = kindOf(r, at, true);
++    const body = () => ({ ...gen(r, kind, true), ...(kind === 'role' ? audienceOf(r, at, 0.4) : {}) });
 +    const x = r.next();
-+    const op = (x < 0.4 ? { op: 'add', object: { id: at, kind, key: keyOf(r, kind, at), body: gen(r, kind, wide) } }
-+      : x < 0.65 ? { op: 'update', id: at, body: gen(r, kind, wide) }
-+      : x < 0.92 ? { op: 'remove', id: at } : { op: 'restore', id: at }) as DraftOp;
-+    try { doc = applyOps({ owner: 'tenant', ...target, doc }, [op]); } catch (e) { const k = `op ${op.op} ${kind} ${String((e as { issues?: { code: string }[] }).issues?.map((x) => x.code) ?? e)}`; refused[k] = (refused[k] ?? 0) + 1; }
-+    done += 1;
++    const op = (x < 0.4 ? { op: 'add', object: { id: at, kind, key: keyOf(r, kind, at, 'x_'), body: body() } }
++      : x < 0.75 ? { op: 'update', id: at, body: body() } : x < 0.94 ? { op: 'remove', id: at } : { op: 'restore', id: at }) as DraftOp;
++    try { doc = applyOps({ owner: 'tenant', ...target, doc }, [op]); } catch { /* refused */ }
 +  }
 +  return doc;
 +}
-+
-+/** The parts of an answer as a set of texts, so that "shows more" is a set difference. */
-+function partsOf(c: ResolvedConfig): Set<string> {
++function partsOf(c: ResolvedConfig, roles = true): Set<string> {
 +  const out = new Set<string>();
 +  const put = (...x: unknown[]) => out.add(JSON.stringify(x));
-+  for (const t of c.recordTypes) {
-+    const { fields, ...rest } = t;
-+    put('type', rest);
-+    for (const f of fields) put('field', t.id, f);
-+  }
++  for (const t of c.recordTypes) { const { fields, ...rest } = t; put('type', rest); for (const f of fields) put('field', t.id, f); }
 +  const leaf = (path: string, v: unknown): void => {
 +    if (Array.isArray(v)) for (const x of v) put(path, x);
 +    else if (typeof v === 'object' && v !== null) for (const [k, x] of Object.entries(v)) leaf(`${path}.${k}`, x);
 +    else put(path, v);
 +  };
-+  const node = (p: string, n: B): void => {
-+    const { children, slots: _s, ...rest } = n;
-+    leaf(`${p}/${n.id}`, rest);
-+    for (const x of (children ?? []) as B[]) node(p, x);
-+  };
++  const node = (p: string, n: B): void => { const { children, slots: _s, ...rest } = n; leaf(`${p}/${n.id}`, rest); for (const x of (children ?? []) as B[]) node(p, x); };
 +  for (const p of c.pages) { leaf(`page ${p.id}`, { title: p.title, key: p.key }); node(`page ${p.id}`, p.root as unknown as B); }
 +  const nav = (l: ResolvedConfig['navigation'], up: string): void => { for (const { children, ...rest } of l) { put('nav', up, rest); nav(children, rest.id); } };
 +  nav(c.navigation, '');
 +  for (const v of c.views ?? []) put('view', v);
 +  for (const v of c.dataSources ?? []) put('source', v);
-+  for (const v of c.roles) put('role', v);
-+  for (const v of c.heldRoleIds) put('held', v);
-+  put('grants', c.grants);
++  if (roles) { for (const v of c.roles) put('role', v); for (const v of c.heldRoleIds) put('held', v); put('grants', c.grants); }
 +  return out;
 +}
-+
 +const N = Number(process.env.P23_N ?? 3000), SEED = Number(process.env.P23_SEED ?? 1);
 +it('random', () => {
 +  const stat: Record<string, number> = {};
@@ -308,67 +359,75 @@ index 000000000..182c92292
 +  const bad: string[] = [];
 +  for (let i = 0; i < N; i++) try {
 +    const r = new Rng(SEED * 1_000_003 + i);
++    PORTALS = some(r, ROLES, 0.4); if (!PORTALS.length) PORTALS = [ROLES[4] as string]; if (PORTALS.length === 5) PORTALS.pop();
 +    const ids: string[] = [];
-+    const obj = (at: string, pre: string, wide: boolean): ConfigObject => { const k = kindOf(r, at, false); ids.push(at); return { id: at, kind: k, key: keyOf(r, k, at, pre), rev: 1 + r.int(2), body: gen(r, k, wide) } as unknown as ConfigObject; };
-+    const low = r.chance(0.6) ? some(r, FIELDS.concat(PAGES, ROLES), 0.15).map((x) => obj(x, 't_', false)).filter(valid) : [];
-+    const layers = (low.length ? [{ templateId: T, version: 1, doc: { schemaVersion: 1, objects: low } }] : []) as never[];
-+    const published: ConfigDoc = { schemaVersion: 1, objects: ALL.filter((x) => !ids.includes(x) && r.chance(0.8)).map((x) => obj(x, 'x_', false)).filter(valid) };
-+    const doc = change(r, { layers, base: published, doc: published }, r.int(10), true);
-+    const proposed = change(r, { layers, base: published, doc }, 1 + r.int(8), true);
++    const obj = (at: string, pre: string): ConfigObject => { const k = kindOf(r, at, false); ids.push(at); return { id: at, kind: k, key: keyOf(r, k, at, pre), rev: 1 + r.int(2), body: { ...gen(r, k, false), ...(k === 'role' ? audienceOf(r, at, 0) : {}) } } as unknown as ConfigObject; };
++    const valid = (o: ConfigObject) => { try { parseConfigDoc({ schemaVersion: 1, objects: [o] }); return true; } catch { bump(`invalid ${o.kind}`); return false; } };
++    const low = r.chance(0.6) ? some(r, ROLES.concat(PAGES, FIELDS), 0.2).map((x) => obj(x, 't_')).filter(valid) : [];
++    const layers = (low.length ? [{ templateId: id(9), version: 1, doc: { schemaVersion: 1, objects: low } }] : []) as never[];
++    const published: ConfigDoc = { schemaVersion: 1, objects: ALL.filter((x) => !ids.includes(x) && r.chance(0.85)).map((x) => obj(x, 'x_')).filter(valid) };
++    if (stackIssues({ layers, doc: published }).some((x) => x.code === 'duplicate_key')) { bump('skipped'); continue; }
++    const doc = change(r, { layers, base: published, doc: published }, r.int(9));
++    const proposed = change(r, { layers, base: published, doc }, 1 + r.int(8));
 +    const live = effectiveConfig({ layers, doc: published });
-+    const assigned = some(r, ROLES, 0.6);
++    const assigned = some(r, ROLES, 0.7);
 +    const held = rolesOf(live, assigned);
 +    const user = { id: id(99) };
-+    const m = r.pick(MEMBERS);
-+    const side = { effective: live, held, member: buildAccessPolicy(held, m) };
++    const m = r.chance(0.3) ? { id: id(99), colleagues: 5 as never } : { id: id(99), colleagues: [id(500)] };
++    const member = buildAccessPolicy(held, m);
++    const side = { effective: live, held, member };
 +    const probe = resolvePreview({ layers, doc: published, features }, assigned, user, side).drawn;
++    const may = Object.entries(probe.grants).some(([k, v]) => k.startsWith('config.') && v);
++    if (!may) { bump('no preview: no right to configure'); continue; }
 +    const full = probe.grants['config.publish'];
-+    const server = (d: ConfigDoc, s: typeof side | Omit<typeof side, 'member'> = side) => resolvePreview({ layers, doc: full ? d : previewDoc(published, d), features }, assigned, user, s).drawn;
++    const stack = (d: ConfigDoc) => (full ? d : previewDoc(published, d));
++    const server = (d: ConfigDoc) => resolvePreview({ layers, doc: stack(d), features }, assigned, user, side).drawn;
 +    const drawn = server(doc), wanted = server(proposed);
-+    const got = resolveProposed({ drawn, layers, doc, proposed, features, user });
-+    const { member: _m, ...noMember } = side;
-+    const narrowed = JSON.stringify(server(proposed, noMember)) !== JSON.stringify(wanted);
-+    if (narrowed) {
-+      const loose = partsOf(resolveProposed({ drawn: server(doc, noMember), layers, doc, proposed, features, user }));
-+      const w = partsOf(wanted);
-+      bump([...loose].some((x) => !w.has(x)) ? 'control: seen as more' : 'control: not seen');
-+    }
-+    const a = partsOf(got), b = partsOf(wanted);
++    const run = (d: ResolvedConfig, f = features) => resolveProposed({ drawn: d, layers, doc, proposed, features: f, user });
++    const got = run(drawn);
++    const b = partsOf(wanted), a = partsOf(got);
++    const aud = (d: ConfigDoc) => JSON.stringify(effectiveConfig({ layers, doc: stack(d) }).objects.filter((o) => o.kind === 'role').map((o) => [o.id, (o.body as B).audience === 'portal']));
++    if (aud(doc) !== aud(proposed)) bump('proposal changes an audience');
++    if (aud(doc) !== aud(published)) bump('draft changes an audience');
 +    const more = [...a].filter((x) => !b.has(x));
-+    const less = [...b].filter((x) => !a.has(x));
-+    bump(`${full ? 'full' : 'pages'}${narrowed ? ' narrowed' : ''}: ${more.length ? 'MORE' : less.length ? 'less' : 'equal'}`);
-+    // nothing the member's own policy hides: by id, anywhere but in a text of another kind of object
++    bump(`${full ? 'full' : 'pages'}: ${more.length ? 'MORE' : a.size < b.size ? 'less' : 'equal'}`);
++    // the accepted gaps: a hidden published field of which the browser has no entry with that id and key
 +    const shownIds = new Set(probe.recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
-+    for (const t of got.recordTypes) for (const f of t.fields) if (live.objects.some((o) => o.id === f.id && o.kind === 'field') && !shownIds.has(f.id)) bad.push(`${i} HIDDEN FIELD LISTED ${f.id}`);
-+    const entries = new Set([...low, ...doc.objects].filter((o) => o.kind === 'field').map((o) => o.id));
-+    // hidden, published, and no field entry of it left in what the browser holds: the two known gaps
-+    const hiddenLive = live.objects.filter((o) => o.kind === 'field' && !shownIds.has(o.id));
-+    const gone = hiddenLive.filter((o) => !entries.has(o.id));
-+    bump(gone.length ? 'cases with a gone hidden field' : 'cases without one');
++    const fieldsOf = [...low, ...doc.objects].filter((o) => o.kind === 'field');
++    const entries = new Set(fieldsOf.map((o) => o.id)), keyed = new Set(fieldsOf.map((o) => `${o.id} ${o.key}`));
++    const gone = live.objects.filter((o) => o.kind === 'field' && !shownIds.has(o.id) && !keyed.has(`${o.id} ${o.key}`));
 +    if (more.length) {
-+      const goneIds = gone.map((o) => o.id), goneKeys = [...new Set(gone.map((o) => o.key))];
++      const goneIds = gone.filter((o) => !entries.has(o.id)).map((o) => o.id), goneKeys = [...new Set(gone.map((o) => o.key))];
 +      const newOnes = proposed.objects.filter((o) => o.kind === 'field' && goneKeys.includes(o.key)).map((o) => o.id);
 +      const word = (x: string) => goneKeys.some((k) => new RegExp(`\\b${k}\\b`).test(x)) || [...goneIds, ...newOnes].some((g) => x.toLowerCase().includes(g));
 +      const okPages = new Set(effectiveConfig({ layers, doc: proposed }).objects.filter((o) => o.kind === 'page' && word(JSON.stringify(o))).map((o) => o.id));
 +      const pageId = (x: string) => { const v = JSON.parse(x); return v[0] === 'nav' ? (v[2].pageId ?? 'group') : v[0].startsWith('page ') ? v[0].slice(5, 41) : ''; };
 +      const odd = more.filter((x) => !word(x) && !okPages.has(pageId(x)) && !(pageId(x) === 'group' && okPages.size));
-+      bump(odd.length ? 'UNEXPLAINED' : `gap${narrowed ? ' narrowed' : ''}`);
-+      if (odd.length || gone.length === 0) bad.push(`${i} ${full ? 'full' : 'pages'} ${narrowed} gone ${gone.length} ${(odd.length ? odd : more).slice(0, 3).join(' | ').slice(0, 500)}`);
-+      const known = hiddenLive.filter((o) => entries.has(o.id));
-+      for (const x of more) for (const h of known) if (x.startsWith('["page') && !/\.id",/.test(x) && x.toLowerCase().includes(h.id)) bad.push(`${i} KNOWN HIDDEN ID ${x}`);
++      if (odd.length || gone.length === 0) { bump('UNEXPLAINED'); bad.push(`${i} ${full ? 'full' : 'pages'} gone ${gone.length} ${(odd.length ? odd : more).slice(0, 3).join(' | ').slice(0, 500)}`); } else bump('gap');
 +    }
-+    // what the person would really get once it is published, as they stand
-+    if (full) {
-+      const eff = effectiveConfig({ layers, doc: proposed });
-+      const then = buildAccessPolicy(rolesOf(eff, assigned), m);
-+      for (const t of got.recordTypes) for (const f of t.fields) if (f.unpublished) {
-+        const p = then.types[t.id];
-+        const closed = !p || p.hidden.includes(f.id) || !(p.read.allow || p.create.allow || p.update.allow || p.delete.allow);
-+        bump(closed ? 'new field closed after publishing' : 'new field open after publishing');
++    // By mistake: an answer made as roles.
++    const shownStack = effectiveConfig({ layers, doc: stack(doc) });
++    const asked = some(r, ROLES, 0.5);
++    const ofMembers = rolesOf(shownStack, asked).map((x) => x.id), ofPortal = rolesOf(shownStack, asked, undefined, 'portal').map((x) => x.id);
++    for (const [who, viewed] of [['portal', ofPortal], ['members', ofMembers]] as const) {
++      if (!viewed.length) continue;
++      const theirs = rolesOf(live, viewed, undefined, who);
++      const built = buildAccessPolicy(theirs, who === 'portal' ? { id: user.id, portalRecord: null } : m);
++      const both = intersectPolicies(member, who === 'portal' ? portalPolicy(built, toSchemaView(live)) : built);
++      const feats = who === 'portal' ? portalConfigFeatures(features) : features;
++      const as = (d: ConfigDoc) => resolvePreview({ layers, doc: stack(d), features: feats }, viewed, user, { ...side, viewed: theirs, member: both }, { audience: who }).drawn;
++      const w = partsOf(as(proposed));
++      const g = run(as(doc));
++      const over = [...partsOf(g)].filter((x) => !w.has(x));
++      bump(`as ${who}: ${over.length ? 'MORE' : 'no more'}${g.pages.length ? '' : ' (nothing drawn)'}`);
++      if (who === 'portal' && (over.length || g.pages.length || g.recordTypes.length || g.navigation.length)) bad.push(`${i} AS PORTAL ${over.slice(0, 2)}`);
++      if (who === 'members' && over.length) {
++        // never a field, or an action, that the answer passed in does not have, but for the proposal's own
++        const fields = new Set(as(doc).recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
++        if (g.recordTypes.some((t) => t.fields.some((f) => !f.unpublished && !fields.has(f.id)))) bad.push(`${i} AS MEMBERS FIELD`);
 +      }
 +    }
-+  } catch (e) { bump(`THROWN ${String((e as Error).stack).slice(0, 300)}`); }
-+  writeFileSync(`.tmp/stat${SEED}.json`, JSON.stringify({ N, stat, bad }, null, 1));
-+  console.log(JSON.stringify(stat, null, 1), done, JSON.stringify(refused), JSON.stringify(invalid, null, 1), `\nbad ${bad.length}\n`, bad.slice(0, 12).join('\n'));
++  } catch (e) { bump(`THROWN ${String((e as Error).stack).slice(0, 300)}`); bad.push('thrown'); }
++  writeFileSync(`.tmp/p5stat${SEED}.json`, JSON.stringify({ N, stat, bad }, null, 1));
 +  expect(bad).toEqual([]);
 +}, 3_000_000);
