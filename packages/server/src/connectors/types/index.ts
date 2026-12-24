@@ -6,6 +6,8 @@ import './slack.ts';
 import './calendly.ts';
 import './whatsapp-cloud.ts';
 import './meta-messaging.ts';
+import './google-calendar.ts';
+import './microsoft-calendar.ts';
 
 export {
   type ConnectionView,
