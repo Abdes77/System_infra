@@ -1375,12 +1375,15 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 
 **Known limits**, each as it is:
 
-1. **A vendor could send the token back split in pieces or in another encoding (base64), and the gate would not
-   clean it**: it would stand in a page, which the customer's staff could read.
-2. The same for a token sent back in JSON `\u` escapes (the gate cleans the bytes, before the JSON is read) or
-   with U+0000 inside (our own cleaning then joins it). Open at medium; the place to close it is the cleaning of
-   what an operation read, in `connectors/call.ts`, for every connector. Only the vendor can do any of these, and
-   it has the token already.
+1. **A vendor could send the token back in a form neither cleaning knows**: split over two texts, or over a name
+   and its value; in base64; percent-encoded with lower-case hex digits; reversed. It would stand in a page, which
+   the customer's staff could read. A number that holds a token of digits only stays a number in what an operation
+   read. Only the vendor can do any of these, and it has the token already.
+2. The same for a token with U+0000 inside: our own cleaning of a text takes that character out after the token was
+   looked for, and so joins it. Open at medium. A token in JSON `\u` escapes is cleaned since TIMPVGS10a: the gate
+   cleans the bytes, before the JSON is read, and `connectors/call.ts` cleans once more after it, for every
+   connector, what the operation read: of the secrets the request carried, the refresh token and the values the
+   connector names.
 3. Features are read once for each slice, so switching one off acts at the next slice (at most 15 s later).
 4. An `onPage` that always fails answers `again` each time; TIMPVW has to bound it.
 5. `fields`, `users`, `pipelines` and `files` are asked page by page by the caller, so TIMPVW must bound their

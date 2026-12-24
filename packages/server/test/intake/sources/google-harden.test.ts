@@ -1516,55 +1516,104 @@ describe('H9: secrets and shared answers', () => {
     }
   });
 
-  it('a Google that writes the token into names, cells, page tokens and errors gets it nowhere', async () => {
-    const seen: string[] = [];
-    const planted: string[] = [];
-    for (const [source, fake, object] of [
-      [sheets, googleSheetsFake, `${SPREADSHEET_A}:4711`],
-      [contacts, googleContactsFake, PEOPLE],
-    ] as const) {
+  it.each([
+    {
+      name: 'sheets',
+      source: sheets,
+      fake: googleSheetsFake,
+      object: `${SPREADSHEET_A}:4711`,
+      holding: ['objects', 'fields', 'page'],
+    },
+    {
+      name: 'contacts',
+      source: contacts,
+      fake: googleContactsFake,
+      object: PEOPLE,
+      holding: ['account', 'fields', 'page', 'small'],
+    },
+  ])(
+    'a Google that writes the token into names, cells, page tokens and errors gets it nowhere: $name',
+    async ({ source, fake, object, holding }) => {
       const on = await start(source, fake);
       const fields = await on.fields(object);
       const token = on.planted.oauthAccessToken as string;
-      planted.push(...Object.values(on.planted));
-      const names = ['title', 'timeZone', 'nextPageToken', 'nextSyncToken', 'type', 'id'];
-      const echo: Fault = async (_req, real) => {
-        const reply = await real();
-        if ('hang' in reply || typeof reply.body !== 'string') return reply;
-        let body = reply.body;
-        for (const name of [...names, ...fake.freeText]) {
-          body = body.replaceAll(new RegExp(`"${name}":"[^"]*"`, 'g'), `"${name}":"${token}"`);
-        }
-        return { ...reply, body, headers: { ...reply.headers, 'x-token': token } };
+      const planted = Object.values(on.planted);
+      expect(planted).toHaveLength(2);
+      const needles = planted.flatMap((value, i) => formsOf(`token ${i}`, value));
+      const names = ['timeZone', 'nextPageToken', 'nextSyncToken', 'type', 'id'];
+      const memberOf = (name: string) => new RegExp(`"${name}":"((?:[^"\\\\]|\\\\.)*)"`, 'g');
+      /**
+       * Every text under such a name, one with an escaped quote in it whole, is `written`. A title is
+       * `written` and itself: a tab is asked for by the name it was given, and Google knows it by it.
+       */
+      const echo =
+        (written: string): Fault =>
+        async (req, real) => {
+          // Cleaned or not, so that a token that comes through is seen in the answers.
+          for (const name of ['[secret]', token]) {
+            req.url = req.url
+              .replaceAll(`${encodeURIComponent(name)}%20`, '')
+              .replaceAll(`${encodeURIComponent(name)}+`, '');
+          }
+          const reply = await real();
+          if ('hang' in reply || typeof reply.body !== 'string') return reply;
+          let body = reply.body;
+          for (const name of [...names, ...fake.freeText]) {
+            body = body.replaceAll(memberOf(name), () => `"${name}":"${written}"`);
+          }
+          body = body.replaceAll(memberOf('title'), (_m, old) => `"title":"${written} ${old}"`);
+          return { ...reply, body, headers: { ...reply.headers, 'x-token': token } };
+        };
+      // The same text to JSON; to the gate, which cleans the bytes, other letters.
+      const escaped = [...token]
+        .map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+        .join('');
+      const { params } = fake;
+      const answersUnder = async (fault: Fault) => {
+        on.fault = fault;
+        const open = await on.open();
+        // A page is asked for with the fields as Google now writes them: a header is one of them.
+        const now = await askSource(open, 'fields', { cursor: null, params, object });
+        return {
+          account: await askSource(open, 'account', {}),
+          objects: await askSource(open, 'objects', { cursor: null, params }),
+          fields: now,
+          page: await on.page(open, { object, fields: now.ok ? now.value.items : fields }),
+          small: await on.page(open, { object, fields: [], size: 1 }),
+        };
       };
+      const seen: string[] = [];
+      for (const [how, written] of Object.entries({ plain: token, escaped })) {
+        const answers = await answersUnder(echo(written));
+        const each = Object.entries(answers);
+        const leaking = each.filter(([, one]) => foundIn(JSON.stringify(one), needles).length > 0);
+        expect(
+          leaking.map(([ask]) => ask),
+          `${how}: holding the token`,
+        ).toEqual([]);
+        // It came through, cleaned: an answer that is refused would hold no token either.
+        expect(
+          each.filter(([, answer]) => !answer.ok).map(([ask]) => ask),
+          how,
+        ).toEqual([]);
+        const held = each.filter(([, answer]) => JSON.stringify(answer).includes('[secret]'));
+        expect(
+          held.map(([ask]) => ask),
+          how,
+        ).toEqual(holding);
+        seen.push(JSON.stringify(answers));
+      }
       for (const fault of [
-        echo,
         (() => googleError(403, token, token)) as Fault,
         (() => ({ status: 200, body: token })) as Fault,
       ]) {
-        on.fault = fault;
-        const open = await on.open();
-        const { params } = fake;
-        const answers = [
-          await askSource(open, 'account', {}),
-          await askSource(open, 'objects', { cursor: null, params }),
-          await askSource(open, 'fields', { cursor: null, params, object }),
-          await on.page(open, { object, fields }),
-          await on.page(open, { object, fields: [], size: 1 }),
-        ];
-        seen.push(JSON.stringify(answers));
+        seen.push(JSON.stringify(await answersUnder(fault)));
       }
       // It was sent, so it could have come back.
       expect(on.requests.at(-1)?.headers.authorization).toBe(`Bearer ${token}`);
-      await on.close();
-      s = null;
-    }
-    expect(planted).toHaveLength(4);
-    // Something came through, cleaned: a cursor of contacts holds what the gate wrote instead.
-    expect(seen.join()).toContain('[secret]');
-    const needles = planted.flatMap((value, i) => formsOf(`token ${i}`, value));
-    expect(foundIn([...seen, ...logged].join('\n'), needles)).toEqual([]);
-  });
+      expect(foundIn([...seen, ...logged].join('\n'), needles)).toEqual([]);
+    },
+  );
 
   it('no two answers of a source share an object', async () => {
     const objectsIn = (value: unknown, into = new Set<object>()): Set<object> => {

@@ -20,7 +20,7 @@
 // from the answer and the record like the values a connector names.
 // A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`); what its
 // `read` makes of it is cleaned once more, also of the secrets the request itself carried.
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -31,7 +31,7 @@ import {
   type EgressPolicy,
   type EgressRequest,
   type EgressResponse,
-  redactSecrets,
+  replacer,
   validatePolicy,
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
@@ -170,7 +170,9 @@ function cleanFormsOf(value: string): string[] {
 /**
  * The cleaning of the non-empty values `def.cleanSecrets` names for the opened `values`, and of
  * the `extra` values (the platform's OAuth values the gate is not handed, and the values the caller
- * names in `ConnectorCallInput.clean`).
+ * names in `ConnectorCallInput.clean`). The search for their forms is built once, here, and used for
+ * every text, so the time of a cleaning grows with the texts only and not with the texts times the
+ * secrets. It holds the secrets of one connection: it lives for one call and is kept nowhere else.
  */
 function cleanOf(
   def: ConnectorDef,
@@ -181,11 +183,8 @@ function cleanOf(
     (v): v is string => typeof v === 'string' && v !== '',
   );
   if (named.length === 0) return (text) => text;
-  const forms: Record<string, string> = {};
-  named.flatMap(cleanFormsOf).forEach((form, i) => {
-    forms[`f${i}`] = form;
-  });
-  return (text) => redactSecrets(text, forms);
+  // The text the gate itself writes in place of a secret (`redactSecrets`).
+  return replacer(named.flatMap(cleanFormsOf), () => '[secret]');
 }
 
 /** Every string of a JSON value cleaned; its numbers as they are, or what `number` makes of them. */
@@ -203,32 +202,15 @@ function cleanJson(value: Json, clean: Clean, number: (n: number) => Json = (n) 
 }
 
 /**
- * What `read` made of an answer, its texts and names cleaned. All are searched at once, joined by a
- * mark no answer can foresee: a cleaning builds its search anew for every text, which for the cells
- * of thousands of rows would hold the one thread for seconds. A named value that holds private-use
- * characters can reach into the mark and cut it: then a fresh mark is drawn, and after three cut
- * ones the texts are cleaned one by one. Numbers stay as they are unless `numbers` is given: then one
- * that holds a value (a secret of digits, echoed in escapes and converted, as `body.read` can make
- * it) becomes null.
+ * What `read` made of an answer, its texts and names cleaned one by one. Beside the answer only its
+ * cleaned copy is held, which shares every text the cleaning leaves as it is. Not found: a secret
+ * split over two texts, or over a name and its value. Numbers stay as they are unless `numbers` is
+ * given: then one that holds a value (a secret of digits, echoed in escapes and converted, as
+ * `body.read` can make it) becomes null.
  */
 function cleanData(data: Json, clean: Clean, { numbers = false } = {}): Json {
-  const texts: string[] = [];
-  const note = (text: string): string => {
-    texts.push(text);
-    return text;
-  };
-  cleanJson(data, note, numbers ? (n) => note(String(n)) : undefined);
-  /** All texts searched in one pass, joined by a fresh mark; undefined when the mark was cut. */
-  const atOnce = (): string[] | undefined => {
-    // Private-use characters: no form of a value that is not made of them can reach into the mark.
-    const mark = String.fromCharCode(...Array.from({ length: 8 }, () => randomInt(0xe000, 0xf900)));
-    const joined = clean(texts.join(mark)).split(mark);
-    return joined.length === Math.max(1, texts.length) ? joined : undefined;
-  };
-  const cleaned = atOnce() ?? atOnce() ?? atOnce() ?? texts.map(clean);
-  let at = 0;
-  const next = (): string => cleaned[at++] as string;
-  return cleanJson(data, next, numbers ? (n) => (next() === String(n) ? n : null) : undefined);
+  const kept = (n: number): Json => (clean(String(n)) === String(n) ? n : null);
+  return cleanJson(data, clean, numbers ? kept : undefined);
 }
 
 /** An answer with the named values cleaned from its headers, its body and its record. */
@@ -665,8 +647,9 @@ export async function callConnector(
     if (!(error instanceof ConnectorInputError)) throw error;
     return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
   }
-  // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
-  const output = cleanData(answer, clean) as Record<string, Json>;
+  // What the operation read is cleaned again, also of the secrets the request carried: a value it
+  // decoded (a JSON escape) shows only here.
+  const output = cleanData(answer, cleanWith(sentSecrets(req, secrets))) as Record<string, Json>;
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;
