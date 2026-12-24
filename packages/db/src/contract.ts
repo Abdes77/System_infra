@@ -293,6 +293,13 @@ export interface SigninPolicyApply {
   /** Count only; change nothing. */
   dryRun: boolean;
 }
+/** The arguments of `signin_sessions_sso_required`: the policy of `apply_policy` plus who it ends. */
+export interface SigninSsoRequired extends SigninPolicyApply {
+  /** The email domains of the verified company domains, lower case. */
+  domains: string[];
+  /** The break-glass person: never ended. */
+  exemptUserId: string | null;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -311,6 +318,16 @@ export interface UsageNow {
   latestDay: string;
   /** The sum from the first UTC day of the current month. */
   monthSum: number;
+}
+/** The calls of one API key in one UTC hour, from `api_key_usage_of`. */
+export interface ApiKeyHour {
+  keyId: string;
+  /** The start of the hour. */
+  hour: Date;
+  calls: number;
+  errors: number;
+  /** At most five caller addresses, each of at most 64 characters, in the order first seen. */
+  addresses: string[];
 }
 export type FunnelEvent =
   | 'signup_started'
@@ -416,6 +433,18 @@ export interface PlatformApi {
    * would be with `dryRun`. `SIGNIN_POLICY_INVALID`.
    */
   signin_sessions_apply_policy(input: SigninPolicyApply): Promise<number>;
+  /**
+   * Ends the sessions of that tenant that hold `method` (a null `methods` read as `email-code`),
+   * support sessions excepted; the number ended. A null tenant or an empty method: 0.
+   */
+  signin_sessions_end_method(tenantId: string, method: string): Promise<number>;
+  /**
+   * The sessions of that tenant that `signin_sessions_apply_policy` with the same policy keeps,
+   * that hold no `sso`, and whose user's email domain (after the last `@`, lower case) is one of
+   * `domains`, except `keepToken` and `exemptUserId`: counted with `dryRun`, else ended. Disjoint
+   * from what `apply_policy` ends. `SIGNIN_POLICY_INVALID`.
+   */
+  signin_sessions_sso_required(input: SigninSsoRequired): Promise<number>;
   /** As `handoff_create`, plus the sign-in the hand-off carries. `TENANT_NOT_FOUND`. */
   signin_handoff_create(
     userId: string,
@@ -433,6 +462,26 @@ export interface PlatformApi {
    * names the tenant and has checked it (tenancy.md §3). An unknown tenant gives no row.
    */
   usage_now(tenantId: string): Promise<UsageNow[]>;
+  /**
+   * Adds the calls and errors of one key in one UTC hour, and its caller's address when one is
+   * given; the caller names the tenant and has checked it (tenancy.md §3). `INVALID_HOUR`,
+   * `INVALID_COUNT`.
+   */
+  api_key_usage_add(
+    tenantId: string,
+    keyId: string,
+    hour: Date,
+    calls: number,
+    errors: number,
+    address: string | null,
+  ): Promise<void>;
+  /**
+   * The tenant's key hours with `from <= hour < to`, by key and hour. `INVALID_RANGE` over 35
+   * days or when `to` is before `from`.
+   */
+  api_key_usage_of(tenantId: string, from: Date, to: Date): Promise<ApiKeyHour[]>;
+  /** Deletes at most 5,000 of the tenant's key hours older than 100 days; the number deleted. */
+  api_key_usage_prune(tenantId: string): Promise<number>;
   funnel_track(
     signupId: string | null,
     tenantId: string | null,
@@ -644,6 +693,11 @@ export interface PlatformApi {
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
   /**
+   * The published industry playbook of a segment (a trade): its version and document only; null
+   * when the segment has none. Platform data of no tenant, the same for every caller (TKNW2).
+   */
+  knowledge_playbook_published(segment: string): Promise<KnowledgePlaybookPublished | null>;
+  /**
    * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
    * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
    * tenant, or another connection of this one, holds it; `TENANT_NOT_FOUND` for an unknown or
@@ -659,6 +713,41 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /** Every open test of the platform (`running`, `waits` or `watching`), by id (design part 43). */
+  experiments_open(): Promise<ExperimentRow[]>;
+  /**
+   * Notes which version a unit of a platform test got and answers the stored row, which wins over
+   * the drawn one. `before` is the unit this one was until now (the visitor who became the person
+   * `userId`): the person keeps its version, also after the last day of intake. Null: the test is
+   * not open, or takes no new units and this one has no row. `USER_REQUIRED` for `before` without
+   * `userId`; `INVALID_DRAW` when the stage has no such version with that share; `INVALID_UNIT`
+   * unless the unit has 1 to 120 characters. One call per transaction (this one is).
+   */
+  experiment_unit_note(
+    testId: string,
+    unit: string,
+    before: string | null,
+    version: string,
+    stage: number,
+    share: number,
+    userId: string | null,
+  ): Promise<ExperimentUnitRow | null>;
+  /**
+   * Writes the row by which staff find a test of a tenant; false when the stored one has the same
+   * or a higher `rev`. `TENANT_NOT_FOUND` for an unknown tenant, `TEST_TAKEN` when the index holds
+   * the test under another tenant. A signpost, never the truth about a test: a tenant and a test
+   * the index does not contradict are trusted.
+   */
+  experiment_index_put(
+    tenantId: string,
+    testId: string,
+    kind: string,
+    state: string,
+    outcome: string | null,
+    rev: number,
+  ): Promise<boolean>;
+  /** Whether testing is off for all, for this kind or for this tenant; never which, why or by whom. */
+  experiment_off(kind: string, tenantId: string | null): Promise<boolean>;
   /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
   databases_list(): Promise<DatabaseEntry[]>;
   /**
@@ -666,6 +755,54 @@ export interface PlatformApi {
    * erp_client, `admin` for erp_admin); null when that role has none there.
    */
   database_endpoint(databaseId: string): Promise<string | null>;
+}
+
+/**
+ * An open test of the platform, as `experiments_open` answers it. Callers share the row, so it is
+ * read-only and its times are ISO text (UTC). `versions`, `stages` and `goals` have the shapes of
+ * `TestVersion`, `Stage` and `Goal` in packages/experiments/src/types.ts.
+ */
+export interface ExperimentRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly subject: string;
+  readonly state: 'running' | 'waits' | 'watching';
+  readonly delivery: 'drawn' | 'outside';
+  readonly watchedBy: 'engine' | 'kind';
+  readonly versions: readonly {
+    readonly key: ExperimentVersionKey;
+    readonly ref: string;
+    readonly content: Json;
+    readonly droppedAt: string | null;
+    readonly dropCode: string | null;
+  }[];
+  readonly stages: readonly {
+    readonly no: number;
+    readonly from: string;
+    readonly shares: Readonly<Partial<Record<ExperimentVersionKey, number>>>;
+  }[];
+  readonly goals: readonly JsonObject[];
+  readonly winner: ExperimentVersionKey | null;
+  readonly intakeUntil: string;
+  readonly watchedUntil: string | null;
+  readonly limitsRev: number | null;
+  readonly waived: readonly string[];
+  readonly rev: number;
+}
+/** `a` is the version in use when the test began. */
+export type ExperimentVersionKey = 'a' | 'b' | 'c' | 'd';
+/** What a unit of a platform test got, as `experiment_unit_note` stored it. */
+export interface ExperimentUnitRow {
+  version: ExperimentVersionKey;
+  stage: number;
+  /** The version's part of 10,000 in that stage. */
+  share: number;
+  /** Its result enters the figures; false for a visitor who became a person. */
+  counted: boolean;
+  /** ISO text (UTC). */
+  seenAt: string;
+  /** This call stored the row. */
+  added: boolean;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -788,6 +925,12 @@ export interface ModuleSettingPresetRow {
   module: string;
   key: string;
   value: Json;
+}
+
+/** What `knowledge_playbook_published` answers: the published version and its document. */
+export interface KnowledgePlaybookPublished {
+  version: number;
+  document: Json;
 }
 
 /** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
@@ -943,7 +1086,14 @@ export type PlatformErrorCode =
   | 'OAUTH_STATE_LIMIT'
   | 'NO_DATABASE'
   | 'DATABASE_IN_USE'
-  | 'DATABASE_NOT_ACTIVE';
+  | 'DATABASE_NOT_ACTIVE'
+  | 'USER_REQUIRED'
+  | 'INVALID_DRAW'
+  | 'INVALID_UNIT'
+  | 'TEST_TAKEN'
+  | 'INVALID_HOUR'
+  | 'INVALID_COUNT'
+  | 'INVALID_RANGE';
 
 // ---------- write path (tenancy.md §5) ----------
 

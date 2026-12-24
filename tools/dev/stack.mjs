@@ -125,7 +125,8 @@ function stop(code = 0) {
     for (const c of children) if (c.exitCode === null) c.kill('SIGKILL');
     process.exit(code);
   }, STOP_GRACE_MS).unref();
-  Promise.all(
+  // Each of these only resolves, and the timer above ends the process in any case.
+  void Promise.all(
     children.map((c) => new Promise((r) => (c.exitCode === null ? c.once('exit', r) : r()))),
   ).then(() => process.exit(code));
 }

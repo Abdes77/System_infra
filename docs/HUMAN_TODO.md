@@ -252,6 +252,13 @@ was promoted, the variable must be changed.
    - Confirm: `pnpm db:reporting status` shows `usable=yes` for each configured database
      (`docs/RUNBOOK.md`, "Reporting copy").
 
+2.T11F-1 (from T11FS17, track T11F) **A bucket for retained data and exports** (**owner**: the only new work of this track): an S3 bucket in Frankfurt (`eu-central-1`), private with "block all public access" on; the AWS account of part 3's file storage (item 2.11) may hold it. Set on the bucket:
+   - a lifecycle rule "abort incomplete multipart uploads after 1 day";
+   - no versioning, or old versions removed within about four months, so that deleted data leaves the last copy after about four months (B4);
+   - for the access key: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on its objects, and `s3:ListBucket` and `s3:ListBucketMultipartUploads` on the bucket (without `ListBucket`, S3 answers 403 for a missing file and the check of a file fails).
+   Then set `OPS_S3_BUCKET` and `OPS_S3_REGION` in the admin project (the staff worker takes the same variables, item 2.10). The access keys are `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY` of `docs/ACCOUNTS.md` (not asked again). Without a bucket, deletions and exports fail `no_store` in production.
+   - Confirm: a staff export of tenant number one downloads (item 12.T11F-1), and the bucket shows "Bucket and objects not public".
+
 ## 3. Database roles and the direct URL for migrations
 
 (from S085) In the Neon project (item 2.2), Roles:
@@ -311,6 +318,12 @@ explains each one in one line. Make each secret fresh, for example with
    - (from T07AS15) Claude, at go-live: `pnpm push:keys`, then store the keys: `VAPID_PUBLIC_KEY`,
      `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the client project and the
      worker.
+   - (from T15PS05, track T15P) Claude: to switch the tax provider on (needed once T15U posts US
+     invoices, not before a merge or a deployment), set `STRIPE_TAX_API_KEY` (the value per
+     `docs/ACCOUNTS.md`: the stored key) in the client project, the portal project and the worker,
+     and redeploy. Without the key everything starts, logs `tax provider off: STRIPE_TAX_API_KEY is
+     not set`, and every tax call answers `unavailable` (`key_missing`). `TAX_PROVIDER` may stay
+     unset (`stripe` on the hosting); `fake` is allowed on the hosted test, never in production.
 5.2 **Admin project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
    `erp_admin` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`,
    `ADMIN_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional), and also `RESEND_API_KEY`
@@ -468,6 +481,7 @@ itself.
 6.T11A-2 (T11A) **Schedule the owner run of the dated parts daily.** On the hosting platform's scheduler, or any scheduler that can hold the direct `erp_migrator` URLs (item 3.2), run once a day
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
    (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database). Never put these URLs into a hosting project of the apps. Every release's `pnpm db:migrate` already tops the parts up; the daily run is the safety net for long gaps between releases and drops expired outbox days (`docs/DECISIONS.md`, "Final build, track T11A").
+   - (from T11FS17) The same run now finishes archive runs of old audit months (`docs/RUNBOOK.md`, "Archive runs of old audit months"), so it must keep running daily.
    - Confirm: the output lists the parts it made or `nothing to do` for each database, and the admin cron logs no `lifecycle.parts` warning (`docs/RUNBOOK.md`, "Dated parts: the hourly warnings").
 6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
    is live (migrations first, then the deploy), run
@@ -834,6 +848,70 @@ run `pg_control_system()` on both sides (the two `psql` commands are in `docs/RU
 copy"). When neither side can, the proof that the URL is a copy is the weaker one.
    - Confirm: both commands print the same `system_identifier`, or both are refused and that is noted in
      `docs/DECISIONS.md`.
+9.T12E-1 (from T12ES01, track T12E) **Check the openid-client 6 and node-saml 5 options against their
+   documentation.** The build read only the npm READMEs and type declarations of the installed
+   packages; GitHub was not reachable. Compare the option and function names of
+   `docs/research/company-sign-on.md` ("Options") with https://github.com/panva/openid-client
+   (docs) and https://github.com/node-saml/node-saml (README), then run
+   `pnpm test packages/server/test/sso/sso-library-facts.test.ts`.
+   - Confirm: the names match and the command passes.
+9.T12E-2 (from T12ES12a, track T12E) **Check the SCIM requests against the directories' documentation.** The
+   requests of Entra ID and Okta in `packages/server/test/scim/protocol.test.ts` were written from memory: the
+   build could reach neither vendor's documentation (GitHub refused the repository, other hosts are closed).
+   Compare the bodies, filters and both patch styles with Microsoft's "Develop and plan provisioning for a SCIM
+   endpoint" and Okta's "SCIM 2.0 protocol reference", correct what differs, then run
+   `pnpm test packages/server/test/scim/protocol.test.ts`.
+   - Confirm: the requests match and the command passes.
+9.T12E-3 (from T12ES15, track T12E) **Live company sign-on check.** Company sign-on and SCIM: test once with a real
+   Microsoft Entra ID and Okta tenant (free developer tenants) before selling them: `pnpm test:live sso`; also sign in
+   once by hand through each and run `node tools/idp-mock/directory.mjs` against a test tenant's `/api/scim/v2` from
+   the vendor's provisioning page. In each vendor's console register a web application (confidential, authorization code
+   flow) with the redirect address
+   `https://app.vanyretechnologies.com/api/sso/oidc/callback/0190f300-0000-7000-8000-0000000550e1` (set
+   `LIVE_APP_DOMAIN` if the platform's domain is another; the last part is the fixed connection id of the check:
+   every connection has a redirect address of its own); for the sign-in by hand add the redirect address the saved
+   connection of the test workspace shows, `https://<workspace host>/api/sso/oidc/callback/<connection id>`, too.
+   - Entra ID (https://entra.microsoft.com, App registrations > New registration): `SSO_LIVE_ENTRA_ISSUER` is
+     `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0` (never `common` or `organizations`, which are
+     refused), `SSO_LIVE_ENTRA_CLIENT_ID` the Application (client) ID, `SSO_LIVE_ENTRA_CLIENT_SECRET` the value of a
+     secret under Certificates & secrets.
+   - Okta (https://developer.okta.com, Applications > Create App Integration > OIDC, Web Application):
+     `SSO_LIVE_OKTA_ISSUER` is the organisation's address (`https://<your-org>.okta.com`, or with `/oauth2/default`
+     when the application uses that authorization server), `SSO_LIVE_OKTA_CLIENT_ID` and `SSO_LIVE_OKTA_CLIENT_SECRET`
+     from the application's General tab.
+   The check signs nobody in and does not cover SAML: in the sign-in by hand, try SAML too. Skipped in the build
+   because no developer tenant exists. The console page names above were written from memory.
+   - Confirm: the command passes with no case skipped, both sign-ins by hand open the workspace, and the provisioning
+     requests are answered without an error.
+
+9.TKNW2-1 (from TKNW2S05b) **Live playbook research check.** Run `ANTHROPIC_API_KEY=<key> AI_MODEL=claude-opus-5-5 pnpm test:live playbooks` with the key of item 5.5. It researches one trade with the real model and its web search (some minutes, one generation's tokens), expects a draft that passes every rule and deletes its row. Item 5.5 sets the two variables in the client project; playbook generation needs them on the staff worker and in the admin project too. Generation runs only in the staff worker process (`pnpm worker:staff`), not in the admin cron: without that process a generation stays waiting, and without the variables the worker says `playbook research is off` and ends it `playbook_search_unavailable`.
+   - Confirm: the command passes with no skip.
+
+9.24 (from T09ES09, track T09E) **Live webhook check.** `LIVE_WEBHOOK_URL=<a request bin you control>
+   pnpm test:live webhook` sends one signed `webhook.test` event through the gate. It is signed with a test
+   value of `packages/server/test/live/webhook.live.test.ts`, not with a workspace's secret. Skipped in the
+   build: no address was given.
+   - Confirm: the command passes and the bin shows one `POST` with `webhook-id`, `webhook-timestamp` and
+     `webhook-signature`.
+9.T15P-1 (from T15PS05, track T15P) **Owner: the Stripe Connect platform profile.** The one part
+   only the owner can do: in the Stripe Dashboard, complete the Connect platform profile (business
+   details, accepting Connect's terms) for the platform account, so connected accounts can be
+   created. Tenants' own onboarding is a later track with the owner's mockups.
+   - Confirm: Connect shows the platform profile as complete.
+9.T15P-2 (from T15PS05, track T15P) **Claude: live Stripe Tax check.** Claude, with the Stripe
+   test-mode key already stored (`docs/ACCOUNTS.md`; never ask the owner for it), after 9.T15P-1:
+   turn on Stripe Tax in test mode with a California registration; create a test-mode connected
+   account registered for California; set `STRIPE_TAX_API_KEY` (the stored test key) and
+   `STRIPE_TAX_LIVE_ACCOUNT` (its `acct_...`), then run
+   `TAX_PROVIDER=stripe pnpm test:live tax-provider`. Skipped in the build because no key and no
+   connected account exist.
+   - Confirm: the command passes.
+9.T15P-3 (from T15PS06, track T15P) **Claude: check the Stripe Tax shapes.** What T15PS06 checked
+   against the installed SDK and what stays unverified (its `docs/DECISIONS.md` line, "T15PS06:
+   vendor check"), compared with Stripe's API reference (`docs.stripe.com/api/tax/calculations`,
+   `/tax/transactions`).
+   - Confirm: with 9.T15P-2, the address error, `not_collecting` and `txcd_00000000` are answered
+     as the driver maps them (`packages/server/src/adapters/tax-provider-stripe.ts`).
 
 ## 10. CI workflow
 
@@ -919,6 +997,28 @@ runs no online steps.
 
 11.5 (from TWEMS06, track TWEM; Claude, no work for you) **After you give the website chat a new key, a visitor who opened the chat in that same moment may have to reload.** Such a page shows "reconnecting" and its messages fail, and are marked as failed, until the page is loaded again, the page restarts the chat, or 12 hours have passed. The browser cannot tell "ended" from "offline" there, and asking for a new session each time would flood the server. If it should end sooner: the server gives the refusal of the website chat a sign the page can read (finding F-TWEM-1), which changes what a stranger's website can learn and needs its own review.
    - Confirm: nothing to do; you know that turning the key ends every visitor's conversation, and that a reload always helps.
+
+11.6 (from T12ES19, track T12E; Claude, no work for you) **A directory token outlives the rights of the
+admin who made it** (finding F-T12E-1, T12E-F3). Whether its maker covers every role is asked only when
+the token is made; somebody demoted or removed afterwards still knows it and can use it. Repair: revoke
+the tokens a member made and no longer covers when they lose a role or are removed. `signin.scim` enters
+no plan before it is done. Until then an admin revokes the tokens of an admin who leaves
+(`docs/RUNBOOK.md`, "Company sign-on and SCIM (track T12E)").
+   - Confirm: nothing to do; the finding is closed by a test before `signin.scim` is put in a plan.
+
+11.T12E-1 (from T12ES19, track T12E; the owner's choice, design part 12, 8) **Decide which plans hold
+`signin.sso` and `signin.scim`.** Both start off. `signin.scim` enters no plan before findings T12E-F3
+and T12E-F4 are closed (`autobuild/FINDINGS.md`; T12E-F9, the missing fair-use limits, is to be closed
+before it too).
+   - Confirm: the plans are named, or that no plan holds them yet.
+
+11.T12E-2 (from T12ES19, track T12E) **`TENANT_SECRETS_KEYS` is already required; company sign-on seals
+OIDC client secrets with it.** Move it to a key-management service when the first enterprise customer
+asks (decision 025).
+   - Confirm: you know this; nothing to set now beyond item 5.6b.
+
+11.T09E-1 (from T09ES09, track T09E) The webhook signature was **not checked against the reference package** (`standardwebhooks` on npm): its source was read while planning and nothing of it was run. Check one real delivery with a Standard Webhooks library.
+   - Confirm: the library accepts the signature, or you wrote down the difference.
 
 ## 12. Before the first paying customer
 
@@ -1069,6 +1169,8 @@ runs no online steps.
    refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
    - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
+12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=restless-cell-39913324`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
+   - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
 12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
 12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
@@ -1090,6 +1192,18 @@ runs no online steps.
 12.TSCHS06-1 (from TSCHS06) **Calendly live check**: a Calendly account and a personal access token (Calendly, Integrations, API and webhooks) in `CALENDLY_LIVE_TOKEN`, then `pnpm test:live schedule-calendly`.
    - Confirm: the test passes (it calls `current_user` and `event_types`).
    - The connector's request and answer shapes were not checked against Calendly's documentation (it was not reachable during the build); this test is the first proof against the real API.
+12.TSCH2-1 (from TSCH2S02, track TSCH2) **Google Calendar: the OAuth app and the live check.** In Google Cloud: switch on the Google Calendar API, add the scopes `https://www.googleapis.com/auth/calendar.calendarlist.readonly` and `https://www.googleapis.com/auth/calendar.events` to the consent screen, and make an OAuth client of type web application with the redirect address `https://app.<APP_DOMAIN>/api/connections/oauth/callback`. Set its id and secret as `OAUTH_GOOGLE_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_SECRET` in the client project and on the worker host (not the `GOOGLE_CLIENT_ID` pair of the member sign-in, item 5.T05-1). Publish the consent screen before tenants connect: while it is in "Testing", Google ends each sign-in after 7 days. Then run `GOOGLE_CALENDAR_LIVE_TOKEN=… pnpm test:live schedule-google` with an access token of a test account for both scopes.
+   - Confirm: the test passes (it lists the calendars and reads a week of busy times; it writes nothing). Without the two variables everything runs as before and a sign-in is refused with `oauth_not_configured`.
+   - Checked in the build against Google's documentation (TSCH2S02): the API methods, parameters, event id rules and OAuth URLs; not found there, and not proven by the live check: the 409, 404 and 410 answers of a repeated insert and of a delete. Run the live check with `pnpm test:live schedule-google`.
+12.TSCH2-2 (from TSCH2S03, track TSCH2) **Microsoft (Outlook) Calendar: the app registration and the live check.** In Microsoft Entra, register an app for accounts in any organisation and personal Microsoft accounts, with the delegated permissions `offline_access` and `Calendars.ReadWrite`, a web redirect address `https://app.<APP_DOMAIN>/api/connections/oauth/callback` and a client secret. Set the application id and the secret as `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET` in the client project and on the worker host (not the `MICROSOFT_CLIENT_ID` pair of the member sign-in). Note the day the secret expires. Then run `MICROSOFT_CALENDAR_LIVE_TOKEN=… pnpm test:live schedule-microsoft` with an access token of a test account.
+   - Confirm: the test passes (it lists the calendars and reads a week of busy times; it writes nothing). Without the two variables everything runs as before and a sign-in is refused with `oauth_not_configured`.
+   - Not proven by Microsoft's documentation, and the live check only reads: what Graph answers to a second create with the same `transactionId` (built: it answers the first event; another answer, such as an error, stops that booking's event with its code), and whether an all-day event asked for in UTC comes back shifted. With the test account, create one event twice and read one all-day event before the first tenant connects.
+   - Checked in the build against Microsoft's documentation (TSCH2S03): the calendar, event, paging and sign-in requests; the narrower scope list of F-3731 was not re-read there. Run the live check with `pnpm test:live schedule-microsoft`.
+   - With the same test account, also try (the live check only reads): what a second create with the same `transactionId` answers, and one delete in a calendar shared by someone else (`/me/events/{id}` may answer 404 there and leave the event).
+12.TSCH2-3 (from TSCH2S10, track TSCH2) **Try the booking conversation with the real model.** It was proven with scripted models only. Before `inbox.ai.reply` and `schedule.core` are switched on together for a tenant, run one conversation with the real model: ask for a time, pick one in a later message (the model must call `offer_times` again before `book_meeting`), then cancel.
+   - Confirm: the booking appears after the pick and is gone after the cancel.
+12.TSCH2-4 (Claude, before `inbox.ai.reply` and `schedule.core` are switched on together for a tenant with an email channel; nothing for the owner) **Look at one real mail from a Google and one from a Microsoft mailbox, then add the entry.** Send one mail from another provider to each mailbox and read its raw headers as the inbox gets them: the provider's own `Authentication-Results` must stand on top, also of a mail that brings one of the sender's own, with `dmarc=pass` and `header.from`. Google: compare it with the form in `RECEIVERS` (`packages/server/src/inbox/email/sender-proof.ts`). Microsoft: only when it stamps every message, also one through a connector or gateway, take `off` out of its entry. Until then a Microsoft mailbox proves no sender and its customers get no booking tools by email.
+   - Confirm: the two headers stand as cases in `packages/server/test/inbox/email/sender-proof.test.ts`.
 - [x] (done 18 Dec 2026: TDSNS14b was blocked only by a shallow checkout; the track session fetched the full history and TDSNS14c ran the same acceptance green, `autobuild/archive/TDSN/reports/TDSNS14c.md`) Autobuild could not build step TDSNS14b "Acceptance of track TDSN (after the warm-start repair of TDSNS14a): verify, the browser suite unchanged and green, K1, K2, K6, K4, the design KPIs and QDSN.8, the documents, the build report section": its builder reported BLOCKED again after a rescue. One check of the step fails here for a reason outside the step: `node tools/checks/frozen.mjs --reviewed` (check 2). Everything else I ran passes. Brief: autobuild/steps/TDSNS14b.md. Its partial work is saved as autobuild/failed/TDSNS14b.patch (apply with "git apply").
 - [x] (Resolved 18 December 2026: TKNWS12b replaced this step with the two diff checks measured from the merge base, and passed; see docs/DECISIONS.md "TKNW rescue of TKNWS12". Nothing for the owner to do.) Autobuild could not build step TKNWS12 "Acceptance": it failed every attempt and its one rescue. Last failure: "test -z "$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)"" exited with code 1 (twice in a row). Last output: Left out because they depend on it: TKNWS13. Brief: autobuild/steps/TKNWS12.md. Its partial work is saved as autobuild/failed/TKNWS12.patch (apply with "git apply").
 12.T06C-1 (from T06C, design part 6 section 8) **Request limits count per API process.** When a Redis account exists, add a `RateStore` for it (`packages/server/src/limits/rate.ts`). Until then each API process keeps its own buckets (`memoryRateStore`), so with several processes a tenant gets the limit once per process.
@@ -1139,6 +1253,11 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.
    - Confirm: the test passes and the email arrives.
+7. **T20B: set the client project's file variables on the portal project too** (`FILES_S3_BUCKET`,
+   `FILES_S3_REGION`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`; read access is enough, the
+   portal only signs downloads) before a tenant shows files in its portal. Without them the portal starts and
+   lists files, and a download answers `files_not_configured`.
+   - Confirm: on tenant one's portal, `portal.files.download` of a clean file answers a link that downloads it.
 - [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
 
 ## AI adapter, EU route, evaluation (track T13C)
@@ -1275,8 +1394,16 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: no value typed here was lost, and the vendor's settings no longer list the access.
 12.TIMP-8 (**owner, with the privacy notice**) **Add two sentences for the import**: column names, never contents, may be shared as a learned profile if an administrator allows it; and a trial period reads the old system on a schedule. The other lines for the notice are in `docs/design/part-40.md`, section 11.
    - Confirm: both sentences are in the published notice.
-12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
-   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
+12.TIMP-9 (replaced on 24 December 2026 by 12.TIMP-11) **Decide how hostile documents are read.** Answered on 22 December 2026 on a description that was too strong (a document that takes the process over may be able to read the server's files and keys), so the answer switches nothing on; the narrower process of step TIMPU1S15 is not in `main`, not closed, and changes nothing of this (`docs/DECISIONS.md`, "Part 40, reading documents: D12 corrected"). `intake.documents` stays off.
+12.TIMP-11 (**owner**) **Say yes or no to the document reader outside the server** (question D12 of `docs/OPEN_QUESTIONS.md`; design `docs/design/part-40.md`, section 15). With a yes there are two things to do: say it in the chat, and approve the Vercel Pro plan if that is not done yet (20 US dollars a month, the same approval that `docs/ACCOUNTS.md` waits for). No new account and no new key from you. Claude then builds the reader and tries it with made-up documents. Your yes does not switch document reading on: it stays off; only after every part of that trial has passed may it be switched on, as a step of its own. Without a yes nothing is rented or set up. Imports from files and from connected platforms do not wait for this.
+   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. After a yes `intake.documents` still stays off; only after the trial of section 15.8 has passed may it be switched on, as a step of its own.
+
+## Offline use on real phones (track T21C)
+
+13.T21C-1 (**owner**, after the device page and the offline banner of `autobuild/UI_DEFERRED.md` exist, and with `offline.use` on for tenant number one) **Try offline use on real phones**: an iPhone (Safari, app added to the home screen) and an Android phone (Chrome, installed). Enrol, use the app, switch to airplane mode, close and reopen the app the next day, make three changes, reconnect. The build proved this with unit and API-level tests only, with a fake IndexedDB and no browser test (chain B); the browser facts of `docs/design/part-21.md` section 8 (a non-extractable `CryptoKey` stored in IndexedDB, `navigator.storage.persist()` and Safari's clearing rule, Web Locks and `BroadcastChannel`) were kept from memory, because the vendors' documentation cannot be reached from the build machine.
+   - Confirm: on both phones the last screen appears offline, and the three changes are sent once.
+13.T21C-2 (with 13.T21C-1) **If Safari's storage rules cleared a copy in that test, note it**: the device page must then say that the browser may clear offline data (`navigator.storage.persisted()` false).
+   - Confirm: the result is noted as an `OWNER:` line of `docs/DECISIONS.md`.
 
 ## Part 45: websites and the shared knowledge base
 
@@ -1284,16 +1411,27 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
 
 12.TWS1-1 (**owner**, before the first site is online) **Buy a separate domain for the websites** (question C45-1), at least two years ahead, and set `SITES_DOMAIN` in the hosting projects `client`, `admin` and `site`.
    - Confirm: the name is not the app's domain nor under it.
-12.TWS1-2 (Claude, after 12.TWS1-1) **Create the hosting project `site`** from `apps/site`, set `HOSTING_SITE_PROJECT_ID`, add the wildcard `*.<sites-domain>`: either the hosting company's nameservers, or its `_acme-challenge` delegation at the present ones; certificates then renew by themselves. Set `SITES_SIGNING_KEY` (32 random bytes) and no payment, model or connection key in this project.
-   - Confirm: an unknown name under the domain answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache.
-12.TWS3-1 (**owner, with a lawyer**, before `sites.tracking` is switched on) **Have the consent question and the base privacy text read** in Swedish and English: two purposes, the four cookies of the design's section 7, how long things are kept. The company with the website answers for its visitors' data; the data-processing agreement names websites, forms, orders and visits.
+12.TWS1-2 (Claude, after 12.TWS1-1) **Create the hosting project `site`** from `apps/site`, set `HOSTING_SITE_PROJECT_ID`, add the wildcard `*.<sites-domain>`: either the hosting company's nameservers, or its `_acme-challenge` delegation at the present ones; certificates then renew by themselves. Set `SITES_SIGNING_KEY` (32 random bytes), with TWS15 also `VISITOR_TOKEN_KEY` (32 random bytes, the same in the project `client`; it signs only the link from the owner's price page to signup), and no payment, sign-in, model or connection key in this project.
+   - Confirm: an unknown name under the domain answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache; a second request for a page answers `x-vercel-cache: HIT`.
+12.TWS3-1 (**owner, with a lawyer**, before `sites.tracking` is switched on) **Have the consent question and the base privacy text read** in Swedish and English: two purposes, the four cookies of the design's section 7, how long things are kept. The lawyer must also know this: when somebody sends a form, books or buys, the campaign's name in the page's own address (its `utm` values) is kept with the enquiry **also after a refusal** or without an answer; click ids, the landing address and the referring page are not. The company with the website answers for its visitors' data; the data-processing agreement names websites, forms, orders and visits.
    - Confirm: the texts' version is noted as `wording` 1.
 12.TWS9-1 (**owner**, before `payments.tenant` is switched on) **Switch on Stripe Connect** in the Stripe account: fill in the platform profile; choose accounts whose fees and losses Stripe handles; add the webhook for connected accounts; set `STRIPE_CONNECT_SECRET_KEY` and `STRIPE_CONNECT_WEBHOOK_SECRET` in the project `client` only, never in `site`.
    - Confirm: Claude runs `pnpm test:live payments` with a test account: pay, refund, dispute.
 12.TWS10-1 (**owner, with a lawyer**, before `sites.shop` is switched on) **Have the sales terms read** that a shop offers a company as a start: order with obligation to pay, the right of withdrawal and its button (required since 19 June 2026), delivery, complaints.
    - Confirm: the text's version is noted.
+12.TWS10-2 (Claude, before `sites.shop` is switched on) **Set `WITHDRAW_LINK_KEY`** (32 random bytes) in the project `client` only. When it is changed, the old value goes into `WITHDRAW_LINK_KEY_PREVIOUS` for as long as orders can be withdrawn from.
+   - Confirm: the link in a test order's mail opens the order.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
+12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyretechnologies.com` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched.
+   - Confirm: both names show the website, `app.` and `admin.` still work, and mail still arrives.
+
+## Part 47: each user's own app
+
+From `docs/design/part-47.md`, section 16. No account, key or paid service is needed.
+
+12.TUP2-1 (Claude prepares, **owner** reads, with the lawyer who reads the other privacy texts, before `personal.fields` is switched on for customers) **Name users' own fields in the privacy notice and the data-processing agreement**: a member can keep notes on the company's customers that colleagues and the company's admins do not see in the app; the company's full export and recorded staff access contain them; they are deleted 30 days after the member leaves. When a customer asks to be forgotten, all members' own notes on that customer are deleted with it; when a customer asks what is stored about them, the owner's staff give the company these notes on request, because the company's admins cannot see them. A company must know this to answer such a person in time.
+   - Confirm: both texts say it, in Swedish and English.
 
 ## Stored AI conversations (track T13D)
 
@@ -1306,6 +1444,11 @@ From `docs/design/part-13.md`, section 8.
 
 - **TS6A-1** Before the first database with stored credentials: generate 32 random bytes (`openssl rand -base64 32`), set `DATABASE_SECRET_KEYS=k1:<value>` in both Vercel projects and as a GitHub Actions secret. Keep a copy in the password manager: without it the stored credentials cannot be opened. The portal project and the two job workers need it too: docs/HOWTO.md, "Register a database and its credentials", names every place.
 - **TS6A-2** Run `pnpm db:databases set --id main --host neon --provider-ref '{"projectId":"<id>"}'` once (branches for exports and restores).
+
+## API keys and the public API (track T09A)
+
+- [ ] **Owner: decide which plans get `api.keys`** (the public API under `/api/v1` and the workspace's API keys). It starts off in every plan. Until then grant it per workspace: staff application, the tenant, Overrides, `api.keys` on. There are no screens for keys yet (`autobuild/UI_DEFERRED.md`); they are made with `apiKeys.create`.
+  - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`.
 
 ## Parts 48 to 57: industry modules (the owner's plan of 23 December 2026)
 
@@ -1321,6 +1464,22 @@ Each of these is built behind an adapter with a stand-in and stays off until its
 - Local payment and payout providers.
 - Accounting systems and bank statements, where a company keeps its books elsewhere.
 - Transport, and tracked phone numbers.
+
+### Part 50: inspection and preparation
+
+None blocks the build (`docs/design/part-50.md`, section 18).
+
+- 12.TPREP4-1 (from TPREP4) **The bucket's host in the security header of the portal.** As item 9.T03-2 for the app: add `https://<bucket>.s3.eu-central-1.amazonaws.com` to `connect-src` and `img-src` in `apps/portal/vercel.json`, else the browser refuses photos that somebody sends through a link. Waits for the bucket (item 2.11). To confirm: a photo sent from the page of a link arrives, with no "Content Security Policy" error in the browser's console.
+- 12.TPREP5-1 (**owner**) **A carrier with a system for bookings.** The build report names WeDrive; any carrier whose system can quote, book, find a booking by our own reference, tell its state and cancel will do. Needed: its description of the system, a test access, and its yes to being used from inside our app. Until then transports are written by hand and `transports.booking` stays off. To confirm: one test booking with the carrier's test access appears once at the carrier and with its number in the app.
+- 12.TPREP6-1 (**anyone with the phones**) **Photos on a real iPhone and a real Android phone**, after TPREP1 and again after TPREP6. Open a checklist, take ten photos, one of them sideways; they must appear upright within a minute. After TPREP6 also: aeroplane mode, ten photos, close the app, open it, switch the connection on; all ten arrive once. No browser in our tests has a real camera or a phone's storage rules.
+
+### Part 54: service, work orders and staff time
+
+None blocks the build (`docs/design/part-54.md`, section 17).
+
+- **54-1. A supplier of parts and technical data.** One contract per trade and country, with the right to show its data inside our app. Until then only the stand-in answers and the feature `work.catalogues` stays off.
+- **54-2. A lawyer's look at staff data**, per country, before `work.time`, `work.attendance` and `messages.staff` are sold there: rules for recording working time and how long it is kept, reasons of absence (illness is health data), agreement with staff representatives, private messages at work.
+- **54-3. To know, nothing to do.** Until track T12I (erasing a person, part 12) is built, forgetting a customer or a member empties the workshop's records but not their change history and audit log. Until then no company should be told that a person was forgotten completely.
 
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 
@@ -1344,3 +1503,56 @@ Each platform must approve the owner's company's app before it may publish posts
    - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
 12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
    - Confirm: the texts are in the catalog and the notice.
+
+## Stored totals (part 32, track TS9B)
+
+Stored totals are built and off. In this order:
+
+- **TS9B-1** **Switch stored totals on for the first workspace that needs them.** When: the first
+  dashboard over a record type with 50,000 or more records appears. In the staff application open the
+  tenant, then Overrides, set `totals.rollups` to on (steps and the one condition:
+  `docs/RUNBOOK.md`, "Stored totals: switching on, reading, repairing"). Confirm: within a day
+  `totalsRollups.tenant` shows the workspace's stored totals as `live`. Usual time: 5 minutes.
+- **TS9B-2** **Measure the answer time on the hosted database, once**, after TS9B-1. Open that
+  dashboard, reload it several times and read the time of the `records.totals` calls in the browser's
+  developer tools; an answer from stored totals carries `computedAt`. The build's target is 150 ms at
+  the database side; the browser's time includes the network. Write the reading as a new row at the
+  end of `docs/KPI_LOG.md`, marked "hosted, TS9B-KT1". Usual time: 15 minutes.
+- **TS9B-3** **A proposal for your decision: one sentence in `CLAUDE.md`.** `CLAUDE.md`, "Data", says
+  a copy of record data is returned only after the record store re-checked the ids. Stored totals are
+  the one exception (`docs/contracts/permissions.md` §5.2). The proposed sentence is "Stored totals
+  (`tenant.totals_*`) answer only through the record store's `totals`, at most 120 seconds old
+  (permissions.md §5.2)." `CLAUDE.md` was not edited. Confirm: you say yes or no. Usual time: 5 minutes.
+
+## Connected platforms: Pipedrive (track TIMPV1)
+
+- [ ] **TIMPV1-1 (owner, first): the terms.** Read Pipedrive's terms in full, or have a lawyer do it, on one
+  question: may a competing product read a customer's data at that customer's request? Until this is ticked: no
+  account, no app, no live check, and `intake.pipedrive` stays off. Nobody has read the full terms; the notes of
+  part 40 report that a direct competitor may not use the service (`docs/design/part-40-sources.md` section 7.1;
+  the same question for eight vendors is item 12.TIMP-1).
+  - Confirm: a yes or no is an `OWNER:` line of `docs/DECISIONS.md`. On a no, the connector stays off.
+- [ ] TIMPV1-2 (only after a yes to TIMPV1-1): **a Pipedrive test account with sample data** (organisations,
+  persons, deals with archived ones and product lines, leads with custom fields, activities, notes, files).
+- [ ] TIMPV1-3 (after TIMPV1-2): **run the live check.** Set the account's personal token as
+  `INTAKE_PIPEDRIVE_TOKEN` (never in the repository), run `pnpm db:setup`, then `pnpm test:live intake-pipedrive`.
+  It only reads and prints counts and codes. The token can write, so revoke it afterwards.
+  - Confirm: the run passes and every object that has data gives rows.
+- [ ] TIMPV1-4 (Claude, with TIMPV1-3, before `intake.pipedrive` is switched on): **check the facts no live answer
+  has shown.** The counts do not show all of them; look at the answers where needed.
+  - Where leads and lead fields say that there is more, and whether `next_start` comes with it.
+  - Whether `activityFields` and `noteFields` exist as read and have a second page.
+  - `sort` with two names on `/leads/archived` and with a direction on `/files`; whether ids of notes and files
+    grow with time.
+  - The form of custom fields on leads, and of a custom phone field.
+  - The unit of `x-ratelimit-reset` (read as seconds; look at it first), what 429 and 403 mean, and whether
+    `next_start` counts rows the token may not see.
+  - Whether a changed line moves its deal's update time, and whether `/deals/products` gives the lines of archived
+    deals.
+  - The zone of times written `YYYY-MM-DD HH:MM:SS` (read as UTC).
+  - Whether person fields and rows say `emails` or `email`, `phones` or `phone`, `ims` or `im`, and `label_ids` or
+    `label`; which columns of activities stay empty.
+  - Whether lists can hold rows marked deleted, give `null` for an empty list, or give a cursor longer than 2,048
+    characters; whether a personal token works at `api.pipedrive.com` for every account.
+  - Confirm: each point is ticked in the head of `intake/sources/pipedrive.ts` or
+    `connectors/types/pipedrive.ts`, or the code is corrected.

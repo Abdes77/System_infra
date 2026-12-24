@@ -53,6 +53,7 @@ import {
 import type { Router } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { countOrCode, DENIED } from '../../../db/test/contract/support.ts';
+import { pastFeedReaders } from '../../../db/test/feed-lock.ts';
 import { type HeldConn, heldConn } from '../../../db/test/held-conn.ts';
 import { accessFor, setTotalsMemoryForTests } from '../../src/context.ts';
 import { formatCursor, parseCursor } from '../../src/feed/cursor.ts';
@@ -79,6 +80,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import { withoutIds } from '../without-ids.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
   (await import('./faults.ts')).sessionModule(await importOriginal()),
@@ -599,7 +601,7 @@ describe('the change feed as erp_client', () => {
         throw e;
       }
     });
-    const got = await client.run(async (q: SqlRunner) => {
+    const expireAndCount = async (q: SqlRunner) => {
       await q.query('begin');
       try {
         await q.query(`select set_config('app.tenant_id', $1, true)`, [own.tenantId]);
@@ -619,7 +621,9 @@ describe('the change feed as erp_client', () => {
         await q.query('rollback');
         throw e;
       }
-    });
+    };
+    // A restore capture may read the parts of the ring just now: then another turn (feed-lock.ts).
+    const got = await pastFeedReaders(() => client.run(expireAndCount));
     const counts = Array.from({ length: 16 }, (_, s) => got.rows.find((r) => r.slot === s)?.n ?? 0);
     // Today (d) and the 13 days before keep their row; the two slots ahead are emptied.
     const kept = Array.from({ length: 14 }, (_, back) => (got.d - back + 16) % 16);
@@ -801,6 +805,8 @@ describe('records.totals on tenants with changes.feed', () => {
     const admin = A.members.admin;
     const viewer = A.members.viewer;
     const filter = fresh('hidden');
+    // B's own amount in the same field: without the tenant's policy it is in A's sum below.
+    await createDeal(app, B, B.members.admin, 'k1 b amount', { amount: 900, currency: 'EUR' });
     const adminCount = await totalsOf(A, admin, { ...COUNT, filter });
     const viewerCount = await totalsOf(A, viewer, { ...COUNT, filter });
     expect(expectRun(viewerCount, true, 'viewer')).not.toBe(expectRun(adminCount, true, 'admin'));
@@ -817,7 +823,7 @@ describe('records.totals on tenants with changes.feed', () => {
       ),
     ).toEqual(['unknown_field']);
     expect(viewerSum.runs).toEqual([]);
-    expect(JSON.stringify(viewerSum.data)).not.toContain('1250');
+    expect(withoutIds(JSON.stringify(viewerSum.data))).not.toContain('1250');
   });
 
   it('tenant procedure records.totals: two tenants with the same type id and the same rule never receive each other’s total', async () => {

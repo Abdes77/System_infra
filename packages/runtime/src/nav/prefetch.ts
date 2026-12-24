@@ -130,7 +130,8 @@ function startPage(
  * open, or before `me.get` has answered (the cache is keyed by tenant and user).
  */
 export function prefetchPage(rt: PageSource, client: QueryClient, href: string): void {
-  startPage(rt, client, href);
+  // Not waited for: none of its promises rejects (`startPage`).
+  void startPage(rt, client, href);
 }
 
 /**

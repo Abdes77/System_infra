@@ -24,6 +24,7 @@ import {
 import { withoutUnpublished } from './data/unpublished.ts';
 import type { DeviceBoot } from './device/boot.ts';
 import { warmApp } from './nav/warm.ts';
+import type { OfflineRuntime } from './offline-app/runtime.ts';
 import { PageCtx, RuntimeCtx, type RuntimeShared } from './render/context.tsx';
 import { DrawerHost } from './render/DrawerHost.tsx';
 import { parseHref } from './render/location.ts';
@@ -52,6 +53,8 @@ export interface AppRuntimeProps {
   device?: DeviceBoot;
   /** The builder's preview as oneself (`BlockRuntime.building`); off everywhere else. */
   building?: boolean;
+  /** Offline use of this device (`startOffline`); passed to `RuntimeDataProvider`. */
+  offline?: OfflineRuntime;
 }
 
 const currentHref = () =>
@@ -125,6 +128,7 @@ export function AppRuntime({
   queryClient,
   device,
   building = false,
+  offline,
 }: AppRuntimeProps) {
   const [browserHref, browserNavigate] = useBrowserLocation();
   const href = location ?? browserHref;
@@ -152,6 +156,7 @@ export function AppRuntime({
         {...(config.dataSources ? { dataSources: config.dataSources } : {})}
         {...(queryClient ? { queryClient } : {})}
         {...(device ? { device } : {})}
+        {...(offline ? { offline } : {})}
       >
         {device ? <Warm /> : null}
         {children ?? <PageView />}

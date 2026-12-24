@@ -287,7 +287,7 @@
    "steps_estimate": 6,
    "branch": "claude/final-build-timpvo",
    "priority": 6,
-   "owner_answer": "the terms of the platform (docs/OPEN_QUESTIONS.md)"
+   "owner_answer": "the terms of the platform (docs/HUMAN_TODO.md, 12.TIMP-1)"
   },
   {
    "id": "TIMPVS",
@@ -300,7 +300,7 @@
    "steps_estimate": 6,
    "branch": "claude/final-build-timpvs",
    "priority": 6,
-   "owner_answer": "the terms of the platform (docs/OPEN_QUESTIONS.md)"
+   "owner_answer": "the terms of the platform (docs/HUMAN_TODO.md, 12.TIMP-1)"
   },
   {
    "id": "TIMPVZ",
@@ -313,7 +313,7 @@
    "steps_estimate": 6,
    "branch": "claude/final-build-timpvz",
    "priority": 6,
-   "owner_answer": "the terms of the platform (docs/OPEN_QUESTIONS.md)"
+   "owner_answer": "the terms of the platform (docs/HUMAN_TODO.md, 12.TIMP-1)"
   },
   {
    "id": "TIMPVT",
@@ -361,8 +361,7 @@
     "TIMPU2",
     "TIMPS1",
     "T13F",
-    "TIMPS",
-    "TIMPU3"
+    "TIMPS"
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-timpu",
