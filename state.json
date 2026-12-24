@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T19:57:06.039Z",
+   "beat": "2026-12-24T20:01:45.541Z",
    "slots": 14,
-   "read": 427
+   "read": 428
   }
  },
  "homes": {
@@ -4082,6 +4082,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 19:59 UTC, A CORRECTION TO THE LAST SENTENCE OF ORDER 426 (plan.propose with the model's turn): what a person settled and the model would have changed does NOT come back in stillToAsk (a client repeats until stillToAsk is empty, so it would never end and cost a model turn each time); it comes in dropped with the code settled_by_person, and the screen shows it at the column. The plan remembers a person's settlements in a new column plan_settled of intake_projects (additive migration 4006 of TIMPS1; its Deploy line becomes migrations 4000 to 4006); a new proposal by the rules that the person starts empties the list; a new collect keeps it."
+  },
+  {
+   "n": 428,
+   "at": "2026-12-24T20:01:45.541Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 20:04 UTC, FOR THE KEEPER's REPAIRS 2, TO ORDERS 413 AND 425 point 5: THE 403 FOR 200 IS A FOLLOWER, SHOWN by TUI08 (limit lowered on the command line for one run each, no file changed): (1) packages/server/test/isolation/cross-cutting.test.ts 'network: 1. A's list never blocks B' (403 instead of 200) FOLLOWS signin 11 and 12 of the same file: at limits of 2,500, 2,000 and 1,500 ms both time out and it fails with the same assertion, 3 of 3; at 5,000 ms in the same session nothing timed out and it passed. So it is no product question. (2) T10B case 4 FOLLOWS case 3 when case 3 is cut NEAR ITS END: at 5,000 and 4,000 ms case 3 times out and case 4 fails with the same assertion; at 3,000 and 2,000 ms case 3 is cut earlier and case 4 passes: it depends on what the cut body had already started. (3) packages/db/test/resolve-tenant-domain.test.ts: its start-up opens one connection per reserved name and ran over its 10 s five times under load. ALSO: TUI08's full verify on its joined tree (main cc4631227 plus its steps) is exit 0 in 4,316 s with 85,818 passed on a rebuilt test database; it proves the tree BEFORE the repairs of chain D's two stronger-model readings (orders 422; four must items), which are being built with independent reviews; one more full verify follows them."
   }
  ],
  "parts": {
