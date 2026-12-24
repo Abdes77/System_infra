@@ -1,0 +1,18 @@
+/**
+ * The id of the user whose session this browser holds: null when nobody is signed in, `undefined`
+ * when there is no answer that says it. The platform address has no `me.get`, and `tenants.mine`
+ * names no user, so the sign-in library's own route is asked, past every cache.
+ */
+export async function sessionUser(): Promise<string | null | undefined> {
+  try {
+    const res = await fetch('/api/auth/get-session', {
+      cache: 'no-store',
+      headers: { 'x-build-id': __BUILD_ID__ },
+    });
+    if (!res.ok) return undefined;
+    const id = ((await res.json()) as { user?: { id?: unknown } } | null)?.user?.id;
+    return typeof id === 'string' && id !== '' ? id : null;
+  } catch {
+    return undefined;
+  }
+}

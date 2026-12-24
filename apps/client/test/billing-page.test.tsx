@@ -909,6 +909,44 @@ describe('back from the payment page', () => {
     expect(stub.checkout).not.toHaveBeenCalled();
   });
 
+  // In a locked workspace nothing around the page is drawn anew for another user.
+  describe('another user of the same browser, both paying, in a locked workspace', () => {
+    const locked = () => ({ ...STATES.shut(), portal: false, subscribed: false });
+    const signInB = async () => {
+      as('payer', locked(), ['core'], true);
+      stub.me = { ...stub.me, user: { id: 'u-b' } };
+      await act(async () => {
+        await stub.client?.refetchQueries({ queryKey: ['me'] });
+      });
+      await settle();
+    };
+
+    it('does not get the seats the first one typed', async () => {
+      as('payer', locked(), ['core'], true);
+      await open();
+      await click(button(ADD));
+      await type('7');
+      expect(seatsField()?.value).toBe('7');
+      await signInB();
+      expect(seatsField()).toBeNull();
+      await click(button(ADD));
+      expect(seatsField()?.value).toBe('3');
+    });
+
+    it('does not ask again with the terms the first one waits for', async () => {
+      stub.checkout.mockRejectedValueOnce(invalid('payment_processing'));
+      as('payer', locked(), ['core'], true);
+      await open();
+      await click(button(ADD));
+      await submit();
+      expect(button(CHECK)).toBeDefined();
+      await signInB();
+      expect(button(CHECK)).toBeUndefined();
+      expect(button(ADD)).toBeDefined();
+      expect(stub.checkout).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('"Check again" without a connection is said and not sent later', async () => {
     await comeBack();
     await pass(CHECK_AFTER_MS);

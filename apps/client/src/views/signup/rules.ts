@@ -49,21 +49,30 @@ import { type Asked, askedOf } from './asked';
 
 const ASKED_KEY = 'signup.asked';
 
-/** The kept copy of this tab; empty when there is none or the storage cannot be used. */
-export function readAsked(): Asked {
+/**
+ * What `user` kept in this tab; empty when there is nothing or the storage cannot be used. The
+ * copy of another user, or of nobody known, is dropped (as in `views/billing/kept.ts`).
+ */
+export function readAsked(user: string): Asked {
   try {
-    const kept: unknown = JSON.parse(window.sessionStorage.getItem(ASKED_KEY) ?? 'null');
-    return typeof kept === 'object' && kept !== null
-      ? askedOf(kept as Record<string, unknown>)
-      : {};
+    const kept = JSON.parse(window.sessionStorage.getItem(ASKED_KEY) ?? 'null') as Record<
+      string,
+      unknown
+    > | null;
+    if (kept === null) return {};
+    if (kept.user !== user) {
+      forgetAsked();
+      return {};
+    }
+    return askedOf(kept);
   } catch {
     return {};
   }
 }
 
-export function keepAsked(asked: Asked): void {
+export function keepAsked(user: string, asked: Asked): void {
   try {
-    window.sessionStorage.setItem(ASKED_KEY, JSON.stringify(asked));
+    window.sessionStorage.setItem(ASKED_KEY, JSON.stringify({ ...asked, user }));
   } catch {
     // No storage: the way back from payment starts without the values of the link.
   }

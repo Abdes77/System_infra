@@ -139,7 +139,9 @@ describe('the usage page', () => {
     stub.client?.clear();
     stub.billing.mockResolvedValue(billingOf(0, 0));
     await open();
-    expect(meter('seats')?.getAttribute('aria-valuetext')).toBe('0 of 0, limit reached');
+    // Nothing is used up where nothing is used: neither the words nor the colour of a full one.
+    expect(meter('seats')?.getAttribute('aria-valuetext')).toBe('0 of 0');
+    expect(tone('seats')).toBe('normal');
     expect(card('seats').textContent).toContain('nobody else can be invited');
   });
 
@@ -190,6 +192,24 @@ describe('the usage page', () => {
     // Work at the same time is not counted per minute.
     expect(card('db.concurrent').textContent).toContain('until you are below the limit again');
     expect(card('db.concurrent').textContent).not.toContain('next minute');
+  });
+
+  it('takes the order and the signs between two sentences from the catalog', async () => {
+    // A copy: the store changes the object it was given.
+    const own = { ...en.limits.usage };
+    i18n.addResource('en', 'limits', 'usage.noteEnforced', '{{rule}} / {{period}}');
+    i18n.addResource('en', 'limits', 'usage.seatsHelpLimited', 'One text for seats');
+    try {
+      stub.status.mockResolvedValue(statusOf(ITEMS, 'enforce'));
+      await open();
+      expect(card('ai.tokens_month').textContent).toContain(
+        `${own.enforce.month} / ${own.periodMonth}`,
+      );
+      expect(card('seats').textContent).toContain('One text for seats');
+    } finally {
+      i18n.addResource('en', 'limits', 'usage.noteEnforced', own.noteEnforced);
+      i18n.addResource('en', 'limits', 'usage.seatsHelpLimited', own.seatsHelpLimited);
+    }
   });
 
   it('enforce: an amount without a limit is not said to be refused', async () => {

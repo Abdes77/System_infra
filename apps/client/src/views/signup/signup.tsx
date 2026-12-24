@@ -23,6 +23,7 @@ import {
   suggestSubdomain,
 } from './rules';
 import { type Resent, TrialCode } from './trial-code';
+import { sessionUser } from './who';
 
 type Step = 'checking' | 'unreachable' | 'email' | 'code' | 'workspace';
 /** What follows the workspace step when there is something to read or confirm first. */
@@ -42,6 +43,7 @@ type Problem =
   | 'tooManyCodes'
   | 'tooManyTries'
   | 'selfSignupOff'
+  | 'userChanged'
   | 'planRefused'
   | 'planRefusedOffer'
   | 'standardUnavailable'
@@ -77,7 +79,11 @@ const FIELD_OF: Partial<Record<NonNullable<Problem>, FieldName>> = {
 /** What `start` refused, and for seats the bound of the plan, which the text names. */
 type Refusal = { found: NonNullable<Problem>; limit?: string };
 
+/** Another tab has signed somebody else in: nothing of the user before was sent. */
+class UserChanged extends Error {}
+
 function refusalOfStart(error: unknown, planAsked: boolean, offerAsked: boolean): Refusal {
+  if (error instanceof UserChanged) return { found: 'userChanged' };
   const issue = issuesOf(error)[0];
   if (!issue) return { found: 'generic' };
   const found = ISSUE_PROBLEMS[`${issue.path}:${issue.code}`];
@@ -125,9 +131,9 @@ export function SignupPage({
   onVerified: (signupId: string) => void;
 }) {
   const { t } = useTranslation(['billing', 'auth']);
-  // The server's way back from payment names none of them: then the kept copy counts.
+  // The server's way back from payment names none of them: then what this user kept counts.
   const named = Object.keys(asked).length > 0;
-  const [link, setLink] = useState<Asked>(() => (named ? asked : readAsked()));
+  const [link, setLink] = useState<Asked>(asked);
   const [step, setStep] = useState<Step>('checking');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -153,23 +159,42 @@ export function SignupPage({
   /** What takes the focus when the form is back: its button, or the field that was refused. */
   const returnTo = useRef<RefObject<HTMLElement | null>>(submit);
 
+  /** Whose form this is: the user who was signed in when the workspace step opened. */
+  const owner = useRef<string>(undefined);
+
+  const fill = useCallback((values: Asked) => {
+    setLink(values);
+    setOffer(values.offer ?? '');
+    setPlan(values.plan);
+    setSeats(String(values.seats ?? 1));
+  }, []);
+
+  /** Opens the workspace step for `user`; without knowing who it is, only "Try again". */
+  const enter = useCallback(
+    (user: string | null | undefined) => {
+      if (typeof user !== 'string') return setStep('unreachable');
+      owner.current = user;
+      if (!named) fill(readAsked(user));
+      setStep('workspace');
+    },
+    [named, fill],
+  );
+
   // A visitor who is signed in already goes straight to the workspace step.
   const check = useCallback(() => {
     setStep('checking');
-    // `signedIn` never rejects: a failed request is "nobody can say" (null).
-    void signedIn().then((yes) => {
+    // Neither rejects: a failed request is "nobody can say".
+    void Promise.all([signedIn(), sessionUser()]).then(([yes, user]) => {
+      if (yes) return enter(user);
       // A copy is only kept by somebody who was signed in: with nobody signed in it is not this
       // visitor's, and what the address names is all there is.
       if (yes === false && !named) {
         forgetAsked();
-        setLink({});
-        setOffer('');
-        setPlan(undefined);
-        setSeats('1');
+        fill({});
       }
-      setStep(yes === null ? 'unreachable' : yes ? 'workspace' : 'email');
+      setStep(yes === null ? 'unreachable' : 'email');
     });
-  }, [named]);
+  }, [named, fill, enter]);
   useEffect(check, [check]);
 
   // The focus follows: to the terms or the message when they appear, back to the button after.
@@ -202,7 +227,8 @@ export function SignupPage({
         else setProblem('sendFailed');
       } else if (await verifyCode(email.trim(), code.trim())) {
         forgetSession();
-        setStep('workspace');
+        // What the address named stays in the form: from here on it is this user's.
+        enter(await sessionUser());
       } else {
         setProblem('codeRefused');
       }
@@ -221,15 +247,32 @@ export function SignupPage({
   const refusalOf = (error: unknown) =>
     refusalOfStart(error, plan !== undefined, offer.trim() !== '');
 
-  /** Calls `start` with the entries of the form; throws what the server refuses. */
+  /**
+   * Calls `start` with the entries of the form; throws what the server refuses, and `UserChanged`
+   * when the form was filled in by another user than the one signed in now: theirs starts empty.
+   */
   async function start() {
     const seatCount = Number(seats);
     const wanted = offer.trim();
-    keepAsked({
-      ...(wanted ? { offer: wanted } : {}),
-      ...(plan ? { plan } : {}),
-      seats: seatCount,
-    });
+    const user = await sessionUser();
+    if (user === undefined) throw new Error('signup: no answer about the session');
+    if (user !== null && user !== owner.current) {
+      owner.current = user;
+      forgetAsked();
+      fill(asked);
+      setName('');
+      setSubdomain('');
+      setSubdomainEdited(false);
+      throw new UserChanged();
+    }
+    // With nobody signed in any more nothing is kept; the server's refusal leads to the sign-in.
+    if (user !== null) {
+      keepAsked(user, {
+        ...(wanted ? { offer: wanted } : {}),
+        ...(plan ? { plan } : {}),
+        seats: seatCount,
+      });
+    }
     const answer = await api.signup.start({
       workspaceName: name.trim(),
       subdomain,

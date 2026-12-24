@@ -70,6 +70,12 @@ let root: Root;
 let assign: ReturnType<typeof vi.fn>;
 let session: ReturnType<typeof vi.fn>;
 let verified: ReturnType<typeof vi.fn>;
+/** What the server answers to the checks of a session: that of the user `id`. */
+const signedInAs = (id: string) => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ user: { id } }),
+});
 
 beforeEach(() => {
   host = document.createElement('div');
@@ -80,7 +86,7 @@ beforeEach(() => {
   verified = vi.fn();
   assign = vi.fn();
   vi.spyOn(window.location, 'assign').mockImplementation(assign as never);
-  session = vi.fn(async () => ({ ok: true, status: 200 }));
+  session = vi.fn(async () => signedInAs('u-a'));
   vi.stubGlobal('fetch', session);
   vi.stubGlobal('__BUILD_ID__', 'test');
 });
@@ -666,11 +672,18 @@ describe('refusals of start', () => {
 
 describe('the values of the link', () => {
   const asked = { offer: 'spring', plan: 'pro', seats: 4 };
+  /** The copy as the user `u-a` of these tests keeps it. */
+  const mine = { ...asked, user: 'u-a' };
+  const kept = () => window.sessionStorage.getItem('signup.asked');
 
   it('are kept through sign-in', async () => {
     session.mockResolvedValue({ ok: false, status: 401 });
     stub.sendCode.mockResolvedValue(true);
-    stub.verifyCode.mockResolvedValue(true);
+    stub.verifyCode.mockImplementation(async () => {
+      session.mockResolvedValue(signedInAs('u-new'));
+      return true;
+    });
+    stub.start.mockResolvedValue(withCard);
     await open(asked);
     await type('email', 'a@b.test');
     await click(i18n.t('auth:sendCode'));
@@ -678,6 +691,74 @@ describe('the values of the link', () => {
     await click(tx('verify'));
     expect(input('offer').value).toBe('spring');
     expect(input('seats').value).toBe('4');
+    // From here on they are those of the user who signed in on the way, also after a payment page
+    // that was left.
+    await send();
+    expect(stub.start.mock.calls[0]?.[0]).toMatchObject({ offer: 'spring', planKey: 'pro' });
+    await reopen({}, true);
+    expect(input('offer').value).toBe('spring');
+    expect(input('seats').value).toBe('4');
+  });
+
+  it('of one user are neither shown to another one nor sent, and dropped', async () => {
+    stub.start.mockResolvedValue(withCard);
+    await open(asked);
+    await send();
+    expect(kept()).not.toBeNull();
+    // Another tab signs A out and B in; this one comes back from the payment page.
+    session.mockResolvedValue(signedInAs('u-b'));
+    await reopen({}, true);
+    expect(host.querySelector('#offer')).toBeNull();
+    expect(input('seats').value).toBe('1');
+    expect(kept()).toBeNull();
+    stub.start.mockResolvedValue(paid);
+    await send();
+    expect(stub.start.mock.calls[1]?.[0]).toEqual({
+      workspaceName: 'Acme Ltd',
+      subdomain: 'acme-ltd',
+      seats: 1,
+    });
+    expect(kept()).not.toContain('spring');
+  });
+
+  it('of a copy that names no user are dropped', async () => {
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(asked));
+    await open();
+    expect(host.querySelector('#offer')).toBeNull();
+    expect(kept()).toBeNull();
+  });
+
+  it('are not sent when another user signs in while the form is open', async () => {
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(mine));
+    stub.start.mockResolvedValue(paid);
+    await open();
+    expect(input('offer').value).toBe('spring');
+    session.mockResolvedValue(signedInAs('u-b'));
+    await send();
+    expect(stub.start).not.toHaveBeenCalled();
+    expect(alerts()).toEqual([tx('userChanged')]);
+    expect(accessProblems(host)).toEqual([]);
+    expect(host.querySelector('#offer')).toBeNull();
+    expect(input('workspace-name').value).toBe('');
+    expect(kept()).toBeNull();
+    // The form is now B's.
+    await send();
+    expect(stub.start.mock.calls[0]?.[0]).toEqual({
+      workspaceName: 'Acme Ltd',
+      subdomain: 'acme-ltd',
+      seats: 1,
+    });
+  });
+
+  it('are not sent while nobody can say who is signed in', async () => {
+    stub.start.mockResolvedValue(paid);
+    await open(asked);
+    session.mockRejectedValueOnce(new Error('offline'));
+    await send();
+    expect(stub.start).not.toHaveBeenCalled();
+    expect(alerts()).toEqual([tx('generic')]);
+    await click(tx('continueToPayment'));
+    expect(stub.start.mock.calls[0]?.[0]).toMatchObject({ offer: 'spring', planKey: 'pro' });
   });
 
   it('are back after exactly /signup?cancelled=1', async () => {
@@ -698,7 +779,7 @@ describe('the values of the link', () => {
   });
 
   it('are not shown to a visitor who is not signed in, and dropped', async () => {
-    window.sessionStorage.setItem('signup.asked', JSON.stringify(asked));
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(mine));
     session.mockResolvedValue({ ok: false, status: 401 });
     await open();
     expect(window.sessionStorage.getItem('signup.asked')).toBeNull();
@@ -706,7 +787,7 @@ describe('the values of the link', () => {
   });
 
   it('give way to an address that names its own', async () => {
-    window.sessionStorage.setItem('signup.asked', JSON.stringify(asked));
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(mine));
     stub.start.mockResolvedValue(paid);
     await open({ seats: 2 });
     await send();
@@ -715,7 +796,7 @@ describe('the values of the link', () => {
   });
 
   it('are forgotten when the offer field is emptied', async () => {
-    window.sessionStorage.setItem('signup.asked', JSON.stringify(asked));
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(mine));
     stub.start.mockResolvedValue(paid);
     await open();
     await type('offer', '');
@@ -726,7 +807,7 @@ describe('the values of the link', () => {
   });
 
   it('are cleared after success, not by a refused trial', async () => {
-    window.sessionStorage.setItem('signup.asked', JSON.stringify(asked));
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(mine));
     stub.status.mockResolvedValue({
       status: 'started',
       host: null,
@@ -812,7 +893,10 @@ describe('/signup/done', () => {
     // The page's own two retries.
     await act(async () => new Promise((r) => setTimeout(r, 1100)));
     await settle();
-    expect(alerts()).toEqual([tx('statusFailed')]);
+    // The visitor comes from the payment page: nothing leads to a second signup.
+    expect(alerts()).toEqual([tx('statusUnanswered')]);
+    expect(host.querySelector('a')).toBeNull();
+    expect(accessProblems(host)).toEqual([]);
     await click(tx('tryAgain'));
     expect(text()).toContain(tx('settingUp'));
   });
@@ -826,10 +910,31 @@ describe('/signup/done', () => {
     const asked = stub.status.mock.calls.length;
     for (let i = 0; i < 16; i++) {
       await act(async () => new Promise((r) => setTimeout(r, 50)));
-      expect(alerts()).toEqual([tx('statusFailed')]);
+      expect(alerts()).toEqual([tx('statusUnanswered')]);
+      expect(host.querySelector('a')).toBeNull();
       expect(button(tx('tryAgain'))).toBe(again);
     }
     expect(stub.status.mock.calls.length).toBeGreaterThan(asked);
+  });
+
+  it('waiting for the payment, a failure offers no second signup either', async () => {
+    stub.status.mockResolvedValueOnce({ status: 'started', host: null, handoffUrl: null });
+    stub.status.mockRejectedValue(new Error('down'));
+    await render(<SignupDonePage signupId="s1" />);
+    expect(text()).toContain(tx('waitingForPayment'));
+    await vi.waitFor(async () => {
+      await settle();
+      expect(alerts()).toEqual([tx('statusUnanswered')]);
+    }, 4000);
+    expect(host.querySelector('a')).toBeNull();
+  });
+
+  it('an address without a signup leads back to the form', async () => {
+    await render(<SignupDonePage signupId="" />);
+    expect(alerts()).toEqual([tx('statusFailed')]);
+    expect(host.querySelector('a')?.textContent).toBe(tx('backToSignup'));
+    expect(host.querySelector('button')).toBeNull();
+    expect(stub.status).not.toHaveBeenCalled();
   });
 
   it('after the payment or the code a failure offers no second signup', async () => {

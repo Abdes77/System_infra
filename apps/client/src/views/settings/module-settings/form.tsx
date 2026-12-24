@@ -408,7 +408,7 @@ function SettingRow({
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
-              aria-label={`${t('moduleSettings.save')}: ${name}`}
+              aria-label={t('moduleSettings.saveFor', { name })}
               disabled={!editable || busy || !dirty || shape.length > 0}
               onClick={() => void save(edit?.version ?? null)}
             >
@@ -419,7 +419,7 @@ function SettingRow({
                 ref={resetButton}
                 type="button"
                 variant="outline"
-                aria-label={`${t('moduleSettings.reset')}: ${name}`}
+                aria-label={t('moduleSettings.resetFor', { name })}
                 disabled={!editable || busy}
                 onClick={reset}
               >

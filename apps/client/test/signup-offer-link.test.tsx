@@ -63,8 +63,11 @@ beforeEach(() => {
   window.sessionStorage.clear();
   fake.sent = [];
   fake.verify = Promise.resolve();
-  // The session check and whatever else asks outside the API client.
-  vi.stubGlobal('fetch', async () => new Response('{"json":{}}', { status: 200 }));
+  // The session checks (one reads the user) and whatever else asks outside the API client.
+  vi.stubGlobal(
+    'fetch',
+    async () => new Response('{"json":{},"user":{"id":"u-a"}}', { status: 200 }),
+  );
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'production');
 });

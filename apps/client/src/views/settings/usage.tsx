@@ -93,15 +93,16 @@ function figures(key: string, used: number | null, limit: number | null, lang: s
   return { used: of(used), limit: of(limit) };
 }
 
-/** `near` from 80 % of the limit, `over` from 100 %. */
+/** `near` from 80 % of the limit, `over` from 100 %. Nothing used of nothing allowed is neither. */
 function toneOf(used: number, limit: number): MeterTone {
+  if (used === 0) return 'normal';
   if (used >= limit) return 'over';
   return used >= limit * 0.8 ? 'near' : 'normal';
 }
 
 function valueKey(used: number, limit: number): string {
   if (used > limit) return 'usage.valueOver';
-  if (used === limit) return 'usage.valueFull';
+  if (used === limit && used > 0) return 'usage.valueFull';
   return toneOf(used, limit) === 'near' ? 'usage.valueNear' : 'usage.value';
 }
 
@@ -197,7 +198,7 @@ export function UsagePage() {
   const noteOf = (item: Item) => {
     const period = item.period === 'month' ? t('usage.periodMonth') : t('usage.periodNow');
     return enforced && item.limit !== null
-      ? `${period}. ${t(`usage.enforce.${item.period}`)}`
+      ? t('usage.noteEnforced', { period, rule: t(`usage.enforce.${item.period}`) })
       : period;
   };
   const amounts = limits.data?.items.filter((item) => !isSpeed(item)) ?? [];
@@ -241,7 +242,7 @@ export function UsagePage() {
                 note={
                   billing.data.seats.limit === null
                     ? t('usage.seatsHelp')
-                    : `${t('usage.seatsHelp')} ${t('usage.seatsRefused')}`
+                    : t('usage.seatsHelpLimited')
                 }
               />
               {amounts.map((item) => (

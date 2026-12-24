@@ -7,7 +7,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadData, ModuleSettingsPage } from '../src/views/settings/module-settings/list';
 import { NavigationSettingsPage } from '../src/views/settings/navigation';
-import { accessProblems, en, mount, settle } from './plan-page';
+import { accessProblems, en, i18n, mount, settle } from './plan-page';
 
 const stub = vi.hoisted(() => ({
   me: {
@@ -432,6 +432,22 @@ describe('the form of a module', () => {
     await form();
     expect(host().querySelector('h2')?.textContent).toBe('Navigation');
     expect(saveOf('motto').getAttribute('aria-label')).toBe('Save: Members with their own choice');
+  });
+
+  it('takes the whole name of a button from the catalog, not two texts put together', async () => {
+    // A copy: the store changes the object it was given.
+    const own = { ...en.shell.moduleSettings };
+    i18n.addResource('en', 'shell', 'moduleSettings.saveFor', '{{name}} / save');
+    i18n.addResource('en', 'shell', 'moduleSettings.resetFor', '{{name}} / reset');
+    try {
+      await form();
+      const names = [...host().querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+      expect(names).toContain('Members with their own choice / save');
+      expect(names.some((name) => name?.endsWith(' / reset'))).toBe(true);
+    } finally {
+      i18n.addResource('en', 'shell', 'moduleSettings.saveFor', own.saveFor);
+      i18n.addResource('en', 'shell', 'moduleSettings.resetFor', own.resetFor);
+    }
   });
 
   it('says where each value comes from, with the inherited one under an own one', async () => {
