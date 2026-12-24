@@ -375,7 +375,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/reserved-client-names.test.ts packages/i18n",
           "timeout_s": 900
         },
         {
