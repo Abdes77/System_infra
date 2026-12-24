@@ -1,12 +1,13 @@
 // K2: the pages of `config.resolved` name no hidden field (step TS10AS15; configuration.md §5.9,
 // §5.8; permissions.md §3.10). `resolveConfig` builds the pages after the record types, with the
 // same effective policy: an id of a live field that is in no resolved type's `fields` is in no
-// page. The grid is every place a page can name a field (18) × how the field is hidden from the
+// page. The grid is every place a page can name a field (28) × how the field is hidden from the
 // clerk (3: a field rule, the record type's access, a computed field over a hidden input that only
 // `effectivePolicy` hides) × the reader (2: the clerk, who may not read it, and the admin, who
 // may). Beside each place stands a formula that names the field by its key. The clerk's page holds neither the hidden id nor the field's key, and is exactly the
 // stored page with the smallest part around the field removed (an array element, else the node,
-// else the page; the three optional settings of `solo-settings.ts` go alone, TS10AS20); the
+// else the page; the three optional settings of `solo-settings.ts` go alone, TS10AS20), and what is made of a removed measure or
+// column goes with it, as does a block without its needed list (`setting-ties.ts`, TUI10S03); the
 // admin's page is the stored page as before. Pure: no database, no stubs.
 import { describe, expect, it } from 'vitest';
 import {
@@ -115,6 +116,8 @@ interface Place {
   vars?: (h: string) => unknown[];
   clerkVars?: unknown[];
 }
+const measureOf = (h: string) => ({ key: 'hid_sum', fn: 'sum', field: h, label: text('Sum') });
+const choiceOf = (h: string) => ({ kind: 'choice', var: 'pick', typeId: DEAL, fieldId: h });
 const PLACES: Record<string, Place> = {
   'a column of a list': {
     stored: (h) =>
@@ -350,6 +353,94 @@ const PLACES: Record<string, Place> = {
       { name: 'count', type: 'number', initial: 1 },
     ],
     clerkVars: [{ name: 'count', type: 'number', initial: 1 }],
+  },
+  'a measure of a report table (its column and the sort by that go too)': {
+    stored: (h) =>
+      node('fig', 'report.table', {
+        typeId: DEAL,
+        groupBy: { field: F.name },
+        measures: [{ key: 'deals', fn: 'count' }, measureOf(h)],
+        calculated: [
+          { key: 'per_deal', label: text('Average'), formula: 'hid_sum / deals', format: 'number' },
+          { key: 'twice', label: text('Twice'), formula: 'deals * 2', format: 'number' },
+        ],
+        sort: { by: 'per_deal', dir: 'desc' },
+      }),
+    clerk: () =>
+      node('fig', 'report.table', {
+        typeId: DEAL,
+        groupBy: { field: F.name },
+        measures: [{ key: 'deals', fn: 'count' }],
+        calculated: [
+          { key: 'twice', label: text('Twice'), formula: 'deals * 2', format: 'number' },
+        ],
+      }),
+  },
+  'the only measure of a report table (the node goes)': {
+    stored: (h) =>
+      node('fig', 'report.table', {
+        typeId: DEAL,
+        groupBy: { field: F.name },
+        measures: [measureOf(h)],
+      }),
+    clerk: () => null,
+  },
+  'a column of a report list': {
+    stored: (h) => node('fig', 'report.list', { typeId: DEAL, columns: [h, F.name] }),
+    clerk: () => node('fig', 'report.list', { typeId: DEAL, columns: [F.name] }),
+  },
+  'the only column of a report list (the node goes)': {
+    stored: (h) => node('fig', 'report.list', { typeId: DEAL, columns: [h] }),
+    clerk: () => null,
+  },
+  'a choice of a parameter bar': {
+    stored: (h) =>
+      node('fig', 'report.params', { items: [choiceOf(h), { kind: 'user', var: 'who' }] }),
+    clerk: () => node('fig', 'report.params', { items: [{ kind: 'user', var: 'who' }] }),
+  },
+  'the only choice of a parameter bar (the node goes)': {
+    stored: (h) => node('fig', 'report.params', { items: [choiceOf(h)] }),
+    clerk: () => null,
+  },
+  'a column of print lines (its total goes too)': {
+    stored: (h) =>
+      node('fig', 'print.lines', {
+        typeId: DEAL,
+        refFieldId: F.name,
+        columns: [
+          { key: 'qty', fieldId: F.qty },
+          { key: 'hid', fieldId: h },
+        ],
+        totals: [
+          { columnKey: 'hid', label: text('Sum') },
+          { columnKey: 'qty', label: text('Pieces') },
+        ],
+      }),
+    clerk: () =>
+      node('fig', 'print.lines', {
+        typeId: DEAL,
+        refFieldId: F.name,
+        columns: [{ key: 'qty', fieldId: F.qty }],
+        totals: [{ columnKey: 'qty', label: text('Pieces') }],
+      }),
+  },
+  'the only column of print lines (the node goes)': {
+    stored: (h) =>
+      node('fig', 'print.lines', {
+        typeId: DEAL,
+        refFieldId: F.name,
+        columns: [{ key: 'hid', fieldId: h }],
+        totals: [{ columnKey: 'hid', label: text('Sum') }],
+      }),
+    clerk: () => null,
+  },
+  'the only field of print fields (the node goes)': {
+    stored: (h) => node('fig', 'print.fields', { fields: [{ fieldId: h }], columns: 1 }),
+    clerk: () => null,
+  },
+  'the only row of print totals (the node goes)': {
+    stored: (h) => node('fig', 'print.totals', { rows: [{ fieldId: h }] }),
+    clerk: () => null,
   },
 };
 
@@ -621,6 +712,6 @@ describe('config.resolved pages name no hidden field (configuration.md §5.9)', 
   );
 
   it('TS10A pages: the size of the grid', () => {
-    expect(CASES).toHaveLength(18 * 3 * 2);
+    expect(CASES).toHaveLength(28 * 3 * 2);
   });
 });

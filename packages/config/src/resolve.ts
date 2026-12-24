@@ -11,7 +11,8 @@
 // the same effective policy decides what a page may name. In a preview (§8.3) that policy is the
 // published one, and a page may also name the fields only the draft has that the preview draws
 // (`hiddenInPreview`). Step TS10AS20: the optional settings listed in `solo-settings.ts` go alone
-// when their field is hidden, and the block stays.
+// when their field is hidden, and the block stays. Step TUI10S03: what is made of a removed measure
+// or column (`setting-ties.ts`) goes with it, and a block that lost its whole needed list goes.
 import {
   buildAccessPolicy,
   EXPORT_ACTION,
@@ -56,6 +57,7 @@ import type {
 import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
+import { settingTiesOf } from './setting-ties.ts';
 import { soloSettingsOf } from './solo-settings.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
@@ -275,6 +277,10 @@ function formulasIn(text: string, member: string | undefined): string[] {
   return out;
 }
 
+/** The names of a formula, each step of a path one of its own; quoted texts have none. */
+const formulaNames = (formula: string): readonly string[] =>
+  formula.replace(FORMULA_TEXT, ' ').match(FORMULA_WORD) ?? [];
+
 /** Whether a string is, or holds (in a path or a text, in any letter case), an id of `hidden`. */
 function holdsHiddenId(text: string, hidden: Hidden): boolean {
   if (hidden.ids.has(text)) return true;
@@ -294,12 +300,9 @@ function holdsHiddenId(text: string, hidden: Hidden): boolean {
 function holdsHidden(text: string, hidden: Hidden, member?: string): boolean {
   if (holdsHiddenId(text, hidden)) return true;
   if (hidden.keys.size === 0) return false;
-  for (const formula of formulasIn(text, member)) {
-    for (const [word] of formula.replace(FORMULA_TEXT, ' ').matchAll(FORMULA_WORD)) {
-      if (hidden.keys.has(word)) return true;
-    }
-  }
-  return false;
+  return formulasIn(text, member).some((formula) =>
+    formulaNames(formula).some((name) => hidden.keys.has(name)),
+  );
 }
 
 /**
@@ -438,6 +441,65 @@ function withoutSolo(type: string, settings: unknown, hidden: Hidden): unknown {
   return out;
 }
 
+/**
+ * §5.9: `kept`, what `prune` gave for the `settings` of a block of `type`, without what is made of
+ * the elements it took (`setting-ties.ts`): each tied setting that names the `key` of a taken
+ * element goes, and what names the key of one that went so, in turn. `GONE` when `prune` took every
+ * element of the list the block needs. Settings that lost none are given back as they are; neither
+ * value is changed.
+ */
+function withoutTied(type: string, stored: unknown, kept: unknown, hidden: Hidden): unknown {
+  const ties = settingTiesOf(type);
+  if (ties === undefined || kept === stored) return kept;
+  if (!isPlainObject(stored) || !isPlainObject(kept)) return kept;
+  const own = (holder: unknown, name: string): unknown =>
+    isPlainObject(holder) && Object.hasOwn(holder, name) ? holder[name] : undefined;
+  const lost = new Set<string>();
+  const lose = (element: unknown): void => {
+    const key = own(element, 'key');
+    if (typeof key === 'string') lost.add(key);
+  };
+  for (const member of [ties.needed, ...ties.tied.map((t) => t.member)]) {
+    const list = own(stored, member);
+    if (!Array.isArray(list)) continue;
+    // An element goes or stays whatever stands beside it, so each is asked alone.
+    const taken = list.filter((x) => (prune([x], hidden) as unknown[]).length === 0);
+    if (member === ties.needed && taken.length > 0 && taken.length === list.length) return GONE;
+    taken.forEach(lose);
+  }
+  if (lost.size === 0) return kept;
+  /** The elements and objects of tied settings, by each key they name. */
+  const naming = new Map<string, unknown[]>();
+  for (const { member, names, formula } of ties.tied) {
+    const value = own(kept, member);
+    for (const holder of Array.isArray(value) ? value : [value]) {
+      const name = own(holder, names);
+      if (typeof name !== 'string') continue;
+      for (const key of formula === true ? new Set(formulaNames(name)) : [name]) {
+        const holders = naming.get(key);
+        if (holders === undefined) naming.set(key, [holder]);
+        else holders.push(holder);
+      }
+    }
+  }
+  const gone = new Set<unknown>();
+  // `lost` grows while it is read, and a set gives what is added meanwhile: the chain ends itself.
+  for (const key of lost) {
+    for (const holder of naming.get(key) ?? []) {
+      gone.add(holder);
+      lose(holder);
+    }
+  }
+  if (gone.size === 0) return kept;
+  const out: Record<string, unknown> = { ...kept };
+  for (const { member } of ties.tied) {
+    const value = own(kept, member);
+    if (Array.isArray(value)) out[member] = value.filter((x) => !gone.has(x));
+    else if (gone.has(value)) delete out[member];
+  }
+  return out;
+}
+
 /** The members of a block node that `prune` cleans (§5.9). */
 const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
 
@@ -445,9 +507,10 @@ const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
  * §5.6, §5.9: the block tree of a page as a user sees it. A node whose `roles` name no held role
  * is removed with everything under it (in `children` and in `slots`); so is a node whose
  * `settings`, `on` or `visibleWhen` names a hidden field where no listed optional setting
- * (`withoutSolo`) and no array element (`prune`) can be removed instead. Every kept node is a copy
- * without `roles`, its parts cleaned of hidden ids. Null when the root itself is removed. No
- * recursion, so the depth is of no concern; the stored tree is not changed.
+ * (`withoutSolo`) and no array element (`prune`) can be removed instead, or whose needed list lost
+ * every element so (`withoutTied`). Every kept node is a copy without `roles`, its parts cleaned of
+ * hidden ids and, in its settings, of what is made of a removed element. Null when the root itself
+ * is removed. No recursion, so the depth is of no concern; the stored tree is not changed.
  */
 function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden): BlockNode | null {
   const copyOf = (node: BlockNode): BlockNode | null => {
@@ -457,7 +520,8 @@ function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden):
     for (const part of NODE_PARTS) {
       if (rest[part] === undefined) continue;
       const value = part === 'settings' ? withoutSolo(node.type, rest[part], hidden) : rest[part];
-      const kept = prune(value, hidden);
+      const cleaned = prune(value, hidden);
+      const kept = part === 'settings' ? withoutTied(node.type, value, cleaned, hidden) : cleaned;
       if (kept === GONE) return null;
       (rest as Record<string, unknown>)[part] = kept;
     }

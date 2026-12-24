@@ -13,6 +13,9 @@
 // name the fields only the draft has, which it draws marked and empty.
 // The template's deals board (TS10AS20): its optional sum names the amount, which goes alone, so
 // the viewer keeps the board and its navigation item, without the amount, in a preview too.
+// A report page and print lines (TUI10S03): what is made of the hidden amount (the calculated
+// column over the measure, the sort by it, the total of the column) goes with it, headings and
+// keys included, and a block that lost its whole needed list goes.
 import './faults.ts';
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
@@ -272,8 +275,89 @@ const page = {
   },
 } as unknown as ConfigObject;
 
+/** A page whose blocks are made of the amount in every way a report or a print list can be. */
+const REPORT_PAGE = newId();
+const R = {
+  root: newId(),
+  params: newId(),
+  onlyParam: newId(),
+  table: newId(),
+  onlyMeasure: newId(),
+  list: newId(),
+  onlyColumn: newId(),
+  lines: newId(),
+};
+const salaries = { key: 'pay_sum', fn: 'sum', field: AMOUNT, label: text('Sum of pay') };
+const band = {
+  kind: 'choice',
+  var: 'band',
+  typeId: DEAL,
+  fieldId: AMOUNT,
+  label: text('Pay band'),
+};
+const deals = { key: 'deals', fn: 'count' };
+const twice = { key: 'twice', label: text('Twice'), formula: 'deals * 2', format: 'number' };
+const tableOf = (id: string, settings: Record<string, unknown>) =>
+  node(id, 'report.table', { typeId: DEAL, groupBy: { field: STAGE }, ...settings });
+const linesOf = (columns: unknown[], totals: unknown[]) =>
+  node(R.lines, 'print.lines', { typeId: DEAL, refFieldId: DEAL_COMPANY, columns, totals });
+const nameColumn = { key: 'title', fieldId: NAME };
+const who = { kind: 'user', var: 'who' };
+const reportRoot = node(
+  R.root,
+  'stack',
+  {},
+  {
+    children: [
+      node(R.params, 'report.params', { items: [band, who] }),
+      node(R.onlyParam, 'report.params', { items: [band] }),
+      tableOf(R.table, {
+        measures: [deals, salaries],
+        calculated: [
+          {
+            key: 'pay_avg',
+            label: text('Average salary'),
+            formula: 'pay_sum / deals',
+            format: 'money',
+          },
+          twice,
+        ],
+        sort: { by: 'pay_avg', dir: 'desc' },
+      }),
+      tableOf(R.onlyMeasure, { measures: [salaries], title: text('Only pay') }),
+      node(R.list, 'report.list', { typeId: DEAL, columns: [NAME, AMOUNT] }),
+      node(R.onlyColumn, 'report.list', { typeId: DEAL, columns: [AMOUNT] }),
+      linesOf(
+        [nameColumn, { key: 'pay_line', formula: 'amount * 1', label: text('Pay line') }],
+        [{ columnKey: 'pay_line', label: text('Pay in all') }],
+      ),
+    ],
+  },
+);
+/** The same page for a member who may not read the amount. */
+const reportRootWithoutAmount = node(
+  R.root,
+  'stack',
+  {},
+  {
+    children: [
+      node(R.params, 'report.params', { items: [who] }),
+      tableOf(R.table, { measures: [deals], calculated: [twice] }),
+      node(R.list, 'report.list', { typeId: DEAL, columns: [NAME] }),
+      linesOf([nameColumn], []),
+    ],
+  },
+);
+const reportPage = {
+  id: REPORT_PAGE,
+  kind: 'page',
+  key: 'x_tui10_report',
+  rev: 1,
+  body: { title: text('Report'), params: [], vars: [], root: reportRoot },
+} as unknown as ConfigObject;
+
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [page]);
+  ws = await crmWorkspace('standard', [page, reportPage]);
 }, 180_000);
 
 const resolvedAs = async (m: Member): Promise<Resolved> => {
@@ -355,6 +439,27 @@ describe('config.resolved pages name no hidden field', () => {
     const admin = pageOf(await resolvedAs(ws.members.admin));
     expect(admin.root).toEqual(storedRoot(AMOUNT, INDUSTRY));
     expect(admin.vars).toEqual([{ name: 'picked', type: 'id', initial: AMOUNT }]);
+  });
+
+  it('TUI10 report page: nothing made of a hidden measure or column is in the answer, its headings and keys included', async () => {
+    const words = [
+      ...[AMOUNT, 'amount', 'pay_sum', 'pay_avg', 'pay_line'],
+      ...['Sum of pay', 'Average salary', 'Only pay', 'Pay band', 'Pay line', 'Pay in all'],
+    ];
+    const reportOf = (r: Resolved) => r.pages.find((p) => p.id === REPORT_PAGE)?.root;
+    // Asked in turn, so the cached answers of both are compared too.
+    for (let round = 0; round < 2; round++) {
+      const admin = await resolvedAs(ws.members.admin);
+      expect(reportOf(admin)).toEqual(reportRoot);
+      const whole = JSON.stringify(admin);
+      for (const word of words) expect(whole).toContain(word);
+      for (const member of [ws.members.limited, ws.members.viewer]) {
+        const answer = await resolvedAs(member);
+        expect(reportOf(answer)).toEqual(reportRootWithoutAmount);
+        const seen = JSON.stringify(answer);
+        for (const word of words) expect(seen, word).not.toMatch(new RegExp(`\\b${word}\\b`));
+      }
+    }
   });
 
   it("TS10A pages: no page of the limited member names a field outside its record types' fields", async () => {
