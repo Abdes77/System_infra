@@ -79,7 +79,7 @@ const FIELD_OF: Partial<Record<NonNullable<Problem>, FieldName>> = {
 /** What `start` refused, and for seats the bound of the plan, which the text names. */
 type Refusal = { found: NonNullable<Problem>; limit?: string };
 
-/** Another tab has signed somebody else in: nothing of the user before was sent. */
+/** Another tab has signed somebody else in: nothing of the user before is sent or shown. */
 class UserChanged extends Error {}
 
 function refusalOfStart(error: unknown, planAsked: boolean, offerAsked: boolean): Refusal {
@@ -197,6 +197,38 @@ export function SignupPage({
   }, [named, fill, enter]);
   useEffect(check, [check]);
 
+  /** The form for `user` instead of the one before: of theirs nothing stays, the address does. */
+  function handOver(user: string) {
+    owner.current = user;
+    forgetAsked();
+    fill(asked);
+    setName('');
+    setSubdomain('');
+    setSubdomainEdited(false);
+  }
+
+  // Somebody comes back to this tab, or the browser shows the page again as it was left: when
+  // another user signed in meanwhile, the entries, terms and payment page before are not theirs.
+  useEffect(() => {
+    const look = async () => {
+      if (document.visibilityState !== 'visible' || owner.current === undefined) return;
+      const user = await sessionUser();
+      if (typeof user !== 'string' || user === owner.current) return;
+      handOver(user);
+      setAfter(null);
+      setProblem('userChanged');
+    };
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) void look();
+    };
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('pageshow', restored);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('pageshow', restored);
+    };
+  });
+
   // The focus follows: to the terms or the message when they appear, back to the button after.
   const afterStep = after?.step;
   useEffect(() => {
@@ -254,15 +286,12 @@ export function SignupPage({
   async function start() {
     const seatCount = Number(seats);
     const wanted = offer.trim();
+    /** Whose entries these are; `owner` may be somebody else's by the time of an answer. */
+    const mine = owner.current;
     const user = await sessionUser();
     if (user === undefined) throw new Error('signup: no answer about the session');
-    if (user !== null && user !== owner.current) {
-      owner.current = user;
-      forgetAsked();
-      fill(asked);
-      setName('');
-      setSubdomain('');
-      setSubdomainEdited(false);
+    if (user !== null && user !== mine) {
+      handOver(user);
       throw new UserChanged();
     }
     // With nobody signed in any more nothing is kept; the server's refusal leads to the sign-in.
@@ -280,6 +309,7 @@ export function SignupPage({
       ...(wanted ? { offer: wanted } : {}),
       ...(plan ? { planKey: plan } : {}),
     });
+    if (owner.current !== mine) throw new UserChanged();
     const next = nextStepOf(answer, wanted !== '');
     if (!next) throw new Error('signup: unexpected answer');
     return next;

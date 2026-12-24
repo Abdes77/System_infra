@@ -7,25 +7,26 @@ import { AuthLayout, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
-import { api } from '../../api';
+import { api, errorCode, signOut } from '../../api';
 import { redeemUrl } from '../../host';
 import { forgetAsked, issuesOf } from './rules';
 
 const POLL_MS = 500;
 
 export function SignupDonePage({ signupId }: { signupId: string }) {
-  const { t } = useTranslation('billing');
+  const { t } = useTranslation(['billing', 'auth']);
   const status = useQuery({
     queryKey: ['signup', signupId],
     queryFn: () => api.signup.status({ signupId }),
     enabled: signupId !== '',
     retry: 2,
     retryDelay: 500,
-    // A refusal with its reason stays one: only "Try again" asks again.
+    // A refusal with its reason stays one: only "Try again" asks again. So does "not yours".
     refetchInterval: (query) =>
       query.state.data?.handoffUrl ||
       (query.state.data?.checkoutUrl && query.state.data.payment !== 'processing') ||
-      issuesOf(query.state.error).length > 0
+      issuesOf(query.state.error).length > 0 ||
+      errorCode(query.state.error) === 'NOT_FOUND'
         ? false
         : POLL_MS,
   });
@@ -51,6 +52,8 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
   // so "Try again" does not vanish under the pointer or the focus.
   const failed = signupId === '' || status.isError || (!status.data && status.errorUpdateCount > 0);
   const issue = issuesOf(status.error)[0];
+  // No signup, or one of another account: asking again never helps, another sign-in may.
+  const notYours = !status.data && errorCode(status.error) === 'NOT_FOUND';
   // Paid already: a later question without an answer takes nothing back and offers nothing.
   const processing = status.data?.payment === 'processing' && !issue;
   // Past the payment or the code nothing leads back: another signup would be paid for again. With a
@@ -70,7 +73,14 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
             ? 'signup.generic'
             : signupId === ''
               ? 'signup.statusFailed'
-              : 'signup.statusUnanswered';
+              : notYours
+                ? 'signup.notYours'
+                : 'signup.statusUnanswered';
+
+  /** To the sign-in page without this session; without an answer the button stays for another try. */
+  async function signInAgain() {
+    if (await signOut().catch(() => false)) window.location.assign('/login');
+  }
 
   function content() {
     if (processing) {
@@ -86,7 +96,11 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
           <p role="alert" className="text-sm text-destructive">
             {t(reason)}
           </p>
-          {signupId !== '' ? (
+          {notYours ? (
+            <Button type="button" className="max-md:h-11" onClick={signInAgain}>
+              {t('auth:signOut')}
+            </Button>
+          ) : signupId !== '' ? (
             <Button type="button" className="max-md:h-11" onClick={() => void status.refetch()}>
               {t('signup.tryAgain')}
             </Button>
