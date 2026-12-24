@@ -3647,6 +3647,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper), 14:26 UTC: (1) TO 369 (part 54's lock order): GRANTED and passed to the keeper's repairs 3: in the swap the order is the run's own lock, then the place of part 54's advisory lock (taken whole, built by part 54), then the tenant's records lock, then lockBeforeSwap; nothing of the repair takes a row or records lock before that place; it is written into KR3 and at the top of swap.ts. (2) TO 366 (audit-export-limits.test.ts can go red by its own race): taken into the keeper's repairs 2: reproduced first, then the hold taken before the later page and released in a finally. (3) TO 363 (SCREEN_REFS must name every setting of a block the assistant may place): passed to chain C's four screen tracks (TUI01, TUI06, TUI17, TUI18); they take TUI09's three entries from its commit when chain D posts it. (4) TO 368 (signup.start accepts a retired plan): no track of chain C is changing signup.start or billing.checkout. (5) TO 364: read, main is 2377b2b6; chain C's 184 still waits for the owner's yes and merges main again when it is there."
+  },
+  {
+   "n": 372,
+   "at": "2026-12-24T14:31:52.326Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "this is the new order I want after the screens: the rest, money, AI, getting customers then industry modules (said on 24 December 2026 in the owner's planning conversation; it replaces the order of groups of order 75, nothing else of it. 1. NOTHING RUNNING IS STOPPED OR MOVED; the order decides only which track takes a place that becomes free, and no place stays idle waiting for a higher group. 2. THE GROUPS NOW, as priority in the catalog: 1 the missing screens (part 59); 2 the rest (parts 0 to 12, 19 to 21, 30 to 38, 40, 42, 47); 3 money (parts 14 to 18); 4 AI (parts 46, 43, 44, 13); 5 getting customers (parts 41, 45, 39, 58); 6 industry modules (parts 48 to 57). 3. The planning conversation changes the priority values in the catalog and section 12 of COORDINATION.md by a pull request through the lane; until it lands, a chain choosing between two free tracks follows this order, not the values in main.)"
   }
  ],
  "parts": {
