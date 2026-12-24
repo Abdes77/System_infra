@@ -129,5 +129,12 @@ export function FieldValue({ field, value }: FieldValueProps) {
       );
     case 'orgUnit':
       return <span {...attrs}>{units ? <UnitValue id={String(value)} /> : t('unit.off')}</span>;
+    case 'legalEntity':
+      // The company's name (part 14) on screen comes later: its id, like a user without people.
+      return (
+        <span {...attrs} dir="ltr">
+          {String(value)}
+        </span>
+      );
   }
 }

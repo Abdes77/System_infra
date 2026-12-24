@@ -378,6 +378,10 @@ export function FieldInput(props: FieldInputProps) {
     case 'orgUnit':
       // Two components, so that the hook of the picker is never behind a branch.
       return units ? <UnitPicker {...props} /> : <UnitOff {...props} />;
+    case 'legalEntity':
+      // The company picker (part 14) comes later: the id as plain text, like a user without the
+      // people lookup.
+      return <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />;
     case 'longText':
       return <DraftControl {...props} kind="textarea" format={asText} parse={identity} />;
     case 'number':

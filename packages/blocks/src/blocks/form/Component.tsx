@@ -131,7 +131,9 @@ function FormBody({
     field in draft ? draft[field] : (starting[field] ?? base?.values[field]);
   const patch = editing && base ? changedPatch(base.values, draft) : {};
   const changed = Object.keys(patch).length > 0;
-  const missing = submitted ? new Set(missingRequired(fields, valueFor)) : new Set<string>();
+  const missing = submitted
+    ? new Set(missingRequired(fields, valueFor, !editing))
+    : new Set<string>();
   const differs = useMemo(
     () =>
       status.kind === 'conflict'
@@ -175,7 +177,7 @@ function FormBody({
     if (!canWrite || status.kind === 'saving' || status.kind === 'conflict') return;
     setSubmitted(true);
     if (Object.keys(invalid).length > 0) return;
-    if (missingRequired(fields, valueFor).length > 0) return;
+    if (missingRequired(fields, valueFor, !editing).length > 0) return;
     if (editing && (!base || !changed)) return;
     setStatus({ kind: 'saving' });
     setRefused({});

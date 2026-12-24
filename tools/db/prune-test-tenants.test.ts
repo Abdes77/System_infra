@@ -112,9 +112,18 @@ const YEARS = 365 * 24 * 60;
  * Cutoffs that reach only the tenants this file moved ten years back: the rest of the shared
  * database (other files' tenants, the closed tenants of earlier runs) is neither deleted nor
  * counted, so the counts below are this file's own (docs/HOWTO.md, "Write a test that runs beside
- * the whole suite"). Only the test of the setup's and `--all`'s cutoffs runs with those.
+ * the whole suite").
  */
 const OWN = { closedMinutes: 5 * YEARS };
+
+/**
+ * The test of the setup's and `--all`'s cutoffs runs with those, both the cutoffs and the ages of
+ * its tenants moved back by this much: `now() - cutoff` is compared in the same way, and only its
+ * own tenants are in reach. Unmoved, it deleted every closed tenant of the shared database (all
+ * those the setup had closed, over 1,000 after a full run or two, at 11 to 33 ms each alone and
+ * more beside the suite). Less than `OWN`, so no other test of this file meets what it leaves.
+ */
+const SHIFT = 2 * YEARS;
 
 async function present(id: string): Promise<boolean> {
   return withConn('migrator', 'platform', async (conn) => {
@@ -350,21 +359,25 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
 
   it('touches no tenant inside a cutoff, and the long cutoffs differ from the short one (d)', async () => {
     const justClosed = await seedTenant();
-    await age(justClosed, 3 * 60, 0);
+    await age(justClosed, SHIFT + 3 * 60, SHIFT);
     const active = await seedTenant();
-    await age(active, 3 * 60, null);
+    await age(active, SHIFT + 3 * 60, null);
     const closed30 = await seedTenant();
-    await age(closed30, 3 * 60, 30);
+    await age(closed30, SHIFT + 3 * 60, SHIFT + 30);
     const created90 = await seedTenant();
-    await age(created90, 90, 70);
+    await age(created90, SHIFT + 90, SHIFT + 70);
     const old = await seedTenant();
-    await age(old, 4 * 60, 3 * 60);
+    await age(old, SHIFT + 4 * 60, SHIFT + 3 * 60);
     const before = Object.fromEntries(
       [justClosed, active, closed30, created90].map((t) => [t, allRows(t)]),
     );
 
     const { timeLimitMs: _unused, ...setupCutoffs } = SETUP_DELETE;
-    const first = await deleteClosedTestTenants(setupCutoffs);
+    const first = await deleteClosedTestTenants({
+      ...setupCutoffs,
+      closedMinutes: SHIFT + setupCutoffs.closedMinutes,
+      createdMinutes: SHIFT + setupCutoffs.createdMinutes,
+    });
     expect(first.failed).toBe(0);
     expect(await present(old)).toBe(false);
     for (const t of [justClosed, active, closed30, created90]) {
@@ -373,8 +386,8 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
     }
 
     const second = await deleteClosedTestTenants({
-      closedMinutes: 5,
-      createdMinutes: 0,
+      closedMinutes: SHIFT + 5,
+      createdMinutes: SHIFT,
     });
     expect(second.failed).toBe(0);
     expect(await present(closed30)).toBe(false);

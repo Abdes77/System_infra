@@ -7,7 +7,8 @@
 // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
 // codes of `@erp/api-contract`. `publish` and `rollback` give the store the check of the workflows
 // they make live (`publishCheck`, design part 8, 2.25, 2.26), and of the roles they make live
-// (design part 12, 2.13: `exceeds_own_rights`, `last_admin`). `themeUpload` checks a file of the theme by its bytes and stores
+// (design part 12, 2.13: `exceeds_own_rights`, `last_admin`). `draftApply` also refuses an operation
+// that would break a role's audience (`portalRoleIssue`, design part 20, 4.4). `themeUpload` checks a file of the theme by its bytes and stores
 // it through the file adapter.
 import {
   addedTypeIds,
@@ -17,6 +18,7 @@ import {
   configLimitsOf,
   type EffectiveConfig,
   effectiveConfig,
+  isMemberRole,
   parseConfigDoc,
   roleDelegationIssues,
 } from '@erp/config';
@@ -41,8 +43,9 @@ import { typesWrittenByOthers } from '@erp/records';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
 import { listTenantMembers } from '../auth/index.ts';
-import { featureIssue, forbiddenOp } from '../config-edit-rules.ts';
+import { featureIssue, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { publishedConfig } from '../workflows/principal.ts';
 import {
   publishedHolder,
   workflowPublishIssues,
@@ -59,6 +62,7 @@ export {
   featureIssue,
   forbiddenOp,
   grantOfKind,
+  portalRoleIssue,
   ROLE_APPS_FEATURE,
   THEME_FEATURE,
   VIEWS_FEATURE,
@@ -136,10 +140,15 @@ export function themeFileOf(input: { purpose: string; contentType: string; data:
 /** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
 const NOBODY = { policy: { types: {} }, grants: grantsOf([]) };
 
-/** The ids of the live roles whose grants hold `manageMembers` (`customize` does not imply it). */
+/**
+ * The ids of the live roles whose grants hold `manageMembers` (`customize` does not imply it). The
+ * grants are read as stored, so a portal role, which gives no grant and no member holds, is left
+ * out here.
+ */
 function managersOf(effective: EffectiveConfig): string[] {
   return effective.objects
     .filter((o) => o.kind === 'role')
+    .filter((o) => isMemberRole(o.body))
     .filter(
       (o) => grantsOf([{ id: o.id, grants: o.body.grants, rules: {} } as RoleDef]).manageMembers,
     )
@@ -335,12 +344,15 @@ export const builder = {
   // operation without its grant refuses the whole call with FORBIDDEN. Then the features (the
   // theme, block roles and, for a workflow, `workflows.core` and the keys of its body): one
   // operation the tenant's features do not allow refuses the whole call with VALIDATION
-  // `feature_off` at its index.
+  // `feature_off` at its index. Last the audience of each role it writes, compared with the
+  // published configuration read before the write (publishing judges it again, so a publish in
+  // between changes nothing): VALIDATION at `objects.<id>`.
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
-    mapped(errors, () => {
+    mapped(errors, async () => {
       const t = tenantContext(context);
       const { ops } = input;
       const limits = configLimitsOf(t.limits);
+      const published = (await publishedConfig(t.db.tenantId))?.effective ?? null;
       return applyDraftOps(
         t.db,
         t.actor,
@@ -352,6 +364,8 @@ export const builder = {
           if (off !== null) {
             throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
           }
+          const audience = portalRoleIssue(target, published, ops);
+          if (audience !== null) throw new ValidationError([{ ...audience }]);
         },
       ).then((draft) => ({ ...draft, limits }));
     }),

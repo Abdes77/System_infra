@@ -6,13 +6,15 @@
 // 1. §6.1, as before: the tenant of the request's hostname (a server call without a request gives
 //    its own) and the normalised host.
 // 2. The methods: from the route that creates the session (`methodsOfRoute`), never from input; a
-//    server call gives them (a support session: `{support}`).
+//    server call gives them (a support session: `{support}`). `sso` comes from such a call only
+//    (`createSsoSession`): never without a tenant and host, never through a hand-off (§6.9).
 // 3. Rule R-A: a person with an authenticator and no second factor in `methods` is refused.
 // 4. A session a route creates or replaces on a tenant host: the tenant's network allow-list must
 //    hold the request's address (else `NETWORK_NOT_ALLOWED`, §6.2). The second layer behind the
 //    app's `networkGate`, so no later route can forget it. A server call carries no address: the
 //    hand-off's route checks. Then the host's policy (`policyOf`) must accept the first factor
-//    (else `method_not_allowed`).
+//    (else `method_not_allowed`). Where it requires company sign-on of this person (`mustUseSso`),
+//    only `sso` will do (`sso_required`).
 // 5. Rule R-B (design 2.10): on a host whose policy requires a second factor, a session without
 //    one is enrolment-only (`pending = 'second-factor'`) when it comes from the emailed code or a
 //    password; from anywhere else (a hand-off, a provider) it is refused. Otherwise `pending` null.
@@ -20,7 +22,9 @@
 //    offers it; the limits from `limitsFor`.
 //
 // `databaseHooks.session.create.after` reads the policy's `version` again and deletes the session
-// when it changed since the before hook read it (the race with a policy change).
+// when it changed since the before hook read it (the race with a policy change), when company
+// sign-on is required of the person by now (a domain verified, a connection switched on meanwhile),
+// or when that read fails.
 //
 // The second factor (design 2.10, T05S08a): after a challenge the methods are the first factor of
 // the step cookie (./signin-step.ts, checked to be this person's) plus `totp` or `backup-code`; a
@@ -57,7 +61,16 @@ import { APIError } from 'better-auth/api';
 import { scrubError } from '../adapters/scrub.ts';
 import { resolveWorkspace } from '../domain.ts';
 import { networkRefuses } from '../network-policy.ts';
-import { limitsFor, policyOf, survivesMethodCut, tenantFeaturesOf } from './signin-policy.ts';
+import { SSO_METHOD } from '../sso/connections.ts';
+import {
+  limitsFor,
+  mustUseSso,
+  type PolicyOf,
+  type PolicyUser,
+  policyOf,
+  survivesMethodCut,
+  tenantFeaturesOf,
+} from './signin-policy.ts';
 import {
   assertFreshSignIn,
   BACKUP_CODES_ROUTE,
@@ -157,7 +170,10 @@ const acceptsFirst = (policy: { methods: readonly string[] }, method: string): b
 const refuse = (code: string, message: string): APIError =>
   new APIError('FORBIDDEN', { code, message });
 
-/** The values a server call gives (`createHandoffSession`, `createSupportSession`). */
+const refuseWithoutSso = (): APIError =>
+  refuse('sso_required', 'this workspace requires single sign-on for your address');
+
+/** The values a server call gives (`createHandoffSession`, `createSupportSession`, `createSsoSession`). */
 interface Given extends SessionRowLike {
   userId: string;
   tenantId?: string | null;
@@ -178,6 +194,8 @@ export const SECOND_FACTOR_FRESH_SECONDS = 15 * 60;
 interface Seen {
   tenantId: string;
   version: number;
+  /** The person, when the session holds no `sso`: the after hook asks `mustUseSso` again. */
+  withoutSso: PolicyUser | null;
   at: number;
 }
 
@@ -296,6 +314,13 @@ export function sessionCreateHooks(
     }
     // The null rules (design 3.1): a server call without methods counts as an emailed code.
     const effective = methods ?? [...NULL_METHODS];
+    // §6.9: a single sign-on is for one tenant's host, never the platform address nor a hand-off.
+    if (
+      effective.includes(SSO_METHOD) &&
+      (tenantId === null || host === null || given.handoffId != null)
+    ) {
+      throw refuse('method_not_allowed', 'single sign-on is for the address of its workspace only');
+    }
 
     // 3. Rule R-A. On the routes the two-factor challenge follows, the library creates the
     // first factor's row and the challenge deletes it in the same request (library fact L4): it
@@ -337,10 +362,14 @@ export function sessionCreateHooks(
     // ./signin-policy.ts and `signin_sessions_apply_policy` read it: a session that proved the
     // emailed code and then registered a passkey (design 2.11) holds both, and a passkeys-only
     // host accepts it.
+    const withoutSso = effective.includes(SSO_METHOD)
+      ? null
+      : { id: given.userId, email: user?.email ?? null };
+    if (withoutSso && mustUseSso(policy, withoutSso)) throw refuseWithoutSso();
     if (!effective.some((m) => acceptsFirst(policy, m))) {
       throw refuse('method_not_allowed', 'this sign-in method is not accepted here');
     }
-    if (tenantId !== null) remember(given.token, { tenantId, version });
+    if (tenantId !== null) remember(given.token, { tenantId, version, withoutSso });
 
     // 5. Rule R-B. A session that replaces the request's own keeps its `pending` (below): the
     // first enrolment code is what clears it. Otherwise, where the policy requires a second
@@ -427,9 +456,20 @@ export function sessionCreateHooks(
     const entry = seen.get(token);
     if (!entry) return;
     seen.delete(token);
-    const { version } = await policyOf(entry.tenantId, deps);
-    if (version === entry.version) return;
+    let current: PolicyOf;
+    try {
+      current = await policyOf(entry.tenantId, deps);
+    } catch (error) {
+      // The row exists, and this look at the policy failed (`TenantBusyError` of the cap on database
+      // work, say): whoever signs in is told so and gets no cookie, so no session stays behind.
+      await (await adapter(ctx)).deleteSession(token);
+      throw error;
+    }
+    const { policy, version } = current;
+    const bound = entry.withoutSso !== null && mustUseSso(policy, entry.withoutSso);
+    if (version === entry.version && !bound) return;
     await (await adapter(ctx)).deleteSession(token);
+    if (bound) throw refuseWithoutSso();
     throw refuse('policy_changed', "the workspace's sign-in policy changed: sign in again");
   }
 
@@ -859,6 +899,9 @@ export async function hasAuthenticator(
  *
  * - a support session is refused (403 `support_not_allowed`): staff acting as the person never
  *   add, remove or confirm the person's authenticator;
+ * - a session made through single sign-on is refused (403 `sso_not_allowed`): it proves the person to
+ *   one tenant, and the authenticator is asked for at every tenant (design part 12, 2.17 rule 5: single
+ *   sign-on never changes the person's credentials);
  * - a session issued for another address is refused (401), as an invitation is: the replaced
  *   session would otherwise be bound to this host's tenant. On the workspace's instance
  *   (`aliasHost`, design part 19, 2.36) a session not issued on the workspace host is refused too,
@@ -880,6 +923,9 @@ export async function guardSecondFactor(
   if (!session) return;
   if (session.supportStaffId) {
     throw refuse('support_not_allowed', 'a support session cannot change the authenticator');
+  }
+  if (readSessionSignin(session).methods.includes(SSO_METHOD)) {
+    throw refuse('sso_not_allowed', 'a single sign-on session cannot change the authenticator');
   }
   const host = hostOf(ctx);
   if (

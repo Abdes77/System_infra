@@ -11,6 +11,9 @@
 //   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
 //                 NORDIC_FEATURES by override, for the browser tests of units, roles, access,
 //                 network and the audit log
+//   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
+//                 `core` and `org.units`, not public) without an override: the browser tests that
+//                 need a workspace without a feature sign in here (e2e/README.md)
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
 //   multi@demo.test belongs to acme and globex
 //   staff         owner@staff.test and support@staff.test (roles owner and support) for the admin
@@ -188,6 +191,9 @@ export function valueFor(field, type, i, ctx) {
     case 'orgUnit':
       // A unit id must name a live unit of the tenant; the seed makes none.
       return null;
+    case 'legalEntity':
+      // An entity id must name a legal entity of the tenant; the seed gives none.
+      return null;
     case 'user':
       return ctx.ownerId;
     case 'email':
@@ -249,7 +255,7 @@ async function main({ storage, target }) {
   const { loadDbEnv } = await import('../../packages/db/src/env.ts');
   const db = await import('../../packages/db/src/index.ts');
   const { newId } = await import('../../packages/db/src/id.ts');
-  const { seedPlatform } = await import('./platform.mjs');
+  const { BASIC_PLAN, seedPlan, seedPlatform } = await import('./platform.mjs');
   const { seedTemplate, templateFolders } = await import('./templates.mjs');
   const server = await import('../../packages/server/src/auth/index.ts');
   const { instanceOf } = await import('../../packages/server/src/auth/instance.ts');
@@ -267,7 +273,8 @@ async function main({ storage, target }) {
   const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
   try {
     const r = await seedPlatform(sql);
-    console.log(`seed: ${r.features} features, plan ${r.plan}`);
+    await sql.begin((tx) => seedPlan(tx, BASIC_PLAN));
+    console.log(`seed: ${r.features} features, plans ${r.plan} and ${BASIC_PLAN.key}`);
     const conn = {
       query: async (text, params = []) => (await sql.unsafe(text, params)).map((x) => ({ ...x })),
     };
@@ -306,7 +313,7 @@ async function main({ storage, target }) {
     return id;
   }
 
-  async function ensureTenant(name, ownerId) {
+  async function ensureTenant(name, ownerId, planKey = PLAN) {
     const host = hostOf(name);
     const found = await platform.resolve_host(host);
     if (found) return found.tenantId;
@@ -316,7 +323,7 @@ async function main({ storage, target }) {
       userId: ownerId,
       companyName: cap(name),
       subdomain: name,
-      planKey: PLAN,
+      planKey,
       seats: SEATS,
     });
     return (await provision(signup.id, { domain: tenantHostDomain(), configStorage: storage }))
@@ -394,9 +401,9 @@ async function main({ storage, target }) {
     return made;
   }
 
-  async function seedCrmTenant(name, extraUsers) {
+  async function seedCrmTenant(name, extraUsers, planKey = PLAN) {
     const ownerId = await user(`admin@${name}.test`);
-    const tenantId = await ensureTenant(name, ownerId);
+    const tenantId = await ensureTenant(name, ownerId, planKey);
     await server.provisionOrganization(tenantId, cap(name), ownerId, undefined, hostOf(name));
     await ensureConfig(tenantId, ownerId);
     const people = [
@@ -415,6 +422,7 @@ async function main({ storage, target }) {
 
   const acme = await seedCrmTenant('acme', [['sales2@acme.test', 'sales']]);
   const globex = await seedCrmTenant('globex', []);
+  await seedCrmTenant('basic', [], BASIC_PLAN.key);
 
   // acme's branding: a logo stored through storeFile and two colours, as branding.get reads them.
   const acmeRef = await platform.resolve_host(hostOf('acme'));
@@ -470,6 +478,17 @@ async function main({ storage, target }) {
       console.log(
         'seed: acme and globex have builder.role_preview, builder.role_apps and builder.theme',
       );
+      // Saved views, calculated fields and the builder's AI help: globex only, so that acme shows
+      // each screen without them. No plan has them.
+      await sql.unsafe(
+        `insert into platform.tenant_overrides (tenant_id, features)
+         values ($1::uuid, '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb)
+         on conflict (tenant_id) do update
+           set features = platform.tenant_overrides.features
+             || '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb`,
+        [globex.tenantId],
+      );
+      console.log('seed: globex has views.core, records.formulas and ai.builder');
     } finally {
       await sql.end({ timeout: 5 });
     }
@@ -498,18 +517,20 @@ async function main({ storage, target }) {
     const tenantId = await ensureTenant('gallery', ownerId);
     await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
     await ensureConfig(tenantId, ownerId);
-    // The gallery shows the calendar block by override: no plan has `calendar.view`.
+    // The gallery shows the calendar block and has the pages Settings, Navigation and Settings,
+    // Design by override: no plan has `calendar.view`, `settings.module` or `design.packs`.
     {
       const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
       try {
         await sql.unsafe(
           `insert into platform.tenant_overrides (tenant_id, features)
-           values ($1::uuid, '{"calendar.view": true}'::jsonb)
+           values ($1::uuid, '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb)
            on conflict (tenant_id) do update
-             set features = platform.tenant_overrides.features || '{"calendar.view": true}'::jsonb`,
+             set features = platform.tenant_overrides.features
+               || '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb`,
           [tenantId],
         );
-        console.log('seed: gallery has calendar.view');
+        console.log('seed: gallery has calendar.view, settings.module and design.packs');
       } finally {
         await sql.end({ timeout: 5 });
       }

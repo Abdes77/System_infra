@@ -15,5 +15,6 @@ export * from './fields/index.ts';
 export { searchUnits, type UnitNode, unitOptions } from './fields/units.ts';
 export * from './hooks.ts';
 export * from './registry.ts';
+export { ShowOnlyContext } from './show-only.ts';
 export { registerStandardBlocks } from './standard.ts';
 export * from './timeline-merge.ts';

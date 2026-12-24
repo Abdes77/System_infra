@@ -91,7 +91,11 @@ function specs(file) {
  * 84d043c3e: its kpi.json says 319.73 kB, measured at 491485be2; code of the first load came after that. Measured on
  * 24 December 2026 in five builds: 321.26 to 321.27 kB (median 321.27); 491485be2 gives 319.73 again (docs/DECISIONS.md).
  */
-const MEASURED = { '84d043c3e2791e683ac052c0235149cf3962673e': 321.27 };
+const MEASURED = {
+  '84d043c3e2791e683ac052c0235149cf3962673e': 321.27,
+  // Its kpi.json says 319.4 kB; five builds on 24 December 2026: 319.80 to 319.81 kB (docs/DECISIONS.md).
+  b069e2035d6d9f1ce5a3ecde15fcf144e3bffd26: 319.8,
+};
 
 const testCount = (text) => (text.match(/^\s*test\(/gm) ?? []).length;
 
