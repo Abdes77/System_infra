@@ -191,6 +191,18 @@ describe('UnitPicker', () => {
     expect(onChange.mock.calls).toEqual([[uid(3)]]);
   });
 
+  it('opens on the stored unit also when an arrow was pressed while units were loading', async () => {
+    const { host, onChange, box } = await edit(uid(1), withUnits(state(UNITS, 'pending')));
+    act(() => box.focus());
+    key(box, 'ArrowDown');
+    await m?.render(
+      tree(<FieldInput field={field} value={uid(1)} onChange={onChange} />, withUnits()),
+    );
+    expect(box.getAttribute('aria-activedescendant')).toBe(options(host)[2]?.id);
+    key(box, 'Enter');
+    expect(onChange.mock.calls).toEqual([[uid(1)]]);
+  });
+
   it('keeps the line with the name while the list is open, so nothing below moves', async () => {
     const { host, box } = await edit(uid(2));
     act(() => box.focus());
@@ -228,8 +240,12 @@ describe('UnitPicker', () => {
       clear.click();
     });
     expect(onChange).toHaveBeenLastCalledWith(null);
-    // The button goes with the value: the focus is on the input, not lost with it.
+    // The button goes with the value: the focus is on the input, not lost with it. The list stays
+    // closed, so that Enter right after it does not choose the first unit.
     expect(document.activeElement).toBe(box);
+    expect(host.querySelector('[data-slot=unit-popup]')).toBeNull();
+    key(box, 'Enter');
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an archived unit that is stored, and lets it be replaced', async () => {

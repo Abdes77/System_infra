@@ -147,7 +147,9 @@ export function UnitPicker(props: FieldInputProps) {
   };
   const move = (step: 1 | -1) => {
     if (!open) setOpen(true);
-    else if (current < 0) setActive(step === 1 ? 0 : Math.max(shown.length - 1, 0));
+    // Without an option on screen (loading, no match) there is nothing to move to.
+    else if (shown.length === 0) return;
+    else if (current < 0) setActive(step === 1 ? 0 : shown.length - 1);
     else setActive((current + step + shown.length) % shown.length);
   };
 
@@ -203,9 +205,10 @@ export function UnitPicker(props: FieldInputProps) {
             className="min-h-9 shrink-0 text-sm underline"
             disabled={props.disabled}
             onClick={() => {
-              pick(null);
-              // This button goes with the value; the focus must not go with it.
+              // This button goes with the value; the focus must not go with it. The focus opens the
+              // list and `pick` closes it again: Enter after a clear must not choose the first unit.
               input.current?.focus();
+              pick(null);
             }}
           >
             {t('unit.clear')}

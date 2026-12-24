@@ -7883,4 +7883,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI02S04b: the selects of a filter rule got a label of their own (hidden from the eye); the accessibility scan of the filtered list refused a `title` as their only name.
 - TUI02S04b: an input of a unit field without the lookup is empty with the placeholder "Units are switched off" when it holds no value; with a value it reads "A unit (units are switched off)", as the brief says.
 - TUI02S04b: the picker closes when the focus leaves it, and Escape closes the list alone, also inside a drawer (handled in the capture phase of the window); the `user` picker is left as it was.
-- TUI02S04b (review): the open list of units starts on the stored unit, or on no option when that one is not in the list, so that Enter alone never replaces a stored unit; "Clear unit" puts the focus on the input.
+- TUI02S04b (review): the open list of units starts on the stored unit, or on no option when that one is not in the list, so that Enter alone never replaces a stored unit; "Clear unit" puts the focus on the input and leaves the list closed.

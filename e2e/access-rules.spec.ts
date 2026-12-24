@@ -34,6 +34,14 @@ test('a unit field: choose, read, filter, archive', async ({ page }) => {
   await picture(page, 'unit-field');
   await box.press('Enter');
   await expect(form.locator('[data-slot="unit-selected"]')).toHaveText(lower);
+  // Cleared by keyboard: the focus is back on the input, the list stays closed, nothing is sent.
+  await form.getByRole('button', { name: 'Clear unit' }).press('Enter');
+  await expect(form.locator('[data-slot="unit-selected"]')).toHaveCount(0);
+  await expect(box).toBeFocused();
+  await expect(form.getByRole('listbox')).toHaveCount(0);
+  await box.pressSequentially(lower);
+  await box.press('Enter');
+  await expect(form.locator('[data-slot="unit-selected"]')).toHaveText(lower);
   await form.getByRole('button', { name: 'Save' }).click();
 
   // --- The detail, opened by the save, reads the name.
