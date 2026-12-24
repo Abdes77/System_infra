@@ -1,6 +1,6 @@
 # TUI10: documents and reports
 
-Part 59, priority 1, chain A, branch `claude/final-build-tui10`. Owner's words above this file: `docs/REQUIREMENTS.md` sections 4.1, 21, 23.
+Part 59, priority 1, chain D (taken over from chain A on 24 December 2026), branch `claude/final-build-tui10-d`. Owner's words above this file: `docs/REQUIREMENTS.md` sections 4.1, 21, 23.
 Design: `docs/design/part-10.md` 4.2 and 4.3 (screens), 2.13 to 2.27 (rules). Look: `autobuild/designs/vanyre/BRIEF.md` and its mock-ups 26
 `BlockOverview` (figures, charts), 13 `ShellDesktop` (lists), 19 `NavBottomMobile` (lists on the phone), 28 `DesignClient` (settings). The preview of a document
 and the tables of a report have no mock-up: they are built from the same cards, tables and tokens. Rows 70 to 76 and 199 of `autobuild/UI_DEFERRED.md` are this track; the row of TS9C (`TotalsNote`) is not.
