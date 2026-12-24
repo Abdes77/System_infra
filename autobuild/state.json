@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "01Mqro99RJ4NbdKnPQqjDDt1",
   "lean": true,
-  "current": {
-    "id": "TUI04S01b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b6c9733e9caef2a6e34a6f3d93171fa8ba5e1286",
-    "issued": true,
-    "issued_at": "2026-12-24T13:47:15Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "86745cdd060de5ca5b54f75ab40fdbd3d607f952"
-  },
+  "current": null,
   "steps": {
     "TUI04S01": {
       "status": "done",
@@ -121,8 +111,12 @@
       "attempts": 0
     },
     "TUI04S01b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T15:55:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -152,5 +146,6 @@
   ],
   "watchdog": "trig_01AMbYTsBuoXnkFAsvYRnxfo",
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-24T11:42:30Z"
+  "taken_over_at": "2026-12-24T11:42:30Z",
+  "reason": "rule on client state into the spec, before S04"
 }

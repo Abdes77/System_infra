@@ -10,7 +10,8 @@
 // and writes nothing of it, while the other tenants go on; a rollback that would widen such a
 // role again (after an upgrade that narrowed it) is refused; so is an upgrade that makes more
 // workflows live than the tenant's limit `workflows.active`; and so is one that makes a workflow run
-// as the triggering user with what the tenant added while it ran as a role (TUI04S01b).
+// as the triggering user with what the tenant added while it ran as a role (TUI04S01b), by an
+// upgrade or by the way back, each tenant judged on its own template only.
 import { effectiveConfig, planUpgrade } from '@erp/config';
 import {
   applyDraftOps,
@@ -651,6 +652,116 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
     ]);
     expect(await stateOf(refused.db)).toEqual(stateBefore);
     expect(results[1]).toMatchObject({ tenantId: renamed.tenantId, ok: true, version: 3 });
+  });
+
+  /** The tenant's step: it empties the name of the trigger's record. */
+  const blankName = (stepId: string) => ({
+    id: stepId,
+    type: 'updateRecord',
+    target: { kind: 'trigger' },
+    values: { [T.name]: { formula: 'BLANK' } },
+  });
+  /** A tenant on version 1 (storage 2) whose patch on the template's workflow makes it `body`. */
+  const patchedOn = (templateId: string, body: unknown) =>
+    tenantOn(templateId, [{ op: 'update', id: T.tw, body }], 2);
+  const exceeds = (found: unknown[]) => [
+    { path: `objects.${T.tw}`, code: 'run_as_exceeds', message: JSON.stringify(found) },
+  ];
+
+  it('TUI04S01b rollback (review): the way back to a version in which the workflow ran as the triggering user is refused for the step the tenant holds, because the upgraded version ran it as a role; nothing is written', async () => {
+    const v1 = workflowBody('Template', { runAs: { kind: 'trigger' } });
+    // Version 2 hands the workflow to the service role and switches it off, so the upgrade itself
+    // judges nothing: a disabled workflow is not judged.
+    const v2 = { ...v1, enabled: false, runAs: { kind: 'role', roleId: T.svc } };
+    const templateId = await template([
+      [...base(false), add(T.tw, 'workflow', 'tw_notify', v1)],
+      [{ op: 'update', id: T.tw, body: v2 }],
+    ]);
+    const blank = newId();
+    const { tenantId, db } = await patchedOn(templateId, {
+      ...v1,
+      steps: [{ ...v1.steps[0], next: blank }, blankName(blank)],
+    });
+    expect(await apply(templateId, [tenantId])).toMatchObject([{ tenantId, ok: true, version: 3 }]);
+    const stateBefore = await stateOf(db);
+
+    // Back, the step would run as the triggering user on every record that user reads; what it
+    // did in the upgraded version, as a role, is no cover for that (configuration.md §10.7).
+    const back = await staffCall('upgrades.rollback', { tenantId });
+    expect(back.status, JSON.stringify(back.data)).toBe(422);
+    expect(back.data).toMatchObject({
+      code: 'VALIDATION',
+      data: {
+        issues: exceeds([
+          { step: blank, action: 'update' },
+          { step: blank, field: T.name },
+        ]),
+      },
+    });
+    expect(await stateOf(db)).toEqual(stateBefore);
+  });
+
+  it('TUI04S01b rollback (review): after an upgrade that moved a tenant-held workflow from a role to the triggering user, upgrades.rollback is judged against nobody and writes nothing', async () => {
+    const v1 = workflowBody('Template');
+    const templateId = await template([
+      [...base(false), add(T.tw, 'workflow', 'tw_notify', v1)],
+      [{ op: 'update', id: T.tw, body: { ...v1, runAs: { kind: 'trigger' } } }],
+    ]);
+    const { tenantId, db } = await patchedOn(templateId, { ...v1, name: { en: 'Ours' } });
+    expect(await apply(templateId, [tenantId])).toMatchObject([{ tenantId, ok: true, version: 3 }]);
+    const stateBefore = await stateOf(db);
+
+    // Back, it would run as the service role again; the triggering user it ran as is no fixed
+    // holder, so the role is covered by nobody.
+    const back = await staffCall('upgrades.rollback', { tenantId });
+    expect(back.status, JSON.stringify(back.data)).toBe(422);
+    expect(back.data).toMatchObject({
+      code: 'VALIDATION',
+      data: { issues: exceeds([{ kind: 'action', typeId: T.type, action: 'read' }]) },
+    });
+    expect(await stateOf(db)).toEqual(stateBefore);
+  });
+
+  it('TUI04S01b apply (review): a step that a template only another tenant is on gives the same workflow is no cover; each tenant is judged on its own template', async () => {
+    const v1 = workflowBody('Template');
+    const blank = newId();
+    const withStep = { ...v1, steps: [{ ...v1.steps[0], next: blank }, blankName(blank)] };
+    const first = [...base(false), add(T.tw, 'workflow', 'tw_notify', v1)];
+    // Both templates hold the workflow under one id. Version 2 of both runs it as the triggering
+    // user; only the other tenant's template has the step itself (staff's work there).
+    const mine = await template([
+      first,
+      [{ op: 'update', id: T.tw, body: { ...v1, runAs: { kind: 'trigger' } } }],
+    ]);
+    const theirs = await template([
+      first,
+      [{ op: 'update', id: T.tw, body: { ...withStep, runAs: { kind: 'trigger' } } }],
+    ]);
+    const other = await patchedOn(theirs, { ...v1, name: { en: 'Theirs' } });
+    const refused = await patchedOn(mine, withStep);
+    const stateBefore = await stateOf(refused.db);
+
+    // The other tenant first, so that nothing read for it can answer for the next one.
+    expect(await apply(theirs, [other.tenantId])).toMatchObject([
+      { tenantId: other.tenantId, ok: true, version: 3 },
+    ]);
+
+    // Its own template has no such step, so the tenant's step is refused; and it cannot be moved
+    // to the other tenant's template, whose version of the workflow would cover the step.
+    const results = await apply(mine, [refused.tenantId]);
+    expect(results).toMatchObject([{ tenantId: refused.tenantId, ok: false, code: 'VALIDATION' }]);
+    expect(results[0]?.issues).toEqual(
+      exceeds([
+        { step: blank, action: 'update' },
+        { step: blank, field: T.name },
+      ]),
+    );
+    const crossed = await apply(theirs, [refused.tenantId]);
+    expect(crossed).toMatchObject([
+      { tenantId: refused.tenantId, ok: false, code: 'CONFIG_FORMAT' },
+    ]);
+    expect(JSON.stringify(crossed)).toContain('not_pinned');
+    expect(await stateOf(refused.db)).toEqual(stateBefore);
   });
 
   it('T08ES18b limit: an upgrade making more workflows live than the tenant’s workflows.active is too_many_active and writes nothing', async () => {

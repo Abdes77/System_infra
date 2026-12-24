@@ -676,6 +676,37 @@ describe('TUI04S01: who saved a record is told only to a publisher who reads eve
     expect(publish(asNotes)).toEqual(refusedFor(at(IN_BODY)));
   });
 
+  // The merge of main (9d07091e0) joined two rules in the publish check: a portal role is one no
+  // run can act as (main, T20BS03) and who saved the record is judged for a run as a role too
+  // (TUI04S01). Joined, a portal role is judged by both as a role that does not exist.
+  it('review of the merge: a workflow on a portal role is refused as on a role that does not exist, whatever that role allows or hides', () => {
+    // A portal role beyond the publisher (it deletes tickets) that hides the field `trigger_user`.
+    const portal = id(79);
+    const beyond = role(
+      portal,
+      'x_portal',
+      {},
+      { [TICKET]: { read: all, delete: all, fields: { [F_NAMED]: 'hidden' } } },
+    );
+    (beyond.body as Obj).audience = 'portal';
+    const unusable = { path, code: 'missing_ref', message: JSON.stringify(['runAs.roleId']) };
+    const publish = (layer: Obj[], text: string) =>
+      check(
+        stackWith(layer, []),
+        stackWith(layer, [wf({ kind: 'role', roleId: portal }, [email(text)])]),
+      );
+    // Neither its rights beyond the publisher's nor its hidden field are judged: the field
+    // answers for the name, as it does for a role that is not live.
+    const withField = [...PEOPLE, named, beyond];
+    expect(publish(withField, 'Hello')).toEqual([unusable]);
+    expect(publish(withField, '{{ trigger_user }}')).toEqual([unusable]);
+    // Without such a field the name is the person, and that is refused as well.
+    expect(publish([...PEOPLE, beyond], '{{ trigger_user }}')).toEqual([
+      ...refusedFor(at(IN_BODY)),
+      unusable,
+    ]);
+  });
+
   it('a type the publisher cannot read at all: refused, naming nothing', () => {
     const blind = publishedHolder(EMPTY, [R.notes], USER, null);
     for (const runAs of [asTrigger, asNotes]) {
