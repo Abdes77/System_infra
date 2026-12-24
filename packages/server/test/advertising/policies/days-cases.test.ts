@@ -361,6 +361,26 @@ describe('the day cases', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('give leads a finding only from 3 away from the median on, or when too few days are known', () => {
+    const { minPoints = 14, window = 28 } = paramsOf(
+      dayInput().rules.rules.notify_anomaly.rule,
+    ).signal;
+    const wrong = broken((c) => {
+      const { account, readDays, settledThrough } = c.input;
+      const leads = (d: string) => account.days.find((row) => row.day === d)?.leads ?? 0;
+      const before = readDays
+        .filter((d) => d >= account.since && d >= addDays(settledThrough, -window))
+        .filter((d) => d < settledThrough)
+        .map(leads)
+        .sort((a, b) => a - b);
+      const half = Math.floor(before.length / 2);
+      const median = ((before[half] ?? 0) + (before[before.length - 1 - half] ?? 0)) / 2;
+      const has = before.length < minPoints || Math.abs(leads(settledThrough) - median) >= 3;
+      return partOf(c, 'notify_anomaly', 'leads').filter((f) => (f.holds !== null) !== has);
+    });
+    expect(wrong).toEqual([]);
+  });
+
   it('for TADPS08a, TADPS09 and TADPS11a: every finding of the rules it reads, one per subject', () => {
     /** The objects the rule may judge (Q41.1314, 4), read anew from the input. */
     const subjects = ({ input }: DayCase, policyKey: PolicyKey): string[] => {

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:45:31Z",
   "runner": "01LiNex1Prgu7E9uYMrzHa3c",
   "lean": true,
-  "current": {
-    "id": "TADPS02b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "31a2b43cac8d09d8e6ecf07eff5b0e8fa527bba8",
-    "issued": false,
-    "issued_at": "2026-12-24T21:20:54Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADPS02a": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TADPS02b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T22:11:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADPS07b": {
       "status": "todo",
@@ -199,5 +194,6 @@
     "TADPS16b"
   ],
   "watchdog": "trig_01K2Bm1bV5KwjWzJ6wBBZrWU",
-  "runner_started_at": "2026-12-22T23:45:39Z"
+  "runner_started_at": "2026-12-22T23:45:39Z",
+  "reason": "cases for visits campaigns, decided by the chain session"
 }

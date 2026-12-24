@@ -531,7 +531,7 @@
       "id": "DA-07",
       "title": "the last day cost five times as much",
       "step": "TADPS08b",
-      "why": "4 to 31 May are the 28 days before 1 June: 1,000 and 50 clicks each, 20 a click. 1 June: 5,000 and 250 clicks, 20 a click. All days before are equal, so there is no spread: 4,000 above the median is more than half of it, the score is the threshold, 3.5. The same for the clicks. The price of a click is as always.",
+      "why": "4 to 31 May are the 28 days before 1 June: 1,000 and 50 clicks each, 20 a click. 1 June: 5,000 and 250 clicks, 20 a click. All days before are equal, so there is no spread: 4,000 above the median is more than half of it, the score is the threshold, 3.5. The same for the clicks. The price of a click is as always. The leads stay at 1, less than 3 from the median: no finding.",
       "input": {
         "account": {
           "figures": [
@@ -589,11 +589,8 @@
           {
             "policyKey": "notify_anomaly",
             "subjectId": "leads",
-            "holds": false,
-            "vars": {
-              "state": "normal",
-              "value": 1
-            }
+            "holds": null,
+            "vars": {}
           }
         ],
         "decisions": [
