@@ -38,19 +38,18 @@ export function isDay(text: string): boolean {
   return typeof text === 'string' && DAY.test(text) && read(`${text}T00:00:00Z`) !== null;
 }
 
-/** An IANA name holds two digits after a sign only as `Etc/GMT+10` to `+14` (and `-`). */
+/** An IANA name holds two digits after a sign only as `Etc/GMT-10` to `-14` and `Etc/GMT+10` to `+12`. */
 const DIGITS = /[+-]\d\d/;
-const FAR_GMT = /^(Etc\/)?GMT[+-]1[0-4]$/i;
+const FAR_GMT = /^Etc\/GMT(-1[0-4]|\+1[0-2])$/i;
 
 /**
  * How many milliseconds the wall clock of `timeZone` is ahead of UTC at the instant `ms`, or NaN for
  * a zone nobody knows. A bare offset (`+01:00`) is no zone: `tzOffset` would guess one from any name
- * that holds such digits.
+ * that holds such digits, and may answer for '' what it kept from UTC.
  */
 export function offsetOf(timeZone: string, ms: number): number {
-  if (typeof timeZone !== 'string' || (DIGITS.test(timeZone) && !FAR_GMT.test(timeZone))) {
-    return Number.NaN;
-  }
+  if (typeof timeZone !== 'string' || timeZone === '') return Number.NaN;
+  if (DIGITS.test(timeZone) && !FAR_GMT.test(timeZone)) return Number.NaN;
   const minutes: unknown = tzOffset(timeZone, new Date(ms));
   return typeof minutes === 'number' ? Math.round(minutes * 60_000) : Number.NaN;
 }

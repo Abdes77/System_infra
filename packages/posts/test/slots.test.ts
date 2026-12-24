@@ -178,7 +178,27 @@ function judge({ plan: doc, week, cut }: { plan: PlanDoc; week: number; cut: num
     const begin = marks[n] as number;
     const end = marks[n + 1] as number;
     if (!steady(zone, begin - 2 * DAY, end + DAY)) continue;
-    expect(times.filter((ms) => ms >= begin && ms < end).length, note).toBe(expected);
+    const minutes = new Map<number, number[]>(doc.days.map((day) => [day, []]));
+    for (const ms of times.filter((time) => time >= begin && time < end)) {
+      const wall = wallOf(zone, ms);
+      const day = dayOfWall(wall);
+      minutes.get(((day + 3) % 7) + 1)?.push((wall - day * DAY) / 60_000);
+    }
+    const counts = [...minutes.values()].map((list) => list.length);
+    expect(
+      counts.reduce((sum, count) => sum + count, 0),
+      note,
+    ).toBe(expected);
+    // As evenly over the days as they go, and each in its equal piece of the day's window.
+    expect(Math.max(...counts) - Math.min(...counts), note).toBeLessThanOrEqual(1);
+    const first = minuteOf(doc.hours.from);
+    const width = Math.min(minuteOf(doc.hours.to) - first, 21 * 60);
+    for (const list of minutes.values()) {
+      for (const [i, minute] of list.entries()) {
+        expect(minute, note).toBeGreaterThanOrEqual(first + (i * width) / list.length);
+        expect(minute, note).toBeLessThanOrEqual(first + ((i + 1) * width) / list.length);
+      }
+    }
   }
 }
 
@@ -296,6 +316,22 @@ describe('written cases', () => {
     expect(slotsBetween(doc, '2027-03-27T23:30:00.000Z', '2027-03-28T12:00:00.000Z')).toEqual([]);
   });
 
+  it('Nuuk: a slot left out for the 3 hours takes no place among the 3 of its day', () => {
+    // Saturday 23:41 becomes Sunday 00:41, so 03:10 is left out; 11:23 and 23:48 both stay.
+    const doc = plan({
+      id: 'q37',
+      timeZone: 'America/Nuuk',
+      days: [6, 7],
+      perWeek: 6,
+      hours: { from: '03:00', to: '23:59' },
+    });
+    expect(slotsBetween(doc, '2027-03-28T01:00:00.000Z', '2027-03-29T01:00:00.000Z')).toEqual([
+      '2027-03-28T01:41:00.000Z',
+      '2027-03-28T12:23:00.000Z',
+      '2027-03-29T00:48:00.000Z',
+    ]);
+  });
+
   it('gives slotRoom a week when there is no room for perWeek', () => {
     const doc = plan({ days: [1, 2], perWeek: 14 });
     expect(slotRoom(doc)).toBe(6);
@@ -375,6 +411,9 @@ describe('a plan outside its type, or no span', () => {
     ['timeZone', { timeZone: '+01:00' }],
     ['timeZone', { timeZone: 'Nowhere+05' }],
     ['timeZone', { timeZone: 'constructor' }],
+    ['timeZone', { timeZone: '' }],
+    ['timeZone', { timeZone: 'GMT+10' }],
+    ['timeZone', { timeZone: 'Etc/GMT+13' }],
     ['id', { id: 7 }],
   ])('names %s', (member, more) => {
     for (const call of [() => slotsBetween(bad(more), from, to), () => slotRoom(bad(more))]) {

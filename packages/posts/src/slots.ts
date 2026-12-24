@@ -162,6 +162,8 @@ export function slotsBetween(plan: PlanDoc, from: string, to: string): string[] 
   // The pattern's instants so far, left out or not: a slot is judged by them alone, so the answer
   // does not depend on where the span begins. Four days before it are more than any gap moves.
   const seen: number[] = [];
+  // Those of them that are 3 hours from the ones before: only they count for the 3 a day.
+  const apart: number[] = [];
   const lastDay = Math.floor(end / DAY_MS) + 2;
   for (let day = Math.floor(start / DAY_MS) - 4; day <= lastDay; day += 1) {
     // 1970-01-01 was a Thursday.
@@ -169,10 +171,11 @@ export function slotsBetween(plan: PlanDoc, from: string, to: string): string[] 
     for (const minute of pattern[weekday] ?? []) {
       const ms = instantAt(day, minute);
       const earlier = seen.slice(-PER_DAY * PER_DAY);
-      const third = seen.at(-PER_DAY);
       seen.push(ms);
-      if (ms < start || ms >= end) continue;
       if (earlier.some((other) => ms - other < APART * MINUTE_MS)) continue;
+      const third = apart.at(-PER_DAY);
+      apart.push(ms);
+      if (ms < start || ms >= end) continue;
       // A gap at midnight can carry a slot into the next day, which then has its three.
       if (third !== undefined && offsetOfDay(day - 2) !== offsetOfDay(day + 3)) {
         if (wallDayOf(third) === wallDayOf(ms)) continue;
