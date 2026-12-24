@@ -484,25 +484,28 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
       explainTotals: true,
       totals: { memory, head: () => 1n, version: 1 },
     };
-    const storeNow = () => storeOf(w.db, type, deps);
+    // One store for both cases: asked again after a save, it may not repeat what it said before.
+    let store: ReturnType<typeof storeOf>;
     const query = { typeId: type.id, ...COUNT };
     beforeAll(async () => {
       w = await world(type, owned());
+      store = storeOf(w.db, type, deps);
     });
 
     it('memory-separate: a stored answer is not kept', async () => {
-      const [db, store] = [w.db, storeNow()];
       expect(await store.totals(query)).toMatchObject({ groups: [{ values: [5] }] });
       expect([inner.size, kept.length]).toEqual([0, 0]);
-      // Written by another process: nothing here forgets a total.
-      await create(db, { choice: 'todo' });
     });
 
-    describe('once the save is counted', () => {
-      beforeAll(() => caughtUp(w.db, w.id, type));
+    describe('once a save is counted', () => {
+      beforeAll(async () => {
+        // Written by another process: nothing here forgets a total.
+        await create(w.db, { choice: 'todo' });
+        await caughtUp(w.db, w.id, type);
+      });
 
       it('memory-separate: a stored answer is not kept, a live one is, and the memory never holds a time or an advice', async () => {
-        const [{ db, id }, store] = [w, storeNow()];
+        const { db, id } = w;
         const next = await store.totals(query);
         expect([countOf(next), next.computedAt !== undefined]).toEqual([6, true]);
         expect([inner.size, kept.length]).toEqual([0, 0]);
