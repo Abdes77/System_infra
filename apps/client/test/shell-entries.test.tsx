@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { compileAppFirst } from './compile-app.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -223,6 +224,14 @@ async function userMenu(host: HTMLElement): Promise<string[]> {
   await settle();
   return [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent ?? '');
 }
+
+// The app and the pages that are chunks.
+compileAppFirst(
+  () => import('../src/screens/settings.tsx'),
+  () => import('../src/screens/settings.connections.tsx'),
+  () => import('../src/screens/settings.staff-access.tsx'),
+  () => import('../src/views/module.tsx'),
+);
 
 beforeEach(() => {
   vi.resetModules();

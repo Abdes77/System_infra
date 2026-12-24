@@ -11,6 +11,7 @@ import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { compileAppFirst } from './compile-app.ts';
 import { withShell } from './shell-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -180,6 +181,8 @@ async function mountApp(path: string) {
   };
   return { host, router, refreshes, shell, page, welcome, go };
 }
+
+compileAppFirst();
 
 beforeEach(() => {
   vi.resetModules();

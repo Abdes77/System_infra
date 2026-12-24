@@ -12,7 +12,8 @@
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { compileAppFirst } from './compile-app.ts';
 import { withShell } from './shell-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -402,18 +403,10 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   setup();
 }
 
-beforeAll(async () => {
-  // The first import of the app and of the pages that are chunks compiles them, which takes most
-  // of a test's time limit when nothing is cached. The hook has a limit of its own for it.
-  vi.stubGlobal('__BUILD_ID__', 'test');
-  vi.stubGlobal('__APP_ENV__', 'test');
-  await import('@erp/i18n');
-  await import('react-dom/client');
-  await import('../src/router.tsx');
-  await vi.importActual('../src/views/settings/organisation.tsx');
-  await import('../src/screens/settings.staff-access.tsx');
-  vi.unstubAllGlobals();
-});
+compileAppFirst(
+  () => vi.importActual('../src/views/settings/organisation.tsx'),
+  () => import('../src/screens/settings.staff-access.tsx'),
+);
 
 beforeEach(async () => {
   vi.stubGlobal('__BUILD_ID__', 'test');

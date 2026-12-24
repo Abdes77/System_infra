@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { act, createElement, StrictMode } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { compileAppFirst } from './compile-app.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -293,6 +294,8 @@ function after(seen: Seen[], from: number): Seen[] {
   const start = rest.findIndex((s) => !s.welcome);
   return start < 0 ? [] : rest.slice(start);
 }
+
+compileAppFirst(() => vi.importActual('@erp/builder'));
 
 beforeEach(() => {
   vi.resetModules();

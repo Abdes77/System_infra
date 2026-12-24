@@ -8,11 +8,12 @@
 // a failed read is the block's own error state; `/` without a home page, the app host, a page that
 // does not open, a signed-out visitor and a locked workspace read no page data. A
 // `MutationObserver` records every state of the screen. Each test loads the app's modules afresh,
-// so the router and the query caches start empty.
+// so the router and the query caches start empty; a hook before the first test has them compiled.
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { compileAppFirst } from './compile-app.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,11 +25,13 @@ const fake = vi.hoisted(() => ({
   me: null as unknown,
   /** The home page the resolved configuration names, if any. */
   homePageId: undefined as string | undefined,
+  /** The page a click on a row of the first page opens, if any. */
+  rowOpens: undefined as string | undefined,
   /** `me.get` answers `UNAUTHENTICATED` (a signed-out visitor). */
   signedOut: false,
   /** The error code a record read fails with, by `records.list:<typeId>`. */
   failures: {} as Record<string, string>,
-  /** The gate of a record read, by `records.list:<typeId>` (missing: not held). */
+  /** The gate of `me.get` or a record read, by `records.list:<typeId>` (missing: not held). */
   gates: {} as Record<string, Gate | null>,
   /** How often each call was made, by `group.procedure` (`records.list:<typeId>` for reads). */
   counts: {} as Record<string, number>,
@@ -79,7 +82,13 @@ const recordType = (id: string, key: string, title: string) => ({
   },
 });
 
-const listPage = (id: string, title: string, typeId: string, field: string) => ({
+const listPage = (
+  id: string,
+  title: string,
+  typeId: string,
+  field: string,
+  rowOpens?: string | undefined,
+) => ({
   id,
   key: title.toLowerCase().replace(/ /g, '_'),
   title: { en: title },
@@ -90,6 +99,7 @@ const listPage = (id: string, title: string, typeId: string, field: string) => (
     type: 'list',
     v: 1,
     settings: { typeId, columns: [{ field }], sort: [], pageSize: 25 },
+    ...(rowOpens ? { on: { rowClick: { do: 'openPage', pageId: rowOpens } } } : {}),
   },
 });
 
@@ -102,7 +112,7 @@ const resolvedConfig = () => ({
       { id: 'i-b', key: 'i_b', label: { en: 'Beta' }, pageId: PAGE_B, children: [] },
     ],
     pages: [
-      listPage(PAGE_A, 'Alpha page', TYPE_A, TITLE_A),
+      listPage(PAGE_A, 'Alpha page', TYPE_A, TITLE_A, fake.rowOpens),
       listPage(PAGE_B, 'Beta page', TYPE_B, TITLE_B),
       listPage(PAGE_HIDDEN, 'Hidden page', TYPE_A, TITLE_A),
     ],
@@ -142,6 +152,7 @@ function fakeApi(): unknown {
     };
     switch (name) {
       case 'me.get':
+        await fake.gates[counted]?.promise;
         if (fake.signedOut) fail('UNAUTHENTICATED');
         return structuredClone(fake.me);
       case 'config.resolved':
@@ -166,6 +177,18 @@ function fakeApi(): unknown {
         if (code) fail(code);
         return { rows: structuredClone(ROWS[typeId ?? ''] ?? []), nextCursor: null };
       }
+      case 'shell.module':
+        return {
+          key: 'domain',
+          labelKey: 'shell:domain.menu',
+          aboutKey: 'shell:domain.about',
+          icon: 'globe',
+          reason: 'plan',
+          plans: [],
+          current: null,
+          canBuy: false,
+          payer: null,
+        };
       case 'records.labels':
         return {};
       default:
@@ -360,12 +383,21 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   fake.host.app = false;
   fake.me = meOf();
   fake.homePageId = undefined;
+  fake.rowOpens = undefined;
   fake.signedOut = false;
   fake.failures = {};
   fake.gates = {};
   fake.counts = {};
   setup();
 }
+
+// The app, the code of the pages' lists, and the pages that are chunks.
+compileAppFirst(
+  () => import('../../../packages/blocks/src/blocks/list/Component.tsx'),
+  () => import('../src/screens/settings.tsx'),
+  () => import('../src/screens/settings.staff-access.tsx'),
+  () => import('../src/views/module.tsx'),
+);
 
 beforeEach(async () => {
   vi.stubGlobal('__BUILD_ID__', 'test');
@@ -745,5 +777,196 @@ describe('the / home redirect and the /p/ pages load their data first (QDSN.8)',
     expect(app.now().text).not.toContain(ROW_A);
     await act(async () => fake.gates[READ_A]?.release());
     await pageWithData(app, PAGE_A);
+  });
+});
+
+describe("an address of the runtime that another route draws keeps the open page until that route's page is there (QDSN.8)", () => {
+  const SETTINGS = '../src/screens/settings.tsx';
+  const MODULE = '../src/views/module.tsx';
+  const shellOf = (menu: unknown[], settings: unknown[] = []) => ({
+    user: [],
+    settings,
+    menu,
+    numbers: [],
+    ask: false,
+  });
+  const entry = (key: string, to: string, more: Record<string, unknown> = {}) => ({
+    key,
+    labelKey: `shell:${key}.menu`,
+    to,
+    ...more,
+  });
+
+  /** The chunk of a page, held from the next `restart` on: the actual module once it is released. */
+  function hold(module: string): Gate & { asked: () => number } {
+    const held = gate();
+    let asked = 0;
+    vi.doMock(module, async () => {
+      asked += 1;
+      await held.promise;
+      // A mock must name what is read of it: a screen need not export these.
+      const optional = { entry: undefined, access: undefined, Pending: undefined };
+      return { ...optional, ...(await vi.importActual<Record<string, unknown>>(module)) };
+    });
+    return { ...held, asked: () => asked };
+  }
+  afterEach(() => {
+    vi.doUnmock(SETTINGS);
+    vi.doUnmock(MODULE);
+  });
+
+  const headings = (host: HTMLElement) =>
+    [...host.querySelectorAll('h1')].filter(visible).map((h) => h.textContent);
+  const menuLink = (host: HTMLElement, to: string) =>
+    host.querySelector<HTMLAnchorElement>(`[data-slot="sidebar"] a[href="${to}"]`);
+  /** The first page is open; `seen` holds the states from here on. */
+  async function onFirstPage(setup: () => void) {
+    await restart(setup);
+    const app = await mountApp(`/p/${PAGE_A}`);
+    await pageWithData(app, PAGE_A);
+    const from = app.seen.length;
+    return { ...app, since: () => app.seen.slice(from) };
+  }
+  const firstPage = { shell: true, pageId: PAGE_A, title: 'Alpha page', rows: true };
+  /** Each state is the first page with its rows, or, from one on, the next page; no gap between. */
+  function expectOneChange(states: Seen[], next: (state: Seen) => boolean): void {
+    const at = states.findIndex((s) => s.pageId !== PAGE_A);
+    expect(at).toBeGreaterThanOrEqual(0);
+    for (const state of states.slice(0, at)) expect(state).toMatchObject(firstPage);
+    for (const state of states.slice(at)) {
+      expect(state.shell).toBe(true);
+      expect(next(state), state.text).toBe(true);
+    }
+  }
+
+  it('"Settings" of the side menu: never "Page not found" while its chunk loads', async () => {
+    let chunk = hold(SETTINGS);
+    const app = await onFirstPage(() => {
+      chunk = hold(SETTINGS);
+      fake.me = meOf({
+        shell: shellOf(
+          [entry('settings', '/settings', { group: 'admin' })],
+          [entry('members', '/settings/members')],
+        ),
+      });
+    });
+    await act(async () => menuLink(app.host, '/settings')?.click());
+    await settle();
+    await vi.waitFor(() => expect(chunk.asked()).toBe(1));
+    expect(window.location.pathname).toBe('/settings');
+    expect(app.resolved()).toBe(`/p/${PAGE_A}`);
+    expect(app.now()).toMatchObject(firstPage);
+
+    await act(async () => chunk.release());
+    await settle();
+    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
+    expect(app.resolved()).toBe('/settings');
+    expect(app.host.querySelector('[data-setting="members"]')).not.toBeNull();
+    for (const state of app.since()) expect(state.text).not.toContain(en.shell.notFoundTitle);
+    expectOneChange(app.since(), (s) => s.text.includes('Members'));
+  });
+
+  it('a locked module of the side menu: the open page, then its module page with the lock', async () => {
+    let chunk = hold(MODULE);
+    const app = await onFirstPage(() => {
+      chunk = hold(MODULE);
+      fake.me = meOf({ shell: shellOf([entry('domain', '/module/domain', { locked: 'plan' })]) });
+    });
+    await act(async () => menuLink(app.host, '/module/domain')?.click());
+    await settle();
+    await vi.waitFor(() => expect(chunk.asked()).toBe(1));
+    expect(app.now()).toMatchObject(firstPage);
+
+    await act(async () => chunk.release());
+    await settle();
+    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Domain']));
+    expect(app.host.querySelector('[data-slot="module-page"]')?.textContent).toContain(
+      'Not in your plan',
+    );
+    expect(app.resolved()).toBe('/module/domain');
+    for (const state of app.since()) expect(state.text).not.toContain(en.shell.notFoundTitle);
+    expectOneChange(app.since(), (s) => s.pageId === null);
+  });
+
+  it("an action that opens a locked module's page: the open page, then the module page in its place", async () => {
+    let chunk = hold(MODULE);
+    const app = await onFirstPage(() => {
+      chunk = hold(MODULE);
+      fake.rowOpens = PAGE_B;
+      fake.me = meOf({
+        shell: shellOf([entry('domain', '/module/domain', { locked: 'plan', pageId: PAGE_B })]),
+      });
+    });
+    const row = [...app.host.querySelectorAll<HTMLElement>('td, button')].find((el) =>
+      el.textContent?.includes(ROW_A),
+    );
+    await act(async () => row?.click());
+    await settle();
+    await vi.waitFor(() => expect(chunk.asked()).toBe(1));
+    expect(window.location.pathname).toBe(`/p/${PAGE_B}`);
+    expect(app.now()).toMatchObject(firstPage);
+
+    await act(async () => chunk.release());
+    await settle();
+    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Domain']));
+    expect(app.resolved()).toBe(`/p/${PAGE_B}`);
+    expect(fake.counts[READ_B]).toBeUndefined();
+    // Never an empty content area while the chunk of the module page loads.
+    expectOneChange(app.since(), (s) => s.pageId === null && s.text.length > 0);
+  });
+
+  it('"Settings" right after a page of the side menu whose route still loads: that page stays, not the one before', async () => {
+    let chunk = hold(SETTINGS);
+    const app = await onFirstPage(() => {
+      chunk = hold(SETTINGS);
+      fake.me = meOf({
+        shell: shellOf([entry('settings', '/settings')], [entry('members', '/settings/members')]),
+      });
+    });
+    // The next route asks who the user is again, and that answer is held.
+    const { meQuery, queryClient } = await import('../src/api.ts');
+    await queryClient.invalidateQueries({ queryKey: meQuery().queryKey, refetchType: 'none' });
+    fake.gates['me.get'] = gate();
+    await act(async () => menuLink(app.host, `/p/${PAGE_B}`)?.click());
+    await pageWithData(app, PAGE_B);
+    expect(app.resolved()).toBe(`/p/${PAGE_A}`);
+    const from = app.seen.length;
+
+    await act(async () => menuLink(app.host, '/settings')?.click());
+    await settle();
+    expect(window.location.pathname).toBe('/settings');
+    expect(app.now()).toMatchObject({ pageId: PAGE_B, title: 'Beta page', rows: true });
+    await act(async () => {
+      fake.gates['me.get']?.release();
+      chunk.release();
+    });
+    await settle();
+    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
+    for (const state of app.seen.slice(from)) {
+      expect(state.pageId).not.toBe(PAGE_A);
+      expect(state.text).not.toContain(en.shell.notFoundTitle);
+    }
+  });
+
+  it('an address that does not exist, or is not the user\'s, says "Page not found"', async () => {
+    const cases = [
+      // Without a route of its own the address is the root's: no shell around it.
+      { name: 'no route', to: '/nowhere', inShell: false },
+      { name: 'a path under a page', to: `/p/${PAGE_B}/more`, inShell: true },
+      { name: 'no such page', to: '/p/no-such-page', inShell: true },
+      // The screen follows the entry of the members, which this user does not have.
+      { name: 'a closed screen', to: '/settings/staff-access', inShell: true },
+    ];
+    for (const { name, to, inShell } of cases) {
+      const app = await onFirstPage(() => {
+        fake.me = meOf({ shell: shellOf([entry('settings', to)]) });
+      });
+      await act(async () => menuLink(app.host, to)?.click());
+      await vi.waitFor(() => expect(headings(app.host), name).toEqual([en.shell.notFoundTitle]));
+      await vi.waitFor(() => expect(app.resolved(), name).toBe(to));
+      await settle();
+      expect(headings(app.host), name).toEqual([en.shell.notFoundTitle]);
+      expect(visible(app.shell()), name).toBe(inShell);
+    }
   });
 });

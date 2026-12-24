@@ -467,6 +467,8 @@ beforeAll(async () => {
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'test');
   await import('../src/router.tsx');
+  // The file of the connections screen is a chunk before the page's module.
+  await import('../src/screens/settings.connections.tsx');
   for (const spec of PAGES) await vi.importActual(spec.module);
   vi.unstubAllGlobals();
 }, 30_000);
@@ -496,8 +498,9 @@ describe('the settings pages that are their own chunks load chunk and data in th
       const shell = app.shell();
 
       await app.go(spec.path);
-      // The chunk is held: the welcome page and the shell stay; no data is asked for yet.
-      expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
+      // The chunk is held: the welcome page and the shell stay; no data is asked for yet. The
+      // connections screen's own file comes before it, so it is asked for a moment later.
+      await vi.waitFor(() => expect(fake.chunkRequests[spec.name], spec.name).toBe(1));
       expect(dataCalls(), spec.name).toEqual([]);
       expect(visible(app.welcome()), spec.name).toBe(true);
       expect(spec.page(app.host), spec.name).toBeNull();

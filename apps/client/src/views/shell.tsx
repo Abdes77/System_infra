@@ -3,15 +3,23 @@
 // content area where the runtime's `PageView` answers `/p/<pageId>`.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell, useShellTexts } from '@erp/runtime';
+import {
+  AppRuntime,
+  FEED_ME_POLL_MS,
+  onFeed,
+  pageIdOf,
+  RuntimeShell,
+  useShellTexts,
+} from '@erp/runtime';
 import { BrandMark, inAppHref, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
+import { lockedModuleOf } from '../gate';
 import { useOfflineApp } from '../offline-view';
-import { holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
+import { cachedMe, holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
 import { ReadOnlyBanner } from './billing/read-only-banner';
@@ -24,15 +32,25 @@ export const registry = createRegistry();
 registerStandardBlocks(registry);
 
 /**
+ * Whether the page runtime itself draws `href`: a page of the company's app. Everything else a
+ * runtime navigation can open (an entry of the menu such as `/settings`, the module page in the
+ * place of a locked module's page) is drawn by its route once that has loaded its chunk.
+ */
+const drawnByRuntime = (href: string): boolean =>
+  pageIdOf(new URL(href, 'http://client').pathname) !== null &&
+  lockedModuleOf(cachedMe(), href) === undefined;
+
+/**
  * The address the content area shows: the page a runtime navigation opens once its address is
  * current (`ahead`), the current address once the router has drawn its route (the last drawn
- * match is the address's), else the last address the router finished loading. Never an address
- * whose route is still loading.
+ * match is the address's), else what was on screen before: that page while the router has not
+ * finished it either, or the last address the router finished loading. Never an address whose
+ * route is still loading, unless the runtime draws it.
  */
 function shownHref(s: RouterState, ahead: string | null): string {
   if (ahead === s.location.href) return ahead;
   if (s.matches[s.matches.length - 1]?.pathname === s.location.pathname) return s.location.href;
-  return (s.resolvedLocation ?? s.location).href;
+  return ahead ?? (s.resolvedLocation ?? s.location).href;
 }
 
 /** How often the shell asks who the user is and what they may do (permissions.md §7.5). */
@@ -116,7 +134,8 @@ export function TenantShell() {
   // The runtime follows the address whose route the router has finished loading and drawn: while
   // the next page's route loads its data, the open page stays on screen (QDSN.8). The runtime's own
   // navigations load the next page first; the page they open (`ahead`) is drawn with the new
-  // address at once, in the same render.
+  // address at once, in the same render. An address another route draws is never `ahead`: the
+  // runtime has no page for it and would say "Page not found" until that route's chunk is there.
   const ahead = useRef<string | null>(null);
   useEffect(() => router.subscribe('onResolved', () => (ahead.current = null)), [router]);
   const href = useRouterState({ select: (s) => shownHref(s, ahead.current) });
@@ -127,7 +146,7 @@ export function TenantShell() {
         registry,
         to,
         (next) => {
-          ahead.current = next;
+          if (drawnByRuntime(next)) ahead.current = next;
           router.history.push(next);
           // The address in the browser before the page is drawn, not a moment after.
           router.history.flush();
