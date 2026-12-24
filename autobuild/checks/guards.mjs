@@ -15,7 +15,8 @@
 //   `TVSP2: count baseline refreshed after merge of main …` (autobuild/checks/baseline-refresh.mjs).
 // Exceptions, open only while its step runs and guarded again once that step is done:
 // - `packages/db/test/contract/sql-isolation.test.ts` (TVSP2S05d), with its hash (and no other) in
-//   `tools/contract-frozen.json`.
+//   `tools/contract-frozen.json`. Since the merge of main cc4631227 it is main's version (its cases in
+//   slices of 20 tables), which passes too.
 // One more of the same kind (OPEN_FILES, replanned 23 December 2026):
 // - `packages/server/src/middleware/rpc.ts` (TVSP2S06c: path and meta without the JSON Schemas).
 //   Before its step such a file is the merged main's; once the step is done, the track's change of it
@@ -186,7 +187,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // The one frozen contract test, and its hash in the manifest.
   const contract = stepPhase(CONTRACT_STEP);
   const last = contract === 'done' ? stepCommits(CONTRACT_STEP)[0] : base;
-  if (contract !== 'open' && last && changedSince(last, [CONTRACT_TEST]).length)
+  // Main's own version of it, brought by a merge, has main's record line and main's review.
+  if (contract !== 'open' && last && changedSince(last, [CONTRACT_TEST]).length && changedSince(base, [CONTRACT_TEST]).length)
     problems.push(`${CONTRACT_TEST} is frozen; only ${CONTRACT_STEP} changes it, with its record line and its review`);
   const then = JSON.parse(git(['show', `${base}:${MANIFEST}`]));
   const now = JSON.parse(readFileSync(MANIFEST, 'utf8'));

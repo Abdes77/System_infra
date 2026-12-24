@@ -10,8 +10,8 @@
 // as main itself moved these files. For each such merge, in order:
 // - the branch it merged into still had the layout of the reference before it;
 // - what the merge commit holds is what git makes of the two sides without anybody's hand
-//   (`git merge-tree`), or, where the two sides conflicted, exactly the text named in RESOLVED (by its
-//   hash; the resolution is in autobuild/reports/TVSP2-merge-main.md and reviewed there).
+//   (`git merge-tree`), or, where the two sides conflicted in the layout, exactly the text named in
+//   RESOLVED (by its hash; the resolution is in autobuild/reports/TVSP2-merge-main.md and reviewed there).
 // So a change of the layout hidden in a merge fails, as does one made after it.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -24,6 +24,13 @@ const RESOLVED = {
     'tools/db/global-setup.mjs': '1a7b5c28aeeb15b757e92ac6593c9ae6a6b97038b194569533fb590c4d3fad7e',
     // main's `asPostgres`, called by `psql` with this track's `settings`
     'tools/db/lib.mjs': '1f90e01f68b938b8ad3a7f04d0bc503810710c5935e1e624cd14356cc61081e1',
+  },
+  cc46312274927f44842287db244f3037f140ed7f: {
+    // main's rebuild of a grown test database in place of this track's compaction and its hold; of
+    // this track only the delete of old rows (`deleteOldRows`) is left
+    'tools/db/global-setup.mjs': '5d41070c9399d72b647518e7f353a58757c7af41588d44c8b52cfa5e4829ca96',
+    // main's file as it is
+    'tools/db/lib.mjs': '109efc385ae3c348a9f42a8c023a198bc84a841f3a895798debce9af8e0b0de4',
   },
 };
 const FILES = ['tools/verify.mjs', 'tools/verify-run.mjs', 'tools/db/global-setup.mjs', 'tools/db/lib.mjs'];
@@ -81,8 +88,9 @@ for (const [merge, branch, main] of merges) {
     if (layoutOf(f, at(branch, f)) !== layoutOf(f, at(reference, f)))
       bad.push(`${f} at ${short(branch)}, before the merge ${short(merge)}, differs from ${short(reference)}`);
     const merged = at(merge, f);
-    if (!conflicted.has(f)) {
-      if (layoutOf(f, merged) !== layoutOf(f, at(tree, f)))
+    const byGit = layoutOf(f, at(tree, f));
+    if (!conflicted.has(f) || (byGit !== null && !/^<{7} /m.test(byGit))) {
+      if (layoutOf(f, merged) !== byGit)
         bad.push(`${f}: the merge ${short(merge)} holds more than main's own change of it`);
     } else {
       const named = RESOLVED[main]?.[f];

@@ -38,8 +38,8 @@ may fail with "no row for suite views-resolve", so run `pnpm accept:run --only v
   `git diff --name-only $(node autobuild/checks/base.mjs) -- <those paths>`):
   - `docs/ARCHITECTURE.md`: a new last section
     `## pnpm verify under its limit, second pass (track TVSP2)`: what changed and why, naming each
-    changed file of that list, the clean-up of old rows, the cure of a grown test
-    database, the test projects (`node`, `node-fresh`, `node-isolated`, `node-alone`, `browser`,
+    changed file of that list, the clean-up of old rows (a grown test
+    database is rebuilt by main's `tools/db/rebuild-grown.mjs`, which replaced this track's compaction), the test projects (`node`, `node-fresh`, `node-isolated`, `node-alone`, `browser`,
     `browser-isolated`: what each shares), and the split-mode repairs; say that the section `## pnpm verify under its limit (track TVSP)`
     still describes the rest (do not edit it);
   - `docs/HOWTO.md`: a new section `## Keep pnpm verify under its limit: second pass (track TVSP2)`:
