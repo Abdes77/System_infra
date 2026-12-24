@@ -195,7 +195,23 @@ describe('the setup runs once for every project of a process', () => {
     // A later run in the same process (watch mode) does the work again.
     const endC = await setup(project(0));
     expect(runs).toBe(2);
-    endC();
+    await endC();
+  });
+
+  it('ends what the work left for the end once, at the last teardown', async () => {
+    const ended: string[] = [];
+    const setup = onceForAllProjects(async (atEnd: (end: () => Promise<void>) => void) => {
+      atEnd(async () => {
+        ended.push('ended');
+      });
+      return {};
+    }, Symbol('test-setup-end'));
+    const project = { provide: () => {} };
+    const ends = [await setup(project), await setup(project)];
+    await ends[0]?.();
+    expect(ended).toEqual([]);
+    await ends[1]?.();
+    expect(ended).toEqual(['ended']);
   });
 });
 

@@ -8,7 +8,9 @@
     "./auth": "./src/auth/index.ts",
     "./testing": "./src/testing.ts",
     "./adapters": "./src/adapters/index.ts",
+    "./api-server": "./src/api-server.ts",
     "./auth/adapter": "./src/auth/adapter.ts",
+    "./auth/code-refusal": "./src/auth/code-refusal.ts",
     "./auth/rate-limit": "./src/auth/rate-limit.ts",
     "./auth/two-factor": "./src/auth/two-factor.ts",
     "./auth/unavailable": "./src/auth/unavailable.ts",
@@ -16,9 +18,11 @@
     "./connectors/registry": "./src/connectors/types/index.ts",
     "./print": "./src/print/index.ts",
     "./domain": "./src/domain.ts",
+    "./experiments": "./src/experiments/index.ts",
     "./portal": "./src/portal/index.ts",
     "./shutdown": "./src/shutdown.ts",
-    "./sites": "./src/sites/index.ts"
+    "./sites": "./src/sites/index.ts",
+    "./sso/secrets": "./src/sso/secrets.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -34,8 +38,10 @@
     "@erp/config": "workspace:*",
     "@erp/country-packs": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/experiments": "workspace:*",
     "@erp/egress": "workspace:*",
     "@erp/formula": "workspace:*",
+    "@erp/intake": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/knowledge": "workspace:*",
     "@erp/money": "workspace:*",
@@ -45,9 +51,11 @@
     "@erp/scheduling": "workspace:*",
     "@erp/workflow": "workspace:*",
     "file-type": "catalog:",
+    "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
     "ai": "catalog:",
     "better-auth": "catalog:",
+    "csv-parse": "catalog:",
     "hono": "catalog:",
     "htmlparser2": "catalog:",
     "image-dimensions": "catalog:",
@@ -60,7 +68,9 @@
     "nodemailer": "catalog:",
     "postal-mime": "catalog:",
     "libphonenumber-js": "catalog:",
-    "@erp/settings-registry": "workspace:*"
+    "@erp/settings-registry": "workspace:*",
+    "openid-client": "catalog:",
+    "@node-saml/node-saml": "catalog:"
   },
   "devDependencies": {
     "@better-auth/utils": "catalog:",

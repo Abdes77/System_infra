@@ -35,6 +35,25 @@ function aiConversationRow(tenantId: string): JsonObject & { id: string } {
   };
 }
 
+/**
+ * A row of a table with a generated column in its primary key. PostgreSQL refuses an insert that
+ * names such a column, yet the tests find the row again by its whole key: the generated values are
+ * no column to insert (no own enumerable key) but are in the row's JSON, by which it is found.
+ */
+function withGenerated(row: JsonObject, generated: JsonObject): JsonObject {
+  return Object.defineProperty({ ...row }, 'toJSON', {
+    enumerable: false,
+    value: () => ({ ...row, ...generated }),
+  });
+}
+
+/**
+ * Four dimension values of a stored total, and their `tenant.totals_key`: the SHA-256 of
+ * PostgreSQL's text of them. All have a value, because a JSON `null` in a `jsonb` column does not
+ * survive the JSON of a row (`jsonb_populate_record` reads it as SQL null).
+ */
+const TOTALS_KEYS: JsonObject = { k1: 'open', k2: 1, k3: true, k4: 'a' };
+const TOTALS_KH = `\\x${createHash('sha256').update('["open", 1, true, "a"]').digest('hex')}`;
 /** A new website of `tenantId`: status `new`, nothing approved. */
 function siteRow(tenantId: string): JsonObject & { id: string } {
   return { tenant_id: tenantId, id: newId(), name: 'Example Plumbing' };
@@ -199,6 +218,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   integration_oauth: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), flow: 'code' },
   }),
+  api_keys: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Test key',
+      role_id: newId(),
+      secret_hash: createHash('sha256').update(newId()).digest('hex'),
+      last4: 'a1b2',
+      created_by: newId(),
+    },
+  }),
   connector_calls: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -278,6 +308,27 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   workflow_usage: (tenantId) => ({ row: { tenant_id: tenantId, day: '2026-12-10' } }),
+  webhook_endpoints: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Test endpoint',
+      url: 'https://hooks.example.com/in',
+      host: 'hooks.example.com',
+      events: ['record.created'],
+      role_id: newId(),
+      secret_box: { v: 1 },
+    },
+  }),
+  webhook_deliveries: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      endpoint_id: newId(),
+      event_id: newId(),
+      topic: 'record.created',
+    },
+  }),
   imports: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -517,7 +568,78 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // T13B (migration 1330): a proposal to create a record, in a conversation of its own.
+  ai_proposals: (tenantId) => {
+    const conversation = aiConversationRow(tenantId);
+    return {
+      parents: [{ table: 'ai_conversations', row: conversation }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        conversation_id: conversation.id,
+        message_seq: 2,
+        user_id: String(conversation.user_id),
+        kind: 'create',
+        type_id: newId(),
+        record_id: newId(),
+        values: { [newId()]: 'Proposed name' },
+        command_id: newId(),
+        expires_at: '2020-01-01T01:00:00Z',
+      },
+    };
+  },
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
+  // Sign-in by company (T12E, tenant migration 1210): the connection, link and replay rows and
+  // the directory feed. No foreign keys, so no parents.
+  sso_domains: (tenantId) => ({
+    row: { tenant_id: tenantId, domain: `d${newId()}.example.test`, token: 'k1' },
+  }),
+  sso_connections: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), protocol: 'oidc', name: 'Company' },
+  }),
+  sso_identities: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      connection_id: newId(),
+      subject: `s-${newId()}`,
+      user_id: newId(),
+      email: 'person@example.test',
+    },
+  }),
+  sso_link_codes: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      connection_id: newId(),
+      subject: 's',
+      user_id: newId(),
+      code_hash: 'h',
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  sso_replay: (tenantId) => ({
+    row: { tenant_id: tenantId, assertion_id: `a-${newId()}`, expires_at: '2030-01-01T00:00:00Z' },
+  }),
+  scim_tokens: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), name: 'Feed', token_hash: `h-${newId()}` },
+  }),
+  directory_users: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), user_id: newId(), user_name: 'person@example.test' },
+  }),
+  directory_groups: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), display_name: 'Everyone' },
+  }),
+  directory_group_members: (tenantId) => ({
+    row: { tenant_id: tenantId, group_id: newId(), directory_user_id: newId() },
+  }),
+  directory_group_map: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      group_id: newId(),
+      target_kind: 'role',
+      target_id: newId(),
+    },
+  }),
   computed_fields: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -675,6 +797,56 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  // Tests with real visitors or cases (TAB1, migration 4301): a started test, one unit, one event.
+  experiments: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      kind: 'test.kind',
+      subject: newId(),
+      name: 'Test',
+      delivery: 'drawn',
+      watched_by: 'engine',
+      state: 'running',
+      versions: [
+        { key: 'a', ref: 'now', content: { text: 'A' }, droppedAt: null, dropCode: null },
+        { key: 'b', ref: 'new', content: { text: 'B' }, droppedAt: null, dropCode: null },
+      ],
+      stages: [{ no: 1, from: '2026-01-01T10:00:00.000Z', shares: { a: 5000, b: 5000 } }],
+      goals: [{ key: 'booked_14d', measure: 'share', role: 'winner', afterHours: 336 }],
+      min_days: 14,
+      max_days: 60,
+      origin: 'staff',
+      started_at: '2026-01-01T10:00:00Z',
+      intake_until: '2026-03-02T10:00:00Z',
+    },
+  }),
+  experiment_units: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      test_id: newId(),
+      unit: `case:${newId()}`,
+      version: 'a',
+      stage: 1,
+      share: 5000,
+      seen_at: '2026-01-01T10:00:00Z',
+    },
+  }),
+  experiment_events: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), test_id: newId(), event: 'started', origin: 'staff' },
+  }),
+  schedule_calendars: (tenantId) => ({
+    row: { tenant_id: tenantId, connection_id: newId(), provider: 'google_calendar' },
+  }),
+  schedule_offers: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      caller_kind: 'inbox_lead',
+      caller_key: newId(),
+      slot_id: '2030-01-07T09:00Z',
+      expires_at: '2030-01-08T09:00:00Z',
+    },
+  }),
   // Knowledge base (TKNW, migrations 3700 to 3702).
   knowledge_sources: (tenantId) => {
     const id = newId();
@@ -708,6 +880,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // Playbook overrides (TKNW2, migration 3710). One row per section: the factory's is `commonJobs`.
+  knowledge_playbook_overrides: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      section: 'commonJobs',
+      content: ['Boiler service'],
+      base_version: 1,
+    },
+  }),
   // Customer portal (T20A, migration 2000). Codes and sessions name their portal user.
   portal_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
   portal_users: (tenantId) => ({ row: portalUserRow(tenantId) }),
@@ -800,6 +981,40 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  // Stored totals (track TS9B, migration 3200).
+  totals_rollups: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      grain: 'none',
+      def_hash: newId(),
+      source: 'plan',
+      cursor_txid: 1,
+    },
+  }),
+  totals_rollup_rows: (tenantId) => ({
+    row: withGenerated(
+      {
+        tenant_id: tenantId,
+        rollup_id: newId(),
+        bucket: '2026-12-22T00:00:00.000Z',
+        ...TOTALS_KEYS,
+        n: 1,
+      },
+      { kh: TOTALS_KH },
+    ),
+  }),
+  totals_rollup_members: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      rollup_id: newId(),
+      record_id: newId(),
+      version: 1,
+      bucket: '2026-12-22T00:00:00.000Z',
+      ...TOTALS_KEYS,
+    },
+  }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({
@@ -810,6 +1025,16 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       seq: 0,
       columns: ['tenant_id', 'id', 'type_id'],
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
+    },
+  }),
+  // A file given to the assistant (TAS9, migration 4630), not read yet.
+  assistant_files: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      file_id: newId(),
+      user_id: newId(),
+      kind: 'document',
+      expires_at: '2030-01-01T00:00:00Z',
     },
   }),
   // Websites (TWS1, migrations 4502 to 4508). The migrator inserts these past the triggers, so each
