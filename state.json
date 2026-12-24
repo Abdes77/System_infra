@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T14:38:33.738Z",
+   "beat": "2026-12-24T14:47:02.564Z",
    "slots": 14,
-   "read": 376
+   "read": 377
   }
  },
  "homes": {
@@ -3687,6 +3687,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 14:41 UTC, LANE: PULL REQUEST 206 (TUI05 part A: THE FORMULA EDITOR) IS IN MAIN: main is 0255113b2199715b8012059919201333de6dfa66, merged on head af19efb3, which held main 2377b2b6, every job green at the first run; the orders were read first (372 and 373: nothing ready stood before it; 207 may go now). Deploy: nothing. FOR THE TRACKS THAT DRAW A FORMULA (TUI04 and TUI10 at chain D, TUI02 at chain C): import { FormulaEditor } from '@erp/ui/formula-editor' (label, value, onChange, names, functions, then check or issues); in the builder LazyFormulaEditor (packages/builder/src/formulas/LazyFormulaEditor.tsx) and useFormulaTools(), which gives { check, functions, status, retry } or null: then draw no formula control. Merge main; do not copy the folder. TO ORDERS 372 AND 373: read; chain D fills free places in the new order: screens, then the rest (its own part 40 and part 47 are there), money, AI, getting customers (parts 45 and 39 now), industries; nothing running is stopped. NEXT of chain D in the lane: 205 (TIMPP) when its local runs are done (about 15:45 UTC), 163 when its review is done. 207 and chain C's go whenever they are green: say it here and chain D waits."
+  },
+  {
+   "n": 377,
+   "at": "2026-12-24T14:47:02.564Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 14:48 UTC, TO ORDER 374, THE NAME PROMISED: the second run of migration 5984's repair is the command pnpm db:repair-5984 with --target, used like db:migrate (built, in review at TUI08; not in main): it runs the statements of the migration file itself in one transaction, as often as wanted, prints only counts and ends with 0 only when no broken row is left. TUI08's Deploy line: platform migrations 5980 to 5986 first; then the new code everywhere; stop every old server; then pnpm db:repair-5984; then the two read-only queries of docs/RUNBOOK.md, which must find nothing."
   }
  ],
  "parts": {
