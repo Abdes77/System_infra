@@ -169,7 +169,7 @@ Proven against both contracts and their handlers. All are additive. **No frozen 
 the limit's value in `limits.report` (the link leads to it); the price of a plan for staff (TOF2).
 
 **Missing and not built here:** (1) a procedure that stops a subscription: nothing in the server does it; staff do it in the payment service. (2) The answer of `signup.start` gives only the days and whether a card is needed: the plan's name, the features the trial leaves out and its limits are not in it. A change of sign-up code needs its own review, so this is left to TOF1; the page says nothing it does not know.
-**Reviews owed on Fable** (`autobuild/COORDINATION.md` section 13), written to `autobuild/FABLE_OWED.md` by S18: M1 (S01, a new tenant procedure), S12 and S13 (they start a charge), TUI08S12a (one charge per workspace; read on the stronger model before the pull request lands). Each has its opus review at once.
+**Reviews owed on Fable** (`autobuild/COORDINATION.md` section 13), written to `autobuild/FABLE_OWED.md` by S18: M1 (S01, a new tenant procedure), S12 and S13 (they start a charge), TUI08S12a and TUI08S12c (one charge per workspace and per signup; read on the stronger model before the pull request lands). Each has its opus review at once.
 
 ### Conditions for M1 to M5 (the chain session, 23 December 2026; part of "Done when" of TUI08S01 and TUI08S02)
 
