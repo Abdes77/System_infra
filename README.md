@@ -447,6 +447,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 5. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
 6. Pull request 210, chain D repairs 1: three time-dependent tests of part 40 repaired by cause (ai-map-limits, decide/speed, ai-map 'settles'; order 405), chain d. Deploy: nothing
 7. Pull request 211, keeper's repairs 1b: one JSON encoding on every database connection (the cause of orders 344, 358, 367), with a check json-types in pnpm check; plans.ts, trials.ts and stored rows untouched (TUI08's), chain c. Deploy: no migration, variable or online step; safe before or after TUI08's 5984; best this release first, then 5984 once the last old server stopped; trial-offer limits start to hold (query in docs/BUILD_REPORT.md)
+8. Pull request 135, TLFR, chain e. Deploy: nothing
 
 ## Who builds what
 

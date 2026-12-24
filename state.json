@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T21:09:36.365Z",
+   "beat": "2026-12-24T21:09:59.206Z",
    "slots": 20,
    "read": 433
   },
@@ -626,6 +626,14 @@
    "chain": "c",
    "deploy": "no migration, variable or online step; safe before or after TUI08's 5984; best this release first, then 5984 once the last old server stopped; trial-offer limits start to hold (query in docs/BUILD_REPORT.md)",
    "at": "2026-12-24T20:58:16.232Z"
+  },
+  {
+   "pr": 135,
+   "track": "TLFR",
+   "branch": "claude/final-build-tlfr",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-24T21:09:59.206Z"
   }
  ],
  "laneHeadSince": "2026-12-24T18:05:36.044Z",
