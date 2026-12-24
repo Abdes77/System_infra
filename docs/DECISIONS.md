@@ -7886,3 +7886,8 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI09S04: `packages/blocks/test/form/definition.test.ts` (outside this step's owned paths, not on its protect list) expected the detail's events to be `['edit']`; the brief adds `deleted`, so the expectation is now `['edit', 'deleted']`, still the exact list.
 - TUI09S04 review: The runtime pauses a write that lost its connection and sends it again by itself, so the dialog then says "No connection. The record is deleted as soon as the connection is back." and stays locked; it does not offer Cancel, because the paused delete would still go out.
 - TUI09S04 review: While the delete runs the focus is on the dialog, after a refusal on "Cancel": the pressed button is off, and without a focus inside it the dialog let Tab reach the page behind.
+- TUI09S05: The arrows of Previous and Next are a small inline SVG with the paths of the mock-up: a standard block may import only the packages `standard.test.ts` lists, so no icon package.
+- TUI09S05: An entry keeps its time first in its markup, so its name and the existing tests stay; on the screen the title leads (`order-last` on the time). The second muted text of the mock-up is that time: the block has no second field.
+- TUI09S05: The month and week grids are at least 640 px wide, so on a phone they scroll inside their card instead of squeezing seven columns into the screen.
+- TUI09S05: The parts of the view switch are 36 px high on a phone (QU09.20) and 28 px inside the 36 px control from 640 px (mock-up 23).
+- TUI09S05: A block's own label stands on its own line above the toolbar.

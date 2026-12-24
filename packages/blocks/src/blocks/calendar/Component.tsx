@@ -29,7 +29,7 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import { text as pickText, useTranslation } from '@erp/i18n';
-import { Button, cn } from '@erp/ui';
+import { Button, Card, cn } from '@erp/ui';
 import {
   type ComponentProps,
   type CSSProperties,
@@ -227,6 +227,24 @@ function useFormats(lang: string, timeZone: string) {
 }
 type Formats = ReturnType<typeof useFormats>;
 
+/** The arrow of Previous or Next, turned round where the text runs from right to left. */
+function Chevron({ path }: { path: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="size-4 rtl:-scale-x-100"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
 function Calendar({ id, settings, emit, sources }: CalendarProps) {
   const { t, i18n } = useTranslation('calendar');
   const lang = i18n.language;
@@ -278,71 +296,84 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
       data-view={view}
       className="flex flex-col gap-3"
     >
-      <header className="flex flex-wrap items-center gap-2">
-        {label ? <h2 className="text-base font-semibold">{label}</h2> : null}
-        <p data-slot="calendar-range" aria-live="polite" className="font-medium">
-          {rangeLabel}
-        </p>
-        <fieldset className="ms-auto flex min-w-0 gap-1 border-0 p-0">
-          <legend className="sr-only">{t('navigation')}</legend>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-slot="calendar-previous"
-            onClick={() => setAnchor(shiftAnchor(view, anchor, -1))}
-          >
-            {t('previous')}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-slot="calendar-today"
-            onClick={() => {
-              setAnchor(today);
-              setFocused(today);
-            }}
-          >
-            {t('today')}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-slot="calendar-next"
-            onClick={() => setAnchor(shiftAnchor(view, anchor, 1))}
-          >
-            {t('next')}
-          </Button>
-        </fieldset>
-        <fieldset className="flex min-w-0 gap-1 border-0 p-0">
-          <legend className="sr-only">{t('views.label')}</legend>
-          {VIEWS.map((v) => (
+      <header className="flex flex-wrap items-center justify-between gap-2.5">
+        {label ? <h2 className="w-full text-base font-bold">{label}</h2> : null}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <fieldset className="flex min-w-0 gap-1 border-0 p-0">
+            <legend className="sr-only">{t('navigation')}</legend>
             <Button
-              key={v}
               type="button"
-              size="sm"
-              variant={v === view ? 'secondary' : 'ghost'}
-              aria-pressed={v === view}
-              data-view={v}
-              onClick={() => setView(v)}
+              variant="outline"
+              size="icon"
+              className="bg-card"
+              data-slot="calendar-previous"
+              onClick={() => setAnchor(shiftAnchor(view, anchor, -1))}
             >
-              {t(`views.${v}`)}
+              <Chevron path="m15 18-6-6 6-6" />
+              <span className="sr-only">{t('previous')}</span>
             </Button>
-          ))}
-        </fieldset>
-        {printPage ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-slot="calendar-pdf"
-            onClick={() => printPage()}
-          >
-            {t('pdf')}
-          </Button>
-        ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              className="bg-card font-semibold"
+              data-slot="calendar-today"
+              onClick={() => {
+                setAnchor(today);
+                setFocused(today);
+              }}
+            >
+              {t('today')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="bg-card"
+              data-slot="calendar-next"
+              onClick={() => setAnchor(shiftAnchor(view, anchor, 1))}
+            >
+              <Chevron path="m9 18 6-6-6-6" />
+              <span className="sr-only">{t('next')}</span>
+            </Button>
+          </fieldset>
+          <p data-slot="calendar-range" aria-live="polite" className="font-bold text-lg">
+            {rangeLabel}
+          </p>
+        </div>
+        <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <fieldset className="flex min-w-0 flex-wrap gap-0.5 rounded-lg border-0 bg-muted p-1 sm:h-9">
+            <legend className="sr-only">{t('views.label')}</legend>
+            {VIEWS.map((v) => (
+              <Button
+                key={v}
+                type="button"
+                variant="ghost"
+                aria-pressed={v === view}
+                data-view={v}
+                onClick={() => setView(v)}
+                className={cn(
+                  'h-9 px-3 font-semibold text-[13px] sm:h-7',
+                  v === view
+                    ? 'bg-card text-foreground shadow-sm hover:bg-card'
+                    : 'text-muted-foreground',
+                )}
+              >
+                {t(`views.${v}`)}
+              </Button>
+            ))}
+          </fieldset>
+          {printPage ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="bg-card font-semibold"
+              data-slot="calendar-pdf"
+              onClick={() => printPage()}
+            >
+              {t('pdf')}
+            </Button>
+          ) : null}
+        </div>
       </header>
       <SourceChain sources={sources} queries={queries} index={0} loaded={[]}>
         {(loaded) => (
@@ -884,7 +915,7 @@ function EntryButton({
       onClick={() => open(entry)}
       onKeyDown={onKeyDown}
       className={cn(
-        'flex w-full min-w-0 items-center gap-1 rounded-sm border-s-4 bg-muted/60 px-1 text-start text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring',
+        'flex w-full min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border-s-4 bg-secondary px-1.5 py-0.5 text-start text-secondary-foreground text-xs hover:bg-secondary/80 focus-visible:outline-2 focus-visible:outline-ring',
         canDrag && 'cursor-grab',
         busy && 'opacity-60',
         drag.isDragging && 'opacity-40',
@@ -892,8 +923,13 @@ function EntryButton({
       )}
       style={{ borderInlineStartColor: colorOf(entry), ...style }}
     >
-      {time ? <span className="shrink-0 tabular-nums">{time}</span> : null}
-      <span className="truncate">{entry.title || t('untitled')}</span>
+      {/* The time stays first in the entry's name; on the screen the title leads. */}
+      {time ? (
+        <span className="order-last min-w-0 truncate text-muted-foreground tabular-nums">
+          {time}
+        </span>
+      ) : null}
+      <span className="max-w-full shrink-0 truncate font-bold">{entry.title || t('untitled')}</span>
       {colour ? <span className="sr-only">{colour}</span> : null}
     </button>
   );
@@ -992,7 +1028,7 @@ function WeekdayHeaders({
           key={day}
           scope="col"
           abbr={dated ? fmt.full(day) : fmt.weekdayLong(day)}
-          className="px-1 py-1 text-center font-normal text-muted-foreground text-xs"
+          className="border-e border-b px-2.5 py-2 text-start font-bold text-muted-foreground text-xs uppercase tracking-wider last:border-e-0"
         >
           {dated ? (
             <>
@@ -1008,7 +1044,25 @@ function WeekdayHeaders({
   );
 }
 
-const CELL = 'border p-1 align-top focus-visible:outline-2 focus-visible:outline-ring';
+/** A cell's lines are inside the grid only: the card around the grid draws its edge. */
+const CELL =
+  'border-e border-b p-1.5 align-top last:border-e-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
+
+/**
+ * The card around a grid: a grid wider than it scrolls inside it, the page does not. `relative`
+ * keeps the hidden texts of the cells, which are positioned, inside the scroll.
+ */
+const GRID_CARD = 'relative block overflow-auto py-0 shadow-none';
+
+/** The grid keeps a readable width on a narrow screen and drops the lines of its last row. */
+const GRID = 'w-full min-w-160 table-fixed border-collapse [&_tbody_tr:last-child>*]:border-b-0';
+
+/** A day's number; today's stands in a filled circle. */
+const dayNumberClass = (today: boolean) =>
+  cn(
+    'flex h-6 min-w-6 items-center justify-center text-xs tabular-nums',
+    today ? 'w-6 rounded-full bg-primary font-bold text-primary-foreground' : 'px-1 font-semibold',
+  );
 
 function MonthGrid(props: ViewProps) {
   const { t } = useTranslation('calendar');
@@ -1017,79 +1071,78 @@ function MonthGrid(props: ViewProps) {
   const keys = useGridKeys(props);
   const month = startOfMonth(anchor).slice(0, 7);
   return (
-    <table
-      // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern on a table of days (arrow keys move between cells, T10CS05)
-      role="grid"
-      aria-label={props.gridLabel}
-      ref={keys.ref}
-      onKeyDown={keys.onKeyDown}
-      data-slot="calendar-month"
-      className="w-full table-fixed border-collapse"
-    >
-      <thead>
-        <tr>
-          <WeekdayHeaders days={range.weeks[0] ?? []} fmt={fmt} />
-        </tr>
-      </thead>
-      <tbody>
-        {range.weeks.map((week) => (
-          <tr key={week[0]}>
-            {week.map((day) => {
-              const list = placements.get(day) ?? [];
-              const open = expanded === day;
-              const shown = open ? list : list.slice(0, MONTH_SHOWN);
-              const hidden = list.length - shown.length;
-              const outside = day.slice(0, 7) !== month;
-              return (
-                <DropCell
-                  key={day}
-                  dropId={dayDropId(day)}
-                  droppable={props.moving.canDrop}
-                  {...dayCell(props, day, 0, true)}
-                  data-outside={outside ? '' : undefined}
-                  className={cn(CELL, 'h-24', outside && 'bg-muted/30 text-muted-foreground')}
-                >
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="sr-only">{fmt.full(day)}</span>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        'self-end px-1 text-xs tabular-nums',
-                        day === props.today && 'rounded-full bg-primary text-primary-foreground',
-                      )}
-                    >
-                      {fmt.dayNumber(day)}
-                    </span>
-                    {shown.map((p) => (
-                      <EntryButton
-                        key={p.entry.key}
-                        placement={p}
-                        time={startTime(p, fmt)}
-                        bySource={props.bySource}
-                        open={props.open}
-                        moving={props.moving}
-                        origin={dayDropId(day)}
-                      />
-                    ))}
-                    {hidden > 0 || open ? (
-                      <button
-                        type="button"
-                        data-slot="calendar-more"
-                        aria-expanded={open}
-                        onClick={() => setExpanded(open ? null : day)}
-                        className="self-start px-1 text-muted-foreground text-xs hover:underline"
-                      >
-                        {open ? t('less') : t('more', { count: hidden })}
-                      </button>
-                    ) : null}
-                  </div>
-                </DropCell>
-              );
-            })}
+    <Card className={GRID_CARD}>
+      <table
+        // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern on a table of days (arrow keys move between cells, T10CS05)
+        role="grid"
+        aria-label={props.gridLabel}
+        ref={keys.ref}
+        onKeyDown={keys.onKeyDown}
+        data-slot="calendar-month"
+        className={GRID}
+      >
+        <thead className="bg-muted">
+          <tr>
+            <WeekdayHeaders days={range.weeks[0] ?? []} fmt={fmt} />
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {range.weeks.map((week) => (
+            <tr key={week[0]}>
+              {week.map((day) => {
+                const list = placements.get(day) ?? [];
+                const open = expanded === day;
+                const shown = open ? list : list.slice(0, MONTH_SHOWN);
+                const hidden = list.length - shown.length;
+                const outside = day.slice(0, 7) !== month;
+                return (
+                  <DropCell
+                    key={day}
+                    dropId={dayDropId(day)}
+                    droppable={props.moving.canDrop}
+                    {...dayCell(props, day, 0, true)}
+                    data-outside={outside ? '' : undefined}
+                    className={cn(CELL, 'h-26', outside && 'bg-muted text-muted-foreground')}
+                  >
+                    <div className="flex min-w-0 flex-col gap-[3px]">
+                      <span className="sr-only">{fmt.full(day)}</span>
+                      <span
+                        aria-hidden="true"
+                        className={cn('self-start', dayNumberClass(day === props.today))}
+                      >
+                        {fmt.dayNumber(day)}
+                      </span>
+                      {shown.map((p) => (
+                        <EntryButton
+                          key={p.entry.key}
+                          placement={p}
+                          time={startTime(p, fmt)}
+                          bySource={props.bySource}
+                          open={props.open}
+                          moving={props.moving}
+                          origin={dayDropId(day)}
+                        />
+                      ))}
+                      {hidden > 0 || open ? (
+                        <button
+                          type="button"
+                          data-slot="calendar-more"
+                          aria-expanded={open}
+                          onClick={() => setExpanded(open ? null : day)}
+                          className="self-start px-1 text-muted-foreground text-xs hover:underline"
+                        >
+                          {open ? t('less') : t('more', { count: hidden })}
+                        </button>
+                      ) : null}
+                    </div>
+                  </DropCell>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   );
 }
 
@@ -1109,9 +1162,10 @@ function WeekGrid(props: ViewProps) {
     }
     byHour.set(day, hours);
   }
-  const rowHeader = 'w-16 border px-1 text-end align-top font-normal text-muted-foreground text-xs';
+  const rowHeader =
+    'w-16 border-e border-b px-1 text-end align-top font-normal text-muted-foreground text-xs';
   return (
-    <div className="max-h-160 overflow-y-auto">
+    <Card className={cn(GRID_CARD, 'max-h-160')}>
       <table
         // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern on a table of days and hours
         role="grid"
@@ -1119,20 +1173,20 @@ function WeekGrid(props: ViewProps) {
         ref={keys.ref}
         onKeyDown={keys.onKeyDown}
         data-slot="calendar-week"
-        className="w-full table-fixed border-collapse"
+        className={GRID}
       >
-        <thead className="sticky top-0 z-10 bg-background">
+        <thead className="sticky top-0 z-10 bg-muted">
           <tr>
-            <td className="w-16 border">
+            <td className="w-16 border-e border-b">
               <span className="sr-only">{t('hour')}</span>
             </td>
             <WeekdayHeaders days={days} fmt={fmt} dated />
           </tr>
           <tr data-slot="calendar-day-numbers">
-            <td className="w-16 border" />
+            <td className="w-16 border-e border-b" />
             {days.map((day) => (
-              <td key={day} className="border text-center text-xs tabular-nums">
-                {fmt.dayNumber(day)}
+              <td key={day} className="border-e border-b px-1.5 py-1 last:border-e-0">
+                <span className={dayNumberClass(day === props.today)}>{fmt.dayNumber(day)}</span>
               </td>
             ))}
           </tr>
@@ -1209,7 +1263,7 @@ function WeekGrid(props: ViewProps) {
           ))}
         </tbody>
       </table>
-    </div>
+    </Card>
   );
 }
 

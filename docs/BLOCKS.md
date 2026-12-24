@@ -137,6 +137,7 @@ to three record types by a date or date-time field in a month, week or agenda vi
 - Events: `open` with `{ id, typeId }` (a click on an entry, or Enter on it); `create` with
   `{ date: 'YYYY-MM-DD', start }` (a click on the empty part of a day, or Enter on a focused day;
   `start` is the instant of that day's local midnight, in the week view of the hour clicked).
+- Look (mock-up 23, TUI09S05): toolbar Previous, Today, Next and the range at the start; views as one segmented control and the PDF button at the end; month and week grids in a `Card` that scrolls by itself (`relative`, so hidden cell texts stay inside), grid at least 640 px wide; an entry reads time then title and shows the title first.
 - Markup: `data-slot="calendar-block"`; the month and week grids are `role="grid"` with weekday
   `columnheader`s and `gridcell`s carrying `data-day` (week hour cells also `data-hour`), one
   cell focusable; entries are buttons with `data-entry-key` (`<source index>:<record id>`).
