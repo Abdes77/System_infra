@@ -10,6 +10,7 @@ import { ChangeRights } from '../../inbox/rights.tsx';
 import { Empty, LoadError, MissingFields, NoRight, NotSetUp } from '../../inbox/States.tsx';
 import { type InboxAccess, useInbox } from '../../inbox.ts';
 import { resolveRecordId } from '../form/model.ts';
+import { DraftOutcome, DraftsProvider, useDraftsState } from './DraftActions.tsx';
 import { Header } from './Header.tsx';
 import { ReplyBox } from './ReplyBox.tsx';
 import { ReplyProvider, useReplyState } from './reply-context.ts';
@@ -84,6 +85,7 @@ function Conversation({
   const conversations = inbox.useConversations(leadId);
   const mayAnswer = fields.message.type.access.create.allow;
   const reply = useReplyState(inbox, leadId, mayAnswer);
+  const drafts = useDraftsState(conversations.items, fields.conversation);
   useMarkRead(inbox, leadId, timeline, fields.message, mayAnswer);
 
   if (timeline.status === 'error') {
@@ -115,13 +117,18 @@ function Conversation({
           <LoadingTimeline />
         ) : (
           <ReplyProvider value={reply}>
-            <Timeline timeline={timeline} conversations={conversations.items} fields={fields} />
-            <ReplyBox
-              newestInbound={timeline.newestInbound}
-              conversations={conversations}
-              fields={fields}
-              emit={emit}
-            />
+            <DraftsProvider value={drafts}>
+              <Timeline timeline={timeline} conversations={conversations.items} fields={fields} />
+              <ReplyBox
+                newestInbound={timeline.newestInbound}
+                conversations={conversations}
+                fields={fields}
+                emit={emit}
+                above={
+                  inbox.ai ? <DraftOutcome timeline={timeline} message={fields.message} /> : null
+                }
+              />
+            </DraftsProvider>
           </ReplyProvider>
         )}
       </div>

@@ -3,11 +3,12 @@
 // lead's own assignee, which the list filters by; a conversation's is named as the conversation's.
 import { useTranslation } from '@erp/i18n';
 import { Avatar, AvatarFallback, Skeleton } from '@erp/ui';
-import { type ReactNode, useMemo, useRef } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { usePageScope } from '../../hooks.ts';
 import { useChangeRight } from '../../inbox/rights.tsx';
 import { LoadError } from '../../inbox/States.tsx';
 import type { InboxAccess, InboxConversationItem, InboxLeadState } from '../../inbox.ts';
+import { AiState } from './AiState.tsx';
 import {
   ConversationList,
   Note,
@@ -71,9 +72,10 @@ function Loaded({
   const only = conversations.length === 1 ? (conversations[0] ?? null) : null;
   const parts = useConversationParts(inbox, only, types);
   const isLeadReadOnly = Boolean(assigneeField && !mayAssign);
-  // One sentence for both, where both are read-only.
+  // One sentence for both, where both are read-only; and for the AI of the one conversation.
   const hasNote = isLeadReadOnly || parts.isReadOnly;
-  const refusals = [assignee.wasRefused, parts.wasRefused].filter(Boolean).length;
+  const [aiRefused, setAiRefused] = useState(false);
+  const refusals = [assignee.wasRefused, parts.wasRefused, aiRefused].filter(Boolean).length;
 
   return (
     <div data-slot="inbox-header" className="flex min-w-0 flex-col gap-3">
@@ -118,6 +120,16 @@ function Loaded({
           </div>
         ) : null}
       </div>
+      {types.conversation ? (
+        <AiState
+          inbox={inbox}
+          leadId={row.id}
+          conversations={conversations}
+          typeId={types.conversation.typeId}
+          isSaid={only !== null && hasNote}
+          onRefused={() => setAiRefused(true)}
+        />
+      ) : null}
       {parts.stateProblem}
       {assigneeField ? (
         <PersonChoice

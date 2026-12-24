@@ -34,6 +34,7 @@ import {
   customerWritesFirst,
   firstChoice,
   TEXT_MAX,
+  windowClosedKey,
   windowView,
 } from './reply-model.ts';
 import { replyNoticeKey } from './reply-notice.ts';
@@ -85,6 +86,8 @@ export interface ReplyBoxProps {
   conversations: InboxConversationsState;
   fields: ConversationFields;
   emit: BlockProps<unknown>['emit'];
+  /** Stands first in the reply: on a phone what is above the box is hidden behind it. */
+  above?: ReactNode;
 }
 
 /**
@@ -95,15 +98,24 @@ export interface ReplyBoxProps {
 const STUCK =
   'max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:-mb-4 max-md:rounded-b-[12px] max-md:border-t max-md:border-border max-md:bg-card max-md:p-4 max-md:in-[[data-navigation]:not([data-navigation=side])]:bottom-[calc(3.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]';
 
-function Place({ stuck = true, children }: { stuck?: boolean; children: ReactNode }) {
+function Place({
+  stuck = true,
+  above,
+  children,
+}: {
+  stuck?: boolean;
+  above: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div data-slot="inbox-reply" className={cn('flex min-w-0 flex-col gap-3', stuck && STUCK)}>
+      {above}
       {children}
     </div>
   );
 }
 
-function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
+function Answer({ newestInbound, conversations, fields, emit, above }: ReplyBoxProps) {
   const { t, i18n } = useTranslation('inbox');
   const { inbox, leadId, setProblem, learn, box, search, pick, ...reply } = useReply();
   const [draft, patch] = inbox.useDraft(leadId);
@@ -200,14 +212,14 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
   const id = useId();
   if (status === 'error') {
     return (
-      <Place>
+      <Place above={above}>
         <LoadError onRetry={refetch} />
       </Place>
     );
   }
   if (status === 'success' && items.length === 0) {
     return (
-      <Place>
+      <Place above={above}>
         <RightNote>{t('reply.noConversation')}</RightNote>
       </Place>
     );
@@ -248,13 +260,8 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
   const showsTemplates = closed && kind === 'whatsapp' && maySend === true;
 
   const noticeKey = replyNoticeKey(kind);
-  const closedKey = customerWritesFirst(kind)
-    ? 'reply.windowClosedChat'
-    : kind === 'whatsapp'
-      ? 'templates.closed'
-      : 'notSent.inbox_window_closed';
   const windowText = closed
-    ? t(closedKey)
+    ? t(windowClosedKey(kind))
     : closesSoon === null
       ? null
       : t('reply.windowSoon', {
@@ -271,7 +278,7 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
   const keysId = `${id}keys`;
   const isAsked = problem?.text === CHOOSE;
   return (
-    <Place stuck={!showsTemplates}>
+    <Place stuck={!showsTemplates} above={above}>
       <AnswerOn
         choices={choices}
         chosen={chosen}
@@ -367,7 +374,7 @@ export function ReplyBox(props: ReplyBoxProps) {
   return mayAnswer ? (
     <Answer {...props} />
   ) : (
-    <Place>
+    <Place above={props.above}>
       <RightNote>{t('reply.noRight')}</RightNote>
     </Place>
   );

@@ -2,6 +2,8 @@
 // every key would otherwise be felt.
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+// The layer is a chunk of its own: loaded here, so that the test does not wait for the transform.
+import '../../src/data/inbox/access.ts';
 import { flush } from '../data/helpers.tsx';
 import { type MountedBlock, mountBlock } from '../mount-block.tsx';
 import { createStandIn } from './stand-in.ts';
@@ -45,6 +47,8 @@ it('draws no message while 20 characters are typed below 500 of them', async () 
     });
     // Those with a button in them read what the reply box shares.
     if (k % 100 === 0) s.setDelivery(id, 'failed', 'send_failed');
+    // And a draft of the AI, whose buttons read what is typed.
+    if (k === 498) s.setDelivery(id, 'draft');
   }
   mounted = await mountBlock({
     type: 'inboxConversation',
@@ -62,11 +66,12 @@ it('draws no message while 20 characters are typed below 500 of them', async () 
   }
   expect(host.querySelectorAll('li[data-message-id]')).toHaveLength(500);
   expect(buttons().filter((b) => b.textContent === 'Send again')).toHaveLength(5);
+  expect(buttons().filter((b) => b.textContent === 'Discard')).toHaveLength(1);
   // The count counts: each was drawn, and by the count.
   expect(drawn.messages).toBeGreaterThanOrEqual(500);
 
   drawn.messages = 0;
-  const box = host.querySelector('textarea') as HTMLTextAreaElement;
+  const box = host.querySelector('[data-slot="inbox-reply"] textarea') as HTMLTextAreaElement;
   const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
   const text = 'Twenty characters ok';
   expect(text).toHaveLength(20);

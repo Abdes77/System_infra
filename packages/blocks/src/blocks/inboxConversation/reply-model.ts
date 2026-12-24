@@ -12,6 +12,14 @@ const HOUR = 3_600_000;
 export const customerWritesFirst = (kind: string | null): boolean =>
   kind !== null && ['messenger', 'instagram', 'widget'].includes(kind);
 
+/** The key of the sentence of a closed window, by the channel. */
+export const windowClosedKey = (kind: string | null): string =>
+  customerWritesFirst(kind)
+    ? 'reply.windowClosedChat'
+    : kind === 'whatsapp'
+      ? 'templates.closed'
+      : 'notSent.inbox_window_closed';
+
 /**
  * The conversation "Answer on" starts with: the one the customer wrote in last. A website chat only
  * when the lead has no other, because the visitor may be gone. Null: the member chooses.

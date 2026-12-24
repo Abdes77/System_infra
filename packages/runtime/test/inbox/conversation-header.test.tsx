@@ -722,7 +722,8 @@ describe('the keyboard', () => {
       ...header().querySelectorAll<HTMLElement>('button, input, [tabindex="0"]'),
     ];
     // In the order they are read; native buttons, none taken out of the tab order.
-    expect(controls().map(wordsOf)).toEqual(['Open', 'Nobody', 'Bea']);
+    const ai = ['Take over', 'Take over until I give it back'];
+    expect(controls().map(wordsOf)).toEqual(['Open', ...ai, 'Nobody', 'Bea']);
     for (const control of controls()) {
       expect(control.tagName).toBe('BUTTON');
       expect(control.tabIndex).toBe(0);
@@ -730,7 +731,8 @@ describe('the keyboard', () => {
 
     const choose = personButton('Lead assigned to');
     await press(choose);
-    expect(controls().map(wordsOf)).toEqual(['Open', 'Nobody', 'Me', 'Nobody', '', 'Bea']);
+    const choices = ['Me', 'Nobody', ''];
+    expect(controls().map(wordsOf)).toEqual(['Open', ...ai, 'Nobody', ...choices, 'Bea']);
     const search = () => header().querySelector('input') as HTMLInputElement;
     expect(wordsOf(search().labels?.[0])).toBe('Find a person');
     // While people are listed, Escape closes their list; then the choices, back at the button.

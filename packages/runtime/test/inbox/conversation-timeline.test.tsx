@@ -287,8 +287,8 @@ describe('the timeline', () => {
     expect(bubbleOf(el).className).toContain('border-dashed');
     expect(bubbleOf(el).className).not.toContain('bg-primary');
     expect(deliveryOf(draft)).toBe('');
-    // Its buttons come later: there is none that does nothing.
-    expect(log().querySelector('button')).toBe(null);
+    // Its buttons are those of the draft (`conversation-ai.test.tsx`).
+    expect([...log().querySelectorAll('button')].map(wordsOf)).toEqual(['Send', 'Edit', 'Discard']);
   });
 
   it('shows what a customer wrote as it was typed: no markup, no link', async () => {
@@ -830,7 +830,10 @@ describe('the states', () => {
     await flush();
     expect(state()).toBe('ready');
     expect(bodies()).toEqual(['m0']);
-    expect(host().querySelector('[role="status"]')).toBe(null);
+    // What stays is no loading: the state of the AI, in the header.
+    expect([...host().querySelectorAll('[role="status"]')].map(wordsOf)).toEqual([
+      'The AI answers this lead.',
+    ]);
   });
 
   it('a lead without a message, and its first one', async () => {

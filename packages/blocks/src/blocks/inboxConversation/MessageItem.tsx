@@ -11,6 +11,7 @@ import { notSentKey } from '../../inbox/not-sent.ts';
 import type { InboxAttempt, InboxMessageItem } from '../../inbox.ts';
 import { Attachments } from './Attachments.tsx';
 import { AttemptActions } from './AttemptActions.tsx';
+import { DraftActions } from './DraftActions.tsx';
 import { RetryButton } from './RetryButton.tsx';
 import { customerWritesFirst } from './reply-model.ts';
 import { type MessageView, messageView, sameMessage } from './timeline-model.ts';
@@ -204,9 +205,14 @@ function Delivery({
 function Who({ view, name }: { view: MessageView; name: string | undefined }) {
   const { t } = useTranslation('inbox');
   const { author } = view;
-  if (view.draft) return <Badge variant="signal">{t('ai.draft')}</Badge>;
-  if (author === null) return null;
-  if (author === 'ai') return <Badge variant="signal">{t('ai.badge')}</Badge>;
+  if (author === null && !view.draft) return null;
+  if (view.draft || author === 'ai') {
+    return (
+      <Badge variant="signal" className="font-semibold">
+        {t(view.draft ? 'ai.draft' : 'ai.badge')}
+      </Badge>
+    );
+  }
   const text = (author === 'member' && name) || t(`conversation.author.${author}`);
   return <span className="font-medium text-foreground">{text}</span>;
 }
@@ -225,6 +231,17 @@ export const MessageItem = memo(
   function MessageItem({ item, message, channel, name }: MessageItemProps) {
     const { t } = useTranslation('inbox');
     const view = messageView(item, message, channel);
+    const bubble = (
+      <Bubble look={view.draft ? 'draft' : view.side}>
+        {view.subject ? <Subject>{view.subject}</Subject> : null}
+        {view.body ? <PlainText>{view.body}</PlainText> : null}
+        {view.fileIds.length > 0 ? (
+          <Attachments messageId={item.row.id} ids={view.fileIds} />
+        ) : view.body ? null : (
+          <p className="italic">{t('conversation.noText')}</p>
+        )}
+      </Bubble>
+    );
     return (
       <li
         data-message-id={item.row.id}
@@ -232,15 +249,13 @@ export const MessageItem = memo(
         className={cn('flex min-w-0 flex-col gap-1', SIDE[view.side])}
       >
         <Meta who={<Who view={view} name={name} />} channel={channel} iso={view.sentAt} />
-        <Bubble look={view.draft ? 'draft' : view.side}>
-          {view.subject ? <Subject>{view.subject}</Subject> : null}
-          {view.body ? <PlainText>{view.body}</PlainText> : null}
-          {view.fileIds.length > 0 ? (
-            <Attachments messageId={item.row.id} ids={view.fileIds} />
-          ) : view.body ? null : (
-            <p className="italic">{t('conversation.noText')}</p>
-          )}
-        </Bubble>
+        {view.draft ? (
+          <DraftActions item={item} body={view.body} channel={channel}>
+            {bubble}
+          </DraftActions>
+        ) : (
+          bubble
+        )}
         {view.senderNotConfirmed ? <SenderNotConfirmed /> : null}
         <Delivery view={view} item={item} channel={channel} />
       </li>
