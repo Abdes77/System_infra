@@ -1,0 +1,75 @@
+# Spec of track TIP9: the pure rules of a unit
+
+Part 48, industry packs and the unit record (`docs/REQUIREMENTS.md` section 24). Design: `docs/design/part-48.md`; **read sections 2.3, 3.2 (table of moves) and 10.2 of it.** So that nine parts can compile and test before the record exists.
+
+Step ids are `TIP9S01` and so on. Migrations: none. Branch `claude/final-build-tip9`.
+Needs: nothing; it can start now.
+
+## Where the track starts
+
+- There is no such package. Patterns: `packages/stock`, `packages/purchasing` (pure, no workspace import).
+- Parts 49, 50, 53, 54, 55 and 57 wrote ports with stand-ins against names of design 10.2: this track gives them the real types.
+
+## Rules that hold for every step
+
+- Tenant data only through `getTenantDb`, writes only through `commitChange`, records only through the record store; new tenant tables begin with `tenant_id`, are protected, and have their line in `packages/db/src/tenant-tables.ts`, a row factory in `packages/db/test/tenant-rows.ts` and a case in K1; every job has its K1 case.
+- **Neutral words** in code, data, keys and procedure names; an industry's word only in `packages/industry-packs/packs/` and `fixtures/` (check `neutral-words`, TIP1). Nothing in `templates/crm`.
+- New feature keys start off and are in no plan. Every procedure and block names one, has its row in K2 and, when part 46 is merged, its class of design 4.4 in the assistant's list. Staff-only code only in the four staff packages.
+- Money in minor units with a currency; no tax rate is typed or guessed; times in UTC, a calendar day in the legal entity's zone.
+- An event never holds an amount, a name or an identifier. Ids from `newId()`.
+- Before writing a piece that is not of this product, look for an installed package, then npm, then GitHub, under MIT, Apache-2.0, BSD, ISC, Unlicense or PostgreSQL; nothing from the projects `docs/SPEC.md` section 4 names nor from n8n; say in the step report what was searched. A copied file gets its row in `THIRD_PARTY.md`.
+- The owner's two documents are not in the repository. If you meet a PDF, do not copy, quote or add it; `docs/research/dealership/` is the only source.
+- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track; `pg_ctlcluster 16 main start` before a database command. Fix the code, never weaken a test.
+
+## Requirements
+
+- **Q48.901 Types.** `packages/units` (`@erp/units`), pure: `UnitState`, `HoldingKind`, `UnitCostKind`, `UnitHolder`, `UnitProfile`, `UnitCostEntry`, `UnitSalePeriod`, `UnitMargin`, and the interface `UnitsApi` with every function of design 10.2.
+- **Q48.902 States.** `UNIT_MOVES`, `canMove(from, to, { holding, onHold, pack })` with the reason; a pack only takes away; all 81 pairs tested against the table of design 3.2.
+- **Q48.903 Identifiers.** `normaliseIdentifier(value)`: letters and digits, upper case, compatible characters made plain, at most 64; `checkDigit(name, value)` for `iso3779` and the hull number, each with its source; a wrong digit is a warning, never a refusal, since old units have none.
+- **Q48.904 Holdings.** `applyHolding(periods, change)`: opens, closes, refuses an overlap and a day before the last; `holderAt(periods, day)`; bought back, sold the same day, a gap; `daysHeld`.
+- **Q48.905 Readings.** `judgeReading(last, next)`: accepted always, `lowerThanLast`; measure and unit words; decimals as text, never floating point.
+- **Q48.906 Costs and margin.** `totalsOf(entries)`: real, expected, over (an expected entry is met by real ones of the same kind); `marginOf({ net, costs })` in whole minor units; another currency without a rate gives `incomplete`, never a wrong sum.
+- **Q48.907 Stand-in.** `@erp/units/testing`: `createPretendedUnits()`, the whole `UnitsApi` in memory with the same refusals, for the tests of the other parts; TIP2 runs one shared suite (`unitsSuite(api)`) on it and on the real one.
+
+## KPIs of this track
+
+| KPI | Target | Command |
+| --- | --- | --- |
+| Pairs of states, days and identifiers judged wrongly over 100,000 generated cases against a second, simple calculation in the test | 0 | `pnpm vitest run packages/units` |
+| The shared suite on the stand-in | all pass | the same |
+
+## What changes for people using the app
+
+Nothing.
+
+## Frozen clauses changed
+
+None.
+
+## Owns, and shared files
+
+`packages/units/**`.
+
+## Out of scope
+
+Tables, records, procedures (TIP2, TIP3).
+
+## Decisions taken by default
+
+- Days held count the day of buying and not the day of selling.
+- A lower reading does not change the stored last reading; a person can correct it.
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is done by an agent that did not see the work. A review on Fable is done before the merge; when the account's Fable usage is above the limit of that section, it is done on Opus and written to `autobuild/FABLE_OWED.md`.
+
+| Step | Title | Kind | Produces, proven by | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TIP9S01 | Types, package, `UnitsApi` | design | exports fixed | Opus, high | Opus, high | 901 |
+| TIP9S02 | States | build | 81 pairs | Sonnet, medium | Opus, high | 902 |
+| TIP9S03 | Identifiers | build | normalising, two check digits with sources | Sonnet, medium | Opus, high | 903 |
+| TIP9S04 | Holdings | build | property test | Opus, high | Opus, high | 904 |
+| TIP9S05 | Readings | build | tests with decimals and lower readings | Sonnet, medium | Opus, high | 905 |
+| TIP9S06 | Costs and margin | build | sums in BigInt | Opus, high | Opus, high | 906 |
+| TIP9S07 | Stand-in and shared suite | build | `createPretendedUnits`, `unitsSuite` | Opus, high | Opus, high | 907 |
+| TIP9S08 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, decisions | Sonnet, medium | Opus, high | 901 |

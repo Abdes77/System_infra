@@ -95,3 +95,14 @@ Nothing waits for these; the default is built.
 Only one small track waits for this (TPO17); everything else is built.
 
 - **C58-1. Which service makes the AI's pictures for posts?** (A paid service, some US cents a picture.) Wanted: processing in the EU, no training on our requests, commercial use, a mark in the file that says it was made by AI. Default: none; posts use the company's own pictures until a service is chosen.
+
+### Part 48: industry packs and the unit record (design of 24 December 2026)
+
+Nothing waits for these; the default is built.
+
+- **C48-1. May a company's own admin change its industry or add a module, or only your staff?** You said the industry can be changed later; by whom is a default. Default: your staff. It is built for the admin too, with a preview and a way back, and stays off until you switch it on, for one company or for all.
+- **C48-2. When a company adds a second trade** (a car dealer starts to sell boats), **which words does the app use?** Default: the words of the first industry in menus and messages, while a boat is still called a boat on its own page and has a boat's fields. The company can also change its industry altogether.
+- **C48-3. Who sees what a unit has cost and what is earned on it?** Default: only people whose role allows it (the role "manager of units" and the admins); sellers and workshop staff see the price and not the cost.
+- **C48-4. May the app take a picture of a paper or label and let the AI read it?** The picture goes to the AI provider the platform already uses. Default: yes, only when a person presses the button; nothing is saved before he has checked it, and the picture is deleted within a day unless he keeps it.
+- **C48-5. Which industry do you want after the three examples** (vehicles, boats, a service company without units)? Default: none; your staff can make one in the admin app at any time without a new build.
+- **C48-6. When a register reports a debt or a theft on a unit, may it still be put up for sale?** Default: no; it is held until somebody with that right decides and writes why.
