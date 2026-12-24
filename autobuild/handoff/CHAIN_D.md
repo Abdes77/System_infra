@@ -1,4 +1,4 @@
-# Chain D: hand-over (written 08:35 UTC, last change 08:50 UTC, 24 December 2026; kept current by the chain session)
+# Chain D: hand-over (written 08:35 UTC, last change 09:10 UTC, 24 December 2026; kept current by the chain session)
 
 Why: the third account (chains C and D) is near its weekly limit (board orders 288, 293). If it is
 reached, every session of chain D stops at once until Tuesday 29 December 21:00 UTC. Whoever takes a
@@ -13,8 +13,8 @@ A track is continued on a copy of its branch by its own session's rules
 
 | PR | What | Branch, head | State | What is owed before it lands |
 | --- | --- | --- | --- | --- |
-| 154 | TIMPV1: source interface, test kit, Pipedrive | `claude/final-build-timpv1`, 8858454a1 | HEAD OF THE LANE, PUSHED at 08:38 UTC, holds main f1fd90d20, in CI. Prepared: full verify exit 0 (84,648 passed) and e2e exit 0 (191 passed) on main 6eb2b25d1; after the merges of 640ee88df and f1fd90d20 the touched suites, K1 `--gate` (0 leaks in 3,384), typecheck, lint, check | Merge when every CI job is green; then tell TIMPVM and TIMPVG "TIMPV1 is in main", and 163 "at the head, merge main" |
-| 163 | TIMPCO | `claude/final-build-timpco`, 03fa71fed | number 2; its session was woken at 08:45 UTC and prepares LOCALLY (merge of TIMPV1's pushed head, verify, K1, whole e2e); nothing pushed yet | After 154 is in main: "at the head, merge main", push once, merge when green |
+| 154 | TIMPV1: source interface, test kit, Pipedrive | merged | IN MAIN a4e2d0ac0 (09:05 UTC, 24 December), all nine jobs green at first run | Unarchive TIMPVM when a place is free and send it the held findings M1 to M3, L1 to L4 (autobuild/handoff/reviews/timpvm-fable-review.md) |
+| 163 | TIMPCO | `claude/final-build-timpco`, 03fa71fed | number 2; its session was woken at 08:45 UTC and prepares LOCALLY (merge of TIMPV1's pushed head, verify, K1, whole e2e); nothing pushed yet (about 11:00 UTC); it gives way in the lane to ready pull requests meanwhile (board order 308) | It was told to merge main and push by itself when its local runs are green; then check the jobs and merge |
 | 189 | TIMPL1: the shelf of learned profiles | `claude/final-build-timpl1`, 856c84368 | session archived | At the head: merge main; it ADDS four lines to `fingerprint` on purpose (platform.intake_profile_offers): take main's function whole and re-add them (order 267); verify, WHOLE e2e, `pnpm kpi:k1 --gate`; push once. Deploy: platform migrations 4030 to 4034 |
 | 190 | Design of part 50 (TPREP1 to TPREP7, 97 steps), documents only | `claude/part-50-design-b`, 6776adc49 | ready; five readings, the last says "may land as it is" | At the head: merge main, `pnpm check`. After it is in main: `node autobuild/coord.mjs unhold part:50 --chain d --order 61` |
 | 194 | Records: owner question D12 corrected, part 40 section 15 (document reader outside the server), documents only | `claude/chain-d-records-3`, d3cb7a554 | ready; three independent reviewers; the last repairs were not read again | At the head: merge main, count the open owner questions again, `pnpm check` |
