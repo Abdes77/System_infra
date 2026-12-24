@@ -9635,3 +9635,18 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - T14N merge review (23 December 2026): `audit.list` and the export came with the merge and showed the values of every `money.counter.raise` row to any holder of `manageMembers`, while `money.numbering.list` answers a counter only with `customize`, for a field the caller sees and, when it is kept for a record, a record they can read. Such a row (object kind `number_counter`) now has the detail `{}` for a reader who does not see that counter (`visibleCounterObjects` in `packages/server/src/money/numbering.ts`); the row itself, with its ids, stays in the log like every other. A scope the present pattern of the field cannot produce (of an earlier pattern) is not shown either, as the list drops it: nobody can tell which field, perhaps a hidden one, it was dated by or counted per.
 - T14N merge review (23 December 2026): the first app write of a tenant adds its row in `hosting.tenants` (migration 3001), and every other write of that tenant waits until it commits. The worlds of `numbers.test.ts` and `numbers-entity.test.ts` therefore make one small write first, so their lock cases wait for the lock they are about.
 - CONTRACT 2026-12-24 | file: `docs/contracts/records.md` | sha256: 18dbf1bfad8f3705adb6adad32ddfb045f3cb47352ea32b23201e0c6a342821e | merge of: bf6a1db8f90a8c1c5bc553b6c51f06be59c4c93750a93722c16b5ee328607c22, 3e5b33db5a06c6cacbc9a5be9d17d4b098174d298b8567d38564056c42506422
+
+## Design of part 54: service, work orders and staff time (chain D, 23 December 2026)
+
+Where the design leaves the first cut or the build report; all decisions with their reasons are in `docs/design/part-54.md` section 3.
+
+- Ten tracks instead of six (108 steps instead of 75): the service report and the answer by link (TWRK7), recording time (TWRK8), suppliers' catalogues (TWRK9) and reminders (TWRK10) stand alone, so that what waits for another part holds up nothing else.
+- TWRK4 no longer needs TRNT4 (storage places): whoever comes second connects the two through `setPartPlaces`.
+- TWRK1 needs T15D, because orders and lines are typed tables, and TWRK6, which brings the stop of a feature for all companies; TWRK5 also needs TIP3, T18A and TWRK8; TWRK9 needs TIP7; TWRK10 needs TSAL7.
+- The state of an order is written by one procedure only: finishing books costs, moves a stage and plans a reminder, each once.
+- The build report wants the scheduler to flag an overlap: it is calculated at each read and never refused.
+- An estimate's lines cannot change while the customer decides; the version is withdrawn first. The report asks only for an approval.
+- Clocking in with a changing code proves nearness within 60 seconds and nothing more; position and fingerprints are left out because of what they collect.
+- Messages between staff are not records: an admin can give themself any right on a record type. "Shared mailboxes" of the report are left to the inbox and to mentions of groups.
+- Public holidays are typed or imported: the library `date-holidays` is partly CC BY-SA, which the licence rule does not allow.
+- One frozen clause will change, in TWRK1: `docs/contracts/permissions.md` 6.1 gets one importer of the system store, `packages/server/src/work/system.ts` (section 20 of the design).
