@@ -101,6 +101,64 @@ describe('two staff transactions on one tenant', () => {
     expect(extended).toMatchObject({ status: 'fulfilled', value: { status: 404 } });
   });
 
+  it('a deletion that waits for the tenant holds no other row of it', async () => {
+    const tenantId = await trialTenant();
+    expect((await setGrace(tenantId)).status).toBe(200);
+    await sql(
+      `insert into platform.ads_alarms (platform, tenant_id, day, code)
+       values ('google', $1::uuid, current_date, 'wrong_account')`,
+      [tenantId],
+    );
+    await sql(
+      `insert into platform.ads_pace_tenants (platform, window_start, tenant_id, used)
+       values ('google', now() + interval '1 day', $1::uuid, 1)`,
+      [tenantId],
+    );
+    // Every table that names a tenant, so that one a later deletion adds is looked at too.
+    const tables = await sql<{ name: string }>(
+      `select c.relname as name from pg_class c
+         join pg_attribute a on a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped
+        where c.relnamespace = 'platform'::regnamespace and c.relkind in ('r', 'p')
+          and not c.relispartition and a.atttypid = 'uuid'::regtype`,
+    );
+    const rowsIn = async (skip: string): Promise<Record<string, number>> => {
+      const found: Record<string, number> = {};
+      for (const { name } of tables) {
+        const text = `select 1 from platform.${name} where tenant_id = $1::uuid ${skip}`;
+        const { length } = await sql(text, [tenantId]);
+        if (length > 0) found[name] = length;
+      }
+      return found;
+    };
+    const before = await rowsIn('');
+    expect(Object.keys(before)).toEqual(
+      expect.arrayContaining([
+        'ads_alarms',
+        'ads_pace_tenants',
+        'tenant_billing',
+        'tenant_overrides',
+      ]),
+    );
+    const deleted = await withConn('migrator', 'platform', async (c) => {
+      const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+      await c.query('begin');
+      try {
+        await c.query('select 1 from platform.tenants where id = $1::uuid for update', [tenantId]);
+        const deletion = remove(tenantId);
+        deletion.catch(() => {});
+        await waiterFor(own?.pid as number);
+        expect(await rowsIn('for update skip locked')).toEqual(before);
+        await c.query('commit');
+        return deletion.then(() => true);
+      } catch (error) {
+        await c.query('rollback');
+        throw error;
+      }
+    });
+    expect(deleted).toBe(true);
+    expect(await left(tenantId)).toBe(0);
+  });
+
   it('a deletion holds off a row that would come to name the tenant', async () => {
     const tenantId = await trialTenant();
     const [deleted, named] = await interleaved(

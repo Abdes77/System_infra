@@ -128,8 +128,8 @@ describe('the runtime learns of another user of the same role before the shell',
     fake.api.me.get.mockResolvedValue(meOf('second'));
     fake.api.config.resolved.mockResolvedValue(configOf('second'));
     runtime.setQueryData(['me'], meOf('second'));
-    // The same tick: the shell's client knows, and holds nothing of the settings.
-    expect(app.queryClient.getQueryData(['me'])).toEqual(meOf('second'));
+    // The same tick: the shell's client holds neither their `me` nor a list of the settings.
+    expect(app.queryClient.getQueryData(['me'])).toBeUndefined();
     expect(app.queryClient.getQueryData(['members'])).toBeUndefined();
     await endOfTask();
     expect(host.textContent).not.toContain('first');
@@ -158,6 +158,41 @@ describe('the runtime learns of another user of the same role before the shell',
     expect(known).not.toContain('first');
     await vi.waitFor(() => expect(menu(host)).toContain('Name of second'));
     expect(app.queryClient.getQueryData(['me'])).toEqual(meOf('second'));
+  });
+});
+
+describe('a preview as other roles learns first', () => {
+  it('gives the shell none of its me, whose roles are the viewed ones', async () => {
+    const host = await mountApp();
+    await vi.waitFor(() => expect(menu(host)).toContain('Name of first'));
+    const known: unknown[] = [];
+    app.queryClient.getQueryCache().subscribe(() => {
+      known.push(app.queryClient.getQueryData<{ roles: unknown[] }>(['me'])?.roles);
+    });
+    const { createRuntimeQueryClient } = await import('@erp/runtime');
+    const preview = createRuntimeQueryClient({ owner: meOf('first') });
+    fake.api.me.get.mockResolvedValue(meOf('second'));
+    preview.setQueryData(['me'], { ...meOf('second'), roles: ['viewed'] });
+    await endOfTask();
+    expect(host.textContent).not.toContain('first');
+    await vi.waitFor(() => expect(menu(host)).toContain('Name of second'));
+    expect(known).not.toContainEqual(['viewed']);
+    expect(app.queryClient.getQueryData(['me'])).toEqual(meOf('second'));
+  });
+});
+
+describe('a locked workspace, which has no runtime', () => {
+  it('draws its page anew for the second when the task ends', async () => {
+    fake.api.me.get.mockResolvedValue({ ...meOf('first'), locked: true });
+    const host = await mountApp();
+    const drawn = () => host.querySelector('header');
+    await vi.waitFor(() => expect(drawn()).not.toBeNull());
+    const ofTheFirst = drawn();
+    fake.api.me.get.mockResolvedValue({ ...meOf('second'), locked: true });
+    app.queryClient.setQueryData(['me'], { ...meOf('second'), locked: true });
+    await endOfTask();
+    expect(ofTheFirst?.isConnected).toBe(false);
+    await vi.waitFor(() => expect(drawn()).not.toBeNull());
   });
 });
 

@@ -51,3 +51,34 @@ Other late writers of the same kind: none found in `apps/client`, `apps/admin` o
 
 Proved by running: the table; probes P1, P3 and P4 again (P1 still passes: F1 is open; P4: 4 `me.get` at once, 6 in the next 100 s, both clients on the second user). P2 and P5 copy the unguarded pattern with a plain client, so they still pass and prove nothing about the repair; the members and binding faults do.
 Only read: the three untested guards, the device side effect, DECISIONS and FINDINGS, the legitimate offline start, the search for other late writers. The browser spec was not run. Worktree clean, nothing committed.
+
+## Third round, the shell
+By the same reviewer, on f028c3cf5, 24 December 2026. Verdict: approve with changes. K4-F8 is closed: whichever client learns first, the shell and the runtime change in one tick, also for two people of the same role and for a preview that learns first. One sentence of `docs/DECISIONS.md` K4R8 is false and must be corrected, and three lines have no test.
+
+What is false: "`me.get` answers the same with and without the preview header". With a preview as roles (`x-config-preview-roles`) it answers other `roles` and another `permissionsVersion` (run: the admin viewed as the viewer got the viewer role and 779275996 for 1258984573). With the plain preview header the answers were equal. Cause: `buildMe` reads `config.roles` and `config.heldRoleIds`, and in a preview `config` is the preview's (`accessFor` in `packages/server/src/context.ts`, `loadAccess`). Consequence, by reading: when a role preview is the client that learns, the shell holds the second person's `me` with the viewed roles for one round trip, until its own re-read; the user id, grants and features are right, the configuration is read once more. Nothing of the first person is shown. Low. Repair either side: the listener gives only what tells people apart and lets the re-read bring the rest, or `me.get` answers roles and version from the published side.
+
+| Fault, each alone, restored | Red |
+| --- | --- |
+| the `onOtherUser` listener does nothing | 2: shell-other-user "names nobody of before when the task ends, then the second with their own menu", "drops the answer to a me the shell had asked before" |
+| `me` given one microtask late | the same 2 |
+| `me` given one timer late | the same 2 |
+| `useOwnerOf` removed from the shell | 1: shell-other-user "names nobody of before … their own menu" |
+| the app client's `config` not reset | 2: that test, and another-user "loses what was read for the one before in the same tick" |
+| the re-read of `me` removed | 1: shell-other-user "drops the answer to a me the shell had asked before" |
+| the key on `AppRuntime` removed | NONE, in the unit tests and in the browser spec (9 of 9 pass) |
+| the key on `LockedLayout` removed | NONE, in the unit tests and in the browser spec (9 of 9 pass) |
+| the guard `held.user.id === now.user.id` removed | NONE; nothing loops: one more `me.get` per change (3 for 2 when the runtime learns, 2 for 1 when the shell does) |
+
+The claims
+- No loop between clients: run for one change both ways, with and without the guard. Crossing answers, by reading: the listener's re-read cancels the shell's `me` under way, `leaveTo` removes a runtime's; every client asks the same session.
+- `if (!held)`: right. Without a `me` in the app's client (sign-in page, after a sign-out) no shell and no runtime is drawn, and the router reads `me` itself. Read only.
+- The device copy: `follow` in `apps/client/src/device.ts` hears a `me` set by hand as it hears a fetched one, and another user lets the boot go exactly as on the shell's own poll; `boot.follow` only gets a `me` of the same user, so the viewed roles never reach it. Offline use (`followMe`) leaves on any `me` of another profile, and `waiting` holds the next runtime back as before. Read only.
+- A locked workspace has no runtime, so only the shell learns; it draws in the tick and the key empties the page's own state. Read only, and no test.
+- The witness: keeping the last noted state adds a state to every look. Every "none of these" assertion sees the same or more. The two "at least one" assertions (`neverPainted`, `tabIsSales2s`) can now be met by the state the tab already was in, which is what they mean to say; none needs a new change. Not weaker. The waits of 31 s were replaced by a stricter check (the shell knows as soon as the runtime does).
+
+What is left
+- Correct the sentence of K4R8 (and decide on the repair above).
+- No test for the key on `AppRuntime` (now only keeps the loaders' client and the drawn one the same), the key on `LockedLayout`, and the whole locked case.
+
+Proved by running: `apps/client/test` and `packages/runtime/test`, 1810 tests green; `e2e/two-users.spec.ts` 9 of 9, three times (clean, and with each of the two key faults); the nine faults; the count of `me.get`; the two answers of `me.get` in `packages/server/test/permissions/preview-roles.test.ts` (a temporary probe, removed).
+Only read: the consequence of the viewed roles in the shell, crossing answers, `if (!held)`, the device copy and offline use, the locked workspace, the witness. Worktree clean, servers stopped, nothing committed.

@@ -383,6 +383,8 @@ interface Tenure {
   owner: Me | null;
   /** 0 for the first user of the client, one more for each after. */
   count: number;
+  /** How the client is emptied for the next (`followOwner`). */
+  forget: (client: QueryClient) => void;
 }
 
 const tenures = new WeakMap<QueryClient, Tenure>();
@@ -415,9 +417,9 @@ const otherUserListeners = new Set<(now: Me) => void>();
 /**
  * Calls `listener` in the tick in which ANY client of the page learns from its `me` that somebody
  * else is signed in than before, after that client was emptied; answers the way to stop it. `now`
- * is that answer of `me.get`, whole. A page has more than one client, and each reads `me` itself:
- * whoever owns the others (the shell) gives theirs this answer, so that all change at one moment.
- * Writing `me` from the listener is safe: a client that knows `now` already is not emptied twice.
+ * tells who, nothing more: a preview as other roles has other roles in its `me`. A page has more
+ * than one client, and each reads `me` itself: whoever owns the others (the shell) has them left to
+ * `now` (`leaveTo`), so that all change at one moment.
  */
 export function onOtherUser(listener: (now: Me) => void): () => void {
   otherUserListeners.add(listener);
@@ -444,7 +446,7 @@ export function followOwner(
   { owner, forget = forgetAll }: { owner?: Me; forget?: (client: QueryClient) => void } = {},
 ): void {
   if (tenures.has(client)) return;
-  tenures.set(client, { owner: owner ?? ownerIn(client.getQueryData(ME_KEY)), count: 0 });
+  tenures.set(client, { owner: owner ?? ownerIn(client.getQueryData(ME_KEY)), count: 0, forget });
   const listeners = new Set<() => void>();
   tenureListeners.set(client, listeners);
   client.getQueryCache().subscribe(({ type, query }) => {
@@ -452,7 +454,7 @@ export function followOwner(
     const now = ownerIn(query.state.data);
     const { owner: before, count } = tenures.get(client) as Tenure;
     if (!now || (before && sameOwner(before, now))) return;
-    tenures.set(client, { owner: now, count: before ? count + 1 : count });
+    tenures.set(client, { owner: now, count: before ? count + 1 : count, forget });
     if (before) empty(client, forget);
     for (const listener of [...listeners]) listener();
     if (before) for (const listener of [...otherUserListeners]) listener(now);
@@ -468,15 +470,16 @@ function empty(client: QueryClient, forget: (client: QueryClient) => void): void
 
 /**
  * Empties `client`, its `me` included, because another client of the page learned that `now` is
- * signed in (`onOtherUser`); whoever draws from it draws anew and reads `me` itself. An answer to a
- * `me` asked before is dropped when it comes. Nothing happens to a client that is `now`'s already.
+ * signed in (`onOtherUser`): whoever draws from it draws anew, and it reads `me` itself. An answer to
+ * a `me` asked before is dropped when it comes. Nothing happens to a client that is `now`'s already.
  */
 export function leaveTo(client: QueryClient, now: Me): void {
   const tenure = tenures.get(client);
   if (!tenure || (tenure.owner && sameOwner(tenure.owner, now))) return;
-  tenures.set(client, { owner: now, count: tenure.count + 1 });
-  empty(client, forgetAll);
-  client.removeQueries({ queryKey: ME_KEY });
+  tenures.set(client, { ...tenure, owner: now, count: tenure.count + 1 });
+  empty(client, tenure.forget);
+  client.removeQueries({ queryKey: ME_KEY, type: 'inactive' });
+  void client.resetQueries({ queryKey: ME_KEY, type: 'active' });
   for (const listener of [...(tenureListeners.get(client) ?? [])]) listener();
 }
 
