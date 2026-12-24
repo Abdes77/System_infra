@@ -1,10 +1,14 @@
 // `/tenants`: every tenant with search, filters, a sort and keyset paging (`tenants.list`); the staff
 // members who may write also see the button that creates one. The state is in the address (search
-// parameters of the route), so a reload or the browser's Back shows the same page.
+// parameters of the route), so a reload or the browser's Back shows the same page. Above the list
+// stand the platform's figures for roles with `fleet.read`; they load beside it, by themselves.
+import type { HealthStateValue } from '@erp/api-contract-admin';
+import { HealthBadge } from '@erp/blocks-staff/parts';
 import { useTranslation } from '@erp/i18n';
 import {
   Badge,
   Button,
+  cn,
   Input,
   Label,
   Table,
@@ -16,9 +20,18 @@ import {
 } from '@erp/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { meQuery, plansQuery, type TenantsFilter, tenantsQuery } from '../../api';
+import { TOUCH } from '../touch';
 import { CreateTenant } from './create';
+
+const FleetFigures = lazy(() =>
+  import('../care/figures/figures').then((m) => ({ default: m.FleetFigures })),
+);
+
+const HEALTH_STATES: readonly HealthStateValue[] = ['ok', 'watch', 'bad'];
+const healthOf = (value: unknown): HealthStateValue | undefined =>
+  HEALTH_STATES.find((state) => state === value);
 
 export function StatusBadge({ status }: { status: string }) {
   const { t } = useTranslation('admin');
@@ -36,6 +49,7 @@ export type TenantsSearch = {
   plan?: string;
   region?: string;
   database?: string;
+  health?: HealthStateValue;
   sort?: 'created_desc' | 'name_asc';
   cursor?: string;
 };
@@ -56,6 +70,8 @@ export function validateTenantsSearch(raw: Record<string, unknown>): TenantsSear
   if (region) out.region = region;
   const database = text(raw.database);
   if (database) out.database = database;
+  const health = healthOf(raw.health);
+  if (health) out.health = health;
   if (raw.sort === 'created_desc' || raw.sort === 'name_asc') out.sort = raw.sort;
   const cursor = text(raw.cursor);
   if (cursor) out.cursor = cursor;
@@ -70,6 +86,7 @@ const filterOf = (search: TenantsSearch): TenantsFilter => {
   if (search.plan) filter.planKey = search.plan;
   if (search.region?.trim()) filter.region = search.region.trim();
   if (search.database?.trim()) filter.databaseId = search.database.trim();
+  if (search.health) filter.health = search.health;
   if (search.sort) filter.sort = search.sort;
   if (search.cursor) filter.cursor = search.cursor;
   return filter;
@@ -129,6 +146,7 @@ export function TenantsPage() {
   const total = list.data?.total ?? 0;
   const nextCursor = list.data?.nextCursor ?? null;
   const canCreate = me.data?.permissions.includes('tenants.write') === true;
+  const seesFleet = me.data?.permissions.includes('fleet.read') === true;
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' });
 
   /** Changes a filter, the search or the sort: the address is replaced and the cursor cleared. */
@@ -149,11 +167,22 @@ export function TenantsPage() {
   const planUnknown = address.plan !== undefined && !planKeys.some((p) => p.key === address.plan);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={cn('flex min-w-0 flex-col gap-4', TOUCH)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">{t('tenants')}</h1>
         {canCreate ? <CreateTenant /> : null}
       </div>
+      {seesFleet ? (
+        <Suspense
+          fallback={
+            <span role="status" className="text-sm text-muted-foreground">
+              {t('figures.loading')}
+            </span>
+          }
+        >
+          <FleetFigures />
+        </Suspense>
+      ) : null}
       <div className="flex flex-wrap items-end gap-3">
         <AddressInput
           id="tenants-search"
@@ -218,6 +247,22 @@ export function TenantsPage() {
           onValue={(database) => change({ database })}
         />
         <div className="flex flex-col gap-1">
+          <Label htmlFor="tenants-health">{t('tenantsList.healthFilter')}</Label>
+          <select
+            id="tenants-health"
+            className={SELECT_CLASS}
+            value={address.health ?? ''}
+            onChange={(e) => change({ health: healthOf(e.target.value) })}
+          >
+            <option value="">{t('tenantsList.healthAll')}</option>
+            {HEALTH_STATES.map((state) => (
+              <option key={state} value={state}>
+                {t(`careParts.health.${state}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1">
           <Label htmlFor="tenants-sort">{t('tenantsList.sort')}</Label>
           <select
             id="tenants-sort"
@@ -238,7 +283,8 @@ export function TenantsPage() {
             <TableHead>{t('tenantsList.name')}</TableHead>
             <TableHead>{t('tenantsList.subdomain')}</TableHead>
             <TableHead>{t('tenantsList.plan')}</TableHead>
-            <TableHead>{t('tenantsList.status')}</TableHead>
+            <TableHead className="max-md:hidden">{t('tenantsList.status')}</TableHead>
+            <TableHead className="max-md:hidden">{t('tenantsList.healthColumn')}</TableHead>
             <TableHead>{t('tenantsList.created')}</TableHead>
             <TableHead>{t('tenantsList.lastActive')}</TableHead>
           </TableRow>
@@ -250,15 +296,23 @@ export function TenantsPage() {
                 <Link
                   to="/tenants/$tenantId"
                   params={{ tenantId: tenant.id }}
-                  className="font-medium underline-offset-4 hover:underline"
+                  className="font-medium underline-offset-4 hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
                 >
                   {tenant.name}
                 </Link>
+                {/* On a phone the columns of status and health stand here, beside the name. */}
+                <div data-slot="phone-state" className="flex flex-wrap gap-1 md:hidden">
+                  <StatusBadge status={tenant.status} />
+                  <HealthBadge state={tenant.health?.state ?? null} />
+                </div>
               </TableCell>
               <TableCell>{tenant.subdomain}</TableCell>
               <TableCell>{tenant.planKey}</TableCell>
-              <TableCell>
+              <TableCell className="max-md:hidden">
                 <StatusBadge status={tenant.status} />
+              </TableCell>
+              <TableCell className="max-md:hidden">
+                <HealthBadge state={tenant.health?.state ?? null} />
               </TableCell>
               <TableCell>
                 {tenant.createdAt ? date.format(new Date(tenant.createdAt)) : ''}
@@ -268,7 +322,7 @@ export function TenantsPage() {
           ))}
           {list.data && list.data.tenants.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={6} className="text-center text-muted-foreground">
+              <TableCell colSpan={7} className="text-center text-muted-foreground">
                 {t('tenantsList.none')}
               </TableCell>
             </TableRow>

@@ -10,7 +10,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Suspense } from 'react';
 import { meQuery, tenantQuery } from '../../api';
 import { careTenantTabs, validateTenantSearch } from '../care/tenant-tabs';
-import { TOUCH } from '../page-parts';
+import { TOUCH } from '../touch';
 import { AuditTab } from './audit';
 import { BillingTab } from './billing';
 import { ConfigurationTab } from './configuration';

@@ -1,7 +1,7 @@
 // The client of the staff API (`/api/rpc`) with TanStack Query, and the calls of the staff sign-in
 // (`/api/auth`): the email code, then the authenticator code; a first sign-in enrols an
 // authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to.
-import type { AdminContract } from '@erp/api-contract-admin';
+import type { AdminContract, HealthStateValue } from '@erp/api-contract-admin';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -64,6 +64,7 @@ export type TenantsFilter = {
   planKey?: string;
   region?: string;
   databaseId?: string;
+  health?: HealthStateValue;
   sort?: 'created_desc' | 'name_asc';
   /** The `nextCursor` of the page before; absent for the first page. */
   cursor?: string;
@@ -78,6 +79,7 @@ export const tenantsQuery = (filter: TenantsFilter) =>
       if (filter.planKey) input.planKey = filter.planKey;
       if (filter.region) input.region = filter.region;
       if (filter.databaseId) input.databaseId = filter.databaseId;
+      if (filter.health) input.health = filter.health;
       if (filter.sort) input.sort = filter.sort;
       if (filter.cursor) input.cursor = filter.cursor;
       return api.tenants.list(input);

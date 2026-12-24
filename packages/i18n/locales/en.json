@@ -1587,7 +1587,10 @@
       "created": "Created",
       "lastActive": "Last active",
       "firstPage": "First page",
-      "nextPage": "Next page"
+      "nextPage": "Next page",
+      "healthColumn": "Health",
+      "healthFilter": "Health",
+      "healthAll": "Every state"
     },
     "create": {
       "open": "Create tenant",
@@ -2544,6 +2547,27 @@
         "all": "All background jobs",
         "who": "The failed jobs themselves are seen by staff with the permission “{{permission}}”."
       }
+    },
+    "figures": {
+      "loading": "Loading the figures...",
+      "failed": "The figures of the platform could not be loaded.",
+      "customers": "Active customers by health",
+      "platform": "Alerts, measurements and checks",
+      "noCustomers": "There is no active customer yet. Their health is counted here once there is one.",
+      "ok": "Customers well",
+      "watch": "Customers to watch",
+      "bad": "Customers in trouble",
+      "unknown": "Customers not measured",
+      "critical": "Open critical alerts",
+      "warning": "Open warnings",
+      "info": "Open alerts for information",
+      "oldest": "Oldest measurement",
+      "noMeasurement": "None yet",
+      "at": "{{time}} UTC",
+      "isolation": "Last isolation check",
+      "isolationGood": "No defect",
+      "isolationBad": "Needs repair",
+      "isolationNone": "Not run yet"
     }
   },
   "emails": {

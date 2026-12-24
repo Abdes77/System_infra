@@ -27,10 +27,9 @@ import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { errorCode, issuesOf, meQuery } from '../api';
 import { EmptyState } from './shell';
+import { TOUCH } from './touch';
 
-/** Every button, input and select in a part is at least 44 px high on a phone. */
-export const TOUCH =
-  'max-md:[&_button:not([role=switch]):not([role=checkbox])]:min-h-11 max-md:[&_a[data-slot=button]]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio])]:min-h-11 max-md:[&_select]:min-h-11';
+export { TOUCH };
 
 /** A button of a page: its text (already translated) and what it does. */
 export type PageAction = { label: string; onSelect: () => void };
