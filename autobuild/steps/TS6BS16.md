@@ -29,6 +29,7 @@ The shared documents say what track TS6B built, so an operator can create a data
 - the documents above, `.env.example` (comments), docs/DECISIONS.md (added lines)
 - docs/HUMAN_TODO.md, in the line about `NEON_API_KEY` (report of TS6BS05): it must be a key of the Neon organization. A personal key needs an `org_id`, which the adapter does not send.
 - docs/RUNBOOK.md ("Create a dedicated database") and docs/HUMAN_TODO.md: each platform (production, staging) gets a Neon organization of its own, or at least database ids the others never use, because a project is found by its name `erp-<id>` (review of TS6BS10); and what the operator does when `db:create --remove` refuses a project it cannot look into.
+- docs/RUNBOOK.md ("Retire and remove a database"): a removal that has begun can only be finished; `pnpm db:databases set` refuses to take the row back (review of TS6BS10a).
 
 ## Do not change
 
