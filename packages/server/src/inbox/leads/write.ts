@@ -83,6 +83,12 @@ export interface WriteAssessmentOptions {
    * the assessed person's alone, when only a website visitor gave them.
    */
   contactFacts: boolean;
+  /**
+   * The assessment replaces the earlier ones: a fact it does not have empties the value the inbox wrote,
+   * and a status it does not decide becomes that of a new lead. For a lead whose earlier assessments
+   * were made with emails nobody proved (`job.ts`). Members' values stay, as always.
+   */
+  anew?: boolean;
   /** Who the audit rows name; default the system. */
   actor?: Actor;
   /** The clock of the assessment's time; default the real time. */
@@ -129,6 +135,8 @@ interface WriteRun {
   actor: Actor;
   /** The values of the contact facts may not be written. */
   withoutContact: boolean;
+  /** What the inbox wrote and the assessment does not say goes (`WriteAssessmentOptions.anew`). */
+  anew: boolean;
   /** The fields the store refused a value of; they are left out. */
   refused: Set<string>;
   schema: () => Promise<SchemaView>;
@@ -218,6 +226,7 @@ function writeRun(
     leadId,
     actor: options.actor ?? { userId: null, staffId: null, requestId: 'inbox' },
     withoutContact: !options.contactFacts,
+    anew: options.anew === true,
     refused: new Set(),
     schema: () => (options.schemaOf ?? publishedSchema)(db.tenantId),
   };
@@ -325,7 +334,14 @@ async function valuesFor(
     return fieldId === statusFieldId;
   };
   const values: StoredValues = {};
-  for (const [fieldId, value] of Object.entries(wanted)) {
+  const gone: StoredValues = {};
+  if (run.anew) {
+    for (const [fieldId, value] of Object.entries(row.written)) {
+      if (value === null || fieldId === statusFieldId) continue;
+      gone[fieldId] = fieldId === fields.name ? stands : null;
+    }
+  }
+  for (const [fieldId, value] of Object.entries({ ...gone, ...wanted })) {
     if (!isLeftOut(run, fieldId) && isOurs(fieldId)) values[fieldId] = value;
   }
   if (!isLeftOut(run, statusFieldId)) {
@@ -333,6 +349,8 @@ async function valuesFor(
     const ours = isOurs(statusFieldId);
     if (status && ours) {
       values[statusFieldId] = status === 'qualified' ? options.qualified : options.notAFit;
+    } else if (run.anew && ours && !isEmpty(row.written[statusFieldId])) {
+      values[statusFieldId] = await newStatus(run, true);
     } else if (!isEmpty(current)) values[statusFieldId] = current;
     else values[statusFieldId] = await newStatus(run, ours);
   }

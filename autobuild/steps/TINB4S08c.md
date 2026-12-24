@@ -64,6 +64,10 @@ What a member sees does not change: the mail is on the conversation as before. M
 
 ## For the reviewer (independent: you did not see the work)
 
+Look first at these, added after the build: (a) migration 3634 and the taking back of facts, keys and the not-a-fit mark once a sender is proven: can it remove or change anything a member wrote, run twice, or be set off by a
+stranger against V? (b) `packages/server/test/procedures/inbox-leads.test.ts`, "pages newest first ...", stands at 4.4 to 4.9 s of its 5 s in a full run: make that case do less work for the same assertions (no limit raised, no assertion dropped).
+(c) The contact form (a no-reply From, the visitor in Reply-To) loses its facts once the visitor answers proven. **Do not change that here**: TINB4S08d, the next step, keeps the plain facts, marked as not confirmed. Check only that the message itself, the conversation and every value a member set stay, and that nothing else of the lead is lost.
+
 Write the attacks yourself: with a mail you send from anywhere, can you change V's lead, merge V with yours, get V's words or V's booking, or make staff's mailbox ring without end? Is
 there one definition of the proof, and are the files and hunks taken from the bundle's commit the same as there (`git diff 64dcb4102 -- <file>`)? Does an ordinary customer whose mail server sends no DMARC result lose anything?
 

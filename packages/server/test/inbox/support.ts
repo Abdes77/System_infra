@@ -454,7 +454,10 @@ export function testMessage(input: MessageInput = {}): NormalizedInbound {
   };
 }
 
-/** An inbound email from `from`, in the thread `thread`, as the email adapter normalizes it. */
+/**
+ * An inbound email from `from`, in the thread `thread`, as the email adapter normalizes it: a genuine
+ * one, whose sender the receiving server proved (`email/sender-proof.ts`).
+ */
 export function emailMessage(input: {
   from: string;
   name?: string | null;
@@ -493,7 +496,7 @@ export function emailMessage(input: {
       to: [{ address: 'inbox@example.test', name: null }],
       cc: [],
     },
-    metadata: {},
+    metadata: { senderProven: true },
   };
 }
 

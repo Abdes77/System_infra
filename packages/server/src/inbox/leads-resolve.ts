@@ -18,6 +18,11 @@
 // the visitor has a lead of their own, and joining the two is a suggestion for a member
 // (`unverified_channel_key`, `leads/match.ts`).
 //
+// An email address is weaker than a phone number the provider verified: a message is put on the lead
+// of the address it would be answered at, and anybody can write any address there. Such mail joins the
+// lead as before, for the members to see; but the address counts as verified, which merges two leads
+// without a member, only once a message of it proved its sender (`verifiedIdentitySql`, TINB4S08c).
+//
 // The identity-to-person model follows the source's `upsertContact` / `contact_identities` of
 // `packages/pipeline/src/ingest/ingest.ts` (owner's repository, see THIRD_PARTY.md); its contact
 // is the lead here, and the lookup is by proven keys instead of one identity per contact.
@@ -66,7 +71,7 @@ export const UNPROVEN_KEY_CHANNELS: readonly ChannelKind[] = ['widget'];
  * (`PROVEN_KEY_KINDS`), and nothing on a channel of `UNPROVEN_KEY_CHANNELS`, the one list this is
  * built from. The test channel stands in for email and WhatsApp: its sender fields are signed with
  * the tenant's own channel secret. Only a key verified on both sides merges two leads without a
- * member.
+ * member, and an email channel's only for an identity that `verifiedIdentitySql` holds of.
  */
 export const VERIFIED_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKind[]>> =
   Object.fromEntries(
@@ -83,10 +88,54 @@ export const VERIFIED_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKi
  * existed.
  */
 export const provenIdentitySql = (identity: string): string =>
+  `${identityKindSql(identity)}
+   not in (${UNPROVEN_KEY_CHANNELS.map((kind) => `'${kind}'`).join(', ')})`;
+
+/** The channel kind of the row `identity` of `tenant.inbox_identities`, as SQL; '' when unknown. */
+const identityKindSql = (identity: string): string =>
   `coalesce(${identity}.channel_kind,
      (select ck.kind from tenant.inbox_channels ck
-       where ck.tenant_id = ${identity}.tenant_id and ck.id = ${identity}.channel_id), '')
-   not in (${UNPROVEN_KEY_CHANNELS.map((kind) => `'${kind}'`).join(', ')})`;
+       where ck.tenant_id = ${identity}.tenant_id and ck.id = ${identity}.channel_id), '')`;
+
+/** An SQL condition: the row `identity` of `tenant.inbox_identities` is an email address. */
+export const emailIdentitySql = (identity: string): string =>
+  `${identityKindSql(identity)} = 'email'`;
+
+/**
+ * An SQL condition: the row `message` of `tenant.inbox_messages` is an email the person of its
+ * conversation is proven to have sent. The one reading of `sender_proven` (`email/sender-proof.ts`):
+ * before the message has its place (`seq`) the column does not say yet whose conversation it is in.
+ */
+export const provenMailSql = (message: string): string =>
+  `(${message}.direction = 'in' and ${message}.sender_proven is true and ${message}.seq is not null)`;
+
+/** An SQL condition: an email of the conversation `thread` (of `tenant.inbox_threads`) is proven. */
+export const provenThreadSql = (thread: string): string =>
+  `exists (select 1 from tenant.inbox_messages pm
+            where pm.tenant_id = ${thread}.tenant_id
+              and pm.conversation_id = ${thread}.conversation_id and ${provenMailSql('pm')})`;
+
+/**
+ * An SQL condition: the row `identity` of `tenant.inbox_identities` is a person whose address is
+ * verified. As `provenIdentitySql`, and an email address only with an email that proved its sender. It
+ * says which keys merge without a member and whose emails count (`lead-scope.ts`), never which lead a
+ * message is put on.
+ */
+export const verifiedIdentitySql = (identity: string): string =>
+  `(${provenIdentitySql(identity)} and (not ${emailIdentitySql(identity)}
+      or exists (select 1 from tenant.inbox_threads pt
+                  where pt.tenant_id = ${identity}.tenant_id and pt.identity_id = ${identity}.id
+                    and ${provenThreadSql('pt')})))`;
+
+/** Whether the identity is verified (`verifiedIdentitySql`) by what is stored of it. */
+export async function isVerified(tx: TenantWriteTx, identityId: string): Promise<boolean> {
+  const [row] = await tx.query(
+    `select 1 from tenant.inbox_identities i
+      where i.tenant_id = $1::uuid and i.id = $2::uuid and ${verifiedIdentitySql('i')}`,
+    [tx.tenantId, identityId],
+  );
+  return row !== undefined;
+}
 
 /**
  * The keys a channel proves for the sender of `message`: from the sender fields the adapter
@@ -185,7 +234,10 @@ export interface OtherLead {
   keyKind: LeadKeyKind;
   /** Where the other lead has the key from: its channel, or only what was written to us. */
   source: 'channel' | 'conversation';
-  /** True when both sides proved the key (`VERIFIED_KEY_KINDS`, `provenIdentitySql`). */
+  /**
+   * True when the key is verified there (`verifiedIdentitySql`) and this side's channel verifies its
+   * kind (`VERIFIED_KEY_KINDS`). Whether an email of this side is proven is the caller's to add.
+   */
   verified: boolean;
 }
 
@@ -303,8 +355,8 @@ export async function boundLeadType(db: TenantWriteTx): Promise<string> {
 
 /**
  * Every lead but `except` that holds one of the normalized `keys`, once, with the strongest key it
- * shares: one proven on both sides (its kind is in `verifiedHere`, a channel gave it to the lead,
- * and the identity there is of a proving channel), then one a channel gave, then one found in a
+ * shares: one verified on both sides (its kind is in `verifiedHere`, a channel gave it to the lead,
+ * and the identity there is verified), then one a channel gave, then one found in a
  * conversation; email before phone. Leads named by a proven key first, then the most recently
  * active (by the conversations of proving identities, then by any), then by id, so the order is
  * fixed. `except`: the lead the identity has, which is most often the only one, so a person's
@@ -326,12 +378,13 @@ export async function leadsHolding(
   }>(
     `select h.lead_id, h.kind, h.source, h.verified, h.joins
        from (select distinct on (k.lead_id) k.lead_id, k.kind, k.source,
-                    k.proven and k.kind = any ($4::text[]) as verified,
+                    k.verified and k.kind = any ($4::text[]) as verified,
                     bool_or(k.source = 'channel' and (k.proven or k.kind <> all ($4::text[])))
                       over (partition by k.lead_id) as joins,
                     bool_or(k.proven) over (partition by k.lead_id) as proven
                from (select ik.lead_id, ik.kind, ik.source,
-                            ik.source = 'channel' and ${provenIdentitySql('i')} as proven
+                            ik.source = 'channel' and ${provenIdentitySql('i')} as proven,
+                            ik.source = 'channel' and ${verifiedIdentitySql('i')} as verified
                        from tenant.inbox_identity_keys ik
                        join tenant.inbox_identities i
                          on i.tenant_id = ik.tenant_id and i.id = ik.identity_id
@@ -339,7 +392,7 @@ export async function leadsHolding(
                         and ik.lead_id is distinct from $5::uuid
                         and (ik.kind, ik.value) in (select * from unnest($2::text[], $3::text[]))
                     ) k
-              order by k.lead_id, verified desc, k.source = 'channel' desc, k.kind) h
+              order by k.lead_id, k.verified and k.kind = any ($4::text[]) desc, k.source = 'channel' desc, k.kind) h
        left join tenant.inbox_lead_state s
          on s.tenant_id = $1::uuid and s.lead_id = h.lead_id
       order by h.proven desc,

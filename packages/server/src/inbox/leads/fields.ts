@@ -28,7 +28,7 @@ import { inboxModelTurn } from '../ai/model.ts';
 import { renderHistory } from '../ai/prompt/conversation.ts';
 import { dataLine, lines } from '../ai/prompt/text.ts';
 import type { ChannelKind } from '../channels/contract.ts';
-import { leadScope } from '../lead-scope.ts';
+import { leadProof, leadScope, unprovenMail } from '../lead-scope.ts';
 import { leadTimeline, TIMELINE_LIMIT_MAX } from '../leads.ts';
 import {
   LEAD_KEY_KINDS,
@@ -194,7 +194,8 @@ export function normalizeLeadValue(
  * The last `max` messages of the person of `conversationId` on the lead `leadId`, oldest first,
  * across every platform they used, each marked with its own: the conversations of `leadScope`, so
  * whoever only typed this person's address in the website chat is not in it, nor this person in
- * theirs. Messages that never went out (drafts, skipped, failed) are left out, and the oldest ones
+ * theirs. On a lead with a verified person the emails that proved no sender are left out, and with them
+ * the conversations that hold no other (`../lead-scope.ts`). Messages that never went out (drafts, skipped, failed) are left out, and the oldest ones
  * past `LEAD_HISTORY_MAX_CHARACTERS`. Empty without a scope; `NotFoundError` when the lead is gone.
  */
 export async function leadHistory(
@@ -204,7 +205,8 @@ export async function leadHistory(
   max = LEAD_HISTORY_MAX,
 ): Promise<TurnHistoryItem[]> {
   const { store, bindings: b } = records;
-  const scope = await leadScope(db, input.conversationId, input.leadId);
+  const { verified } = await leadProof(db, input.leadId);
+  const scope = await leadScope(db, input.conversationId, input.leadId, { provenMail: verified });
   if (!scope) return [];
   let platforms: Map<string, ChannelKind> | undefined;
   /** Newest first, as the timeline gives them. */
@@ -218,7 +220,14 @@ export async function leadHistory(
       among: scope.conversationIds,
       ...(cursor === null ? {} : { cursor }),
     });
+    const forged = verified
+      ? await unprovenMail(
+          db,
+          page.items.map((entry) => entry.row.id),
+        )
+      : null;
     for (const entry of page.items) {
+      if (forged?.has(entry.row.id)) continue;
       if (entry.channel === null) platforms ??= await platformsOf(db, scope.conversationIds);
       const item = historyItem(b, entry, platforms?.get(entry.conversationId) ?? 'test');
       if (!item) continue;

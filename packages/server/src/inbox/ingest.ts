@@ -22,7 +22,8 @@
 //      `conversation_command_id`. The thread row exists before the conversation record, so a
 //      second ingest finds it. A row whose conversation id has a thread row is assigned already.
 //      Another lead that holds one of the keys gets a merge suggestion here (`leads/match.ts`);
-//      the ids of those both channels verify go on to step 5.
+//      the ids of those both channels verify go on to step 5. An email address counts as verified
+//      only once a message of it proved its sender (`verifiedIdentitySql`), this one included.
 //   3. Create the records through `inboxRecords(tenantId).store`, each with its stored id and its
 //      own command id (records.md §6.8, §6.14): the lead, the conversation, the message. A record
 //      that exists is not created again; one a parallel ingest is creating with the same id and
@@ -52,6 +53,12 @@
 // `handled_through_seq` with it when nothing else waits, so the AI makes no turn for it; it is
 // stored, shown and notified like any other, and a later message of ours is answered with it in
 // view. Decided here because the message's `metadata` is not kept after step 5.
+// A message its adapter marked `automated` (an email whose From the receiving server calls forged;
+// `inbox_messages.automated`) is stored, shown and notified like any other and makes no automatic
+// turn: the gate of every turn reads the mark (`ai/reply/claim.ts`), and a person is told
+// (`ai/reply/job.ts`). It opts nobody out or in, and a start word by
+// email counts only from a proven sender. `inbox_messages.sender_proven` and `seq` are what
+// `lead-scope.ts` judges the tools of a turn by.
 // A merge of leads (`leads/merge.ts`, TINB4S04) may move the identity to another lead between the
 // steps. The statements that run anyway read its lead again, and step 5 locks the identity and
 // compares: moved, the change is rolled back and steps 3 to 5 run again for the lead it has now, with
@@ -98,6 +105,7 @@ import { applyOptOutWord, optOutWordOf } from './handoff/opt-out.ts';
 import { identityPeople } from './lead-scope.ts';
 import { INBOX_LEADS_MERGE_JOB, reasonOf, suggestMerge } from './leads/match.ts';
 import {
+  isVerified,
   type LeadKey,
   leadLockKeys,
   lockAll,
@@ -155,6 +163,8 @@ interface StagedRow {
   commandId: string;
   receivedAt: string;
   payload: unknown;
+  /** The adapter's mark: no automatic turn answers it (`stage.ts`). */
+  automated: string | null;
 }
 
 /** What step 2 assigned to the message. */
@@ -359,9 +369,10 @@ async function storeUnder(
     (options.now ?? (() => new Date()))(),
   );
 
-  // The opt-out word the message consists of, if any (read before step 5).
+  // The opt-out word the message consists of, if any (read before step 5). A message its adapter
+  // marked (`automated`: a forged sender) says nothing for the person whose address it bears.
   const word =
-    message.kind === 'text'
+    message.kind === 'text' && row.automated === null
       ? optOutWordOf(message.text, (await readAiSettings(ctx.db)).settings.optOut)
       : null;
 
@@ -383,6 +394,7 @@ async function storeUnder(
     word,
     media,
     guarded,
+    { externalId: message.sender.externalId, email: channel.kind === 'email' },
     storing.verifiedSuggestionIds,
   );
 }
@@ -451,8 +463,9 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
       command_id: string;
       received_at: string;
       payload: unknown;
+      automated: string | null;
     }>(
-      `select message_id, channel_id, state, command_id,
+      `select message_id, channel_id, state, command_id, automated,
               to_json(coalesce(received_at, created_at)) #>> '{}' as received_at, payload
          from tenant.inbox_messages
         where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'in'`,
@@ -467,6 +480,7 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
     commandId: row.command_id,
     receivedAt: row.received_at,
     payload: row.payload,
+    automated: row.automated,
   };
 }
 
@@ -599,8 +613,10 @@ async function assignIds(
           state: string;
           conversation_id: string;
           conversation_command_id: string | null;
+          sender_proven: boolean | null;
         }>(
-          `select state, conversation_id, conversation_command_id from tenant.inbox_messages
+          `select state, conversation_id, conversation_command_id, sender_proven
+             from tenant.inbox_messages
             where tenant_id = $1::uuid and message_id = $2::uuid for update`,
           [tx.tenantId, row.messageId],
         );
@@ -680,29 +696,25 @@ async function assignIds(
         );
         candidates = lead.candidates;
         newLead = lead.created;
-        const verifiedSuggestionIds: string[] = [];
-        for (const other of lead.others) {
-          const id = await suggestMerge(tx, {
-            leadId: lead.leadId,
-            otherLeadId: other.leadId,
-            reason: reasonOf(other),
-            keyKind: other.keyKind,
-          });
-          if (!id) continue;
-          mergeSuggestions += 1;
-          if (other.verified) verifiedSuggestionIds.push(id);
-        }
 
         // The open thread (the source's `upsertConversation`); a closed one is never reopened.
         let conversationId: string | null = null;
         let external: string | null = null;
+        let threadOf = identity.id;
         if (threadKey) {
-          const [byKey] = await tx.query<{ conversation_id: string; state: string }>(
-            `select conversation_id, state from tenant.inbox_threads
+          const [byKey] = await tx.query<{
+            conversation_id: string;
+            state: string;
+            identity_id: string;
+          }>(
+            `select conversation_id, state, identity_id from tenant.inbox_threads
               where tenant_id = $1::uuid and channel_id = $2::uuid and external_thread_id = $3`,
             [tx.tenantId, channel.id, threadKey],
           );
-          if (byKey?.state === 'open') conversationId = byKey.conversation_id;
+          if (byKey?.state === 'open') {
+            conversationId = byKey.conversation_id;
+            threadOf = byKey.identity_id;
+          }
           // A closed thread keeps its key; the new conversation is the identity's keyless one.
           else if (!byKey) external = threadKey;
         }
@@ -737,6 +749,26 @@ async function assignIds(
             throw new Error('inbox.ingest: the thread could not be written');
           conversationId = placeholder;
           conversationCommandId = newId();
+        }
+
+        // The other leads with one of the keys (design 13 L5). What this email proves is judged as
+        // step 5 stores it: of its sender, in a thread of their own.
+        const verifiedSuggestionIds: string[] = [];
+        const proves =
+          !lead.others.some((other) => other.verified) ||
+          (staged.sender_proven === true && threadOf === identity.id) ||
+          (await isVerified(tx, identity.id));
+        for (const found of lead.others) {
+          const other = { ...found, verified: found.verified && proves };
+          const id = await suggestMerge(tx, {
+            leadId: lead.leadId,
+            otherLeadId: other.leadId,
+            reason: reasonOf(other),
+            keyKind: other.keyKind,
+          });
+          if (!id) continue;
+          mergeSuggestions += 1;
+          if (other.verified) verifiedSuggestionIds.push(id);
         }
         await tx.query(
           `update tenant.inbox_messages
@@ -832,6 +864,7 @@ async function finish(
   word: 'stop' | 'start' | null,
   media: OutboxEvent | null,
   guarded: boolean,
+  sender: { externalId: string; email: boolean },
   verifiedSuggestionIds: readonly string[],
 ): Promise<Moved | null> {
   const { identityId, leadId } = under;
@@ -861,6 +894,22 @@ async function finish(
                   updated_at = now()
             where tenant_id = $1::uuid and conversation_id = $2::uuid`,
           [tx.tenantId, conversationId, at, guarded],
+        );
+        // The message's place in the thread. A proven sender proves nothing for the person of the
+        // thread when somebody else wrote into it (an email names the thread by a Message-ID).
+        const [placed] = await tx.query<{ sender_proven: boolean | null }>(
+          `update tenant.inbox_messages m
+              set seq = t.message_seq,
+                  sender_proven = case when m.sender_proven
+                                       then coalesce(i.external_id = $4, false)
+                                       else m.sender_proven end
+             from tenant.inbox_threads t
+             left join tenant.inbox_identities i
+               on i.tenant_id = t.tenant_id and i.id = t.identity_id
+            where m.tenant_id = $1::uuid and m.message_id = $2::uuid
+              and t.tenant_id = $1::uuid and t.conversation_id = $3::uuid
+            returning m.sender_proven`,
+          [tx.tenantId, messageId, conversationId, sender.externalId],
         );
         // The identity's row is held until this change ends: a merge moved it before, and then its lead
         // is no longer the one written here, or it does so after, and finds all that was written.
@@ -894,8 +943,10 @@ async function finish(
             dedupeKey: notice.dedupeKey,
           });
         }
-        // The identity's own message opts it out or back in (after `message_seq` moved).
-        return word ? await applyOptOutWord(tx, conversationId, word) : null;
+        // The identity's own message opts it out or back in (after `message_seq` moved). By email
+        // anybody may silence us, but only the person, proven, lets us write to them again.
+        const refused = word === 'start' && sender.email && placed?.sender_proven !== true;
+        return word && !refused ? await applyOptOutWord(tx, conversationId, word) : null;
       },
       audit: (optOut): Json => ({
         conversationId,

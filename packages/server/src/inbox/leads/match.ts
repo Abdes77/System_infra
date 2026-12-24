@@ -1,11 +1,15 @@
 // Matching of leads (docs/design/part-36.md 13 L2 and L5; autobuild/SPEC.md QINB.65): when two
 // leads may be one person, a row of `tenant.inbox_merge_suggestions` records it, once per pair and
 // reason. The reason says how sure it is, and with that who may merge:
-//   shared_channel_key      the channels of both sides verify the key (`VERIFIED_KEY_KINDS`): the
+//   shared_channel_key      the channels of both sides verify the key (`VERIFIED_KEY_KINDS`), an email
+//                           address by an email that proved its sender (`verifiedIdentitySql`): the
 //                           only one that is merged without a member (`merge.ts`), and not even it
-//                           when a member dismissed the pair (`autoMergeableSql`);
+//                           when a member dismissed the pair (`autoMergeableSql`). It is judged again
+//                           before the merge starts (`unprovenPairSql`), and becomes the next reason
+//                           when it does not hold (`toUnverified`);
 //   unverified_channel_key  a channel gave the key to both, but on at least one side a visitor
-//                           only typed it (the widget's start form). When both leads have a proven
+//                           only typed it (the widget's start form), or it is an email address no
+//                           email proved. When both leads have a proven
 //                           person (`leadPeople`), that visitor sits beside one of them and is not
 //                           known to be either: the two may be strangers, and a member has to be told
 //                           so before joining them (TINB4S04, TINB4S08);
@@ -31,6 +35,8 @@ import {
   normalizeKeys,
   type OtherLead,
   otherLeads,
+  provenMailSql,
+  verifiedIdentitySql,
 } from '../leads-resolve.ts';
 
 export { VERIFIED_KEY_KINDS } from '../leads-resolve.ts';
@@ -41,9 +47,9 @@ export const INBOX_LEADS_MERGE_JOB = 'inbox.leads.merge';
 export const INBOX_LEADS_ASSESS_JOB = 'inbox.leads.assess';
 
 /**
- * An SQL condition: the row `suggestion` of `tenant.inbox_merge_suggestions` may be merged without a
- * member. Only an open one of a key both channels verified, and never a pair a member dismissed,
- * for whatever reason: what a member refused, a later key does not undo. A row the merge itself
+ * An SQL condition: the row `suggestion` of `tenant.inbox_merge_suggestions` asks for a merge without a
+ * member, and gets it when the key still counts (`unprovenPairSql`). Only an open one of a key both
+ * channels verified, and never a pair a member dismissed, for whatever reason: what a member refused, a later key does not undo. A row the merge itself
  * dismissed names nobody (`decided_by` null) and does not count.
  */
 export const autoMergeableSql = (suggestion: string): string =>
@@ -54,6 +60,64 @@ export const autoMergeableSql = (suggestion: string): string =>
           and refused.lead_id = ${suggestion}.lead_id
           and refused.other_lead_id = ${suggestion}.other_lead_id
           and refused.state = 'dismissed' and refused.decided_by is not null))`;
+
+/**
+ * An SQL condition: the two leads of the row `suggestion` share a key their channels gave them, and
+ * none that is verified on both sides: on one of them it was only typed, or is an email address no
+ * email proved. Read from what is stored now, so it also judges a suggestion written before the
+ * emails of the pair were, or could be, judged.
+ */
+export const unprovenPairSql = (suggestion: string): string =>
+  `coalesce((select not bool_or(${verifiedIdentitySql('one')} and ${verifiedIdentitySql('two')})
+     from tenant.inbox_identity_keys mine
+     join tenant.inbox_identity_keys theirs
+       on theirs.tenant_id = mine.tenant_id and theirs.kind = mine.kind
+      and theirs.value = mine.value and theirs.lead_id = ${suggestion}.other_lead_id
+      and theirs.source = 'channel'
+     join tenant.inbox_identities one
+       on one.tenant_id = mine.tenant_id and one.id = mine.identity_id
+     join tenant.inbox_identities two
+       on two.tenant_id = mine.tenant_id and two.id = theirs.identity_id
+    where mine.tenant_id = ${suggestion}.tenant_id and mine.lead_id = ${suggestion}.lead_id
+      and mine.source = 'channel'), false)`;
+
+/**
+ * An open `shared_channel_key` suggestion whose key does not count (`unprovenPairSql`) becomes an
+ * `unverified_channel_key` one, which waits for a member; when the pair has one of those already, it is
+ * dropped. An email that proves the address later writes a new one. Nothing while a proven email of the
+ * pair is still being stored, whose own ingest merges it. Answers the ids it changed.
+ */
+export async function toUnverified(tx: TenantWriteTx, suggestionId: string): Promise<string[]> {
+  const [judged] = await tx.query<{ id: string; repeated: boolean }>(
+    `select m.id, exists (
+              select 1 from tenant.inbox_merge_suggestions other
+               where other.tenant_id = m.tenant_id and other.lead_id = m.lead_id
+                 and other.other_lead_id = m.other_lead_id
+                 and other.reason = 'unverified_channel_key') as repeated
+       from tenant.inbox_merge_suggestions m
+      where m.tenant_id = $1::uuid and m.id = $2::uuid and m.state = 'open'
+        and m.reason = 'shared_channel_key' and ${unprovenPairSql('m')}
+        and not exists (
+          select 1 from tenant.inbox_identities i
+            join tenant.inbox_threads t on t.tenant_id = i.tenant_id and t.identity_id = i.id
+            join tenant.inbox_messages coming
+              on coming.tenant_id = t.tenant_id and coming.conversation_id = t.conversation_id
+             and coming.state = 'staged' and coming.sender_proven
+           where i.tenant_id = m.tenant_id and i.lead_id in (m.lead_id, m.other_lead_id))
+        for update of m`,
+    [tx.tenantId, suggestionId],
+  );
+  if (!judged) return [];
+  await tx.query(
+    judged.repeated
+      ? `delete from tenant.inbox_merge_suggestions where tenant_id = $1::uuid and id = $2::uuid`
+      : `update tenant.inbox_merge_suggestions
+            set reason = 'unverified_channel_key', updated_at = now()
+          where tenant_id = $1::uuid and id = $2::uuid`,
+    [tx.tenantId, judged.id],
+  );
+  return [judged.id];
+}
 
 /** Why two leads may be one person (`inbox_merge_suggestions.reason`). */
 export type MergeReason =

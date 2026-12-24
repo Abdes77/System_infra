@@ -22,11 +22,26 @@
 // A removed channel takes nobody out of a scope: its identities keep its kind (`channel_kind`), so
 // a hold or a message there still counts (review repair F-4).
 //
+// Emails (TINB4S08c). Anybody can write any address into an email, so one is on the lead of a person
+// who may not have written it. The members see it there; an assessment of the lead (`leads/job.ts`),
+// which nobody reads before it is on the record, hears it only when it proved its sender
+// (`inbox_messages.sender_proven`). A lead nobody on which is verified (`verifiedIdentitySql`) has only
+// its writer's own emails, and hears them all: `leadProof` says which it is, `leadScope` with
+// `provenMail` leaves out the conversations without a proven email, and `unprovenMail` names the others
+// among messages. The scope a reply reads is not narrowed.
+//
 // Read in the caller's tenant only: every statement names `tx.tenantId`.
 import type { TenantDb } from '@erp/db';
 import { GET_MANY_IDS_MAX } from '@erp/records';
 import { CHANNEL_KINDS, type ChannelKind } from './channels/contract.ts';
-import { type LeadKey, provenIdentitySql } from './leads-resolve.ts';
+import {
+  emailIdentitySql,
+  type LeadKey,
+  provenIdentitySql,
+  provenMailSql,
+  provenThreadSql,
+  verifiedIdentitySql,
+} from './leads-resolve.ts';
 
 /**
  * The identity ids of the scope of a conversation, as a query. Parameters: `$1` the tenant id, `$2`
@@ -108,6 +123,57 @@ export async function identityPeople(
   };
 }
 
+/** An SQL condition: the conversation `thread` is no email one, or has an email that proved its sender. */
+export const heardThreadSql = (thread: string): string =>
+  `(${provenThreadSql(thread)} or not exists (
+      select 1 from tenant.inbox_identities mail
+       where mail.tenant_id = ${thread}.tenant_id and mail.id = ${thread}.identity_id
+         and ${emailIdentitySql('mail')}))`;
+
+/** Whose word an assessment of a lead may take (the head of this file, "Emails"). */
+export interface LeadProof {
+  /** Somebody on the lead is verified, so an email counts only with a proven sender. */
+  verified: boolean;
+  /** An email on the lead has no proven sender. */
+  unprovenMail: boolean;
+}
+
+export async function leadProof(db: TenantDb, leadId: string): Promise<LeadProof> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ verified: boolean; unproven: boolean }>(
+      `select exists (select 1 from tenant.inbox_identities i
+                       where i.tenant_id = $1::uuid and i.lead_id = $2::uuid
+                         and ${verifiedIdentitySql('i')}) as verified,
+              exists (select 1 from tenant.inbox_identities i
+                        join tenant.inbox_threads t on t.tenant_id = i.tenant_id and t.identity_id = i.id
+                        join tenant.inbox_messages m
+                          on m.tenant_id = t.tenant_id and m.conversation_id = t.conversation_id
+                       where i.tenant_id = $1::uuid and i.lead_id = $2::uuid
+                         and ${emailIdentitySql('i')} and m.direction = 'in'
+                         and m.state in ('staged', 'stored') and not ${provenMailSql('m')}) as unproven`,
+      [tx.tenantId, leadId],
+    ),
+  );
+  return { verified: row?.verified === true, unprovenMail: row?.unproven === true };
+}
+
+/** Which of the messages `ids` are emails to us that proved no sender. */
+export async function unprovenMail(db: TenantDb, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.read((tx) =>
+    tx.query<{ message_id: string }>(
+      `select m.message_id from tenant.inbox_messages m
+         join tenant.inbox_threads t
+           on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
+         join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+        where m.tenant_id = $1::uuid and m.message_id = any($2::uuid[]) and m.direction = 'in'
+          and ${emailIdentitySql('i')} and not ${provenMailSql('m')}`,
+      [tx.tenantId, ids],
+    ),
+  );
+  return new Set(rows.map((row) => row.message_id));
+}
+
 export interface LeadScope {
   /** Whether every identity of the lead is in the scope: the lead's record is this person's. */
   whole: boolean;
@@ -119,11 +185,16 @@ export interface LeadScope {
   keys: LeadKey[];
 }
 
-/** The scope of `conversationId` on the lead `leadId` (its record's); null without a thread. */
+/**
+ * The scope of `conversationId` on the lead `leadId` (its record's); null without a thread.
+ * `provenMail`: of its email conversations only those with an email that proved its sender, chosen
+ * before the count is cut, so that no number of forged ones displaces them.
+ */
 export async function leadScope(
   db: TenantDb,
   conversationId: string,
   leadId: string,
+  { provenMail = false }: { provenMail?: boolean } = {},
 ): Promise<LeadScope | null> {
   return db.read(async (tx) => {
     const identities = await tx.query<{
@@ -147,9 +218,11 @@ export async function leadScope(
       [tx.tenantId, leadId, ids],
     );
     const threads = await tx.query<{ conversation_id: string }>(
-      `select conversation_id from tenant.inbox_threads
-        where tenant_id = $1::uuid and identity_id = any($2::uuid[])
-        order by (conversation_id = $3::uuid) desc, last_message_at desc nulls last, conversation_id
+      `select t.conversation_id from tenant.inbox_threads t
+        where t.tenant_id = $1::uuid and t.identity_id = any($2::uuid[])
+          ${provenMail ? `and ${heardThreadSql('t')}` : ''}
+        order by (t.conversation_id = $3::uuid) desc, t.last_message_at desc nulls last,
+                 t.conversation_id
         limit ${GET_MANY_IDS_MAX}`,
       [tx.tenantId, ids, conversationId],
     );

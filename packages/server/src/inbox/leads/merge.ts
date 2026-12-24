@@ -48,6 +48,7 @@ import { type InboxBindings, publishedSchema } from '../binding.ts';
 import { CHANNEL_KINDS } from '../channels/contract.ts';
 import {
   boundLeadType,
+  emailIdentitySql,
   type LeadKey,
   type LeadKeyKind,
   leadLockKeys,
@@ -55,11 +56,17 @@ import {
   normalizeEmailKey,
   normalizePhoneKey,
   provenIdentitySql,
+  verifiedIdentitySql,
 } from '../leads-resolve.ts';
 import { InboxBindingError, inboxRecords } from '../records.ts';
 import { inboxText } from '../text.ts';
 import { type LeadBinding, readLeadBinding } from './binding.ts';
-import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './match.ts';
+import {
+  autoMergeableSql,
+  INBOX_LEADS_ASSESS_JOB,
+  INBOX_LEADS_MERGE_JOB,
+  unprovenPairSql,
+} from './match.ts';
 
 /** How long one run works before it answers `again`. */
 export const MERGE_BUDGET_MS = 15_000;
@@ -99,8 +106,9 @@ const provenLeadSql = (tenant: string, lead: string): string =>
 // ---------- deciding ----------
 
 /**
- * Which of the suggestions `ids` are between strangers: only a visitor's typed key, or what one of
- * them wrote, links two leads that each have a proven person, and no key is proven on both sides. The
+ * Which of the suggestions `ids` are between strangers: only a visitor's typed key, an email address
+ * no email proved, or what one of them wrote, links two leads that each have a proven person, and no
+ * key is verified on both sides (`unprovenPairSql`, whatever the suggestion was written with). The
  * two may be different people, so a member has to say that they are one before their leads are
  * joined. Said of the pair, by all its suggestions of any state, so every suggestion of a pair answers
  * the same, one a member asked for (`member`) too: what the list shows is what `startMerge` refuses.
@@ -118,11 +126,13 @@ export async function betweenStrangers(
           select 1 from tenant.inbox_merge_suggestions said
            where said.tenant_id = $1::uuid and said.lead_id = m.lead_id
              and said.other_lead_id = m.other_lead_id
-             and said.reason in ('unverified_channel_key', 'conversation_key'))
+             and (said.reason in ('unverified_channel_key', 'conversation_key')
+                  or said.reason = 'shared_channel_key' and ${unprovenPairSql('said')}))
         and not exists (
           select 1 from tenant.inbox_merge_suggestions known
            where known.tenant_id = $1::uuid and known.lead_id = m.lead_id
-             and known.other_lead_id = m.other_lead_id and known.reason = 'shared_channel_key')
+             and known.other_lead_id = m.other_lead_id and known.reason = 'shared_channel_key'
+             and not ${unprovenPairSql('known')})
         and ${provenLeadSql('$1::uuid', 'm.lead_id')}
         and ${provenLeadSql('$1::uuid', 'm.other_lead_id')}`,
     [tx.tenantId, [...ids]],
@@ -202,8 +212,8 @@ interface PairRow extends Record<string, unknown> {
  * (`inbox_leads_same`), a lead merged already (`inbox_leads_merged`), a pair under way with the other
  * lead kept, or a suggestion of another pair (`inbox_leads_keep`), a lead another merge is moving now
  * (`inbox_leads_merging`), strangers nobody confirmed (`inbox_leads_strangers`, with the pair's current
- * `peopleKey`), and without a member anything but an open suggestion of a key proven on both sides
- * that no member refused (`inbox_leads_member`).
+ * `peopleKey`), and without a member anything but an open suggestion of a key verified on both sides,
+ * judged now, that no member refused (`inbox_leads_member`).
  *
  * For server code that decides by itself: a confirmation is compared with nothing here. A procedure
  * calls `startMemberMerge`.
@@ -235,7 +245,8 @@ async function decide(
   if (keepId === mergeId) throw refuse('mergeId', 'inbox_leads_same');
   await lockAll(tx, leadLocks(tx.tenantId, keepId, mergeId));
   const pair = await tx.query<PairRow>(
-    `select m.id, m.state, m.keep_lead_id, ${autoMergeableSql('m')} as automatic
+    `select m.id, m.state, m.keep_lead_id,
+            ${autoMergeableSql('m')} and not ${unprovenPairSql('m')} as automatic
        from tenant.inbox_merge_suggestions m
       where m.tenant_id = $1::uuid
         and m.lead_id = least($2::uuid, $3::uuid) and m.other_lead_id = greatest($2::uuid, $3::uuid)
@@ -729,7 +740,7 @@ async function moveIdentities(run: MergeRun, records: MergeRecords): Promise<und
       const own = async (side: Side) => {
         const leadId = side === 'keep' ? run.keepId : run.mergeId;
         const contacts = await contactsOf(tx, records, leads[side]);
-        const origin = await originsOf(tx, [leadId], contacts);
+        const origin = await originsOf(tx, [leadId], contacts, [run.keepId, run.mergeId]);
         return contacts.map((c) => c.fieldId).filter((id) => origin.get(id) !== 'typed');
       };
       cursor.own = { keep: await own('keep'), merge: await own('merge') };
@@ -1134,19 +1145,30 @@ async function contactsOf(
  * or a website visitor a member confirmed; `typed`, only a visitor nobody confirmed. No entry: no
  * key of theirs, so a member wrote it. What was only said in a conversation counts for a value an
  * assessment wrote, and for no other.
+ *
+ * An email address no email proved (`verifiedIdentitySql`) is `typed` too when somebody on the `pair`
+ * is verified: the merged lead is that person's then, and unproven emails give it nothing
+ * (`../lead-scope.ts`). A member who confirmed the address made it theirs, but not what was said in
+ * the emails under it.
  */
 async function originsOf(
   tx: TenantReadTx | TenantWriteTx,
   leadIds: readonly string[],
   contacts: readonly ReachValue[],
+  pair: readonly string[] = leadIds,
 ): Promise<Map<string, 'proven' | 'typed'>> {
   if (contacts.length === 0) return new Map();
   const rows = await tx.query<{ field_id: string; proven: boolean }>(
     `select c.field_id,
-            bool_or(${provenIdentitySql('i')}
-              or exists (select 1 from tenant.inbox_identity_confirmations confirmed
-                          where confirmed.tenant_id = $1::uuid
-                            and confirmed.identity_id = i.id)) as proven
+            bool_or(${verifiedIdentitySql('i')}
+              or ${provenIdentitySql('i')} and not exists (
+                   select 1 from tenant.inbox_identities p
+                    where p.tenant_id = $1::uuid and p.lead_id = any($7::uuid[])
+                      and ${verifiedIdentitySql('p')})
+              or (k.source = 'channel' or not ${emailIdentitySql('i')})
+                 and exists (select 1 from tenant.inbox_identity_confirmations confirmed
+                              where confirmed.tenant_id = $1::uuid
+                                and confirmed.identity_id = i.id)) as proven
        from unnest($3::text[], $4::text[], $5::text[], $6::boolean[])
               as c (field_id, kind, value, assessed)
        join tenant.inbox_identity_keys k
@@ -1162,6 +1184,7 @@ async function originsOf(
       contacts.map((c) => c.kind),
       contacts.map((c) => c.value),
       contacts.map((c) => c.assessed),
+      [...pair],
     ],
   );
   return new Map(rows.map((r) => [r.field_id, r.proven ? 'proven' : 'typed']));
@@ -1212,6 +1235,18 @@ async function finishMerge(run: MergeRun): Promise<MergeResult> {
       [tx.tenantId, run.suggestionId],
     );
     await repointSuggestions(tx, run);
+    // What emails nobody proved said is no key of a verified person (`leadProof`).
+    await tx.query(
+      `delete from tenant.inbox_identity_keys k
+        using tenant.inbox_identities i
+        where k.tenant_id = $1::uuid and k.lead_id = $2::uuid and k.source = 'conversation'
+          and i.tenant_id = k.tenant_id and i.id = k.identity_id
+          and ${emailIdentitySql('i')} and not ${verifiedIdentitySql('i')}
+          and exists (select 1 from tenant.inbox_identities p
+                       where p.tenant_id = $1::uuid and p.lead_id = $2::uuid
+                         and ${verifiedIdentitySql('p')})`,
+      [tx.tenantId, run.keepId],
+    );
     // What waited for this merge, or became mergeable by it.
     const next = await tx.query<{ id: string }>(
       `select m.id from tenant.inbox_merge_suggestions m

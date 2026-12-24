@@ -193,7 +193,7 @@ export const INBOX_HANDOFF = defineNotificationKind({
   bodyKey: 'inbox.handoff.body',
 });
 
-const UNANSWERED_CAUSES = ['limit', 'unreachable', 'opted_out', 'more'];
+const UNANSWERED_CAUSES = ['limit', 'unreachable', 'opted_out', 'more', 'more_messages'];
 
 /** The `cause` of a stored `inbox.unanswered`, or undefined. */
 const unansweredCause = (subject: unknown): string | undefined => {
@@ -210,7 +210,8 @@ const unansweredCause = (subject: unknown): string | undefined => {
  *
  * Of website chats only the first few an hour are told one by one (TINB4S08b). The cause `more` stands
  * for the others: one notice per recipient and hour, about no record, whose `count` is brought up to
- * date. The notice of a held back chat is a row with no channel on, with the hour's id as `window`.
+ * date. `more_messages` is the same for all other channels together (TINB4S08c). The notice of a held
+ * back conversation is a row with no channel on, with the hour's id as `window`.
  */
 export const INBOX_UNANSWERED = defineNotificationKind({
   key: 'inbox.unanswered',
@@ -218,8 +219,10 @@ export const INBOX_UNANSWERED = defineNotificationKind({
   defaults: { inbox: true, email: 'instant', push: true },
   titleKey: 'inbox.unanswered.title',
   bodyKey: 'inbox.unanswered.body',
-  titleKeyOf: (subject) =>
-    unansweredCause(subject) === 'more' ? 'inbox.unanswered.title.more' : undefined,
+  titleKeyOf: (subject) => {
+    const cause = unansweredCause(subject);
+    return cause?.startsWith('more') ? `inbox.unanswered.title.${cause}` : undefined;
+  },
   bodyKeyOf: (subject) => {
     const cause = unansweredCause(subject);
     return cause === undefined ? undefined : `inbox.unanswered.body.${cause}`;

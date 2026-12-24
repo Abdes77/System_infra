@@ -1375,6 +1375,99 @@
       ]
     },
     {
+      "id": "TINB4S08d",
+      "title": "What a contact form says stays on the lead, marked as not confirmed",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Chain session A's decision after S08c: plain facts of an unproven email stay with their source, nothing automatic acts on them; it changes the assessment's write and what a caller sees of a lead; opus at high, with an independent opus review at high because it is isolation between customers (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
+      "depends_on": [
+        "TINB4S08c"
+      ],
+      "covers": [
+        "QINB.65",
+        "QINB.68",
+        "QINB.70"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/leads/unconfirmed-facts.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S08d '(packages/server/test/inbox/leads/unconfirmed-facts\\.test\\.ts)$' 1",
+        {
+          "cmd": "pnpm test packages/server/test/inbox/leads packages/server/test/inbox/binding.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/quota.test.ts packages/server/test/request-path/request-path.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/inbox packages/server/test/notifications",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/merge.test.ts",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S08d.md || { echo 'autobuild/reports/TINB4S08d.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/inbox/leads/merge.test.ts",
+        "packages/server/test/inbox/leads/lead-fields.test.ts",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/labelled.ts",
+        "packages/server/test/inbox/leads/write.test.ts",
+        "packages/server/test/inbox/leads/job.test.ts",
+        "packages/server/test/procedures/inbox.test.ts",
+        "packages/server/test/procedures/inbox-admin.test.ts",
+        "packages/server/test/procedures/inbox-ai.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/inbox/ai/lead-scope.test.ts",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/procedures/inbox-channels-2.test.ts",
+        "packages/server/test/inbox/ai/emergency.test.ts",
+        "packages/server/test/inbox/leads/decision-maker.test.ts",
+        "packages/server/test/inbox/ai/cannot-answer.test.ts"
+      ]
+    },
+    {
       "id": "TINB4S09",
       "title": "Hardening: attack cases, permission matrix, independent whole-track review",
       "milestone": "M5",
@@ -1383,7 +1476,7 @@
       "effort": "high",
       "why": "Writing attacks against the track's code and repairing what they find is judgment; opus at high; its review is the independent whole-track review docs/REQUIREMENTS.md section 12 requires, focused on the seams and on what had no independent review, opus at high instead of Fable (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
       "depends_on": [
-        "TINB4S08c"
+        "TINB4S08d"
       ],
       "covers": [
         "QINB.70"
@@ -1393,7 +1486,7 @@
           "cmd": "pnpm test packages/server/test/inbox packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/server/test/ai packages/permissions/test/matrix/part-36.test.ts packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts",
           "timeout_s": 1800
         },
-        "test $(grep -oE \"it\\(.TINB4 attack [0-9]+:\" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 14",
+        "test $(grep -oE \"it\\(.TINB4 attack [0-9]+:\" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 15",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -1527,7 +1620,7 @@
         "test -z \"$(git diff --stat origin/main -- e2e)\"",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/findings.mjs --schema",
-        "for i in 01 03 04 06 06b 06c 06d 07a 07b 08 08b 08c 09; do test -s autobuild/reports/TINB4S$i.review.md || { echo \"missing review of TINB4S$i\"; exit 1; }; done",
+        "for i in 01 03 04 06 06b 06c 06d 07a 07b 08 08b 08c 08d 09; do test -s autobuild/reports/TINB4S$i.review.md || { echo \"missing review of TINB4S$i\"; exit 1; }; done",
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S10.md || { echo 'autobuild/reports/TINB4S10.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": null,

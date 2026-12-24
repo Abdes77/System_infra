@@ -1387,6 +1387,11 @@ export const inboxMessages = tenantSchema.table(
     failedAt: at('failed_at'),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    // Inbound only (3618): the proof of an email's sender, the mark that keeps the AI off, and the
+    // thread's `message_seq` the message got.
+    senderProven: boolean('sender_proven'),
+    automated: text('automated'),
+    seq: integer('seq'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.messageId] }),
@@ -1606,6 +1611,8 @@ export const inboxLeadAssessments = tenantSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
     /** The time of the last assessment, also of one that changed nothing on the record. */
     assessedAt: at('assessed_at'),
+    /** What the row and the record hold was made with emails nobody proved (3634). */
+    fromUnproven: boolean('from_unproven').notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.leadId] }),

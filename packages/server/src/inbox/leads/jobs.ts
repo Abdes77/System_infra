@@ -5,7 +5,8 @@
 //
 // The event names only a suggestion of the run's tenant; everything else is read again. A `merging`
 // one is resumed (`mergeLeads`). An `open` one is started without a member only when
-// `autoMergeableSql` says so, a lead binding is stored and neither lead is won, lost or merged;
+// `autoMergeableSql` says so and the key still counts on both sides (`unprovenPairSql`; else it is left
+// to a member, `toUnverified`), a lead binding is stored and neither lead is won, lost or merged;
 // the start queues the job again, and that run merges. Anything else ends without a write, so an
 // event sent twice, or too early, changes nothing.
 //
@@ -23,7 +24,13 @@ import { INBOX_MESSAGE_STORED } from '../ingest.ts';
 import { InboxBindingError, inboxRecords } from '../records.ts';
 import { readLeadBinding } from './binding.ts';
 import { assessAsked } from './job.ts';
-import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './match.ts';
+import {
+  autoMergeableSql,
+  INBOX_LEADS_ASSESS_JOB,
+  INBOX_LEADS_MERGE_JOB,
+  toUnverified,
+  unprovenPairSql,
+} from './match.ts';
 import { type MergeOptions, mergeLeads, startMerge } from './merge.ts';
 
 export { INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB };
@@ -65,6 +72,7 @@ interface Suggested extends Record<string, unknown> {
   other_lead_id: string;
   keep_lead_id: string | null;
   automatic: boolean;
+  unproven: boolean;
 }
 
 /**
@@ -80,7 +88,7 @@ export async function mergeSuggested(
   const [row] = await ctx.db.read((tx) =>
     tx.query<Suggested>(
       `select m.id, m.state, m.lead_id, m.other_lead_id, m.keep_lead_id,
-              ${autoMergeableSql('m')} as automatic
+              ${autoMergeableSql('m')} as automatic, ${unprovenPairSql('m')} as unproven
          from tenant.inbox_merge_suggestions m
         where m.tenant_id = $1::uuid and m.id = $2::uuid`,
       [tx.tenantId, suggestionId],
@@ -94,7 +102,32 @@ export async function mergeSuggested(
     });
     return result.state === 'again' ? { again: { afterSeconds: result.afterSeconds } } : undefined;
   }
-  if (row?.automatic) await startAutomatic(ctx, row, options);
+  if (!row?.automatic) return;
+  if (row.unproven) await leaveToMember(ctx, row.id);
+  else await startAutomatic(ctx, row, options);
+}
+
+/** Thrown inside a change that has nothing to write. */
+class NothingToChange extends Error {}
+
+/** An automatic suggestion whose key an email has yet to prove waits for a member from now on. */
+async function leaveToMember(ctx: JobContext, suggestionId: string): Promise<void> {
+  try {
+    await commitChange(ctx.db, {
+      actor: ctx.actor,
+      action: 'inbox.leads.merge.unverified',
+      object: { kind: 'inbox_merge_suggestion', id: suggestionId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        if ((await toUnverified(tx, suggestionId)).length === 0) throw new NothingToChange();
+      },
+      audit: () => ({ reason: 'unverified_channel_key' }),
+      events: () => [{ topic: 'inbox.leads.merge.unverified', payload: { suggestionId } }],
+    });
+  } catch (error) {
+    if (!(error instanceof NothingToChange)) throw error;
+  }
 }
 
 /** Starts the merge of an open suggestion without a member; the older lead record is kept. */

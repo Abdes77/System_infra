@@ -30,10 +30,10 @@
 // the messages stay unanswered for a later run. Staff are told too of the messages of a writer who
 // opted out, whom the AI never answers, but not of a message that is only a stop or start word; and
 // of a message still unanswered when its writer opted out (the ingest marks it handled with the word).
-// TINB4S08b: of the website chats only the first few an hour are told one by one (`handoff.ts`), but
-// never an emergency the model named: when its call breaks off after that, or its turn cannot be
-// written, staff of a website chat are told of it at once, by the handover's notice, and the
-// attempt that hands over does not tell them again.
+// TINB4S08b: of the website chats only the first few an hour are told one by one, and of all other
+// channels together the first thirty (TINB4S08c; `handoff.ts`), but an emergency the model named is never
+// held back: when its call breaks off after that, or its turn cannot be written, staff are told of it at
+// once, by the handover's notice, and the attempt that hands over does not tell them again.
 // TINB3S07: an event `job.inbox.reply { conversationId, optOut, seq }` (the ingest's, after a stop
 // or start word changed the identity) is answered once with the catalog confirmation instead
 // (`answerOptOut` of `../../handoff/opt-out.ts`); a handover tells the members (`inbox.handoff`,
@@ -65,7 +65,6 @@ import { answerOptOut, optOutRequestOf, optOutWordOf } from '../../handoff/opt-o
 import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
 import { readLeadBinding } from '../../leads/binding.ts';
 import { type InboxLeadSettings, readLeadSettings } from '../../leads/settings.ts';
-import { UNPROVEN_KEY_CHANNELS } from '../../leads-resolve.ts';
 import { type InboxRecords, inboxRecords } from '../../records.ts';
 import { type InboxAiSettings, readAiSettings } from '../settings.ts';
 import { type CannotAnswerCause, NoticeNotDue, withNotice, withoutWord } from './cannot-answer.ts';
@@ -248,7 +247,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       }
     }
   } catch (error) {
-    if (emergency) await emergencyNow(ctx, records, claim, gate.channelKind);
+    if (emergency) await emergencyNow(ctx, records, claim);
     await giveUp(ctx, records, claim, cause);
     throw error;
   }
@@ -280,13 +279,13 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       await releaseLease(ctx, claim);
       if (error.reason === 'paused') await mirrorAiState(records, conversationId, 'paused');
       if (error.reason === 'opted_out') {
-        if (emergency) await emergencyNow(ctx, records, claim, gate.channelKind);
+        if (emergency) await emergencyNow(ctx, records, claim);
         else if (cause !== null) await tellUnanswered(ctx, conversationId, cause, notice);
       }
       return;
     }
     await undoQueued(ctx, conversationId, turnId);
-    if (emergency) await emergencyNow(ctx, records, claim, gate.channelKind);
+    if (emergency) await emergencyNow(ctx, records, claim);
     await giveUp(ctx, records, claim, cause, turnId);
     throw error;
   }
@@ -387,17 +386,14 @@ async function giveUp(
 }
 
 /**
- * Staff of a website chat are told now of the emergency the model named, whatever comes of the
- * message: a later attempt may reach no model and know of none, and the cap of the website chats
- * would hold its notice back. On other channels nothing is held back, and the last attempt tells.
+ * Staff are told now of the emergency the model named, whatever comes of the message: a later attempt
+ * may reach no model and know of none, and the cap of its channels could hold its notice back.
  */
 async function emergencyNow(
   ctx: JobContext,
   records: InboxRecords | null,
   claim: ReplyClaim,
-  channelKind: string,
 ): Promise<void> {
-  if (!UNPROVEN_KEY_CHANNELS.includes(channelKind as ChannelKind)) return;
   try {
     await tellEmergency(ctx, claim, await noticeOf(ctx, records, claim.conversationId));
   } catch {
