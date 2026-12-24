@@ -325,22 +325,26 @@ describe('repeats, races and kills', () => {
       [at('11:25:00'), 6],
       [at('11:35:00'), 4],
       [at('11:36:00'), 4],
+      [at('11:45:00'), 5],
     ]);
     const report = await behindAnOpenRun(async () => {
-      // The second run sees more in the first slot, less in the next one, and in the third a lower
-      // sum with a higher second.
+      // The second run sees more in the first slot, less in the next one, in the third a lower sum
+      // with a higher second, and in the fourth a higher sum with a lower second.
       await sent('google', [
         [at('11:15:00'), 5],
         [at('11:25:00'), 2],
         [at('11:35:00'), 6],
         [at('11:36:00'), 0],
+        [at('11:45:00'), 3],
+        [at('11:46:00'), 3],
       ]);
     });
-    expect(report.units).toBe(2);
-    expect((await of('google')).slice(0, 3)).toEqual([
+    expect(report.units).toBe(3);
+    expect(await of('google')).toEqual([
       ['11:10', 5, 5],
       ['11:20', 6, 6],
       ['11:30', 8, 6],
+      ['11:40', 6, 5],
     ]);
   });
 

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:58:41Z",
   "runner": "01LiNex1VNaA1EefeMrQ1pXp",
   "lean": true,
-  "current": {
-    "id": "TADOS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "592c6b5c6a06cbffc992544d4ff7a01f98a96288",
-    "issued": false,
-    "issued_at": "2026-12-24T21:42:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADOS03": {
       "status": "done",
@@ -52,8 +43,12 @@
       "attempts": 0
     },
     "TADOS05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T22:57:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADOS06": {
       "status": "todo",
@@ -135,5 +130,6 @@
     "TADOS19"
   ],
   "watchdog": "trig_01RbEeyHCzrewAM5PhxcmtxM",
-  "runner_started_at": "2026-12-23T00:58:44Z"
+  "runner_started_at": "2026-12-23T00:58:44Z",
+  "reason": "waits for TADG, TADB (TADOS06)"
 }
