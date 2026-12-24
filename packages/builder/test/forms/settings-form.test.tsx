@@ -382,6 +382,20 @@ describe('widgets', () => {
     expect(seen.at(-1)?.value.recordId).toEqual({ value: 'abc' });
   });
 
+  it('an optional operand emptied again is no setting: `meetings` shows its list, not one booking', async () => {
+    const seen = await show(registry.get('meetings') as AnyBlockDefinition, {});
+    const kind = byLabel(view.host, 'Kind');
+    await setValue(view.host.querySelector('input[aria-label="Record id"]'), TITLE);
+    expect(seen.at(-1)).toEqual({ value: { bookingId: { value: TITLE } }, valid: true });
+    await setValue(view.host.querySelector('input[aria-label="Record id"]'), '');
+    expect(seen.at(-1)).toEqual({ value: {}, valid: true });
+    // The other kind can still be chosen, and left again.
+    await setValue(kind, 'var');
+    expect(seen.at(-1)).toEqual({ value: { bookingId: { var: '' } }, valid: false });
+    await setValue(kind, 'value');
+    expect(seen.at(-1)).toEqual({ value: {}, valid: true });
+  });
+
   it('an expression hint opens the expression editor on the fields of the chosen type', async () => {
     const list = registry.get('list') as AnyBlockDefinition;
     const seen = await show(list, SAMPLES.list as Settings);
