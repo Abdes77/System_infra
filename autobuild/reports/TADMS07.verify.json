@@ -1,0 +1,20 @@
+{
+ "step": "TADMS07",
+ "at": "2026-12-24T12:00:26.501Z",
+ "exit": 0,
+ "seconds": 2926,
+ "files": 2299,
+ "tests": 91617,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "97c78eb483ef0d1be7a9f66c0b3c1107c34ea69494a2d86702fb5c169d64dafb",
+ "code": {
+  "packages/ads-wire-tiktok/src/identities.ts": "4f6c48eab2eb7439151d913728fc046f8ae7bdd27154c0f1ee45334a7f62e0f4",
+  "packages/ads-wire-tiktok/src/index.ts": "3e784e14b4616dc1759a494d4577d752712e0d4492cda9d7e876c6bfbd92c6f1",
+  "packages/ads-wire-tiktok/src/notes.ts": "ab15ef4954f9ba31acb32dd6e690d298f35ed9cb1c3c1ae7ce2d247dc0ce0882",
+  "packages/ads-wire-tiktok/src/transactions.ts": "52ddc1034c71d0b6cba59f0d334c2ce3284b8d4e751245cc3b12e48a4e2b8bdc",
+  "packages/ads-wire-tiktok/test/members.test.ts": "7a295474246343dbdcb5d83eae83b516549cdba13bc4334549478fbb70215e90",
+  "packages/ads-wire-tiktok/test/transactions.test.ts": "854d0d13f8acf71320fcc0ed6faaf6790e283e2f544c6cf562e7d586e03c4808",
+  "packages/server-admin/test/lifecycle/alert-rules.test.ts": "aa69f4842cd88dacbe0756bc486a322d08c558dd1005c8b05865061b38d621c6"
+ }
+}

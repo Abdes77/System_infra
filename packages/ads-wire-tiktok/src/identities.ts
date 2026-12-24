@@ -6,7 +6,7 @@ import { operation } from './operation.ts';
 import { checkPage, readRows } from './paging.ts';
 import { checkId, refuse } from './refuse.ts';
 import { get } from './request.ts';
-import type { Page, Paged, WireContext, WireIdentity } from './wire.ts';
+import type { Page, Paged, WireContext, WireError, WireIdentity } from './wire.ts';
 
 export type Identity =
   | { type: 'TT_USER' | 'CUSTOMIZED_USER'; id: string }
@@ -65,6 +65,31 @@ function canAdvertise(row: unknown, stage: Stage): boolean {
   return status === 'AVAILABLE' && at(row, 'can_push_video') !== false;
 }
 
+/**
+ * One row of TikTok's list, asked for with the type of `stage`: its identity, null for a row that
+ * is left out, or what it lacks.
+ */
+export function readIdentityRow(
+  row: unknown,
+  stage: Stage,
+): { ok: true; item: WireIdentity | null } | { ok: false; error: WireError } {
+  const type = textAt(row, 'identity_type');
+  if (type === undefined) return { ok: false, error: missing('identity_type') };
+  if (type !== TYPES[stage] || !canAdvertise(row, stage)) return { ok: true, item: null };
+  const id = textAt(row, 'identity_id') ?? idAt(row, 'identity_id') ?? '';
+  if (!IDENTITY_ID.test(id)) return { ok: false, error: missing('identity_id') };
+  const name = textAt(row, 'display_name');
+  if (name === undefined) return { ok: false, error: missing('display_name') };
+  let identity: Identity;
+  if (type === 'BC_AUTH_TT') {
+    // Asked with one Business Center, TikTok may name others too, so ours is no stand-in.
+    const bcId = idAt(row, 'identity_authorized_bc_id');
+    if (bcId === undefined) return { ok: false, error: missing('identity_authorized_bc_id') };
+    identity = { type, id, bcId };
+  } else identity = { type: TYPES[stage] as 'TT_USER' | 'CUSTOMIZED_USER', id };
+  return { ok: true, item: { id: identityText(identity), name, kind: 'identity' } };
+}
+
 export const listIdentities = operation<Page, Paged<WireIdentity>>({
   effect: 'read',
   build(ctx, { cursor }) {
@@ -85,23 +110,9 @@ export const listIdentities = operation<Page, Paged<WireIdentity>>({
     if (!read.ok) return read;
     const items: WireIdentity[] = [];
     for (const row of read.rows) {
-      const type = textAt(row, 'identity_type');
-      if (type === undefined) return { ok: false, error: missing('identity_type') };
-      if (type !== TYPES[stage] || !canAdvertise(row, stage)) continue;
-      const id = textAt(row, 'identity_id') ?? idAt(row, 'identity_id') ?? '';
-      if (!IDENTITY_ID.test(id)) return { ok: false, error: missing('identity_id') };
-      const name = textAt(row, 'display_name');
-      if (name === undefined) return { ok: false, error: missing('display_name') };
-      let identity: Identity;
-      if (type === 'BC_AUTH_TT') {
-        // Asked with one Business Center, TikTok may name others too, so ours is no stand-in.
-        const bcId = idAt(row, 'identity_authorized_bc_id');
-        if (bcId === undefined) {
-          return { ok: false, error: missing('identity_authorized_bc_id') };
-        }
-        identity = { type, id, bcId };
-      } else identity = { type: TYPES[stage] as 'TT_USER' | 'CUSTOMIZED_USER', id };
-      items.push({ id: identityText(identity), name, kind: 'identity' });
+      const one = readIdentityRow(row, stage);
+      if (!one.ok) return one;
+      if (one.item !== null) items.push(one.item);
     }
     const following = stagesOf(ctx)[stagesOf(ctx).indexOf(stage) + 1];
     let nextCursor: string | null = null;

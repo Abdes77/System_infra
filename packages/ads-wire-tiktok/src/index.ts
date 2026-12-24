@@ -21,6 +21,8 @@ import { MAX_RESULTS, sendResults } from './results.ts';
 import type { AdsWire } from './wire.ts';
 
 export { WIRE_NOTES } from './notes.ts';
+export type { ManagedExtras, TransferEntry } from './transactions.ts';
+export { managedExtras } from './transactions.ts';
 export type * from './wire.ts';
 
 /** A member TikTok cannot serve is left out, so that asking for it (`in`) answers false. */

@@ -115,13 +115,15 @@ describe('the members of the wire', () => {
 });
 
 describe('the exports of the package', () => {
-  it('are wire and WIRE_NOTES, and the types of wire.ts', () => {
-    expect(Object.keys(index).sort()).toEqual(['WIRE_NOTES', 'wire']);
+  it('are wire, WIRE_NOTES and managedExtras, and the types of wire.ts and transactions.ts', () => {
+    expect(Object.keys(index).sort()).toEqual(['WIRE_NOTES', 'managedExtras', 'wire']);
     const code = readFileSync(join(src, 'index.ts'), 'utf8');
     expect(code.match(/^export .*$/gm)?.sort()).toEqual([
       'export const wire: AdsWire = {',
       "export type * from './wire.ts';",
+      "export type { ManagedExtras, TransferEntry } from './transactions.ts';",
       "export { WIRE_NOTES } from './notes.ts';",
+      "export { managedExtras } from './transactions.ts';",
     ]);
   });
 

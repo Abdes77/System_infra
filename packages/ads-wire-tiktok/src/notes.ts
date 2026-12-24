@@ -536,3 +536,66 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     ].join(' '),
   },
 };
+
+/**
+ * The same for the operations of `managedExtras` (transactions.ts). They are no members of the
+ * wire, so they are not in `WIRE_NOTES`.
+ */
+export const EXTRA_NOTES: Readonly<Record<string, WireNote>> = {
+  listTransfers: {
+    page: 'https://business-api.tiktok.com/portal/docs?id=1792849810925569',
+    read: '2026-12-23',
+    confirmed: false,
+    note: [
+      'Every entry that moved the balance is passed on; transfer is true for INCREASE_BALANCE and',
+      'DECREASE_BALANCE alone. BILL_PAYMENT and card verification with amount_type OTHER are left out.',
+      'deltaMinor is from subtotal (without tax), outOfCenterMinor from amount, the sign from amount_type;',
+      'at is create_time in the zone of timezone. from to to is at most 363 days, asked one day wider at',
+      'each end. A page that is not as full as TikTok counts, a count that changed since page 1 and an id',
+      'twice on a page are errors. Not confirmed: which types are transfers, above all that',
+      'DECREASE_BALANCE is never cost or tax; under which type money comes back at a closing; that',
+      'amounts carry no sign of their own; the zone of create_time and of start_time and end_time; whether an end_time in the future is taken.',
+    ].join(' '),
+  },
+  transferRoom: {
+    page: 'https://business-api.tiktok.com/portal/docs?id=1739939106470913',
+    read: '2026-12-23',
+    confirmed: false,
+    note: [
+      'min_transferable_amount.cash_amount (rounded up) and transferable_amount (rounded down) of',
+      '/advertiser/balance/get/, asked with page_size 1 and all six fields. Both are null unless the list',
+      'holds exactly the account asked for; a payment portfolio gives no largest amount back. Not',
+      'confirmed: the form of cash_amount; whether transferable_amount counts vouchers.',
+    ].join(' '),
+  },
+  closeAccount: {
+    page: 'https://business-api.tiktok.com/portal/docs?id=1752349244331009',
+    read: '2026-12-23',
+    confirmed: false,
+    note: [
+      'An id in failed_infos is a refusal although code is 0; success only when the account stands in',
+      'disabled_advertiser_ids alone. Closing cannot be undone. Not confirmed: the form of the answer (the',
+      'page has no example), and whether failed_infos is absent or empty on success.',
+    ].join(' '),
+  },
+  listTrades: {
+    page: 'https://business-api.tiktok.com/portal/docs?id=1883256234796033',
+    read: '2026-12-23',
+    confirmed: true,
+    note: [
+      'Only rows with is_selectable true, asked with lang=en (the default is Chinese). The parent of a row',
+      'may be a row that is not in the list. No account and no pages.',
+    ].join(' '),
+  },
+  listLinkedIdentities: {
+    page: 'https://business-api.tiktok.com/portal/docs?id=1740218420781057',
+    read: '2026-12-23',
+    confirmed: false,
+    note: [
+      '/identity/get/ with identity_type BC_AUTH_TT and our Business Center, for one advertising account.',
+      'The list names the TikTok accounts of every tenant, so only one compared answer may leave the server.',
+      'Not confirmed: that every linked account of the Business Center stands in it, how soon a new link',
+      'shows, and that total_number counts the rows of this kind.',
+    ].join(' '),
+  },
+};
