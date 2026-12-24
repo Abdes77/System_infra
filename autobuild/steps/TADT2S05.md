@@ -58,8 +58,9 @@ corrected where a name differs, and whatever is missing is known before a line i
        to be missing: `creative/cta/recommend/`, `creative/portfolio/create/` and the member `asset_ids`. TADT2S06 adds them, not you.
      - Is TADM's row of `sendManager` for `/identity/get/` there, and did TADMS07b close that path for managed rows with every `identity_type`?
      - Does the core hand over `objects` with **every** request of a managed account, an empty list too?
-     - **The lead file of a managed account**: form and task are objects at the door, so `listLeads` with `objectIds` `[]` (Q41.1579 point 4) is refused
-       there, with and without `objects`. Does the merged core or TADI have a way? If not, ask for one.
+     - **The lead file**: settled on 24 December 2026, in the brief of TADT2S16: `[form]` for the request that makes the task, `[form, task]` for the
+       file, and `owned` says yes to a task only when the reader's own state holds it for the same tenant, account and form. TADI and TADS build it. Say
+       whether it is in `main`, with file and line.
      What is missing stands under `For the chain session:` too.
   2. **The points 1 to 10 of Q41.1519**, and what contract 5.16 calls TADS's: the wait of `unknown_budget`, `budget_unknown`, `budget_unreadable`,
      `created_twice`, the pause of a create that came out different with nothing made under it, the stops read again, `pauseCampaign`,

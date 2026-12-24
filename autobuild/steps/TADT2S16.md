@@ -20,12 +20,11 @@ waits for.
 ## Owns
 
 - `packages/server/test/advertising/platforms/tiktok/{leads,results}.test.ts`
-- `packages/server/src/advertising/leads/read.ts` (TikTok's lead file; only when TADI is in `main`)
 - `packages/server/test/advertising/leads/` (added cases)
 
 ## Do not change
 
-- TADI's reading for other platforms, its proof of a Page, its tables; TADC's consent rule; TikTok's notification (Q41.1584 point 4: `leadHook` is not
+- `packages/server/src/advertising/` as a whole: TADI's reader and state (`leads/`), its proof of a Page, its tables; `owned`; TADC's consent rule; TikTok's notification (Q41.1584 point 4: `leadHook` is not
   registered)
 - `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to change and the report
   says so (`Also changed:`).
@@ -35,15 +34,17 @@ waits for.
 - **Either order works.** `leads.test.ts` and `results.test.ts` look whether `advertising/leads/` and `advertising/results/` exist. There: every case
   runs, and leaving one out fails. Not there: the test prints and the report has the line `leads: waits for TADI` or `results: waits for TADC`, and
   passes. The closing message carries that line.
-- **The lead file** (Q41.1579 point 4). TikTok's waiting request names form and task together; a `task_id` stands in no table of ours. So `listLeads`
-  has `objectIds` `[]` on **every** page, and in its place the reader asks `owned` for the **form's** id before **each** request and sends nothing on
-  a no. An edit in `leads/read.ts` behind `'tiktok'`; when TADI is not merged, the exact lines stand in the report under `For TADI:` and TADI makes
-  them.
-- **The lead file of a managed account.** The door in `main` (`60cd040ec`, tried on 24 December 2026) refuses it with `[]`: form and task are objects
-  there, so an empty list is `other_object`, and no `objects` at all is `wrong_account` for a managed row. For a connected row `[]` works, because the
-  core then hands over no `objects`. The report of TADT2S05 says what the chain session settled. The door is not loosened, `owned` never says yes to
-  a task that this same reading did not make, and the question for the form stays. If nothing is settled: `STATUS: BLOCKED` with the
-  exact need.
+- **The lead file, of a managed and of a connected account** (decided by the chain session on 24 December 2026; it replaces Q41.1579 point 4):
+  - The request that makes the download task names the form: `objectIds` `[form]`, owned by the mirror.
+  - The reader keeps the task id that TikTok answered, with tenant, account and form, in its own state.
+  - The request that fetches the file, on every page: `objectIds` `[form, task]`. `owned` says yes for a task id only when that state holds it for the
+    same tenant, account and form. Never `[]`, and never a task id from another call's answer.
+  - **TADI builds the state and the reader, TADS the answer of `owned` for a task. This step builds nothing of it** and does not loosen the door. It
+    checks it with attack cases, each with 0 requests sent for the foreign id: B's task id in A's request under one manager, and under one sign-in; a
+    task id of A's other account; a task id of another form; a task id that was never stored. Control: the honest read passes for both kinds of row.
+  - TADI is in `main` without this, or TADS's `owned` does not answer for a task: `STATUS: BLOCKED` with the exact need. TADI is not in `main` at all:
+    the line `leads: waits for TADI` (Q41.1513), and the cases are named in it.
+  - When TADI or TADS settled it in another way that the chain session passed on, theirs stands: the same attacks, their shape.
 - Leads: over three regions each once; the same twice; a list that breaks off starts again at `cursor: null` with the same `from`; the next `from` is
   never later than the start of the last read; a form of another tenant; a form that changes its tenant between two pages; `ad_id` is a creative's and
   matches none of our ads, and the lead still arrives.
@@ -57,7 +58,8 @@ waits for.
 ## Done when
 
 - `node autobuild/steps/tadt2-checks.mjs waits` passes: the cases ran, or the line stands in the report, and never both
-- with TADI: T1's reader asked for T2's form sends nothing, on the first page and in the middle; the other platforms' lead tests pass unchanged
+- with TADI: T1's reader asked for T2's form sends nothing, on the first page and in the middle; the other platforms' lead tests pass unchanged; every
+  attack with a foreign task id sends nothing
 - no plain e-mail address or phone number in any request, log line or row outside TADI's sealed fields
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr`, `node autobuild/steps/tadt2-checks.mjs contract`, `node
   autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests

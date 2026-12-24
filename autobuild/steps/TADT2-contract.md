@@ -236,6 +236,9 @@ No other pair: every later step uses the database, or needs the one before. At m
     approved reads back with review `unknown`: a comparison with the platform's truth expects exactly that, for a paused object only. A campaign with
     review `limited` makes the speaker throw, because TikTok has no word for it: no world gives a campaign that review; ad groups and ads may have it.
     The parts keep tasks, events and counts: each simulated platform gets a speaker of its own, made from `newParts()`, never from `PARTS`.
+24. **The lead file** (chain session, 24 December 2026) replaces Q41.1579 point 4: `[form]` for the request that makes the task, `[form, task]` for the
+    file; `owned` knows a task only from the reader's own state, for the same tenant, account and form; never `[]`. TADI and TADS build it, TADT2S16
+    only attacks it.
 
 ## 6. Names and shapes
 
