@@ -106,24 +106,25 @@ const known = (event: Stripe.Event, tenantId: string): Made => ({
 });
 
 /** The event of a paid session of a signup, a workspace without one, or one that has another. */
-const session = (of: 'signup' | 'workspace' | 'second', type: string) => async (): Promise<Made> => {
-  if (of === 'signup') {
-    const signup = await startSignup(1);
-    const id = await straySession(rig, signup);
+const session =
+  (of: 'signup' | 'workspace' | 'second', type: string) => async (): Promise<Made> => {
+    if (of === 'signup') {
+      const signup = await startSignup(1);
+      const id = await straySession(rig, signup);
+      await paySession(rig, id);
+      const tenantId = async () => {
+        const made = await tenantOf(signup.id);
+        workspaces.push(made);
+        return made;
+      };
+      return { event: await sessionEvent(rig, id, type), tenantId };
+    }
+    const workspace = of === 'second' ? await paidWorkspace() : await freeWorkspace(rig);
+    workspaces.push(workspace.tenantId);
+    const id = await workspaceSession(rig, workspace);
     await paySession(rig, id);
-    const tenantId = async () => {
-      const made = await tenantOf(signup.id);
-      workspaces.push(made);
-      return made;
-    };
-    return { event: await sessionEvent(rig, id, type), tenantId };
-  }
-  const workspace = of === 'second' ? await paidWorkspace() : await freeWorkspace(rig);
-  workspaces.push(workspace.tenantId);
-  const id = await workspaceSession(rig, workspace);
-  await paySession(rig, id);
-  return known(await sessionEvent(rig, id, type), workspace.tenantId);
-};
+    return known(await sessionEvent(rig, id, type), workspace.tenantId);
+  };
 
 const COMPLETED = 'checkout.session.completed';
 const DELAYED = 'checkout.session.async_payment_succeeded';
@@ -191,7 +192,8 @@ async function shapeOf({ event, tenantId }: Made) {
   return {
     effect: {
       pastDue:
-        since && (since.getTime() === event.created * 1000 ? 'since the event' : since.toISOString()),
+        since &&
+        (since.getTime() === event.created * 1000 ? 'since the event' : since.toISOString()),
       subscriptions: all.subscriptions.map((s) => ({ status: s.status, seats: s.seats })),
       traces: all.traces.map((t) => (t.params as { state: string }).state),
       cancelled: all.audit.filter((r) => r.action === 'billing.duplicate_cancelled').length,
@@ -239,14 +241,21 @@ describe('every kind of event', () => {
   });
 
   describe.each(KINDS)('$name', ({ make, effect }) => {
-    let clean: Awaited<ReturnType<typeof shapeOf>>;
+    let clean: ReturnType<typeof shapeOf> | undefined;
+    /** What one delivery, applied without a failure, leaves. */
+    const once = () => {
+      clean ??= make().then(async (made) => {
+        expect(await rig.post(made.event)).toBe(200);
+        return shapeOf(made);
+      });
+      return clean;
+    };
 
     it('delivered twice: one effect', async () => {
       const made = await make();
       expect(await recorded(made.event.id)).toBe(false);
       expect(await rig.post(made.event)).toBe(200);
-      clean = await shapeOf(made);
-      expect(clean.effect).toEqual(effect);
+      expect((await shapeOf(made)).effect).toEqual(effect);
       expect(await recorded(made.event.id)).toBe(true);
       const before = await everythingOf(await made.tenantId());
       expect(await rig.post(made.event)).toBe(200);
@@ -279,7 +288,7 @@ describe('every kind of event', () => {
       expect(await recorded(made.event.id)).toBe(true);
       const shape = await shapeOf(made);
       expect(shape.effect).toEqual(effect);
-      expect(shape).toEqual(clean);
+      expect(shape).toEqual(await once());
     });
 
     it('delivered twice at the same moment: one effect', async () => {
@@ -287,7 +296,7 @@ describe('every kind of event', () => {
       await Promise.all([rig.post(made.event), rig.post(made.event)]);
       // One that lost a race may have been answered with a failure: it comes again.
       expect(await rig.post(made.event)).toBe(200);
-      expect(await shapeOf(made)).toEqual(clean);
+      expect(await shapeOf(made)).toEqual(await once());
     });
 
     it('recorded before this release: it counts as applied', async () => {
@@ -302,7 +311,9 @@ describe('every kind of event', () => {
   it('the webhook answers a failure with an error, so that Stripe delivers the event again', async () => {
     const { event, tenantId } = await session('signup', COMPLETED)();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(rig.stripe.subscriptions, 'retrieve').mockRejectedValueOnce(new Error('Stripe is away'));
+    vi.spyOn(rig.stripe.subscriptions, 'retrieve').mockRejectedValueOnce(
+      new Error('Stripe is away'),
+    );
     expect(await rig.post(event)).toBeGreaterThanOrEqual(500);
     expect(await recorded(event.id)).toBe(false);
     expect(await rig.post(event)).toBe(200);

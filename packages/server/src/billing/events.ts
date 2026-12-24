@@ -372,6 +372,9 @@ async function attachPaid(
     if (holder && holder !== tenantId) {
       return unattached('customer_of_another_workspace', "another tenant's customer");
     }
+    // Read before the look for another current subscription: one attached between the two is then seen
+    // there, and makes this one a second one, not one of a strange customer that nobody cancels.
+    const own = customerId ? await customerOfTenant(tenantId, deps.db) : null;
     /** True when this is a second subscription, which is cancelled now. */
     const cancelledAsSecond = async (): Promise<boolean> => {
       const trace = await api.billing_duplicate_open(tenantId, sub.id, invoiceId);
@@ -385,12 +388,7 @@ async function attachPaid(
         return ignored(session.id, 'the tenant has another current subscription');
       }
     }
-    if (customerId) {
-      const own = await customerOfTenant(tenantId, deps.db);
-      if (own && own !== customerId) {
-        return unattached('other_customer', "not the tenant's customer");
-      }
-    }
+    if (own && own !== customerId) return unattached('other_customer', "not the tenant's customer");
     // The check above and the save as one step under a lock on the tenant (migration 5981): another
     // session of the tenant attached a moment ago is seen here, and this one is not kept.
     const saved = await keepSubscription(api, deps, tenantId, sub, token, null);

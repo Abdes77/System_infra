@@ -6,7 +6,7 @@
 // Stripe is the stand-in of tools/stripe-mock, no live call. The stand-in has no idempotency keys
 // for sessions, so they are added on the rig's own client, as Stripe documents them: a key answers
 // its first answer again, an error of the server too.
-import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE, platformApi } from '@erp/db';
+import { AUDIT_LOG_SOURCE, type AuthDb, authDb, OUTBOX_SOURCE, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
@@ -592,6 +592,30 @@ describe('the net: a second paid subscription', () => {
     expect((await traces(t.tenantId)).map((r) => r.key)).toEqual([`billing_duplicate:${other}`]);
   });
 
+  it('the other session is attached right after the look for another subscription: this one is cancelled all the same', async () => {
+    const t = await tenant();
+    const ids = [await strayCheckout(t), await strayCheckout(t)];
+    const [kept, second] = [await pay(ids[0] as string), await pay(ids[1] as string)];
+    const [first, event] = [await completed(ids[0] as string), await completed(ids[1] as string)];
+    const db = authDb();
+    let attached = false;
+    const slow: AuthDb = {
+      ...db,
+      query: async (text, params) => {
+        const rows = await db.query(text, params);
+        if (!attached && text.includes('auth_subscription_seats')) {
+          attached = true;
+          expect(await deliver(first)).toBe(200);
+        }
+        return rows as never;
+      },
+    };
+    await onBillingEvent(event, { stripe: rig.stripe, db: slow });
+    expect(attached).toBe(true);
+    expect(charging(t.tenantId)).toEqual([kept]);
+    expect((await traces(t.tenantId)).map((r) => r.key)).toEqual([`billing_duplicate:${second}`]);
+  });
+
   it('one event delivered twice at the same moment: one audit row and one trace', async () => {
     const { t, kept, second, event } = await paidTwice();
     // Both deliveries have asked Stripe to cancel before either goes on to its audit row.
@@ -840,6 +864,31 @@ describe('the net: a second paid subscription', () => {
         resolved: true,
         params: expect.objectContaining({ state: 'kept' }),
       }),
+    ]);
+  });
+
+  it('the kept subscription is paid while it is looked up: the older answer does not end it, and the other is cancelled', async () => {
+    const { t, kept, second, event } = await paidTwice(true);
+    atStripe(kept).status = 'unpaid';
+    const { subscriptions } = rig.stripe;
+    const retrieve = subscriptions.retrieve.bind(subscriptions);
+    let paid = false;
+    vi.spyOn(subscriptions, 'retrieve').mockImplementation((async (id: string) => {
+      const answer = await retrieve(id);
+      if (id === kept && !paid) {
+        paid = true;
+        atStripe(kept).status = 'active';
+        const changed = buildEvent('customer.subscription.updated', atStripe(kept));
+        expect(await deliver(changed)).toBe(200);
+      }
+      return answer;
+    }) as never);
+    expect(await deliver(event)).toBe(200);
+    expect(paid).toBe(true);
+    expect(charging(t.tenantId)).toEqual([kept]);
+    expect(await currentOf(t.tenantId)).toEqual([kept]);
+    expect((await traces(t.tenantId)).map((r) => r.params)).toEqual([
+      expect.objectContaining({ duplicateSubscriptionId: second, state: 'cancelled' }),
     ]);
   });
 

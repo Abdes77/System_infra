@@ -40,7 +40,9 @@ export async function onceRig(): Promise<OnceRig> {
   let held: Stripe.Event[] | null = null;
   const deliver = async (payload: string, headers: Record<string, string>) => {
     if (!app) throw new Error('onceRig: the app is not ready');
-    const res = await app.fetch(new Request(WEBHOOK_URL, { method: 'POST', headers, body: payload }));
+    const res = await app.fetch(
+      new Request(WEBHOOK_URL, { method: 'POST', headers, body: payload }),
+    );
     return { status: res.status };
   };
   const mock = await startStripeMock({

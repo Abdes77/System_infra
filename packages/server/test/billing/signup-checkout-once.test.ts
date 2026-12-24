@@ -204,20 +204,23 @@ describe('one open session per signup', () => {
   it.each([
     ['of a refused trial', true],
     ['that went to the payment page at once', false],
-  ])('the event of a signup %s never comes: after ten minutes status makes the workspace', async (_, refused) => {
-    const { signup, status } = await visitor(refused);
-    const { id } = await checkout(signup);
-    const subscription = await paySession(rig, id);
-    subscriptionAt(rig, subscription).created -= EVENT_OVERDUE_SECONDS + 60;
-    expect(await status()).toMatchObject({ status: 'provisioned' });
-    const tenantId = await tenantOf(signup.id);
-    expect(await currentOf(tenantId)).toEqual([subscription]);
-    // The event after all: nothing changes.
-    const before = await everythingOf(tenantId);
-    expect(await rig.post(await sessionEvent(rig, id))).toBe(200);
-    expect(await everythingOf(tenantId)).toEqual(before);
-    expect(await workspacesOf(signup)).toBe(1);
-  });
+  ])(
+    'the event of a signup %s never comes: after ten minutes status makes the workspace',
+    async (_, refused) => {
+      const { signup, status } = await visitor(refused);
+      const { id } = await checkout(signup);
+      const subscription = await paySession(rig, id);
+      subscriptionAt(rig, subscription).created -= EVENT_OVERDUE_SECONDS + 60;
+      expect(await status()).toMatchObject({ status: 'provisioned' });
+      const tenantId = await tenantOf(signup.id);
+      expect(await currentOf(tenantId)).toEqual([subscription]);
+      // The event after all: nothing changes.
+      const before = await everythingOf(tenantId);
+      expect(await rig.post(await sessionEvent(rig, id))).toBe(200);
+      expect(await everythingOf(tenantId)).toEqual(before);
+      expect(await workspacesOf(signup)).toBe(1);
+    },
+  );
 
   it('an expired session: a new one, and only that can be paid', async () => {
     const { signup, status } = await visitor();
@@ -369,65 +372,70 @@ describe('two paid sessions of one signup', () => {
   it.each([
     ['the first one', 0],
     ['the second one', 1],
-  ])('the event of %s comes first: that one is kept, the other cancelled once', async (_, first) => {
-    const { signup, ids, subs } = await paidTwice();
-    const other = 1 - first;
-    const events = [
-      await sessionEvent(rig, ids[first] as string),
-      await sessionEvent(rig, ids[other] as string),
-    ];
-    const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
-    const lines: string[] = [];
-    for (const method of ['log', 'info', 'warn', 'error'] as const) {
-      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-        lines.push(JSON.stringify(args));
-      });
-    }
-    for (const event of events) expect(await rig.post(event)).toBe(200);
-    const tenantId = await tenantOf(signup.id);
-    workspaces.push(tenantId);
-    const [kept, second] = [subs[first] as string, subs[other] as string];
-    expect(await currentOf(tenantId)).toEqual([kept]);
-    expect((await subscriptionsOf(tenantId)).map((r) => r.stripe_subscription_id)).toEqual([kept]);
-    expect(cancel.mock.calls.map((c) => c[0])).toEqual([second]);
-    expect(subscriptionAt(rig, second).status).toBe('canceled');
-    expect(subscriptionAt(rig, kept).status).toBe('active');
-    // The trace names the workspace the signup became; ids and a state, nothing else.
-    const traces = await tracesOf(tenantId);
-    expect(traces).toEqual([
-      {
-        key: `billing_duplicate:${second}`,
-        code: 'billing_duplicate',
-        subject_kind: 'tenant',
-        subject_id: tenantId,
-        params: {
-          tenantId,
-          keptSubscriptionId: kept,
-          duplicateSubscriptionId: second,
-          invoiceId: sessionAt(rig, ids[other] as string).invoice,
-          kind: 'second_checkout',
-          state: 'cancelled',
+  ])(
+    'the event of %s comes first: that one is kept, the other cancelled once',
+    async (_, first) => {
+      const { signup, ids, subs } = await paidTwice();
+      const other = 1 - first;
+      const events = [
+        await sessionEvent(rig, ids[first] as string),
+        await sessionEvent(rig, ids[other] as string),
+      ];
+      const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+      const lines: string[] = [];
+      for (const method of ['log', 'info', 'warn', 'error'] as const) {
+        vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+          lines.push(JSON.stringify(args));
+        });
+      }
+      for (const event of events) expect(await rig.post(event)).toBe(200);
+      const tenantId = await tenantOf(signup.id);
+      workspaces.push(tenantId);
+      const [kept, second] = [subs[first] as string, subs[other] as string];
+      expect(await currentOf(tenantId)).toEqual([kept]);
+      expect((await subscriptionsOf(tenantId)).map((r) => r.stripe_subscription_id)).toEqual([
+        kept,
+      ]);
+      expect(cancel.mock.calls.map((c) => c[0])).toEqual([second]);
+      expect(subscriptionAt(rig, second).status).toBe('canceled');
+      expect(subscriptionAt(rig, kept).status).toBe('active');
+      // The trace names the workspace the signup became; ids and a state, nothing else.
+      const traces = await tracesOf(tenantId);
+      expect(traces).toEqual([
+        {
+          key: `billing_duplicate:${second}`,
+          code: 'billing_duplicate',
+          subject_kind: 'tenant',
+          subject_id: tenantId,
+          params: {
+            tenantId,
+            keptSubscriptionId: kept,
+            duplicateSubscriptionId: second,
+            invoiceId: sessionAt(rig, ids[other] as string).invoice,
+            kind: 'second_checkout',
+            state: 'cancelled',
+          },
+          resolved: false,
         },
-        resolved: false,
-      },
-    ]);
-    const audit = await auditOf(tenantId);
-    const cancelled = audit.filter((r) => r.action === 'billing.duplicate_cancelled');
-    expect(cancelled).toHaveLength(1);
-    expect(await workspacesOf(signup)).toBe(1);
+      ]);
+      const audit = await auditOf(tenantId);
+      const cancelled = audit.filter((r) => r.action === 'billing.duplicate_cancelled');
+      expect(cancelled).toHaveLength(1);
+      expect(await workspacesOf(signup)).toBe(1);
 
-    // Both again, and in events of their own: nothing more.
-    const before = await everythingOf(tenantId);
-    for (const event of events) {
-      expect(await rig.post(event)).toBe(200);
-      expect(await rig.post({ ...event, id: `${event.id}_again` })).toBe(200);
-    }
-    expect(await everythingOf(tenantId)).toEqual(before);
-    expect(cancel).toHaveBeenCalledTimes(1);
-    const text = [...lines, JSON.stringify(traces), JSON.stringify(cancelled)].join('\n');
-    expect(text).not.toContain(signup.email);
-    expect(text).not.toMatch(/sk_test|whsec|card|cus_/);
-  });
+      // Both again, and in events of their own: nothing more.
+      const before = await everythingOf(tenantId);
+      for (const event of events) {
+        expect(await rig.post(event)).toBe(200);
+        expect(await rig.post({ ...event, id: `${event.id}_again` })).toBe(200);
+      }
+      expect(await everythingOf(tenantId)).toEqual(before);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      const text = [...lines, JSON.stringify(traces), JSON.stringify(cancelled)].join('\n');
+      expect(text).not.toContain(signup.email);
+      expect(text).not.toMatch(/sk_test|whsec|card|cus_/);
+    },
+  );
 
   it('both events at the same moment: one workspace, one subscription', async () => {
     const { signup, ids, subs } = await paidTwice();
