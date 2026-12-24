@@ -16,6 +16,8 @@ import {
 } from '../api';
 import { isAppHost } from '../host';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
+import { billingStatusQuery } from './billing/billing';
+import { READ_ONLY_TEXT, type ReadOnlyStatus, readOnlyReasonOf } from './billing/read-only-reason';
 
 /** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
 export function forgetSession(): void {
@@ -86,12 +88,15 @@ export function Root() {
   );
 
   // A change the API refused with TENANT_READ_ONLY: one toast, however many are refused at once
-  // (the fixed id makes the next one replace it).
+  // (the fixed id makes the next one replace it). Its words say why, from the status the banner has
+  // already read; no request of its own.
   useEffect(
     () =>
-      onAppEvent('read-only-refused', () =>
-        toast.error(t('billing:readOnly.refused'), { id: 'tenant-read-only' }),
-      ),
+      onAppEvent('read-only-refused', () => {
+        const status = queryClient.getQueryData<ReadOnlyStatus>(billingStatusQuery().queryKey);
+        const words = READ_ONLY_TEXT[readOnlyReasonOf(status)];
+        toast.error(t(`billing:${words.refused}`), { id: 'tenant-read-only' });
+      }),
     [t],
   );
 

@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/usage` (lazy too), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/usage` (lazy too), `/settings/modules` and `/settings/modules/<module>` (one lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
@@ -19,7 +19,6 @@ import { isAppHost } from './host';
 import { isAway } from './offline-view';
 import { pageChunk } from './page-chunk';
 import { homePageId, loadRuntimePage } from './page-data';
-import { BillingPage } from './views/billing/billing';
 import { BillingPending, loadBillingPage } from './views/billing/billing-data';
 import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
@@ -332,14 +331,57 @@ const usageRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <UsagePage />),
 });
 
+// The module settings pages are one chunk (K6).
+const ModulesPage = pageChunk(
+  () => import('./views/settings/module-settings/list'),
+  (m) => m.ModuleSettingsPage,
+);
+const ModulesPending = chunkPending('shell', 'moduleSettings.loading');
+
+const modulesRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/modules',
+  // The chunk, then fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => ModulesPage.load(),
+  pendingComponent: ModulesPending,
+  component: () => (isAppHost() ? <NotFound /> : <ModulesPage />),
+});
+
+const moduleRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/modules/$module',
+  gcTime: 0,
+  loader: ({ params }) => ModulesPage.load(params.module),
+  pendingComponent: ModulesPending,
+  component: function ModuleSettings() {
+    const { module } = moduleRoute.useParams();
+    return isAppHost() ? <NotFound /> : <ModulesPage module={module} />;
+  },
+});
+
+// The payment page is a chunk of its own, loaded for a locked workspace too.
+const BillingPage = pageChunk(
+  () => import('./views/track-pages').then((pages) => pages.billing),
+  (m) => m.BillingPage,
+);
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
   // Fresh status before the page shows; every visit waits (QNAV2.1).
   gcTime: 0,
-  loader: () => loadBillingPage(),
+  // `?checkout=done` is where the payment page returns to; any other value is nothing.
+  validateSearch: (search: Record<string, unknown>): { checkout?: 'done' } =>
+    search.checkout === 'done' ? { checkout: 'done' } : {},
+  // The chunk and the status side by side: neither waits for the other.
+  loader: () =>
+    isAppHost() ? undefined : Promise.all([BillingPage.load(), loadBillingPage()]).then(() => {}),
   pendingComponent: BillingPending,
-  component: () => (isAppHost() ? <NotFound /> : <BillingPage />),
+  component: function Billing() {
+    const { checkout } = billingRoute.useSearch();
+    return isAppHost() ? <NotFound /> : <BillingPage checkoutDone={checkout === 'done'} />;
+  },
 });
 
 // The link of an invitation email; the visitor may not be signed in yet.
@@ -441,6 +483,8 @@ export const router = createRouter({
       connectionsRoute,
       deviceRoute,
       usageRoute,
+      modulesRoute,
+      moduleRoute,
       billingRoute,
     ]),
   ]),

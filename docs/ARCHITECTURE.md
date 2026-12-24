@@ -259,7 +259,7 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `features` | `key text`, `description`, `created_at` |
 | `plans`, `plan_features` | `key`, `name`, `stripe_price_id`, `limits jsonb`; (`plan_key`, `feature_key`) |
 | `tenant_overrides` | `tenant_id`, `features jsonb` (key to boolean), `limits jsonb`, `grace_days` (default 14), `grace_until` |
-| `tenant_billing` | `tenant_id`, `billing_user_id`, `past_due_since`, `updated_at` |
+| `tenant_billing` | `tenant_id`, `billing_user_id`, `past_due_since`, `updated_at`; `checkout_session_id`, `checkout_terms`, `checkout_version` (the one open Checkout session, migration 5980) |
 | `signups` | `id`, `email`, `user_id`, `company_name`, `subdomain`, `plan_key`, `seats`, `status` (`started`, `paid`, `provisioned`), `tenant_id`, `created_at` |
 | `funnel_events` | `id`, `signup_id`, `tenant_id`, `event`, `at`; unique (`signup_id`, `event`) |
 | `handoffs` | `id`, `token_hash` unique, `kind` (`self`, `support`), `user_id`, `tenant_id`, `staff_id`, `expires_at`, `used_at` |
@@ -3108,9 +3108,52 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
   `invoice.payment_failed`, `invoice.paid`, `customer.subscription.updated` and
   `customer.subscription.deleted`.
-- A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
-  `platform.billing_events`) returns false for an event id seen before, and is called before the
-  event is applied; the handlers are each safe to repeat.
+- A payment event is applied once and recorded after (TUI08S12c, migration
+  `platform/5981_billing_signup_once.sql`; the head comment of `packages/server/src/billing/events.ts`
+  is the design, with a table of every kind of event). `billing_event_state` says whether the id is in
+  `platform.billing_events`; `billing_event_done` puts it there once the event was applied, so a failure
+  is delivered again by Stripe. Applying twice is harmless for every kind. An event that is not newer than
+  what is known (`platform.billing_subscription_marks`, `tenant_billing.clock_event_at`), or whose row
+  was written by anything but the events, is not believed: Stripe is asked what is true now.
+  `billing_subscription_save` and `billing_clock_save` write only over the state that was read, and the
+  first keeps one current subscription per workspace. An id recorded before that release counts as applied.
+- One subscription per workspace (TUI08S12a, migration `platform/5980_billing_checkout_once.sql`).
+  `openCheckoutOnce` (`packages/server/src/billing/open-checkout.ts`; its head comment is the
+  design, with every race) keeps the workspace's one Checkout session in `tenant_billing` and hands
+  an address out only after storing it from the version it read (`billing_checkout_session`,
+  `billing_checkout_store`); no lock is held while Stripe is asked. The same plan and seats get the
+  same session back, others expire it first, and a paid session whose event is not here yet is
+  refused: `VALIDATION`, `subscription`, `payment_processing` (`BILLING_CHECKOUT_REFUSALS` of
+  `@erp/api-contract`). A second paid subscription that gets through is cancelled at once by
+  `attachTenantCheckout`, with the audit row `billing.duplicate_cancelled` and a trace for staff: a
+  row of `platform.alerts` with rule and code `billing_duplicate`, key
+  `billing_duplicate:<subscription>`, subject the tenant, params `tenantId`, `keptSubscriptionId`,
+  `duplicateSubscriptionId`, `invoiceId` (or `none`), `kind` and `state` (`not_cancelled_yet`, severity
+  critical; `cancelled`, warning, open until staff refunded by hand; `kept`, resolved). The webhook
+  writes it (`billing_duplicate_open`, `billing_duplicate_settle`), no rule of the fleet tick
+  evaluates it, so it is listed by `alerts.list` but not mailed.
+  An `unpaid` or `paused` subscription that is
+  paid or resumed after the workspace bought another is cancelled in the same way, from its own
+  `customer.subscription.updated` or `invoice.paid` (`secondInEvent`, applied before the event is
+  recorded). `kind` is `second_checkout`, or `late_payment` for such an old subscription, whose alert
+  has the code `billing_duplicate_late` (same rule and key) and is not simply refunded; the audit row
+  names it too. A paid subscription that can be neither attached nor cancelled opens the alert
+  `billing_unattached` (key `billing_unattached:<subscription>`, critical, params `tenantId`,
+  `subscriptionId`, `invoiceId` or `none`, `reason`: `workspace_closed`, `other_customer` or
+  `customer_of_another_workspace`); it is resolved when that subscription is attached or cancelled
+  by the webhook after all.
+- One subscription per signup (TUI08S12c): `openSignupCheckoutOnce` is the same for the Checkout of a
+  signup, its session kept in `platform.signup_checkouts` (`signup_checkout_session`,
+  `signup_checkout_store`; none is stored once the signup is no longer `started`). `signup.status`
+  answers a paid session whose event is not here yet with `status: 'started'` and `payment:
+  'processing'` (`SIGNUP_PAYMENTS`), and ten minutes after the payment applies it itself. A second paid
+  session of a signup makes no second workspace; its subscription is cancelled with the trace above,
+  whose subject is the workspace. A paid signup whose workspace cannot be made opens the alert
+  `billing_unprovisioned` (key `billing_unprovisioned:<signup>`, critical, subject kind `platform`, params
+  `signupId`, `subscriptionId`, `invoiceId` or `none`, `reason`: `address_taken` or `failed`), resolved
+  once it is made; `alerts.list` shows it, nothing mails it. When `signup.status` finishes the workspace
+  it attaches the subscription too (`finishSignupPayment`). It asks Stripe at most
+  `STRIPE_ASKS_PER_MINUTE` times a minute for one user.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.
@@ -3124,7 +3167,7 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   `started`, `paid` or `provisioned` (with a hand-off URL once the workspace is made and while the
   owner is a member; a founder who is no member any more reads `paid`); for a paid signup whose
   workspace is still not made after `RESUME_AFTER_MS` (15 s) it runs `provision` again
-  (`resumeProvision`), because the webhook's retry would be skipped as already processed. A
+  (`resumeProvision`), because Stripe's next delivery of the event can take an hour. A
   signup that is not paid is never provisioned. The first `me.get` on the tenant host records
   `workspace_first_opened`.
 - Non-payment: a failed-payment webhook sets `past_due_since` (`billing_set_past_due`);
@@ -8217,7 +8260,7 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 
 **Signup with an offer and the card-less trial.** `signup.start` (`packages/server/src/procedures/signup.ts`) always calls `trial_offer_resolve(plan, offer, email)` (`0642`: campaign by code, then prospect by address, then plan offer; active, within `valid_until`, uses left). A card offer is stored by `signup_set_offer` (re-checks offer, plan and address) and sent to Checkout as `subscription_data[trial_period_days]` (`createCheckout` of `billing/checkout.ts`, 1 to 730 days). A card-less offer creates no Checkout: the code store `packages/server/src/auth/signup-code.ts` stores a six-digit code in `auth.verification` (`signup-code:<signupId>`, SHA-256 and wrong attempts; 5 wrong codes end the signup; sends share the 5 an hour of `limitCodeRequests` through `countCodeRequest`) and `signup.verify` checks it, then calls `signup_mark_trial(signup, ip_hash)` (`0643`). The abuse rules, all in that function under locks: the offer must be card-less, active, in date and below `max_uses`; one card-less trial per address ever (`trial_uses`, prospect offers excepted); at most three from one network address (HMAC of the first `x-forwarded-for` entry) in 24 hours; a refused trial writes the funnel event `trial_refused` (and a one-day marker the status reads) and `signup.status` then offers the normal Checkout. An accepted one writes `trial_started`, and `provision_tenant` (re-created for `paid` or `trial`) sets `trial_ends_at` and `trial_offer_id` without a payment. `payment_completed` is not recorded for it. A refused or card offer counts `uses` only when a tenant is made.
 
-**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` with each plan's Stripe price found by lookup key = plan key), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase, `create_prorations` for a decrease; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price` (`billing/change.ts`). The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
+**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` with each plan's Stripe price found by lookup key = plan key), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase and for every change to a price of another interval, `create_prorations` for a decrease within the same interval; the preview is asked with the same parameters, `changeParams`; with the `dueNow` the customer saw, another amount is refused as `amount_changed`; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price`, then `plan_not_available` again for a price in another currency than the subscription's (`sameCurrency`; `billing.plans` marks such a plan `otherCurrency`) (`billing/change.ts`). The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
 
 **The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the price's lookup key through `tenant_set_plan` (an unknown key is ignored), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
 

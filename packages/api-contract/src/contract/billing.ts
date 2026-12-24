@@ -57,10 +57,46 @@ const selfService = { feature: 'billing.self_service', scope: 'tenant', lockExem
 const planKeySchema = z.string().min(1).max(64);
 const seatCountSchema = z.number().int().min(1).max(100_000);
 
-/** An amount in minor units with its currency (lower case, as Stripe writes it). */
+/**
+ * The codes of a refused `billing.checkout` (`VALIDATION`, `data.issues[0].code`). A client shows a
+ * general text for a code it does not know; codes are only ever added.
+ */
+export const BILLING_CHECKOUT_REFUSALS = [
+  'has_subscription',
+  /** Paid a moment ago, the subscription is not here yet: "your payment is being processed". */
+  'payment_processing',
+  'plan_not_available',
+  'seats_out_of_range',
+  'no_price',
+] as const;
+export type BillingCheckoutRefusal = (typeof BILLING_CHECKOUT_REFUSALS)[number];
+
+/**
+ * The codes of a refused `billing.preview` or `billing.change` (`VALIDATION`,
+ * `data.issues[0].code`). A client shows a general text for a code it does not know; codes are only
+ * ever added.
+ */
+export const BILLING_CHANGE_REFUSALS = [
+  'no_subscription',
+  /** Not a public, active plan, or priced in another currency than the subscription. */
+  'plan_not_available',
+  'seats_out_of_range',
+  'no_price',
+  'invalid_proration_date',
+  /** What the change costs cannot be said now: no amount is shown and nothing was changed. */
+  'preview_unavailable',
+  /** Another amount than `dueNow` would be charged now: nothing was changed, preview again. */
+  'amount_changed',
+] as const;
+export type BillingChangeRefusal = (typeof BILLING_CHANGE_REFUSALS)[number];
+
+/** An amount in the minor units of `@erp/money` with its currency (lower case, as Stripe writes it). */
 export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
 
-/** A public, active plan with its per-seat price; `price` is null when the plan has no Stripe price. */
+/**
+ * A public, active plan with its per-seat price; `price` is null when the plan has no Stripe price
+ * by the month or year, or one in a currency Stripe does not list (the server logs which plan).
+ */
 export const billingPlanSchema = z.object({
   key: z.string(),
   name: z.string(),
@@ -74,6 +110,11 @@ export const billingPlanSchema = z.object({
       interval: z.enum(['month', 'year']),
     })
     .nullable(),
+  /**
+   * True when the workspace's subscription is in another currency than this plan: it cannot be
+   * chosen (`billing.preview` and `billing.change` answer `plan_not_available`). Left out otherwise.
+   */
+  otherCurrency: z.boolean().optional(),
   seatMin: z.number().int(),
   seatMax: z.number().int().nullable(),
   /** The feature keys of the plan, sorted. */
@@ -90,11 +131,36 @@ export const billingPlansSchema = z.object({
   plans: z.array(billingPlanSchema),
 });
 
+/**
+ * What a change costs. No amount holds tax that is not in the price, nor the balance of the
+ * workspace's account at Stripe (a credit staff gave lowers the real charge): a page says so always.
+ */
 export const billingPreviewSchema = z.object({
-  /** What the change invoices at once (an increase); 0 for a decrease. */
+  /**
+   * What the change invoices at once, the credit for unused time taken off; 0 when nothing is
+   * invoiced now, never below 0. `billing.change` takes it back.
+   */
   dueNow: moneySchema,
-  /** The next regular invoice, a decrease's credit taken off; `at` is its date (ISO). */
+  /**
+   * What the customer gets back at the change, above 0: it is not paid out but used by the next
+   * invoices. Left out when there is none.
+   */
+  credit: moneySchema.optional(),
+  /**
+   * The next invoice after the change, as much of `credit` as it can use already taken off; `at` is
+   * its date (ISO). Nothing of `dueNow` is in it.
+   */
   next: moneySchema.extend({ at: z.string() }),
+  /**
+   * True when the subscription is set to end and no new period follows: `next.at` is the day it
+   * ends, and `next.amount` is 0 or what still waits for an invoice. Left out otherwise.
+   */
+  ends: z.boolean().optional(),
+  /**
+   * True while an earlier invoice is not paid (past due): it is owed besides every amount here, and
+   * the change does not pay it. Left out otherwise.
+   */
+  openInvoice: z.boolean().optional(),
   /** The second (Unix time) the amounts were prorated for; `billing.change` takes it back. */
   prorationDate: z.number().int(),
 });
@@ -106,8 +172,11 @@ export const billing = {
   /**
    * A Stripe Checkout session that gives the workspace itself a subscription of `seats` seats of
    * a public, active plan: the way a card-less trial (running or ended) or a workspace made by
-   * staff pays. Refused while the workspace has a current subscription (`VALIDATION`
-   * `has_subscription`). Only for the billing user; the browser goes to `url`.
+   * staff pays. Refused (`VALIDATION`, a code of `BILLING_CHECKOUT_REFUSALS`) while the workspace
+   * has a current subscription (`has_subscription`) and while a payment it made is being processed
+   * (`payment_processing`: ask again in a moment). A workspace has one open session: for the same
+   * plan and seats the same `url` comes back, for others the session before stops working. Only
+   * for the billing user; the browser goes to `url`.
    */
   checkout: procedure({ ...exempt, effect: 'spend' })
     .input(z.strictObject({ planKey: planKeySchema, seats: seatCountSchema }))
@@ -120,7 +189,10 @@ export const billing = {
     .output(billingPreviewSchema),
   /**
    * Changes the plan and seats of the workspace's own subscription (the server finds it; a body
-   * naming another field is refused). Only for the billing user.
+   * naming another field is refused). Only for the billing user. With `dueNow`, the amount of the
+   * preview the customer agreed to, nothing is changed when Stripe would charge another amount now
+   * (`amount_changed`); without it the change is made whatever it costs. Refusals: `SEAT_LIMIT`, or
+   * `VALIDATION` with a code of `BILLING_CHANGE_REFUSALS`.
    */
   change: procedure({ ...selfService, effect: 'spend' })
     .input(
@@ -128,6 +200,7 @@ export const billing = {
         planKey: planKeySchema,
         seats: seatCountSchema,
         prorationDate: z.number().int().positive(),
+        dueNow: moneySchema.optional(),
       }),
     )
     .output(z.object({ planKey: z.string(), seats: z.number().int() })),

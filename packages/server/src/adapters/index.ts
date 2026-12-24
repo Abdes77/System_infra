@@ -146,6 +146,12 @@ export {
 } from './scan.ts';
 export { scrubError, scrubSecrets } from './scrub.ts';
 export {
+  fromStripe,
+  STRIPE_DIGITS,
+  StripeCurrencyError,
+  toStripe,
+} from './stripe-decimals.ts';
+export {
   normalizeTaxRate,
   reversedLineTax,
   TAX_MAX_LINES,

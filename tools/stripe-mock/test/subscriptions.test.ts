@@ -232,6 +232,65 @@ describe('POST /v1/invoices/create_preview', () => {
   });
 });
 
+describe('a price with another interval', () => {
+  const YEAR = 365 * DAY;
+  let yearly: Stripe.Price;
+  beforeAll(async () => {
+    const res = await control('/mock/prices', {
+      lookup_key: 'yearly-change',
+      unit_amount: 12_000,
+      interval: 'year',
+    });
+    yearly = (await res.json()) as Stripe.Price;
+  });
+  /** The same change as a preview and as an update, at half of the period. */
+  async function toYear(
+    mode: 'classic' | 'flexible',
+    behavior: 'always_invoice' | 'create_prorations',
+  ) {
+    const { sub } = await subscribe(1);
+    mock.state.subscriptions.get(sub.id).billing_mode = { type: mode };
+    const items = [{ id: itemOf(sub).id, price: yearly.id, quantity: 1 }];
+    const how = { items, proration_behavior: behavior, proration_date: midpoint(sub) };
+    const preview = await stripe.invoices.createPreview({
+      subscription: sub.id,
+      subscription_details: how,
+    });
+    const invoices = mock.state.invoices.size;
+    const updated = await stripe.subscriptions.update(sub.id, how);
+    return { sub, preview, updated, invoiced: mock.state.invoices.size - invoices };
+  }
+
+  it('classic starts a new period now and invoices the whole of it, whatever the behaviour', async () => {
+    for (const behavior of ['always_invoice', 'create_prorations'] as const) {
+      const { preview, updated, invoiced } = await toYear('classic', behavior);
+      expect(preview.lines.data.map((l) => l.amount)).toEqual([-750, 12_000]);
+      expect(preview.lines.data[1]?.parent?.subscription_item_details?.proration).toBe(false);
+      expect(invoiced).toBe(1);
+      const item = itemOf(updated);
+      expect(item.current_period_end - item.current_period_start).toBe(YEAR);
+      expect(updated.billing_cycle_anchor).toBe(item.current_period_start);
+      expect(mock.state.invoices.get(updated.latest_invoice as string).total).toBe(11_250);
+    }
+  });
+
+  it('flexible keeps the billing date: only prorations, invoiced now or waiting', async () => {
+    const { sub, preview, updated, invoiced } = await toYear('flexible', 'always_invoice');
+    // The year counts from the billing date, 15 days before: 350 of its 365 days are left.
+    const rest = Math.round(12_000 * (350 / 365));
+    expect(preview.lines.data.map((l) => l.amount)).toEqual([-750, rest]);
+    expect(invoiced).toBe(1);
+    expect(updated.billing_cycle_anchor).toBe(sub.billing_cycle_anchor);
+    expect(itemOf(updated).current_period_end).toBe(sub.billing_cycle_anchor + YEAR);
+
+    const later = await toYear('flexible', 'create_prorations');
+    expect(later.preview.lines.data.map((l) => l.amount)).toEqual([-750, rest, 12_000]);
+    expect(later.preview.lines.data[2]?.period.start).toBe(later.sub.billing_cycle_anchor + YEAR);
+    expect(later.invoiced).toBe(0);
+    expect(mock.state.pending.get(later.sub.id)).toHaveLength(2);
+  });
+});
+
 describe('DELETE /v1/subscriptions/:id', () => {
   it('cancels once, refuses a second cancel and an unknown id', async () => {
     const { sub } = await subscribe(2);

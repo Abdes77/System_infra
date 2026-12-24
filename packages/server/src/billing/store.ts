@@ -28,6 +28,8 @@ export interface SubscriptionFields {
 export interface SubscriptionRef {
   id: string;
   tenantId: string;
+  /** The status its row has, which may lag behind Stripe's. */
+  status: string;
 }
 
 const db = (given?: AuthDb): AuthDb => given ?? authDb();
@@ -52,7 +54,7 @@ export async function findSubscription(
   );
   if (!found) return null;
   const row = jsonOf(found.r);
-  return { id: String(row.id), tenantId: String(row.reference_id) };
+  return { id: String(row.id), tenantId: String(row.reference_id), status: String(row.status) };
 }
 
 /** The tenant whose organization holds a Stripe customer id. */
@@ -76,8 +78,11 @@ export async function organizationExists(tenantId: string, given?: AuthDb): Prom
   return rows.length > 0;
 }
 
-/** The `auth_subscription_save` row of a Stripe subscription for the tenant (`jsonb`, snake case). */
-function subscriptionRow(tenantId: string, planKey: string, fields: SubscriptionFields) {
+/**
+ * The row of a Stripe subscription for the tenant (`jsonb`, snake case), as `auth_subscription_save`
+ * and `billing_subscription_save` take it: plan `planKey` when it is inserted, never changed after.
+ */
+export function subscriptionRow(tenantId: string, planKey: string, fields: SubscriptionFields) {
   return {
     id: newId(),
     plan: planKey,
@@ -114,27 +119,6 @@ export async function saveSubscription(
   // Sent as the object: the driver serializes a `jsonb` parameter itself.
   const rows = await db(given).query(
     'select r from platform_api.auth_subscription_save($1::jsonb) as r',
-    [subscriptionRow(tenantId, planKey, fields)],
-  );
-  return rows.length > 0;
-}
-
-/**
- * As `saveSubscription`, for the attach of a paid Checkout session of an existing tenant: the
- * check "the tenant has no other current subscription" and the save are one step under a lock on
- * the tenant (`platform_api.billing_subscription_attach`, migration 0645), so of two sessions of
- * one tenant completing at once only one is kept. Saved when the row of this subscription exists
- * already or the tenant has no current subscription; returns false when nothing was written.
- */
-export async function attachSubscription(
-  tenantId: string,
-  planKey: string,
-  fields: SubscriptionFields,
-  given?: AuthDb,
-): Promise<boolean> {
-  recordAuthCall('subscription', 'attachSubscription', 'stripe_subscription_id');
-  const rows = await db(given).query(
-    'select r from platform_api.billing_subscription_attach($1::jsonb) as r',
     [subscriptionRow(tenantId, planKey, fields)],
   );
   return rows.length > 0;

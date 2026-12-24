@@ -92,6 +92,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-4 too: the attach of a paid Checkout session of track T06B (migration 0645; pg_temp last):
   // the row of `auth_subscription_save`, saved only while the tenant has no other current one.
   billing_subscription_attach: at('CF-4', 'recommended'),
+  // CF-4 too: the same save for the payment events of step TUI08S12c (migration 5981; pg_temp last),
+  // only over the state the caller read, with the plan of the price.
+  billing_subscription_save: at('CF-4'),
   auth_session_update: at('CF-4'),
   auth_session_delete: at('CF-4'),
   auth_session_delete_by_user: at('CF-4', 'recommended'),
@@ -119,6 +122,25 @@ const SURFACE: Record<string, Surface> = {
   // CF-7 too: the trial without card of track T06B (migration 0643; pg_temp last): a started
   // signup with a card-less offer marked `trial` under the abuse rules, then provisioned unpaid.
   signup_mark_trial: at('CF-7', 'recommended'),
+  // CF-7 too: one subscription per workspace of step TUI08S12a (migration 5980; pg_temp last): the
+  // stored Checkout session of a tenant and the trace of a second paid subscription, by tenant id.
+  billing_checkout_session: at('CF-7'),
+  billing_checkout_store: at('CF-7'),
+  billing_duplicate_open: at('CF-7'),
+  billing_duplicate_settle: at('CF-7'),
+  // The same step's alert about a paid subscription that is attached to nobody (migration 5980).
+  billing_unattached_open: at('CF-7'),
+  // CF-7 too: a signup is never charged twice, and a failed payment event is applied again, of step
+  // TUI08S12c (migration 5981; pg_temp last): the stored Checkout session of a signup, what is known
+  // of an event, its record, the clock of an unpaid invoice, and the alert about a paid signup that
+  // has no workspace.
+  signup_checkout_session: at('CF-7'),
+  signup_checkout_store: at('CF-7'),
+  billing_event_state: at('CF-7'),
+  billing_event_done: at('CF-7'),
+  billing_clock_at: at('CF-7'),
+  billing_clock_save: at('CF-7'),
+  billing_unprovisioned: at('CF-7'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),

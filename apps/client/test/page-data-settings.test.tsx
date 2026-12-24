@@ -162,7 +162,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
     staffAccess: { loading: string; loadFailed: string };
   };
   device: { loading: string; loadFailed: string };
-  billing: { page: { loading: string; loadFailed: string } };
+  billing: { page: { loading: string; loadFailed: string; received: string } };
 };
 
 type PageSpec = {
@@ -599,6 +599,25 @@ describe('the organisation, staff access, device and billing routes load their d
       expect(dataCalls(), spec.name).toEqual([[spec.call, 1]]);
       expect(fake.chunkRequests, spec.name).toBe(spec.name === 'organisation' ? 1 : 0);
       expect(fake.counts['me.get'] ?? 0, spec.name).toBe(meBefore);
+    }
+  });
+
+  test('the address the payment page returns to says the payment is in; another value does not', async () => {
+    const before = ANSWERS['billing.status'];
+    ANSWERS['billing.status'] = { ...(before as object), billingUser: true };
+    try {
+      for (const [search, said] of [
+        ['?checkout=done', true],
+        ['?checkout=1', false],
+      ] as const) {
+        await restart();
+        await releaseAll();
+        const app = await mountApp(`/billing${search}`, PAGES[3]);
+        await vi.waitFor(() => expect(visible(PAGES[3]?.page(app.host)), search).toBe(true));
+        expect(app.host.textContent?.includes(en.billing.page.received), search).toBe(said);
+      }
+    } finally {
+      ANSWERS['billing.status'] = before;
     }
   });
 

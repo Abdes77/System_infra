@@ -1,6 +1,7 @@
 // `/signup/done` on `app.<domain>`: where Checkout returns. Polls `signup.status` until the
 // workspace exists, then follows the hand-off URL into it. A card-less trial that was refused
-// after its code comes back with a Checkout: the visitor is offered the payment page.
+// after its code comes back with a Checkout: the visitor is offered the payment page. A payment
+// whose event is still to come is said as being processed, with nothing to press.
 import { useTranslation } from '@erp/i18n';
 import { AuthLayout, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -23,7 +24,7 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
     // A refusal with its reason stays one: only "Try again" asks again.
     refetchInterval: (query) =>
       query.state.data?.handoffUrl ||
-      query.state.data?.checkoutUrl ||
+      (query.state.data?.checkoutUrl && query.state.data.payment !== 'processing') ||
       issuesOf(query.state.error).length > 0
         ? false
         : POLL_MS,
@@ -50,6 +51,8 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
   // so "Try again" does not vanish under the pointer or the focus.
   const failed = signupId === '' || status.isError || (!status.data && status.errorUpdateCount > 0);
   const issue = issuesOf(status.error)[0];
+  // Paid already: a later question without an answer takes nothing back and offers nothing.
+  const processing = status.data?.payment === 'processing' && !issue;
   const reason =
     issue?.code === 'self_signup_off'
       ? 'signup.selfSignupOff'
@@ -58,6 +61,13 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
         : 'signup.statusFailed';
 
   function content() {
+    if (processing) {
+      return (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t('signup.paymentProcessing')}
+        </p>
+      );
+    }
     if (failed) {
       return (
         <>

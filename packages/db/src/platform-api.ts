@@ -5,6 +5,7 @@ import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
 import type {
   BillingAdvance,
+  BillingDuplicate,
   BillingNotice,
   BillingNoticeKind,
   BillingStage,
@@ -40,6 +41,8 @@ import type {
   Signup,
   SignupInput,
   SqlRunner,
+  StoredCheckout,
+  SubscriptionSaved,
   TemplateVersion,
   TenantRef,
   TenantRuntime,
@@ -245,6 +248,12 @@ function moveReportJson(item: RecordTypeMoveReport): Record<string, unknown> {
   }
   return out;
 }
+
+const storedCheckoutOf = (r: Row): StoredCheckout => ({
+  sessionId: r.session_id as string | null,
+  terms: r.terms as string | null,
+  version: r.version as number,
+});
 
 const signupOf = (r: Row): Signup => ({
   id: r.id as string,
@@ -539,6 +548,115 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_event_once(eventId) {
       const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
       return (r as Row).first as boolean;
+    },
+    async billing_event_state(eventId, subscriptionId, eventAt) {
+      const r = (await first(
+        'select * from platform_api.billing_event_state($1::text, $2::text, $3::timestamptz)',
+        [eventId, subscriptionId, iso(eventAt)],
+      )) as Row;
+      return {
+        applied: r.applied as boolean,
+        token: r.token as string,
+        believed: r.believed as boolean,
+        paidInvoiceId: r.paid_invoice_id as string | null,
+      };
+    },
+    async billing_event_done(eventId, about) {
+      const r = await first(
+        'select platform_api.billing_event_done($1::text, $2::text, $3::timestamptz, $4::text) as first',
+        [
+          eventId,
+          about?.subscriptionId ?? null,
+          about?.eventAt ? iso(about.eventAt) : null,
+          about?.paidInvoiceId ?? null,
+        ],
+      );
+      return (r as Row).first as boolean;
+    },
+    async billing_subscription_save(row, { planKey, token, asOf, beside }) {
+      const r = await first(
+        `select platform_api.billing_subscription_save(
+           $1::text::jsonb, $2::text, $3::text, $4::timestamptz, $5::boolean) as saved`,
+        [jsonText(row), planKey, token, asOf ? iso(asOf) : null, beside],
+      );
+      return (r as Row).saved as SubscriptionSaved;
+    },
+    async billing_clock_at(tenantId) {
+      const r = await first('select platform_api.billing_clock_at($1::uuid) as at', [tenantId]);
+      return (r as Row).at as Date | null;
+    },
+    async billing_clock_save(tenantId, since, seen, asOf) {
+      const r = await first(
+        `select platform_api.billing_clock_save(
+           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz) as saved`,
+        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf)],
+      );
+      return (r as Row).saved as boolean;
+    },
+    async billing_unprovisioned(signupId, failed) {
+      const r = await first(
+        'select platform_api.billing_unprovisioned($1::uuid, $2::text, $3::text, $4::text) as written',
+        [
+          signupId,
+          failed?.subscriptionId ?? null,
+          failed?.invoiceId ?? null,
+          failed?.reason ?? null,
+        ],
+      );
+      return (r as Row).written as boolean;
+    },
+    async signup_checkout_session(signupId) {
+      const r = (await first('select * from platform_api.signup_checkout_session($1::uuid)', [
+        signupId,
+      ])) as Row;
+      return storedCheckoutOf(r);
+    },
+    async signup_checkout_store(signupId, version, sessionId, terms) {
+      const r = await first(
+        'select platform_api.signup_checkout_store($1::uuid, $2::int, $3::text, $4::text) as stored',
+        [signupId, version, sessionId, terms],
+      );
+      return (r as Row).stored as boolean;
+    },
+    async billing_checkout_session(tenantId) {
+      const r = (await first('select * from platform_api.billing_checkout_session($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      return storedCheckoutOf(r);
+    },
+    async billing_checkout_store(tenantId, version, sessionId, terms) {
+      const r = await first(
+        'select platform_api.billing_checkout_store($1::uuid, $2::int, $3::text, $4::text) as stored',
+        [tenantId, version, sessionId, terms],
+      );
+      return (r as Row).stored as boolean;
+    },
+    async billing_duplicate_open(tenantId, subscriptionId, invoiceId) {
+      const r = await first(
+        'select * from platform_api.billing_duplicate_open($1::uuid, $2::text, $3::text)',
+        [tenantId, subscriptionId, invoiceId],
+      );
+      return r
+        ? {
+            keptSubscriptionId: r.kept_subscription_id as string,
+            state: r.trace_state as BillingDuplicate['state'],
+            kind: r.trace_kind as BillingDuplicate['kind'],
+          }
+        : null;
+    },
+    async billing_duplicate_settle(subscriptionId, state) {
+      const r = await first(
+        'select platform_api.billing_duplicate_settle($1::text, $2::text) as settled',
+        [subscriptionId, state],
+      );
+      return (r as Row).settled as boolean;
+    },
+    async billing_unattached_open(tenantId, subscriptionId, invoiceId, reason) {
+      const r = await first(
+        'select platform_api.billing_unattached_open($1::uuid, $2::text, $3::text, $4::text) as opened',
+        [tenantId, subscriptionId, invoiceId, reason],
+      );
+      return (r as Row).opened as boolean;
     },
     async handoff_create(userId, tenantId) {
       const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [

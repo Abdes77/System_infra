@@ -7,6 +7,10 @@
 // Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
 //   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
+//   POST /v1/checkout/sessions/:id/expire   an `open` session becomes `expired` and loses its
+//        `url`; one that is `complete` or `expired` answers 400 `invalid_request_error`, an unknown
+//        id 404 `resource_missing`. An expired session cannot be paid. The event
+//        checkout.session.expired is not sent: the product does not listen to it.
 //   GET  /v1/subscriptions/:id                       POST /v1/customers   GET|POST /v1/customers/:id
 //   GET  /v1/subscriptions?customer=&status=&limit=&starting_after=   newest first; without
 //        `status` every subscription but a `canceled` one (as Stripe), `status=all` every one
@@ -21,6 +25,15 @@
 //          negative net is a credit on the customer balance, a credit balance pays a positive one); `create_prorations` (the default):
 //          the lines wait in `state.pending` for the next invoice; `none`: no proration. A
 //          `trialing` subscription is not prorated. A canceled one answers 400.
+//          A price with another interval (TUI08S13a; docs.stripe.com, read on 24 December 2026):
+//          in `billing_mode` `classic` a new period starts now and is invoiced at once whatever the
+//          behaviour, the full period on a line that is no proration ("The billing_cycle_anchor
+//          resets to the current time when switching to a price with a different
+//          recurring.interval", billing/subscriptions/billing-cycle); in `flexible`, the default,
+//          the billing date stays ("The changes listed in the Classic column don't reset the billing
+//          cycle anchor", billing/subscriptions/billing-mode/compare): the new line is the rest of
+//          the period of the new interval, a proration. A test sets the mode on the subscription
+//          in `state`. `classic` leaves earlier pending lines out of an at-once invoice (same page).
 //   DELETE /v1/subscriptions/:id   status `canceled`, `canceled_at`, `ended_at`, sends
 //          customer.subscription.deleted; a second cancel answers 400 `invalid_request_error`, an
 //          unknown id 404 `resource_missing`.
@@ -28,6 +41,8 @@
 //          [proration_behavior], [proration_date]: an unsaved invoice (`upcoming_in_...`):
 //          with `always_invoice` the prorations invoiced at once, otherwise the next regular
 //          invoice (at the period's end): pending prorations, these prorations, the new period.
+//          The invoice carries its first 10 lines (`has_more`);
+//   GET    /v1/invoices/:id/lines?limit=&starting_after=   gives all lines of a preview.
 //   A Checkout session with `subscription_data[trial_period_days]` (1 to 730) makes a `trialing`
 //   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
 //   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
@@ -202,6 +217,8 @@ export async function startStripeMock(options = {}) {
     idempotency: new Map(),
     /** Proration lines waiting for the next invoice, by subscription id (`create_prorations`). */
     pending: new Map(),
+    /** All lines of every preview, by the preview's id. */
+    previews: new Map(),
     /** Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null). */
     events: [],
   };
@@ -403,16 +420,41 @@ export async function startStripeMock(options = {}) {
     return { item, price, quantity, behavior, at };
   }
 
-  /** The two proration lines of a change: the unused old line (credit) and the remaining new one. */
-  function prorations(sub, change) {
+  const isClassic = (sub) => sub.billing_mode?.type === 'classic';
+
+  /**
+   * The period a price with another interval gives the item, or null when the period stays:
+   * `restarts` (classic) when it begins now, else the one around `change.at` counted from the
+   * billing cycle anchor.
+   */
+  function movedPeriod(sub, { item, price, at }) {
+    if (sub.status === 'trialing' || price.recurring.interval === item.price.recurring.interval) {
+      return null;
+    }
+    const length = periodOf(price);
+    if (isClassic(sub)) return { start: now(), end: now() + length, restarts: true };
+    const anchor = sub.billing_cycle_anchor;
+    const start = anchor + Math.floor((at - anchor) / length) * length;
+    return { start, end: start + length, restarts: false };
+  }
+
+  /**
+   * The lines of a change: the unused old line (credit) and the remaining new one, or the whole
+   * new period when `moved` restarts it.
+   */
+  function prorations(sub, change, moved) {
     const { item, price, quantity, behavior, at } = change;
-    if (behavior === 'none' || sub.status === 'trialing') return [];
+    if (sub.status === 'trialing') return [];
     if (price.id === item.price.id && quantity === item.quantity) return [];
+    const whole = moved?.restarts ? [periodLine(sub, item, price, quantity, moved.start)] : [];
+    if (behavior === 'none') return whole;
     const start = item.current_period_start;
     const end = item.current_period_end;
     const left = end > start ? (end - at) / (end - start) : 0;
     const old = (item.price.unit_amount ?? 0) * item.quantity;
     const next = (price.unit_amount ?? 0) * quantity;
+    const until = moved ? moved.end : end;
+    const rest = moved ? (moved.end - at) / (moved.end - moved.start) : left;
     return [
       prorationLine(
         sub,
@@ -423,9 +465,25 @@ export async function startStripeMock(options = {}) {
         end,
         'Unused time on',
       ),
-      prorationLine(sub, price, quantity, Math.round(next * left), at, end, 'Remaining time on'),
+      ...(moved?.restarts
+        ? whole
+        : [
+            prorationLine(
+              sub,
+              price,
+              quantity,
+              Math.round(next * rest),
+              at,
+              until,
+              'Remaining time on',
+            ),
+          ]),
     ];
   }
+
+  /** The pending lines an at-once invoice takes along: classic leaves them, but for a new period. */
+  const pendingAtOnce = (sub, moved) =>
+    isClassic(sub) && !moved?.restarts ? [] : (state.pending.get(sub.id) ?? []);
 
   /**
    * An invoice of the subscription made of `lines`. Saved (`state.invoices`, the subscription's
@@ -459,10 +517,11 @@ export async function startStripeMock(options = {}) {
     invoice.parent.subscription_details = { metadata: clone(sub.metadata), subscription: sub.id };
     invoice.lines = {
       object: 'list',
-      data: lines,
-      has_more: false,
+      data: preview ? lines.slice(0, 10) : lines,
+      has_more: preview && lines.length > 10,
       url: `/v1/invoices/${id}/lines`,
     };
+    if (preview) state.previews.set(id, lines);
     if (!preview) {
       state.invoices.set(id, invoice);
       sub.latest_invoice = id;
@@ -524,18 +583,24 @@ export async function startStripeMock(options = {}) {
       params.proration_date,
       '',
     );
-    const lines = prorations(sub, change);
+    const moved = movedPeriod(sub, change);
+    const lines = prorations(sub, change, moved);
     const previous = { items: clone(sub.items) };
     change.item.price = clone(change.price);
     change.item.quantity = change.quantity;
+    if (moved) {
+      change.item.current_period_start = moved.start;
+      change.item.current_period_end = moved.end;
+      if (moved.restarts) sub.billing_cycle_anchor = moved.start;
+    }
     if (params.metadata) {
       previous.metadata = clone(sub.metadata);
       Object.assign(sub.metadata, params.metadata);
     }
     let invoice = null;
-    if (lines.length > 0 && change.behavior === 'always_invoice') {
-      const pending = state.pending.get(sub.id) ?? [];
-      state.pending.delete(sub.id);
+    if (lines.length > 0 && (change.behavior === 'always_invoice' || moved?.restarts)) {
+      const pending = pendingAtOnce(sub, moved);
+      if (pending.length > 0) state.pending.delete(sub.id);
       previous.latest_invoice = sub.latest_invoice;
       invoice = invoiceOfLines(sub, [...pending, ...lines], {
         reason: 'subscription_update',
@@ -572,16 +637,17 @@ export async function startStripeMock(options = {}) {
       details.proration_date,
       'subscription_details[',
     );
-    const lines = prorations(sub, change);
+    const moved = movedPeriod(sub, change);
+    const lines = prorations(sub, change, moved);
     const pending = state.pending.get(sub.id) ?? [];
-    if (change.behavior === 'always_invoice') {
-      return invoiceOfLines(sub, [...pending, ...lines], {
+    if (change.behavior === 'always_invoice' || moved?.restarts) {
+      return invoiceOfLines(sub, [...pendingAtOnce(sub, moved), ...lines], {
         reason: 'subscription_update',
         at: change.at,
         preview: true,
       });
     }
-    const end = change.item.current_period_end;
+    const end = moved ? moved.end : change.item.current_period_end;
     const regular = periodLine(sub, change.item, change.price, change.quantity, end);
     return invoiceOfLines(sub, [...pending, ...lines, regular], {
       reason: 'subscription_cycle',
@@ -884,11 +950,24 @@ export async function startStripeMock(options = {}) {
     return invoice;
   }
 
+  /** POST /v1/checkout/sessions/:id/expire: from now on nobody can pay the session. */
+  function expireSession(id) {
+    const session = state.sessions.get(id);
+    if (!session) throw missing(`No such checkout.session: '${id}'`, 'session');
+    if (session.status !== 'open') {
+      throw badRequest(
+        `Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of \`${session.status}\`.`,
+      );
+    }
+    return Object.assign(session, { status: 'expired', url: null });
+  }
+
   /** "Pay": customer, subscription and paid invoice; the three webhooks of a paid Checkout. */
   async function pay(sessionId) {
     const session = state.sessions.get(sessionId);
     if (!session) throw Object.assign(new Error('no such session'), { status: 404 });
     if (session.status === 'complete') return session;
+    if (session.status === 'expired') throw badRequest('This Checkout Session has expired.');
     const created = now();
     // The address Checkout collects when it is required (the stand-in always "enters" this one).
     const collected =
@@ -1173,6 +1252,8 @@ export async function startStripeMock(options = {}) {
       const session = state.sessions.get(m[1]);
       if (session) return json(res, 200, publicSession(session, params.expand ?? []));
     }
+    m = req.method === 'POST' ? path.match(/^\/v1\/checkout\/sessions\/([^/]+)\/expire$/) : null;
+    if (m) return json(res, 200, publicSession(expireSession(m[1]), params.expand ?? []));
     if (req.method === 'GET' && path === '/v1/subscriptions') {
       return json(res, 200, listSubscriptions(params));
     }
@@ -1187,6 +1268,19 @@ export async function startStripeMock(options = {}) {
     if (m && req.method === 'DELETE') return json(res, 200, await cancelApi(m[1]));
     if (req.method === 'POST' && path === '/v1/invoices/create_preview') {
       return json(res, 200, previewInvoice(params));
+    }
+    m = req.method === 'GET' ? path.match(/^\/v1\/invoices\/([^/]+)\/lines$/) : null;
+    if (m) {
+      const lines = state.previews.get(m[1]);
+      if (!lines) throw missing(`No such invoice: '${m[1]}'`, 'id');
+      const start = lines.findIndex((line) => line.id === params.starting_after) + 1;
+      const data = lines.slice(start, start + Number(params.limit ?? 10));
+      return json(res, 200, {
+        object: 'list',
+        data,
+        has_more: start + data.length < lines.length,
+        url: path,
+      });
     }
     if (req.method === 'POST' && path === '/v1/customers') {
       const customer = {
@@ -1302,6 +1396,9 @@ export async function startStripeMock(options = {}) {
       if (!session) return html(res, 404, page('Not found', '<h1>No such Checkout session</h1>'));
       if (req.method === 'GET' && !m[2]) {
         if (session.status === 'complete') return redirect(res, successUrl(session));
+        if (session.status === 'expired') {
+          return html(res, 200, page('Expired', '<h1>This Checkout session has expired</h1>'));
+        }
         return html(res, 200, checkoutPage(session));
       }
       if (req.method === 'POST' && m[2] === '/pay') {

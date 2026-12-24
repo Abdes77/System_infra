@@ -12,7 +12,7 @@ export async function loadBillingPage(): Promise<void> {
   await loadFresh(query.queryKey, () => queryClient.prefetchQuery(query));
 }
 
-/** The page's own loading text (`billing.tsx`), as the route's pending view. */
+/** The page's own loading text (`billing-page.tsx`), as the route's pending view. */
 export function BillingPending() {
   const { t } = useTranslation('billing');
   return (
