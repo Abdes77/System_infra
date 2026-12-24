@@ -1,6 +1,6 @@
 // The page of one workflow: name, description, switch, what starts it and whose rights it runs
-// with, its steps, and its problems in words. The two cards get their forms and the steps their
-// tree at the places named here (`StartsCard`, `RightsCard`, `TreePlace`).
+// with, its steps, and its problems in words. Each of the two cards opens its form; the steps get
+// their tree at the place named here (`TreePlace`).
 import { text, useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, AlertTitle, Button, Skeleton, Switch } from '@erp/ui';
 import { type WorkflowBody, type WorkflowIssue, workflowBodySchema } from '@erp/workflow';
@@ -22,6 +22,8 @@ import { coveredText, issueText } from './issue-text.ts';
 import type { WorkflowListRow } from './list.ts';
 import { workflowNameOk } from './NewWorkflow.tsx';
 import { workflowUpdateOps } from './ops.ts';
+import { RightsDrawer } from './RunAsPicker.tsx';
+import { TriggerDrawer } from './TriggerForm.tsx';
 import { triggerWords } from './trigger-words.ts';
 import {
   useCheck,
@@ -74,7 +76,7 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
   const check = useWorkflowCheck(row.id, body);
   const offId = useId();
   const switchId = useId();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<'name' | 'trigger' | 'rights' | null>(null);
   const [said, setSaid] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const off = check.features.length > 0;
@@ -103,6 +105,11 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
   }
 
   const description = text(body.description, i18n.language);
+  const offText = off ? t('editor.featureOff.text') : undefined;
+  const edit = (what: 'name' | 'trigger' | 'rights') => {
+    if (!locked) setEditing(what);
+  };
+  const editProps = { locked, describedBy: off ? offId : undefined };
   return (
     <Context.Provider value={{ id: row.id, body, locked, save }}>
       <WorkflowCheckProvider value={check}>
@@ -147,9 +154,7 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
               data-slot="workflow-edit-name"
               aria-disabled={locked || undefined}
               aria-describedby={off ? offId : undefined}
-              onClick={() => {
-                if (!locked) setEditing(true);
-              }}
+              onClick={() => edit('name')}
             >
               {t('editor.editName')}
             </Button>
@@ -177,11 +182,30 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
             }}
           />
           <div className="grid min-w-0 gap-4" style={CARDS}>
-            <StartsCard words={triggerWords(t, row.trigger, lookups, i18n.language)} />
-            <RightsCard body={body} />
+            <StartsCard
+              words={triggerWords(t, row.trigger, lookups, i18n.language)}
+              onEdit={() => edit('trigger')}
+              {...editProps}
+            />
+            <RightsCard body={body} onEdit={() => edit('rights')} {...editProps} />
           </div>
           <TreePlace />
-          {editing ? <NameDrawer lookups={lookups} onClose={() => setEditing(false)} /> : null}
+          {editing === 'name' ? (
+            <NameDrawer lookups={lookups} onClose={() => setEditing(null)} />
+          ) : null}
+          {editing === 'trigger' ? (
+            <TriggerDrawer lookups={lookups} offText={offText} onClose={() => setEditing(null)} />
+          ) : null}
+          {editing === 'rights' ? (
+            <RightsDrawer
+              id={row.id}
+              body={body}
+              locked={locked}
+              offText={offText}
+              save={save}
+              onClose={() => setEditing(null)}
+            />
+          ) : null}
         </div>
       </WorkflowCheckProvider>
     </Context.Provider>
@@ -197,18 +221,51 @@ function Card({ slot, title, children }: { slot: string; title: string; children
   );
 }
 
-/** The place of the trigger's form. */
-function StartsCard({ words }: { words: string }) {
+interface CardEdit {
+  locked: boolean;
+  describedBy: string | undefined;
+  onEdit(): void;
+}
+
+/** The button of a card that opens its form; the focus comes back to it. */
+function EditButton({
+  slot,
+  label,
+  locked,
+  describedBy,
+  onEdit,
+}: CardEdit & {
+  slot: string;
+  label: string;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      data-slot={slot}
+      aria-disabled={locked || undefined}
+      aria-describedby={describedBy}
+      onClick={onEdit}
+    >
+      {label}
+    </Button>
+  );
+}
+
+/** What starts it, in words, and the way to its form. */
+function StartsCard({ words, ...edit }: CardEdit & { words: string }) {
   const { t } = useTranslation('workflowEditor');
   return (
     <Card slot="workflow-starts" title={t('list.starts')}>
-      <p className="m-0 text-sm">{words}</p>
+      <p className="m-0 mb-3 text-sm">{words}</p>
+      <EditButton slot="workflow-edit-trigger" label={t('trigger.edit')} {...edit} />
     </Card>
   );
 }
 
-/** The place of the form that says whose rights it runs with. */
-function RightsCard({ body }: { body: WorkflowBody }) {
+/** Whose rights it runs with, and the way to its form. */
+function RightsCard({ body, ...edit }: CardEdit & { body: WorkflowBody }) {
   const { t, i18n } = useTranslation('workflowEditor');
   const { store, api } = useBuilder();
   const runAs = body.runAs;
@@ -228,6 +285,9 @@ function RightsCard({ body }: { body: WorkflowBody }) {
       {api.workflows ? (
         <p className="m-0 text-sm text-muted-foreground">{t('editor.rights.publish')}</p>
       ) : null}
+      <div className="mt-3">
+        <EditButton slot="workflow-edit-rights" label={t('runAs.edit')} {...edit} />
+      </div>
     </Card>
   );
 }

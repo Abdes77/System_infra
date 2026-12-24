@@ -3549,6 +3549,80 @@
       "run_as_required": "A schedule or an incoming call must run with the rights of a role.",
       "trigger_needs_type": "The record type that starts it does not exist.",
       "missing_ref": "Something it names no longer exists."
+    },
+    "trigger": {
+      "edit": "Change what starts it",
+      "title": "What starts it",
+      "kindLabel": "Starts when",
+      "kind": {
+        "record": "A record is created, changed or deleted",
+        "schedule": "A set time comes",
+        "button": "A button is pressed",
+        "webhook": "Another system calls"
+      },
+      "changeTitle": "Change what starts it?",
+      "changeText": "The steps stay. Steps that use the record may show problems.",
+      "changeKeep": "Keep it as it is",
+      "changeConfirm": "Change",
+      "recordType": "Record type",
+      "recordTypeOptional": "Record type (optional)",
+      "events": "When the record is",
+      "event": {
+        "created": "Created",
+        "updated": "Changed",
+        "deleted": "Deleted"
+      },
+      "deletedAlone": "\"Deleted\" cannot be combined with other events.",
+      "fields": "Fields to watch",
+      "fieldsHint": "With no field, a change of any field starts it.",
+      "when": "Only when (optional)",
+      "whenHint": "A formula. The workflow starts only when it is true.",
+      "every": "How often",
+      "everyOption": {
+        "hour": "Every hour",
+        "day": "Every day",
+        "week": "Every week",
+        "month": "Every month"
+      },
+      "weekday": "Day of the week",
+      "monthDay": "Day of the month",
+      "monthDayHint": "At most 28, so that it comes in every month.",
+      "hour": "Hour",
+      "minute": "Minute",
+      "zone": "Time zone",
+      "nextRuns": "The next five times",
+      "noNextRuns": "The next times cannot be worked out from these values.",
+      "roles": "Only for these roles",
+      "rolesHint": "With no role, everybody may press it.",
+      "inputs": "What the call sends in",
+      "inputsHint": "At most 20. A name holds small letters, digits and _ and starts with a letter.",
+      "inputName": "Name of input {{n}}",
+      "inputType": "Type of input {{n}}",
+      "type": {
+        "text": "Text",
+        "number": "Number",
+        "boolean": "Yes or no",
+        "date": "Date"
+      },
+      "address": "Its address is made in Settings, Workflows, after publishing.",
+      "problem": {
+        "type": "Choose a record type.",
+        "events": "Choose at least one event.",
+        "zone": "This is not a time zone. An example is Europe/Stockholm.",
+        "fields": "Choose each field once, at most 100.",
+        "inputName": "Use small letters, digits and _, starting with a letter, at most 40 characters.",
+        "inputTwice": "Each name can be used only once, and there are at most 20.",
+        "elsewhere": "Something else in this workflow has a form that is not allowed, so it cannot be saved."
+      }
+    },
+    "runAs": {
+      "edit": "Change whose rights",
+      "title": "Whose rights it runs with",
+      "role": "A role",
+      "roleLabel": "Role",
+      "chooseRole": "Choose a role",
+      "choose": "Choose a role.",
+      "noRoles": "There is no role yet. Make one in the section Roles."
     }
   }
 }
