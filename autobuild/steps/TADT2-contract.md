@@ -239,11 +239,13 @@ No other pair: every later step uses the database, or needs the one before. At m
 24. **The lead file** (chain session, 24 December 2026) replaces Q41.1579 point 4: `[form]` for the request that makes the task, `[form, task]` for the
     file; `owned` knows a task only from the reader's own state, for the same tenant, account and form; never `[]`. TADI and TADS build it, TADT2S16
     only attacks it.
-25. **A wrong pair of currency and digits is refused** (orders 477, 494 and 502 of the board; one rule for all five wires). A context whose
-    `currencyDigits` differs from the ISO digits of its `currency`, or whose currency is unknown, is refused before anything is sent and is never read
+25. **A wrong pair of currency and digits is refused** (orders 477, 494, 502 and 508 of the board; one rule for all five wires). A context whose
+    `currencyDigits` differs from our digits of its `currency`, or whose currency is unknown, is refused before anything is sent and is never read
     as an amount. Tried on 24 December 2026: our wire takes USD with 0 digits, sends 10,000 for a budget of 100.00 and reads "100.00" as 1.00.
-    TADT2S02 repairs it. **The wire imports nothing of ours**, `@erp/money` neither: the ISO digits stand as data inside the wire, and a test in
-    `packages/server/test` compares them with `@erp/money`. TikTok's own table in `vendor/currency.json` stays: it says how fine an amount
+    TADT2S02 repairs it. **The wire imports nothing of ours**, `@erp/money` neither: our digits stand as data inside the wire, a copy of
+    `CURRENCY_CODES` with `DIGITS_NOT_TWO` of `packages/money/src/currencies.ts`, and a test in `packages/server/test` compares the two both ways:
+    same codes, same digits. **Not plain ISO 4217**: our minor units are counted with that table (HUF, IDR, COP, PKR, ALL: 0 where ISO has 2; IQD: 0 where
+    ISO has 3), and ISO digits would refuse the right pair. TikTok's own table in `vendor/currency.json` stays: it says how fine an amount
     TikTok takes, not how we count.
 26. **Tax** (order 502). Our binding treats tax as outside what is spent, and reads the balance's part `tax` and `tax_amount` where the wire gives them.
     In the managed way the advertiser is our company, so the tax follows our address. Who bears it, and whether a tenant's limit counts it, is asked of

@@ -23,7 +23,7 @@ and it can say of one campaign whether its budget is fixed. Nothing the wire alr
 
 ## Owns
 
-- `packages/ads-wire-tiktok/src/call-to-action.ts`; `packages/ads-wire-tiktok/src/{create-ad,objects,amount,results,index,notes}.ts`; `packages/ads-wire-tiktok/src/vendor/iso-digits.json`
+- `packages/ads-wire-tiktok/src/call-to-action.ts`; `packages/ads-wire-tiktok/src/{create-ad,objects,amount,results,index,notes}.ts`; `packages/ads-wire-tiktok/src/vendor/our-digits.json`
 - `packages/ads-wire-tiktok/test/{amount,results}.test.ts` (added cases);
   `packages/server/test/advertising/platforms/tiktok/currency-digits.test.ts`
 - `packages/ads-wire-tiktok/test/call-to-action.test.ts`, `packages/ads-wire-tiktok/test/{members,imports,conformance,objects}.test.ts`,
@@ -76,8 +76,8 @@ and it can say of one campaign whether its budget is fixed. Nothing the wire alr
   unreadable `current_budget` that is there: null; `SCALE_BUDGET`: `budget` + `increase_budget`, both rounded up; a missing or negative amount: null.
   A sum that is no safe integer: null. `setBudget` stays as it is: it never confirms a budget that raises itself.
 - **A wrong pair of currency and digits is refused, and an unknown currency too** (contract 5.25). The pattern is `checkDigits` of
-  `packages/ads-wire-meta/src/money.ts`, but stricter: there an unknown currency passes, here it is refused. New data file `vendor/iso-digits.json`: the ISO 4217 digits of every currency in `vendor/currency.json` and
-  in `resultCurrencies`, with source and date read. `toAmount`, `fromAmount` and the value of a result ask it. Building refuses by `refuse`
+  `packages/ads-wire-meta/src/money.ts`, but stricter: there an unknown currency passes, here it is refused. New data file `vendor/our-digits.json`: a copy of `CURRENCY_CODES` with `DIGITS_NOT_TWO` of
+  `packages/money/src/currencies.ts`, every code, **not plain ISO 4217** (contract 5.25), with the commit it was copied from. `toAmount`, `fromAmount` and the value of a result ask it. Building refuses by `refuse`
   (`amount_invalid`, `currencyDigits`: a `TypeError`, as everywhere in this wire); reading is an error of class `invalid`, not null and never an
   amount, so that it is not mistaken for a budget TikTok leaves out. **No import of `@erp/money`**, and no change in `.dependency-cruiser.cjs` or
   `package.json`. TADM's transfers use the same functions: they refuse too.
@@ -94,10 +94,10 @@ and it can say of one campaign whether its budget is fixed. Nothing the wire alr
   30952); a currency without decimals; on the ordinary path `MANUAL` as before, `SMART_PLUS`, `NEW` and none without a budget; `readFixedBudget`:
   100.00 with `UNSET`, null for each raising strategy, for none stated, for no row
 - `amount.test.ts`: USD with 0, 1, 3 digits, JPY with 2, KWD with 2, a code in small letters: refused, by every operation of the wire that carries or
-  reads money, transfers included, and no request text exists; an unknown currency too; every currency of `vendor/currency.json` with its ISO
-  digits works both ways
-- `currency-digits.test.ts` (server): the wire's ISO digits equal `currencyDigits` of `@erp/money` for every currency both know, and it fails for a
-  planted difference
+  reads money, transfers included, and no request text exists; an unknown currency too; every currency of `vendor/currency.json` with
+  our digits works both ways, ALL, COP, PKR and HUF with 0 among them; ISO's 2 for them is refused
+- `currency-digits.test.ts` (server): the wire's table and that of `@erp/money` have the same codes and the same digits, both ways; it fails for a planted
+  difference and for a missing code
 - `members.test.ts` expects the new exports beside TADM's; no assertion is removed or made weaker; the requests of `createAd` are the same text as at
   `origin/main`
 - `speaker-button.test.ts`: the check of TADT2S03a over the part; the real wire makes a portfolio and an ad with it; a portfolio of another account is
