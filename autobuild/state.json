@@ -75,5 +75,5 @@
   ],
   "watchdog": "trig_01JBnXYtz4C8ykBNMfrQ7Kzu",
   "runner_started_at": "2026-12-23T19:33:20Z",
-  "reason": "after step 4's review: merge main and the stand-alone right-to-left dialog commit (orders 246, 252)"
+  "reason": "chain A's pause until 29 December 16:00 UTC; before resume: review the merge of main, order 311 into the brief of S05 (autobuild/handoff/TUI01/HANDOVER.md)"
 }

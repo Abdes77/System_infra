@@ -10,13 +10,17 @@ Branch `claude/final-build-tui01`. The state is `autobuild/state.json`, the plan
   passed in the second (another agent was using the machine at the time; the step does not touch that test).
 - The right-to-left dialog repair as one commit for other tracks (orders 246, 252, 256): `65177944218422b56aa13be2183b597cff0c46c0`, independently reviewed,
   merged into this branch; its browser test passes here (5 of 5) and on main cc4631227 (5 of 5). `pnpm verify` was not run on that commit alone.
+- Second stop, 24 December about 10:30 UTC (0.80 read). Main f1fd90d20 IS MERGED (`1cc33ca42`, `0753bcb72`, report `MERGE1.md` here): `pnpm verify` exit 0 (84,218
+  passed), nine browser specs 32 passed, shell 332.32 kB. **THE MERGE IS NOT REVIEWED:** its reviewer was stopped before it gave a verdict.
 
 ## What comes next, in this order
-1. `node autobuild/ab.mjs` stays paused until this is done: merge `origin/main` (cc4631227 or newer) into the branch. The preview against 6eb2b25d1 had
-   ten conflicts: apps/client/src/page-data.ts, router.tsx, autobuild/kpi.json, docs/ARCHITECTURE.md, docs/DECISIONS.md, e2e/helpers.ts,
-   packages/runtime/src/index.ts, packages/server/src/procedures/device.ts, members.ts, org.ts. Then `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`,
-   `pnpm verify`; main has new chunk groups in the client's build, so measure the shell again (`pnpm bundle:report`; step ceilings 336 and 340 kB),
-   and the lint rule for promises nobody waits for holds everywhere. The merge touches permissions code (members.ts, org.ts): have it reviewed.
+1. While `ab.mjs` is paused:
+   a. Independent review of the merge (Fable, high; permission and sign-in code, the client's gate, dropped lines): `git show --remerge-diff 1cc33ca42` and
+      `git diff f1fd90d20 520c91500`. `merge1-review.wip.patch` here is the stopped reviewer's unfinished, unrun addition to one test; the next reviewer decides.
+   b. Order 311 into the brief of S05: at 768 px with the sidebar shown, a page with a wide block scrolls sideways (162 to 256 px); likely cause
+      `packages/ui/src/layout/app-shell.tsx:980` (`min-w-0` only without a sidebar). Repair, with a browser test: a block wider than the content column at 768 px
+      with the sidebar open gives no sideways scroll of the document. Then `ab.mjs validate`, commit.
+   c. Main moves on (a4e2d0ac0 and later): it is merged once more at closing, not before.
 2. `node autobuild/ab.mjs resume`, then the loop: steps S05 to S09.
 3. Closing as CHAIN.md step 6, with one difference: archive to `autobuild/archive/TUI01A/`, never `TUI01` (that name marks the whole track merged);
    keep `autobuild/specs/TUI01/` until part B closes. Pull request "Final build, TUI01 part A: the shared shell". TUI02, TUI04 and TUI10 wait for it.
@@ -25,7 +29,7 @@ Branch `claude/final-build-tui01`. The state is `autobuild/state.json`, the plan
 ## Traps
 - Never change plan, briefs, rules or state while an agent is issued: the gate restores them and fails. Pause, run the gate, change, validate, commit, resume.
 - `pnpm verify` takes 40 minutes here; the gate needs two calls of `--wait 570`.
-- `docs/BUILD_REPORT.md` has two rows `test:split`: `node tools/checks/report.mjs --extras` fails on this branch until main is merged.
+- `docs/BUILD_REPORT.md` has two rows `test:split`: both are main's own, and `node tools/checks/report.mjs --extras` passes since the merge.
 - The clone must not be shallow for `node tools/checks/frozen.mjs --reviewed`.
 - Fable reviews only under 70 % of the account's weekly Fable usage; otherwise opus/high and a line in `autobuild/FABLE_OWED.md`.
 - Not verified: a real iPhone's safe area; real Stripe prices. No real menu module is locked yet (only `domain` in Settings).
