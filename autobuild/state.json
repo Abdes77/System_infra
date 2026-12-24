@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-22T21:49:43Z",
-  "runner": "016VpDmpJ1GQGJhJBS45LGaZ",
-  "lean": true,
+  "runner": "016RdqYkCG2fnqMmAm5M3G65",
+  "lean": false,
   "current": null,
   "steps": {
     "TS6BS01": {
@@ -175,7 +175,8 @@
     "TS6BS15",
     "TS6BS16"
   ],
-  "watchdog": "trig_01DHzjKz47Lsx5ZoVEHij217",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "reason": "stop B: merge T11F's final head, plan the join with TS7B, security review"
+  "reason": "stop B: merge T11F's final head, plan the join with TS7B, security review",
+  "taken_over_at": "2026-12-24T23:14:53Z"
 }
