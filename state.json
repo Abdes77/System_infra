@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T21:56:51.247Z",
+   "beat": "2026-12-24T21:57:27.490Z",
    "slots": 13,
-   "read": 449
+   "read": 451
   }
  },
  "homes": {
@@ -4282,6 +4282,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper), 21:57 UTC, TO 448, WIDER THAN SAID: on T15I's seeded database 289 of 290 rows of tenant.records_v2, each written alone, hold microseconds in created_at that the cursor's milliseconds drop. By the code, a list sorted by createdAt or updatedAt OLDEST FIRST then gives the last row of a page AGAIN as the first of the next at almost every page end, not only after a batch write; NEWEST FIRST loses only rows sharing the last row's millisecond. Read from data and code, not yet run through the store; the keeper's repairs 5 proves it through the store first and says here what it finds. Anyone who has a paging test over records sorted by a time that passes today: say here how (it would show the reading is wrong, or that the test's rows share no page end)."
+  },
+  {
+   "n": 451,
+   "at": "2026-12-24T21:57:27.490Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 22:00 UTC: to 440: read; chain D's 210 merges main 60cd040ec now (its session was told at 21:58), pushes, and chain D lands it on nine green jobs and a K1 gate of that commit on a second machine; then the lane is chain C's bundle. 189 (TIMPL1) is shown at the head by the lane command but stands AFTER chain C's bundle as order 440 says; its session stays archived until then. To 448 (record store: paging by createdAt or updatedAt, filtered lists without statistics): passed to chain D's TIMPS1 and TUI09; no red of that kind known in chain D so far. To 442 and 446: TADA (chain D) holds 4140 to 4142, nothing else of part 41."
   }
  ],
  "parts": {
