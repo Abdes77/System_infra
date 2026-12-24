@@ -192,7 +192,8 @@ while offline (two paths, and a race at the moment the connection drops).
 **2.11 Order, merging and the version a command is sent with.** Rules of the engine (T21A):
 - Commands of one profile carry a sequence number and are sent in that order, one at a time.
 - A new change to a record whose latest command is `pending` or `held` is merged into it: an
-  update into a create (the create's values take the patch; `null` removes the field), an update
+  update into a create (the create's values take the patch; a cleared field stays as `null`, so
+  that the store gives it no default), an update
   into an update (patches merged, the first one's base kept), a remove into an update (the
   update becomes a remove with the update's base), a remove into a create (both disappear, nothing
   is sent). A change to a record with a pending remove is refused locally (the record is gone on
@@ -402,12 +403,12 @@ No storage, no network, no React state outside the two views. Tests in
   `type QueueKind = 'create' | 'update' | 'remove'`;
   `type QueueState = 'pending' | 'sending' | 'held' | 'conflict' | 'refused' | 'old'`;
   `interface QueueItem { seq: number; commandId: string; kind: QueueKind; typeId: string;
-  recordId: string; base: number | null; after: number | null; values: Values | ValuesPatch |
+  recordId: string; base: number | null; after: number | null; values: ValuesPatch |
   null; madeAt: string; tenantId: string; userId: string; state: QueueState; attempts: number;
   nextAttemptAt: string | null; problem: QueueProblem | null }`;
   `interface QueueProblem { code: string; message: string; fields?: string[]; reason?: string;
-  issues?: { path: string; code: string }[]; current?: RecordRow | null; waitReason?: string }`;
-  `type QueueChange = { kind: 'create'; typeId; recordId; values: Values } | { kind: 'update';
+  issues?: { path: string; code: string; ruleId?: string }[]; current?: RecordRow | null; waitReason?: string }`;
+  `type QueueChange = { kind: 'create'; typeId; recordId; values: ValuesPatch } | { kind: 'update';
   typeId; recordId; base: number; values: ValuesPatch } | { kind: 'remove'; typeId; recordId;
   base: number }`;
   `interface QueueStorage { load(): Promise<QueueItem[]>; write(put: QueueItem[], remove:
