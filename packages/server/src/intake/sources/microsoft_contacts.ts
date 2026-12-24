@@ -50,6 +50,7 @@ import {
   type GroupPlace,
   groupCells,
   hasInternalAddress,
+  homeAfter,
   isId,
   isWhole,
   learnHome,
@@ -364,6 +365,12 @@ function toLookUp(to: Place, ids: readonly string[]): Result<Place> {
   return queued === null ? failed('too_large') : good(queued);
 }
 
+/** The id of a row. `delta` is the name of a list: nothing can be asked for by it. */
+function rowId(row: JsonObject): string | null {
+  const id = own(row, 'id');
+  return typeof id === 'string' && id.toLowerCase() !== 'delta' ? id : null;
+}
+
 interface PeopleMade {
   rows: Made[];
   notices: SourceNotice[];
@@ -375,9 +382,8 @@ function peopleMade(rows: readonly JsonObject[], name: unknown): Result<PeopleMa
   const folder = folderName(name);
   const byId = new Map<string, JsonObject>();
   for (const row of rows) {
-    const id = own(row, 'id');
-    // Nobody can be asked for by the name of a list, so a removal could never be looked up.
-    if (typeof id !== 'string' || id.toLowerCase() === 'delta') return failed('bad_answer');
+    const id = rowId(row);
+    if (id === null) return failed('bad_answer');
     byId.set(id, row);
   }
   const internal = [...byId.values()].filter(hasInternalAddress).length;
@@ -413,7 +419,7 @@ async function defaultPage(
   if (!settled.ok) return settled;
   const people = peopleMade(settled.value.rows, null);
   if (!people.ok) return people;
-  place = learnHome(place, page.value.rows);
+  place = homeAfter(place, page.value.rows, since !== null);
   const { skip, delta } = page.value;
   const step =
     skip === undefined
@@ -684,8 +690,8 @@ async function oneGroup(
   }
   const { group } = answer.value;
   if (!isObject(group)) return failed('bad_answer');
-  const id = own(group, 'id');
-  if (typeof id !== 'string') return failed('bad_answer');
+  const id = rowId(group);
+  if (id === null) return failed('bad_answer');
   const cut = Object.hasOwn(group, 'members@odata.nextLink');
   return groupsPage(
     q,

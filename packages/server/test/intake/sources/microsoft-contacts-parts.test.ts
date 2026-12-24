@@ -9,6 +9,7 @@ import {
   type GroupPlace,
   groupCells,
   hasInternalAddress,
+  homeAfter,
   isWhole,
   learnHome,
   type Mark,
@@ -424,6 +425,21 @@ describe('folder walk', () => {
     expect(learnHome(place(), same).home).toBe('h');
     // Rows that name more than one folder do not say which is the default one.
     expect(learnHome(place(), [...same, { parentFolderId: 'k' }]).home).toBeNull();
+  });
+
+  it('takes the default folder from the first page of its people, unless a later one names another', () => {
+    const h = [{ parentFolderId: 'h' }, { parentFolderId: 'a/b' }];
+    const k = [{ parentFolderId: 'h' }, { parentFolderId: 'k' }];
+    expect(homeAfter(place({ me: true }), h, false).home).toBe('h');
+    const later = place({ me: true, home: 'h', p: 'x' });
+    expect(homeAfter(later, h, false)).toEqual(later);
+    expect(homeAfter(later, k, false)).toEqual({ ...later, home: null });
+    expect(homeAfter({ ...later, home: null }, h, false).home).toBeNull();
+    // Read under its own id, it is what that id says.
+    expect(homeAfter(place({ home: 'h', p: 'x' }), k, false).home).toBe('h');
+    // After a walk only a folder of the list may be taken back: the walk left out the one it knew.
+    expect(homeAfter(later, k, true).home).toBe('h');
+    expect(homeAfter({ ...later, folders: [['h', null]] }, k, true).home).toBeNull();
   });
 
   it('walks without the default folder, and asks a root that names it', () => {

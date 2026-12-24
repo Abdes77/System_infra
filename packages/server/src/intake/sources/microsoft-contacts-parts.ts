@@ -376,15 +376,35 @@ export function addFolders(place: Place, rows: unknown): { place: Place; cut: nu
   };
 }
 
+/** The folders the rows name as theirs. */
+const parentsIn = (rows: unknown): Set<string> =>
+  new Set(
+    itemsOf(rows)
+      .map((row) => member(row, 'parentFolderId'))
+      .filter(isId),
+  );
+
 /**
  * While the default folder is unknown: the folder the usable rows of it name. Rows that name more
  * than one tell nothing: the wrong one would be passed over as read, and its people lost unsaid.
  */
 export function learnHome(place: Place, rows: unknown): Place {
   if (place.home !== null) return place;
-  const named = itemsOf(rows).map((row) => member(row, 'parentFolderId'));
-  const [home, ...others] = new Set(named.filter(isId));
+  const [home, ...others] = parentsIn(rows);
   return home === undefined || others.length > 0 ? place : { ...place, home };
+}
+
+/**
+ * The default folder after a page of its people. Only the first page names it; a later one that
+ * names another takes it back, for the same reason. `walked`: the folders were walked before. Then a
+ * default folder that is not among them was known to the walk, which left it out: it stays.
+ */
+export function homeAfter(place: Place, rows: unknown, walked: boolean): Place {
+  const { p, me, home, folders } = place;
+  if (p === undefined) return learnHome(place, rows);
+  if (me !== true || home === null) return place;
+  if (walked && !folders.some(([id]) => id === home)) return place;
+  return [...parentsIn(rows)].some((id) => id !== home) ? { ...place, home: null } : place;
 }
 
 /** Whether the folder is still to be read: known to Microsoft, and not the default one. */

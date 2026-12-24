@@ -534,6 +534,37 @@ describe('H2 ids: none leaves its place in a path', () => {
     expect(codes(r)).toEqual(['default_folder_unknown']);
   });
 
+  it.each([
+    ['a later page names another', [['k'], ['l']]],
+    ['a later page names the first one again', [['k'], ['l'], ['k']]],
+    ['one page names two, a later one only the first', [['k', 'l'], ['k']]],
+  ])('the default folder, page by page: %s, and no folder is passed over', async (_what, pages) => {
+    const vendor = (listed: string[], home: string[] = []): Vendor => ({
+      import_home: () => ({ rows: home.map((id) => ({ id: 'p', parentFolderId: id })) }),
+      import_folders: ({ folder }) => ({
+        rows: folder === undefined ? listed.map((id) => ({ id })) : [],
+      }),
+      import_page: ({ folder, skip_token: skip }): Said => {
+        if (folder !== undefined) return { rows: [whole(`in-${folder}`)], delta: `d-${folder}` };
+        const n = skip === undefined ? 0 : Number(skip);
+        const rows = (pages[n] ?? []).map((id, i) => whole(`p${n}-${i}`, { parentFolderId: id }));
+        return { rows, ...(n + 1 < pages.length ? { next: `${n + 1}` } : { delta: 'd-me' }) };
+      },
+      import_folder: () => ({ folder: { displayName: 'x' } }),
+    });
+    const r = await drain(vendor(['k', 'l']));
+    expect(r.code).toBeNull();
+    expect(r.ids).toEqual(expect.arrayContaining(['in-k', 'in-l']));
+    expect(codes(r)).toEqual(['default_folder_unknown']);
+    const mark = JSON.parse(r.mark as string);
+    expect(mark).toMatchObject({ home: null, me: true });
+    // The same in a read of changes, whose walk comes first.
+    const next = await drain(vendor(['k', 'l']), { mark: r.mark });
+    expect(next.code).toBeNull();
+    expect(next.ids).toEqual(expect.arrayContaining(['in-k', 'in-l']));
+    expect(JSON.parse(next.mark as string)).toEqual(mark);
+  });
+
   it('a list of folders whose rows all name other parents ends as any other', async () => {
     const t = await start();
     small(t);
@@ -1436,6 +1467,11 @@ describe('H8 nothing is lost without a word', () => {
       asked.filter((path) => path === `/v1.0${HOME_DELTA}`),
     );
     // A list in place of the one thing that was asked for is no person and no group either.
+    for (const id of ['delta', 'Delta']) {
+      t.s.fault = only(`/me/distributionLists/${GROUP_IDS.styrelsen}`, says({ id }));
+      const r = await read(t, { object: 'contact_groups' });
+      expect([r.code, ids(r).includes(id)]).toEqual(['bad_answer', false]);
+    }
     const people = [whole('p1')];
     t.s.fault = both(
       only(HOME_DELTA, list([removed('p1')], deltaLink())),
