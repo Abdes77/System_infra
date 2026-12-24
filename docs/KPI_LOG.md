@@ -2300,3 +2300,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T14N-close | K5 | signup 5.82 s; provisioning 1.07 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-23 | T14N-close | K6 | navigation p95 60 ms; shell 321.54 kB gzip | target met; visited p95 60 ms, hovered p95 32.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T14N-close | K3 | list p95 43.8 ms; total 505.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-24 | TS7BS18 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 23 ms, p95 1255 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
