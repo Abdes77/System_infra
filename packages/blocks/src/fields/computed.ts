@@ -1,0 +1,127 @@
+// What the blocks that show many records (list, board) or one (detail) need to know about
+// computed fields: the mode of each, the values of the rows shown, and whether a read was refused
+// because a field is still being calculated (docs/design/part-07.md 2.21, 2.22).
+import { useEffect, useMemo, useRef } from 'react';
+import {
+  type BlockDataError,
+  type ComputedEntry,
+  type LoadStatus,
+  type TypePlans,
+  useComputed,
+} from '../hooks.ts';
+
+/** The mode of each computed field of a type, by field id. */
+export type ComputedModes = Readonly<Record<string, 'save' | 'read' | 'job'>>;
+
+export function modesOf(plans: TypePlans | null): ComputedModes {
+  return Object.fromEntries(Object.entries(plans?.computed ?? {}).map(([id, c]) => [id, c.mode]));
+}
+
+/**
+ * Whether the record store can sort, filter and total by the field: false for a computed field
+ * of mode `read`, or of a mode not known yet.
+ */
+export function queryable(
+  field: { id: string; computed?: unknown },
+  modes: ComputedModes,
+): boolean {
+  const mode = modes[field.id];
+  return mode === undefined ? !field.computed : mode !== 'read';
+}
+
+export interface RowComputed {
+  /** The computed value of one cell; `undefined` when the row's own value is the one to show. */
+  entry(rowId: string, fieldId: string): ComputedEntry | undefined;
+  loading: boolean;
+}
+
+const NO_IDS: readonly string[] = Object.freeze([]);
+
+/**
+ * The computed values of the rows `rowIds` for the shown fields `fieldIds`; asks nothing when
+ * none of them has mode `read` or `job`. The last answer of each row is kept while the next one
+ * is read (a further page changes the set of ids). When the read fails, a cell without an answer
+ * gets an entry with the error.
+ */
+export function useRowComputed(
+  typeId: string,
+  rowIds: readonly string[],
+  fieldIds: readonly string[],
+  plans: TypePlans | null,
+): RowComputed {
+  const asked = fieldIds.filter((id) => {
+    const mode = plans?.computed[id]?.mode;
+    return mode === 'read' || mode === 'job';
+  });
+  const { values, loading, error } = useComputed(typeId, asked.length > 0 ? rowIds : NO_IDS);
+  const kept = useRef({
+    typeId,
+    rows: new Map<string, Record<string, ComputedEntry>>(),
+  });
+  useEffect(() => {
+    if (kept.current.typeId !== typeId) kept.current = { typeId, rows: new Map() };
+    for (const [rowId, fields] of Object.entries(values)) kept.current.rows.set(rowId, fields);
+  }, [typeId, values]);
+
+  const askedKey = asked.join(',');
+  const failed = error?.code;
+  return useMemo(() => {
+    const needed = new Set(askedKey === '' ? [] : askedKey.split(','));
+    return {
+      loading,
+      entry(rowId, fieldId) {
+        if (!needed.has(fieldId)) return undefined;
+        const last = kept.current.typeId === typeId ? kept.current.rows.get(rowId) : undefined;
+        const fields = values[rowId] ?? last;
+        if (fields) return fields[fieldId];
+        return failed ? { value: null, partial: false, error: failed } : undefined;
+      },
+    };
+  }, [typeId, askedKey, values, loading, failed]);
+}
+
+/**
+ * Reads the rows again when a `job` field stops being calculated: from then on a cell shows the
+ * row's own value, and the rows in memory still hold the one from before the calculation.
+ */
+export function useReadWhenReady(
+  computed: RowComputed,
+  rowIds: readonly string[],
+  fieldIds: readonly string[],
+  refetch: () => void,
+): void {
+  const stale = fieldIds.filter((f) => rowIds.some((r) => computed.entry(r, f)?.stale)).join(',');
+  const shown = rowIds.length > 0;
+  const before = useRef('');
+  const again = useRef(refetch);
+  useEffect(() => {
+    again.current = refetch;
+  });
+  useEffect(() => {
+    if (!shown) return;
+    const now = stale.split(',');
+    const ready = before.current !== '' && before.current.split(',').some((f) => !now.includes(f));
+    before.current = stale;
+    if (ready) again.current();
+  }, [shown, stale]);
+}
+
+const notReady = (error: BlockDataError | null): boolean =>
+  error?.issues?.some((issue) => issue.code === 'field_not_ready') ?? false;
+
+/**
+ * Whether the read is refused because a field is still being calculated. It stays true while the
+ * same read is asked again (a new try without data shows as pending). `key` names the read.
+ */
+export function useFilling(
+  state: { status: LoadStatus; error: BlockDataError | null },
+  key: string,
+): boolean {
+  const refused = notReady(state.error);
+  const held = useRef<string | null>(null);
+  useEffect(() => {
+    if (refused) held.current = key;
+    else if (state.status !== 'pending') held.current = null;
+  }, [refused, state.status, key]);
+  return refused || (state.status === 'pending' && held.current === key);
+}

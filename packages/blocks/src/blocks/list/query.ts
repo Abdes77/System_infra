@@ -4,6 +4,7 @@ import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { Expr, ExprNode, Operand, Scope, ScopeValue } from '@erp/records/expr';
 import { FIELD_TYPES, SYSTEM_FIELDS } from '@erp/records/model';
 import type { DataNeed, RecordMeasure, RecordSort, TotalsQuery } from '../../contract.ts';
+import { type ComputedModes, queryable } from '../../fields/computed.ts';
 import type { WidgetField } from '../../fields/index.ts';
 import type { ListColumn, ListSettings } from './settings.ts';
 
@@ -39,11 +40,12 @@ export function fieldOf(type: ResolvedRecordType, ref: string): ListField | unde
 
 /**
  * The fields the user may filter on: every field of the type the user sees, without those only
- * the draft has (a preview).
+ * the draft has (a preview) and, given the computed modes, without those the record store cannot
+ * filter by (`queryable`).
  */
-export function filterableFields(type: ResolvedRecordType): ListField[] {
+export function filterableFields(type: ResolvedRecordType, modes?: ComputedModes): ListField[] {
   return type.fields
-    .filter((f) => !f.unpublished)
+    .filter((f) => !f.unpublished && (modes === undefined || queryable(f, modes)))
     .map((f) => ({ ref: f.id, system: false, name: f.name, field: f }));
 }
 
@@ -53,17 +55,24 @@ export function filterableFields(type: ResolvedRecordType): ListField[] {
  * draft has (a preview), or no field at all; the record store refuses a sort on a field it does
  * not know. The list block reads with
  * this sort and the prefetch of a page (`@erp/runtime`) warms the same query, so both use it.
+ * Given the computed modes, a field known to be computed on read is left out too.
  */
-export function knownSort(type: ResolvedRecordType, sort: readonly RecordSort[]): RecordSort[] {
+export function knownSort(
+  type: ResolvedRecordType,
+  sort: readonly RecordSort[],
+  modes?: ComputedModes,
+): RecordSort[] {
   return sort.filter((s) => {
     const field = fieldOf(type, s.field);
-    return field !== undefined && !field.unpublished;
+    return field !== undefined && !field.unpublished && modes?.[s.field] !== 'read';
   });
 }
 
-export function isSortable(field: ListField): boolean {
+export function isSortable(field: ListField, modes?: ComputedModes): boolean {
   if (field.unpublished) return false;
-  return field.ref === 'id' || FIELD_TYPES[field.field.type].sortable;
+  if (modes !== undefined && !queryable(field.field, modes)) return false;
+  // A field type this code does not know is not sorted by.
+  return field.ref === 'id' || (FIELD_TYPES[field.field.type]?.sortable ?? false);
 }
 
 /**
@@ -115,10 +124,15 @@ export function andExpr(a: Expr | undefined, b: Expr | undefined): Expr | undefi
 }
 
 /** The measure of a column's total, or `undefined` when the column has none it can compute. */
-export function measureOf(column: ListColumn, field?: ListField): RecordMeasure | undefined {
+export function measureOf(
+  column: ListColumn,
+  field?: ListField,
+  modes?: ComputedModes,
+): RecordMeasure | undefined {
   if (!column.total) return undefined;
+  if (field && modes !== undefined && !queryable(field.field, modes)) return undefined;
   if (column.total === 'count') return { fn: 'count' };
-  if (field && !FIELD_TYPES[field.field.type].totalable) return undefined;
+  if (field && !FIELD_TYPES[field.field.type]?.totalable) return undefined;
   return { fn: column.total, field: column.field };
 }
 
@@ -127,11 +141,12 @@ export function totalsQuery(
   typeId: string,
   filter: Expr | undefined,
   columns: readonly { column: ListColumn; field?: ListField }[],
+  modes?: ComputedModes,
 ): { query: TotalsQuery; index: Map<string, number> } | undefined {
   const measures: RecordMeasure[] = [];
   const index = new Map<string, number>();
   for (const { column, field } of columns) {
-    const m = measureOf(column, field);
+    const m = measureOf(column, field, modes);
     if (!m) continue;
     index.set(column.field, measures.length);
     measures.push(m);

@@ -17,6 +17,7 @@ import {
   filterableFields,
   isSortable,
   knownSort,
+  measureOf,
   nextSort,
   totalsQuery,
 } from '../../src/blocks/list/query.ts';
@@ -227,5 +228,41 @@ describe('list block queries', () => {
     expect(totalsQuery(TYPE, undefined, [{ column: { field: TITLE } }])).toBeUndefined();
     expect(fieldOf(type, '0190a2c4-0000-7000-8000-000000000015')).toBeUndefined();
     expect(fieldOf(type, 'createdAt')?.field.type).toBe('dateTime');
+  });
+
+  it('leaves out, given the computed modes, what the store cannot sort, filter or total by', () => {
+    const base = itemType();
+    const computed = (id: string) =>
+      base.fields.map((f) => (f.id === id ? { ...f, computed: { formula: '1' } } : f));
+    const type = { ...base, fields: computed(QTY) };
+    const quantity = fieldOf(type, QTY);
+    if (!quantity) throw new Error('no quantity');
+    const column = { field: QTY, total: 'sum' as const };
+    const count = { field: QTY, total: 'count' as const };
+    const stored = [{ field: QTY, dir: 'asc' as const }];
+    const refs = (fields: { ref: string }[]) => fields.map((f) => f.ref);
+    // Without modes, as before.
+    expect(isSortable(quantity)).toBe(true);
+    expect(knownSort(type, stored)).toEqual(stored);
+    expect(refs(filterableFields(type))).toContain(QTY);
+    expect(measureOf(column, quantity)).toEqual({ fn: 'sum', field: QTY });
+    for (const modes of [{ [QTY]: 'save' as const }, { [QTY]: 'job' as const }]) {
+      expect(isSortable(quantity, modes)).toBe(true);
+      expect(knownSort(type, stored, modes)).toEqual(stored);
+      expect(refs(filterableFields(type, modes))).toContain(QTY);
+      expect(measureOf(column, quantity, modes)).toEqual({ fn: 'sum', field: QTY });
+    }
+    const read = { [QTY]: 'read' as const };
+    expect(isSortable(quantity, read)).toBe(false);
+    expect(knownSort(type, stored, read)).toEqual([]);
+    expect(refs(filterableFields(type, read))).not.toContain(QTY);
+    expect(measureOf(column, quantity, read)).toBeUndefined();
+    expect(measureOf(count, quantity, read)).toBeUndefined();
+    expect(totalsQuery(TYPE, undefined, [{ column, field: quantity }], read)).toBeUndefined();
+    // A mode not known yet: not offered, but the stored sort stays (it may be a stored field).
+    expect(isSortable(quantity, {})).toBe(false);
+    expect(refs(filterableFields(type, {}))).not.toContain(QTY);
+    expect(measureOf(column, quantity, {})).toBeUndefined();
+    expect(knownSort(type, stored, {})).toEqual(stored);
   });
 });

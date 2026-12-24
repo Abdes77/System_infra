@@ -134,5 +134,10 @@ export function FieldValue({ field, value }: FieldValueProps) {
           {String(value)}
         </span>
       );
+    default:
+      // A field type this code does not know shows its value as text, as in print. The lists of
+      // ids (`multiReference`, `attachment`) have no display here yet.
+      if (Array.isArray(value)) return null;
+      return <span {...attrs}>{isMoney(value) ? formatMoney(value, lang) : String(value)}</span>;
   }
 }

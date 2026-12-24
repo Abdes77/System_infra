@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T21:04:00Z",
   "runner": "01Mqro97f7xdwmHy6DMVQo9i",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI05S07",
+    "phase": "review",
+    "attempt": 1,
+    "base": "bab501b92d5bd79c81f6e08fd3d5ae9f88413efe",
+    "issued": false,
+    "issued_at": "2026-12-24T12:49:10Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI05S00": {
       "status": "done",
@@ -61,7 +70,10 @@
     },
     "TUI05S07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/computed-display.test.tsx packages/blocks/test/list packages/blocks/test/print packages/blocks/test/security packages/blocks/test/hidden-settings.test.ts packages/runtime/test"
+      ]
     },
     "TUI05S08": {
       "status": "done",

@@ -16,11 +16,35 @@ import {
   TableRow,
 } from '@erp/ui';
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
-import { type KeyboardEvent, useMemo, useState } from 'react';
+import {
+  createContext,
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useState,
+} from 'react';
 import type { BlockProps, RecordSort } from '../../contract.ts';
 import { formatMoney, formatNumber } from '../../fields/format.ts';
-import { FieldValue } from '../../fields/index.ts';
-import { type MeasureMoney, useCsv, usePageScope, useRecords, useTotals } from '../../hooks.ts';
+import {
+  ComputedNotes,
+  ComputedValue,
+  Filling,
+  modesOf,
+  type RowComputed,
+  useFilling,
+  useReadWhenReady,
+  useRowComputed,
+} from '../../fields/index.ts';
+import {
+  type BlockDataError,
+  type MeasureMoney,
+  useCsv,
+  useFormulaPlans,
+  usePageScope,
+  useRecords,
+  useTotals,
+} from '../../hooks.ts';
 import { CsvTools } from './CsvTools.tsx';
 import { FilterEditor } from './FilterEditor.tsx';
 import {
@@ -62,6 +86,21 @@ function cellValue(row: RecordRow, field: ListField): StoredValue | undefined {
   return typeof v === 'string' || typeof v === 'number' ? v : undefined;
 }
 
+/** The computed values of the rows shown, for the cells. */
+const Computed = createContext<RowComputed>({ entry: () => undefined, loading: false });
+
+function Cell({ row, field, read }: { row: RecordRow; field: ListField; read: boolean }) {
+  const computed = useContext(Computed);
+  return (
+    <ComputedValue
+      field={field.field}
+      value={cellValue(row, field)}
+      entry={computed.entry(row.id, field.ref)}
+      loading={read && computed.loading}
+    />
+  );
+}
+
 export default function ListBlock(props: BlockProps<ListSettings>) {
   const { t } = useTranslation('records');
   const { recordTypes } = usePageScope();
@@ -88,6 +127,10 @@ function ListView({
   const [userSort, setUserSort] = useState<RecordSort | null>(null);
   const [userFilter, setUserFilter] = useState<Expr | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
+  // A new key starts the filter editor empty.
+  const [filterKey, setFilterKey] = useState(0);
+  const plans = useFormulaPlans(type.id);
+  const modes = useMemo(() => modesOf(plans), [plans]);
 
   const shown: Shown[] = useMemo(
     () =>
@@ -98,8 +141,8 @@ function ListView({
     [settings.columns, type],
   );
   const sort: RecordSort[] = useMemo(
-    () => (userSort ? [userSort] : knownSort(type, settings.sort)),
-    [userSort, settings.sort, type],
+    () => (userSort ? [userSort] : knownSort(type, settings.sort, modes)),
+    [userSort, settings.sort, type, modes],
   );
   const filter = andExpr(bindScope(settings.filter, scope), userFilter);
   const records = useRecords({
@@ -108,7 +151,12 @@ function ListView({
     sort,
     limit: settings.pageSize,
   });
-  const totals = totalsQuery(type.id, filter, shown);
+  const totals = totalsQuery(type.id, filter, shown, modes);
+  const filling = useFilling(records, JSON.stringify([type.id, filter, sort]));
+  const rowIds = records.rows.map((row) => row.id);
+  const fieldIds = shown.map(({ field }) => field.ref);
+  const rowComputed = useRowComputed(type.id, rowIds, fieldIds, plans);
+  useReadWhenReady(rowComputed, rowIds, fieldIds, records.refetch);
 
   const columns = useMemo(
     () =>
@@ -119,7 +167,7 @@ function ListView({
             const label = field.system
               ? t(`list.system.${field.ref}`)
               : pickText(field.name ?? {}, lang) || field.ref;
-            if (!isSortable(field)) return <span>{label}</span>;
+            if (!isSortable(field, modes)) return <span>{label}</span>;
             const dir = sort[0]?.field === field.ref ? sort[0].dir : undefined;
             return (
               <button
@@ -134,11 +182,11 @@ function ListView({
             );
           },
           cell: ({ row }) => (
-            <FieldValue field={field.field} value={cellValue(row.original, field)} />
+            <Cell row={row.original} field={field} read={modes[field.ref] === 'read'} />
           ),
         }),
       ),
-    [shown, sort, lang, t],
+    [shown, sort, lang, t, modes],
   );
   const table = useTable({
     features,
@@ -157,7 +205,7 @@ function ListView({
   const canCreate = type.access.create.allow;
   const csv = useCsv();
   const canImport = type.access.create.allow || type.access.update.allow;
-  const filterFields = useMemo(() => filterableFields(type), [type]);
+  const filterFields = useMemo(() => filterableFields(type, modes), [type, modes]);
 
   return (
     <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-2">
@@ -193,55 +241,89 @@ function ListView({
         </div>
       ) : null}
       {settings.userFilter && filterOpen ? (
-        <FilterEditor fields={filterFields} onChange={setUserFilter} />
+        <FilterEditor key={filterKey} fields={filterFields} onChange={setUserFilter} />
       ) : null}
-      <Table>
-        <TableHeader>
-          {table.getHeaderGroups().map((group) => (
-            <TableRow key={group.id}>
-              {group.headers.map((header) => {
-                const dir = sort[0]?.field === header.column.id ? sort[0].dir : undefined;
-                return (
-                  <TableHead
-                    key={header.id}
-                    data-column={header.column.id}
-                    aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                  >
-                    <table.FlexRender header={header} />
-                  </TableHead>
-                );
-              })}
-            </TableRow>
-          ))}
-        </TableHeader>
-        <TableBody>
-          {table.getRowModel().rows.map((row) => (
-            <TableRow
-              key={row.id}
-              data-row-id={row.id}
-              tabIndex={0}
-              className="cursor-pointer"
-              onClick={() => open(row.original)}
-              onKeyDown={(e) => onKey(e, row.original)}
-            >
-              {row.getAllCells().map((cell) => (
-                <TableCell key={cell.id} data-column={cell.column.id}>
-                  <table.FlexRender cell={cell} />
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-        {totals ? (
-          <TotalsRow
-            query={totals.query}
-            index={totals.index}
-            shown={shown}
-            label={t('list.total')}
-          />
+      <Computed.Provider value={rowComputed}>
+        <Table>
+          <TableHeader>
+            {table.getHeaderGroups().map((group) => (
+              <TableRow key={group.id}>
+                {group.headers.map((header) => {
+                  const dir = sort[0]?.field === header.column.id ? sort[0].dir : undefined;
+                  return (
+                    <TableHead
+                      key={header.id}
+                      data-column={header.column.id}
+                      aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                    >
+                      <table.FlexRender header={header} />
+                    </TableHead>
+                  );
+                })}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow
+                key={row.id}
+                data-row-id={row.id}
+                tabIndex={0}
+                className="cursor-pointer"
+                onClick={() => open(row.original)}
+                onKeyDown={(e) => onKey(e, row.original)}
+              >
+                {row.getAllCells().map((cell) => (
+                  <TableCell key={cell.id} data-column={cell.column.id}>
+                    <table.FlexRender cell={cell} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+          {totals ? (
+            <TotalsRow
+              query={totals.query}
+              index={totals.index}
+              shown={shown}
+              label={t('list.total')}
+            />
+          ) : null}
+        </Table>
+      </Computed.Provider>
+      <ListStatus
+        status={records.status}
+        count={records.rows.length}
+        error={records.error}
+        filling={filling}
+        onRetry={records.refetch}
+      >
+        {userSort ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ms-2"
+            onClick={() => setUserSort(null)}
+          >
+            {t('computed.withoutSort')}
+          </Button>
         ) : null}
-      </Table>
-      <ListStatus status={records.status} count={records.rows.length} error={records.error} />
+        {userFilter ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ms-2"
+            onClick={() => {
+              setUserFilter(undefined);
+              setFilterKey((k) => k + 1);
+            }}
+          >
+            {t('computed.withoutFilter')}
+          </Button>
+        ) : null}
+      </ListStatus>
       {records.hasMore ? (
         <div>
           <Button type="button" variant="outline" size="sm" onClick={records.loadMore}>
@@ -249,6 +331,11 @@ function ListView({
           </Button>
         </div>
       ) : null}
+      <ComputedNotes
+        entries={records.rows.flatMap((row) =>
+          shown.map(({ field }) => rowComputed.entry(row.id, field.ref)),
+        )}
+      />
     </section>
   );
 }
@@ -257,12 +344,20 @@ function ListStatus({
   status,
   count,
   error,
+  filling,
+  onRetry,
+  children,
 }: {
   status: 'pending' | 'success' | 'error';
   count: number;
-  error: { message: string } | null;
+  error: BlockDataError | null;
+  /** A field the list sorts or filters by is still being calculated. */
+  filling: boolean;
+  onRetry(): void;
+  children: ReactNode;
 }) {
   const { t } = useTranslation('records');
+  if (filling) return <Filling onRetry={onRetry}>{children}</Filling>;
   if (status === 'pending') {
     return <p className="text-muted-foreground text-sm">{t('list.loading')}</p>;
   }
@@ -294,9 +389,10 @@ function TotalsRow({
   shown: readonly Shown[];
   label: string;
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const totals = useTotals(query);
+  const filling = useFilling(totals, JSON.stringify(query));
   const values = totals.groups[0]?.values ?? [];
   const show = (v: number | null | MeasureMoney[] | undefined): string => {
     if (v === null || v === undefined) return '—';
@@ -316,6 +412,13 @@ function TotalsRow({
                 i === firstWithout ? (
                   <span className="text-muted-foreground">{label}</span>
                 ) : null
+              ) : filling ? (
+                // One cell asks again for the whole row.
+                at === 0 ? (
+                  <Filling short onRetry={() => totals.refetch?.()} />
+                ) : (
+                  <span className="text-muted-foreground">{t('computed.fillingShort')}</span>
+                )
               ) : totals.status === 'success' ? (
                 show(values[at])
               ) : (
