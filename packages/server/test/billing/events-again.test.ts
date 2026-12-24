@@ -360,7 +360,7 @@ describe('an old event that comes late', () => {
       const tenantId = await tenantOf(signup.id);
       expect(await seatsOf(tenantId)).toEqual([6]);
       expect(await rig.post(at(old, -30))).toBe(200);
-      // Not believed either while the newer one is still to come (TUI08S13b, events-order.test.ts).
+      // Made before the event that attached it, so older (test/billing/events-order.test.ts).
       expect(await seatsOf(tenantId)).toEqual([6]);
       if (!before) expect(await rig.post(newer)).toBe(200);
       expect(await seatsOf(tenantId)).toEqual([6]);
@@ -385,6 +385,15 @@ describe('an old event that comes late', () => {
     const paid = await renewal(sub, 'paid');
     expect(await rig.post(at(paid, 0))).toBe(200);
     expect(await rig.post(at(failed, -30))).toBe(200);
+    expect(await pastDueOf(tenantId)).toBeNull();
+  });
+
+  it('invoice.payment_failed of the same second as the payment: Stripe says which is true', async () => {
+    const { sub, tenantId } = await paidWorkspace();
+    const failed = await renewal(sub, 'failed');
+    const paid = at(await renewal(sub, 'paid'), 0);
+    expect(await rig.post(paid)).toBe(200);
+    expect(await rig.post({ ...failed, created: paid.created })).toBe(200);
     expect(await pastDueOf(tenantId)).toBeNull();
   });
 
@@ -617,6 +626,16 @@ describe('a subscription that is not current any more is paid beside the one the
     }
   });
 
+  it('while the kept one is overdue: that payment does not stop its clock', async () => {
+    const { tenantId, sub, other, pay } = await besideUnpaid();
+    const failed = at(await renewal(sub, 'failed'), -5);
+    expect(await rig.post(failed)).toBe(200);
+    expect(await rig.post(await pay('invoice.paid'))).toBe(200);
+    expect(subscriptionAt(rig, other).status).toBe('canceled');
+    const { past_due_since } = (await everythingOf(tenantId)) as Everything;
+    expect(past_due_since).toEqual(new Date(failed.created * 1000));
+  });
+
   it('of a workspace that is closed: it is cancelled like any second one, and the event ends', async () => {
     const { tenantId, sub, other, pay } = await besideUnpaid();
     await platformSql(`update platform.tenants set status = 'closed' where id = $1::uuid`, [
@@ -628,6 +647,27 @@ describe('a subscription that is not current any more is paid beside the one the
     expect((await tracesOf(tenantId)).map((t) => t.params)).toEqual([
       expect.objectContaining({ duplicateSubscriptionId: other, state: 'cancelled' }),
     ]);
+  });
+});
+
+describe('a second subscription that a closed workspace never got', () => {
+  it('its paid invoice cancels nothing and writes nothing: its session tells staff', async () => {
+    const workspace = await paidWorkspace();
+    const { tenantId, sub } = workspace;
+    const id = await workspaceSession(rig, workspace);
+    const sent = await rig.hold(() => rig.mock.pay(id));
+    await platformSql(`update platform.tenants set status = 'closed' where id = $1::uuid`, [
+      tenantId,
+    ]);
+    const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+    expect(await rig.post(ofType(sent, 'invoice.paid'))).toBe(200);
+    expect(await tracesOf(tenantId)).toEqual([]);
+    expect(await rig.post(ofType(sent, COMPLETED))).toBe(200);
+    expect(await tracesOf(tenantId)).toMatchObject([
+      { code: 'billing_unattached', params: { reason: 'workspace_closed' }, resolved: false },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await currentOf(tenantId)).toEqual([sub]);
   });
 });
 

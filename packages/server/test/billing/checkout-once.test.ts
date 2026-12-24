@@ -5,7 +5,7 @@
 //      gets through all the same is cancelled once, with an audit row and a trace for staff.
 // Stripe is the stand-in of tools/stripe-mock, no live call. The stand-in has no idempotency keys
 // for sessions, so they are added on the rig's own client, as Stripe documents them: a key answers
-// its first answer again, an error of the server too.
+// its first answer again, an error of the server too, and refuses other parameters.
 import { AUDIT_LOG_SOURCE, type AuthDb, authDb, OUTBOX_SOURCE, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -45,6 +45,8 @@ let withKeys = true;
 /** Failures the next calls of `sessions.create` meet at Stripe, in order. */
 const createFaults: Error[] = [];
 const usedKeys: string[] = [];
+/** What each key was first used with. */
+const paramsOf = new Map<string, string>();
 
 const allSessions = (): Session[] => [...rig.mock.state.sessions.values()] as unknown as Session[];
 const stored = (id: string): Session => {
@@ -75,6 +77,17 @@ function completeTheStandIn(): void {
     const key = options?.idempotencyKey;
     if (key) usedKeys.push(key);
     if (!key || !withKeys) return answer();
+    const asked = JSON.stringify(params);
+    if ((paramsOf.get(key) ?? asked) !== asked) {
+      return Promise.reject(
+        new rig.stripe.errors.StripeIdempotencyError({
+          type: 'idempotency_error',
+          message: 'Keys for idempotent requests can only be used with the same parameters.',
+          statusCode: 400,
+        } as never),
+      );
+    }
+    paramsOf.set(key, asked);
     const known = keys.get(key) ?? answer();
     keys.set(key, known);
     return known;
@@ -214,6 +227,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.restoreAllMocks();
   keys.clear();
+  paramsOf.clear();
   usedKeys.length = 0;
   createFaults.length = 0;
   withKeys = true;
@@ -256,6 +270,24 @@ describe('one open session per workspace', () => {
     const answers = await Promise.all([checkout(t), checkout(t)]);
     expect(answers[1]).toEqual(answers[0]);
     expect(payable(t.tenantId)).toEqual([answers[0]?.id]);
+  });
+
+  it('the same request is still being answered at Stripe (409): asked again with the same key', async () => {
+    const t = await tenant();
+    const { sessions } = rig.stripe.checkout;
+    vi.mocked(sessions.create).mockRejectedValueOnce(
+      new rig.stripe.errors.StripeIdempotencyError({
+        type: 'idempotency_error',
+        code: 'idempotency_key_in_use',
+        message: 'There is currently another in-progress request using this key.',
+        statusCode: 409,
+      } as never),
+    );
+    const { id } = await checkout(t);
+    expect(payable(t.tenantId)).toEqual([id]);
+    const asked = vi.mocked(sessions.create).mock.calls.map((c) => c[1]?.idempotencyKey);
+    expect(asked).toHaveLength(2);
+    expect(new Set(asked).size).toBe(1);
   });
 
   it('two requests at the same moment for other seats: one session can be paid', async () => {
@@ -316,6 +348,32 @@ describe('one open session per workspace', () => {
     expect(await deliver(await completed(id))).toBe(200);
     expect(charging(t.tenantId)).toEqual([subscription]);
     expect(await traces(t.tenantId)).toEqual([]);
+  });
+
+  it('a delayed payment that has not arrived after ten minutes: nothing is attached for it', async () => {
+    const t = await tenant();
+    const { id } = await checkout(t);
+    const subscription = await pay(id);
+    stored(id).payment_status = 'unpaid';
+    atStripe(subscription).created -= EVENT_OVERDUE_SECONDS + 60;
+    expect(await refusal(checkout(t))).toBe('payment_processing');
+    expect(await subscriptionsOf(t.tenantId)).toEqual([]);
+  });
+
+  it('Stripe does not know the stored session, or no longer the subscription bought with it: a new one is sold', async () => {
+    const t = await tenant();
+    await checkout(t);
+    await platformSql(
+      `update platform.tenant_billing set checkout_session_id = 'cs_test_gone' where tenant_id = $1::uuid`,
+      [t.tenantId],
+    );
+    const { id } = await checkout(t);
+    const subscription = await pay(id, true);
+    await rig.stripe.subscriptions.cancel(subscription);
+    rig.mock.state.subscriptions.delete(subscription);
+    const next = await checkout(t);
+    expect(next.id).not.toBe(id);
+    expect(stored(next.id).status).toBe('open');
   });
 
   it('an expired session: a new one is made under a new key, for the same plan and seats too', async () => {
