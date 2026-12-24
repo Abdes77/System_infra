@@ -468,6 +468,33 @@ for (const db of tenantDatabases()) {
         }),
     );
 
+    it('KD1 setting: only the system writes the code a line was posted with', () =>
+      attacks(3, async (w) => {
+        const invoice = await draftInvoice(w.c, w.tenant, w.entity);
+        const row = { tenant_id: w.tenant, id: newId(), type_id: newId(), invoice_id: invoice };
+        // The code a person chose is theirs to write; the applied one is not.
+        await put(w.c, 'rt_invoice_line', { ...row, tax_code: 'S25' });
+        const chosen = set('rt_invoice_line', 'tax_code', `'S12'`);
+        const applied = set('rt_invoice_line', 'posted_tax_code', `'AE'`);
+        expect(await outcome(w.c, chosen, [row.id])).toBe(OK);
+        await w.attack('changed', 'DOCUMENT_SYSTEM_COLUMN', applied, [row.id]);
+        await w.attackPut('born with it', 'DOCUMENT_SYSTEM_COLUMN', 'rt_invoice_line', {
+          ...row,
+          id: newId(),
+          posted_tax_code: 'AE',
+        });
+        await documentWrite(w.c, true);
+        expect(await outcome(w.c, applied, [row.id])).toBe(OK);
+        expect(await postOutcome(w.c, invoice)).toBe(OK);
+        const [line] = await w.c.query(
+          'select tax_code, posted_tax_code from tenant.rt_invoice_line where id = $1::uuid',
+          [row.id],
+        );
+        expect({ ...line }).toEqual({ tax_code: 'S12', posted_tax_code: 'AE' });
+        await documentWrite(w.c, true);
+        await w.attack('after posting', 'DOCUMENT_POSTED', applied.replace('AE', 'S25'), [row.id]);
+      }));
+
     it('KD1 numbers: a number is used once per legal entity', () =>
       attacks(5, async (w) => {
         const post = `update tenant.rt_invoice set status = 'posted', number = $2,

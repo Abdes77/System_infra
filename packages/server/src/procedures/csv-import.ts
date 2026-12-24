@@ -6,20 +6,37 @@
 // (records.md §6.14), and the count of rows that would create a record, for the quota
 // `records.count`. Every write goes through the record store, so every rule of permissions.md
 // holds and every row has its audit entry. The file format is the one of `csv.ts`.
-import { ForbiddenError, ValidationError } from '@erp/db';
+// A `legalEntity` cell is a legal entity's code or id (docs/design/part-14.md 4.5):
+// `resolveEntities` turns it into the id of one of the tenant's own entities, for every import and
+// before a row is looked up, compared or checked.
+//
+// Matching by a field (docs/design/part-09.md 2.44, track T09F): an `upsert` import may name a
+// match field. `matchFieldOf` says whether the person may match by it; `writeRow` then finds the
+// record by the row's value of that field, in its stored form and through the importer's own
+// store, instead of by an id, and writes nothing for a record that already holds the row's values.
+import { isDeepStrictEqual } from 'node:util';
+import { ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import {
+  applyDefaults,
   ConflictError,
   dropNumbered,
+  FIELD_TYPES,
   type FieldDef,
   GET_MANY_IDS_MAX,
+  LIST_LIMIT_MAX,
+  type ListResult,
+  type Literal,
   type Money,
   NotFoundError,
+  QueryLimitError,
+  type RecordRow,
   type RecordStore,
   type RecordTypeDef,
   type TypePolicy,
   withoutNumberedRequired,
 } from '@erp/records';
-import { validateValues } from '@erp/records/model';
+import { type LegalEntity, listEntities } from '@erp/records/entities';
+import { normalizeValue, type SchemaView, validateValues } from '@erp/records/model';
 
 /** The most rows and bytes one import takes. */
 export const IMPORT_MAX_ROWS = 5000;
@@ -56,8 +73,12 @@ export function restore(text: string): string {
   return NEUTRALISED.test(text) ? text.slice(1) : text;
 }
 
-/** The rows of a CSV text (RFC 4180: quoted cells, doubled quotes, line breaks inside quotes). */
-export function parseCsv(input: string): string[][] {
+/**
+ * The rows of a CSV text (RFC 4180: quoted cells, doubled quotes, line breaks inside quotes). With
+ * `maxRows`: the first `maxRows` rows that are not blank, and the rest is not read, so a text of an
+ * outside system that is all line breaks does not become millions of rows in memory.
+ */
+export function parseCsv(input: string, maxRows?: number): string[][] {
   const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
   const rows: string[][] = [];
   let row: string[] = [];
@@ -70,10 +91,10 @@ export function parseCsv(input: string): string[][] {
   };
   const endRow = () => {
     endCell();
-    rows.push(row);
+    if (maxRows === undefined || !isBlankRow(row)) rows.push(row);
     row = [];
   };
-  while (at < text.length) {
+  while (at < text.length && (maxRows === undefined || rows.length < maxRows)) {
     const ch = text[at] as string;
     if (inQuotes) {
       if (ch === '"') {
@@ -201,6 +222,116 @@ export function readHeader(
   return { columns, errors, notices };
 }
 
+// ---------- the match field (docs/design/part-09.md 2.44) ----------
+
+/**
+ * The field an `upsert` import matches its records by, or why it cannot. `match_unusable` is one
+ * answer for an id that is no field of the type, a field hidden from the person (every field of a
+ * type they cannot read is), a read-only, computed or numbered one, one without a column in the
+ * header, a type that has no `in`, and a `legalEntity` one, whose cell may be a code while the
+ * lookup needs the stored id: it tells nothing of a field the person cannot see.
+ * `match_not_indexed`: a usable field the record index does not keep.
+ */
+export function matchFieldOf(
+  type: RecordTypeDef,
+  rule: TypePolicy | undefined,
+  columns: readonly HeaderColumn[],
+  fieldId: string,
+): { field: FieldDef } | { code: 'match_unusable' | 'match_not_indexed' } {
+  const field = visibleFields(type, rule).find((f) => f.id === fieldId);
+  if (
+    !field ||
+    rule?.read.allow !== true ||
+    rule.readonly.includes(field.id) ||
+    isComputed(field) ||
+    (field.autoNumber !== undefined && field.autoNumber !== null) ||
+    !columns.some((c) => c !== null && c !== 'id' && c.field.id === field.id) ||
+    !FIELD_TYPES[field.type].ops.includes('in') ||
+    field.type === 'legalEntity'
+  ) {
+    return { code: 'match_unusable' };
+  }
+  return field.indexed === true ? { field } : { code: 'match_not_indexed' };
+}
+
+/**
+ * A value of the match field in the form the store keeps and a filter compares, null for no value,
+ * or the code the store refuses it with.
+ */
+function storedMatch(
+  field: FieldDef,
+  value: unknown,
+): { value: Literal | null } | { code: string } {
+  const result = normalizeValue(field, value);
+  return result.ok ? { value: result.value as Literal | null } : { code: result.code };
+}
+
+/** The stored form of a data row's match value; null when it has none or a refused one. */
+export function matchValueOf(
+  columns: readonly HeaderColumn[],
+  field: FieldDef,
+  cells: readonly string[],
+): Literal | null {
+  const at = columns.findIndex((c) => c !== null && c !== 'id' && c.field.id === field.id);
+  const value = at < 0 ? null : parseCell(field, restore(cells[at] ?? ''));
+  if (value === 'invalid') return null;
+  const stored = storedMatch(field, value);
+  return 'code' in stored ? null : stored.value;
+}
+
+/**
+ * The one record the importer can read whose match field holds the row's value, null for none. A
+ * record they cannot read counts as not there. No value is `match_missing`, a second record
+ * `ambiguous_match`, a value the field cannot hold the store's own code.
+ */
+async function findMatch(
+  store: RecordStore,
+  type: RecordTypeDef,
+  field: FieldDef,
+  values: Values,
+): Promise<RecordRow | null> {
+  const refuse = (code: string) => new ValidationError([{ path: field.id, code }]);
+  const stored = storedMatch(field, values[field.id]);
+  if ('code' in stored) throw refuse(stored.code);
+  if (stored.value === null) throw refuse('match_missing');
+  const { rows } = await store.list({
+    typeId: type.id,
+    filter: {
+      v: 1,
+      root: { op: 'eq', left: { field: field.id }, right: { value: stored.value } },
+    },
+    limit: 2,
+  });
+  if (rows.length > 1) throw refuse('ambiguous_match');
+  return rows[0] ?? null;
+}
+
+/**
+ * True when an update of `record` with `values` would change nothing: the values the store would
+ * write (locked, numbered and computed ones dropped as it drops them) are valid, and each equals
+ * the record's in its stored form, null as no value. False for a refused value, so that the store
+ * reports it.
+ */
+function holdsValues(
+  type: RecordTypeDef,
+  record: RecordRow,
+  values: Values,
+  locked: ReadonlySet<string>,
+): boolean {
+  const computed = new Set(type.fields.filter(isComputed).map((f) => f.id));
+  const open = dropNumbered(
+    type,
+    Object.fromEntries(
+      Object.entries(values).filter(([id]) => !locked.has(id) && !computed.has(id)),
+    ),
+  );
+  const { values: stored, issues } = validateValues(type, open, 'update');
+  if (issues.length > 0) return false;
+  return Object.entries(stored).every(([id, value]) =>
+    isDeepStrictEqual(value ?? null, record.values[id] ?? null),
+  );
+}
+
 // ---------- rows ----------
 
 export type Cell = { field: string | null; message: string };
@@ -289,6 +420,87 @@ function parseCell(field: FieldDef, text: string): Values[string] | 'invalid' {
   }
 }
 
+// ---------- legal entities ----------
+
+/** The tenant's own legal entities, archived ones too, as an import looks its cells up. */
+export interface EntityIndex {
+  byId: ReadonlyMap<string, LegalEntity>;
+  byCode: ReadonlyMap<string, LegalEntity>;
+  /** `null` while the tenant has no default entity. */
+  defaultId: string | null;
+}
+
+const entityIndex = (entities: readonly LegalEntity[]): EntityIndex => ({
+  byId: new Map(entities.map((e) => [e.id, e])),
+  byCode: new Map(entities.map((e) => [e.code, e])),
+  defaultId: entities.find((e) => e.isDefault)?.id ?? null,
+});
+
+/**
+ * The legal entities an import needs, read once through the tenant's own handle: when the file has a
+ * `legalEntity` column the importer may write, and with `checks` (rows may be checked by `dryCheck`:
+ * a dry run, or a job with a match field) also when the type has a `required` one, which the store
+ * would fill with the default entity, or an open one with a default formula, whose result the store
+ * would check. Else `null`, nothing read.
+ */
+export async function importEntities(
+  db: TenantDb,
+  type: RecordTypeDef,
+  columns: readonly HeaderColumn[],
+  locked: ReadonlySet<string>,
+  checks: boolean,
+): Promise<EntityIndex | null> {
+  const inFile = columns.some(
+    (c) => c !== null && c !== 'id' && c.field.type === 'legalEntity' && !locked.has(c.field.id),
+  );
+  const filled =
+    checks &&
+    type.fields.some(
+      (f) =>
+        f.type === 'legalEntity' &&
+        (f.required || (f.defaultValue !== undefined && !locked.has(f.id))),
+    );
+  return inFile || filled ? entityIndex(await listEntities(db)) : null;
+}
+
+/**
+ * `row` (of `readRow`) with every `legalEntity` cell as the id of one of `entities`: a UUID
+ * is an id, anything else a code, both in any case. What names none is the cell error
+ * `unknown_entity`, the same whether another tenant has it or nobody. A cell of a field the
+ * importer may not write is left out unread (permissions.md §4.1); a blank cell stays `null`.
+ * Archived entities resolve: the store says whether one may be set.
+ */
+export function resolveEntities(
+  row: ParsedRow,
+  columns: readonly HeaderColumn[],
+  entities: EntityIndex | null,
+  locked: ReadonlySet<string>,
+  keyOf: ReadonlyMap<string, string>,
+): ParsedRow {
+  const values: Values = { ...row.values };
+  const errors = [...row.errors];
+  for (const column of columns) {
+    if (column === null || column === 'id' || column.field.type !== 'legalEntity') continue;
+    const fieldId = column.field.id;
+    if (locked.has(fieldId)) {
+      delete values[fieldId];
+      continue;
+    }
+    const text = values[fieldId];
+    if (typeof text !== 'string') continue;
+    const id = text.toLowerCase();
+    const found = UUID.test(id) ? entities?.byId.get(id) : entities?.byCode.get(text.toUpperCase());
+    if (found) values[fieldId] = found.id;
+    else {
+      delete values[fieldId];
+      errors.push({ field: keyOf.get(fieldId) ?? column.header, message: 'unknown_entity' });
+    }
+  }
+  return { id: row.id, values, errors };
+}
+
+// ---------- the write ----------
+
 /** What the store reports for a row, as import errors. */
 export function rowErrors(error: unknown, keyOf: ReadonlyMap<string, string>): Cell[] {
   if (error instanceof ValidationError) {
@@ -307,27 +519,118 @@ export function rowErrors(error: unknown, keyOf: ReadonlyMap<string, string>): C
 export interface DryRow {
   rule: TypePolicy | undefined;
   locked: ReadonlySet<string>;
+  /** What `importEntities` read, when the import needs it. */
+  entities?: EntityIndex | null | undefined;
+  /** The values with the type's default formulas applied, as the store's `create` applies them. */
+  defaults?: ((values: Record<string, unknown>) => Record<string, unknown>) | undefined;
+}
+
+/** The `DryRow` of an import of `type` by `actor`; `entities` is what `importEntities` read. */
+export function dryRowOf(
+  importer: { schema: SchemaView; actor: { userId: string | null } },
+  type: RecordTypeDef,
+  rule: TypePolicy | undefined,
+  locked: ReadonlySet<string>,
+  entities: EntityIndex | null,
+): DryRow {
+  const formulas = { ...importer, now: () => new Date() };
+  return { rule, locked, entities, defaults: (values) => applyDefaults(formulas, type, values) };
+}
+
+/** What `dryCheck` needs to answer for `legalEntity` fields as the store does. */
+export interface DryEntities {
+  index: EntityIndex;
+  /** The values of the record an update would change. */
+  stored?: Readonly<Record<string, unknown>> | undefined;
+  /** See `DryRow`. */
+  defaults?: DryRow['defaults'];
+}
+
+/** How `writeRow` finds the record of an `upsert` row by a field instead of by its id. */
+export interface RowMatch {
+  /** The match field, as `matchFieldOf` answered it. */
+  match?: FieldDef | undefined;
+  /** The fields the store drops for the importer (`lockedFields`): they change no record. */
+  locked?: ReadonlySet<string> | undefined;
+  /**
+   * Asked once the record is found and before it is written: what to check the row against
+   * instead, when a later row of the same match value is written already (the job, on a run that
+   * starts over). Asked after the lookup, so a write in between fails the update's version.
+   */
+  overtaken?: (() => Promise<DryRow | undefined>) | undefined;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * The values to check an overtaken row against. `record` has the values of a later row by now, so
+ * an archived entity of the row looks newly set also when the record held it and the row changed
+ * nothing. Where the record's newest changes show that it gave that entity up, it counts as held.
+ */
+async function storedBefore(
+  store: RecordStore,
+  type: RecordTypeDef,
+  record: RecordRow,
+  values: Values,
+  { locked, entities }: DryRow,
+): Promise<Readonly<Record<string, unknown>>> {
+  const archived = type.fields.filter(({ id, type: kind }) => {
+    if (kind !== 'legalEntity' || locked.has(id) || values[id] === record.values[id]) return false;
+    return (entities?.byId.get(String(values[id]))?.archivedAt ?? null) !== null;
+  });
+  if (archived.length === 0) return record.values;
+  const { entries } = await store.history(type.id, record.id);
+  const held = archived.filter(({ id }) => entries.some((e) => e.changes[id]?.[0] === values[id]));
+  return { ...record.values, ...Object.fromEntries(held.map(({ id }) => [id, values[id]])) };
 }
 
 /**
  * Writes one read row through the store: in `upsert` the readable record with the row's id is
  * updated (at its present version), otherwise a record is created (with the row's id when it has
  * one). `commandId` makes the write repeat-safe (records.md §6.14). With `dry` nothing is written:
- * the row is checked by `dryCheck`. Answers what the row did or would do; a refusal of the store
- * is thrown (`rowErrors` reads it).
+ * the row is checked by `dryCheck`. With `match` (mode `upsert`) the record is the one that holds
+ * the row's value of that field (`findMatch`), and one that already holds every value of the row
+ * is left alone: `'unchanged'`, no write and no claim of `commandId`; so is one a later row was
+ * written to (`overtaken`), once the row is checked as `dry` does. Answers what the row did or
+ * would do; a refusal of the store is thrown (`rowErrors` reads it).
  */
 export async function writeRow(
   store: RecordStore,
   type: RecordTypeDef,
   mode: ImportMode,
   row: { id: string | undefined; values: Values },
-  options: { commandId?: string | undefined; dry?: DryRow | undefined } = {},
-): Promise<'created' | 'updated'> {
+  options: { commandId?: string | undefined; dry?: DryRow | undefined } & RowMatch = {},
+): Promise<'created' | 'updated' | 'unchanged'> {
   const { id, values } = row;
   const command = options.commandId !== undefined ? { commandId: options.commandId } : {};
-  const existing = mode === 'upsert' && id !== undefined ? await store.get(type.id, id) : null;
+  const match = mode === 'upsert' ? options.match : undefined;
+  let existing: RecordRow | null = null;
+  const check = (
+    { rule, locked, entities, defaults }: DryRow,
+    stored: Readonly<Record<string, unknown>> | undefined,
+  ) =>
+    dryCheck(
+      type,
+      rule,
+      locked,
+      existing !== null,
+      id,
+      values,
+      entities ? { index: entities, stored, defaults } : undefined,
+    );
+  if (match) {
+    existing = await findMatch(store, type, match, values);
+    if (existing && holdsValues(type, existing, values, options.locked ?? NONE)) return 'unchanged';
+    const over = await options.overtaken?.();
+    if (over) {
+      check(over, existing ? await storedBefore(store, type, existing, values, over) : undefined);
+      return 'unchanged';
+    }
+  } else if (mode === 'upsert' && id !== undefined) {
+    existing = await store.get(type.id, id);
+  }
   if (options.dry) {
-    dryCheck(type, options.dry.rule, options.dry.locked, existing !== null, id, values);
+    check(options.dry, existing?.values);
   } else if (existing) {
     await store.update(type.id, existing.id, {
       expectedVersion: existing.version,
@@ -355,9 +658,10 @@ export async function writeCommandRow(
   row: { id: string | undefined; values: Values },
   commandId: string,
   claimed: (commandId: string) => Promise<boolean>,
-): Promise<'created' | 'updated' | 'written'> {
+  found: RowMatch = {},
+): Promise<'created' | 'updated' | 'unchanged' | 'written'> {
   try {
-    return await writeRow(store, type, mode, row, { commandId });
+    return await writeRow(store, type, mode, row, { ...found, commandId });
   } catch (error) {
     if (
       error instanceof ValidationError &&
@@ -375,7 +679,8 @@ export async function writeCommandRow(
  * every row that is not blank; in `upsert` the rows without an id, plus each id (once) that names
  * no record of the type the caller can read (`writeRow` creates those). A row whose id is not a
  * UUID is refused by `readRow` and creates nothing. The readable ids are found with
- * `store.getMany`, `GET_MANY_IDS_MAX` ids a call.
+ * `store.getMany`, `GET_MANY_IDS_MAX` ids a call. With `match` (mode `upsert`): the distinct match
+ * values that no readable record holds (`unmatchedValues`); a row without one creates nothing.
  */
 export async function rowsToCreate(
   store: RecordStore,
@@ -383,8 +688,10 @@ export async function rowsToCreate(
   mode: ImportMode,
   columns: readonly HeaderColumn[],
   body: readonly (readonly string[])[],
+  match?: FieldDef,
 ): Promise<number> {
   const rows = body.filter((cells) => !isBlankRow(cells));
+  if (mode === 'upsert' && match) return unmatchedValues(store, typeId, columns, rows, match);
   const idAt = columns.indexOf('id');
   if (mode === 'create' || idAt < 0) return rows.length;
   let withoutId = 0;
@@ -404,12 +711,71 @@ export async function rowsToCreate(
   return withoutId + wanted.length - readable;
 }
 
+/** The most match values one `in` filter of `unmatchedValues` holds, and the most pages it reads. */
+export const MATCH_COUNT_VALUES = 100;
+export const MATCH_COUNT_PAGES = 10;
+
+/**
+ * How many distinct match values of `rows` no record the importer can read holds, each looked up
+ * in the form `findMatch` looks it up. A value not seen counts as a create, the safe side for a
+ * quota: one behind more pages of duplicates than are read, and every one left when the store
+ * refuses the lookup on a large type (the job then waits or ends by the same refusal).
+ */
+async function unmatchedValues(
+  store: RecordStore,
+  typeId: string,
+  columns: readonly HeaderColumn[],
+  rows: readonly (readonly string[])[],
+  match: FieldDef,
+): Promise<number> {
+  const wanted = new Set<Literal>();
+  for (const cells of rows) {
+    const value = matchValueOf(columns, match, cells);
+    if (value !== null) wanted.add(value);
+  }
+  const all = [...wanted];
+  let known = 0;
+  try {
+    for (let at = 0; at < all.length; at += MATCH_COUNT_VALUES) {
+      const asked = all.slice(at, at + MATCH_COUNT_VALUES);
+      const left = new Set<unknown>(asked);
+      let cursor: string | null = null;
+      for (let page = 0; page < MATCH_COUNT_PAGES && left.size > 0; page += 1) {
+        const found: ListResult = await store.list({
+          typeId,
+          filter: {
+            v: 1,
+            root: {
+              op: 'in',
+              left: { field: match.id },
+              right: asked.map((value) => ({ value })),
+            },
+          },
+          limit: LIST_LIMIT_MAX,
+          ...(cursor !== null ? { cursor } : {}),
+        });
+        for (const record of found.rows) if (left.delete(record.values[match.id])) known += 1;
+        cursor = found.nextCursor;
+        if (cursor === null) break;
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof QueryLimitError)) throw error;
+  }
+  return all.length - known;
+}
+
 /**
  * What a dry run can tell without writing: the permissions that do not depend on a record, and
  * the validation of the values exactly as the store applies it (locked fields dropped first, and
  * the value of a field with `autoNumber`, which the store gives and never requires of the caller:
- * records.md §6.8). Conditions on a record (own records only) are judged by the store on the real
- * run.
+ * records.md §6.8). A locked `required` field that the store cannot give refuses a create as
+ * forbidden, before validation and without naming the field (permissions.md §4.2): the importer
+ * may not even see it. With `entities`, the `legalEntity` fields as the store treats them too: on a
+ * create an open one without a value gets the result of its default formula, an empty `required`
+ * one the default entity, and an entity newly set must be one of the tenant's (`unknown_entity`)
+ * that is live (`archived_entity`). Default formulas of other field types are not evaluated.
+ * Conditions on a record (own records only) are judged by the store on the real run.
  */
 export function dryCheck(
   type: RecordTypeDef,
@@ -418,16 +784,47 @@ export function dryCheck(
   exists: boolean,
   id: string | undefined,
   values: Values,
+  entities?: DryEntities,
 ): void {
   const action = exists ? 'update' : 'create';
   if (rule?.[action].allow !== true) throw new ForbiddenError();
-  const open = dropNumbered(
+  const open: Record<string, unknown> = dropNumbered(
     type,
     Object.fromEntries(Object.entries(values).filter(([f]) => !locked.has(f))),
   );
-  const { issues } = validateValues(exists ? type : withoutNumberedRequired(type), open, action);
-  if (issues.length > 0) throw new ValidationError(issues);
+  const entityFields = type.fields.filter((f) => f.type === 'legalEntity');
+  if (!exists) {
+    const defaultId = entities?.index.defaultId ?? null;
+    // records.md §6.8: the store gives a locked `legalEntity` field only from the default entity,
+    // and never one with a default formula. Any other locked field it would have to be sent.
+    const given = (f: FieldDef) =>
+      f.type === 'legalEntity' && f.defaultValue === undefined && defaultId !== null;
+    const mustGive = withoutNumberedRequired(type).fields;
+    if (mustGive.some((f) => f.required && locked.has(f.id) && !given(f))) {
+      throw new ForbiddenError();
+    }
+    const defaulted = entities?.defaults?.(open) ?? open;
+    for (const field of entityFields) {
+      if (!locked.has(field.id) && Object.hasOwn(defaulted, field.id)) {
+        open[field.id] = defaulted[field.id];
+      }
+      const value = open[field.id] ?? null;
+      const empty = value === null || (typeof value === 'string' && value.trim() === '');
+      if (field.required && defaultId !== null && empty) open[field.id] = defaultId;
+    }
+  }
+  const result = validateValues(exists ? type : withoutNumberedRequired(type), open, action);
+  if (result.issues.length > 0) throw new ValidationError(result.issues);
   if (!exists && id !== undefined && !UUID.test(id)) {
     throw new ValidationError([{ path: 'id', code: 'invalid_id' }]);
   }
+  if (!entities) return;
+  const refused = entityFields.flatMap((field) => {
+    const value = result.values[field.id];
+    if (typeof value !== 'string' || entities.stored?.[field.id] === value) return [];
+    const entity = entities.index.byId.get(value);
+    if (entity === undefined) return [{ path: field.id, code: 'unknown_entity' }];
+    return entity.archivedAt !== null ? [{ path: field.id, code: 'archived_entity' }] : [];
+  });
+  if (refused.length > 0) throw new ValidationError(refused);
 }

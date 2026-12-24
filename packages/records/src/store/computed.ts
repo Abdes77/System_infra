@@ -58,7 +58,9 @@ import {
 } from '../formula/plans.ts';
 import { rowContext } from '../formula/row.ts';
 import { currencyDigits, fromFValue } from '../formula/values.ts';
-import { systemPolicy } from '../system.ts';
+import { typedTableOf } from '../model/typed-tables.ts';
+import { systemPolicy } from '../system.mts';
+import { canBeFixed, lockDrafts, lockWithParents } from './document-locks.ts';
 import {
   getMany,
   type ReadAccess,
@@ -139,11 +141,21 @@ interface Pending {
   key: string;
 }
 
-/** The fields among `fieldIds` (stored computed fields) whose positive answer is not cached. */
+/**
+ * Whether the store reads through a reporting handle (`getTenantDb(..., { copy: 'reporting' })`).
+ * Its answers may come from a copy that is behind the database, so such a store neither uses nor
+ * fills what this process keeps about the database itself (`readyCache`, the totals memory).
+ */
+export const readsCopy = (ctx: Pick<StoreContext, 'db'>): boolean => ctx.db.copy !== undefined;
+
+/**
+ * The fields among `fieldIds` (stored computed fields) whose positive answer is not cached; all of
+ * them for a store on a reporting handle (`readsCopy`).
+ */
 function uncached(ctx: StoreContext, fieldIds: readonly string[]): Pending[] {
   if (fieldIds.length === 0) return [];
   const plans = plansOf(ctx.schema);
-  const known = readyCache.get(ctx.schema);
+  const known = readsCopy(ctx) ? undefined : readyCache.get(ctx.schema);
   const out: Pending[] = [];
   for (const fieldId of fieldIds) {
     const hash = formulaHash(plans, fieldId);
@@ -154,7 +166,10 @@ function uncached(ctx: StoreContext, fieldIds: readonly string[]): Pending[] {
   return out;
 }
 
-/** Reads the rows of `pending` once; caches the ready ones and answers the others. */
+/**
+ * Reads the rows of `pending` once; caches the ready ones (never what a reporting handle read) and
+ * answers the others.
+ */
 async function notReadyAmong(
   ctx: StoreContext,
   tx: TenantTx,
@@ -172,6 +187,7 @@ async function notReadyAmong(
   for (const p of pending) {
     const row = byField.get(p.fieldId);
     if (row !== undefined && row.formula_hash === p.hash && row.state === 'ready') {
+      if (readsCopy(ctx)) continue;
       if (known === undefined) {
         known = new Set();
         readyCache.set(ctx.schema, known);
@@ -219,10 +235,13 @@ export interface Readiness {
 /**
  * The readiness of a type's computed fields for one query, read once before the query is
  * resolved (the resolver is synchronous). A type without stored computed fields, or whose fields
- * are all cached as ready, costs no query.
+ * are all cached as ready, costs no query. For a store on a reporting handle `notReady` is empty
+ * here: two of its reads may run on the copy and on the database itself, so the states are read in
+ * the very transaction that uses the fields (`accessIn`).
  */
 export async function readinessOf(ctx: StoreContext, type: RecordTypeDef): Promise<Readiness> {
   const read = readFieldsOf(ctx.schema, type);
+  if (readsCopy(ctx)) return { read, notReady: new Set() };
   const pending = uncached(ctx, storedFieldsOf(ctx.schema, type));
   const notReady =
     pending.length === 0
@@ -248,6 +267,22 @@ export function withReadiness(access: ReadAccess, readiness: Readiness): ReadAcc
       return f;
     },
   };
+}
+
+/**
+ * The access a query's statements are built with inside their transaction `tx`: `access` as it is,
+ * except for a store on a reporting handle, whose fields' states are read here, where the rows are
+ * read (`readinessOf`).
+ */
+export async function accessIn(
+  ctx: StoreContext,
+  tx: TenantTx,
+  type: RecordTypeDef,
+  access: ReadAccess,
+): Promise<ReadAccess> {
+  if (!readsCopy(ctx)) return access;
+  const notReady = await notReadyOf(ctx, tx, storedFieldsOf(ctx.schema, type));
+  return withReadiness(access, { read: new Set(), notReady });
 }
 
 interface RawValues {
@@ -654,7 +689,9 @@ type StoredRow = Parameters<typeof toRow>[1] & { vals: Values | null };
  * version gets the new `data` too (the copy engine copies only a higher version). For each row
  * that changed, the search index and the record index follow its new values. Resolves to the ids
  * of the rows that changed, in the order of `changes`: the change that holds this call emits
- * `formula.values.changed { typeId, ids }` with them when there are any.
+ * `formula.values.changed { typeId, ids }` with them when there are any. A record of a document table
+ * that is not a draft, and a line of one, is left as it is and not in the answer; the documents of
+ * lines are locked before the lines (`lockDrafts`).
  */
 export async function writeComputed(
   tx: TenantWriteTx,
@@ -679,13 +716,16 @@ export async function writeComputed(
   }
   const wanted = changes.filter((c) => Object.keys(c.values).length > 0);
   if (wanted.length === 0) return [];
-  const rows = await tx.query<StoredRow & Record<string, unknown>>(
-    `select ${rowColumns(type)} from ${tableOf(type)} r
+  const wantedIds = [...new Set(wanted.map((c) => c.id))];
+  const rows: StoredRow[] = canBeFixed(type)
+    ? await lockDrafts(tx, type, wantedIds)
+    : await tx.query<StoredRow & Record<string, unknown>>(
+        `select ${rowColumns(type)} from ${tableOf(type)} r
       where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null
       order by r.id
       for update of r`,
-    [type.id, [...new Set(wanted.map((c) => c.id))]],
-  );
+        [type.id, wantedIds],
+      );
   const stored = new Map<string, Values>(rows.map((r) => [r.id, r.vals ?? {}]));
   const copying = type.storage === 'json' && currentTenantStorage().records === 'copying';
   // The changes in rounds that name each record once: a record named by several changes gets
@@ -1093,7 +1133,10 @@ function sliceEvents(typeId: string, s: Slice): OutboxEvent[] {
  * the records above its own cursor, with the evaluation of `computeStored` (`currency_mix` gives
  * no value); the values that changed are written by `writeComputed`; each field's `cursor` and
  * `done` advance and `total` is set when it has none. A field with no live record left after its
- * cursor becomes `ready` with `finished_at` in the same change.
+ * cursor becomes `ready` with `finished_at` in the same change. The cursor also passes the records
+ * `writeComputed` leaves as they are: a posted document and its lines keep the values they were
+ * posted with. The documents of a page of lines are locked before the lines; a page of documents is
+ * locked in `id` order, as every change that locks several documents does.
  *
  * A slice of `job` fields (values from other records) is the same change over at most
  * `RECALC_JOB_PAGE_MAX` records, computed by `computeJobValues` as the system; only the fields
@@ -1146,15 +1189,30 @@ export async function recalcComputed(
       const table = tableOf(type);
       const cursors = new Map(rows.map((r) => [r.field_id, r.cursor]));
       const start = startOf(rows);
-      const records = await tx.query<StoredRow & Record<string, unknown>>(
-        `select ${rowColumns(type)} from ${table} r
+      const page = [typeId, start, limit];
+      let records: StoredRow[];
+      if (typedTableOf(type)?.parent) {
+        const next = await tx.query<{ id: string }>(
+          `select r.id::text as id from ${table} r
+            where r.type_id = $1::uuid and r.deleted_at is null
+              and ($2::uuid is null or r.id > $2::uuid)
+            order by r.id
+            limit $3::int`,
+          page,
+        );
+        const ids = next.map((r) => r.id);
+        ({ rows: records } = await lockWithParents(tx, type, ids));
+      } else {
+        records = await tx.query<StoredRow & Record<string, unknown>>(
+          `select ${rowColumns(type)} from ${table} r
           where r.type_id = $1::uuid and r.deleted_at is null
             and ($2::uuid is null or r.id > $2::uuid)
           order by r.id
           limit $3::int
           for update of r`,
-        [typeId, start, limit],
-      );
+          page,
+        );
+      }
       // The filling fields in dependency order: a field after every `save` field it reads.
       const order = plans.order.filter((id) => cursors.has(id));
       const at = now();

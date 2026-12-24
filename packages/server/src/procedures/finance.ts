@@ -3,9 +3,24 @@
 // `finance.tax` (else NOT_FOUND) and, for the admin procedures, the grant `customize` (else
 // FORBIDDEN). The handlers only map: the rules live in `../finance/`, and what those refuse becomes
 // the contract's code (`NOT_FOUND`, `CONFLICT` with `reason`, `VALIDATION` with issues).
+//
+// `finance` (docs/design/part-15.md 4.4): the period locks of the legal entities. The request path
+// has already checked the feature `finance.periods` (else NOT_FOUND) and, for the two changes, the
+// grant `customize` (else FORBIDDEN) from the procedure's `meta`. The handlers only map: the rules
+// live in `../finance/periods.ts`, and what those refuse becomes the contract's code (`VALIDATION`
+// with issues, `CONFLICT` with `reason`, `NOT_FOUND`), as `money.*` does.
 import type { schemas } from '@erp/api-contract';
 import { ValidationError } from '@erp/db';
 import { FinanceConflict, FinanceNotFound } from '../finance/errors.ts';
+import {
+  areasOf,
+  lockPeriod,
+  PeriodConflict,
+  type PeriodLock,
+  PeriodNotFound,
+  periodLocks,
+  reopenPeriod,
+} from '../finance/periods.ts';
 import {
   createRegistration,
   listRegistrations,
@@ -27,6 +42,9 @@ const settingsJson = (settings: TaxSettings): schemas.TaxSettingsJson => setting
 const registrationJson = (row: TaxRegistration): schemas.TaxRegistrationJson => row;
 const checkJson = (check: VatCheck): schemas.VatCheckJson => check;
 
+/** Typed, so `tsc` proves that the lock of `periods.ts` fits `periodLockSchema`. */
+const lockJson = (lock: PeriodLock): schemas.PeriodLockJson => lock;
+
 /** Runs a handler and raises the contract error for what the finance functions refused. */
 async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
@@ -36,7 +54,8 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
     if (error instanceof MoneyEntityNotFound || error instanceof FinanceNotFound) {
       throw raise.NOT_FOUND?.();
     }
-    if (error instanceof FinanceConflict) {
+    if (error instanceof PeriodNotFound) throw raise.NOT_FOUND?.();
+    if (error instanceof FinanceConflict || error instanceof PeriodConflict) {
       throw raise.CONFLICT?.({ data: { reason: error.reason } });
     }
     if (error instanceof ValidationError) {
@@ -47,6 +66,23 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
 }
 
 export const finance = {
+  periods: {
+    list: impl.finance.periods.list.handler(async ({ input, context }) => {
+      const { db } = callContext(context);
+      const all = await periodLocks(db);
+      const entityId = input?.legalEntityId;
+      const locks = entityId === undefined ? all : await periodLocks(db, entityId);
+      return { locks: locks.map(lockJson), areas: areasOf(all) };
+    }),
+
+    lock: impl.finance.periods.lock.handler(({ input, context, errors }) =>
+      mapped(errors, async () => lockJson(await lockPeriod(callContext(context), input))),
+    ),
+
+    reopen: impl.finance.periods.reopen.handler(({ input, context, errors }) =>
+      mapped(errors, async () => lockJson(await reopenPeriod(callContext(context), input))),
+    ),
+  },
   tax: {
     codes: {
       list: impl.finance.tax.codes.list.handler(({ input, context, errors }) =>

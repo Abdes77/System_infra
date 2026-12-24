@@ -42,7 +42,8 @@ export interface StoreContext {
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+/** The form of a table name that may stand in SQL text. */
+export const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 
 /** The type of `typeId` in the schema of the store; `NotFoundError` otherwise (§6.1). */
 export function typeOf(ctx: StoreContext, typeId: unknown): RecordTypeDef {
@@ -196,8 +197,10 @@ export function toRow(
  * five busy processes on the four CPUs K3 is measured on, no faster than four, and at the default
  * tuple cost the planner then picks the serial plan (about 2.4 s). Fairness: the workers come
  * from the server-wide pool (`max_parallel_workers`, 8 by default), so at most two totals over
- * large types run with all their workers at once, and a later one runs with fewer or none, never
- * waiting; a list or a write never uses that pool, and a small type is never planned in parallel.
+ * large tables run with all their workers at once, and a later one runs with fewer or none, never
+ * waiting. A list keeps the server's workers per gather (2 by default) and can be planned in
+ * parallel too, and whether a plan is parallel depends on the size of the shared table the type
+ * is stored in, not on the size of the type.
  */
 export const TOTALS_PARALLEL_WORKERS = 3;
 export const TOTALS_PARALLEL_TUPLE_COST = 0.01;

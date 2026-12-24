@@ -4,9 +4,18 @@
 // does; changing the settings, the registrations and the stored checks need the grant `customize`
 // (else FORBIDDEN). An unknown, malformed or other tenant's id is `NOT_FOUND`; an entity without
 // an applied pack is `VALIDATION`.
+//
+// `finance`: the period locks of the legal entities (docs/design/part-15.md D9 and 4.4), feature
+// `finance.periods` (else NOT_FOUND). Every member reads which months are closed; locking and
+// reopening need the grant `customize` (else FORBIDDEN).
 
 import { procedure } from '../meta.ts';
 import {
+  periodLockInputSchema,
+  periodLockSchema,
+  periodReopenInputSchema,
+  periodsListInputSchema,
+  periodsListSchema,
   taxCodesListInputSchema,
   taxCodesListSchema,
   taxRegistrationCreateInputSchema,
@@ -27,8 +36,26 @@ import {
 
 const member = { feature: 'finance.tax', scope: 'tenant' } as const;
 const admin = { ...member, grant: 'customize' } as const;
+const periodsAdmin = {
+  feature: 'finance.periods',
+  scope: 'tenant',
+  grant: 'customize',
+} as const;
 
 export const finance = {
+  periods: {
+    list: procedure({ feature: 'finance.periods', scope: 'tenant', effect: 'read' })
+      .input(periodsListInputSchema)
+      .output(periodsListSchema),
+    /** `CONFLICT` (reason `version`) when `expectedVersion` is stale. */
+    lock: procedure({ ...periodsAdmin, effect: 'change' })
+      .input(periodLockInputSchema)
+      .output(periodLockSchema),
+    /** `NOT_FOUND` when the area of the company has no lock. */
+    reopen: procedure({ ...periodsAdmin, effect: 'change' })
+      .input(periodReopenInputSchema)
+      .output(periodLockSchema),
+  },
   tax: {
     codes: {
       /** Every code of the pack on `day` (default: today where the entity is), offered or not. */

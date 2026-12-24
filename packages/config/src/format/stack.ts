@@ -2,7 +2,14 @@
 // §4.2, §4.4). Pure and browser-safe. A patch entry (format 2) is applied to the body live below
 // it; when it does not apply cleanly the body below stays live, unpatched (`stale_patch`).
 import { FORMULA_ISSUE_CODES } from '@erp/formula';
-import { parseRoleCondition, type RoleDef, RoleVarsError, RULE_ACTIONS } from '@erp/permissions';
+import {
+  expandTagRules,
+  hasUnexpandedTags,
+  parseRoleCondition,
+  type RoleDef,
+  RoleVarsError,
+  RULE_ACTIONS,
+} from '@erp/permissions';
 import { type Expr, ExprError, evaluate, parseExpr, type Scope } from '@erp/records/expr';
 import {
   FIELD_TYPES,
@@ -13,6 +20,8 @@ import {
   type SchemaView,
   SYSTEM_FIELDS,
   schemaIssues,
+  typedTable,
+  withComputedTags,
 } from '@erp/records/model';
 import {
   CONFIG_SCHEMA_VERSION,
@@ -21,6 +30,8 @@ import {
   type ConfigIssueCode,
   type ConfigObject,
   type ConfigStack,
+  type DataSourceBody,
+  type DataSourceIssueMessage,
   type EffectiveConfig,
   type FieldBody,
   type LiveObject,
@@ -34,6 +45,7 @@ import {
   VIEW_ISSUE_MESSAGES,
   type ViewIssueMessage,
 } from '../contract.ts';
+import { isJsonPointer, paramNames } from '../data-source.ts';
 import { applyPatch } from '../merge.ts';
 import { workflowFormulaIssues } from '../workflow-check.ts';
 import { documentIssues, parseConfigDoc } from './document.ts';
@@ -151,6 +163,9 @@ function fieldDef(object: Extract<LiveObject, { kind: 'field' }>): FieldDef {
     ...(b.defaultValue === undefined ? {} : { defaultValue: { ...b.defaultValue } }),
     ...(b.showWhen === undefined ? {} : { showWhen: { ...b.showWhen } }),
     ...(b.orgUnitDefault === undefined ? {} : { orgUnitDefault: b.orgUnitDefault }),
+    // A plain field's effective tags are its own, sorted; `withComputedTags` adds the union of
+    // what a computed field reads (docs/design/part-12.md 2.12).
+    ...(b.tags === undefined || b.tags.length === 0 ? {} : { tags: [...new Set(b.tags)].sort() }),
   };
 }
 
@@ -168,7 +183,9 @@ export function toSchemaView(effective: EffectiveConfig): SchemaView {
   const types = ofKind(effective, 'record_type').sort(
     (a, b) => byCodeUnit(a.key, b.key) || byCodeUnit(a.id, b.id),
   );
-  return {
+  // A computed field carries the tags of what its formula reads; a schema without any tag (or
+  // without a computed field) is not planned for it (K3).
+  return withComputedTags({
     types: types.map((t): RecordTypeDef => {
       const b: RecordTypeBody = t.body;
       return {
@@ -181,19 +198,46 @@ export function toSchemaView(effective: EffectiveConfig): SchemaView {
         ...(b.rules === undefined ? {} : { rules: b.rules.map(ruleDef) }),
       };
     }),
-  };
+  });
 }
 
-/** configuration.md §3.6: the roles with these ids as `buildAccessPolicy` takes them. */
-export function rolesOf(effective: EffectiveConfig, roleIds: readonly string[]): RoleDef[] {
+/**
+ * The definition of a live role as stored: `{ id, grants, rules }`, with `tagRules` when the body
+ * has them. Not for a policy: `expandRoles` (as `rolesOf` does) expands the tag rules first.
+ */
+export const storedRoleDef = (id: string, body: RoleBody): RoleDef => ({
+  id,
+  grants: body.grants,
+  rules: body.rules,
+  ...(body.tagRules === undefined ? {} : { tagRules: body.tagRules }),
+});
+
+/**
+ * Roles with their tag rules expanded (permissions.md §1.4; design part 12, 2.12). `schemaOf`
+ * gives the schema of the stack the roles are live in; it is asked only when a role carries a
+ * tag rule. A role without one is returned as stored.
+ */
+export function expandRoles(stored: RoleDef[], schemaOf: () => SchemaView): RoleDef[] {
+  return stored.some(hasUnexpandedTags) ? expandTagRules(stored, schemaOf()) : stored;
+}
+
+/**
+ * configuration.md §3.6: the roles with these ids as `buildAccessPolicy` takes them, their tag
+ * rules (`tagRules`, a type rule's `tags`) expanded with `toSchemaView(effective)`, the schema of
+ * the same stack (design part 12, 2.12). A caller that has that schema already may hand it over
+ * as `schemaOf`, which must give `toSchemaView` of this same `effective`.
+ */
+export function rolesOf(
+  effective: EffectiveConfig,
+  roleIds: readonly string[],
+  schemaOf: () => SchemaView = () => toSchemaView(effective),
+): RoleDef[] {
   const wanted = new Set(roleIds);
-  return ofKind(effective, 'role')
+  const stored = ofKind(effective, 'role')
     .filter((r) => wanted.has(r.id))
     .sort((a, b) => byCodeUnit(a.id, b.id))
-    .map((r) => {
-      const body: RoleBody = r.body;
-      return { id: r.id, grants: body.grants, rules: body.rules };
-    });
+    .map((r) => storedRoleDef(r.id, r.body));
+  return expandRoles(stored, schemaOf);
 }
 
 // ---------- permanence (§4.4) ----------
@@ -235,6 +279,16 @@ export function changeIssues(before: ConfigStack, after: ConfigStack): ConfigIss
 /** The scope of a rule check: the result of a check never depends on it (§4.2). */
 const CHECK_SCOPE: Scope = { user: { id: null }, now: '1970-01-01T00:00:00.000Z' };
 
+/**
+ * Whether an entry is a live record type on a table whose types only a template brings (`mapAll`,
+ * records.md §1.5): the module's code relies on the template's fields and rules there.
+ */
+const onTemplateTable = (entry: ConfigObject): boolean =>
+  isLive(entry) &&
+  entry.kind === 'record_type' &&
+  entry.body.table !== undefined &&
+  typedTable(entry.body.table)?.mapAll === true;
+
 function entryIssues(docs: ReadDoc[], issues: IssueList): void {
   const below = new Map<string, Placed>();
   const names: string[] = [];
@@ -253,6 +307,9 @@ function entryIssues(docs: ReadDoc[], issues: IssueList): void {
       }
       const reserved = entry.key.startsWith(TENANT_KEY_PREFIX);
       if (!tenant ? reserved : !base && !reserved) issues.add(path, 'reserved_key');
+      if (tenant && !l && !isPatchEntry(entry) && onTemplateTable(entry)) {
+        issues.add(path, 'invalid_storage');
+      }
     }
     lay(below, doc, (entry) => {
       // A patch entry over an object of another kind is `kind_changed` above, not stale.
@@ -387,12 +444,17 @@ function conditionRules(live: LiveObject[], schema: SchemaView, issues: IssueLis
     for (const [typeId, rule] of Object.entries(o.body.rules)) {
       const type = types.get(typeId);
       if (!type) continue;
-      for (const action of RULE_ACTIONS) {
-        const when = rule[action]?.when;
+      // The four actions and the named actions (design part 12, 2.14) are rules alike.
+      const rules = [
+        ...RULE_ACTIONS.map((action) => rule[action]),
+        ...Object.values(rule.actions ?? {}),
+      ];
+      for (const r of rules) {
+        const when = r?.when;
         if (when && conditionRefused(() => parseRoleCondition(when), type)) {
           issues.add(`objects.${o.id}`, 'invalid_condition');
         }
-        for (const { field } of rule[action]?.via ?? []) {
+        for (const { field } of r?.via ?? []) {
           const def = type.fields.find((f) => f.id === field);
           if (!def) continue;
           const target = def.targetTypeId;
@@ -493,6 +555,32 @@ function viewRules(live: LiveObject[], schema: SchemaView, issues: IssueList): v
   }
 }
 
+/**
+ * §4.2 (part 9): the first rule the body of a data source breaks, in the order of
+ * `DATA_SOURCE_ISSUE_MESSAGES`; undefined for a sound one.
+ */
+function dataSourceIssue(body: DataSourceBody): DataSourceIssueMessage | undefined {
+  const { input, params, rows, columns } = body;
+  const names = new Set(params.map((p) => p.name));
+  for (const name of paramNames(input)) if (!names.has(name)) return 'param_unknown';
+  const pointersOk =
+    rows.format === 'json'
+      ? isJsonPointer(rows.pointer) && columns.every((c) => isJsonPointer(c.from))
+      : columns.every((c) => c.from !== '');
+  if (!pointersOk) return 'pointer_invalid';
+  if (new Set(columns.map((c) => c.key)).size !== columns.length) return 'duplicate_column';
+  return undefined;
+}
+
+/** Part 9 (§4.2): what is wrong with each live data source, patched ones included. */
+function dataSourceRules(live: LiveObject[], issues: IssueList): void {
+  for (const o of live) {
+    if (o.kind !== 'data_source') continue;
+    const message = dataSourceIssue(o.body);
+    if (message !== undefined) issues.add(`objects.${o.id}`, 'invalid_data_source', message);
+  }
+}
+
 /** configuration.md §4.2: what is wrong with a stack; empty for a sound one. */
 export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   const docs = readDocs(stack);
@@ -508,5 +596,6 @@ export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   conditionRules(live, schema, issues);
   workflowRules(live, schema, issues);
   viewRules(live, schema, issues);
+  dataSourceRules(live, issues);
   return issues.toArray();
 }

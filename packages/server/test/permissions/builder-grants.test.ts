@@ -55,6 +55,17 @@ const freshBody: Record<ObjectKind, () => unknown> = {
     sort: [{ field: NAME, dir: 'asc' }],
     columns: [NAME, 'createdAt'],
   }),
+  // T09F: a data source over a connection the workspace need not have.
+  data_source: () => ({
+    name: { en: 'Extra' },
+    kind: 'connector',
+    connectionKey: 'shop',
+    operation: 'request',
+    input: { method: 'GET', path: '/orders' },
+    params: [],
+    rows: { format: 'json', pointer: '' },
+    columns: [{ key: 'number', name: { en: 'Number' }, type: 'text', from: '/number' }],
+  }),
 };
 /**
  * An object of each kind in the template layer under the tenant's draft. The seeded CRM template
@@ -104,17 +115,18 @@ async function moverApply(ops: unknown[]) {
 
 beforeAll(async () => {
   // Theme objects need the feature `builder.theme` besides the grant (design part 4, 4.5),
-  // workflow objects `workflows.core` (part 8, 2.29) and view objects `views.core` (part 9, 4.5);
-  // and the CRM `company` type, which is removed and restored here, holds a validation rule, so
-  // showing it again needs `records.formulas` (part 7, 4.6; step T15IS01a); with all four on,
-  // only the grants decide here. Their refusals are tested in test/branding,
-  // test/workflows/permissions.test.ts, test/procedures/builder-views.test.ts and
-  // test/procedures/builder-formulas.test.ts.
+  // workflow objects `workflows.core` (part 8, 2.29), view objects `views.core` (part 9, 4.5) and
+  // data source objects `datasources.core` (part 9, 4.6); and the CRM `company` type, which is
+  // removed and restored here, holds a validation rule, so showing it again needs
+  // `records.formulas` (part 7, 4.6; step T15IS01a); with all five on, only the grants decide
+  // here. Their refusals are tested in test/branding, test/workflows/permissions.test.ts and
+  // test/procedures/builder-views.test.ts, builder-data-sources.test.ts and builder-formulas.test.ts.
   g = await grantWorkspace({
     features: {
       'builder.theme': true,
       'workflows.core': true,
       'views.core': true,
+      'datasources.core': true,
       'records.formulas': true,
     },
   });
@@ -133,6 +145,7 @@ describe('grantOfKind', () => {
     expect(grantOfKind('role')).toBe('config.edit.roles');
     expect(grantOfKind('workflow')).toBe('config.edit.workflows');
     expect(grantOfKind('view')).toBe('config.edit.pages');
+    expect(grantOfKind('data_source')).toBe('config.edit.workflows');
     for (const kind of ['', 'customize', 'toString', '__proto__', 'Workflow']) {
       expect(grantOfKind(kind), kind).toBeNull();
     }
@@ -149,6 +162,7 @@ describe('grantOfKind', () => {
       theme: 'config.edit.pages',
       workflow: 'config.edit.workflows',
       view: 'config.edit.pages',
+      data_source: 'config.edit.workflows',
     };
     expect([...OBJECT_KINDS].sort()).toEqual(Object.keys(expected).sort());
     for (const kind of OBJECT_KINDS) {

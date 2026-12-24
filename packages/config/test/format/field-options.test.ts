@@ -259,18 +259,28 @@ describe('existing documents', () => {
     'template crm': ['01a2a1e7-59bb-74c1-8970-95e2edf5a47b'],
   };
 
+  // The fields of a newer type a document has on purpose: the CRM template's message
+  // attachments (step TINB2S08b, autobuild/SPEC.md QINB.29). Every other field of every document
+  // has none.
+  const NEWER_TYPES: Record<string, Record<string, string>> = {
+    'template crm': { '0190f200-0000-7000-8000-000000036215': 'attachment' },
+  };
+
   it.each(stacks)(
     '%s: no issue, and no field carries a new option it does not set on purpose',
     (n, stack) => {
       expect(stackIssues(stack)).toEqual([]);
       const fields = toSchemaView(effectiveConfig(stack)).types.flatMap((t) => t.fields);
-      for (const f of fields) {
-        expect(['multiReference', 'attachment']).not.toContain(f.type);
-      }
       const uniques = fields.filter((f) => f.unique !== undefined);
       expect(uniques.map((f) => [f.id, f.unique])).toEqual(
         (UNIQUES[n] ?? []).map((id) => [id, true]),
       );
+      const newer = Object.fromEntries(
+        fields
+          .filter((f) => ['multiReference', 'attachment'].includes(f.type))
+          .map((f) => [f.id, f.type]),
+      );
+      expect(newer).toEqual(NEWER_TYPES[n] ?? {});
       const numbers = Object.fromEntries(
         fields.filter((f) => f.autoNumber !== undefined).map((f) => [f.id, f.autoNumber]),
       );

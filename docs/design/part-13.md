@@ -10,7 +10,7 @@ plus T00); the designs of parts 3, 4, 6, 8, 12 and 34 were read for what they bu
 | --- | --- | --- | ---: | --- | --- |
 | T13A | Instant start: the sealed copy on the device, configuration kept by version, wipe rules, wider prefetch | none | 12 | `1300` | `autobuild/archive/T13A/SPEC.md` |
 | T13C | The model adapter on the vendor's own library, the EU route, task settings, the evaluation set | none | 10 | none | `autobuild/archive/T13C/SPEC.md` |
-| T13D | Stored conversations, answer components, closing on a change of access, retention | T13C | 11 | `1320` | `autobuild/specs/T13D/SPEC.md` |
+| T13D | Stored conversations, answer components, closing on a change of access, retention | T13C | 11 | `1320` | `autobuild/archive/T13D/SPEC.md` |
 | T13E | AI help for builders: pages, fields and workflows from a description, for tenants and for staff templates | T13C, T04, T08C | 9 | none | `autobuild/archive/T13E/SPEC.md` |
 | T13B | AI that acts: proposed record changes and workflow starts, confirmed by the person | T13D, T08E | 10 | `1330` | `autobuild/specs/T13B/SPEC.md` |
 | T13F | The AI step of workflows | T13C, T08E | 6 | none | `autobuild/archive/T13F/SPEC.md` |
