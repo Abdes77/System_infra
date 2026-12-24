@@ -20,6 +20,7 @@ import {
   snapshotTenantDb,
 } from '../src/index.ts';
 import {
+  createFakeCapture,
   dropFakeDatabases,
   fakeSnapshotDatabases,
   listFakeLeftovers,
@@ -138,6 +139,18 @@ describe('snapshotTenantDb on a copy', () => {
       ]),
     );
     expect(live?.n).toBe(2);
+  });
+
+  it('a snapshot older than the storage state and the placements holds the old layout', async () => {
+    // An empty database: no `tenant.storage_state` (0250), no `record_type_placements` (3301).
+    const takenAt = new Date(Date.now() - 5_000);
+    const old = { database: await createFakeCapture({ tag: TAG, dbTag: 'p', takenAt }) };
+    try {
+      const storage = await snapshotTenantDb(a.tenantId, old).read(async (tx) => tx.storage);
+      expect(storage).toEqual({ records: 'legacy', types: {} });
+    } finally {
+      await closeSnapshot(old);
+    }
   });
 
   it('refuses every write', async () => {
