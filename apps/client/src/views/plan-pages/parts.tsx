@@ -39,9 +39,9 @@ export function PlanPage({
   // A locked workspace opens only the payment page, so it gets no links.
   const others =
     me && !me.locked
-      ? PLAN_ENTRIES.filter(
-          (e) => e.key !== entry.key && mayOpenEntry(e, me),
-        ).sort((a, b) => a.order - b.order)
+      ? PLAN_ENTRIES.filter((e) => e.key !== entry.key && mayOpenEntry(e, me)).sort(
+          (a, b) => a.order - b.order,
+        )
       : [];
   const titleId = `${entry.key}-title`;
   return (

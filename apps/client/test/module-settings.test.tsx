@@ -5,7 +5,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadData, ModuleSettingsPage } from '../src/views/settings/module-settings/list';
-import { accessProblems, mount, settle } from './plan-page';
+import { accessProblems, en, mount, settle } from './plan-page';
 
 const stub = vi.hoisted(() => ({
   me: {
@@ -157,7 +157,8 @@ const button = (name: string, within: ParentNode = host()) =>
   [...within.querySelectorAll('button')].find(
     (b) => (b.getAttribute('aria-label') ?? b.textContent) === name,
   ) as HTMLButtonElement;
-const saveOf = (key: string) => card(key).querySelector('[aria-label^="Save:"]') as HTMLButtonElement;
+const saveOf = (key: string) =>
+  card(key).querySelector('[aria-label^="Save:"]') as HTMLButtonElement;
 const resetOf = (key: string) =>
   card(key).querySelector('[aria-label^="Use the inherited value:"]') as HTMLButtonElement;
 const note = (key: string) => card(key).querySelector('[data-slot="setting-note"]')?.textContent;
@@ -176,6 +177,24 @@ async function type(element: HTMLInputElement, text: string) {
 async function click(element: HTMLElement | undefined) {
   await act(async () => element?.click());
   await settle();
+}
+/** Opens a select from the keyboard and takes the option of that name. */
+async function pick(trigger: HTMLElement, option: string) {
+  const enter = async (el: HTMLElement | undefined) => {
+    await act(async () => {
+      el?.focus();
+      el?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+    });
+    await settle();
+  };
+  await enter(trigger);
+  await enter(
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (o) => o.textContent === option,
+    ),
+  );
 }
 /** A promise the test ends when it likes. */
 function held<T>() {
@@ -229,6 +248,127 @@ describe('the list of modules', () => {
     expect(stub.list).not.toHaveBeenCalled();
     expect(stub.get).not.toHaveBeenCalled();
     expect(stub.billing).not.toHaveBeenCalled();
+  });
+});
+
+const OPTIONS = [
+  { value: 'side', labelKey: 'shell:navigation.modes.side' },
+  { value: 'bottom', labelKey: 'shell:navigation.modes.bottom' },
+];
+const CHOICE = { kind: 'choice', multiple: false, options: OPTIONS, minItems: 1, maxItems: 1 };
+const LIST = {
+  kind: 'list',
+  item: TEXT,
+  itemLabelKey: null,
+  minItems: 0,
+  maxItems: 5,
+  unique: false,
+};
+const at = (selector: string) => card('kind').querySelector(selector) as HTMLInputElement;
+/** Each kind of `FieldDescription`: the stored value, what a person does, and what is stored next. */
+const KINDS: [string, unknown, unknown, () => Promise<void>, unknown][] = [
+  ['boolean', { kind: 'boolean' }, false, () => click(at('[role="switch"]')), true],
+  ['text', TEXT, 'a', () => type(input('kind'), 'b'), 'b'],
+  ['number', NUMBER, 7, () => type(input('kind'), '12'), 12],
+  [
+    'choice',
+    CHOICE,
+    'side',
+    () => pick(input('kind'), en.shell.navigation.modes.bottom),
+    'bottom',
+  ],
+  [
+    'choice of several',
+    { ...CHOICE, multiple: true, minItems: 0, maxItems: 2 },
+    ['bottom'],
+    () => click(at('[role="checkbox"]')),
+    ['side', 'bottom'],
+  ],
+  ['list', LIST, ['a', 'b'], () => click(at('[data-action="remove"]')), ['b']],
+  [
+    'object',
+    {
+      kind: 'object',
+      properties: [
+        { name: 'one', labelKey: 'shell:navigation.desktop', helpKey: null, field: TEXT },
+        { name: 'two', labelKey: 'shell:navigation.mobile', helpKey: null, field: NUMBER },
+      ],
+    },
+    { one: 'a', two: 2 },
+    () => type(input('kind', '--two'), '3'),
+    { one: 'a', two: 3 },
+  ],
+  [
+    'nullable',
+    { kind: 'nullable', inner: NUMBER, nullLabelKey: 'shell:navigation.workspaceDefault' },
+    5,
+    () => click(at('[role="checkbox"]')),
+    null,
+  ],
+  [
+    'money with two decimals',
+    { kind: 'money', currencies: ['EUR'], min: null, max: null },
+    { amount: 1250, currency: 'EUR' },
+    async () => {
+      expect(input('kind').value).toBe('12.50');
+      await type(input('kind'), '13.75');
+    },
+    { amount: 1375, currency: 'EUR' },
+  ],
+  [
+    'money without decimals',
+    { kind: 'money', currencies: null, min: null, max: null },
+    { amount: 500, currency: 'JPY' },
+    async () => {
+      expect(input('kind').value).toBe('500');
+      await type(input('kind'), '700');
+    },
+    { amount: 700, currency: 'JPY' },
+  ],
+  [
+    'duration',
+    { kind: 'duration', unit: 'second', min: 0, max: 86_400 },
+    3600,
+    async () => {
+      expect(input('kind').value).toBe('1');
+      await type(input('kind'), '1.5');
+    },
+    5400,
+  ],
+  ['time', { kind: 'time', format: 'HH:MM' }, '08:00', () => type(input('kind'), '09:30'), '09:30'],
+];
+
+describe('every kind of setting', () => {
+  it.each(KINDS)('%s: is shown, changed and sent as the server stores it', async (...kind) => {
+    const [, field, before, change, after] = kind;
+    rows = [row('kind', 'shell:navigation.desktop', field, { value: before })];
+    await form();
+    expect(saveOf('kind').disabled).toBe(true);
+    await change();
+    expect(saveOf('kind').disabled).toBe(false);
+    await click(saveOf('kind'));
+    expect(stub.set.mock.calls[0]?.[0].value).toEqual(after);
+    expect(note('kind')).toBe('Saved.');
+    expect(source('kind')).toBe('Your own');
+    expect(accessProblems(host())).toEqual([]);
+  });
+
+  it('a kind this version does not know is shown and cannot be changed', async () => {
+    rows = [row('kind', 'shell:navigation.desktop', { kind: 'later' }, { value: 'As it is' })];
+    await form();
+    expect(at('[data-slot="setting-unknown"]').textContent).toBe('As it is');
+    expect(saveOf('kind').disabled).toBe(true);
+  });
+
+  it('shows the value as the server tidied it after a save', async () => {
+    stub.set.mockImplementation(async (sent: SetInput) =>
+      serverSet({ ...sent, value: String(sent.value).trim() }),
+    );
+    await form();
+    await type(input('greeting'), '  Welcome ');
+    await click(saveOf('greeting'));
+    expect(input('greeting').value).toBe('Welcome');
+    expect(saveOf('greeting').disabled).toBe(true);
   });
 });
 
@@ -365,10 +505,67 @@ describe('the form of a module', () => {
     expect(refusal('motto')).toContain('Someone else changed this setting');
   });
 
+  it('a reset that lost the race while something was typed offers both values', async () => {
+    await form();
+    await type(input('motto'), 'Mine');
+    colleague('motto', 'Theirs', 4);
+    await click(resetOf('motto'));
+    expect(input('motto').value).toBe('Mine');
+    expect(input('motto', '-newest').value).toBe('Theirs');
+    await click(button('Use theirs', card('motto')));
+    expect(input('motto').value).toBe('Theirs');
+    // The way back to the inherited value is open again.
+    await click(resetOf('motto'));
+    expect(stub.reset.mock.calls[1]?.[0].expectedVersion).toBe(4);
+    expect(note('motto')).toBe('The inherited value is in use.');
+  });
+
+  it("a reset over a colleague's first value, typed over meanwhile, offers both values", async () => {
+    await form();
+    await type(input('greeting'), 'Mine');
+    colleague('greeting', 'Theirs', 1);
+    await type(input('count'), '8');
+    await click(saveOf('count'));
+    await click(resetOf('greeting'));
+    expect(stub.reset).not.toHaveBeenCalled();
+    expect(input('greeting', '-newest').value).toBe('Theirs');
+    expect(document.activeElement).toBe(card('greeting').querySelector('h3'));
+  });
+
+  it("the old value typed again over a colleague's change can be saved, and meets the choice", async () => {
+    await form();
+    await type(input('greeting'), 'Mine');
+    colleague('greeting', 'Theirs', 5);
+    await type(input('count'), '8');
+    await click(saveOf('count'));
+    await type(input('greeting'), 'Hello');
+    expect(source('greeting')).toBe('Your own');
+    await click(saveOf('greeting'));
+    expect(input('greeting', '-newest').value).toBe('Theirs');
+    expect(find('greeting').value).toBe('Theirs');
+  });
+
+  it('a save and a reset that arrived although their answers were lost are said as done', async () => {
+    stub.set.mockImplementationOnce(async (sent: SetInput) => {
+      await serverSet(sent);
+      throw new Error('offline');
+    });
+    stub.reset.mockImplementationOnce(async (sent: { key: string; expectedVersion: number }) => {
+      await serverReset(sent);
+      throw new Error('offline');
+    });
+    await form();
+    await type(input('greeting'), 'Welcome');
+    await click(saveOf('greeting'));
+    expect(note('greeting')).toBe('Saved.');
+    expect(refusal('greeting')).toBe('');
+    await click(resetOf('greeting'));
+    expect(note('greeting')).toBe('The inherited value is in use.');
+    expect(input('greeting').value).toBe('Hello');
+  });
+
   it('puts a refused value at its place, until it is changed', async () => {
-    stub.set.mockRejectedValue(
-      fail('VALIDATION', { issues: [{ path: 'value', code: 'custom' }] }),
-    );
+    stub.set.mockRejectedValue(fail('VALIDATION', { issues: [{ path: 'value', code: 'custom' }] }));
     await form();
     await type(input('greeting'), 'Bad');
     await click(saveOf('greeting'));
@@ -407,11 +604,15 @@ describe('the form of a module', () => {
     issues = [
       { layer: 'tenant', key: 'greeting', reason: 'invalid_value', codes: ['invalid_type'] },
       { layer: 'preset', key: 'count', reason: 'invalid_value', codes: ['too_big'] },
+      { layer: 'tenant', key: 'fixed', reason: 'scope_not_allowed', codes: [] },
       { layer: 'tenant', key: 'gone.key', reason: 'unknown_key', codes: [] },
     ];
     await form();
     expect(card('greeting').textContent).toContain('Your stored value no longer fits');
     expect(card('count').textContent).toContain('The value from your plan no longer fits');
+    // Nothing the reader could save or reset is advised where nothing can be changed.
+    expect(card('fixed').textContent).toContain('because this setting is set by us');
+    expect(card('fixed').textContent).not.toContain('Save a new value');
     expect(host().textContent).toContain('“gone.key” belongs to no setting');
     expect(resetOf('greeting')).not.toBeNull();
   });
@@ -467,6 +668,16 @@ describe('the form of a module', () => {
     await type(input('greeting'), 'Welcome');
     await click(saveOf('greeting'));
     expect(page?.router.state.location.pathname).toBe('/settings/modules');
+  });
+
+  it('a feature switched off meanwhile leads to the stand-in', async () => {
+    stub.set.mockRejectedValue(fail('NOT_FOUND'));
+    await form();
+    await type(input('greeting'), 'Welcome');
+    stub.me = { ...stub.me, features: ['core'] };
+    await click(saveOf('greeting'));
+    expect(host().querySelector('[data-slot="modules-locked"]')).not.toBeNull();
+    expect(host().querySelector('[data-setting]')).toBeNull();
   });
 
   it('names a member by id and links to where members are chosen by name', async () => {

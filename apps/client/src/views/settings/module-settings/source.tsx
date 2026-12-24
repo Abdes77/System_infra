@@ -106,7 +106,11 @@ export function Source({
           <Badge variant="outline">{t('moduleSettings.setByUs')}</Badge>
         )}
       </div>
-      {invalidOwn ? <p className="m-0">{t('moduleSettings.invalidOwn')}</p> : null}
+      {invalidOwn ? (
+        <p className="m-0">
+          {setting.tenantEditable ? t('moduleSettings.invalidOwn') : t('moduleSettings.ownSkipped')}
+        </p>
+      ) : null}
       {issues.some((i) => i.layer === 'preset') ? (
         <p className="m-0">{t('moduleSettings.invalidPreset')}</p>
       ) : null}

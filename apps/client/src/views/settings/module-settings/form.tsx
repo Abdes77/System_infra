@@ -118,8 +118,8 @@ function withMemberHelp(field: SettingFieldDescription): SettingFieldDescription
   } as SettingFieldDescription;
 }
 
-/** What the person changed, and what the row showed when they began. */
-type Edit = { base: { version: number | null; value: unknown }; value: unknown };
+/** What the person changed, and the version the row had when they began. */
+type Edit = { version: number | null; value: unknown };
 type Note = 'saved' | 'resetDone' | 'notSaved' | 'refused' | 'readOnly' | 'conflict' | 'changed';
 const QUIET: ReadonlySet<Note> = new Set<Note>(['saved', 'resetDone', 'refused']);
 
@@ -165,13 +165,11 @@ function SettingRow({
   const members = module === 'shell' && setting.key === 'navigation.members';
   const field = members ? withMemberHelp(fieldOf(setting.field)) : fieldOf(setting.field);
   const editable = setting.tenantEditable && !readOnly;
-  const dirty = edit !== null && !same(edit.value, edit.base.value);
+  // Against the value in force now: the old one typed again after someone's change is a change too.
+  const dirty = edit !== null && !same(edit.value, setting.value);
   const conflict =
-    note === 'conflict' && edit !== null && setting.tenantVersion !== edit.base.version;
-  const started = (): Edit => ({
-    base: { version: setting.tenantVersion, value: setting.value },
-    value: setting.value,
-  });
+    note === 'conflict' && edit !== null && setting.tenantVersion !== edit.version;
+  const started = (): Edit => ({ version: setting.tenantVersion, value: setting.value });
 
   const discard = () => {
     setEdit(null);
@@ -180,8 +178,15 @@ function SettingRow({
     setFresh((n) => n + 1);
   };
 
-  /** One write at a time: the guard holds before the buttons are drawn disabled. */
-  async function send(write: () => Promise<void>): Promise<void> {
+  /**
+   * One write at a time: the guard holds before the buttons are drawn disabled. After an error that
+   * says nothing about the write, `landed` tells from the newest answer whether it arrived.
+   */
+  async function send(
+    write: () => Promise<void>,
+    landed: (now: Setting) => boolean,
+    done: () => void,
+  ): Promise<void> {
     if (sending.current) return;
     sending.current = true;
     acted.current = true;
@@ -190,13 +195,15 @@ function SettingRow({
     setRefused([]);
     try {
       await write();
+      done();
     } catch (error) {
       const code = errorCode(error);
       if (code === 'NOT_FOUND') {
         onGone();
       } else if (code === 'CONFLICT' && dataOf(error).reason === 'version') {
         await reread(module);
-        setNote('conflict');
+        // With something typed there is a choice to make; without, the newest value is on screen.
+        setNote(edit ? 'conflict' : 'changed');
       } else if (code === 'VALIDATION') {
         const problems = problemsOf(error);
         setRefused(problems);
@@ -205,9 +212,13 @@ function SettingRow({
         setNote('readOnly');
         void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
       } else {
-        // The write may have arrived all the same.
+        // The write may have arrived all the same: then it is said, not "try again".
         await reread(module);
-        setNote('notSaved');
+        const now = queryClient
+          .getQueryData<ModuleView>(moduleQuery(module).queryKey)
+          ?.settings.find((s) => s.key === setting.key);
+        if (now && landed(now)) done();
+        else setNote('notSaved');
       }
     } finally {
       sending.current = false;
@@ -215,10 +226,10 @@ function SettingRow({
     }
   }
 
-  const save = (expectedVersion: number | null) =>
-    send(async () => {
-      if (!edit) return;
-      const { value } = edit;
+  const save = async (expectedVersion: number | null): Promise<void> => {
+    if (!edit) return;
+    const { value } = edit;
+    const write = async () => {
       const answer = await api.settings.module.set({
         module,
         key: setting.key,
@@ -235,28 +246,30 @@ function SettingRow({
           tenantVersion: answer.version,
         })),
       );
-      void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
-      setEdit(null);
-      setShape([]);
-      setNote('saved');
-    });
+    };
+    await send(
+      write,
+      (now) =>
+        now.tenantVersion !== expectedVersion && now.tenant !== null && same(now.value, value),
+      () => {
+        void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+        setEdit(null);
+        setShape([]);
+        setNote('saved');
+      },
+    );
+  };
 
   const reset = () => {
-    const expectedVersion = edit ? edit.base.version : setting.tenantVersion;
+    const expectedVersion = edit ? edit.version : setting.tenantVersion;
     if (expectedVersion === null) {
-      setNote('changed');
+      // Someone's first value came in while this one was typed: the same choice as after a save.
+      acted.current = true;
+      setNote('conflict');
       return;
     }
-    void send(async () => {
-      try {
-        await api.settings.module.reset({ module, key: setting.key, expectedVersion });
-      } catch (error) {
-        if (errorCode(error) !== 'CONFLICT' || dataOf(error).reason !== 'version') throw error;
-        // The newest value is read and said; what was typed stays.
-        await reread(module);
-        setNote('changed');
-        return;
-      }
+    const write = async () => {
+      await api.settings.module.reset({ module, key: setting.key, expectedVersion });
       await reread(
         module,
         patched(setting.key, (s) => ({
@@ -266,10 +279,16 @@ function SettingRow({
           tenant: null,
         })),
       );
-      void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
-      discard();
-      setNote('resetDone');
-    });
+    };
+    void send(
+      write,
+      (now) => now.tenant === null,
+      () => {
+        void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+        discard();
+        setNote('resetDone');
+      },
+    );
   };
 
   return (
@@ -308,7 +327,7 @@ function SettingRow({
             const back = same(value, setting.value);
             // A conflict stays open while its value is worked on; back at the newest value it ends.
             setNote((n) => (n === 'conflict' && !back ? n : null));
-            setEdit((e) => (back ? null : { base: (e ?? started()).base, value }));
+            setEdit((e) => (back ? null : { version: (e ?? started()).version, value }));
           }}
           onShapeChange={(problems) => {
             setShape(problems);
@@ -362,7 +381,7 @@ function SettingRow({
               type="button"
               aria-label={`${t('moduleSettings.save')}: ${name}`}
               disabled={!editable || busy || !dirty || shape.length > 0}
-              onClick={() => void save(edit?.base.version ?? null)}
+              onClick={() => void save(edit?.version ?? null)}
             >
               {t('moduleSettings.save')}
             </Button>
@@ -413,6 +432,8 @@ export function ModuleForm({ module, readOnly }: { module: string; readOnly: boo
     // An answer that comes after the page was left moves nobody.
     if (!here.current) return;
     void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    // A feature that was switched off answers "not found" too: `me` says which it is.
+    void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
     void navigate({
       to: '/settings/modules',
       replace: true,
