@@ -5,13 +5,12 @@ Built, reviewed and archived in `autobuild/archive/TIMPCO/`. Nothing calls it.
 
 ## Where it stands (24 December 2026)
 
-- Pushed: `03fa71fed` (main b97228fc merged).
-- Local only, not pushed: the merges `550c1f743` (TIMPV1's head 8858454a1), `3fae27d1d` (main 42dad6d6b) and
-  `686c666d2` (main 4b92b1610), and the small commits between and after them. If this machine is gone, merge the
-  newest main into `03fa71fed` once, as below.
-- Independent review of the three merges: approved, no must (`reports/TIMPCOmerges.review.md` in the archive).
-- Next: pull request 184 lands first. Then the chain session (`session_01Mqro95Ett8VU4D2ZEMwCTN`) writes "at the
-  head, merge main". Push once, and only with K1 `--gate` at exit 0.
+- Pushed at the head of the lane on 24 December 2026: this branch with six merges of main, the last one `c96ea7818`
+  (main 09b89123d). The second to the sixth merge were made on this machine and pushed together.
+- Independent review of all merges: approved, no must (`reports/TIMPCOmerge.review.md` and
+  `reports/TIMPCOmerges.review.md` in the archive).
+- Next: GitHub's jobs and a K1 `--gate` run by the chain session (`session_01Mqro95Ett8VU4D2ZEMwCTN`) on the exact
+  pushed commit. Both green: the chain session merges. A track session never merges.
 
 ## The merge, if it must be repeated
 
@@ -37,8 +36,10 @@ has none.
 
 Deploy: nothing (no variable, no start-up check, no migration of this track).
 
-## Results on 686c666d2
+## Results
 
-- typecheck, lint, check, frozen `--reviewed`, e2e-gate `--reviewed`: ok. `pnpm test:e2e`: exit 0, 196 passed.
-- `pnpm verify`: exit 1, 1 of 92,001 tests (TIMPCO-F5 in `autobuild/FINDINGS.md`).
-- `pnpm kpi:k1 --gate`: exit 1, 9 of 3,634 cases right after verify, 4 on the quiet machine (TIMPCO-F2 and F6).
+- `c96ea7818`: typecheck, lint, check, frozen `--reviewed`, e2e-gate `--reviewed`: ok. The full verify and the browser
+  suites did not run on it here; GitHub's jobs run them.
+- `acd363a2f` (main 4b92b1610 merged): K2, K3 and K6 met (`docs/KPI_LOG.md`, `autobuild/kpi.json`). K1 `--gate`, on the
+  same code (0d0a9a308) after a clean-up of the test database: exit 1, 1 of 3,634 cases, over its 5 s (TIMPCO-F7).
+- `686c666d2`: `pnpm test:e2e` exit 0, 196 passed. `pnpm verify` exit 1, 1 of 92,001 tests, over its 5 s (TIMPCO-F5).

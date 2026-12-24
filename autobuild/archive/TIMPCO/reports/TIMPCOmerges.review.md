@@ -168,3 +168,72 @@ ARCHITECTURE and HOWTO; the owner tests in part.
 - Main's own work beyond what a hand-over touches: `entity-values.ts`, `numbering.ts`, `pattern.ts`, bundles 6 and 8 and part 50 were not reviewed.
 - Hand-overs racing with a pass of the upkeep at the same moment, beyond main's own tests of writers beside the upkeep; a restore of a workspace after a hand-over.
 - The review of the function itself at `03fa71fed` was taken as given.
+
+## The fifth and sixth merge
+
+Reviewed on 24 December 2026 at `c96ea7818` by the same reviewer, that again did not see the work. Scope: the merges `999ad4f5e` (main 1a4435b2d) and
+`c96ea7818` (main 09b89123d), and the own commits `0d0a9a308`, `61e98adab`, `acd363a2f`. The sections above stay as they were written at `47be3cfd2`.
+
+### Verdict of this section
+
+**Approved.** No "must". Three notes, M1 to M3; none stops the merge.
+
+- **M1, note.** `autobuild/handoff/TIMPCO/HANDOVER.md` names as "Local only, not pushed" the merges up to `686c666d2`; `999ad4f5e` and `c96ea7818` are missing
+  (the branch on the remote is still `03fa71fed`), and its K1 result is the one before TIMPCO-F7. The recipe in it ("merge the newest main once") stays right.
+- **M2, note.** `docs/DECISIONS.md:10748` says the readings of `autobuild/kpi.json` and `docs/acceptance/suites.json` are measured again on the merged tree. For K2, K3
+  and K6 in `kpi.json` that is now so (`acd363a2f`, before these two merges). `suites.json` is main's, unchanged. The K2 reading has no line in `docs/KPI_LOG.md`;
+  K3, K6 and KS2 have one, and the values of K3 and K6 agree in both files. N3 is thereby answered for the most part.
+- **M3, note.** The new readings meet their targets with little room: grouped total 912.9 ms of 1,000, navigation 139.4 ms of 150 (main's own readings: 430 and
+  102.9 ms). TIMPCO-F7 says this container's speed changes, and nothing calls the function, so I do not count it against the track; but I did not measure
+  the cause, and `kpi.json` now carries the slower values into main.
+
+### 1. The two merges
+
+Compared by program, line by line and in order, against both parents.
+
+| Merge | File | Lines of main lost | Lines of the track lost |
+|---|---|---|---|
+| `999ad4f5e` | `FINDINGS.md`, `DECISIONS.md`, `KPI_LOG.md` | 0 | 0 |
+| `c96ea7818` | `DECISIONS.md`, `KPI_LOG.md` | 0 | 0 |
+| `c96ea7818` | `FINDINGS.md` (no conflict) | 0 | 1: TIMPCO-F4, reworded by hand |
+
+No conflict mark is left, and only these files were touched by hand. The new text of TIMPCO-F4 is better than the old one: line 166 of `kpi.test.ts` does count
+`again` outcomes, not time, and T09E-F2 describes that failure; the timing failure is kept apart. What was missing there is an `again` outcome, though, not shown to be an
+answer. The rest of the tree is main's plus the track's own files; the code the track changes is still `store/owner.ts`, `store/write.ts` and `src/index.ts` of
+`packages/records`. No frozen file changed since `47be3cfd2`: the last three hashes in "Frozen files reviewed" hold at `999ad4f5e` and `c96ea7818` too.
+
+### 2. What main brought since 4b92b1610
+
+- Nothing in it names `setRecordOwner`, and nothing changed in `packages/permissions`, `packages/db`, `docs/contracts`, `tools/checks` or the frozen manifest.
+- `packages/records/src`: only `formula/modes.ts` (derives the mode of computed fields from the schema; no database) and two exports in `model/index.ts`.
+- `packages/builder/src/formulas/names.ts` has the words `owner` and `created_by` as names a formula may use; it reads and writes no record.
+- `packages/intake`, `packages/server/src/intake/ai-map*.ts`, `tools/seed`, `templates/crm/intake`: `ownerId` is a target in an import plan (`system: 'ownerId'`), a kind of target that
+  `packages/intake/src/plan.ts` had before. The new code makes and scores plans; it opens no database and writes no record. Whoever builds the step that
+  carries a plan out has to give the owner with the new record; an import that changes the owner of an existing record would need this function and its list.
+- New writes in `tools/seed` go to the platform tables of plans, not to records.
+- The files that name `owner_id` are the same as at `47be3cfd2`, so `callers.test.ts` is still true: its list, "only `store/owner.ts` assigns it" and the empty list of callers. It passes.
+
+### 3. What the documents say about this review
+
+- `docs/DECISIONS.md:10756`: right (what was approved, no must, six notes, 17 faults each turned a test red). "Faults" above also tells of a first form that was
+  without effect. The two CONTRACT lines now cite this report, and it names both files with those hashes.
+- `docs/DECISIONS.md`, the line for the first caller: the four points are what N1, N5, the paragraph on `checkWrite` and N6 say; I checked `checkWrite` in the code again.
+- FINDINGS TIMPCO-F3 to F7 do not speak of this review and do not blame the track. F3: the test does expect planned workers "whatever the statistics say". F7 corrects F5 and F6
+  openly. I did not measure their times again. `HANDOVER.md`: "approved, no must" is right; otherwise M1.
+
+### 4. Planted fault and runs
+
+In a separate worktree at `c96ea7818`, removed afterwards.
+
+| Command | Exit | Result |
+|---|---|---|
+| `vitest run packages/records/test/owner packages/records/test/formula packages/records/test/contract packages/server/test/isolation/record-owner` (both files) | 0 | 26 files, 1,504 passed |
+| `node tools/checks/frozen.mjs --reviewed` | 0 | 54 files match and are reviewed |
+| `tsc --noEmit` in `packages/records` | 0 | clean |
+| `vitest run packages/permissions/test/matrix/part-40-settings` | green | 1,297 passed (exit code not kept) |
+| fault: the maker is not asked in `owner.ts` (`maker !== user` taken out); owner folder and both `record-owner` files | 1 | 21 of 272 red: 20 in the owner folder, and case 71 |
+| the same after the fault was taken back | 0 | 272 passed |
+
+### Not checked in this section
+
+Full `pnpm verify`, `kpi:k1`, `kpi:k2`, `pnpm check`, browser suites and speed; the legacy layout again; the merits of main's own work (formula editor, TIMPA, TIMPP, planning files).
