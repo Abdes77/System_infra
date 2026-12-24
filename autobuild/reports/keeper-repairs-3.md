@@ -103,10 +103,31 @@ test they can run. Their branches were not touched.
   was lost. Now the swap is rolled back and tried again. Red without the repair.
 - The lock order to cite: `docs/ARCHITECTURE.md`, "Restore one tenant".
 
+## Checks on the final code (d3dd77d20; after it only this report and `FINDINGS.md` changed)
+
+One after another on the build machine:
+
+| Check | Result |
+|---|---|
+| `pnpm verify` | exit 0 in 3,950 s; 90,396 tests passed, 63 skipped (2,239 files, 34 skipped) |
+| `pnpm kpi:k1 --gate` | exit 0; 0 leaks, 3,614 cases, 0 failed |
+| `packages/db` whole | exit 0; 3,847 passed |
+| `packages/server-admin` whole | first run exit 1: 1 failed, 1,928 passed, 8 skipped; second run exit 0: 1,929 passed, 8 skipped |
+| `pnpm rehearse:tenant-restore` | exit 0; 20,000 records, real run 9.1 s, swap 1,371 ms (limit 10,000 ms) |
+| `pnpm rehearse:restore` | exit 0 |
+| `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` | exit 0; 53 frozen files unchanged; 0 exceptions |
+
+- The one failure: `export-delete.test.ts`, "archives the record table of the tenant's layout only",
+  past its limit of 5 s. It takes 3.6 to 4.5 s on main's code too.
+- At earlier heads the K1 gate was red twice (2 and 5 cases) and other tests missed limits: K1 cases
+  of `reports`, `lifecycle` and `knowledge-playbooks`, two of them wrong results right after a
+  timed-out case of the same file. Seven such files, run three times each on this branch and on
+  main's code: all green, the same times on both. No limit was changed. `FINDINGS.md` has the list.
+
 ## Cost and what remains
 
 - Rehearsal with 20,000 records on this machine (one run each): swap 825 ms on main's code,
-  1,440 ms with the repair (limit 10,000 ms). The rows are written a second time.
+  1,371 to 1,578 ms with the repair (limit 10,000 ms). The rows are written a second time.
 - The tenant's saves wait while the swap runs (before: some went through or failed).
 - A row with a fixed key in a settings table (`module_settings`, `knowledge_playbook_overrides`,
   `schedule_settings`, `inbox_settings`) that a restore removed and a user makes again starts at
