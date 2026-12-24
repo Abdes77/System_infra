@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T04:11:16Z",
   "runner": "016VpDmnSoJXPSEh7RCBsuvM",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS3S07",
+    "phase": "review",
+    "attempt": 1,
+    "base": "70a0f3486cfdc91ab459d0d1d8d6e3dd8dc4c3f5",
+    "issued": false,
+    "issued_at": "2026-12-24T03:57:45Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAS3S01": {
       "status": "done",
@@ -64,7 +73,16 @@
     },
     "TAS3S07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live speech",
+          "missing": [
+            "AZURE_SPEECH_KEY",
+            "AZURE_SPEECH_REGION"
+          ]
+        }
+      ]
     },
     "TAS3S08": {
       "status": "todo",
