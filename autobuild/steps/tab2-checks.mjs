@@ -23,6 +23,7 @@
 //   node autobuild/steps/tab2-checks.mjs reading <step> KTB4-tick
 //     fails unless docs/acceptance/experiments.json holds a complete reading of this code, equal to
 //     autobuild/kpi.json and to the report line. A miss or "not measured" with its reason passes.
+//     TAB2S12 may use the reading of TAB2S11b as long as no code changed since.
 //   node autobuild/steps/tab2-checks.mjs review-f <step>
 //     in the review phase of TAB2S10b or TAB2S09: the report names the frozen file and the model it ran on,
 //     and a review on opus has its line in autobuild/FABLE_OWED.md.
@@ -201,13 +202,13 @@ function checkReading(step, kpi) {
     if (!Number.isFinite(Date.parse(r.at)) || late.length > 0) {
       fail(`${kpi} was measured before the last change: ${late.join(', ') || 'no time'}`);
     }
-  } else if (step === 'TAB2S12' && r.step === 'TAB2S11') {
+  } else if (step === 'TAB2S12' && r.step === 'TAB2S11b') {
     const at = git(['log', '-1', '--format=%H', '--', file]);
     const changed = git(['diff', '--name-only', at, '--', ...paths])
       .split('\n')
       .filter((f) => f && !f.includes('/test/'));
     if (changed.length > 0) {
-      fail(`${kpi} must be measured again, code changed since TAB2S11:\n${changed.join('\n')}`);
+      fail(`${kpi} must be measured again, code changed since TAB2S11b:\n${changed.join('\n')}`);
     }
   } else fail(`${kpi} was measured by ${r.step}, not ${step}`);
   let verdict;

@@ -78,15 +78,17 @@
           "The builder gave up on something that can be done here: node autobuild/ab.mjs retry. The attempt runs on opus at high, the strongest model of this plan.",
           "Before any `block`: node autobuild/ab.mjs pause \"block <step>\", then node autobuild/ab.mjs block \"<reason>\", because `block` issues the next step at once. When TAB2S10b (M1) or TAB2S06c (M2) is blocked, its merge point comes now. Then node autobuild/ab.mjs resume, node autobuild/ab.mjs next."
         ]
-      }
+      },
+      "5_after_TAB2S11b": "When its review has passed the gate, tell the chain session the commit of the step and the lines under `For the chain session:` of its report (and of the review's): TAB3 adds steps to the same tick and must merge this commit. The review names the isolation of the walk under `Isolation of the walk:`."
     },
-    "gates": "No step runs plan.verify in its gate (CHAIN_C.md, difference 8): a full run takes 1,300 to 1,700 s on a machine like this, longer than the 1,000 s of a gate, and that limit is never raised. Each builder of product code runs it once to its end (tab2-verify.sh packs the test database first) and `tab2-checks.mjs verified <step>` checks exit code, seconds, number of test files and that the code is the one that run saw. TAB2S01a, TAB2S10a, TAB2S01b and TAB2S10c have none: they add stories or measurements, and the run of the next building step covers them, as it covers what a review changed. The run of TAB2S12 is the acceptance run of the track.",
+    "gates": "No step runs plan.verify in its gate (CHAIN_C.md, difference 8): a full run takes 1,300 to 1,700 s on a machine like this, longer than the 1,000 s of a gate, and that limit is never raised. Each builder of product code runs it once to its end (tab2-verify.sh packs the test database first) and `tab2-checks.mjs verified <step>` checks exit code, seconds, number of test files and that the code is the one that run saw. TAB2S01a, TAB2S10a, TAB2S01b and TAB2S10c have none: they add stories or measurements, and the run of the next building step covers them, as it covers what a review changed. TAB2S11b runs it too. The run of TAB2S12 is the acceptance run of the track.",
     "changes_to_the_outline": [
       "TAB2S01 is two steps: the stories of money (part A) and those of units, totals and verdicts (part C), because the second need the types of TAB1.",
       "TAB2S02 is two steps: 4312 with its functions first, 4310 and 4311 in part C. The two would apply on main, but tenant-tables.test.ts counts tables in a line that TAB1 changes too, and nothing of part A uses them.",
       "TAB2S05 is five steps: stand-in, arithmetic, webhook, daily reading, command and deletion. The arithmetic of TAB2S06 (which part of an amount counts for a unit) moved into it, so that KTB 10 and the money review see all of the money in part A.",
       "TAB2S10 is three steps: the generator with its own arithmetic before the code it judges; KTB 10 with its reading at the end of part A; the results with kills in part C, before the isolation review.",
-      "TAB2S03, TAB2S04, TAB2S06 and TAB2S07 are cut by home or by file. TAB2S08 and TAB2S11 run on opus: they work across packages and on the database at full size. TAB2S06 is three steps: the arithmetic of the baseline as part B (TAB2S06c), the goals (TAB2S06a), the reading and the stored forecast (TAB2S06b)."
+      "TAB2S03, TAB2S04, TAB2S06 and TAB2S07 are cut by home or by file. TAB2S08 and TAB2S11 run on opus: they work across packages and on the database at full size. TAB2S06 is three steps: the arithmetic of the baseline as part B (TAB2S06c), the goals (TAB2S06a), the reading and the stored forecast (TAB2S06b).",
+      "TAB2S11b was added on 24 December 2026: TAB2S11 measured the longest platform tick at 18.0 s instead of 2 s, and the chain session decided that TAB2 repairs all three causes. It may change walk.ts and steps/mend-index.ts of TAB1 and adds the index 4313 to TAB1's table; its conditions stand quoted in the brief. TAB2S12 depends on it."
     ],
     "assumptions": [
       "revenue_put takes no tenant and no person: it finds both from auth.subscription and platform.signups, or from a stored row of the invoice. The spec lets the rows name them.",
@@ -104,7 +106,9 @@
       "Percentiles for the caps are made from signups measured again: units keep no value and are deleted 30 days after the end.",
       "TestReport gets drop and missing beside the members of design 7.4: TAB3 builds nextMove's whole Verdict from the report ({ state: report.verdict, winner, drop, leads, leadsDiffer }), and staff must see how many results never came.",
       "KTB 2 results, KTB 4 tick and KTB 10 are not in the acceptance list, which stands at its cap; they run in their steps, in TAB2S12 and at closing.",
-      "TAB7's contract goes beyond design 7.2 and holds: `watching` is a required member of VerdictInput, `forecast` takes hitShare, challengers, and share and unitsPerDay of the two versions compared; a new verdict is made also after a drop."
+      "TAB7's contract goes beyond design 7.2 and holds: `watching` is a required member of VerdictInput, `forecast` takes hitShare, challengers, and share and unitsPerDay of the two versions compared; a new verdict is made also after a drop.",
+      "Migration 4313 names platform.experiment_units of 4300: allowed because this track is merged after TAB1. It is built concurrently, because the table may hold rows at release.",
+      "KTB 4 tick: `closing` keeps the whole budget of a tick, so a tick in which tenants lost the feature may take longer than 2 s; a pass of verdicts and the daily walks go on at the next tick."
     ],
     "full_verify_at_closing": "The track session runs pnpm verify, pnpm test:e2e, KTB10 and KTB2 results again on the merge with main.",
     "review_f_ran_on_fable": [
@@ -144,7 +148,7 @@
       "name": "The ticks at 5,000 tenants, 10,000 tenant tests, 200 platform tests, 10 million units",
       "target": "platform tick <= 2 s; tenant tick p95 <= 1 s; one hourly round of all tenants <= 15 min with two workers",
       "how": "node tools/kpi/experiments.mjs --only KTB4 --part tick --gate; a miss is reported as a miss, it does not stop the build",
-      "step": "TAB2S11"
+      "step": "TAB2S11b"
     },
     {
       "id": "KB3",
@@ -2240,6 +2244,155 @@
       "skip_verify": true
     },
     {
+      "id": "TAB2S11b",
+      "title": "KTB 4, the platform tick within 2 seconds",
+      "milestone": "C2",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "Query plans, a walk that decides whose tests are closed, and time shared between steps, measured at full size; reviewed because the walk is tenant isolation and the gate only reads what the harness wrote.",
+      "depends_on": [
+        "TAB2S11"
+      ],
+      "covers": [
+        "KPI",
+        "Q43.204",
+        "Q43.208"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB1S10 TAB1S12 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"the set read and tenant_runtime agree|tenant_runtime is asked again right before a visit|500 tenants cost one statement|closing does not stop for the time of the tick|a daily walk goes on with the first tenant not done|a walk killed in the middle reaches every tenant|a lease that changed hands leaves no tenant out|a daily pass of 5,000 tenants ends within its day|verdicts have their share in a tick that due units filled|a pass over several ticks judges each test once|the split is counted as before\" packages/server-admin/test/experiments/walk.test.ts packages/server-admin/test/experiments/pace.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server-admin/test/fleet packages/db/test/experiments-tables.test.ts packages/db/test/experiments-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/experiments.test.ts packages/server/test/isolation/experiment-figures.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "base=$(node -p \"require('./autobuild/state.json').current.base\") && test -n \"$base\" && git diff --exit-code --stat \"$base\" -- packages/server-admin/src/experiments/tick.ts packages/server-admin/src/experiments/close.ts packages/server-admin/src/experiments/store.ts packages/server-admin/src/experiments/staff-read.ts packages/server-admin/src/experiments/steps/upkeep.ts packages/server-admin/src/experiments/steps/purge-units.ts packages/server/src packages/server-admin/src/fleet packages/server/test/experiments packages/server/test/isolation packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/experiments/figures.test.ts packages/server-admin/test/experiments/report.test.ts packages/server-admin/test/experiments/measure.test.ts packages/server-admin/test/experiments/totals.test.ts packages/server-admin/test/experiments/platform-figures.test.ts packages/server-admin/test/experiments/platform-stories.test.ts packages/server-admin/test/experiments/tenant-figures.test.ts packages/server-admin/test/experiments/whole-path.test.ts packages/server-admin/test/experiments/figures-permissions.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "base=$(node -p \"require('./autobuild/state.json').current.base\") && test -n \"$base\" && git diff --numstat \"$base\" -- packages/db/test/experiments-tables.test.ts docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs reading TAB2S11b KTB4-tick",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB2S11b node tools/kpi/experiments.mjs --only KTB2 --part results --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/experiments.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; out=$(runuser -u postgres -- psql -X -Atc 'select datname from pg_database') || exit 1; test -n \"$out\" || exit 1; if printf '%s\\n' \"$out\" | grep -qxE 'erp_experiments_kpi|erp_revenue_kpi'; then echo 'a measurement database was left behind'; exit 1; fi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KTB4-tick",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S11b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S11b 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB4-tick:' 'KTB2-results:' 'Exit code:' 'Index cost:' 'Verdict pass:' 'Set read:' 'For the chain session:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "if [ \"$(node -p \"require('./autobuild/state.json').current.phase\")\" = review ]; then grep -q '^Isolation of the walk:' autobuild/reports/TAB2S11b.review.md || { echo 'the review report lacks the line Isolation of the walk:'; exit 1; }; fi",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql",
+        "packages/server-admin/src/experiments/tick.ts",
+        "packages/server-admin/src/experiments/close.ts",
+        "packages/server-admin/src/experiments/store.ts",
+        "packages/server-admin/src/experiments/staff-read.ts",
+        "packages/server-admin/src/experiments/steps/upkeep.ts",
+        "packages/server-admin/src/experiments/steps/purge-units.ts",
+        "packages/server/src",
+        "packages/server-admin/src/fleet",
+        "packages/server/test/experiments",
+        "packages/server/test/isolation",
+        "packages/server-admin/test/experiments/tick.test.ts",
+        "packages/server-admin/test/experiments/figures.test.ts",
+        "packages/server-admin/test/experiments/report.test.ts",
+        "packages/server-admin/test/experiments/measure.test.ts",
+        "packages/server-admin/test/experiments/totals.test.ts",
+        "packages/server-admin/test/experiments/platform-figures.test.ts",
+        "packages/server-admin/test/experiments/platform-stories.test.ts",
+        "packages/server-admin/test/experiments/tenant-figures.test.ts",
+        "packages/server-admin/test/experiments/whole-path.test.ts",
+        "packages/server-admin/test/experiments/figures-permissions.test.ts",
+        "packages/db/migrations/platform/4302_experiments_staff_permissions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TAB2S12",
       "title": "Acceptance and documents",
       "milestone": "C2",
@@ -2248,7 +2401,7 @@
       "effort": "medium",
       "why": "Runs named commands and writes named sections; the gate runs every measurement again and reads the record of the one full verify.",
       "depends_on": [
-        "TAB2S11"
+        "TAB2S11b"
       ],
       "covers": [
         "KPI"
