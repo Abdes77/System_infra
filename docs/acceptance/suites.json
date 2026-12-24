@@ -811,5 +811,34 @@
     "seconds": 30.1,
     "at": "2026-12-24T03:01:21.234Z",
     "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 7.2 s (closed 168, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  74 passed (74)\n   Start at  03:00:53\n   Duration  28.05s (tests 75%, import 16%, transform 9%)"
+  },
+  {
+    "id": "lifecycle:slow",
+    "command": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 24.4,
+    "at": "2026-12-23T22:04:25.418Z",
+    "tail": "> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.2 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  5 passed (5)\n      Tests  21 passed (21)\n   Start at  22:04:02\n   Duration  22.91s (tests 75%, import 18%, transform 7%)"
+  },
+  {
+    "id": "kpi:lifecycle:kl3",
+    "command": "pnpm kpi:lifecycle --only KL3 --gate",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 29.5,
+    "at": "2026-12-23T22:04:58.310Z",
+    "kpi": "T11F-KL3",
+    "tail": "migrate: generated ok, 0 applied, 0 failed\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\n\n> erp@ perf:seed /home/user/System_infra\n> tsx tools/perf/seed.ts --tenant perf-kl-delete --records 100000\n\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\nperf:seed: tenant perf-kl-delete 100000/100000\nperf:seed: tenant perf-kl-delete (01a2a4ef-3c44-722e-9232-49f738066689): 100000 records in 5 s\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKL3_RESULT {\"records\":100000,\"indexedFields\":3,\"deleted\":{\"records\":100000,\"entries\":300000,\"left\":0},\"durationMs\":4146,\"ticks\":1,\"tickMs\":[4146],\"phases\":{\"check\":{\"ms\":18,\"transactions\":8,\"maxMs\":5},\"retain\":{\"ms\":28,\"transactions\":4,\"maxMs\":22.1},\"objects\":{\"ms\":61,\"transactions\":4,\"maxMs\":53.3},\"purge\":{\"ms\":3980,\"transactions\":914,\"maxMs\":70.6},\"platform\":{\"ms\":59,\"transactions\":6,\"maxMs\":32.1}},\"batches\":{\"count\":508,\"p95Ms\":9.8,\"maxMs\":70.6,\"runs\":508},\"maxTransactionMs\":70.6,\"transactions\":936,\"listP95Ms\":62.9,\"list\":{\"page 21\":{\"p95Ms\":55.3,\"maxMs\":63.9,\"runs\":45},\"page 1\":{\"p95Ms\":62.9,\"maxMs\":64,\"runs\":45}},\"alone\":{\"page 21\":{\"p95Ms\":46.8,\"maxMs\":69.7,\"runs\":100},\"page 1\":{\"p95Ms\":47.3,\"maxMs\":52.9,\"runs\":100}}}\nT11F-KL3: list p95 62.9 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 55.3 ms, max 63.9 ms (45 reads); page 1 p95 62.9 ms, max 64 ms (45 reads); alone before: page 21 p95 46.8 ms, max 69.7 ms (100 reads); page 1 p95 47.3 ms, max 52.9 ms (100 reads)); longest deletion transaction 70.6 ms of 936 (508 batches, p95 9.8 ms, max 70.6 ms; longest per phase: check 5 ms, retain 22.1 ms, objects 53.3 ms, purge 70.6 ms, platform 32.1 ms); deleted in 4.1 s, 20.7 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other; target met\nkpi:lifecycle: KL3 took 28 s\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\nkpi:lifecycle: all took 29 s"
+  },
+  {
+    "id": "kpi:lifecycle:kl4",
+    "command": "pnpm kpi:lifecycle --only KL4 --gate",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 150,
+    "at": "2026-12-23T22:07:28.314Z",
+    "kpi": "T11F-KL4",
+    "tail": "kl4: slice 2: 12589 ms, 23.8 MB above 276.3 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 3: 12554 ms, 22.3 MB above 278.5 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 4: 12605 ms, 89.8 MB above 279 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 5: 12997 ms, 19.9 MB above 275.7 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 6: 13108 ms, 19.6 MB above 274.2 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 7: 12507 ms, 78.1 MB above 277.4 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 8: 12523 ms, 74.7 MB above 275.4 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 9: 6776 ms, 64.7 MB above 279.6 MB\nKL4_RESULT {\"records\":2000000,\"snapshot\":\"live\",\"slices\":9,\"budgetMs\":20000,\"maxSliceMs\":13108,\"maxPeakMb\":89.8,\"startMb\":279.6,\"durationMs\":108273,\"wallMs\":134871,\"bytes\":161417023,\"tables\":109,\"differences\":[],\"sliceMs\":[12614,12589,12554,12605,12997,13108,12507,12523,6776],\"peakMb\":[27.7,23.8,22.3,89.8,19.9,19.6,78.1,74.7,64.7]}\nT11F-KL4: longest of 9 slices 13.1 s; the manifest's counts of 109 tables equal the database's and the lines in the file; peak memory of a slice 89.8 MB above the at most 279.6 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 108.3 s of slices, 154 MB; target met\nkpi:lifecycle: KL4 took 149 s\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\nkpi:lifecycle: all took 150 s"
   }
 ]

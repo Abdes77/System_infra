@@ -7,8 +7,6 @@
 // `served` and `wentLive` compare each answer with the live one of the same caller; what the stored
 // rows must be is calculated in the test from the records it wrote (`expectedRows`).
 import { execFileSync } from 'node:child_process';
-import { PassThrough } from 'node:stream';
-import { buffer } from 'node:stream/consumers';
 import { gunzipSync } from 'node:zlib';
 import { toSchemaView } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
@@ -37,7 +35,7 @@ import {
 } from '@erp/records/rollup-maintenance';
 import type { RollupDefinition } from '@erp/records/rollup-plan';
 import { publishedConfigOf, registerServerJobs, TOTALS_SYNC_JOB } from '@erp/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { tableOf } from '../../records/src/store/get.ts';
 import { switchOffRollupsOf } from '../../records/src/store/rollup/switch-off.ts';
 import {
@@ -69,7 +67,9 @@ import {
   trace,
   underLock,
 } from '../../records/test/rollup/support.ts';
-import { exportTenant } from '../src/procedures/export.ts';
+import { createExportRunner, liveSource } from '../src/lifecycle/export.ts';
+import { createOperation } from '../src/lifecycle/operations.ts';
+import { opsStore } from '../src/lifecycle/ops-store.ts';
 import { advanceRun, loadRestoreRun, type RestoreRun, requestRun } from '../src/restore/engine.ts';
 import {
   type RestoreReplayHook,
@@ -77,6 +77,8 @@ import {
   restoreReplays,
   TOTALS_REBUILD,
 } from '../src/restore/replay.ts';
+import { stubStores } from './lifecycle/delete-support.ts';
+import { exportedFile, runExport } from './lifecycle/export-support.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -695,16 +697,24 @@ describe('a deleted tenant and its export', () => {
       const w = await workspace(deals('exportmarker', 4));
       const id = await live(w, DEFS.region);
       expect((await rowsWith(w.tenantId, 'exportmarker')).slice(1)).toEqual([1, 4]);
-      const sink = new PassThrough();
-      const [archive] = await Promise.all([
-        buffer(sink),
-        exportTenant(w.tenantId, sink, getTenantDb(w.tenantId, 'admin')),
-      ]);
+      stubStores();
+      let archive: Buffer;
+      try {
+        const start = new Date();
+        const { id: operation } = await createOperation(w.tenantId, 'export', { notBefore: start });
+        const runner = createExportRunner({ source: liveSource });
+        expect((await runExport(operation, { runner, start })).state).toBe('done');
+        const store = opsStore();
+        if (!store) throw new Error('no ops store');
+        archive = await exportedFile(operation, store);
+      } finally {
+        vi.unstubAllEnvs();
+      }
       const entries = execFileSync('tar', ['-tz'], { input: archive, encoding: 'utf8' })
         .split('\n')
         .filter((name) => name.includes('totals_rollup'));
       expect(entries).toHaveLength(1);
-      expect(entries[0]).toMatch(/(^|\/)totals_rollups\.[a-z]+$/);
+      expect(entries[0]).toMatch(/^tenant\/totals_rollups\/\d+\.jsonl$/);
       const text = gunzipSync(archive).toString('utf8');
       expect(text).toContain('exportmarker');
       expect(text).toContain(id);

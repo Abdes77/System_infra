@@ -17,7 +17,8 @@ import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { runMonthlyCredits } from '../credits/run.ts';
 import { experimentsPart } from '../experiments/tick.ts';
-import { rulesPart } from './alert-rules.ts';
+import { LIFECYCLE_RULES } from '../lifecycle/alert-rules.ts';
+import { FLEET_RULES, rulesPart } from './alert-rules.ts';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from './budget.ts';
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
 import { healthPart } from './health.ts';
@@ -222,7 +223,7 @@ export function sweepPart(deps: CursorDbOption = {}): FleetPart {
 export function defaultFleetParts(): FleetPart[] {
   return [
     isolationPart(),
-    rulesPart(),
+    rulesPart([...FLEET_RULES, ...LIFECYCLE_RULES]),
     experimentsPart(),
     creditsPart(),
     healthPart(),
@@ -273,7 +274,7 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
   return summary;
 }
 
-/** A loop of ticks `startFleetTicks` started: the fleet tick's, the rollout tick's (T11ES01b). */
+/** A loop of ticks `startFleetTicks` started: the fleet's, the rollouts' (T11ES01b), the lifecycle's. */
 export interface TickLoop {
   stop(): Promise<void>;
 }
@@ -284,13 +285,15 @@ export interface TickLoop {
  * `stopOnSignal` expects on an uncaught exception); the loops stop beside it, and the handle
  * resolves when all ended. Stopping them one after the other would let the worker claim jobs for
  * as long as the running tick takes, then add the worker's grace on top. `ticks` is one loop, a
- * list of loops, or null (none, as under FLEET_TICKS=off).
+ * list of loops, or null; a null, also in the list, is a loop turned off (as under FLEET_TICKS=off
+ * or LIFECYCLE_TICKS=off).
  */
 export function withFleetTicks(
   worker: WorkerHandle,
-  ticks: TickLoop | readonly TickLoop[] | null,
+  ticks: TickLoop | null | readonly (TickLoop | null)[],
 ): WorkerHandle {
-  const loops: readonly TickLoop[] = ticks === null ? [] : 'stop' in ticks ? [ticks] : ticks;
+  const list: readonly (TickLoop | null)[] = ticks === null || 'stop' in ticks ? [ticks] : ticks;
+  const loops = list.filter((loop): loop is TickLoop => loop !== null);
   return {
     id: worker.id,
     async stop() {
@@ -307,7 +310,7 @@ export function withFleetTicks(
  * process (the next one starts `everyMs` after the start of the last, or at once when the last
  * took longer). `stop()` ends the timer and waits for
  * a running tick; it is safe to call again. `tick` is any budgeted tick (default `runFleetTick`;
- * the staff worker's second loop runs `runRolloutTick`).
+ * the staff worker's other loops run `runRolloutTick` and `runLifecycleTick`).
  */
 export function startFleetTicks(
   opts: {

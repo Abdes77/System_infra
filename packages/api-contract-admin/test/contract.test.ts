@@ -18,7 +18,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, rollouts, changeSets and experiments', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, lifecycle, rollouts, changeSets and experiments', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'alerts',
@@ -33,6 +33,7 @@ describe('staff contract', () => {
         'fleet',
         'isolation',
         'jobs',
+        'lifecycle',
         'limits',
         'overrides',
         'plans',
@@ -368,6 +369,141 @@ describe('the fleet groups (T11DS04)', () => {
       expect(list.safeParse({ limit: 101 }).success).toBe(false);
       expect(list.safeParse({ limit: 1.5 }).success).toBe(false);
     }
+  });
+});
+
+describe('the lifecycle group (T11FS06)', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+
+  it('has retention (tenants.read) and setRetention (tenants.write) of design part 11, 4.6', () => {
+    expect(procedurePaths(adminContract)).toEqual(
+      expect.arrayContaining(['lifecycle.retention', 'lifecycle.setRetention']),
+    );
+    expect(meta('lifecycle.retention')).toEqual({
+      feature: 'admin.core',
+      permission: 'tenants.read',
+    });
+    expect(meta('lifecycle.setRetention')).toEqual({
+      feature: 'admin.core',
+      permission: 'tenants.write',
+    });
+  });
+
+  it('setRetention takes a tenant, a reason and the two optional numbers', () => {
+    const input = inputOf(adminContract.lifecycle.setRetention);
+    expect(input.safeParse({ tenantId: 't', reason: 'asked' }).success).toBe(true);
+    expect(
+      input.safeParse({ tenantId: 't', reason: 'r', closedKeepDays: 45, auditKeepYears: 10 })
+        .success,
+    ).toBe(true);
+    expect(input.safeParse({ tenantId: 't' }).success).toBe(false);
+    expect(input.safeParse({ tenantId: 't', reason: 'r', closedKeepDays: 1.5 }).success).toBe(
+      false,
+    );
+    expect(inputOf(adminContract.lifecycle.retention).safeParse({}).success).toBe(false);
+  });
+});
+
+describe('the export as an operation (T11FS07)', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+  const outputOf = (procedure: unknown) =>
+    (procedure as { '~orpc': { outputSchema: z.ZodType } })['~orpc'].outputSchema;
+
+  it('tenants.export answers the id of its operation, no longer an opaque object', () => {
+    expect(meta('tenants.export')).toEqual({ feature: 'admin.core', permission: 'tenants.write' });
+    const output = outputOf(adminContract.tenants.export);
+    expect(output.safeParse({ operationId: 'op' }).success).toBe(true);
+    expect(output.safeParse({ contentType: 'application/gzip', stream: true }).success).toBe(false);
+  });
+
+  it('lifecycle.exportLink (tenants.write) takes an operation and answers the link of its file', () => {
+    expect(procedurePaths(adminContract)).toContain('lifecycle.exportLink');
+    expect(meta('lifecycle.exportLink')).toEqual({
+      feature: 'admin.core',
+      permission: 'tenants.write',
+    });
+    const input = inputOf(adminContract.lifecycle.exportLink);
+    expect(input.safeParse({ operationId: 'op' }).success).toBe(true);
+    expect(input.safeParse({ tenantId: 't' }).success).toBe(false);
+    const output = outputOf(adminContract.lifecycle.exportLink);
+    const link = {
+      url: '/api/ops/local/token',
+      expiresAt: '2026-12-22T10:15:00.000Z',
+      bytes: 1234,
+      fileName: 'tenant-acme.tar.gz',
+    };
+    expect(output.safeParse(link).success).toBe(true);
+    expect(output.safeParse({ ...link, bytes: 1.5 }).success).toBe(false);
+    expect(output.safeParse({ url: link.url }).success).toBe(false);
+  });
+});
+
+describe('the whole lifecycle group (T11FS10)', () => {
+  const procedures = contractToJson(adminContract).procedures;
+  const outputOf = (procedure: unknown) =>
+    (procedure as { '~orpc': { outputSchema: z.ZodType } })['~orpc'].outputSchema;
+
+  it('names the permissions of design part 11, 4.6', () => {
+    const permissions = Object.fromEntries(
+      procedures
+        .filter((p) => /^lifecycle\.|^tenants\.(export|delete)$/.test(p.path))
+        .map((p) => {
+          expect(p.meta, p.path).toMatchObject({ feature: 'admin.core' });
+          return [p.path, (p.meta as unknown as { permission: string }).permission];
+        }),
+    );
+    expect(permissions).toEqual({
+      'tenants.export': 'tenants.write',
+      'tenants.delete': 'tenants.write',
+      'lifecycle.operations': 'tenants.read',
+      'lifecycle.cancel': 'tenants.write',
+      'lifecycle.exportLink': 'tenants.write',
+      'lifecycle.retention': 'tenants.read',
+      'lifecycle.setRetention': 'tenants.write',
+      'lifecycle.certificate': 'tenants.read',
+      'lifecycle.archives': 'audit.read',
+      'lifecycle.archiveLink': 'tenants.write',
+      'lifecycle.archiveRuns': 'tenants.read',
+    });
+  });
+
+  it('bounds the pages and needs a tenant for archives and a reason for a cancel', () => {
+    const { operations, archives, archiveRuns, cancel } = adminContract.lifecycle;
+    for (const [list, base] of [
+      [operations, {}],
+      [archives, { tenantId: 't' }],
+      [archiveRuns, {}],
+    ] as const) {
+      const input = inputOf(list);
+      expect(input.safeParse(base).success).toBe(true);
+      expect(input.safeParse({ ...base, limit: 100, cursor: 'c' }).success).toBe(true);
+      for (const limit of [0, 101, 1.5]) {
+        expect(input.safeParse({ ...base, limit }).success).toBe(false);
+      }
+    }
+    expect(inputOf(archives).safeParse({}).success).toBe(false);
+    expect(inputOf(operations).safeParse({ kind: 'restore' }).success).toBe(false);
+    expect(inputOf(operations).safeParse({ state: 'copied' }).success).toBe(false);
+    expect(inputOf(cancel).safeParse({ operationId: 'op' }).success).toBe(false);
+  });
+
+  it('an archive run can be copied', () => {
+    const run = {
+      databaseId: 'main',
+      part: 'tenant_time.audit_log_v2_2025_01',
+      periodFrom: '2025-01-01T00:00:00.000Z',
+      periodTo: '2025-02-01T00:00:00.000Z',
+      state: 'copied',
+      errorCode: null,
+      finishedAt: null,
+    };
+    const output = outputOf(adminContract.lifecycle.archiveRuns);
+    expect(output.safeParse({ items: [run], nextCursor: null }).success).toBe(true);
+    expect(output.safeParse({ items: [{ ...run, state: 'gone' }], nextCursor: null }).success).toBe(
+      false,
+    );
   });
 });
 

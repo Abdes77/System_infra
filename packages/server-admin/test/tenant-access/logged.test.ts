@@ -11,8 +11,13 @@
 // - `tenantRestore.*` logs through its own change: `requestRun` and `cancelRun` rows are found.
 // - Fail closed: when the row cannot be written, `tenants.export` and `tenantConfig.draftGet`
 //   answer an error and no tenant database was handed out, so nothing was read.
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+// - The two links of T11F (`lifecycle.exportLink`, `archiveLink`) open no tenant database, but the
+//   file behind them is the tenant's data: each leaves its row before the link is made, and no
+//   link is answered without it. For a deleted tenant nothing is written: its log is gone.
+// - While the tenant's deletion runs every one of them is refused (`deletion_running`), unlogged.
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import type { TenantWriteTx, TestTenant } from '@erp/db';
 import {
   AUDIT_LOG_SOURCE,
@@ -33,10 +38,13 @@ import {
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { staffAuditScope } from '../../src/audit.ts';
 import { ensureStaffUser } from '../../src/auth/index.ts';
 import { createRollout } from '../../src/fleet/rollouts/index.ts';
+import { deleteTenant } from '../../src/lifecycle/delete.ts';
+import { DELETION_RUNNING_SQL } from '../../src/lifecycle/operations.ts';
+import { retainedKey } from '../../src/lifecycle/ops-store.ts';
 import type { AdminContext } from '../../src/procedures/base.ts';
 import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { cancelRun, requestRun } from '../../src/restore/engine.ts';
@@ -56,13 +64,15 @@ import {
   staffTestAuth,
 } from '../../src/testing.ts';
 import { testInput } from '../experiments/stories/input.ts';
+import { stubStores } from '../lifecycle/delete-support.ts';
 
 const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
 /** The tenant openers of `@erp/db`. */
-const DIRECT = /\b(getTenantDb|snapshotTenantDb|purgeTenantData)\b/;
+const DIRECT = /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
-const OPENER = /\b(getTenantDb|snapshotTenantDb|purgeTenantData|loadConfigInput|openQueue)\b/;
+const OPENER =
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|loadConfigInput|openQueue)\b/;
 
 // ---------- the source guard ----------
 
@@ -80,6 +90,10 @@ const ROLLOUT_TICK =
   'the rollout tick (worker or cron, no staff request); published versions and pins only, no record or log row, and an upgrade it writes logs itself with the staff id that started the rollout';
 const TESTS_TICK =
   'the experiments part of the fleet tick (worker or cron, no staff request); it ends open tests, deletes old units and compares index rows, never a record or log row, and every change it writes logs itself';
+const DELETION =
+  'the deletion operation of a tenant (tenants.delete or the automatic one); the log goes with the tenant and platform.staff_audit keeps the record';
+const EXPORT =
+  'only an export operation runs it, and tenants.export, the one place that creates one, commits the log row (staff_access.export) through staffTenantDb first';
 const PHASE = 'a job phase of a tenant restore (worker, no staff request); the run logs itself';
 
 /** Every place of `src/` that may name a tenant opener, one expression each. */
@@ -103,10 +117,65 @@ const ENTRIES: readonly Entry[] = [
     reason: `upgrades.candidates: ${T12H}`,
   },
   {
-    file: 'procedures/delete.ts',
+    file: 'lifecycle/delete.ts',
     expression: 'await purgeTenantData(tenantId);',
     kind: 'exempt',
     reason: 'tenants.delete: the log goes with the tenant; platform.staff_audit keeps the record',
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'const n = await purgeTenantBatch(tenantId, table, batchSize);',
+    kind: 'exempt',
+    reason: `the purge in batches: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: "const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>",
+    kind: 'exempt',
+    reason: `the count of the files a deletion removes: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/retained.ts',
+    expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason: `the audit rows kept before the purge: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/export.ts',
+    expression: "tenantDb: (tenantId) => getTenantDb(tenantId, 'admin'),",
+    kind: 'logged',
+    reason: `the live source of the export runner: ${EXPORT}`,
+  },
+  {
+    file: 'lifecycle/branch.ts',
+    expression: "if (!isBranchState(state)) return getTenantDb(tenantId, 'admin');",
+    kind: 'logged',
+    reason: `the live database of an export without a branch: ${EXPORT}`,
+  },
+  {
+    file: 'lifecycle/branch.ts',
+    expression: 'return snapshotTenantDb(tenantId, override).read(fn);',
+    kind: 'logged',
+    reason: `the Neon branch of an export: ${EXPORT}`,
+  },
+  {
+    file: 'lifecycle/branch.ts',
+    expression: '// (`snapshotTenantDb`, `closeSnapshot` of `@erp/db`); it has no Neon client',
+    kind: 'comment',
+    reason: 'a comment of the export source; opens nothing',
+  },
+  {
+    file: 'lifecycle/branch.ts',
+    expression: 'Tenant rows are read through `snapshotTenantDb` with the',
+    kind: 'comment',
+    reason: 'a comment of the export source; opens nothing',
+  },
+  {
+    file: 'lifecycle/archive.ts',
+    expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason:
+      'the monthly archive of old audit rows (lifecycle tick, no staff request): it copies the log itself into the retained files of the same tenant',
   },
   {
     file: 'config/upgrade.ts',
@@ -539,6 +608,21 @@ describe('the source guard', () => {
     ).toEqual([]);
   });
 
+  it('makes a link to a stored file of a tenant in two places, each after its log row', () => {
+    const SIGN = '.signGet(';
+    const signing = files.filter((f) => f.rel !== 'lifecycle/ops-store.ts');
+    expect(signing.filter((f) => f.text.includes(SIGN)).map((f) => f.rel)).toEqual([
+      'procedures/lifecycle.ts',
+    ]);
+    const text = files.find((f) => f.rel === 'procedures/lifecycle.ts')?.text ?? '';
+    const parts = text.split(SIGN);
+    expect(parts).toHaveLength(3);
+    for (const before of parts.slice(0, 2)) {
+      const handler = before.slice(before.lastIndexOf('.handler('));
+      expect(handler).toContain('await logLink(context, ');
+    }
+  });
+
   it('names each request path through a background folder or another package', () => {
     for (const path of REQUEST_PATHS) {
       const file = files.find((f) => f.rel === path.file);
@@ -624,6 +708,36 @@ async function addFailure(t: TestTenant): Promise<string> {
   return id;
 }
 
+/** The folders of the object store and the ops store, the file's own. */
+let stores: ReturnType<typeof stubStores>;
+
+/** A finished export of tenant A, made through `tenants.export`; resolves to its operation. */
+async function doneExport(): Promise<string> {
+  const made = await staff.call('tenants.export', { tenantId: a.tenantId }, owner.cookie);
+  expect(made.status, JSON.stringify(made.data)).toBe(200);
+  return (made.data as { operationId: string }).operationId;
+}
+
+/** A retained file of the audit log of `tenantId`, with its bytes; resolves to its id. */
+async function plantArchive(tenantId: string): Promise<string> {
+  const id = newId();
+  const key = retainedKey(tenantId, 'audit', `2025-03-${id}`);
+  const path = join(stores.opsDir, key);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, gzipSync('{"a":1}\n'));
+  await withConn('migrator', 'platform', (conn) =>
+    conn.query(
+      `insert into platform.retained_archives
+         (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
+          expires_at)
+       values ($1::uuid, $2::uuid, 'audit', 'archive', $3, '2025-03-01T00:00:00Z',
+               '2025-04-01T00:00:00Z', 1, 28, 'x', '2033-01-01T00:00:00Z')`,
+      [id, tenantId, key],
+    ),
+  );
+  return id;
+}
+
 /** A finished rollout with tenant A as its one applied target; resolves to its id. */
 async function doneRollout(): Promise<string> {
   const actor = { userId: null, staffId: owner.staffId, requestId: newId() };
@@ -676,6 +790,7 @@ const windowOnly: RestoreSource = {
 };
 
 beforeAll(async () => {
+  stores = stubStores();
   setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
   [owner, a, b, c, r] = await Promise.all([
     signInStaff('owner'),
@@ -755,7 +870,18 @@ afterAll(async () => {
       tenants.map((t) => t.tenantId),
     ]),
   );
+  for (const table of ['tenant_operations', 'retained_archives']) {
+    await withConn('migrator', 'platform', (conn) =>
+      conn.query(`delete from platform.${table} where tenant_id = any($1::uuid[])`, [
+        tenants.map((t) => t.tenantId),
+      ]),
+    );
+  }
   for (const t of tenants) await purgeTenant(t.tenantId);
+  vi.unstubAllEnvs();
+  for (const dir of [stores.opsDir, stores.objectsDir]) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }, HOOK_MS);
 
 interface Case {
@@ -775,6 +901,18 @@ const CASES: Case[] = [
     access: 'export',
     role: 'admin',
     input: () => ({ tenantId: a.tenantId }),
+  },
+  {
+    procedure: 'lifecycle.exportLink',
+    access: 'export',
+    role: 'admin',
+    input: async () => ({ operationId: await doneExport() }),
+  },
+  {
+    procedure: 'lifecycle.archiveLink',
+    access: 'audit_read',
+    role: 'admin',
+    input: async () => ({ archiveId: await plantArchive(a.tenantId) }),
   },
   {
     procedure: 'audit.list',
@@ -993,6 +1131,124 @@ describe('each moved procedure logs in its tenant first', () => {
   });
 });
 
+describe('while the deletion of the tenant runs', () => {
+  /** Runs `fn` while tenant A has a deletion in `state` (its lease far ahead: no tick takes it). */
+  async function whileDeleting<T>(state: 'queued' | 'running', fn: () => Promise<T>): Promise<T> {
+    const id = newId();
+    await withConn('migrator', 'platform', (conn) =>
+      conn.query(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, not_before, lease_until)
+         values ($1::uuid, $2::uuid, 'delete', $3, now() + interval '1 day',
+                 case when $3 = 'running' then now() + interval '1 day' end)`,
+        [id, a.tenantId, state],
+      ),
+    );
+    try {
+      return await fn();
+    } finally {
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),
+      );
+    }
+  }
+
+  // A row written now could miss the deletion's last retained file and be purged unkept.
+  it.each(CASES.map((c) => [c.procedure, c] as const))(
+    '%s is refused in it, unlogged and unopened',
+    async (procedure, testCase) => {
+      const input = await testCase.input();
+      const before = (await accessRows(a.tenantId)).length;
+      const from = opened.length;
+      const res = await whileDeleting('running', () => staff.call(procedure, input, owner.cookie));
+      if (['upgrades.plan', 'upgrades.apply'].includes(procedure)) {
+        // One outcome per tenant: this one's is the generic code, the other tenant goes on.
+        expect(res.status, JSON.stringify(res.data)).toBe(200);
+        const { results } = res.data as { results: { tenantId: string; code?: string }[] };
+        expect(results.find((o) => o.tenantId === a.tenantId)?.code).toBe('CONFLICT');
+      } else if (procedure === 'rollouts.rollback') {
+        expect(res.data).toMatchObject({ rolledBack: 0, refused: [{ tenantId: a.tenantId }] });
+      } else {
+        expect(res.status, JSON.stringify(res.data)).toBe(409);
+        expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_running' } });
+      }
+      expect(await accessRows(a.tenantId)).toHaveLength(before);
+      expect(opened.slice(from).filter((e) => e.tenantId === a.tenantId)).toEqual([]);
+    },
+  );
+
+  it('hands out nothing when the deletion began while the log row was being written', async () => {
+    // The look before the row found no deletion; one is claimed before the row commits. Its tail
+    // may be over before the row is there, so the row may go unkept: nothing may be read for it.
+    const id = newId();
+    const archiveId = await plantArchive(a.tenantId);
+    const from = opened.length;
+    setStaffTenantAccessForTests({
+      write: async () => {
+        await withConn('migrator', 'platform', (conn) =>
+          conn.query(
+            `insert into platform.tenant_operations
+               (id, tenant_id, kind, state, not_before, lease_until)
+             values ($1::uuid, $2::uuid, 'delete', 'running', now() + interval '1 day',
+                     now() + interval '1 day')
+             on conflict do nothing`,
+            [id, a.tenantId],
+          ),
+        );
+      },
+      opened: (entry) => void opened.push(entry),
+    });
+    try {
+      for (const [procedure, input] of [
+        ['audit.list', { tenantId: a.tenantId }],
+        ['lifecycle.archiveLink', { archiveId }],
+      ] as const) {
+        const res = await staff.call(procedure, input, owner.cookie);
+        expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(409);
+        expect(res.data, procedure).toMatchObject({
+          code: 'CONFLICT',
+          data: { reason: 'deletion_running' },
+        });
+        expect(JSON.stringify(res.data), procedure).not.toContain('/api/ops/');
+        await withConn('migrator', 'platform', (conn) =>
+          conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),
+        );
+      }
+    } finally {
+      setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),
+      );
+    }
+    expect(opened.slice(from)).toEqual([]);
+  });
+
+  it('goes on while the deletion only waits: its rows are still to be kept', async () => {
+    const res = await whileDeleting('queued', () =>
+      staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  });
+
+  it('can look the deletion up through the index of the open operations', async () => {
+    // On an empty copy with the table's own indexes, less the one on `state`: which of the two the
+    // planner takes for a handful of rows hangs on the statistics of the moment.
+    const plan = await withConn('migrator', 'platform', async (conn) => {
+      await conn.query(
+        'create temp table ops_copy (like platform.tenant_operations including indexes)',
+      );
+      await conn.query('drop index pg_temp.ops_copy_state_not_before_idx');
+      await conn.query('set enable_seqscan = off');
+      const rows = await conn.query<Record<string, string>>(
+        `explain ${DELETION_RUNNING_SQL.replace('platform.tenant_operations', 'pg_temp.ops_copy')}`,
+        [a.tenantId],
+      );
+      return rows.map((row) => row['QUERY PLAN']).join('\n');
+    });
+    expect(plan).toContain('ops_copy_tenant_id_kind_idx');
+    expect(plan).toMatch(/Index Cond: .*tenant_id.*kind/);
+  });
+});
+
 describe('the sites without a role of their own keep the process role', () => {
   // `tenantConfig.*`, `upgrades.*` and `experiments.*` opened the tenant with a bare `getTenantDb(id)`, the
   // process role: the staff server sets `admin` when it starts (`apps/admin/server/index.ts`,
@@ -1084,6 +1340,84 @@ describe('the helper', () => {
   });
 });
 
+describe('the links to stored files', () => {
+  it('each link made is a row of its own, and a file that is not ready or gone leaves none', async () => {
+    const operationId = await doneExport();
+    const archiveId = await plantArchive(a.tenantId);
+    const before = (await accessRows(a.tenantId)).length;
+    for (const status of [200, 200]) {
+      expect(await call('lifecycle.exportLink', { operationId })).toBe(status);
+      expect(await call('lifecycle.archiveLink', { archiveId })).toBe(status);
+    }
+    expect((await accessRows(a.tenantId)).slice(before).map((row) => row.action)).toEqual([
+      'staff_access.export',
+      'staff_access.audit_read',
+      'staff_access.export',
+      'staff_access.audit_read',
+    ]);
+    await withConn('migrator', 'platform', async (conn) => {
+      await conn.query(
+        `update platform.tenant_operations set state = 'running' where id = $1::uuid`,
+        [operationId],
+      );
+      await conn.query(
+        'update platform.retained_archives set removed_at = now() where id = $1::uuid',
+        [archiveId],
+      );
+    });
+    try {
+      expect(await call('lifecycle.exportLink', { operationId })).toBe(409);
+      expect(await call('lifecycle.archiveLink', { archiveId })).toBe(404);
+      expect(await accessRows(a.tenantId)).toHaveLength(before + 4);
+    } finally {
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query(`update platform.tenant_operations set state = 'done' where id = $1::uuid`, [
+          operationId,
+        ]),
+      );
+    }
+  });
+
+  it('answers no link when the row cannot be written', async () => {
+    const operationId = await doneExport();
+    const archiveId = await plantArchive(a.tenantId);
+    const before = (await accessRows(a.tenantId)).length;
+    setStaffTenantAccessForTests({
+      write: () => {
+        throw new Error('the log row cannot be written (test)');
+      },
+      opened: (entry) => void opened.push(entry),
+    });
+    try {
+      for (const [procedure, input] of [
+        ['lifecycle.exportLink', { operationId }],
+        ['lifecycle.archiveLink', { archiveId }],
+      ] as const) {
+        const res = await staff.call(procedure, input, owner.cookie);
+        expect(res.status, procedure).toBe(500);
+        expect(JSON.stringify(res.data), procedure).not.toContain('/api/ops/');
+      }
+    } finally {
+      setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
+    }
+    expect(await accessRows(a.tenantId)).toHaveLength(before);
+  });
+
+  it('links a retained file of a deleted tenant and writes nothing where its log was', async () => {
+    const d = await createTestTenant();
+    tenants.push(d);
+    const archiveId = await plantArchive(d.tenantId);
+    expect(await call('lifecycle.archiveLink', { archiveId })).toBe(200);
+    expect(await accessRows(d.tenantId)).toHaveLength(1);
+    await deleteTenant(d.tenantId);
+    const from = opened.length;
+    // This process still knows the database of the tenant (`accessRows` reads through it).
+    expect(await call('lifecycle.archiveLink', { archiveId })).toBe(200);
+    expect(opened.slice(from)).toEqual([]);
+    expect(await accessRows(d.tenantId)).toEqual([]);
+  });
+});
+
 describe('fail closed', () => {
   it('rollouts.rollback refuses a tenant whose row cannot be written, unread', async () => {
     const rolloutId = await doneRollout();
@@ -1127,9 +1461,16 @@ describe('fail closed', () => {
           [owner.staffId, `tenant:${a.tenantId}`],
         ),
       );
+    const operations = () =>
+      withConn('migrator', 'platform', (conn) =>
+        conn.query(`select 1 from platform.tenant_operations where tenant_id = $1::uuid`, [
+          a.tenantId,
+        ]),
+      );
     try {
       const before = (await accessRows(a.tenantId)).length;
       const exportsBefore = (await exportRows()).length;
+      const operationsBefore = (await operations()).length;
       const from = opened.length;
       const exported = await call('tenants.export', { tenantId: a.tenantId });
       expect(exported).toBeGreaterThanOrEqual(400);
@@ -1147,6 +1488,8 @@ describe('fail closed', () => {
       expect(await accessRows(a.tenantId)).toHaveLength(before);
       // Nor the staff row of the export: it is written after the tenant's row.
       expect(await exportRows()).toHaveLength(exportsBefore);
+      // Nor an operation the tick would run without a row in the tenant's log.
+      expect(await operations()).toHaveLength(operationsBefore);
     } finally {
       setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
     }

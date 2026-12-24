@@ -27,7 +27,7 @@
       "id": "test:a11y",
       "command": "pnpm test:a11y",
       "step": "S080",
-      "timeout": 600,
+      "timeout": 566,
       "minPassed": 29
     },
     {
@@ -46,13 +46,13 @@
       "id": "test:legacy",
       "command": "pnpm test:legacy",
       "step": "T02BS04",
-      "timeout": 250
+      "timeout": 225
     },
     {
       "id": "test:rollups",
       "command": "pnpm test:rollups",
       "step": "TS9BS07",
-      "timeout": 175
+      "timeout": 160
     },
     {
       "id": "check:selftest",
@@ -148,7 +148,7 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 60,
+      "timeout": 40,
       "kpi": "K7"
     },
     {
@@ -161,7 +161,7 @@
       "id": "kpi:billing",
       "command": "pnpm kpi:billing",
       "step": "T06BS12",
-      "timeout": 370
+      "timeout": 330
     },
     {
       "id": "kpi:fleet",
@@ -294,7 +294,7 @@
       "id": "S094:test-packages/server-admin/test/audit-usage",
       "command": "pnpm test packages/server-admin/test/audit-usage",
       "step": "S094",
-      "timeout": 60,
+      "timeout": 40,
       "extras": true
     },
     {
@@ -343,7 +343,7 @@
       "id": "S096:test-packages/blocks/test/chat",
       "command": "pnpm test packages/blocks/test/chat",
       "step": "S096",
-      "timeout": 60,
+      "timeout": 30,
       "extras": true
     },
     {
@@ -365,7 +365,7 @@
       "id": "S097:test-packages/server/test/domains",
       "command": "pnpm test packages/server/test/domains",
       "step": "S097",
-      "timeout": 65,
+      "timeout": 50,
       "extras": true
     },
     {
@@ -422,7 +422,7 @@
       "id": "S099:test-packages/server/test/search",
       "command": "pnpm test packages/server/test/search",
       "step": "S099",
-      "timeout": 120,
+      "timeout": 50,
       "extras": true
     },
     {
@@ -569,7 +569,7 @@
       "id": "kpi:logs",
       "command": "pnpm kpi:logs --gate",
       "step": "T11AS10",
-      "timeout": 370,
+      "timeout": 346,
       "kpi": "KL1"
     },
     {
@@ -588,7 +588,7 @@
       "id": "portal:signin",
       "command": "pnpm test packages/server/test/portal/signin.test.ts",
       "step": "T20AS09",
-      "timeout": 40
+      "timeout": 30
     },
     {
       "id": "portal:containment",
@@ -613,6 +613,26 @@
       "command": "pnpm kpi:ai --gate",
       "step": "T13CS07",
       "timeout": 40
+    },
+    {
+      "id": "kpi:lifecycle:kl3",
+      "command": "pnpm kpi:lifecycle --only KL3 --gate",
+      "step": "T11FS15ba",
+      "kpi": "T11F-KL3",
+      "timeout": 50
+    },
+    {
+      "id": "kpi:lifecycle:kl4",
+      "command": "pnpm kpi:lifecycle --only KL4 --gate",
+      "step": "T11FS15ba",
+      "kpi": "T11F-KL4",
+      "timeout": 265
+    },
+    {
+      "id": "lifecycle:slow",
+      "command": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts",
+      "step": "T11FS15ba",
+      "timeout": 45
     },
     {
       "id": "ai:conversations",
@@ -678,7 +698,7 @@
       "id": "sso:takeover",
       "command": "pnpm test packages/server/test/sso/sso-takeover.test.ts packages/server/test/sso/mix-up.test.ts",
       "step": "T12ES10",
-      "timeout": 45
+      "timeout": 36
     },
     {
       "id": "sso:library-facts",
@@ -690,7 +710,7 @@
       "id": "scim:server",
       "command": "pnpm test packages/server/test/scim",
       "step": "T12ES13",
-      "timeout": 80
+      "timeout": 75
     },
     {
       "id": "webhooks",
