@@ -21,7 +21,7 @@ import { accessProblems as namedProblems } from './access-problems';
 export const en = JSON.parse(
   readFileSync(join(process.cwd(), 'packages/i18n/locales/en.json'), 'utf8'),
 );
-const i18n = await initI18n({
+export const i18n = await initI18n({
   lang: 'en',
   fetcher: async () => ({ ok: true, json: async () => en }),
   loadPath: '/locales/{{lng}}.json',

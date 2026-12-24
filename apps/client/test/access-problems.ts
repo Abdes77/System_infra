@@ -4,6 +4,18 @@
 
 const textOf = (el: Element | null | undefined): string => (el?.textContent ?? '').trim();
 
+/** The text of the label around `el`: only a label that is its own, without the control's own text. */
+function labelAround(el: Element): string {
+  const label = el.closest('label');
+  // A label names the control its `for` says, or else the first one in it, and no other.
+  if (!label || label.htmlFor || label.querySelector('button, input, select, textarea') !== el) {
+    return '';
+  }
+  const rest = label.cloneNode(true) as Element;
+  rest.querySelector('button, input, select, textarea')?.remove();
+  return textOf(rest);
+}
+
 function nameOf(el: Element, root: ParentNode): string {
   const byId = (el.getAttribute('aria-labelledby') ?? '')
     .split(' ')
@@ -14,14 +26,14 @@ function nameOf(el: Element, root: ParentNode): string {
   const label = el.id ? textOf(root.querySelector(`label[for="${el.id}"]`)) : '';
   // A checkbox, switch or radio drawn as a button holds no text: the label around it names it.
   const marked = el.matches('[role="checkbox"], [role="switch"], [role="radio"]');
-  const own = el.matches('button, a') && !marked ? textOf(el) : textOf(el.closest('label'));
+  const own = el.matches('button, a') && !marked ? textOf(el) : labelAround(el);
   return byId || (el.getAttribute('aria-label') ?? '').trim() || label || own;
 }
 
 export function accessProblems(root: ParentNode): string[] {
   const found: string[] = [];
   const all = <T extends Element>(selector: string) => [...root.querySelectorAll<T>(selector)];
-  for (const el of all('button, a[href], input, select, textarea, [role="dialog"]')) {
+  for (const el of all('button, a[href], input, select, textarea, [role$="dialog"]')) {
     if (el.getAttribute('type') === 'hidden' || el.getAttribute('aria-hidden') === 'true') continue;
     if (!nameOf(el, root)) found.push(`no name: ${el.outerHTML.slice(0, 120)}`);
   }

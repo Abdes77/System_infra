@@ -58,8 +58,11 @@ export function limitName(t: Translate, key: string): string {
 
 const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
 
-/** An amount of the limit `key`, as the user's language writes it; bytes in readable units. */
-function amount(key: string, value: number, lang: string): string {
+/**
+ * An amount of the limit `key`, as the user's language writes it; bytes in readable units, with at
+ * most `digits` decimals.
+ */
+function amount(key: string, value: number, lang: string, digits = 1): string {
   if (key !== 'storage.bytes') return new Intl.NumberFormat(lang).format(value);
   let size = value;
   let unit = 0;
@@ -71,8 +74,23 @@ function amount(key: string, value: number, lang: string): string {
     style: 'unit',
     unit: BYTE_UNITS[unit],
     unitDisplay: unit === 0 ? 'long' : 'short',
-    maximumFractionDigits: 1,
+    maximumFractionDigits: digits,
   }).format(size);
+}
+
+/**
+ * Used and allowed of the limit `key`. Rounded, two different amounts of bytes can read the same
+ * ("1.1 GB of 1.1 GB, nearly full"): they get as many decimals as tell them apart.
+ */
+function figures(key: string, used: number | null, limit: number | null, lang: string) {
+  const text = (value: number, digits: number) => amount(key, value, lang, digits);
+  let digits = 1;
+  if (used !== null && limit !== null && used !== limit) {
+    while (digits < 12 && text(used, digits) === text(limit, digits)) digits += 1;
+  }
+  const of = (value: number | null) =>
+    value === null ? null : { value, text: text(value, digits) };
+  return { used: of(used), limit: of(limit) };
 }
 
 /** `near` from 80 % of the limit, `over` from 100 %. */
@@ -184,8 +202,6 @@ export function UsagePage() {
   };
   const amounts = limits.data?.items.filter((item) => !isSpeed(item)) ?? [];
   const speed = limits.data?.items.filter(isSpeed) ?? [];
-  const figure = (key: string, value: number | null) =>
-    value === null ? null : { value, text: amount(key, value, lang) };
 
   return (
     <PlanPage entry={ENTRY} intro={t('usage.intro')}>
@@ -220,8 +236,7 @@ export function UsagePage() {
               <Amount
                 id="seats"
                 name={t('usage.seats')}
-                used={figure('seats', billing.data.seats.used)}
-                limit={figure('seats', billing.data.seats.limit)}
+                {...figures('seats', billing.data.seats.used, billing.data.seats.limit, lang)}
                 // Seats are refused in both modes, so the card says it itself.
                 note={
                   billing.data.seats.limit === null
@@ -234,8 +249,7 @@ export function UsagePage() {
                   key={item.key}
                   id={item.key}
                   name={limitName(t, item.key)}
-                  used={figure(item.key, item.used)}
-                  limit={figure(item.key, item.limit)}
+                  {...figures(item.key, item.used, item.limit, lang)}
                   note={noteOf(item)}
                 />
               ))}

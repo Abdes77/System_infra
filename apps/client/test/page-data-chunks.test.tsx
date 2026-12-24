@@ -573,9 +573,12 @@ afterEach(async () => {
   window.history.replaceState(null, '', '/');
 });
 
+// One case for each page: the eight pages in one case came near its 5 seconds on a loaded machine, and
+// a case over its time spoils the ones after it.
 describe('the settings pages that are their own chunks load chunk and data in their loaders', () => {
-  it("keeps the previous page visible until the next page's chunk and data have loaded", async () => {
-    for (const spec of PAGES) {
+  it.each(PAGES)(
+    "$name: keeps the previous page visible until the next page's chunk and data have loaded",
+    async (spec) => {
       await restart();
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
@@ -605,11 +608,12 @@ describe('the settings pages that are their own chunks load chunk and data in th
       expect(app.welcome(), spec.name).toBeUndefined();
       expect(app.shell(), spec.name).toBe(shell);
       expect(app.resolved(), spec.name).toBe(spec.path);
-    }
-  });
+    },
+  );
 
-  it('draws each settings page with its data on first paint, without a loading text', async () => {
-    for (const spec of PAGES) {
+  it.each(PAGES)(
+    '$name: draws each settings page with its data on first paint, without a loading text',
+    async (spec) => {
       await restart();
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
@@ -627,11 +631,12 @@ describe('the settings pages that are their own chunks load chunk and data in th
       for (const state of app.seen.slice(from)) {
         expect(state.text, spec.name).not.toContain(spec.loading);
       }
-    }
-  });
+    },
+  );
 
-  it('fetches no page data for a user the page refuses, and still shows NotFound', async () => {
-    for (const spec of PAGES) {
+  it.each(PAGES)(
+    '$name: fetches no page data for a user the page refuses, and still shows NotFound',
+    async (spec) => {
       for (const user of spec.refused) {
         const label = `${spec.name}: ${user.name}`;
         await restart(() => {
@@ -649,11 +654,12 @@ describe('the settings pages that are their own chunks load chunk and data in th
         expect(spec.page(app.host), label).toBeNull();
         expect(dataCalls(), label).toEqual([]);
       }
-    }
-  });
+    },
+  );
 
-  it('fetches no page data for a signed-out user, on the app host or for a locked workspace', async () => {
-    for (const spec of PAGES) {
+  it.each(PAGES)(
+    '$name: fetches no page data for a signed-out user, on the app host or for a locked workspace',
+    async (spec) => {
       // Signed out: sent to the sign-in page.
       await restart(() => {
         fake.signedOut = true;
@@ -686,11 +692,12 @@ describe('the settings pages that are their own chunks load chunk and data in th
       await settle();
       expect(dataCalls(), `locked ${spec.name}`).toEqual([]);
       expect(fake.chunkRequests[chunkOf(spec)] ?? 0, `locked ${spec.name}`).toBe(0);
-    }
-  });
+    },
+  );
 
-  it("shows the page's own error state when its data cannot be loaded", async () => {
-    for (const spec of PAGES) {
+  it.each(PAGES)(
+    "$name: shows the page's own error state when its data cannot be loaded",
+    async (spec) => {
       for (const call of spec.calls) {
         const label = `${spec.name}: ${call}`;
         await restart(() => {
@@ -724,55 +731,64 @@ describe('the settings pages that are their own chunks load chunk and data in th
         // The page draws the error the loader met, and does not ask again.
         expect(fake.counts[call], label).toBe(1);
       }
-    }
+    },
+  );
+
+  it.each(PAGES)('$name: asks the API once for each query of a navigation', async (spec) => {
+    await restart();
+    const app = await mountApp('/', spec);
+    await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
+    const meBefore = fake.counts['me.get'] ?? 0;
+    await app.go(spec.path);
+    await releaseAll();
+    await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
+    await settle();
+    expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 1]));
+    expect(fake.chunkRequests[chunkOf(spec)], spec.name).toBe(1);
+    expect(fake.counts['me.get'] ?? 0, spec.name).toBe(meBefore);
   });
 
-  it('asks the API once for each query of a navigation', async () => {
-    for (const spec of PAGES) {
-      await restart();
-      const app = await mountApp('/', spec);
-      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
-      const meBefore = fake.counts['me.get'] ?? 0;
-      await app.go(spec.path);
-      await releaseAll();
-      await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
-      await settle();
-      expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 1]));
-      expect(fake.chunkRequests[chunkOf(spec)], spec.name).toBe(1);
-      expect(fake.counts['me.get'] ?? 0, spec.name).toBe(meBefore);
-    }
+  it.each(PAGES)('$name: waits again for the data on a second visit', async (spec) => {
+    await restart();
+    const app = await mountApp('/', spec);
+    await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
+    await app.go(spec.path);
+    await releaseAll();
+    await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
+    await app.go('/');
+    await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
+
+    // Nothing cached, the calls held: the previous page stays until they are released.
+    app.queryClient.removeQueries();
+    for (const call of spec.calls) fake.gates[call] = gate();
+    await app.go(spec.path);
+    await vi.waitFor(() =>
+      expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 2])),
+    );
+    await pause(200);
+    expect(visible(app.welcome()), spec.name).toBe(true);
+    expect(spec.page(app.host), spec.name).toBeNull();
+    expect(app.resolved(), spec.name).toBe('/');
+
+    await releaseAll();
+    await vi.waitFor(() => expect(spec.hasData(app.host), spec.name).toBe(true));
+    expect(app.resolved(), spec.name).toBe(spec.path);
+    expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 2]));
+    // The chunk is not asked for again.
+    expect(fake.chunkRequests[chunkOf(spec)], spec.name).toBe(1);
   });
 
-  it('waits again for the data on a second visit', async () => {
-    for (const spec of PAGES) {
-      await restart();
-      const app = await mountApp('/', spec);
-      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
-      await app.go(spec.path);
-      await releaseAll();
-      await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
-      await app.go('/');
-      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
-
-      // Nothing cached, the calls held: the previous page stays until they are released.
-      app.queryClient.removeQueries();
-      for (const call of spec.calls) fake.gates[call] = gate();
-      await app.go(spec.path);
-      await vi.waitFor(() =>
-        expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 2])),
-      );
-      await pause(200);
-      expect(visible(app.welcome()), spec.name).toBe(true);
-      expect(spec.page(app.host), spec.name).toBeNull();
-      expect(app.resolved(), spec.name).toBe('/');
-
-      await releaseAll();
-      await vi.waitFor(() => expect(spec.hasData(app.host), spec.name).toBe(true));
-      expect(app.resolved(), spec.name).toBe(spec.path);
-      expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 2]));
-      // The chunk is not asked for again.
-      expect(fake.chunkRequests[chunkOf(spec)], spec.name).toBe(1);
-    }
+  it('leads from the seats of the members page to the usage page', async () => {
+    const [members, usage] = ['members', 'usage'].map((name) => PAGES.find((p) => p.name === name));
+    await releaseAll();
+    const app = await mountApp('/settings/members', members as PageSpec);
+    await vi.waitFor(() => expect(members?.hasData(app.host)).toBe(true));
+    const link = app.host.querySelector<HTMLAnchorElement>('main a[href="/settings/usage"]');
+    expect(link?.textContent).toBe('Usage');
+    await act(async () => link?.click());
+    await vi.waitFor(() => expect(visible(usage?.page(app.host))).toBe(true));
+    expect(usage?.hasData(app.host)).toBe(true);
+    expect(app.resolved()).toBe('/settings/usage');
   });
 
   it('asks again when the email domains tab is reopened after an error', async () => {
@@ -799,8 +815,9 @@ describe('the settings pages that are their own chunks load chunk and data in th
     expect(fake.counts[call]).toBe(before + 1);
   });
 
-  it("sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED", async () => {
-    for (const spec of PAGES) {
+  it.each(PAGES)(
+    "$name: sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED",
+    async (spec) => {
       for (const call of spec.calls) {
         const label = `${spec.name}: ${call}`;
         await restart(() => {
@@ -814,6 +831,6 @@ describe('the settings pages that are their own chunks load chunk and data in th
         expect(spec.page(app.host), label).toBeNull();
         expect(app.host.textContent, label).not.toContain(en.shell.error);
       }
-    }
-  });
+    },
+  );
 });
