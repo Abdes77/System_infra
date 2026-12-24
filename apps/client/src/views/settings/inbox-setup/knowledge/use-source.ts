@@ -4,7 +4,7 @@
 // ago. The visitor's clock may be wrong, so once the server has just taken a reading, or said one
 // runs, only the page's own 30 minutes count. Data comes only from `api.knowledge.sources.*`.
 import { useEffect, useRef, useState } from 'react';
-import { api, queryClient } from '../../../../api';
+import { api, errorCode, queryClient } from '../../../../api';
 import { FACTS_KEY } from './FactForm';
 
 export type Source = Awaited<ReturnType<typeof api.knowledge.sources.list>>['sources'][number];
@@ -26,8 +26,29 @@ const isOld = (source: Source): boolean =>
   Date.now() - Date.parse(source.updatedAt) >= CRAWL_WAIT_MS;
 
 /** The source the server last answered; null when there is none. */
-export const storedSource = (): Source | null =>
+const storedSource = (): Source | null =>
   queryClient.getQueryData<{ sources: Source[] }>(SOURCES_KEY)?.sources[0] ?? null;
+
+/**
+ * Puts what the server just answered in the list's place. A reading of the list still on its way
+ * would put the older list back, so it is given up first.
+ */
+export async function putSources(sources: Source[]): Promise<void> {
+  await queryClient.cancelQueries({ queryKey: SOURCES_KEY });
+  queryClient.setQueryData(SOURCES_KEY, { sources });
+}
+
+/**
+ * True when the error does not say whether the press went through: no answer at all, a time limit,
+ * or a failure of the server or of what stands before it (the client names those by their status).
+ */
+export function answerLost(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status;
+  return (
+    errorCode(error) === undefined ||
+    (typeof status === 'number' && (status === 408 || status >= 500))
+  );
+}
 
 export function useSourceWatch(source: Source | null) {
   const running = isRunning(source);
@@ -84,14 +105,16 @@ export function useSourceWatch(source: Source | null) {
     };
   }, [waiting, round, trusted]);
 
-  // A reading that ended since the page last looked: the facts it wrote are read again.
+  // A reading ended, or the website was removed, since the page last looked: that wrote or
+  // archived facts, so they are read again.
   const seen = useRef<string | null>(null);
   const status = source?.status;
   const key = source === null ? 'none' : `${source.status} ${source.lastCrawlAt}`;
   useEffect(() => {
     const before = seen.current;
     seen.current = key;
-    if (before !== null && before !== key && (status === 'ready' || status === 'failed')) {
+    const wrote = status === undefined || status === 'ready' || status === 'failed';
+    if (before !== null && before !== key && wrote) {
       void queryClient.invalidateQueries({ queryKey: FACTS_KEY });
     }
   }, [key, status]);

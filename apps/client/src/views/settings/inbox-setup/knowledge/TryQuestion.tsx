@@ -7,6 +7,7 @@ import { useId, useRef, useState } from 'react';
 import { api } from '../../../../api';
 import { ActionButton } from '../parts/action-button';
 import { FailedCall } from '../parts/failed-call';
+import { useFocusAfter } from '../parts/use-focus-after';
 import { CATEGORY_WORDS, MAX_ALWAYS } from './FactForm';
 
 /** The server's `KNOWLEDGE_SEARCH_QUERY_MAX`. */
@@ -17,7 +18,8 @@ type Found = Awaited<ReturnType<typeof api.knowledge.search>>['facts'];
 type State =
   | { step: 'idle' }
   | { step: 'refused'; reason: 'empty' | 'long' }
-  | { step: 'asking'; query: string }
+  /** `again`: the failure that is tried again, whose notice and button stay until the answer. */
+  | { step: 'asking'; query: string; again?: unknown }
   | { step: 'answered'; facts: Found }
   | { step: 'failed'; query: string; error: unknown };
 
@@ -29,7 +31,7 @@ export function TryQuestion() {
   const latest = useRef(0);
   const flying = useRef<string | null>(null);
 
-  const ask = async (query: string) => {
+  const ask = async (query: string, again?: unknown) => {
     if (flying.current === query) return;
     latest.current += 1;
     const mine = latest.current;
@@ -38,7 +40,7 @@ export function TryQuestion() {
       setState({ step: 'refused', reason: query === '' ? 'empty' : 'long' });
       return;
     }
-    setState({ step: 'asking', query });
+    setState({ step: 'asking', query, again });
     let next: State;
     try {
       next = { step: 'answered', facts: (await api.knowledge.search({ query })).facts };
@@ -52,6 +54,11 @@ export function TryQuestion() {
 
   const asking = state.step === 'asking';
   const refused = state.step === 'refused';
+  const retrying = asking && state.again !== undefined;
+  const failure = state.step === 'failed' ? state.error : retrying ? state.again : undefined;
+  // "Try again" is gone with its notice: go on from the heading.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useFocusAfter(retrying, heading);
   return (
     <section
       data-slot="try-question"
@@ -59,7 +66,12 @@ export function TryQuestion() {
       className="flex max-w-3xl flex-col gap-3"
     >
       <div className="flex flex-col gap-0.5">
-        <h2 id={`${id}-title`} className="m-0 text-base font-bold">
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          id={`${id}-title`}
+          className="m-0 text-base font-bold outline-none"
+        >
           {t('question.title')}
         </h2>
         <p id={`${id}-help`} className="m-0 text-[13px] text-muted-foreground">
@@ -108,8 +120,12 @@ export function TryQuestion() {
                 ? t('question.nothing')
                 : t('question.found', { count: state.facts.length })}
       </p>
-      {state.step === 'failed' ? (
-        <FailedCall error={state.error} onRetry={() => void ask(state.query)} />
+      {failure !== undefined && 'query' in state ? (
+        <FailedCall
+          error={failure}
+          onRetry={() => void ask(state.query, failure)}
+          retrying={retrying}
+        />
       ) : null}
       {state.step === 'answered' && state.facts.length > 0 ? (
         <div className="flex flex-col gap-2.5">

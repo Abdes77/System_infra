@@ -9694,3 +9694,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S12: the words of the source's codes and of its refusals stand under `channels:website_source.*`, not under `channels:errors`, since `feature_off` and the others mean something of their own here.
 - TUI18S12: a question over 500 characters stays in the field and is refused by a sentence, rather than cut off by the field; an empty one is not sent.
 - TUI18S12: a new question may be asked while the one before is on its way (only the latest answer is shown); the same question is sent once.
+- TUI18S12: (review) an answer of a gateway or server failure (HTTP 408 and 5xx) counts as lost, like no answer at all: the list decides whether `add` or `crawl` went through, by the source's `version`, and neither is offered again before the list was read, also not while the device is offline.

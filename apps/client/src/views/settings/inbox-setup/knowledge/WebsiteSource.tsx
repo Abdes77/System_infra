@@ -12,8 +12,8 @@ import {
   Input,
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useId, useRef, useState } from 'react';
-import { api, errorCode, queryClient } from '../../../../api';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { api, queryClient } from '../../../../api';
 import type { PageMe } from '../../../../page-chunk';
 import { formatWhen } from '../../connections';
 import { ActionButton } from '../parts/action-button';
@@ -23,13 +23,13 @@ import { QueryState } from '../parts/query-state';
 import { isReadOnly, ReadOnlyNote } from '../parts/read-only';
 import { useFocusAfter } from '../parts/use-focus-after';
 import { useSend } from '../parts/use-send';
-import { FACTS_KEY } from './FactForm';
 import {
+  answerLost,
   isRunning,
+  putSources,
   SOURCES_KEY,
   type Source,
   sourcesQuery,
-  storedSource,
   useSourceWatch,
 } from './use-source';
 
@@ -69,13 +69,11 @@ const REFUSALS: Readonly<Record<string, string>> = {
 interface Problem {
   of: 'add' | 'crawl' | 'remove';
   error: unknown;
-  /** When the source was last read, as the page showed it at the press. */
-  before: string | null;
+  /** The source's version at the press: every reading the server takes moves it. */
+  before: number | null;
 }
 
 const reread = () => queryClient.refetchQueries({ queryKey: SOURCES_KEY });
-const put = (source: Source) =>
-  queryClient.setQueryData(SOURCES_KEY, { sources: [source] satisfies Source[] });
 
 function SourceArea({
   me,
@@ -84,7 +82,7 @@ function SourceArea({
 }: {
   me: PageMe;
   source: Source | null;
-  /** The list could not be read since it was last shown. */
+  /** What the list shows may be old: reading it failed, waits for a connection or is under way. */
   unread: boolean;
 }) {
   const { t, i18n } = useTranslation('channels');
@@ -98,6 +96,8 @@ function SourceArea({
   const [asked, setAsked] = useState(false);
   const [removed, setRemoved] = useState(false);
   const watch = useSourceWatch(source);
+  /** The wait for the reading of the last press was started. */
+  const waitedFor = useRef(false);
 
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -107,6 +107,7 @@ function SourceArea({
   useFocusAfter(source !== null, heading);
 
   const forget = () => {
+    waitedFor.current = false;
     setProblem(null);
     setStillSaid(false);
     setRemoved(false);
@@ -115,8 +116,8 @@ function SourceArea({
   const add = useSend<Source, string>({
     mutationFn: (url) => api.knowledge.sources.add({ url }),
     onMutate: forget,
-    onSuccess: (made) => {
-      put(made);
+    onSuccess: async (made) => {
+      await putSources([made]);
       setAddress('');
       watch.started();
     },
@@ -128,8 +129,8 @@ function SourceArea({
   const crawl = useSend<Source, Source>({
     mutationFn: (now) => api.knowledge.sources.crawl({ id: now.id }),
     onMutate: forget,
-    onSuccess: (queued) => {
-      put(queued);
+    onSuccess: async (queued) => {
+      await putSources([queued]);
       watch.started();
     },
     onError: async (error, now) => {
@@ -137,37 +138,42 @@ function SourceArea({
       if (refusalsOf(error).some((r) => r.code === 'knowledge_crawl_running')) {
         // No error: a reading is under way.
         setStillSaid(true);
-        if (isRunning(storedSource())) watch.started();
       } else {
-        setProblem({ of: 'crawl', error, before: now.lastCrawlAt });
+        setProblem({ of: 'crawl', error, before: now.version });
       }
     },
   });
   const remove = useSend<unknown, Source>({
     mutationFn: (now) => api.knowledge.sources.remove({ id: now.id, expectedVersion: now.version }),
     onMutate: forget,
-    onSuccess: () => {
-      queryClient.setQueryData(SOURCES_KEY, { sources: [] });
+    onSuccess: async () => {
+      await putSources([]);
       setRemoved(true);
-      void queryClient.invalidateQueries({ queryKey: FACTS_KEY });
     },
     onError: async (error, now) => {
       await reread();
-      // An answer that got lost may have removed it all the same.
-      if (storedSource() === null) void queryClient.invalidateQueries({ queryKey: FACTS_KEY });
-      setProblem({ of: 'remove', error, before: now.lastCrawlAt });
+      setProblem({ of: 'remove', error, before: now.version });
     },
   });
 
   // An answer that got lost says nothing when the list shows that the press went through.
-  const lost = problem !== null && errorCode(problem.error) === undefined;
+  const lost = problem !== null && answerLost(problem.error);
   const wentThrough =
     lost &&
     (problem.of === 'add'
       ? source !== null
       : problem.of === 'remove'
         ? source === null
-        : watch.waiting || (source !== null && source.lastCrawlAt !== problem.before));
+        : source !== null && source.version !== problem.before);
+
+  // The server said that a reading runs, or the list shows the one whose answer got lost: wait for
+  // it anew, whatever the visitor's clock makes of its age and whenever the list could be read.
+  const underWay = isRunning(source) && (stillSaid || (wentThrough && problem.of !== 'remove'));
+  useLayoutEffect(() => {
+    if (!underWay || waitedFor.current) return;
+    waitedFor.current = true;
+    watch.started();
+  });
   const words = ({ code, path }: Refusal) => {
     const own = code === undefined ? undefined : REFUSALS[code];
     return own === undefined ? errorText(code, path) : t(own);
@@ -297,7 +303,7 @@ function SourceArea({
       <p role="status" data-slot="source-said" className="m-0 text-sm empty:-mt-3">
         {watch.stalled
           ? t('website_source.stalled')
-          : stillSaid && watch.waiting
+          : stillSaid && (watch.waiting || unread)
             ? t('website_source.stillReading')
             : removed && source === null
               ? t('website_source.removedSaid')
@@ -358,7 +364,11 @@ export function WebsiteSource({ me }: { me: PageMe }) {
     <div data-slot="website-source" className="max-w-3xl">
       <QueryState query={query}>
         {({ sources }) => (
-          <SourceArea me={me} source={sources[0] ?? null} unread={query.error !== null} />
+          <SourceArea
+            me={me}
+            source={sources[0] ?? null}
+            unread={query.error !== null || query.fetchStatus !== 'idle'}
+          />
         )}
       </QueryState>
     </div>

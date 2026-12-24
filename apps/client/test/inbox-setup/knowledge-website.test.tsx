@@ -3,6 +3,7 @@
 // also when the answer is lost, and the question with its limit, its late answers and its empty
 // result. The API is faked at the client's link; everything above it is real.
 import { readFileSync } from 'node:fs';
+import { onlineManager } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,6 +11,7 @@ import {
   knowledge,
   knowledgeSourceSchema,
 } from '../../../../packages/api-contract/src/contract/knowledge.ts';
+import { siteOf } from '../../../../packages/server/src/knowledge/site.ts';
 import { queryClient } from '../../src/api';
 import type { PageMe } from '../../src/page-chunk';
 import {
@@ -82,8 +84,10 @@ function serve() {
     'knowledge.items.list': () => ({ items: [] }),
     'knowledge.sources.list': () => ({ sources: server === null ? [] : [server] }),
     'knowledge.sources.add': (input) => {
-      const url = (input as { url: string }).url.replace(/^(http:\/\/|https:\/\/)?/, 'https://');
-      server = { ...queued(), url: new URL(url).toString() };
+      // The server's own reading of an address: a bare name and `http:` become `https:`.
+      const read = siteOf((input as { url: string }).url);
+      if (read === null) throw invalid({ path: 'url', code: 'knowledge_url_refused' });
+      server = { ...queued(), url: read.url, host: read.host };
       return server;
     },
     'knowledge.sources.crawl': () => {
@@ -193,6 +197,14 @@ describe('the website source', () => {
     await type(address(), 'http://www.example.com/about');
     await pressAndSettle(button(site.add));
     expect(text('source-address')).toBe('https://www.example.com/about');
+  });
+
+  it('sends an untouched form as it is, and says in words why it is refused', async () => {
+    await open();
+    await pressAndSettle(button(site.add));
+    expect(sent('knowledge.sources.add')).toStrictEqual([{ url: '' }]);
+    expect(text('source-problem')).toBe(site.refused.knowledge_url_refused);
+    expect(server).toBeNull();
   });
 
   it('sends on Enter, and what the contract takes', async () => {
@@ -499,12 +511,121 @@ describe('a press that costs', () => {
   it('after a lost answer of a reading that is done already says no error', async () => {
     server = source();
     fake.answers['knowledge.sources.crawl'] = () => {
-      server = source({ lastCrawlAt: '2026-12-02T10:00:00.000Z' });
+      server = source({ lastCrawlAt: '2026-12-02T10:00:00.000Z', version: 6 });
       throw refusal();
     };
     await open();
     await pressAndSettle(button(site.readNow));
     expect(text('source-problem')).toBe('');
+  });
+
+  it('after a lost answer of a reading that broke off already shows why, and no error of the press', async () => {
+    server = source();
+    fake.answers['knowledge.sources.crawl'] = () => {
+      // A reading that breaks off for good leaves the time of the last finished one as it was.
+      server = source({ status: 'failed', lastErrorCode: 'knowledge_crawl_failed', version: 6 });
+      throw refusal();
+    };
+    await open();
+    await pressAndSettle(button(site.readNow));
+    expect(text('source-failure')).toBe(site.failure.knowledge_crawl_failed);
+    expect(text('source-problem')).toBe('');
+  });
+
+  /** What the client makes of a gateway that gave up on a call the server may still have done. */
+  const gatewayTimeout = () => Object.assign(refusal('GATEWAY_TIMEOUT'), { status: 504 });
+  const timeout = () => Object.assign(refusal('TIMEOUT'), { status: 408 });
+
+  it.each([
+    ['of a gateway', gatewayTimeout],
+    ['of a request', timeout],
+  ])('takes the time limit %s for a lost answer: add went through', async (_of, limit) => {
+    const add = fake.answers['knowledge.sources.add'] as (input: unknown) => unknown;
+    fake.answers['knowledge.sources.add'] = (input) => {
+      add(input);
+      throw limit();
+    };
+    await open();
+    await type(address(), 'example.com');
+    await pressAndSettle(button(site.add));
+    expect(text('source-state')).toBe(site.state.queued);
+    expect(text('source-problem')).toBe('');
+  });
+
+  it('takes the time limit of a gateway for a lost answer: crawl waits for the list', async () => {
+    server = source();
+    fake.answers['knowledge.sources.crawl'] = () => {
+      throw gatewayTimeout();
+    };
+    await open();
+    fake.answers['knowledge.sources.list'] = () => {
+      throw refusal();
+    };
+    await pressAndSettle(button(site.readNow));
+    expect(text('source-problem')).toContain('GATEWAY_TIMEOUT');
+    expect(button(site.readNow).getAttribute('aria-disabled')).toBe('true');
+    expect(describedBy(button(site.readNow))).toContain(site.unread);
+    await pressAndSettle(button(site.readNow));
+    expect(callsOf('knowledge.sources.crawl')).toHaveLength(1);
+  });
+
+  it('without a connection offers crawl again only once the list was read', async () => {
+    server = source();
+    fake.answers['knowledge.sources.crawl'] = () => {
+      onlineManager.setOnline(false);
+      throw refusal();
+    };
+    queryClient.mount();
+    try {
+      await open();
+      const before = reads();
+      await pressAndSettle(button(site.readNow));
+      expect(reads()).toBe(before);
+      expect(button(site.readNow).getAttribute('aria-disabled')).toBe('true');
+      await pressAndSettle(button(site.readNow));
+      server = queued();
+      await act(async () => onlineManager.setOnline(true));
+      await settle();
+      expect(callsOf('knowledge.sources.crawl')).toHaveLength(1);
+      expect(text('source-state')).toBe(site.state.queued);
+      expect(text('source-problem')).toBe('');
+      expect(hasButton(site.readNow)).toBe(false);
+    } finally {
+      onlineManager.setOnline(true);
+      queryClient.unmount();
+    }
+  });
+
+  it('says "still reading" also while the list cannot be read, and waits once it can', async () => {
+    server = source();
+    fake.answers['knowledge.sources.crawl'] = () => {
+      server = running();
+      throw invalid({ path: 'id', code: 'knowledge_crawl_running' });
+    };
+    await open();
+    fake.answers['knowledge.sources.list'] = () => {
+      throw refusal();
+    };
+    await pressAndSettle(button(site.readNow));
+    expect(text('source-said')).toBe(site.stillReading);
+    serve();
+    await pressAndSettle(button(words.tryAgain));
+    expect(text('source-said')).toBe(site.stillReading);
+    expect(hasButton(site.readNow)).toBe(false);
+  });
+
+  it('reads the facts again when the website turns out to be removed', async () => {
+    server = source();
+    fake.answers['knowledge.sources.crawl'] = () => {
+      server = null;
+      throw refusal('NOT_FOUND');
+    };
+    await open();
+    const facts = callsOf('knowledge.items.list').length;
+    await pressAndSettle(button(site.readNow));
+    expect(text('source-problem')).toBe(words.errors.NOT_FOUND);
+    expect(part().textContent).toContain(site.none);
+    expect(callsOf('knowledge.items.list').length).toBe(facts + 1);
   });
 
   it('offers crawl again only once the list was read', async () => {
@@ -716,6 +837,75 @@ describe('asking again while a site is read', () => {
     expect(text('source-said')).toBe('');
   });
 
+  it('waits for a new reading whose answer got lost after it gave up on one', async () => {
+    await openFake(() => {
+      server = running();
+      fresh();
+    });
+    await wait(CRAWL_WAIT_MS + MINUTE);
+    expect(text('source-said')).toBe(site.stalled);
+    fake.answers['knowledge.sources.crawl'] = () => {
+      server = queued();
+      throw refusal();
+    };
+    await press(button(site.readNow));
+    await answered();
+    expect(text('source-problem')).toBe('');
+    expect(text('source-said')).toBe('');
+    expect(hasButton(site.readNow)).toBe(false);
+    const at = reads();
+    await wait(MINUTE);
+    expect(reads() - at).toBeGreaterThanOrEqual(11);
+    // This wait ends as any other: it is not begun again and again.
+    await wait(CRAWL_WAIT_MS);
+    expect(text('source-said')).toBe(site.stalled);
+    const end = reads();
+    await wait(HOUR);
+    expect(reads()).toBe(end);
+    // The next press whose answer gets lost is waited for as the first was.
+    await press(button(site.readNow));
+    await answered();
+    expect(text('source-said')).toBe('');
+    expect(hasButton(site.readNow)).toBe(false);
+  });
+
+  it('with a clock an hour ahead, waits for an added website whose answer got lost', async () => {
+    await openFake(() => {
+      skew = -HOUR;
+    });
+    const add = fake.answers['knowledge.sources.add'] as (input: unknown) => unknown;
+    fake.answers['knowledge.sources.add'] = (input) => {
+      add(input);
+      throw refusal();
+    };
+    await type(address(), 'example.com');
+    await press(button(site.add));
+    await answered();
+    const at = reads();
+    await wait(MINUTE);
+    expect(reads() - at).toBeGreaterThanOrEqual(11);
+    expect(text('source-said')).toBe('');
+    expect(callsOf('knowledge.sources.add')).toHaveLength(1);
+  });
+
+  it('does not bring a removed website back with a list asked for before', async () => {
+    await openFake(() => {
+      server = running();
+    });
+    const list = held<{ sources: Source[] }>();
+    const old = { sources: [server as unknown as Source] };
+    fake.answers['knowledge.sources.list'] = () => list.promise;
+    await wait(CRAWL_EVERY_MS);
+    await press(button(site.remove));
+    await answered();
+    await press(one<HTMLButtonElement>('[data-action="confirm-remove"]'));
+    await answered();
+    await act(async () => list.release(old));
+    await answered();
+    expect(part().textContent).toContain(site.none);
+    expect(text('source-said')).toBe(site.removedSaid);
+  });
+
   /** A reading the page learns of only from the list it reads after a refused "Remove". */
   const learnFromRemove = async (next: () => Source) => {
     fake.answers['knowledge.sources.remove'] = () => {
@@ -918,6 +1108,27 @@ describe('try a question', () => {
     await pressAndSettle(button(words.tryAgain));
     expect(sent('knowledge.search')).toStrictEqual([{ query: 'cost' }, { query: 'cost' }]);
     expect(text('try-question')).not.toContain(words.errors.RATE_LIMITED);
+  });
+
+  it('keeps the focus while it tries again, and goes on from the heading', async () => {
+    fake.answers['knowledge.search'] = () => {
+      throw refusal();
+    };
+    await open();
+    await type(input(), 'cost');
+    await enter();
+    const answer = held<unknown>();
+    fake.answers['knowledge.search'] = () => answer.promise;
+    const again = button(words.tryAgain);
+    await pressAndSettle(again, 2);
+    expect(document.activeElement).toBe(again);
+    expect(again.getAttribute('aria-disabled')).toBe('true');
+    expect(callsOf('knowledge.search')).toHaveLength(2);
+    await act(async () => answer.release({ facts: [fact('a', 'Prices')] }));
+    await settle();
+    expect(titles()).toEqual(['Prices']);
+    expect(text('try-question')).not.toContain(words.noAnswer);
+    expect(document.activeElement?.textContent).toBe(ask.title);
   });
 
   it('stays on in a read-only workspace', async () => {
