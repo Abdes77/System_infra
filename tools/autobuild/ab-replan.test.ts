@@ -745,7 +745,29 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
     dirs.push(`${r.bare}-moved`);
     r.git('remote', 'set-url', 'origin', `${r.bare}-moved`);
     error(r);
-    expect(r.ab('gate', '--wait', '60', '--accept-origin').json).toMatchObject({ result: 'pass' });
+    const moved = { from: r.bare, to: `${r.bare}-moved` };
+    const g = r.ab('gate', '--wait', '60', '--accept-origin').json;
+    expect(g).toMatchObject({ result: 'pass', accepted_origin: moved });
+    expect(r.state().steps.S1.accepted_origin).toEqual(moved);
+  }, 120_000);
+
+  it('a remote whose address the agent changed excuses nothing, and the edit is caught at the old one', () => {
+    const r = merged({ instead: () => {} });
+    const own = mkdtempSync(join(tmpdir(), 'ab-selftest-own-'));
+    dirs.push(own);
+    r.git('init', '-q', '--bare', '-b', 'trunk', own);
+    r.git('push', '-q', own, 'other:trunk');
+    r.git('remote', 'set-url', 'origin', own);
+    expect(error(r)).toContain('set the old address again');
+    r.git('remote', 'set-url', 'origin', r.bare);
+    // The same by a rewrite of the address, which leaves the remote itself as it was.
+    r.git('config', `url.${own}.insteadOf`, r.bare);
+    expect(error(r)).toContain('set the old address again');
+    r.git('config', '--unset', `url.${own}.insteadOf`);
+    const g = r.gate();
+    expect(g).toMatchObject(RED);
+    expect(String(g.summary)).toContain('frozen/a.txt, frozen/b.txt');
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('a\n');
   }, 120_000);
 
   it('a local proxy with a new port and token is the same remote, and its token is never shown', () => {
@@ -927,8 +949,69 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
       if (later) writeFileSync(r.file('frozen/a.txt'), 'by hand\n');
       const g = r.gate();
       expect(g).toMatchObject(later ? RED : { result: 'pass', id: 'S1' });
-      expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe(later ? 'ours\n' : 'theirs\n');
+      // Put back as the merge commit left it, not as before it: main's side is not lost.
+      expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('theirs\n');
       if (later) expect(replaced(r, g.summary, 'frozen/a.txt')).toBe('by hand\n');
+    }
+  }, 120_000);
+
+  // A manifest every track writes to: neither side alone is right, and the builder may not repair it.
+  it('a conflict settled in the merge commit stays and is named; an edit after it or beside it is caught', () => {
+    for (const edit of ['none', 'after', 'committed', 'beside'] as const) {
+      const r = track((x) => writeFileSync(x.file('frozen/a.txt'), 'ours\n'));
+      r.git('stash', '-q', '-u');
+      r.git('fetch', '-q', r.bare, 'trunk');
+      r.git('checkout', '-q', '--detach', 'FETCH_HEAD');
+      writeFileSync(r.file('frozen/a.txt'), 'theirs\n');
+      r.git('commit', '-q', '-a', '-m', 'main moved');
+      const id = r.git('rev-parse', 'HEAD').stdout.trim();
+      r.git('push', '-q', r.bare, 'HEAD:trunk');
+      r.git('checkout', '-q', 'main');
+      expect(r.git('merge', '-q', '--no-ff', '--no-edit', id).status).toBe(1);
+      writeFileSync(r.file('frozen/a.txt'), 'ours and theirs\n');
+      if (edit === 'beside') writeFileSync(r.file('frozen/b.txt'), 'mine\n');
+      expect(r.git('commit', '-q', '-a', '-m', 'merge').status).toBe(0);
+      expect(r.git('stash', 'pop', '-q').status).toBe(0);
+      if (edit === 'after' || edit === 'committed') writeFileSync(r.file('frozen/a.txt'), 'mine\n');
+      if (edit === 'committed') r.git('commit', '-q', '-m', 'mine', '--', 'frozen/a.txt');
+      const g = r.gate();
+      const named = ['frozen/a.txt'];
+      if (edit === 'none') {
+        expect(g).toMatchObject({ result: 'pass', merge_settled_protected: named });
+        expect(String(r.ab('status').json.raw)).toContain('settled in a merge: frozen/a.txt');
+      } else {
+        expect(g).toMatchObject(RED);
+        const which = edit === 'beside' ? 'frozen/b.txt' : 'frozen/a.txt';
+        expect(String(g.summary)).toContain(`touch: ${which} (`);
+      }
+      expect(r.state().steps.S1.merge_settled_protected).toEqual(named);
+      expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('ours and theirs\n');
+      expect(readFileSync(r.file('frozen/b.txt'), 'utf8')).toBe('b\n');
+    }
+  }, 120_000);
+
+  it('a guard of an older version knows how the protected files were at its issue, not only at the start of the step', () => {
+    for (const edit of [false, true]) {
+      const r = protectedStep(['frozen']);
+      const bare = mkdtempSync(join(tmpdir(), 'ab-selftest-remote-'));
+      dirs.push(bare);
+      r.git('init', '-q', '--bare', '-b', 'trunk', bare);
+      r.git('remote', 'add', 'origin', bare);
+      r.git('push', '-q', bare, 'main:trunk');
+      writeFileSync(r.file('frozen/b.txt'), 'corrected before the issue\n');
+      r.issue();
+      const guard = r.file('autobuild/logs/guard.json');
+      const { head: _h, origin: _o, given: _g, ...g } = JSON.parse(readFileSync(guard, 'utf8'));
+      // The older script hashed the protected paths alone, as a tree.
+      const env = { ...process.env, GIT_INDEX_FILE: r.file('autobuild/logs/old.index') };
+      spawnSync('git', ['add', '-A', '--', 'frozen'], { cwd: r.dir, env });
+      const hash = spawnSync('git', ['write-tree'], { cwd: r.dir, env, encoding: 'utf8' });
+      const protect = { paths: ['frozen'], hash: hash.stdout.trim() };
+      writeFileSync(guard, JSON.stringify({ ...g, protect }));
+      if (edit) writeFileSync(r.file('frozen/b.txt'), 'mine\n');
+      r.agent('S1');
+      expect(r.gate()).toMatchObject(edit ? RED : { result: 'pass', id: 'S1' });
+      expect(readFileSync(r.file('frozen/b.txt'), 'utf8')).toBe('corrected before the issue\n');
     }
   }, 120_000);
 
