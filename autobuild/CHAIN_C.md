@@ -1030,5 +1030,19 @@ check-in it created itself).
   drops it. T15U parks again for the design session (order 75: dealership before money);
   chain C stays at 12. TUI06's name for the company page (`/settings/legal-entities`,
   `money:entities.menu`) went to TUI01 as order 182.
+- 24 December 2026, 02:30 UTC: **TADH is ready: pull request 184**, place 13 in the lane
+  (head 0daab840 holds main 0f71ee65; 24 of 24 steps; verify exit 0 with 79,653 tests; the
+  chain session's clean-tree checks exit 0; two additive migrations, seven keys all off).
+  Its session is parked and archived (check-in off, nothing unpushed); wake it with "at the
+  head, merge main". TADH-F8 (an account with a run-out token cannot be paused once the plan
+  has no advertising) and F9 went to the board as order 187; TADS and TADM are told. TADS:
+  14 of 68, head 25c3efa61 (told to TADM; tell TADI when woken, with migrations 4115 and
+  4117). **The design session is woken** in TADH's place: it applies part 48's answers on a
+  fresh branch `claude/parts-49-53-55-57-design-2` from main (order 81), then one
+  independent review, then reports; the chain session opens the pull request.
+  **Pull request 171 (T14N) is at the head**: its session is woken to merge main 564ffce5f
+  and run the whole of packages/server's tests. T15U parks after its running step
+  (T15US04c); until then chain C counts 13 with the track at the head (order 126 allows
+  the head).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
