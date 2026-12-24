@@ -943,35 +943,47 @@ describe('the rates the guard is given (Q41.129, 2)', () => {
     expect(() => withMargin(['1e3'])).toThrow(RangeError);
   });
 
-  it('are those of the months the accounts stand in, the higher one while that is two', () => {
-    const read = new Set<string>();
-    const rates = { '2027-01': '1.1', '2027-02': '1.05', '2027-03': '1.2' };
-    const { asked } = see(
-      watched(
-        aHistory({
-          accounts: [
-            anAccount({ timeZone: 'America/New_York', currency: 'EUR' }),
-            anAccount({ id: 'a2', timeZone: 'Europe/Amsterdam' }),
-          ],
-          rates: { EUR: rates },
-          events: [
-            planAt(FIRST_PLAN, aLine()),
-            ...['2027-01-31T22:30', '2027-02-01T01:00', '2027-02-01T06:00'].map((at) =>
-              ev({ at: `${at}:00.000Z`, kind: 'budget', by: 'staff', campaign: 0, perMille: 1010 }),
-            ),
-          ],
-        }),
-        read,
-      ),
-    );
-    const given = (at: string) =>
-      asked.find(({ now }) => now.startsWith(at))?.input.total.rates.EUR;
-    expect(given('2027-01-31T22:30')).toBe('1.21');
-    // it is February in Amsterdam, where the rate is lower, and January still in New York
-    expect(given('2027-02-01T01:00')).toBe('1.21');
-    expect(given('2027-02-01T06:00')).toBe('1.155');
-    expect([...read].sort()).toEqual(['2027-01', '2027-02']);
-  });
+  it.each([
+    // it is February in Amsterdam and January still in New York: the higher one counts, whichever month has it
+    { january: '1.1', february: '1.05', given: ['1.21', '1.21', '1.155'] },
+    { january: '1.05', february: '1.1', given: ['1.155', '1.21', '1.21'] },
+  ])(
+    'are those of the months the accounts stand in, the higher one while that is two: $given',
+    (one) => {
+      const read = new Set<string>();
+      const rates = { '2027-01': one.january, '2027-02': one.february, '2027-03': '1.2' };
+      const instants = ['2027-01-31T22:30', '2027-02-01T01:00', '2027-02-01T06:00'];
+      const { asked } = see(
+        watched(
+          aHistory({
+            accounts: [
+              anAccount({ timeZone: 'America/New_York', currency: 'EUR' }),
+              anAccount({ id: 'a2', timeZone: 'Europe/Amsterdam' }),
+            ],
+            rates: { EUR: rates },
+            events: [
+              planAt(FIRST_PLAN, aLine()),
+              ...instants.map((at) =>
+                ev({
+                  at: `${at}:00.000Z`,
+                  kind: 'budget',
+                  by: 'staff',
+                  campaign: 0,
+                  perMille: 1010,
+                }),
+              ),
+            ],
+          }),
+          read,
+        ),
+      );
+      const given = instants.map(
+        (at) => asked.find(({ now }) => now.startsWith(at))?.input.total.rates.EUR,
+      );
+      expect(given).toEqual(one.given);
+      expect([...read].sort()).toEqual(['2027-01', '2027-02']);
+    },
+  );
 
   it('never tell of a month in which no account stands yet', async () => {
     const some = (await drawMany()).filter(({ rates }) => Object.keys(rates).length > 0);
@@ -1028,6 +1040,22 @@ describe('the histories', () => {
     expect(both('Europe/Amsterdam', 'America/New_York')).toBeGreaterThan(0.02);
     expect(both('Pacific/Kiritimati', 'Pacific/Pago_Pago')).toBeGreaterThan(0.02);
     expect(inTurns.some((one) => zonesOf(one).size === 3)).toBe(true);
+  });
+
+  it('have rates that rise by nearly the 10 % the guard is given more, and never by all of it', async () => {
+    let highest = 0;
+    for (const { rates } of await drawMany()) {
+      for (const byMonth of Object.values(rates)) {
+        let lowest = Number.POSITIVE_INFINITY;
+        for (const month of Object.keys(byMonth).sort()) {
+          const rate = Number(byMonth[month]);
+          lowest = Math.min(lowest, rate);
+          highest = Math.max(highest, rate / lowest);
+        }
+      }
+    }
+    expect(highest).toBeGreaterThan(1.085);
+    expect(highest).toBeLessThan(1.1);
   });
 
   it('ask for the largest budget in most new campaigns, and for the movable one at half of Google', async () => {

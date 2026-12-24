@@ -224,6 +224,7 @@ describe('the verdict', () => {
     ['reason not_ours', { reasons: { ...FULL.reasons, not_ours: 0 } }],
     ['months checked', { months: 100_000 }],
     ['moments checked', { moments: 100_000 }],
+    ['guard calls asked again', { asked: 0 }],
   ])('names what is wrong: %s', (text, change) => {
     const found = problems(change);
     expect(found).toHaveLength(1);
@@ -245,7 +246,7 @@ describe('the reading', () => {
     expect(reading).toMatchObject({ value: 0, pass: true });
     for (const text of [
       '100000 histories, seed 17: 0 violations',
-      '900000 months and 40000000 moments',
+      '900000 months and 40000000 moments checked, 300000 guard calls asked again',
       'allowed in 88000 (88.0 %)',
       'refused in 94000 (94.0 %)',
       'with the watchdog 50000 (50.0 %), paused in 24000 (24.0 %), resumed in 37000 (37.0 %)',

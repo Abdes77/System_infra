@@ -5933,6 +5933,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADKS17B: with fewer than 100,000 histories the command writes no reading and no row, only the raw counts (the brief leaves the choice). `--gate` judges such a run by the same rules all the same.
 - TADKS17B: `--plant` takes 20,000 histories by default and not more, because Q41.130 asks that a fault shows within them. Jobs after the first find are stopped, those before it are played to their end, so the history that is named is the first one, whatever the number of processors.
 - TADKS17B: KAD1 passes only when the run also took at most 30 minutes and the median of `guardChanges`, the higher one of a month's middle and its end, is at most 5 ms: the brief asks a pass for violations and shares, the gate for these too, so the stricter one counts. A run that is not ready after 40 minutes is stopped as broken.
+- TADKS17B (review): KAD1 also needs more guard calls asked again in another order than there are histories, and its reading names their number: verdicts (Q41.129, 6) are compared in 1 of 20 calls only, and without that number the command could say "0 violations" of a property nobody looked at.
 
 ## Preview repair for main
 

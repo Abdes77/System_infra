@@ -174,11 +174,13 @@ export function addUp(histories, said) {
 
 /** What fails the gate, in words; empty: all holds. */
 export function problemsOf(counts, { seconds, guardMedianMs }) {
-  const { histories, violations, months, moments } = counts;
+  const { histories, violations, months, moments, asked } = counts;
   const problems = missedShares(counts).map((text) => `missed share: ${text}`);
   if (violations !== 0) problems.unshift(`${violations} violations`);
   if (!(months > histories)) problems.push(`only ${months} months checked`);
   if (!(moments > histories)) problems.push(`only ${moments} moments checked`);
+  // property 6 is looked at in 1 of 20 guard calls: without them nothing was said of it
+  if (!(asked > histories)) problems.push(`only ${asked} guard calls asked again`);
   if (!(guardMedianMs > 0 && guardMedianMs <= GUARD_MAX_MS)) {
     problems.push(`guardChanges takes ${guardMedianMs} ms, at most ${GUARD_MAX_MS} asked`);
   }
@@ -207,7 +209,7 @@ export function readingOf(counts, run) {
   const causes = Object.entries(counts.overLimitCauses).map(([cause, n]) => `${cause} ${n}`);
   const detail = [
     `${all} histories, seed ${run.seed}: ${counts.violations} violations (${counts.violationsWithoutWatchdog} without the watchdog)`,
-    `${counts.months} months and ${counts.moments} moments checked`,
+    `${counts.months} months and ${counts.moments} moments checked, ${counts.asked} guard calls asked again in another order`,
     `a raise allowed in ${share(counts.raiseAllowed)}, refused in ${share(counts.raiseRefused)}, held back in two months in ${share(counts.heldTwoMonths)}`,
     `an account month of 95 % of its limit in ${share(counts.nearLimit)}`,
     `rarest crash point ${rarest(counts.crashes)}, platform ${rarest(counts.platforms)}, reason ${rarest(counts.reasons)}`,
