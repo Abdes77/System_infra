@@ -367,7 +367,7 @@ describe('a hosted platform database, while other tracks must land first', () =>
   const HOST = 'db.example.test';
   const at = (url: string): Env => ({ MIGRATOR_PLATFORM_DATABASE_URL: url });
   const hosted = at(`postgres://erp_migrator:${password}@${HOST}/erp`);
-  const LEFT = 'before these have landed: TS6B, TS6C, TS7B-F2, TS7B-F3, TS7B-F4;';
+  const LEFT = 'before these have landed: TS6B, TS6C, TS7B-F2, TS7B-F3, TS7B-F4, TS7E-F1;';
   const refusal = (region: string) =>
     `regions:set: ${region} is not opened on a hosted platform database ${LEFT} see docs/RUNBOOK.md, "Open the North American region"`;
   const openIt = (id: string) => ['--id', id, '--open', 'true'];

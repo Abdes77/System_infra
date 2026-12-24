@@ -23,14 +23,15 @@ const USAGE =
 /**
  * What must land before a region beside `eu` may be opened on a hosted platform database
  * (autobuild/specs/TS7B-JOIN.md, section 8): the releases migrate every registered database (track
- * TS6B); the jobs, the staff jobs and the nightly copy reach it (track TS6C); and three findings of
+ * TS6B); the jobs, the staff jobs and the nightly copy reach it (track TS6C); and four findings of
  * autobuild/FINDINGS.md are repaired: Meta's webhook knows one address per app (TS7B-F2), the
- * hourly generated-migrations run reaches only the databases its environment names (TS7B-F3), and
- * the staff server deletes and exports a workspace of the control plane's region only (TS7B-F4). Each
- * track takes its own name out when it lands, a finding goes out with its repair. When nothing is
- * left, this list, `refuseHostedOpening` and its cases go.
+ * hourly generated-migrations run reaches only the databases its environment names (TS7B-F3), the
+ * staff server deletes and exports a workspace of the control plane's region only (TS7B-F4), and the
+ * finder's place catalogue lies in the EU's files bucket only (TS7E-F1). Each track takes its own
+ * name out when it lands, a finding goes out with its repair. When nothing is left, this list,
+ * `refuseHostedOpening` and its cases go.
  */
-export const OPENING_WAITS_FOR = ['TS6B', 'TS6C', 'TS7B-F2', 'TS7B-F3', 'TS7B-F4'];
+export const OPENING_WAITS_FOR = ['TS6B', 'TS6C', 'TS7B-F2', 'TS7B-F3', 'TS7B-F4', 'TS7E-F1'];
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
