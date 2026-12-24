@@ -745,6 +745,9 @@ importers:
       '@erp/money':
         specifier: workspace:*
         version: link:../money
+      '@erp/print':
+        specifier: workspace:*
+        version: link:../print
       '@erp/records':
         specifier: workspace:*
         version: link:../records

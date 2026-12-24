@@ -17,3 +17,10 @@ One page per JSON file. `pnpm seed` gives the tenant `gallery` one page for each
 A button opens a page in a modal window with the action `{ "do": "openModal", "pageId": "$id:x_<key>",
 "params": { … } }`, as `openDrawer` opens it in a drawer. `modal.json` and `window.json` are the
 pages the window tests use (`e2e/modal.spec.ts`).
+
+## Print templates
+
+A page whose root is `print.document` is a print template; its slots `header`, `body` and `footer`
+hold print blocks (`print.text`, `print.fields`, ...), which only the server prints. `document.json`
+is one about `x_item` with an optional parameter `id`: without it the page asks for a record. The
+item with the quantity 30 ("Item 30") prints more than one page, every other item one.

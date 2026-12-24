@@ -1,0 +1,172 @@
+{
+  "title": {
+    "en": "Document"
+  },
+  "feature": "print.templates",
+  "params": [
+    {
+      "name": "id",
+      "type": "id"
+    }
+  ],
+  "vars": [],
+  "root": {
+    "id": "01a2a6ac-924e-7218-9805-dfe23bf47169",
+    "type": "print.document",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "fileName": {
+        "en": "Item sheet"
+      },
+      "accent": "#1d4ed8"
+    },
+    "slots": {
+      "header": [
+        {
+          "id": "01a2a6ac-924d-77a9-871b-bb31e9b9d4fd",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Gallery Trading Ltd"
+            },
+            "style": "muted"
+          }
+        }
+      ],
+      "body": [
+        {
+          "id": "01a2a6ac-924e-720f-bb2a-4abf7a633a50",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Item sheet: {= x_title }"
+            },
+            "style": "title"
+          }
+        },
+        {
+          "id": "01a2a6ac-924e-7210-a09d-99be359cbf7e",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "{= x_description }"
+            },
+            "style": "muted"
+          }
+        },
+        {
+          "id": "01a2a6ac-924e-7211-ab3b-cdf1ab46c4c0",
+          "type": "print.fields",
+          "v": 1,
+          "settings": {
+            "fields": [
+              {
+                "fieldId": "$id:x_quantity"
+              },
+              {
+                "fieldId": "$id:x_price"
+              },
+              {
+                "fieldId": "$id:x_due"
+              },
+              {
+                "fieldId": "$id:x_status"
+              },
+              {
+                "fieldId": "$id:x_tags"
+              },
+              {
+                "fieldId": "$id:x_active"
+              },
+              {
+                "fieldId": "$id:x_email"
+              },
+              {
+                "fieldId": "$id:x_phone"
+              }
+            ],
+            "columns": 2
+          }
+        },
+        {
+          "id": "01a2a6ac-924e-7212-9869-03ea1e038405",
+          "type": "print.divider",
+          "v": 1,
+          "settings": {}
+        },
+        {
+          "id": "01a2a6ac-924e-7213-87b1-7ce83a966f8e",
+          "type": "print.totals",
+          "v": 1,
+          "settings": {
+            "rows": [
+              {
+                "label": {
+                  "en": "Quantity"
+                },
+                "fieldId": "$id:x_quantity"
+              },
+              {
+                "label": {
+                  "en": "Price"
+                },
+                "fieldId": "$id:x_price",
+                "strong": true
+              }
+            ],
+            "align": "end"
+          }
+        },
+        {
+          "id": "01a2a6ac-924e-7214-8f1b-60ed5e135569",
+          "type": "print.barcode",
+          "v": 1,
+          "settings": {
+            "format": "code128",
+            "source": {
+              "fieldId": "$id:x_title"
+            },
+            "heightMm": 12,
+            "showText": true
+          }
+        },
+        {
+          "id": "01a2a6ac-924e-7215-8b3a-71e2014487a3",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "{= IF(x_quantity = 30, \"Terms of delivery\n\n1. Delivery. The goods are delivered to the address named in the order, on a working day between eight in the morning and five in the afternoon. The customer makes sure that someone is there to receive them and that the way to the place of delivery is free. A second attempt after a missed delivery is charged at cost.\n\n2. Inspection. The customer inspects the goods when they arrive and notes visible damage on the delivery note before signing it. Damage that shows only later is reported in writing within seven days, with a picture of the goods and of the packaging they came in.\n\n3. Payment. The invoice is sent on the day of delivery and is due within thirty days. A payment that is late is reminded once without a charge. From the second reminder on, interest at the legal rate is added for each day after the due date.\n\n4. Title. The goods stay the property of the seller until they are paid in full. Until then the customer keeps them apart from other goods, insures them against fire, water and theft, and does not pledge them or sell them on.\n\n5. Returns. Goods in their original packaging can be returned within fourteen days after delivery. The customer bears the cost of the return. The price is paid back within ten days after the goods have arrived and have been inspected.\n\n6. Warranty. The seller repairs or replaces goods that had a fault at the time of delivery. The warranty lasts two years. It does not cover normal wear, damage by improper use, or changes the customer or others made to the goods.\n\n7. Liability. The seller is liable without limit for intent and gross negligence. For slight negligence the seller is liable only for the breach of an essential duty, and then only up to the damage that is typical and could be foreseen.\n\n8. Final provisions. Changes to these terms are made in writing. If one of them is void, the others stay in force. The place of jurisdiction is the seat of the seller, as far as the law allows this to be agreed.\", \"\") }"
+            }
+          }
+        },
+        {
+          "id": "01a2a6ac-924e-7216-80c9-f4017601ae8d",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "{= IF(x_quantity = 30, \"Notes on storage and handling\n\nKeep the goods dry and out of direct sunlight, at a temperature between five and twenty-five degrees. Do not stack more than four boxes on each other. Use the oldest goods first; the date of production is printed on the side of each box.\n\nLift boxes over fifteen kilograms with two people or with a trolley. Open them with a safety knife with a short blade, so that the contents are not cut. Take the filling material out completely before the first use.\n\nClean the goods with a soft, damp cloth. Do not use solvents, scouring powder or a high-pressure cleaner. Let all parts dry before they are put together again. Worn parts can be ordered for ten years after the last delivery.\n\nRecycle the packaging: cardboard with the paper, foil with the light packaging, pallets back to the carrier. At the end of their life the goods are taken back free of charge at every branch.\", \"\") }"
+            }
+          }
+        }
+      ],
+      "footer": [
+        {
+          "id": "01a2a6ac-924e-7217-888e-93885c81d61b",
+          "type": "print.pageNumber",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Page {page} of {pages}"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

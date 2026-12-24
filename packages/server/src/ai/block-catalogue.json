@@ -966,6 +966,124 @@
     }
   },
   {
+    "type": "print.document",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Document",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:print.document.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "paper": {
+          "default": "A4",
+          "title": "Paper size",
+          "x-label": "records:print.document.settings.paper",
+          "type": "string",
+          "enum": [
+            "A4",
+            "A5",
+            "Letter",
+            "Legal"
+          ]
+        },
+        "orientation": {
+          "default": "portrait",
+          "title": "Orientation",
+          "x-label": "records:print.document.settings.orientation",
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        },
+        "marginsMm": {
+          "default": {
+            "top": 20,
+            "end": 15,
+            "bottom": 20,
+            "start": 15
+          },
+          "title": "Margins (mm)",
+          "x-label": "records:print.document.settings.marginsMm",
+          "type": "object",
+          "properties": {
+            "top": {
+              "default": 20,
+              "title": "Top margin (mm)",
+              "x-label": "records:print.document.settings.marginsMm.top",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "end": {
+              "default": 15,
+              "title": "End margin (mm)",
+              "x-label": "records:print.document.settings.marginsMm.end",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "bottom": {
+              "default": 20,
+              "title": "Bottom margin (mm)",
+              "x-label": "records:print.document.settings.marginsMm.bottom",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "start": {
+              "default": 15,
+              "title": "Start margin (mm)",
+              "x-label": "records:print.document.settings.marginsMm.start",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50
+            }
+          }
+        },
+        "legal": {
+          "title": "Legal document (no hidden fields)",
+          "x-label": "records:print.document.settings.legal",
+          "type": "boolean"
+        },
+        "fileName": {
+          "title": "File name",
+          "x-label": "records:print.document.settings.fileName",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "accent": {
+          "title": "Accent colour",
+          "x-label": "records:print.document.settings.accent",
+          "x-widget": "color",
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+      },
+      "required": [
+        "typeId"
+      ]
+    },
+    "slots": [
+      "header",
+      "body",
+      "footer"
+    ]
+  },
+  {
     "type": "tabs",
     "feature": "core",
     "version": 1,

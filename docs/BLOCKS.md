@@ -17,7 +17,7 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`detail`, `figure`, `form`, `list`, `print.button`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`detail`, `figure`, `form`, `list`, `print.button`, `print.document`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -100,6 +100,39 @@ from `print:error.<code>` and leaves focus to its caller: return it to the press
 `onClose`.
 It closes with "Close" or Escape, not by a press beside it (the second press of a
 double press lands there). Keep it mounted until `onClose`: drawn anew it downloads the file again.
+
+`usePrintJob` (`packages/blocks/src/document/usePrintJob.ts`) holds the press, the one file at a time
+and the way back of the focus, for this button and for the document's "Download PDF".
+
+## Document
+
+`print.document` (feature `print.templates`) is the root of a print template. On its page it shows the
+document of the record `page.id`, or of one chosen in a search when the page has no such parameter,
+and downloads its PDF. Its settings are those the server prints with (`@erp/print/blocks/settings`).
+What stands in its slots is printed by the server; only the builder's canvas, which has no print
+runtime, draws the slots, under the names Header, Body and Footer.
+
+The parts stand in `packages/blocks/src/document/`, for screens that are no block the entry
+`@erp/blocks/document` (from a lazily loaded file only, so that they stay out of the first load):
+
+- `DocumentPreview({ pageId, typeId, recordId?, actions })` asks through `usePrint` alone. The sheet has
+  the size of the paper; "Fit" makes it as wide as the room, never larger than the paper, "100 %"
+  scrolls in a region of its own. A record or a template that is not the person's reads "This document
+  is not available."; another failure has its catalog text and "Try again".
+- `DocumentActions({ pageId, recordId })` is "Download PDF"; in the builder's preview, where no file is
+  made (`print_preview`), a text stands in its place.
+- `RecordSearch({ typeId, recordTypes, value, onChange, label })` finds a record by its label field: a
+  combobox over `useRecords`, 20 rows, with the arrows, Enter and Escape. A record without a readable
+  name is "Record without a name", never its id.
+- `DocumentFrame({ html, title, widthPx, heightPx, scrolls? })` is the only place that draws HTML the
+  server made: a frame with every restriction of `sandbox` and a content policy of its own put first.
+  `allow.ts` reads exactly the text that is then drawn and refuses anything the builders of
+  `@erp/print` do not write. **A builder that writes a new element, attribute, CSS function or at-rule
+  needs it added there**, else the document reads "This document cannot be shown here.";
+  `packages/blocks/test/document/allow.test.ts` fails first, when the samples of `packages/print/test/fixtures`
+  hold it. `e2e/print/document-frame.spec.ts` reads the same corpus in Chromium.
+- A longer document scrolls in its frame. Chromium's Tab key passes over a frame with nothing to stop
+  at, so with `scrolls` the drawn body has `tabindex="0"` and its own focus ring.
 
 ## Calendar
 

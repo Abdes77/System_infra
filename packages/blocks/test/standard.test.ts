@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isFeatureKey } from '@erp/config';
+import { printBlockSettings } from '@erp/print/blocks/settings';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createRegistry, registerStandardBlocks, settingsJsonSchema } from '../src';
@@ -24,7 +25,14 @@ const STANDARD = ['board', 'button', 'chart', 'detail', 'figure', 'form', 'list'
 function catalogText(key: string): unknown {
   const [ns, path] = key.split(':') as [string, string];
   let at: unknown = catalog[ns];
-  for (const part of path.split('.')) at = (at as Record<string, unknown> | undefined)?.[part];
+  const parts = path.split('.');
+  for (const [i, part] of parts.entries()) {
+    const here = at as Record<string, unknown> | undefined;
+    // As i18next does: a text beside a parent stands under its whole rest, `settings["marginsMm.top"]`.
+    const rest = parts.slice(i).join('.');
+    if (here && Object.hasOwn(here, rest)) return here[rest];
+    at = here?.[part];
+  }
   return at;
 }
 
@@ -62,6 +70,7 @@ const ALLOWED_IMPORTS = new Set([
   '@dnd-kit/core',
   '@erp/config',
   '@erp/i18n',
+  '@erp/print/blocks/settings',
   '@erp/records/expr',
   '@erp/records/model',
   '@erp/ui',
@@ -184,7 +193,9 @@ describe('the standard block set', () => {
       slots?: Record<string, Node[]>;
     };
     const walk = (node: Node, file: string) => {
-      const def = registry.get(node.type);
+      // The blocks inside a print template are printed by the server only: their settings alone.
+      const def =
+        registry.get(node.type) ?? printBlockSettings.find((half) => half.type === node.type);
       expect(def, `${file}: ${node.type}`).toBeTruthy();
       const parsed = def?.settings.safeParse(fill(node.settings));
       expect(parsed?.success, `${file}: ${node.type} ${node.id} ${parsed?.error?.message}`).toBe(

@@ -9,20 +9,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@erp/ui';
-import { useEffect, useRef, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
-import { type BlockDataError, type PrintRuntime, usePageScope, usePrint } from '../../hooks.ts';
+import { usePrintJob } from '../../document/usePrintJob.ts';
+import { type PrintRuntime, usePageScope, usePrint } from '../../hooks.ts';
 import { resolveRecordId } from '../form/model.ts';
 import ProgressDialog from './ProgressDialog.tsx';
 import type { PrintButtonSettings } from './settings.ts';
-
-/** The file asked for while the dialog is open; `refusal` is the code of a refused request. */
-interface Job {
-  pageId: string;
-  recordId: string;
-  outputId: string | null;
-  refusal: string | null;
-}
 
 export default function PrintButtonBlock(props: BlockProps<PrintButtonSettings>) {
   const print = usePrint();
@@ -40,19 +32,7 @@ function PrintButton({
   // Without the status: while the first question runs or after it failed there are none, and one
   // failed poll later keeps the last answer.
   const { templates } = print.useTemplates(settings.typeId);
-  const [job, setJob] = useState<Job | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  // Refs, not state: a second press arrives before the next render.
-  const open = useRef(false);
-  const asking = useRef(false);
-  const request = useRef(0);
-  const returnFocus = useRef(false);
-
-  useEffect(() => {
-    if (job !== null || !returnFocus.current) return;
-    returnFocus.current = false;
-    trigger.current?.focus();
-  }, [job]);
+  const { job, trigger, isOpen, press, retry, close } = usePrintJob(print);
 
   const offered = settings.templatePageId
     ? templates.filter((template) => template.pageId === settings.templatePageId)
@@ -63,43 +43,13 @@ function PrintButton({
   // would download the file again.
   if (!shown && job === null) return null;
 
-  const ask = (pageId: string, forRecord: string) => {
-    if (asking.current) return;
-    asking.current = true;
-    const mine = ++request.current;
-    const asked: Job = { pageId, recordId: forRecord, outputId: null, refusal: null };
-    setJob(asked);
-    const settle = (result: Partial<Job>) => {
-      // Closed meanwhile: the file is still made, the screen asks no more.
-      if (mine !== request.current) return;
-      asking.current = false;
-      setJob({ ...asked, ...result });
-    };
-    print.render({ pageId, recordId: forRecord }).then(
-      ({ outputId }) => settle({ outputId }),
-      (error: BlockDataError) => settle({ refusal: error.issues?.[0]?.code ?? error.code }),
-    );
-  };
-  const press = (pageId: string) => {
-    if (open.current || recordId === null) return;
-    open.current = true;
-    ask(pageId, recordId);
-  };
-  const close = () => {
-    open.current = false;
-    asking.current = false;
-    request.current++;
-    returnFocus.current = true;
-    setJob(null);
-  };
-
   const text = (settings.label && pickText(settings.label, i18n.language)) || t('print:download');
   const button = { type: 'button', ref: trigger, disabled: job !== null } as const;
 
   return (
     <div data-slot="print-button-block" data-block-id={id}>
       {!shown ? null : offered.length === 1 ? (
-        <Button {...button} className="max-sm:h-11" onClick={() => press(first.pageId)}>
+        <Button {...button} className="max-sm:h-11" onClick={() => press(first.pageId, recordId)}>
           {text}
         </Button>
       ) : (
@@ -114,14 +64,14 @@ function PrintButton({
             align="start"
             onCloseAutoFocus={(event) => {
               // A chosen title opens the dialog, which holds the focus.
-              if (open.current) event.preventDefault();
+              if (isOpen()) event.preventDefault();
             }}
           >
             {offered.map((template) => (
               <DropdownMenuItem
                 key={template.pageId}
                 className="min-h-9 max-sm:min-h-11"
-                onSelect={() => press(template.pageId)}
+                onSelect={() => press(template.pageId, recordId)}
               >
                 {template.title}
               </DropdownMenuItem>
@@ -133,7 +83,7 @@ function PrintButton({
         <ProgressDialog
           outputId={job.outputId}
           refusal={job.refusal}
-          onRetry={() => ask(job.pageId, job.recordId)}
+          onRetry={retry}
           onClose={close}
         />
       ) : null}

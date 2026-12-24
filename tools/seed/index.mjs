@@ -41,6 +41,15 @@ const PLAN = 'standard';
 const TEMPLATE = 'crm';
 const RECORDS_PER_TYPE = 10;
 const GALLERY_ITEMS = 30;
+/** The features the gallery has by override; no plan has them. */
+export const GALLERY_FEATURES = Object.freeze([
+  'calendar.view',
+  'print.templates',
+  'print.emails',
+  'reports.pages',
+  'reports.export',
+  'files.attachments',
+]);
 
 // A 1x1 PNG, the logo of acme.
 const LOGO_PNG = Buffer.from(
@@ -460,18 +469,19 @@ async function main({ storage, target }) {
     const tenantId = await ensureTenant('gallery', ownerId);
     await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
     await ensureConfig(tenantId, ownerId);
-    // The gallery shows the calendar block by override: no plan has `calendar.view`.
+    // The gallery shows blocks and pages by override that no plan has: the calendar, print and
+    // e-mail templates, report pages and their export, and files attached to a record.
     {
       const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
       try {
         await sql.unsafe(
           `insert into platform.tenant_overrides (tenant_id, features)
-           values ($1::uuid, '{"calendar.view": true}'::jsonb)
+           values ($1::uuid, $2::text::jsonb)
            on conflict (tenant_id) do update
-             set features = platform.tenant_overrides.features || '{"calendar.view": true}'::jsonb`,
-          [tenantId],
+             set features = platform.tenant_overrides.features || excluded.features`,
+          [tenantId, JSON.stringify(Object.fromEntries(GALLERY_FEATURES.map((k) => [k, true])))],
         );
-        console.log('seed: gallery has calendar.view');
+        console.log(`seed: gallery has ${GALLERY_FEATURES.join(', ')}`);
       } finally {
         await sql.end({ timeout: 5 });
       }

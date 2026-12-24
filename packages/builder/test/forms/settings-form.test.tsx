@@ -70,6 +70,7 @@ const SAMPLES: Record<string, Settings> = {
   button: { label: { en: 'Go' }, style: 'primary' },
   chat: { title: { en: 'Ask' }, placeholder: { en: 'Hint' } },
   'print.button': { typeId: TYPE, recordId: { var: 'page.item' } },
+  'print.document': { typeId: TYPE },
   // The test lookups have no date field; the schema checks only that the start is a field id.
   calendar: {
     sources: [{ typeId: TYPE, startFieldId: QTY, titleFieldId: TITLE, colorFieldId: STATUS }],
@@ -126,6 +127,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Print template'), PAGE_2);
     return (s) => s.templatePageId;
   },
+  'print.document': async (h) => {
+    await setValue(byLabel(h, 'Paper size'), 'A5');
+    return (s) => s.paper;
+  },
   calendar: async (h) => {
     await setValue(byLabel(h, 'View'), 'week');
     return (s) => s.view;
@@ -144,6 +149,7 @@ const EXPECTED: Record<string, unknown> = {
   chat: { en: 'Ask me' },
   calendar: 'week',
   'print.button': PAGE_2,
+  'print.document': 'A5',
 };
 
 interface Seen {

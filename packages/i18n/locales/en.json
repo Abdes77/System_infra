@@ -1097,7 +1097,8 @@
         "chat": "Chat",
         "calendar": "Calendar",
         "print": {
-          "button": "Print button"
+          "button": "Print button",
+          "document": "Document"
         }
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
@@ -3022,6 +3023,28 @@
       "placement_one": "{{count}} block stands where it cannot be printed and was left out.",
       "truncated": "{{count}} lists were cut at their row limit.",
       "truncated_one": "{{count}} list was cut at its row limit."
+    },
+    "preview": {
+      "record": "Record",
+      "choose": "Choose a record",
+      "loading": "Loading the document…",
+      "unavailable": "This document is not available.",
+      "failed": "The document could not be loaded.",
+      "refused": "This document cannot be shown here.",
+      "tryAgain": "Try again",
+      "zoom": "Size of the page",
+      "fit": "Fit",
+      "full": "100 %",
+      "document": "Document",
+      "header": "Header",
+      "body": "Body",
+      "footer": "Footer",
+      "scroll": "The page at full size",
+      "pages": "The PDF divides longer documents into pages.",
+      "notices": "Notes on this document",
+      "unnamed": "Record without a name",
+      "searchFailed": "The records could not be loaded.",
+      "searchMore": "There are more records. Type a part of the name to find one."
     },
     "download": "Download PDF",
     "attach": "Attach to record",

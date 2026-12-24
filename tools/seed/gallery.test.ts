@@ -1,9 +1,10 @@
 // The gallery layer: all seventeen field types, the role `member`, one page and one navigation
 // item per page file, and the files named `admin-*` in the group "Admin area".
 import { describe, expect, it } from 'vitest';
+import { isFeatureKey } from '../../packages/config/src/features.ts';
 import { FIELD_TYPE_KEYS } from '../../packages/records/src/contract.ts';
 import { ADMIN_GROUP, galleryOps, readPageFiles, resolveRefs } from './gallery.mjs';
-import { valueFor } from './index.mjs';
+import { GALLERY_FEATURES, valueFor } from './index.mjs';
 
 const admin = {
   id: 'a',
@@ -89,5 +90,28 @@ describe('seed values', () => {
         expect(v).toBeNull();
       } else expect(v).not.toBeNull();
     }
+  });
+});
+
+describe('seed gallery documents', () => {
+  it('has the features its pages need, each a real key', () => {
+    expect(GALLERY_FEATURES.filter((key: string) => !isFeatureKey(key))).toEqual([]);
+    const features = readPageFiles()
+      .map((p: { body: { feature?: string } }) => p.body.feature)
+      .filter((key: string | undefined) => key !== undefined);
+    expect(features).toContain('print.templates');
+    for (const key of features) expect(GALLERY_FEATURES).toContain(key);
+  });
+
+  it('has a print template of items that opens without a record too', () => {
+    const { ops, typeId } = run();
+    const page = ops
+      .filter((o: { op: string }) => o.op === 'add')
+      .map((o: { object: { key: string; body: Record<string, unknown> } }) => o.object)
+      .find((o: { key: string }) => o.key === 'x_document');
+    expect(page.body.params).toEqual([{ name: 'id', type: 'id' }]);
+    expect(page.body.root.type).toBe('print.document');
+    expect(page.body.root.settings.typeId).toBe(typeId);
+    expect(Object.keys(page.body.root.slots)).toEqual(['header', 'body', 'footer']);
   });
 });
