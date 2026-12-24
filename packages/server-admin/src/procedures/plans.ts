@@ -4,12 +4,15 @@
 // `overrides.ts` does, and answers with the plan after the change. A plan keeps its key for ever:
 // `save` with a new key makes a new plan. A plan that has tenants cannot be retired (`CONFLICT`,
 // reason `plan_in_use`). An unknown plan is `VALIDATION` (`unknown_plan`), as `overrides.setPlan`
-// answers it. The client server reads plans with its own short caches, so a change reaches it
-// within their time.
+// answers it. `save` with `expectedVersion` (../row-version.ts) is compared under the plan row's
+// lock: `CONFLICT` with reason `plan_exists` (`new`, but the key is taken) or `stale` (somebody
+// changed the plan since it was read); without it the save overwrites. The client server reads plans
+// with its own short caches, so a change reaches it within their time.
 import type { Plan } from '@erp/api-contract-admin';
 import { FEATURES, type FeatureInfo } from '@erp/config';
 import { authDb, type SqlRunner } from '@erp/db';
 import { storableText } from '../audit.ts';
+import { type PlanForm, planVersion } from '../row-version.ts';
 import type { AdminContext } from './base.ts';
 import { impl } from './base.ts';
 import { LIMIT_KEY } from './limit-key.ts';
@@ -56,8 +59,8 @@ const json = <T>(value: unknown, fallback: T): T => {
   return (typeof value === 'string' ? JSON.parse(value) : value) as T;
 };
 
-type PlanRow = {
-  key: string;
+/** The columns `plans.save` writes, on which the version of a plan rests. */
+type PlanFormRow = {
   name: string;
   description: unknown;
   status: 'active' | 'retired';
@@ -66,6 +69,9 @@ type PlanRow = {
   seat_min: number;
   seat_max: number | null;
   billing_policy: string | null;
+};
+type PlanRow = PlanFormRow & {
+  key: string;
   limits: unknown;
   features: string[] | null;
   tenant_count: number;
@@ -79,8 +85,7 @@ const PLAN_SELECT = `
          (select count(*)::int from platform.tenants t where t.plan_key = p.key) as tenant_count
     from platform.plans p`;
 
-const toPlan = (row: PlanRow): Plan => ({
-  key: row.key,
+const toPlanForm = (row: PlanFormRow): PlanForm => ({
   name: row.name,
   description: json<Record<string, string>>(row.description, {}),
   status: row.status,
@@ -89,10 +94,19 @@ const toPlan = (row: PlanRow): Plan => ({
   seatMin: row.seat_min,
   seatMax: row.seat_max,
   billingPolicy: row.billing_policy,
-  features: row.features ?? [],
-  limits: json<Record<string, number>>(row.limits, {}),
-  tenantCount: Number(row.tenant_count),
 });
+
+const toPlan = (row: PlanRow): Plan => {
+  const form = toPlanForm(row);
+  return {
+    key: row.key,
+    ...form,
+    features: row.features ?? [],
+    limits: json<Record<string, number>>(row.limits, {}),
+    tenantCount: Number(row.tenant_count),
+    version: planVersion(form),
+  };
+};
 
 /** Every plan, by `sort` then key. */
 export async function listPlans(conn: SqlRunner = authDb('admin')): Promise<Plan[]> {
@@ -181,7 +195,7 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
   const description = Object.fromEntries(
     Object.entries(input.description).map(([tag, text]) => [tag, storableText(text)]),
   );
-  await authDb('admin').transaction(async (tx) => {
+  return authDb('admin').transaction(async (tx) => {
     if (input.billingPolicy !== null) {
       const [policy] = await tx.query(
         'select 1 from platform.billing_policy where key = $1 for key share',
@@ -190,23 +204,42 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
       if (!policy) refuse(errors, [{ path: 'billingPolicy', code: 'unknown_policy' }]);
     }
     // The lock waits for a tenant being put on the plan (its foreign key takes a key-share lock),
-    // so the count below sees it.
-    await tx.query('select 1 from platform.plans where key = $1 for update', [input.key]);
+    // so the count below sees it. It also waits for another save of the plan and then reads what
+    // that save wrote, so of two saves with one `expectedVersion` the second is stale.
+    const [current] = await tx.query<PlanFormRow>(
+      `select name, description, status, public, sort, seat_min, seat_max, billing_policy
+         from platform.plans where key = $1 for update`,
+      [input.key],
+    );
+    const creating = input.expectedVersion === 'new';
+    if (creating) {
+      if (current) conflict(errors, 'plan_exists');
+    } else if (input.expectedVersion !== undefined) {
+      if (!current) refuse(errors, [{ path: 'key', code: 'unknown_plan' }]);
+      else if (planVersion(toPlanForm(current)) !== input.expectedVersion) {
+        conflict(errors, 'stale');
+      }
+    }
     if (input.status === 'retired') {
       const [inUse] = await tx.query('select 1 from platform.tenants where plan_key = $1 limit 1', [
         input.key,
       ]);
       if (inUse) conflict(errors, 'plan_in_use');
     }
-    await tx.query(
+    const [written] = await tx.query(
       `insert into platform.plans
               (key, name, description, public, sort, seat_min, seat_max, billing_policy, status)
        values ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9)
-       on conflict (key) do update
+       on conflict (key) ${
+         creating
+           ? 'do nothing'
+           : `do update
           set name = excluded.name, description = excluded.description,
               public = excluded.public, sort = excluded.sort, seat_min = excluded.seat_min,
               seat_max = excluded.seat_max, billing_policy = excluded.billing_policy,
-              status = excluded.status`,
+              status = excluded.status`
+       }
+       returning key`,
       [
         input.key,
         cleanName(input.name),
@@ -219,9 +252,12 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
         input.status,
       ],
     );
+    // Somebody else made the plan after the read above found none.
+    if (!written) conflict(errors, 'plan_exists');
     await context.audit.record(tx, { target: `plan:${input.key}` });
+    // Read before the commit, so the answered version is that of this save, never of a later one.
+    return (await readPlan(input.key, tx)) as Plan;
   });
-  return existing(errors, input.key);
 });
 
 /**

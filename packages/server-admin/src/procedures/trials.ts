@@ -5,11 +5,14 @@
 // `tenant:<id>` for `extend`, the detail holding the reason), as `plans.ts` does. The checks of
 // an offer are `VALIDATION` issues; the second active offer of a plan is `CONFLICT`
 // (`plan_offer_exists`), a code that is taken `CONFLICT` (`code_taken`). `uses` belongs to the
-// signup and is never written here.
+// signup and is never written here. An edit with `expectedVersion` (../row-version.ts) is compared
+// under the offer row's lock: `CONFLICT` with reason `stale` when somebody changed the offer since
+// it was read; without it the edit overwrites.
 import type { Overrides, TrialOffer } from '@erp/api-contract-admin';
 import { FEATURES } from '@erp/config';
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { offerVersion } from '../row-version.ts';
 import { impl } from './base.ts';
 import { LIMIT_KEY } from './limit-key.ts';
 import { cleanReason, futureTime, readOverrides, reasonIssues } from './overrides.ts';
@@ -54,26 +57,29 @@ const OFFER_SELECT = `
 
 const iso = (value: Date | null): string | null => (value === null ? null : value.toISOString());
 
-const toOffer = (row: OfferRow): TrialOffer => ({
-  id: row.id,
-  scope: row.scope,
-  code: row.code,
-  planKey: row.plan_key,
-  email: row.email,
-  days: row.days,
-  cardRequired: row.card_required,
-  featuresOff: row.features_off,
-  limits: (typeof row.limits === 'string' ? JSON.parse(row.limits) : row.limits) as Record<
-    string,
-    number
-  >,
-  maxUses: row.max_uses,
-  uses: Number(row.uses),
-  validUntil: iso(row.valid_until),
-  status: row.status,
-  createdBy: row.created_by,
-  createdAt: new Date(row.created_at).toISOString(),
-});
+const toOffer = (row: OfferRow): TrialOffer => {
+  const offer = {
+    id: row.id,
+    scope: row.scope,
+    code: row.code,
+    planKey: row.plan_key,
+    email: row.email,
+    days: row.days,
+    cardRequired: row.card_required,
+    featuresOff: row.features_off,
+    limits: (typeof row.limits === 'string' ? JSON.parse(row.limits) : row.limits) as Record<
+      string,
+      number
+    >,
+    maxUses: row.max_uses,
+    uses: Number(row.uses),
+    validUntil: iso(row.valid_until),
+    status: row.status,
+    createdBy: row.created_by,
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+  return { ...offer, version: offerVersion(offer) };
+};
 
 async function readOffer(
   id: string,
@@ -147,6 +153,10 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
     if (input.id !== undefined && !UUID.test(input.id)) {
       refuse(errors, [{ path: 'id', code: 'invalid_id' }]);
     }
+    if (input.id === undefined && input.expectedVersion !== undefined) {
+      // A new offer has no version: whoever sends one means to edit an offer.
+      refuse(errors, [{ path: 'expectedVersion', code: 'not_allowed' }]);
+    }
     refuse(errors, offerIssues(input));
     const code = input.scope === 'campaign' ? (input.code as string).trim().toLowerCase() : null;
     const email = input.scope === 'prospect' ? (input.email as string).trim().toLowerCase() : null;
@@ -155,7 +165,7 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
     const validUntil =
       typeof input.validUntil === 'string' ? new Date(input.validUntil).toISOString() : null;
 
-    const id = await authDb('admin').transaction(async (tx) => {
+    return authDb('admin').transaction(async (tx) => {
       // The plan row stays `active` while the offer is saved (a retire waits for this transaction).
       const [plan] = await tx.query<{ status: string }>(
         'select status from platform.plans where key = $1 for share',
@@ -165,14 +175,20 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
       else if (plan.status !== 'active')
         refuse(errors, [{ path: 'planKey', code: 'plan_retired' }]);
 
-      let existing: { scope: string; status: string } | undefined;
+      let existing: TrialOffer | undefined;
       if (input.id !== undefined) {
-        [existing] = await tx.query<{ scope: string; status: string }>(
-          'select scope, status from platform.trial_offers where id = $1::uuid for update',
+        // The lock waits for another save of the offer and then reads what that save wrote, so of
+        // two saves with one `expectedVersion` the second is stale.
+        const [locked] = await tx.query<OfferRow>(
+          `${OFFER_SELECT} where id = $1::uuid for update`,
           [input.id],
         );
+        existing = locked && toOffer(locked);
         if (!existing) refuse(errors, [{ path: 'id', code: 'unknown_offer' }]);
         if (existing?.scope !== input.scope) refuse(errors, [{ path: 'scope', code: 'immutable' }]);
+        if (input.expectedVersion !== undefined && existing?.version !== input.expectedVersion) {
+          conflict(errors, 'stale');
+        }
       }
       const status = input.status ?? existing?.status ?? 'active';
       if (input.scope === 'plan' && status === 'active') {
@@ -248,9 +264,9 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
         );
       }
       await context.audit.record(tx, { target: `trial_offer:${offerId}` });
-      return offerId;
+      // Read before the commit, so the answered version is that of this save, never of a later one.
+      return (await readOffer(offerId, tx)) as TrialOffer;
     });
-    return (await readOffer(id)) as TrialOffer;
   },
 );
 

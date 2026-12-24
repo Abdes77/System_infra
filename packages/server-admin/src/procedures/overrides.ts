@@ -8,7 +8,8 @@
 // design 2.14) and `past_due_since`: `tenant_runtime` has no `grace_days`. The state, the stage and
 // both dates come from `platform_api.billing_state`; `shutDays` and `shutUntil` are written like the
 // grace fields. `overrides.setStage` (design 4.3) sets the policy, the day counts and the dates of
-// a tenant with the reason, the staff id and the time.
+// a tenant with the reason, the staff id and the time. `settingPreset` is only read here:
+// `staff.settingPresets.assign` writes it (setting-presets.ts).
 import type { Overrides } from '@erp/api-contract-admin';
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { daysLeft, lockAtOf } from '@erp/server';
@@ -102,11 +103,12 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
     override_reason: string | null;
     override_by: string | null;
     override_at: Date | null;
+    setting_preset: string | null;
   }>(
     `select t.plan_key, p.name as plan_name, p.limits as plan_limits, o.features, o.limits,
             o.grace_days, o.grace_until, o.shut_days, o.shut_until, b.past_due_since,
             o.billing_policy, o.override_reason, o.override_by::text as override_by,
-            o.override_at
+            o.override_at, o.setting_preset
        from platform.tenants t
        join platform.plans p on p.key = t.plan_key
        left join platform.tenant_overrides o on o.tenant_id = t.id
@@ -181,6 +183,7 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
     tenantId,
     planKey: row.plan_key,
     planName: row.plan_name,
+    settingPreset: row.setting_preset,
     features,
     limits,
     billing: {

@@ -271,6 +271,7 @@ describe('no record data in a staff answer', () => {
       'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
+      'staff.settingPresets.modules': undefined,
       'staff.settingPresets.list': { preset: 'sentinel-test' },
       'staff.settingPresets.set': {
         preset: 'sentinel-test',

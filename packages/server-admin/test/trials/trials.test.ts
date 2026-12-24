@@ -91,6 +91,7 @@ describe('trials.offers.save', () => {
       status: 'active',
       createdBy: owner.staffId,
       createdAt: expect.any(String),
+      version: expect.stringMatching(/^[0-9a-f]{16}$/),
     });
     const [row] = await staffAuditRows(owner.staffId, `trial_offer:${offer.id}`);
     expect(row?.action).toBe('trials.offers.save');
@@ -294,7 +295,9 @@ describe('trials.offers.list and trials.offers.end', () => {
     const planKey = await newPlan();
     const offer = await saveOffer(campaign(planKey));
     const ended = await call('trials.offers.end', { id: offer.id });
-    expect(ended.data).toEqual({ ...offer, status: 'ended' });
+    // The status is a field of the form, so the version changes with it.
+    expect(ended.data).toEqual({ ...offer, status: 'ended', version: expect.any(String) });
+    expect((ended.data as TrialOffer).version).not.toBe(offer.version);
     const again = await call('trials.offers.end', { id: offer.id });
     expect(again.status).toBe(200);
     expect(again.data).toEqual(ended.data);

@@ -17,6 +17,7 @@ import { newId } from '@erp/db/id';
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staff.settingPresets.list',
+  'staff.settingPresets.modules',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
