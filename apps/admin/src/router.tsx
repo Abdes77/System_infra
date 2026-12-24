@@ -12,7 +12,6 @@ import {
 import {
   errorCode,
   meQuery,
-  plansQuery,
   queryClient,
   staffRolesQuery,
   staffUsersQuery,
@@ -41,7 +40,7 @@ import { StaffShell } from './views/shell';
 import { StaffLayout } from './views/staff/layout';
 import { RolesPage } from './views/staff/roles';
 import { UsersPage } from './views/staff/users';
-import { TenantPage } from './views/tenants/detail';
+import { TenantPage, validateTenantSearch } from './views/tenants/detail';
 import { TenantsPage, validateTenantsSearch } from './views/tenants/list';
 import { overridesQuery } from './views/tenants/overrides-query';
 
@@ -117,17 +116,23 @@ const tenantsRoute = createRoute({
 const tenantRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/tenants/$tenantId',
+  // `?tab=`. Typed as no search of its own, as `/trials` is.
+  validateSearch: validateTenantSearch as (raw: Record<string, unknown>) => object,
   // The plan and billing tabs draw `overrides.get` and the plans; they load with the tenant.
   gcTime: 0,
-  loader: ({ params }) =>
-    loadAll([
-      loadFresh(tenantQuery(params.tenantId)),
-      loadFresh(overridesQuery(params.tenantId)),
-      loadFresh(plansQuery()),
-    ]),
+  // On entry only: a tab that is chosen on the page asks for its own data.
+  loader: ({ cause, params }) =>
+    cause === 'stay'
+      ? undefined
+      : loadAll([
+          loadFresh(tenantQuery(params.tenantId)),
+          loadFresh(overridesQuery(params.tenantId)),
+          loadFresh(plansListQuery()),
+        ]),
   component: function Tenant() {
     const { tenantId } = tenantRoute.useParams();
-    return <TenantPage tenantId={tenantId} />;
+    const { tab } = validateTenantSearch(tenantRoute.useSearch() as Record<string, unknown>);
+    return <TenantPage tenantId={tenantId} tab={tab} />;
   },
 });
 

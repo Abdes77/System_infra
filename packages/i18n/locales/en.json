@@ -1926,8 +1926,33 @@
       "limitKey": "Limit name",
       "limitValue": "Value",
       "setLimit": "Set limit",
-      "failed": "The change could not be made. Try again.",
-      "delay": "A change reaches the workspace within 30 seconds."
+      "failed": "The plan and its limits could not be loaded.",
+      "delay": "A change reaches the workspace within 30 seconds.",
+      "plansFailed": "The plans could not be loaded.",
+      "saved": "Saved.",
+      "readOnly": "Your role may see the plan, the features and the limits, and not change them.",
+      "actions": "Actions",
+      "ask": {
+        "title": "Change the plan?",
+        "plans": "From {{from}} to {{to}}.",
+        "price": "The price this customer pays does not change here.",
+        "follows": "A paying customer's plan follows the subscription: the next change there sets it again."
+      },
+      "restore": {
+        "title": "Switch off restoring?",
+        "checking": "Checking whether a restore of this customer is running.",
+        "running": "A restore of this customer is running. After this change its progress, cancel and undo answer that the feature is off.",
+        "unknown": "It could not be checked whether a restore of this customer is running. If one is, its progress, cancel and undo answer after this change that the feature is off."
+      },
+      "issue": {
+        "stale": "Someone else changed the plan while you had this open, so nothing was changed. The page shows the plan as it is now.",
+        "unknown_plan": "Nothing was saved: this plan no longer exists.",
+        "unknown_feature": "Nothing was saved: this feature no longer exists.",
+        "key": {
+          "required": "Type the name of the limit.",
+          "invalid_key": "Begin with a lowercase letter; then letters, digits and _, with dots between the parts."
+        }
+      }
     },
     "billingTab": {
       "state": "State",

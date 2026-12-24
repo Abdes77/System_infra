@@ -4,7 +4,7 @@
 import { useTranslation } from '@erp/i18n';
 import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { meQuery, tenantQuery } from '../../api';
 import { AuditTab } from './audit';
@@ -19,11 +19,20 @@ import { UsageTab } from './usage';
 const TABS = ['overview', 'members', 'configuration', 'plan', 'billing', 'audit', 'usage'] as const;
 type Tab = (typeof TABS)[number];
 
-export function TenantPage({ tenantId }: { tenantId: string }) {
+/** `?tab=` of `/tenants/<id>`; anything else is dropped. */
+export function validateTenantSearch(raw: Record<string, unknown>): { tab?: Tab } {
+  const tab = TABS.find((key) => key === raw.tab);
+  return tab ? { tab } : {};
+}
+
+export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: Tab | undefined }) {
   const { t } = useTranslation('admin');
   const me = useQuery(meQuery());
   const tenant = useQuery({ ...tenantQuery(tenantId), refetchOnMount: false, retryOnMount: false });
-  const [tab, setTab] = useState<Tab>('overview');
+  const navigate = useNavigate();
+  // The clicked tab is drawn at once; the address follows, and a new address wins.
+  const [shown, setShown] = useState({ address: tab, tab });
+  if (shown.address !== tab) setShown({ address: tab, tab });
   const data = tenant.data;
   if (tenant.isError) {
     return (
@@ -37,6 +46,22 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
   }
   if (!data) return null;
   const permissions = me.data?.permissions ?? [];
+  const allowed = TABS.filter(
+    (key) =>
+      (key !== 'audit' || permissions.includes('audit.read')) &&
+      (key !== 'usage' || permissions.includes('usage.read')),
+  );
+  // An address that names no tab, an unknown one or one the role may not see opens the overview.
+  const open: Tab = shown.tab && allowed.includes(shown.tab) ? shown.tab : 'overview';
+  const choose = (next: string) => {
+    setShown({ address: tab, tab: next as Tab });
+    void navigate({
+      to: '/tenants/$tenantId',
+      params: { tenantId },
+      search: () => ({ tab: next as Tab }),
+      replace: true,
+    });
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -49,13 +74,10 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
         <h1 className="text-xl font-semibold">{data.name}</h1>
         <StatusBadge status={data.status} />
       </div>
-      <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
-        <TabsList>
-          {TABS.filter(
-            (key) =>
-              (key !== 'audit' || permissions.includes('audit.read')) &&
-              (key !== 'usage' || permissions.includes('usage.read')),
-          ).map((key) => (
+      <Tabs value={open} onValueChange={choose}>
+        {/* Seven tabs do not fit a phone in one line: they wrap, each high enough to touch. */}
+        <TabsList className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto max-md:[&_button]:min-h-11">
+          {allowed.map((key) => (
             <TabsTrigger key={key} value={key}>
               {t(`tenant.tabs.${key}`)}
             </TabsTrigger>
