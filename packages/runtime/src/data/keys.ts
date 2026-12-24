@@ -1,7 +1,7 @@
 // Query keys: `['records', tenantId, typeId, kind, query]`. The tenant and the type come first so
 // that one prefix reaches every cached query of a type, and a tenant switch never reads the
 // previous tenant's entries.
-import type { RecordsQuery, TotalsQuery } from '@erp/blocks';
+import type { InboxLeadFilter, RecordsQuery, TotalsQuery } from '@erp/blocks';
 
 export const ME_KEY = ['me'] as const;
 
@@ -73,6 +73,21 @@ export const timelineKey = (
 // `['meetings', tenantId, ...]`. Not under `records`, so the device copy never stores customers'
 // messages; the tenant is the second part, so the feed's `all` and `reset` reach them.
 export const inboxPrefix = (tenantId: string) => ['inbox', tenantId] as const;
+
+/** The list of leads under one filter; its three entries are those of `inbox/pages.ts`. */
+export const inboxLeadsKey = (tenantId: string, filter: InboxLeadFilter) =>
+  [...inboxPrefix(tenantId), 'leads', filter] as const;
+
+/** The messages of a lead; its three entries are those of `inbox/pages.ts`. */
+export const inboxTimelineKey = (tenantId: string, leadId: string) =>
+  [...inboxPrefix(tenantId), 'timeline', leadId] as const;
+
+/** What is read beside a lead's messages: its record (`row`) and its conversations. */
+export const inboxLeadKey = (tenantId: string, leadId: string) =>
+  [...inboxPrefix(tenantId), 'lead', leadId] as const;
+
+/** The reply options of every conversation; the conversation's id follows. */
+export const inboxReplyKey = (tenantId: string) => [...inboxPrefix(tenantId), 'reply'] as const;
 
 export const meetingsPrefix = (tenantId: string) => ['meetings', tenantId] as const;
 

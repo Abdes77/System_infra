@@ -52,11 +52,15 @@ describe('the members `inbox` and `meetings` of the runtime', () => {
     mounted = await mountRuntime(api, <Members />);
     return mounted;
   };
+  const AI = ['takeOver', 'release', 'approveDraft', 'discardDraft'] as const;
+  const FILES = ['useFiles', 'fileLink'] as const;
+  const offered = (...names: (keyof InboxAccess)[]) =>
+    names.filter((name) => inbox && name in inbox);
   const without = (...keys: string[]) => ALL.filter((key) => !keys.includes(key));
 
   it('are there with their feature and the client’s namespace', async () => {
     await mount(apiOf(CLIENT, ALL, { customize: true }));
-    expect(inbox).toEqual({ ai: true, files: true, mayCustomize: true });
+    expect(inbox).toMatchObject({ ai: true, files: true, mayCustomize: true });
     expect(meetings).toEqual({ timeZoneOfMember: ZONE, mayCustomize: true });
   });
 
@@ -81,13 +85,19 @@ describe('the members `inbox` and `meetings` of the runtime', () => {
   });
 
   it('`ai` follows the feature `inbox.ai.reply`', async () => {
+    await mount(apiOf(CLIENT, ALL));
+    expect(offered(...AI, ...FILES)).toEqual([...AI, ...FILES]);
+    await mounted?.unmount();
     await mount(apiOf(CLIENT, without('inbox.ai.reply')));
     expect(inbox).toMatchObject({ ai: false, files: true });
+    // Its calls are absent, not refused.
+    expect(offered(...AI, ...FILES)).toEqual(FILES);
   });
 
   it('`files` follows the feature `files.attachments` and the client’s `files`', async () => {
     await mount(apiOf(CLIENT, without('files.attachments')));
     expect(inbox).toMatchObject({ ai: true, files: false });
+    expect(offered(...AI, ...FILES)).toEqual(AI);
     await mounted?.unmount();
     await mount(apiOf({ inbox: {}, schedule: {} }, ALL));
     expect(inbox).toMatchObject({ ai: true, files: false });
@@ -113,14 +123,14 @@ describe('the members `inbox` and `meetings` of the runtime', () => {
       me: { get: async () => ({ ...meOf(), features, grants }) },
     } as unknown as RuntimeApi;
     const { client } = await mount(api);
-    expect(inbox).toEqual({ ai: true, files: true, mayCustomize: false });
+    expect(inbox).toMatchObject({ ai: true, files: true, mayCustomize: false });
     features = without('inbox.ai.reply', 'schedule.core');
     grants = { customize: true };
     await act(async () => {
       await client.refetchQueries({ queryKey: ME_KEY });
     });
     await flush();
-    expect(inbox).toEqual({ ai: false, files: true, mayCustomize: true });
+    expect(inbox).toMatchObject({ ai: false, files: true, mayCustomize: true });
     expect(meetings).toBeNull();
   });
 
