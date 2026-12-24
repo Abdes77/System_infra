@@ -191,6 +191,17 @@ describe('a module the workspace does not have', () => {
     listed = [plan.full];
     expect(await toldTo('admin')).toBe('plan');
   });
+
+  it('is told on a plan staff did not make public, which lacks it, in a trial too', async () => {
+    const mock = { mock: { url: 'http://unused.test' } } as Parameters<typeof testPlan>[0];
+    const lacking = await testPlan(mock, 'lkprivate', { features: ['core'], public: false });
+    listed = [...listed, lacking];
+    expect((await myPlans()).map((p) => p.key)).not.toContain(lacking);
+    await set({ planKey: lacking });
+    expect(await toldTo('admin')).toBe('plan');
+    await set({ planKey: lacking, trialOff: [FEATURE] });
+    expect(await toldTo('admin')).toBe('plan');
+  });
 });
 
 describe('plan, trial and switched off by staff', () => {

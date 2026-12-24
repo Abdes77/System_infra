@@ -11,6 +11,7 @@ import { setPublicPlansForTests } from '../../src/shell/plans.ts';
 import type { ShellEntry } from '../../src/shell/registry.ts';
 import { type StripeMock, testPlan } from '../billing/support.ts';
 import { supportSession } from '../device/support.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import { COMPANY, crmWorkspace, objectOf, type Workspace } from '../procedures/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { entry, freshApp, moduleOf, putInState, shellAnswer } from './support.ts';
@@ -128,6 +129,38 @@ describe('shell.module', () => {
   it('gives no current price for a plan in force that is not public', async () => {
     listed = [plan.pro];
     expect((await ask(ws.members.admin.session)).current).toBeNull();
+  });
+
+  it('never names a plan in force that is not public, nor its price, whether it has the module or not', async () => {
+    const { session } = ws.members.admin;
+    const made = (prefix: string, features: string[]) =>
+      testPlan({ mock }, prefix, { features, unitAmount: 7777, public: false });
+    const lacks = await made('mdhiddenlacks', ['core']);
+    const holds = await made('mdhiddenholds', ['core', FEATURE]);
+    listed = [...listed, lacks, holds];
+    const told = async (planKey: string, trialOff: string[] | null) => {
+      await putInState(ws.tenantId, { planKey, trialOff });
+      const answers = [
+        await moduleOf(session, ws.host, 'module'),
+        (await shellAnswer(session, ws.host)).menu.find((e) => e.key === 'module') ?? null,
+      ];
+      const text = JSON.stringify(answers);
+      expect(text).not.toContain(planKey);
+      expect(text).not.toContain('7777');
+    };
+    await told(lacks, null);
+    expect((await ask(session)).plans.map((p) => p.key)).toEqual([plan.pro, plan.big]);
+    await told(lacks, [FEATURE]);
+    await told(holds, [FEATURE]);
+    await overrideFeatures(ws.tenantId, { [FEATURE]: false });
+    try {
+      await told(holds, null);
+    } finally {
+      await platformSql(
+        'update platform.tenant_overrides set features = features - $2 where tenant_id = $1::uuid',
+        [ws.tenantId, FEATURE],
+      );
+    }
   });
 
   it('for a trial names the plan in force alone, with its price', async () => {
