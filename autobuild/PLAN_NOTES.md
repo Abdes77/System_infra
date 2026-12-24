@@ -56,3 +56,8 @@ Decided by default: section 5 of `TADP-types.md`; a recorded full `pnpm verify` 
 8. Q41.1310: `DEFAULTS` has no `split`, it is `splitBudget`. Q41.1324: begin and done of TADS set `due_at`.
 9. Q41.1320 divides the tenant's budget: corrected to what lead finding leaves of it (11c writes the DECISIONS line).
 10. KAD6a: 10,000 histories through the product's pure functions, 1,000 and all planted faults through the real pipeline. `accept:run --only verify` stops at 1,000 s: the recorded full run stands in.
+
+## Google's country surcharges (board order 484, 24 December 2026)
+
+Google bills some countries' surcharges on top of what it reports as spent. No rule of this track adds a place to a campaign, and none compares "spent" with
+the prepaid balance: pacing compares it with the account's limit. The margin for the bill is the money track's figure (TADY, TADS). TADPS14 checks that this stays so.
