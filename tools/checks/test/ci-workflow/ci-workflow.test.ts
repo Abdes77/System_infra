@@ -268,11 +268,12 @@ const CI_REVIEWED: Tree = {
         }),
       ],
     },
-    e2e: {
+    browser: {
       ...MACHINE,
-      'timeout-minutes': '45',
+      'timeout-minutes': '30',
+      strategy: { 'fail-fast': 'false', matrix: { shard: '[1, 2, 3]' } },
       concurrency: {
-        group: 'e2e-${{ github.ref }}',
+        group: 'e2e-${{ github.ref }}-${{ matrix.shard }}',
         'cancel-in-progress': "${{ github.ref != 'refs/heads/main' }}",
       },
       services: SERVICES,
@@ -284,7 +285,18 @@ const CI_REVIEWED: Tree = {
           'pnpm exec playwright install --with-deps chromium',
         ),
         SETUP,
-        step('Browser suite', 'pnpm test:e2e'),
+        step('Browser suite', 'node tools/e2e/shard.mjs ${{ matrix.shard }}/3'),
+      ],
+    },
+    e2e: {
+      needs: 'browser',
+      if: 'always()',
+      ...MACHINE,
+      'timeout-minutes': '5',
+      steps: [
+        step('Every part passed', 'test "$BROWSER" = success', {
+          env: { BROWSER: '${{ needs.browser.result }}' },
+        }),
       ],
     },
     migrate: {
@@ -373,14 +385,28 @@ type Jobs = Record<string, Job>;
 const jobsOf = (w: Tree) => w.jobs as Jobs;
 const text = (value: unknown) => JSON.stringify(value) ?? '';
 
+/** Whether the job runs `command` for shard 1 to n of n, and is red when one of them fails. */
+function runsEveryShard(job: Job, command: string): boolean {
+  const { strategy, steps } = job;
+  const shard = String((strategy?.matrix as Tree | undefined)?.shard);
+  const n = shard.split(',').length;
+  return (
+    n > 1 &&
+    shard === `[${Array.from({ length: n }, (_, i) => i + 1).join(', ')}]` &&
+    isDeepStrictEqual(Object.keys(strategy?.matrix as Tree), ['shard']) &&
+    steps.at(-1)?.run === `${command} \${{ matrix.shard }}/${n}` &&
+    [job, ...steps].every((part) => !('if' in part) && !('continue-on-error' in part))
+  );
+}
+
 /** The rules that hold whatever else changes; whoever edits the literals above meets them. */
 const RULES: Record<string, (ci: Tree, hourly: Tree) => boolean> = {
   // pull_request_target and workflow_run would give a pull request the secrets of main.
   'ci.yml starts on pushes to main and on every pull request, on nothing else': (ci) =>
     isDeepStrictEqual(ci.on, { push: { branches: '[main]' }, pull_request: null }),
-  // Pull requests wait for the check of this name: a second one could stand in for it.
-  'no job of any workflow but the gate is keyed or named verify': (ci, hourly) =>
-    !('verify' in jobsOf(hourly)) &&
+  // Pull requests wait for the checks of these names: a second one could stand in for it.
+  'no job of any workflow but the gates is keyed or named verify or e2e': (ci, hourly) =>
+    ['verify', 'e2e'].every((gate) => !(gate in jobsOf(hourly))) &&
     [ci, hourly].every((w) => Object.values(jobsOf(w)).every((j) => !('name' in j))),
   // GitHub takes a skipped job for a passed one: the gate must run and be red, not be skipped.
   'verify always runs, needs every part and wants a success of each': (ci) => {
@@ -396,31 +422,41 @@ const RULES: Record<string, (ci: Tree, hourly: Tree) => boolean> = {
       })
     );
   },
+  'e2e always runs, needs every part and wants their success': (ci) => {
+    const { needs, if: when, steps } = jobsOf(ci).e2e as Job;
+    return (
+      needs === 'browser' &&
+      when === 'always()' &&
+      steps.length === 1 &&
+      steps[0]?.run === 'test "$BROWSER" = success' &&
+      isDeepStrictEqual(steps[0]?.env, { BROWSER: '${{ needs.browser.result }}' })
+    );
+  },
   'static runs every phase of verify but the tests': (ci) =>
     PHASE_NAMES.filter((n: string) => n !== 'ensure' && n !== 'test').every((n: string) =>
       (jobsOf(ci).static as Job).steps.some(
         (s) => s.run === `node tools/verify.mjs --only ${n}` && !('if' in s),
       ),
     ),
-  'tests runs shard 1 to n of n': (ci) => {
-    const { strategy, steps } = jobsOf(ci).tests as Job;
-    const shard = String((strategy?.matrix as Tree | undefined)?.shard);
-    const n = shard.split(',').length;
-    return (
-      n > 1 &&
-      shard === `[${Array.from({ length: n }, (_, i) => i + 1).join(', ')}]` &&
-      isDeepStrictEqual(Object.keys(strategy?.matrix as Tree), ['shard']) &&
-      steps.at(-1)?.run === `node tools/verify.mjs --only test --shard \${{ matrix.shard }}/${n}`
-    );
-  },
+  'tests runs shard 1 to n of n': (ci) =>
+    runsEveryShard(jobsOf(ci).tests as Job, 'node tools/verify.mjs --only test --shard'),
+  'browser runs shard 1 to n of n': (ci) =>
+    runsEveryShard(jobsOf(ci).browser as Job, 'node tools/e2e/shard.mjs'),
   // They run the code of a pull request.
   'no secret in a job before migrate': (ci) =>
-    ['static', 'tests', 'verify', 'e2e'].every((j) => !/\bsecrets\b/.test(text(jobsOf(ci)[j]))),
-  // One group for all would cancel other pull requests; a cancelled run on main stops a release.
-  'the concurrency group of e2e names github.ref, and main is not cancelled': (ci) => {
-    const { group, 'cancel-in-progress': cancel } = (jobsOf(ci).e2e as Job).concurrency as Tree;
+    ['static', 'tests', 'verify', 'browser', 'e2e'].every(
+      (j) => jobsOf(ci)[j] && !/\bsecrets\b/.test(text(jobsOf(ci)[j])),
+    ),
+  // One group for all would cancel other pull requests, one for the parts of a run each other; a
+  // cancelled run on main stops a release.
+  'the concurrency group of browser names github.ref and the shard, and main is not cancelled': (
+    ci,
+  ) => {
+    const { group, 'cancel-in-progress': cancel } = (jobsOf(ci).browser as Job).concurrency as Tree;
     return (
-      text(group).includes('${{ github.ref }}') && text(cancel).includes("!= 'refs/heads/main'")
+      text(group).includes('${{ github.ref }}') &&
+      text(group).includes('${{ matrix.shard }}') &&
+      text(cancel).includes("!= 'refs/heads/main'")
     );
   },
   // `always()` or `!cancelled()` would release a commit whose tests failed.
@@ -526,9 +562,21 @@ describe('the copies', () => {
     ['verify:', LIMIT, '    strategy:\n      matrix:\n        a: [1]\n    timeout-minutes'],
     ['verify:', LIMIT, '    env:\n      BASH_ENV: x\n    timeout-minutes'],
     ['verify:', 'if: always()', 'if: always()\u00a0'],
-    ['e2e:', LIMIT, '    "if": false\n    timeout-minutes'],
-    ['e2e:', 'actions/checkout@v4\n', 'actions/checkout@v4\n        with:\n          ref: main\n'],
-    ['e2e:', 'pnpm test:e2e', 'pnpm test:e2e || true'],
+    ['browser:', LIMIT, '    "if": false\n    timeout-minutes'],
+    [
+      'browser:',
+      'actions/checkout@v4\n',
+      'actions/checkout@v4\n        with:\n          ref: main\n',
+    ],
+    ['browser:', '/3\n', '/3 || true\n'],
+    ['browser:', '/3\n', '/3 --list\n'],
+    ['browser:', '/3\n', '/3\n        continue-on-error: true\n'],
+    ['browser:', '    strategy:', '    continue-on-error: true\n    strategy:'],
+    ['browser:', '    strategy:', '    if: false\n    strategy:'],
+    ['browser:', LIMIT, '    needs: static\n    timeout-minutes'],
+    ['browser:', 'pnpm db:setup\n', 'pnpm db:setup || true\n'],
+    ['e2e:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
+    ['e2e:', 'if: always()', 'if: always()\u00a0'],
     ['migrate:', 'actions/checkout@v4\n', 'actions/checkout@v4\n        with:\n          ref: x\n'],
     ['migrate:', "== 'push'\n", "== 'push'\n      || always()\n"],
     ['migrate:', "== 'push'\n", "== 'push'\n    if: always()\n"],
@@ -558,21 +606,41 @@ describe('the copies', () => {
     ['ci.yml starts', 'on:', '  pull_request:\n', '  pull_request:\n  pull_request_target:\n'],
     ['ci.yml starts', 'on:', '  pull_request:\n', '  pull_request:\n    paths: [a]\n'],
     ['ci.yml starts', 'on:', '    branches: [main]\n', ''],
-    ['no job of any', 'e2e:', LIMIT, '    name: verify\n    timeout-minutes'],
+    ['no job of any', 'browser:', LIMIT, '    name: verify\n    timeout-minutes'],
+    ['no job of any', 'browser:', LIMIT, '    name: e2e\n    timeout-minutes'],
     ['verify always', 'verify:', '    if: always()\n', ''],
     ['verify always', 'verify:', 'if: always()', 'if: ${{ !cancelled() }}'],
     ['verify always', 'verify:', '[static, tests]', '[static]'],
     ['verify always', 'verify:', ' && test "$TESTS" = success', ''],
     ['verify always', 'verify:', '"$TESTS" = success', '"$TESTS" != failure'],
     ['verify always', 'verify:', 'needs.tests.result', 'needs.static.result'],
+    ['e2e always', 'e2e:', '    if: always()\n', ''],
+    ['e2e always', 'e2e:', 'if: always()', 'if: ${{ !cancelled() }}'],
+    ['e2e always', 'e2e:', 'needs: browser', 'needs: static'],
+    ['e2e always', 'e2e:', 'test "$BROWSER" = success', 'true'],
+    ['e2e always', 'e2e:', '"$BROWSER" = success', '"$BROWSER" != failure'],
+    ['e2e always', 'e2e:', 'needs.browser.result', 'needs.static.result'],
     ['static runs', 'static:', '--only lint', '--only check'],
     ['tests runs', 'tests:', '[1, 2, 3]', '[1, 2]'],
     ['tests runs', 'tests:', '[1, 2, 3]', '[1, 3, 3]'],
     ['tests runs', 'tests:', '[1, 2, 3]', '[1, 2, 3]\n        exclude:\n          - shard: 2'],
     ['tests runs', 'tests:', '${{ matrix.shard }}/3', '1/3'],
-    ['no secret', 'e2e:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
-    ['the concurrency group', 'e2e:', 'group: e2e-${{ github.ref }}', 'group: e2e'],
-    ['the concurrency group', 'e2e:', "${{ github.ref != 'refs/heads/main' }}", 'true'],
+    ['tests runs', 'tests:', '    strategy:', '    if: false\n    strategy:'],
+    ['tests runs', 'tests:', '/3\n', '/3\n        continue-on-error: true\n'],
+    ['browser runs', 'browser:', '[1, 2, 3]', '[1, 2]'],
+    ['browser runs', 'browser:', '[1, 2, 3]', '[1, 3, 3]'],
+    ['browser runs', 'browser:', '[1, 2, 3]', '[1, 2, 3, 4]'],
+    ['browser runs', 'browser:', '[1, 2, 3]', '[1, 2, 3]\n        exclude:\n          - shard: 2'],
+    ['browser runs', 'browser:', '${{ matrix.shard }}/3', '${{ matrix.shard }}/4'],
+    ['browser runs', 'browser:', '${{ matrix.shard }}/3', '1/3'],
+    ['browser runs', 'browser:', '    strategy:', '    if: false\n    strategy:'],
+    ['browser runs', 'browser:', '    strategy:', '    continue-on-error: true\n    strategy:'],
+    ['browser runs', 'browser:', '/3\n', '/3\n        continue-on-error: true\n'],
+    ['browser runs', 'browser:', '/3\n', '/3\n        if: matrix.shard != 2\n'],
+    ['no secret', 'browser:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
+    ['the concurrency group', 'browser:', '${{ github.ref }}-', ''],
+    ['the concurrency group', 'browser:', '-${{ matrix.shard }}', ''],
+    ['the concurrency group', 'browser:', "${{ github.ref != 'refs/heads/main' }}", 'true'],
     ['a release only', 'migrate:', '    if: ', '    if: always() && '],
     ['a release only', 'deploy:', '    if: ', '    if: always() && '],
     ['a release only', 'migrate:', 'needs: verify', 'needs: static'],
@@ -591,6 +659,7 @@ describe('the copies', () => {
     ['the hourly run', 'group: generated-migrations', 'group: release-${{ github.ref }}'],
     ['no job of any', '    timeout-minutes', '    name: verify\n    timeout-minutes'],
     ['no job of any', '  generated:\n', '  verify:\n    steps:\n      - run: a\n  generated:\n'],
+    ['no job of any', '  generated:\n', '  e2e:\n    steps:\n      - run: a\n  generated:\n'],
   ])('generated-migrations.yml: "%s ..." is broken by %j changed to %j', (rule, from, to) => {
     const found = faults(CI, change(GENERATED, 'on:', from, to));
     expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
@@ -609,6 +678,16 @@ describe('the copies', () => {
           STATIC === 'success' && TESTS === 'success',
         );
       }
+    }
+  });
+
+  it('let the step of e2e pass only when every part of the browser suite is a success', () => {
+    const command = String(jobsOf(parse(CI)).e2e?.steps[0]?.run);
+    for (const BROWSER of ['success', 'failure', 'cancelled', 'skipped', '']) {
+      const { status } = spawnSync('bash', ['-e', '-c', command], {
+        env: { PATH: process.env.PATH, BROWSER },
+      });
+      expect(status === 0, `browser ${BROWSER}`).toBe(BROWSER === 'success');
     }
   });
 });

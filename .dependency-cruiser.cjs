@@ -14,6 +14,7 @@ const folders = [
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
+  'packages/automations',
   'packages/blocks',
   'packages/blocks-staff',
   'packages/builder',
@@ -26,6 +27,7 @@ const folders = [
   'packages/formula',
   'packages/i18n',
   'packages/inbox-widget-client',
+  'packages/intake',
   'packages/jobs',
   'packages/knowledge',
   'packages/ledger',
@@ -73,6 +75,7 @@ const allowed = {
   'packages/inbox-widget-client': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
+  'packages/automations': [],
   'packages/ads-wire-tiktok': [],
   'packages/db': [],
   'packages/egress': [],
@@ -91,6 +94,8 @@ const allowed = {
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
   'packages/ledger': [],
+  // Understanding tables (TIMPKS01): browser-safe; only the currency and zone helpers of money.
+  'packages/intake': [T('money')],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
@@ -257,6 +262,8 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
+  if (f === 'packages/intake') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
@@ -265,20 +272,25 @@ const fromPattern = (f) => (f.startsWith('apps/') ? `^${esc(f)}/` : `^${esc(f)}/
 const forbidden = [];
 for (const f of folders) {
   const rules = new Map((allowed[f] ?? []).map(([t, o]) => [t, o]));
+  // One rule per folder for everything it may not import at all, not one per pair, in one short
+  // expression: at each start the tool parses the expressions of all rules, which took most of a
+  // small run. tools/checks/imports.mjs names the pair (`not-allowed:ui->db`) with `folderOf`.
+  const closed = folders.filter((t) => t !== f && !rules.has(t));
+  if (closed.length > 0) {
+    forbidden.push({
+      name: `not-allowed:${short(f)}`,
+      comment: `${f} may not import these folders (ARCHITECTURE section 2)`,
+      severity: 'error',
+      from: { path: fromPattern(f) },
+      to: { path: `^(@erp|apps|packages)/(${closed.map((t) => esc(short(t))).join('|')})(/|$)` },
+    });
+  }
   for (const t of folders) {
-    if (t === f) continue;
     const opts = rules.get(t);
+    if (t === f || !opts) continue;
     const to = { path: `^${inFolder(t)}` };
     const from = { path: fromPattern(f) };
-    if (opts === undefined) {
-      forbidden.push({
-        name: `not-allowed:${short(f)}->${short(t)}`,
-        comment: `${f} may not import ${t} (ARCHITECTURE section 2)`,
-        severity: 'error',
-        from,
-        to,
-      });
-    } else if (opts.subs) {
+    if (opts.subs) {
       forbidden.push({
         name: `subpath:${short(f)}->${short(t)}`,
         comment: `${f} reaches ${t} only through /${opts.subs.join(' and /')}`,
@@ -466,5 +478,9 @@ const ruleSet = {
   },
 };
 
+/** The folder a module belongs to, by the pattern the rules use (`inFolder`), or undefined. */
+const folderOf = (module) => folders.find((f) => new RegExp(`^${inFolder(f)}`).test(module));
+
 module.exports = { ...ruleSet };
 Object.defineProperty(module.exports, 'folders', { value: folders, enumerable: false });
+Object.defineProperty(module.exports, 'folderOf', { value: folderOf, enumerable: false });

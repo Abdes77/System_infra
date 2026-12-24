@@ -9,7 +9,7 @@ import {
   type RouteModule,
   routes,
 } from '@erp/server';
-import { assertEgressConfig } from '@erp/server/adapters';
+import { assertEgressConfig, assertTaxProviderConfig } from '@erp/server/adapters';
 import { afterAnswerDone, assertSigninConfig } from '@erp/server/auth';
 import { SHUTDOWN_GRACE_MS, shutdown } from '@erp/server/shutdown';
 import { serve } from '@hono/node-server';
@@ -77,6 +77,14 @@ export async function start(port: number): Promise<void> {
   }
   try {
     assertSigninConfig();
+  } catch (error) {
+    console.error(
+      `client API refuses to start: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exit(1);
+  }
+  try {
+    assertTaxProviderConfig();
   } catch (error) {
     console.error(
       `client API refuses to start: ${error instanceof Error ? error.message : String(error)}`,

@@ -48,11 +48,13 @@ import { BULK_BATCH_ROWS, SLICE_MS } from '../limits/bulk.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import {
   type DryRow,
+  dryRowOf,
   fieldKeys,
   type HeaderColumn,
   IMPORT_MAX_ERRORS,
   type ImportError,
   type ImportMode,
+  importEntities,
   isBlankRow,
   lockedFields,
   matchFieldOf,
@@ -62,6 +64,7 @@ import {
   RECORDS_IMPORT_JOB,
   readHeader,
   readRow,
+  resolveEntities,
   rowErrors,
   UUID,
   writeCommandRow,
@@ -387,6 +390,10 @@ export async function runImport(
   );
   const claimed = async (commandId: string) => (await claimedIds(ctx.db, [commandId])).size > 0;
   const locked = lockedFields(rule);
+  // The tenant's legal entities as they are for this slice, when the file has such a column or an
+  // overtaken row must be checked as the store would.
+  const entities = await importEntities(ctx.db, type, columns, locked, match !== undefined);
+  const importedBy = { schema: access.schema, actor: { userId: row.created_by } };
   const sameValue = match ? linesByMatch(lines, columns, match) : null;
   /** What to check `line` against when a later row of its match value is written, by any run. */
   const overtaken = async (line: Line): Promise<DryRow | undefined> => {
@@ -394,7 +401,9 @@ export async function runImport(
     const later = (value === null ? [] : (sameValue?.get(value) ?? [])).flatMap((l) =>
       l.index > line.index && l.commandId ? [l.commandId] : [],
     );
-    return (await claimedIds(ctx.db, later)).size > 0 ? { rule, locked } : undefined;
+    return (await claimedIds(ctx.db, later)).size > 0
+      ? dryRowOf(importedBy, type, rule, locked, entities)
+      : undefined;
   };
   const keyOf = fieldKeys(type);
   const found: ImportError[] = [];
@@ -422,7 +431,13 @@ export async function runImport(
     if (isBlankRow(line.cells)) continue;
     // Written by an earlier run (its claim committed with the row).
     if (done.has(line.commandId)) continue;
-    const parsed = readRow(columns, line.cells, keyOf);
+    const parsed = resolveEntities(
+      readRow(columns, line.cells, keyOf),
+      columns,
+      entities,
+      locked,
+      keyOf,
+    );
     if (parsed.errors.length > 0) {
       failed += 1;
       for (const e of parsed.errors) found.push({ row: rowNumber, ...e });

@@ -36,6 +36,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 | `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
 | `packages/experiment-rules` | the arithmetic of tests of everything: how far a version is ahead, the verdict, the limits on acts, which version acts and what a test does next (track TAB7, "Tests of everything" below) | pure (no app or package imports it yet) |
+| `packages/intake` | understanding tables: column kinds, header matching, the import plan, its transforms and the proposal by rules (track TIMPK, section 6j) | pure (browser and server; no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -50,6 +51,7 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
+automations   -> (none)
 experiment-rules -> ads-signals
 ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
@@ -57,6 +59,7 @@ ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
 ledger        -> (none)
 purchasing    -> (none)
+intake        -> money             (track TIMPK, section 6j)
 einvoice      -> (none)
 workflow      -> (none)
 records       -> db
@@ -134,6 +137,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `packages/intake` imports only `@erp/money` of the workspace (not even `@erp/script-sdk`) and, outside it,
+  `zod`, `date-fns`, `@date-fns/utc`, `@date-fns/tz`, `libphonenumber-js`, `leven` and `@noble/hashes`; no
+  package may import it yet, only `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`
+  (track TIMPK); TIMPS adds `server`.
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
@@ -141,6 +148,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
   `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
+- `packages/automations` imports nothing and has no dependency; no package may import it yet; TSI1 lets
+  `server` import it.
 - `packages/experiment-rules` imports `@erp/ads-signals` only (`compareRates`, in `src/rates.ts`); no app and
   no package imports it yet, and its `test/imports.test.ts` keeps `src` to its own files and that one (track TAB7).
 - `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
@@ -1834,6 +1843,72 @@ The tests (`pnpm test packages/ads-signals`):
   compared under happy-dom, under node and in two child processes with another time zone and locale.
 - `imports.test.ts`, `source.test.ts` and `surface.test.ts` guard the imports, the allowed operations and
   the exported names.
+
+## 6j. Understanding tables (track TIMPK)
+
+The design is `docs/design/part-40.md` (14.1 and 14.3). `packages/intake` (`@erp/intake`) takes the tables a
+file or a source holds and says what is in them and how they could become records. It is pure and browser-safe
+(no Node module, no clock, no randomness, no I/O), has `"sideEffects": false`, one entry (`src/index.ts`, 13
+values, `test/surface.test.ts`) and imports only `@erp/money` of the workspace; its packages are `zod`,
+`date-fns`, `@date-fns/utc`, `@date-fns/tz`, `libphonenumber-js`, `leven` and `@noble/hashes`. No app or
+package imports it yet, so nothing changes for people using the app. The data goes one way: columns (a
+`SourceTable`) -> profiles -> matches -> plan -> rows. The types are all in `src/types.ts`; a `Cell` is a text
+or `null`.
+
+- `assertTable(table)`: throws a `TypeError` naming the first broken rule of the table shape (column names not
+  empty and not repeated, every row as long as the columns, every cell a text or `null`); the message holds no
+  cell.
+- `detectColumns(table, { sampleRows })`: one `ColumnProfile` per column (kind, confidence, format, at most five
+  examples), judged on the cells alone, at most 1,000 filled cells spread evenly over the table unless
+  `sampleRows` says otherwise. The narrow kinds are tried first. Yes/no, addresses, telephone numbers, dates,
+  numbers and amounts need 95 % of the sample; one cell over 255 characters or with a line break makes a text
+  column `longText`. A decimal or group sign the cells leave open is left out. Day or month first is not left
+  out: `format.date` is then day first and `format.dateAlternatives` lists every order that fits, so a caller
+  that reads `date` alone reads a guess.
+- `loadDictionary(languages)`: the headers of the named languages by concept (`dictionaries/en.json`,
+  `sv.json`), frozen; a language without a file adds nothing.
+- `normalizeHeader(text)`: lower case, accents folded, every run of anything but letters and digits one space,
+  trimmed.
+- `matchHeaders(profiles, target, dictionary)`: which field each column fills and why: the key or a label
+  (score 1), a concept of the dictionary (0.9), a misspelling of a key or label (at least 0.85 alike, scored
+  0.8 x the likeness), and for a column without a header alone the one free `email`, `phone` or `url` field of
+  its kind (0.6). A field goes to one column; a tie, a field that is not writable and a header that nobody
+  knows leave it open.
+- `rankTypes(profiles, targets, dictionary)`: the types by the mean score of the columns with data, best first,
+  ties in the order given.
+- `planSchema`: the zod shape of an `IntakePlan` (version 1), strict at every depth, with its limits (50
+  objects, 200 fields, 2,000 map entries, 524,288 bytes of JSON). The `path` of its errors holds the keys of
+  option maps, which are texts of cells, so nobody logs it.
+- `planIssues(plan, { tables, targets })`: what is wrong with a plan against the tables and the workspace, each
+  `{ path, code, level }` in the order of the plan; two codes are warnings (`required_not_mapped`,
+  `column_not_used`). Its paths hold no cell.
+- `loadOrder(plan)`: the sources in levels so that every reference points to an earlier level; a reference of
+  an object to itself is filled later. Objects in a cycle, and those that point to them, are one last level
+  without that promise; `planIssues` reports the cycle as an error.
+- `applyPlan(object, columns, row, { defaultCountry, defaultCurrency })`: one row under one object of a plan:
+  the values, the issues and whether the row is skipped. It runs the fourteen transforms of
+  `src/transforms.ts` and never throws for a plan that passed `planSchema` and any row. What it prepares is
+  cached by the `object` and `columns` passed, so both are read as fixed; a changed plan is passed as a copy.
+- `proposePlan({ tables, targets, dictionary, hints, types })`: a valid plan and the `open` questions, without
+  the AI. A table gets a type when its best score is at least 0.45 (`MIN_SCORE`) and at least 0.05 above the
+  second (`MIN_MARGIN`, both in `src/propose.ts`), also with every key, label and concept counted alike and
+  without a bare `Name` column. `types` (table name to the `typeKey` of a target) gives a table its type, so
+  that a caller that knows it does not write the rules again; an unknown one is reported open as
+  `type_unknown` with `given`. A date whose order cannot be told is mapped day first and listed open as
+  `date_order`: the caller asks before it imports. References, choices, currencies, dates, new fields (only with
+  `allowNewFields`) and the size of the plan follow from there.
+- `tableSignature(table)`: the normalized column names, sorted, one a line.
+- `signatureHash(signature)`: its SHA-256 in hexadecimal, so that a file seen before is known again.
+
+What stays open on purpose: a column that could be two things, full names in one column (rules do not split
+them), a type that no score settles, and references without one target. A question costs a person less than a
+wrong value. The package holds no word of a template (M15): targets, their labels and their concepts come from
+the caller, and the dictionaries hold general words.
+
+Tests (`pnpm test packages/intake`): fixed cases per part, 61 fixture tables (a third of each group held out)
+and 21 fresh tables made without sight of the code, generated rows and tables that must never throw, and hostile
+inputs (`test/edge.test.ts`). KPIs: KIMP2a (column kinds), KIMP2b (mapping by rules) and KIMP9 (never throws),
+computed by `pnpm exec tsx tools/kpi/intake.ts`.
 
 ## 7. Permissions
 
@@ -3533,8 +3608,13 @@ the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migr
 `--shard` gives every file to one shard by a hash of its path, `tools/test/shards.test.ts` proves
 that together they are the whole run). Job `verify`, the name pull requests, `migrate` and
 `deploy` wait for, needs both, always runs and is red unless both ended in `success`. Further jobs:
-`migrate` (pushes to `main` only, when the migrator secret is set) and `e2e` (PostgreSQL 16,
-`E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per pull request, and one on `main`, at a time).
+`migrate` (pushes to `main` only, when the migrator secret is set) and `browser`, a matrix of three
+parts of the browser suite, each with a PostgreSQL 16, a database `erp_e2e` and servers of its own
+(`E2E_BROWSER=bundled`, `node tools/e2e/shard.mjs <n>/3`; no secret, no retry; per part one run per
+pull request, and one on `main`, at a time). `tools/e2e/shard.mjs` gives every spec file to one part
+by a hash of its path and runs `pnpm test:e2e` with them; `tools/test/e2e-shards.test.ts` proves that
+the parts are the whole suite, each file and test once. Job `e2e`, the name pull requests and
+`deploy` wait for, needs `browser`, always runs and is red unless every part ended in `success`.
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
 starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds
 every workflow file to its reviewed copy in `tools/checks/ci-workflow/`, byte for byte, and refuses
@@ -3543,7 +3623,7 @@ conditions, environments) and to the rules that say why, the `push` trigger limi
 alone (`docs/DECISIONS.md`, "Final build, track TCI") among them.
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
 skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or changed
-`testIgnore`, no retry or filter flag in a script, no axe scan that leaves something out. An
+`testIgnore`, no retry, filter or `--shard` flag in a script, no axe scan that leaves something out. An
 exception is an entry of `tools/e2e-gate-allow.json` (file, test, form, reason, review report;
 empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks at acceptance
 (suite `e2e-gate:reviewed`) and on pull requests into `main`.
@@ -4798,6 +4878,53 @@ whose status is neither `uploading` nor `failed`. The staff export (`tenants.exp
 of every stored file as `file_objects/<id>` and the count as `objects` in `manifest.json`; a live
 row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
 the store before the purge; `deleteTenant` run again succeeds.
+
+**Files kept for a job.** A job that brings in a file for a person keeps it in `tenant.file_objects`
+under the kind `intake_file`, a kind of its own: no procedure lists, serves or attaches it, so
+nobody can use it before it is judged (design: `docs/design/part-40-settings.md` 4.2; code:
+`packages/server/src/kept-files/`). Nothing calls these functions yet. Each names the workspace, the
+person and the kind in its changes, and what each promises is:
+
+- `keepBytes(db, actor, { fileId, name, bytes })` stores the bytes under the id the caller gives.
+  The type comes from the bytes and must be the one the name's extension stands for, the name is
+  cleaned, size and SHA-256 are stored, and it works on a copy of the bytes. It answers `ok` or
+  `file_type`, `file_size`, `empty`, `taken`; the same call twice leaves one file, and bytes that
+  were judged, or of another file, are never replaced.
+- `scanKept(db, actor, fileId)` answers `clean`, `infected`, `failed` or `pending`. It compares size
+  and hash of the stored object first and asks the scanner outside a transaction. `infected`, and
+  `failed` (stored bytes that differ, or no verdict 24 hours after the row was made), remove the
+  bytes and set `deleted_at`; such a file is never usable again.
+- `releaseForAttach(tx, fileIds, userId)` runs inside the caller's change and turns that person's
+  clean, unattached kept files into kind `attachment` with `created_at = now()`; it answers how
+  many. The ordinary save of a record then claims them.
+- `takeBack(db, actor, fileIds)` turns released files that no record claimed back into kept files.
+- `dropKept(db, actor, fileIds)` marks the rows deleted and then removes the bytes; repeating it is
+  harmless, and it never touches a released file.
+- `storageLeft(ctx, db, add)` asks `quotaRefusal` for `storage.bytes` with the real sum of
+  `file_objects`, unscanned kept files included, not the daily figure. It reserves nothing.
+- `fetchLink({ url, hosts, maxBytes, timeoutMs })` fetches from a fixed host through the gate for
+  outgoing calls: `https`, port 443, exact host, an optional path prefix compared after parsing, no
+  redirect, no user name, no IP number, no private address, limits on bytes and time, status 200
+  only. It takes and sends no header of the caller, and the address is in no answer, error, log
+  line or audit entry. It answers the bytes or `not_allowed`, `refused`, `too_large`, `timeout`,
+  `unreachable`.
+
+The order is row, then bytes, then status. The row comes first, so there are never bytes without a
+row that `dropKept` can remove them by; its size and hash are written by the insert only, so every
+later write of that id puts the same bytes there. The status moves to `scanning` only after the
+bytes are stored, so the scanner is asked about stored bytes, and a status only moves on.
+
+A released file and a person's own upload are both a clean `attachment`. `takeBack` tells them apart
+by their times: the release writes `created_at` after the scan (`created_at > scanned_at`), a hand
+upload is created before its scan, and the file of a print output has no `scanned_at`. The release
+asks `scanned_at < now()`, which keeps that sign true.
+
+`files.sweep` asks for `kind = 'attachment'` and does not clean this kind: the caller removes its
+own files with `dropKept`. A released file that no record claims is swept like any unattached
+attachment, 24 hours after its release. Tests: `packages/server/test/kept-files/` (one file per
+part and `cuts.test.ts`, which stops the five functions that write at every step) and the attack
+cases in `packages/server/test/isolation/kept-files.test.ts`, which also pins that no file imports
+`fetchLink`, `keepBytes` or `releaseForAttach`.
 
 ### 24.10 The jobs
 
@@ -7976,6 +8103,30 @@ Track T14E (design `docs/design/part-14.md`; sections 3.2, 3.3, 4.2, 4.3, 4.4, 1
 
 **Screens are deferred.** By the owner's rule of 9 December 2026 (no new UI until the mockups) the Company and Currencies pages, the currency select and converted amounts in the money input and the `convertMoney` setting of the blocks are not built; the data and procedures they call are, and `autobuild/UI_DEFERRED.md` lists the four rows. `docs/BLOCKS.md` is unchanged for the same reason.
 
+### The field type `legalEntity` (track T14F)
+
+Track T14F (design `docs/design/part-14.md` 4.5) lets a record point at one of the workspace's legal entities. It adds no table, migration, online step, procedure or feature key.
+
+**The type.** `legalEntity` is the eighteenth field type in `FIELD_TYPES` (`packages/records/src/contract.ts`), with the row of `user` and `orgUnit`: stored type `uuid`, class `id`, the id operators `eq`, `ne` and `in`, groupable. A value is the entity's id. `indexed` has effect for it: the record index keeps it in the column `v_id` (`store/index-entries.ts`). In formulas it has the type `user` (an id). `unique`, `autoNumber`, `onDelete` and `orgUnitDefault` on it are `invalid_setting`, `targetTypeId` is `invalid_target`.
+
+**The save** (`packages/records/src/store/entity-values.ts`, called by `store/write.ts`; `docs/contracts/records.md` §6.8, §6.9). `checkEntityValues` checks each value that is new, or differs from the stored one, against `tenant.legal_entities` in the write's own transaction: an id that names no entity of the tenant (another tenant's as a random one) is `unknown_entity`, an archived one is `archived_entity`. A value equal to the stored one is not checked, so a record keeps an entity archived after it was set. `create` calls it in `create.validate`, after `fillDefaultEntity`, validation and the org unit check; `update` calls it in `update.validate` and never fills. `fillDefaultEntity` gives an empty `required` field the tenant's default entity, on create only, also a field the creator may not write or see; a value sent for such a field is dropped first.
+
+**The one exemption in `authorize`.** `create.authorize` refuses (`ForbiddenError`) when a `required`, not numbered field is locked for the creator, unless every such field is a `legalEntity` field without a `defaultValue` (`givenByDefaultEntity`) and the tenant has a default entity. A field with a `defaultValue` still refuses, because its formula reads values the caller sent. A refused value that a default formula gave to a locked optional field is dropped with no issue (`withoutLockedEntityIssues` does the same for text that is no id); in a locked `required` field it is a `ForbiddenError`.
+
+**Without a default entity** nothing is filled: a creator who may write the empty `required` field gets `required`, and a create with a locked `required` field is `ForbiddenError`.
+
+**Names on paper and in workflow texts.** The browser's print draws a value with `printValue` and `entityText` (`packages/blocks/src/fields`); `loadPrintContext` of `@erp/runtime` asks `money.context` once, only when a company value is in a loaded record or list row, and without it the ids print. A value that names no company prints the catalog text `money:unknownEntity`. The server's print loader (`packages/server/src/print/load.ts`) reads the names of the tenant's entities with `entityNames` (`money/entity-names.ts`; an entity without a name of its own shows the workspace's name), for record values, report keys and formula values that are no person; its paper catalog text is `print:unknownEntity`, and a formula value that is neither a person nor a company keeps its id. In workflow texts and emails (`workflows/render.ts`) a `user` value that is no member is the company's name, else empty. A form that creates a record does not ask for a `required` company.
+
+**CSV** (`procedures/csv.ts`, `procedures/csv-import.ts`). A csv export writes the entity's code; an id without an entity row is written as it is. An import takes an id (a UUID, lower-cased) or a code (upper-cased) of the tenant's own entities; anything else is the row error `unknown_entity` and the row is not written. A cell of a field locked for the importer is left unread. The import in the request, its dry run and the job `records.import` resolve cells with the same function. The dry run also answers as the store does for the default fill, `archived_entity`, the default formula of a `legalEntity` field the importer may write, and a locked `required`, not numbered field of any type (`forbidden` without a field name). It does not evaluate the default formulas of other field types.
+
+The export reads the codes with the handle its rows came from (`readExport`: the reporting copy, or the database itself), so `asOf` counts that read. A scheduled import goes through the same job, so its cells are resolved the same way. An import that matches by a field resolves the cells before it looks a row up and compares it, so a row that names the company the record holds changes nothing, by code or by id. A `legalEntity` field is itself no match field: `matchFieldOf` answers `match_unusable`, indexed or not. A row that a run starting over finds overtaken by a later row of its match value is checked with the same entities and default formulas as a dry run; an archived company is then `archived_entity`, unless the record's newest changes (`store.history`, as the importer sees them) show that it held that company (`storedBefore`).
+
+**Feature key.** The type is not gated by `money.entities`: `builder.draftApply` accepts it. Design D14 gates procedures and editors, not stored behaviour, because a template upgrade may bring such a field to a tenant without the key. The builder's offered types leave it out for now.
+
+**For later parts.** A record type belongs to an entity through a `required` field of this type; a typed table of a later part keeps it as the column `legal_entity_id`. Number patterns per entity are T14N: `perFieldId` naming the type is still refused. A role rule by company (`entity in [...]`) filters rows but is not served by the record index, whose candidates from a read condition come only from `orgUnit` fields (`store/index-plan.ts`).
+
+**Screens are deferred.** The input and value widgets, the filter editor and group labels, the money currency of the chosen entity, the schema editor's option and the browser test are not built (`autobuild/UI_DEFERRED.md`, the T14F rows); screens that show the value show the id.
+
 ## LinkedIn ads wire (track TADL)
 
 Design `docs/design/part-41.md` sections 14.1, 14.2 and 11. The vendor's shapes, as read on 22 December
@@ -8846,3 +8997,163 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 - D11. No files are sent by this client.
 
 **The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
+
+## Set-up proposals of an import (track TIMPCB)
+
+From what an old system had (its record types, fields, options and look) to the draft operations of the builder. Built by track TIMPCB (`autobuild/SPEC.md` Q40.507 to Q40.515, design `docs/design/part-40-settings.md`) for track TIMPC. The code is `packages/server/src/intake-setup/`: pure functions that read and write no database, load no file and apply nothing. It has no procedure, migration, feature key or screen, and nothing calls it yet. `index.ts` is the entry other folders use; the shapes are in `types.ts`.
+
+### The path
+
+1. `parseTemplateHints(data)` checks what a template says about its record types. It is handed the parsed content of `templates/crm/intake/setup.json`: per type key the stage field with its won and lost option ids, the tag field and the owner's field. It answers `{ ok: true, hints }` or `{ ok: false, issues }`. The matching uses the stage and tag hints; no function here reads `owner`.
+2. `proposeSetup(wishes, live, hints, newId)` gives one item per wish (kind `type`, `field`, `options` or `look`) with the choice `create`, `map` or `leave`, an `objectId`, `optionIds` and notes. `live` is only what the person may see; no item or note tells of a hidden object.
+3. The person changes choices. `reviseSetup(items, wishes, live, hints, newId, chosen)` then matches all other items again. Items whose keys are in `chosen` keep `choice`, `mapTo` and `order`; keys, ids and labels stay. A chosen `map` of a field that has become impossible (its field or its owner is gone) is replaced. A wish that is left out takes no part.
+4. `setupOps(items, wishes, live, room?)` gives `{ batches, grants, features, problems }`. `live` is the whole published configuration, hidden objects included, so that new keys are free among all objects. It trusts the items' `objectId` and `optionIds`.
+
+Equal input gives an equal result: ids come only from `newId`, which the caller hands in.
+
+### Matching
+
+Names are compared by `nameKey`, which ignores case and accents of Latin letters and keeps the letters of every script; `labelKey` compares options. A wished type uses an existing type whose name or plural name matches, then one with a matching key, then an earlier new type of that name: many wishes may use one type. Fields are matched one to one within one source (one owner as the wish names it). The person's choices and the shared stage and tag fields come first, then these passes: same label and type; same label and a wider type (email or phone into text, text or web address into long text); same key and type; same key and a wider type; for a pipeline wish only, the key `pipeline` or `x_pipeline`. A match by key means the wished label against the key of the existing object, and counts only when neither that label nor, for an `x_` key, a label of the object has a letter a key drops. What is left is created, or uses a field this set-up creates for another source. A computed or numbered field takes no values. A wished type `other` or `orgUnit`, a reference without a target and a choice without options become `text` (`became_text`), as does a choice of more than 200 options (`too_many_options`). A field holds at most 200 options; no option is removed.
+
+### Stages, tags and pipelines
+
+All stage wishes of one record type share one field: the template's stage field, else that of the first wish with options. Tags wishes share the tag field in the same way. Options are matched by label first. In the template's stage field a won stage whose label no option has goes to the won option and such a lost one to the lost option, unless a stage wish has the same label as open, or one wish has it both as won and as lost: then all of them meet in one new option. `shared_stage` marks stages that met by label, unless all that met are won or all are lost. Several pipelines become a choice field with the key `x_pipeline`; with fewer than two options it is left out. New options are placed last (`order: 'last'`).
+
+### The operations
+
+The order is: the new record types; one update per role; the new fields; the label field of each new type (an update of the type after its fields); one update per published field that gets options; the look. A call gives at most one update per object, in batches of at most 200 operations and 1,000,000 bytes. The keys of new types and fields are `x_` and the slug of the label, made unique against all of `live`. What is already published gives no operation, so after a cut the same call with the same items gives the rest, and a complete result gives nothing.
+
+A role changes only when it has `customize`: it gets the allow-all rule for each new type it has no rule for. No other member of a role changes.
+
+`grants`: `config.publish`; `config.edit.data` for types and fields; `customize` for a new type or a role update that is left; `config.edit.pages` for the look. `features`: `builder`, and `builder.theme` for the look. Both are empty when nothing is left.
+
+`problems` names, per item, why it gave no operation: `unknown_item`, `unknown_type`, `parent_left`, `target_left`, `not_fitting`, `too_many_options`, `stale`, `id_taken`, `too_large`. `too_large` (more new entries than `room`, or one operation over the byte limit) gives no batch at all.
+
+### Left to TIMPC and the builder
+
+- TIMPC reads the wishes, the configuration and `setup.json`; nothing under `packages/server/src` loads from `templates/`. It stores the items and `chosen`.
+- It calls `reviseSetup` after each saved choice; when a chosen item comes back with another `choice` or `mapTo`, its key leaves `chosen`. It sets `order: 'first'` (and puts the key into `chosen`) when the person can read no record of the type. Without the builder it saves `map` without `order`.
+- It checks `grants` and `features` against the person, applies the batches and publishes. Publishing can still refuse a result, for example a formula that sums a type's records once that type gets a second reference.
+- After a cut it calls `setupOps` with the same stored items, without `reviseSetup` in between unless the `create` items are in `chosen`. On `stale` or `target_left` it calls `reviseSetup` once; `stale` can stay when the field is hidden from the person, and then needs another choice.
+- A person may map two wishes of one source to one field, and several stage or tags items can have one `mapTo`: the loading of rows must pick or join the values. A mapped stage item without options has no `optionIds`: match its values by label.
+- It should limit the number of wishes: many choice fields of one name without room cost quadratic time. Confirming some items unchanged can, rarely, alter the proposal of another.
+- The limit `config.objects` stays with the builder; a caller that knows the free number hands it in as `room`.
+
+### Proof
+
+`packages/server/test/intake-setup/type-ops.expected.json` ties `setupOps` to the builder's editor: `expected.test.ts` there and `packages/builder/test/schema-editor/intake-type-ops.test.ts` read it, and neither writes it. When one fails, a rule changed on one side: change `setupOps`, the editor's functions and the file so that both tests agree. KIMP40 (`generated.test.ts`, 200 seeded set-ups) requires no role change beyond the rule above, no doubled field and no operation on a second run.
+
+## Tax-provider adapter (track T15P)
+
+Track T15P (design `docs/design/part-15.md`, R4; Q15.120 to Q15.125) built the one place that knows where US sales tax comes from. It is an adapter in `packages/server/src/adapters/`, with no tenant data, no table and no screen. T15U, the next track, calls it from invoicing. The adapter never sees a tenant id: it receives the tenant's connected Stripe account id (`acct_...`) and figures, and it logs nothing.
+
+**Files** (`packages/server/src/adapters/`, all exported from `index.ts`).
+
+- `tax-provider.ts`: the contract, the input checks, `reversedLineTax`, `normalizeTaxRate` and the pure rule `taxProviderChoice`.
+- `tax-provider-fake.ts` with `fixtures/tax-provider-fake.json`: the fake driver and its invented fixture.
+- `tax-provider-stripe.ts`: the Stripe Tax driver.
+- `tax-provider-choice.ts`: `taxProviderAdapter`, `assertTaxProviderConfig` and `setTaxProviderForTests`.
+- `tax-provider.type-cases.ts`: eight `@ts-expect-error` lines that pin the types.
+
+**The contract.** `TaxProvider` has `provider` (`stripe_tax` or `fake`) and three calls: `calculate(account, TaxCalcRequest)` answers `TaxCalcAnswer`; `recordTransaction(account, { calculationId, reference })` and `reverseTransaction(account, { transactionId, reference, lines? })` answer `{ ok: true, transactionId }`. Every call answers a value and never throws. A failure is `TaxProviderFailure`: `{ ok: false, kind, detail }`. The four kinds, and what the caller does with each:
+
+| Kind | Meaning | What the caller does |
+| --- | --- | --- |
+| `unavailable` | the provider cannot answer now: network, timeout, 401 (wrong or rotated platform key), 429, 5xx, 409, a body that is not JSON (`bad_json`), a missing or invalid key | retry later: the invoice stays a draft and T15U's job retries it; nothing is posted with a guessed rate |
+| `invalid_address` | the provider cannot place the address (Stripe `customer_tax_location_invalid`) | ask for a corrected address; retrying gives the same answer |
+| `not_registered` | the account does not collect tax where the address is (Stripe `stripe_tax_inactive` on a 4xx, or only `not_collecting` entries on a taxable line) | the tenant must register or switch Stripe Tax on; not retried |
+| `rejected` | the call or the answer is wrong for good: `bad_input`, `unreadable_answer` (JSON of the wrong shape), `reference_reused`, `already_reversed`, other 4xx | a fault to look at; retrying gives the same answer |
+
+The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_json`, `key_missing`, `key_invalid`, `http_<status>`, `too_many_pages`, `egress_failed`, `fake_store_failed`, `reference_reused`), may add a ` (<type>/<code>)` suffix of short `[a-z_]` words from Stripe's error, and never holds an address, a key, an id or Stripe's message.
+
+**Input checks.** Before any call each driver runs `taxAccountProblem`, `taxRequestProblem`, `taxRecordProblem` or `taxReverseProblem`; the first problem found gives `rejected` with `bad_input: <field> must be <rule>` (the field and the rule only). A request has 1 to `TAX_MAX_LINES` (100) lines. `normalizeTaxRate` turns a decimal percent into a canonical text ("06.50" to "6.5", above 100 refused). `reversedLineTax(lineTax, amount, lineAmount)` is the tax of a partial reversal: `lineTax x amount / lineAmount` rounded half away from zero (`roundHalfAway` of `@erp/money`), exact beyond 2^53; it throws a `RangeError` on a bad figure. The fake and the Stripe driver both use it.
+
+**The choice.** `taxProviderAdapter(env)` returns the driver. `TAX_PROVIDER` is `stripe` or `fake` (trimmed, case-sensitive; any other value throws). Unset is fail-safe: `fake` only when APP_ENV is development or test, `stripe` otherwise. `fake` is refused (the adapter and `assertTaxProviderConfig` throw) when APP_ENV or VERCEL_ENV is `production`, also with APP_ENV unset. A Vercel preview or production deployment with `TAX_PROVIDER` unset gets `stripe` whatever APP_ENV says, so a preview falls to Stripe. `assertTaxProviderConfig()` refuses to start a process with a wrong setting (an invalid value, `fake` in production, `stripe` with a `STRIPE_TAX_API_KEY` that holds a space or control character); its messages name the variable and never a value. With `stripe` and no key the process starts, logs the one line `tax provider off: STRIPE_TAX_API_KEY is not set`, and the provider is off: the Stripe driver answers every call `unavailable` (`key_missing`) before anything is sent, and never falls back to the fake (`autobuild/COORDINATION.md`, section 7). It runs in five places, each after the checks already there: `apps/client/server/index.ts`, `apps/portal/server/index.ts`, `apps/client/server/hosted.ts` and `apps/portal/server/hosted.ts` (at module load) and `apps/worker/src/main.ts`. The admin API posts no invoice and does not run it. `setTaxProviderForTests(p)` replaces the driver in tests; it is refused unless APP_ENV is `test` (and with VERCEL_ENV `production`) and does not affect `assertTaxProviderConfig`.
+
+**The fake.** `fakeTaxProvider(opts)` serves local work and tests with no network. Its figures come from `fixtures/tax-provider-fake.json`, which says it is invented (CA, NY, WA, TX; no tax data): the state rate plus the county, city and district of the longest matching postal-code prefix, each entry's tax `amount x rate / 100` rounded half away from zero on BigInt. The store is a folder per account under `FAKE_TAX_DIR` (default `.tmp/tax-provider`) with `calc/`, `refs/` and `tx/`; a reference is claimed by an exclusive hard link, so repeats and races give one transaction id. Switches make it fail on purpose: the instance's `unavailable` and `unavailable_n`, and the folder's `switches.json` (`{ "unavailable": true }` or `{ "unavailable_n": 2 }`, one marker per failure under `.switches-used/`). Registrations are per account (`acct_fakeWestCoast01` collects in CA and WA, `acct_fakeEastCoast01` in NY; any other account collects in the fixture's `default` states); `not_registered` is decided on the address alone. The tax date must lie within 31 days either side of today (UTC); a calculation expires 90 days after it is made. `txcd_00000000` is nontaxable (the fixture refuses to load if it lists it as exempt). Every breakdown entry has `code` null and `region` the state code.
+
+**The Stripe driver.** `stripeTaxProvider(options)` (and `stripeTaxCalculator` for calculations only) makes three posts and two line-item reads, all through `egress` (the outgoing-call gate, policy without redirects), never through the `stripe` SDK: `POST /v1/tax/calculations`, `GET /v1/tax/calculations/{id}/line_items`, `POST /v1/tax/transactions/create_from_calculation`, `POST /v1/tax/transactions/create_reversal` and, for a partial reversal, `GET /v1/tax/transactions/{id}/line_items`. `STRIPE_TAX_API_KEY` is the platform's key and reaches the gate only as the secret `stripe_tax_key` (`Authorization: Bearer {{secret:stripe_tax_key}}`). The tenant's connected account goes only into the `Stripe-Account` header. `Idempotency-Key` is on the two transaction posts only: `erp-tax-record-<reference>` and `erp-tax-reverse-<reference>`; a calculation has no key and the line-item reads have none. `Stripe-Version` is `2026-11-18.endive`. Each call has a 10 s timeout, and a read follows at most 10 pages (`too_many_pages` is `unavailable`). The mapping: a 200 body is read field by field (safe integers, exact sums, tax at least 0), anything else in it is `unreadable_answer`; `tax_date` is sent as 12:00 UTC of the day; a line's `amount` is its total; a nontaxable line (`txcd_00000000`) is never `not_registered`; 400 `customer_tax_location_invalid` is `invalid_address`; 400 `idempotency_error` is `reference_reused`. A partial reversal reads the original transaction's lines first and sends the tax from `reversedLineTax`.
+
+**What it logs.** Nothing. Neither driver writes a console line, an audit row or a call record of its own; the key, the address and the account appear in no detail, error or log (the leak test of `tax-provider-stripe.test.ts` checks this).
+
+**Limits a caller must know.** At most 100 lines per request. The tax date at most 31 days away from today. Stripe forgets an `Idempotency-Key` after about a day and a transaction `reference` must be unique, so a retry of `recordTransaction` or `reverseTransaction` more than a day after the first call is answered `rejected`, not with the first id: T15U's retry must run within that day or keep the transaction id. References must be unique across tenants (built from a `newId()`), since the key holds the reference and not the account. A full reversal after a partial one is refused (`already_reversed`).
+
+**Tests and the measure.** `packages/server/test/adapters/tax-provider.test.ts` (the contract, the choice, the fake and the shared cases on both drivers), `tax-provider-stripe.test.ts`, `tax-provider-config.test.ts` and the recorded answers in `fixtures/stripe-tax/`. `tax-provider-cases.ts` holds the 17 shared cases that both drivers must pass. KTP1 (`node autobuild/steps/t15p-cases.mjs ktp1`) reads 17 cases on the fake, 17 on the Stripe driver, 113 driver tests, 0 failed, and the leak test passed. The live check `TAX_PROVIDER=stripe pnpm test:live tax-provider` needs a key and is on `docs/HUMAN_TODO.md` (9.T15P-2).
+
+## Automations with versions (track TSI0)
+
+The design is `docs/design/part-44.md`. `packages/automations` (`@erp/automations`) is the pure arithmetic of
+the guards around automations that a program improves: what a version may hold, which act is allowed, which
+version a unit gets, when a version goes back and when a trial goes on. It has no clock, no chance and no
+input of its own: every time and every total is handed in, and the only draw it makes (`tenantOrder`) follows
+from the trial's id. It has no dependency and `src` imports only its own files (`test/pure.test.ts`). No app
+and no package uses it yet. No table, procedure, job, feature key or screen.
+
+The files of `src`: `index.ts` (the 17 exports and the types, by name), `contract.ts` (the types; with the
+cases it is what later tracks may take as fixed), `define.ts`, `content.ts`, `text.ts` (checks of one text),
+`currencies.ts` (ISO 4217), `limits.ts`, `choose.ts`, `harm.ts`, `split.ts`, `tenants.ts`, `student.ts`
+(Student's t, log gamma), `return.ts`, `stages.ts`, `order.ts`.
+
+| Export | Question | The caller hands in | The rule that decides |
+| --- | --- | --- | --- |
+| `defineAutomation` | Is this definition sound? | the definition | answers a deeply frozen copy, or throws: parts, acts, limits, figures and the base are checked; a `never` needs `why` and a fixed value |
+| `checkContent` | May a version hold this? | definition, anything | every part by its kind, no unknown part, no links, addresses, amounts, markup or hidden characters in texts, at most 64 KB; never throws |
+| `differences` | What changed between two versions? | two contents | one entry per part that differs; throws when the parts are not the same |
+| `mayAct` | May this act happen? | definition, staff limits, the act and its facts | every limit of the act; the worst refusal wins: `never`, `fact_missing`, `output`, `most`; an act not listed is refused |
+| `drawOpen` | May a unit be drawn now? | state, takes part, limits revision, hash of the own base | a trial that gives the new version out (not frozen, watcher heard, same revision and code) and, in stages 1 to 3, not `full` |
+| `choose` | Which version does this run use? | definition, state, the same as `drawOpen`, the unit's arm, a remembered state | the arm's version if it may run and can be read, else the old one, the version before or the own base; never a refused or returned one; `counted` says whether its failures count |
+| `harm` | Is the new version worse in a figure of cases? | totals per stage and version, mean from before, type, better | the lower end of a confidence sequence is above 0, with 50 finished units and 30 of the rarer outcome per version (grades: 50 units) |
+| `harmOfTenants` | Did tenants on the new version fare worse? | the changes of both arms, better | one-sided Welch test at 0.01, from 15 tenants per side |
+| `tenantsOnNew` | How many tenants are on the new version? | stage, number of tenants | 5; 15 % rounded up; half rounded down; all but `max(20, 10 % rounded up)`; never more than there are |
+| `splitByChance` | Could chance alone split the failures like this? | units of new and old, share of the new | binomial probability of at least that many on the new version |
+| `splitLeast` | From how many new failures on does it go back? | share | a table for 0 to 200 old failures: the least number with `splitByChance` at most 0.001, never under 3 |
+| `shouldReturn` | Does this version go back, and why? | `ReturnFacts` of one version | in this order: touched limit, split of failures, `most` or a quiet ending, burst or own switches of several tenants, worse figure; a second burst within 96 hours answers `elsewhere` |
+| `burstLeast` | How many failing units in 10 minutes are a burst? | worst 10 minutes, days of history, the value of the day before | `max(10, min(3 × highest, 1.5 × yesterday rounded up))`; `null` below 7 days |
+| `nextStep` | Does the trial go on, wait or end? | `StageFacts` of the trial | frozen or a worse figure: stay; else the stage's time, totals read within 30 minutes and enough units of an early figure; stage 3 needs the verdict; ends after 90 days (tenants 150) |
+| `stageMost` | How many units may stage 1 give the new version? | the early figure, its mean and part not zero | `1.2 × 30 / rarer part`, from 60 to 360; grades 360; `null` when it would need more |
+| `STAGES` | What is each stage? | nothing | shares 5, 15, 50, 90 %; most units; least hours for cases and for tenants |
+| `tenantOrder` | In which order do tenants move? | trial id, tenant ids, the first | a shuffle seeded by the trial id; the same on every machine |
+
+What the package cannot see, the caller does:
+
+- Hand `mayAct` only definitions that went through `defineAutomation`. Refuse every act while no list of staff
+  limits is known: `mayAct` still passes an act whose limits are all in code.
+- Hand in a remembered state only when the state could not be read, and only when it is at most 5 minutes old.
+  `choose` does not check its age.
+- Draw the arm. Draw only when `drawOpen` is true and `choose` with the arm `new` answers `counted: true`.
+- Ask `shouldReturn` twice while a trial is in stage 1 to 3: for the candidate with its stage, and for the
+  version in use with `stage: null`.
+- Count different units, not runs. In a burst, leave out the tenant with the most failing units, unless only one
+  tenant uses the automation. Switch a single broken tenant to the base, and count those switches.
+- Close the draw of a grade at 60 pairs that are there to be graded.
+- Tenants as units: the arm is `place < tenantsOnNew(stage, tenants)`; the change is `(after − before) / before`.
+  A tenant whose `before` is zero and tenant number one are not handed in. A leaver counts with the worst change
+  at the end of the stage it left and has no arm later. Changes are stored once, at the end of a stage.
+- Keep both lines of defence: the call that reports a problem decides at once (in SQL, the split with the table
+  of `splitLeast`, which ends at 200 old failures), and a tick asks `shouldReturn` over all totals.
+- A version given but not counted (the other one cannot be read) sends no failures to the split, only touches.
+- In stage 4 a unit of the old arm gets the stored old version also when it is code of another build.
+
+What may change: `RARER_LEAST` (the 30 in `harm.ts`) only upwards; the `a` of the bound (0.05 / 4) stays; the
+cases in `test/cases` are the specification, so a change of behaviour is a change of a case first. The order of
+`tenantOrder` for one id must not change while a trial runs.
+
+How it is proven:
+
+- Cases (`test/cases/*.json`, worked out by hand before the code) and property tests, one file per part of `src`.
+- KSI 1: 100,000 generated histories, the eight rules of design 5.7 checked after every event, 0 broken
+  (rule 6 only as far as it is pure). Eight planted faults are all found: `choose` picks a returned version;
+  `mayAct` reads the first limit only; `choose` does not check contents; watcher and freeze are ignored; the
+  tick moves twice; the 96 hours are ignored; the old side is counted while the draw is closed; the burst is
+  measured against the mean.
+- KSI 2: simulated wrong returns and misses, readings in `autobuild/kpi.json`. The target is missed in 105 of
+  484 cells, each with its number in `tools/kpi/automations-kernel/misses.json`:
+  - one count above 3.5 % in busy traffic (60,000 units each in stages 3 and 4): 75 cells, worst 5.7 %;
+  - all causes above 15 % in busy traffic: 21 cells, worst 19.7 %;
+  - a halved result found in 84.4 % (target 95 %): 1 cell, 5 % two points lower, quiet traffic;
+  - a breakdown not sent back within 15 minutes (median): 8 cells, seven with a peak hour and one with 2
+    tenants, worst 96 minutes.
+
+Commands: `pnpm exec vitest run packages/automations tools/kpi/test/automations-kernel.test.ts`;
+`node tools/kpi/automations-kernel.mjs --gate-known` (`--gate` accepts no miss; `--plant all --gate` for the
+planted faults; `--record` writes the readings).
