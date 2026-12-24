@@ -51,7 +51,7 @@
 //   1. as every write, `commitChange` takes the hosting lock and the tenant's records lock SHARED;
 //   2. the run's own lock, only tried;
 //   3. [the place of part 54's lock `erp.restore:<tenant>`, taken whole; it comes with that part];
-//   4. the tenant's records lock, exclusively (`LOCK_WRITERS`);
+//   4. the tenant's records lock, exclusively (`LOCK_WRITERS`), 500 ms at a time;
 //   5. the rows of the tables marked `lockBeforeSwap`;
 //   6. the replaced rows, then the lock of the stored totals with the events set aside.
 import { setTimeout as pause } from 'node:timers/promises';
@@ -457,7 +457,11 @@ function swapChange(ctx: PhaseContext, known: readonly string[]): Change<SwapOut
       if (applied !== null) throw new AlreadyApplied(applied);
       // 2. No write of the tenant from here on: one under way commits first and is rewound with
       // the rest. So what is read now is what was in force, and no version is given meanwhile.
+      // While this waits, every later write of the tenant waits behind it, so it gives up soon and
+      // the whole change is tried again (`swapOnce`).
+      await q(`select set_config('lock_timeout', $1, true)`, [`${WRITERS_WAIT_MS}ms`]);
       await q(LOCK_WRITERS, [tx.tenantId]);
+      await q(`select set_config('lock_timeout', '0', true)`);
       const [locked] = await q(
         `select date_trunc('second', clock_timestamp()) - interval '1 second' as undo_at`,
       );
@@ -554,6 +558,32 @@ function swapChange(ctx: PhaseContext, known: readonly string[]): Change<SwapOut
   };
 }
 
+/** How long one try waits for the tenant's writes under way, the pause after it, and the tries. */
+const WRITERS_WAIT_MS = 500;
+const WRITERS_PAUSE_MS = 250;
+const WRITERS_TRIES = 20;
+
+/**
+ * The swap's change, tried again while a write of the tenant stays under way: the writes that came
+ * behind it go on between two tries, also one the first write itself waits for (an event handler
+ * that saves). After the last try the run stays in its phase (`swap_busy`) and is resumed.
+ */
+async function swapOnce(
+  db: ReturnType<typeof getTenantDb>,
+  ctx: PhaseContext,
+  known: readonly string[],
+): Promise<SwapOutcome> {
+  for (let n = 1; ; n++) {
+    try {
+      return await commitChange(db, swapChange(ctx, known));
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code !== '55P03') throw error;
+      if (n >= WRITERS_TRIES) throw new SwapUnsettled('swap_busy');
+      await pause(WRITERS_PAUSE_MS);
+    }
+  }
+}
+
 /** Whether a failure is the end of the transaction by its limit (or a cancelled statement). */
 const limitEnded = (error: unknown): boolean =>
   error instanceof TransactionTimeoutError ||
@@ -587,7 +617,7 @@ export const swappingPhase: RestorePhase = async (ctx) => {
   let ids: string[];
   try {
     const known = await eventsAtPoint(db, await ctx.snapshotTenant(), run.tenantId, run.at);
-    const outcome = await commitChange(db, swapChange(ctx, known));
+    const outcome = await swapOnce(db, ctx, known);
     detail = outcome.detail;
     ids = outcome.ids;
   } catch (error) {

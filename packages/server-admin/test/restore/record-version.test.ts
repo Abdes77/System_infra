@@ -44,7 +44,7 @@ import {
   type RestoreRun,
   requestRun,
 } from '../../src/restore/engine.ts';
-import { REMOVALS } from '../../src/restore/versions.ts';
+import { liveVersions, REMOVALS, versionedTables } from '../../src/restore/versions.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -228,6 +228,12 @@ async function seedRemovable(): Promise<void> {
        values ($1::uuid, $2::uuid, 'website', 'https://a.example/', 'a.example', 'ready')`,
       [g.tenantId, sourceId],
     );
+    // Deleted below by nobody's change: only the snapshot knows its version.
+    await q(
+      `insert into tenant.user_groups (tenant_id, id, key, name, version)
+       values ($1::uuid, $2::uuid, 'unnamed', '{"en":"At the point"}', 9)`,
+      [g.tenantId, newId()],
+    );
   });
 }
 /** Two changes of each row, then the product's own ways to delete it for good. */
@@ -238,6 +244,7 @@ async function changeAndRemove(): Promise<void> {
         g.tenantId,
       ]);
     }
+    await q('delete from tenant.user_groups where tenant_id = $1::uuid', [g.tenantId]);
   });
   const db = getTenantDb(g.tenantId);
   const actor = { userId: g.ownerId, staffId: null, requestId: newId() };
@@ -342,6 +349,7 @@ describe('a save with a version read before a tenant restore', () => {
       await restoreTo(u.tenant, undoPoint);
       const undone = await u.read();
       expect(undone.text).toBe('changed twice');
+      expect(undone.version).toBeGreaterThan(held.version);
       const save = await u.save('by the client', held.version);
       const steps = `held ${JSON.stringify(held)}, undone ${JSON.stringify(undone)}`;
       expect({ save, record: await u.read() }, steps).toEqual({ save: 'conflict', record: undone });
@@ -470,9 +478,30 @@ describe('a save with a version read before a tenant restore', () => {
         Object.keys(REMOVALS).map((table) => [table, 4]),
       );
       for (const table of Object.keys(REMOVALS)) expect([table, given[table]]).toEqual([table, 4]);
+      // Above the restored one, when nothing live or remembered is greater.
+      expect(given.user_groups).toBe(10);
     },
     RUN_CASE_MS,
   );
+
+  it('of the two record tables only the one in use is raised, above the number of either', async () => {
+    const both = ['records', 'records_v2'];
+    await onTenant(e.tenant.tenantId, async (q) => {
+      for (const [layout, table] of [
+        ['legacy', 'records'],
+        ['copying', 'records'],
+        ['split', 'records_v2'],
+      ] as const) {
+        expect(await versionedTables(q, both, layout)).toEqual([table]);
+        const held = await liveVersions(q, e.tenant.tenantId, [table], {
+          kind: 'tenant_restore_run',
+          action: 'tenant.restore.applied',
+        });
+        // The last swap of E gave 8, whichever table it was.
+        expect([table, held.get(table)]).toEqual([table, 8]);
+      }
+    });
+  });
 
   it('every table whose rows the product deletes for good is in `REMOVALS`', () => {
     const packages = join(import.meta.dirname, '../../../');

@@ -410,6 +410,21 @@ describe('a change that began before the restore point and committed after it', 
       const said = outboxOf(dry).ids;
       expect(outboxOf(real).ids).toEqual(expect.arrayContaining(said));
       expect(outboxOf(real).setAside).toBe(outboxOf(real).ids.length);
+
+      // A stop after the swap's commit, before the run row was written: the same report again.
+      await withConn('admin', 'platform', (conn) =>
+        conn.query(
+          `update platform.tenant_restore_runs
+              set state = 'swapping', swapped_at = null, report = report - 'outbox',
+                  phase_cursor = '{}'::jsonb, lease_owner = null, lease_until = null,
+                  finished_at = null
+            where id = $1::uuid`,
+          [real.id],
+        ),
+      );
+      const resumed = await runToEnd(real.id);
+      expect(outboxOf(resumed)).toEqual(outboxOf(real));
+      expect(await appliedEntries(a.tenantId, real.id)).toHaveLength(1);
     },
     RUN_CASE_MS,
   );

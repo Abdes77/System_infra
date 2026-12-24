@@ -33,14 +33,18 @@ export const REMOVALS: Readonly<Record<string, string>> = {
   knowledge_sources: 'knowledge.source.remove',
 };
 
+/** The two tables of the records: a tenant moves from one to the other with its versions. */
+const RECORD_TABLES: readonly string[] = ['records', 'records_v2'];
+
 /** Per table of schema `tenant`, a version of its rows. */
 export type TableVersions = Map<string, number>;
 
 /**
  * The tables among `replaced` (the manifest's kind `restore`) whose rows carry a version a client
  * can hold: a whole-number column `version` outside the primary key. In a key it is history (`record_versions`,
- * `config_versions`). The old record table of a `split` tenant is left out: nobody reads it and
- * its guard refuses the write.
+ * `config_versions`). Of the two record tables only the one the tenant's layout (`records`) reads:
+ * the old one of a `split` tenant is guarded, and a new one left by a revert must stay behind the
+ * old one, because the next move to it copies only the rows with a lower version there.
  */
 export async function versionedTables(
   q: Query,
@@ -62,7 +66,8 @@ export async function versionedTables(
       order by 1`,
     [[...replaced]],
   );
-  return rows.map((r) => String(r.name)).filter((t) => !(t === 'records' && records === 'split'));
+  const unread = records === 'split' ? 'records' : 'records_v2';
+  return rows.map((r) => String(r.name)).filter((t) => t !== unread);
 }
 
 const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
@@ -106,8 +111,10 @@ export async function liveVersions(
   );
   for (const { versions } of entries) {
     for (const [table, given] of Object.entries((versions ?? {}) as JsonObject)) {
-      const before = out.get(table);
-      if (before !== undefined) out.set(table, Math.max(before, Number(given) || 0));
+      for (const name of RECORD_TABLES.includes(table) ? RECORD_TABLES : [table]) {
+        const before = out.get(name);
+        if (before !== undefined) out.set(name, Math.max(before, Number(given) || 0));
+      }
     }
   }
   const removed = await q(

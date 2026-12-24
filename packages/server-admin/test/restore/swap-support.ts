@@ -352,7 +352,7 @@ export async function versionsOf(
 /**
  * KR3-2: after a swap every row of a versioned table has the one version its entry names, exactly
  * one above the greatest before it (these tenants' rows never had a greater one). The old record
- * table of a tenant in the split layout keeps the snapshot's versions.
+ * table of a tenant in the split layout and the new one of any other keep the snapshot's versions.
  */
 export async function expectRaised(
   tenantId: string,
@@ -360,7 +360,8 @@ export async function expectRaised(
   before: Record<string, { top: number }>,
 ): Promise<void> {
   const layout = await getTenantDb(tenantId).read(async (tx) => tx.storage.records);
-  const raised = VERSIONED.filter((x) => !(x === 'records' && layout === 'split'));
+  const unread = layout === 'split' ? 'records' : 'records_v2';
+  const raised = VERSIONED.filter((x) => x !== unread);
   const after = await versionsOf(tenantId);
   const given = detail.versions as Record<string, number>;
   expect(Object.keys(given).sort()).toEqual(raised);
