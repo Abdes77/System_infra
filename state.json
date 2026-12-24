@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T21:35:15.273Z",
+   "beat": "2026-12-24T21:36:53.372Z",
    "slots": 20,
    "read": 439
   },
@@ -379,8 +379,8 @@
   "TWS9": {
    "chain": "e",
    "at": "2026-12-24T21:35:06.236Z",
-   "branch": "claude/final-build-tws9-e",
-   "from": "a"
+   "session": "session_01LiNex29E9YYkSwm26X4Rtu",
+   "branch": "claude/final-build-tws9-e"
   },
   "TAB2": {
    "chain": "e",
