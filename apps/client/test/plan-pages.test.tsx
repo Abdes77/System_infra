@@ -86,6 +86,12 @@ describe('the page parts', () => {
     expect(page.host.querySelectorAll('h1')).toHaveLength(1);
     expect(page.host.querySelector('h1')?.textContent).toBe('Usage');
     expect(page.text()).toContain('What it is');
+    // The page is a region named by its heading, and the row of links has a name of its own.
+    const title = page.host
+      .querySelector('[data-slot="plan-page"]')
+      ?.getAttribute('aria-labelledby');
+    expect(title).toBe(page.host.querySelector('h1')?.id);
+    expect(page.host.querySelector('nav')?.getAttribute('aria-label')).toBe('Plan pages');
     expect(accessProblems(page.host)).toEqual([]);
   });
 
@@ -116,6 +122,16 @@ describe('accessProblems', () => {
   it.each([
     ['<button></button>', 'no name'],
     ['<div role="dialog"></div>', 'no name'],
+    ['<div role="alertdialog"></div>', 'no name'],
+    ['<button role="switch"></button>', 'no name'],
+    ['<label><button role="switch"></button></label>', 'no name'],
+    ['<span>Beside it</span><button role="checkbox"></button>', 'no name'],
+    // A label names one control: the first in it, or the one its `for` says.
+    ['<label>One<input><button role="switch"></button></label>', 'no name: <button role="switch"'],
+    ['<label for="b">B<button role="switch"></button></label><input id="b">', 'no name: <button'],
+    // A plain button is named by what it holds, not by the text around it.
+    ['<label>Around<button></button></label>', 'no name'],
+    ['<label><select><option>Its own option</option></select></label>', 'no name'],
     ['<p id="a"></p><p id="a"></p>', 'id used twice'],
     ['<p aria-labelledby="gone">x</p>', 'aria-labelledby points nowhere'],
     ['<p aria-describedby="gone">x</p>', 'aria-describedby points nowhere'],
@@ -127,5 +143,16 @@ describe('accessProblems', () => {
     const root = document.createElement('div');
     root.innerHTML = html;
     expect(accessProblems(root).join('\n')).toContain(fault);
+  });
+
+  it.each([
+    '<label>Round it <button role="switch"></button></label>',
+    '<label for="a">For it</label><button id="a" role="checkbox"></button>',
+    '<label>Round it <select><option>One</option></select></label>',
+    '<button>Its text</button>',
+  ])('finds nothing in %s', (html) => {
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    expect(accessProblems(root)).toEqual([]);
   });
 });

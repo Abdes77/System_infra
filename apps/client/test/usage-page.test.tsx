@@ -7,7 +7,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadData, UsagePage } from '../src/views/settings/usage';
-import { accessProblems, en, mount, settle } from './plan-page';
+import { accessProblems, en, i18n, mount, settle } from './plan-page';
 
 const stub = vi.hoisted(() => ({
   me: { features: ['core'] as string[], grants: {} as Record<string, boolean>, stage: 'ok' },
@@ -99,6 +99,62 @@ describe('the usage page', () => {
     expect(accessProblems(page?.host as HTMLElement)).toEqual([]);
   });
 
+  it('is nearly full from 80 % of the allowance on', async () => {
+    stub.status.mockResolvedValue(
+      statusOf([item('records.count', 799, 1000), item('ai.tokens_month', 800, 1000, 'month')]),
+    );
+    await open();
+    expect(tone('records.count')).toBe('normal');
+    expect(card('records.count').textContent).toContain('799 of 1,000');
+    expect(card('records.count').textContent).not.toContain('nearly full');
+    expect(tone('ai.tokens_month')).toBe('near');
+    expect(card('ai.tokens_month').textContent).toContain('800 of 1,000, nearly full');
+    expect(card('records.count').textContent).toContain('Right now');
+    expect(card('ai.tokens_month').textContent).toContain('This month');
+  });
+
+  it('writes two different amounts of storage never as the same one', async () => {
+    const said = async (used: number, limit: number) => {
+      page?.unmount();
+      stub.client?.clear();
+      stub.status.mockResolvedValue(statusOf([item('storage.bytes', used, limit)]));
+      await open();
+      return meter('storage.bytes')?.getAttribute('aria-valuetext');
+    };
+    // 1,073,741,824 is what a trial allows when staff change nothing.
+    expect(await said(1_060_000_000, 1_073_741_824)).toBe('1.06 GB of 1.07 GB, nearly full');
+    expect(await said(2_040_000_000, 2_000_000_000)).toBe('2.04 GB of 2 GB, over the limit');
+    expect(await said(1_999_999_999, 2_000_000_000)).toBe('1.999999999 GB of 2 GB, nearly full');
+    expect(await said(1_073_741_824, 1_073_741_824)).toBe('1.1 GB of 1.1 GB, limit reached');
+    expect(await said(500, 1000)).toBe('500 bytes of 1 kB');
+  });
+
+  it('a limit of 0 is a limit, not "no limit"', async () => {
+    stub.status.mockResolvedValue(statusOf([]));
+    stub.billing.mockResolvedValue(billingOf(2, 0));
+    await open();
+    expect(meter('seats')?.getAttribute('aria-valuetext')).toBe('2 of 0, over the limit');
+    expect(tone('seats')).toBe('over');
+    page?.unmount();
+    stub.client?.clear();
+    stub.billing.mockResolvedValue(billingOf(0, 0));
+    await open();
+    expect(meter('seats')?.getAttribute('aria-valuetext')).toBe('0 of 0, limit reached');
+    expect(card('seats').textContent).toContain('nobody else can be invited');
+  });
+
+  it("writes the amounts in the user's language", async () => {
+    await act(async () => void (await i18n.changeLanguage('de')));
+    try {
+      await open();
+      expect(card('records.count').textContent).toContain('850 of 1.000');
+      expect(card('storage.bytes').textContent).toMatch(/2,5\sGB of 2\sGB/);
+      expect(card('rate.tenant').textContent).toContain('6.000');
+    } finally {
+      await act(async () => void (await i18n.changeLanguage('en')));
+    }
+  });
+
   it('says "no limit" without an allowance and never shows an unmeasured amount as 0', async () => {
     stub.status.mockResolvedValue(
       statusOf([
@@ -134,6 +190,18 @@ describe('the usage page', () => {
     // Work at the same time is not counted per minute.
     expect(card('db.concurrent').textContent).toContain('until you are below the limit again');
     expect(card('db.concurrent').textContent).not.toContain('next minute');
+  });
+
+  it('enforce: an amount without a limit is not said to be refused', async () => {
+    stub.status.mockResolvedValue(
+      statusOf(
+        [item('records.count', 7, null), item('rate.user', null, null, 'minute')],
+        'enforce',
+      ),
+    );
+    await open();
+    expect(page?.text()).not.toContain('is refused until');
+    expect(card('rate.user').textContent).toContain('Not measured yetno limit');
   });
 
   it('shows the seats used of the limit', async () => {
@@ -173,6 +241,11 @@ describe('the usage page', () => {
       'db.concurrent',
     ]);
     expect(rows[0]?.textContent).toContain('6,000');
+    page?.unmount();
+    stub.client?.clear();
+    stub.status.mockResolvedValue(statusOf([item('records.count', 1, 2)]));
+    await open();
+    expect(page?.host.querySelector('table')).toBeNull();
   });
 
   it('names an unknown key "Other limit"', async () => {
@@ -242,15 +315,22 @@ describe('the usage page', () => {
   });
 
   it('keyboard: the links and "Try again" take the focus, which comes back after it', async () => {
-    stub.status.mockRejectedValueOnce(new Error('no')).mockRejectedValueOnce(new Error('no'));
+    let refuse: (error: Error) => void = () => {};
+    const slow = new Promise((_, reject) => {
+      refuse = reject;
+    });
+    stub.status.mockRejectedValueOnce(new Error('no')).mockReturnValueOnce(slow);
     await open();
     const link = page?.host.querySelector<HTMLAnchorElement>('nav a[href="/billing"]');
     link?.focus();
     expect(document.activeElement).toBe(link);
     retryButton()?.focus();
     expect(document.activeElement).toBe(retryButton());
-    // It fails again: the focus is back on the button.
+    // The button leaves while the figures load; they fail again: the focus is back on the button.
     await click(retryButton());
+    expect(retryButton()).toBeUndefined();
+    await act(async () => refuse(new Error('no')));
+    await settle();
     expect(retryButton()).toBeDefined();
     expect(document.activeElement).toBe(retryButton());
     // It works: the focus is on the heading of the page.
