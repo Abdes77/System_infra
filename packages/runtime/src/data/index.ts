@@ -6,6 +6,7 @@ export {
   feedPolling,
   followConnection,
   followOwner,
+  onOtherUser,
   POLL_MS,
   type RuntimeQueryClientOptions,
   setFeedPolling,

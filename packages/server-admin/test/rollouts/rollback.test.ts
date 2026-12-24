@@ -6,11 +6,18 @@
 // One template of this file's own and one tenant pinned to it, made once; the rollout's states and
 // its applied target are written directly (no tick runs). Everything written is deleted.
 import type { DraftOp } from '@erp/config';
-import { commitVersion, getPublished, listVersions } from '@erp/config/server';
+import {
+  applyDraftOps,
+  commitVersion,
+  getDraft,
+  getPublished,
+  listVersions,
+  publish,
+} from '@erp/config/server';
 import { getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createTemplate,
   publishTemplateVersion,
@@ -92,6 +99,59 @@ describe('rollback of a rollout', () => {
       conflict('not_upgraded'),
     );
     expect(await listVersions(db)).toEqual(versions);
+  });
+
+  it('rollbackUpgrade never takes back what was written after it looked at the newest version', async () => {
+    const { tenantId: own } = await createTestTenant();
+    try {
+      const db = getTenantDb(own);
+      await commitVersion(db, staff, {
+        source: 'provision',
+        expectedVersion: null,
+        pins: [{ templateId, version: 1 }],
+        doc: { schemaVersion: 1, objects: [] },
+      });
+      const [upgraded] = await applyUpgrade([own], { templateId, version: 2 }, staff);
+      expect(upgraded).toMatchObject({ ok: true, version: 2 });
+
+      // Somebody publishes right after the versions were read, before the lock is taken.
+      let looked = false;
+      const between = getTenantDb(own);
+      const read = between.read.bind(between);
+      vi.spyOn(between, 'read').mockImplementation(async (fn) => {
+        const answer = await read(fn);
+        if (!looked) {
+          looked = true;
+          const draft = await getDraft(db);
+          const ops = [
+            add(newId(), 'page', 'x_later', {
+              title: { en: 'Published later' },
+              params: [],
+              vars: [],
+              root: { id: newId(), type: 'text', v: 1, settings: { text: { en: 'Later' } } },
+            }),
+          ];
+          const applied = await applyDraftOps(db, staff, {
+            expectedRev: draft?.rev as number,
+            ops,
+          });
+          await publish(db, staff, {
+            baseVersion: applied.baseVersion,
+            expectedRev: applied.rev,
+          });
+        }
+        return answer;
+      });
+      await expect(
+        rollbackUpgrade(own, staff, { expectVersion: 2, open: () => between }),
+      ).rejects.toEqual(conflict('not_upgraded'));
+      expect(looked).toBe(true);
+      const published = await getPublished(db);
+      expect(published).toMatchObject({ version: 3, source: 'publish' });
+      expect(published?.doc.objects.map((o) => o.key)).toContain('x_later');
+    } finally {
+      await purgeTenant(own);
+    }
   });
 
   it('running is rollout_running, a held lease rollout_busy; an applied tenant is rolled back', async () => {

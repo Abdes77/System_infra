@@ -410,6 +410,20 @@ export function onOwner(client: QueryClient, listener: () => void): () => void {
   return () => void listeners?.delete(listener);
 }
 
+const otherUserListeners = new Set<(now: Me) => void>();
+
+/**
+ * Calls `listener` in the tick in which ANY client of the page learns from its `me` that somebody
+ * else is signed in than before (`now`), after that client was emptied; answers the way to stop it.
+ * A page has more than one client, and each learns it by its own reading of `me`: whoever owns the
+ * others (the shell) reads theirs again on this, so that all of them change at one moment. Reading
+ * `me` from the listener is safe: a client that knows `now` already is not emptied twice.
+ */
+export function onOtherUser(listener: (now: Me) => void): () => void {
+  otherUserListeners.add(listener);
+  return () => void otherUserListeners.delete(listener);
+}
+
 /** Removes everything but `me`: what is on screen is drawn anew and reads again. */
 function forgetAll(client: QueryClient): void {
   const cache = client.getQueryCache();
@@ -446,6 +460,7 @@ export function followOwner(
       emptied.delete(client);
     }
     for (const listener of [...listeners]) listener();
+    if (before) for (const listener of [...otherUserListeners]) listener(now);
   });
 }
 

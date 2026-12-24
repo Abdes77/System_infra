@@ -9,11 +9,13 @@ import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ME_KEY } from '../../src/data/keys.ts';
 import {
   type Connection,
   type ConnectionState,
   createRuntimeQueryClient,
   type OfflineRuntime,
+  onOtherUser,
   pendingView,
   RuntimeDataProvider,
 } from '../../src/index.ts';
@@ -168,6 +170,47 @@ describe('another user of the same role', () => {
     await tick(1);
     expect(titles()).toEqual(['Of the second']);
     expect(held()).not.toContain('Of the first');
+  });
+
+  it('drops what was read ahead for the first, also when its answer comes after the change', async () => {
+    const ahead = deferred<unknown>();
+    client.setQueryData(ME_KEY, meOf());
+    // Entries nobody shows: read ahead of a click, with keys the runtime does not know.
+    await client.prefetchQuery({ queryKey: ['ahead', 'a'], queryFn: async () => 'Of the first' });
+    const late = client.prefetchQuery({ queryKey: ['ahead', 'b'], queryFn: () => ahead.promise });
+    client.setQueryData(ME_KEY, { ...meOf(), user: { ...meOf().user, id: 'u2' } });
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.queryKey),
+    ).toEqual([ME_KEY]);
+    ahead.resolve('Of the first, late');
+    await late;
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.queryKey),
+    ).toEqual([ME_KEY]);
+  });
+
+  it('tells the page once, with the emptied client, so that others can read me again', async () => {
+    const heard: unknown[] = [];
+    const stop = onOtherUser((now) =>
+      heard.push([now.user.id, client.getQueryCache().getAll().length]),
+    );
+    const second = { ...meOf(), user: { ...meOf().user, id: 'u2' } };
+    client.setQueryData(ME_KEY, meOf());
+    client.setQueryData(['records'], FIRST);
+    client.setQueryData(ME_KEY, { ...meOf() });
+    expect(heard).toEqual([]);
+    client.setQueryData(ME_KEY, second);
+    client.setQueryData(ME_KEY, { ...second });
+    expect(heard).toEqual([['u2', 1]]);
+    stop();
+    client.setQueryData(ME_KEY, meOf());
+    expect(heard).toHaveLength(1);
   });
 
   it('leaves no half-written text of the first on screen', async () => {

@@ -372,6 +372,19 @@ describe('the connection of the page', () => {
     expect(probes()).toBe(all);
   });
 
+  it('stays offline after a failure it heard, whoever starts without a copy then', async () => {
+    const raw = await seedCopy();
+    call('device.open').mockResolvedValue(answer(raw));
+    const app = await loadApp();
+    await start(app);
+    expect(onlineManager.isOnline()).toBe(true);
+    call('me.get').mockRejectedValueOnce(networkError());
+    await app.api.me.get().catch(() => undefined);
+    await app.startOfflineApp(ME, undefined);
+    await app.startOfflineApp(ME, raw);
+    expect(onlineManager.isOnline()).toBe(false);
+  });
+
   it('hears the answers and the failures of the API client, not a request the app gave up', async () => {
     const raw = await seedCopy();
     call('device.open').mockResolvedValue(answer(raw));
