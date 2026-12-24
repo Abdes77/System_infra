@@ -41,7 +41,9 @@ const REFUSED = new Set([
 
 /** The packages a file of `src` may import, by its path from the package. */
 const PACKAGES: Readonly<Record<string, readonly string[]>> = {
+  'src/finders.ts': ['tlds'],
   'src/rules/schema.ts': ['zod'],
+  'src/text.ts': ['emoji-regex'],
 };
 
 /** The one file that may use `Date.parse`, `Date.UTC` and `new Date(<one argument>)`. */

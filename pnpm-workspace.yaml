@@ -118,6 +118,9 @@ catalog:
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
   "@vercel/routing-utils": 6.6.1
+  # What counts as one emoji and which last labels of a host exist, @erp/posts (TPO9S03a; both MIT).
+  emoji-regex: 11.0.0
+  tlds: 1.261.0
 
 onlyBuiltDependencies:
   - esbuild

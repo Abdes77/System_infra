@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
+    "emoji-regex": "catalog:",
+    "tlds": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

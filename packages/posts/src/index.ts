@@ -3,7 +3,6 @@
 // star export.
 //
 // Still to come, each with its step of track TPO9:
-//   S03a  countText, formOf, fitText, normalText
 //   S03b  shapesFor, partsOf
 //   S04   nextTarget, postState, needsYesMark, NEEDS_YES_HOURS
 //   S05   POST_KINDS, checkPostKind
@@ -64,6 +63,7 @@ export {
   type TargetMove,
   type TargetState,
 } from './states.ts';
+export { countText, fitText, formOf, normalText } from './text.ts';
 export type {
   CommentNotice,
   CommentWire,
