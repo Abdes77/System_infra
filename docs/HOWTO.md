@@ -1496,7 +1496,10 @@ registered itself; one that says yes, or fails, makes the assistant ask.
    code does reaches nobody and starts nothing else (it writes computed values, without a version or
    an event), or it takes no event of a save (`record.deleted` only).
 4. The topic of `onEvent` is a text or a constant the check can follow (same file, relative or
-   `@erp/*` import). For a topic that is only known when the code runs, register.
+   `@erp/*` import). For a topic that is only known when the code runs, register. Import `onEvent`,
+   `registerOutboxHandlers`, `outboxHandlers`, `processOutbox` and `registerRecordReaction` under
+   their own names. The check asks once per file: when you add a second reader to a file that
+   registers already, above all one that answers `false`, look at that answer again yourself.
 5. Add the name to the list in `packages/server/test/assistant/reactions.test.ts` with a case that
    says yes and one that says no. Run that test and `node tools/checks/assistant-actions.mjs`.
 

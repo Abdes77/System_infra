@@ -22,7 +22,8 @@
 //      or is a wildcard over it, or a text in code that names such an event;
 //   9. a topic that cannot be resolved to a text, in a file that does not register. A constant is
 //      followed in its file and through relative and `@erp/*` imports; a call, a template with a
-//      part in it or an `onEvent` under another name is not;
+//      part in it, or `onEvent`, `registerOutboxHandlers`, `outboxHandlers` or `processOutbox`
+//      under another name is not;
 //  10. a file that registers and is not imported by `packages/server/src/assistant/index.ts`.
 // A job that polls saved records on a schedule cannot be seen here; the HOWTO says it registers.
 import { existsSync } from 'node:fs';
@@ -187,6 +188,8 @@ const EVENT_TEXT = /record\.(created|updated)\b|\brecord\.[*%]|^record\.$/;
 const EVENT_WORDS =
   /record\.|onEvent|outboxHandlers|registerOutboxHandlers|processOutbox|registerRecordReaction/;
 const REGISTER = 'registerRecordReaction';
+/** What this check knows by its name, so none of them may be imported under another one. */
+const KNOWN_NAMES = ['onEvent', 'registerOutboxHandlers', 'outboxHandlers', 'processOutbox'];
 
 /** Whether a topic, exact or with a wildcard, takes events of records. */
 function takesRecords(topic) {
@@ -391,10 +394,15 @@ function readerOf(rel, tree) {
 
   const visit = (node) => {
     if (node.type === 'ImportDeclaration') {
-      const other = node.specifiers.find(
-        (s) => s.imported?.value === 'onEvent' && s.local.value !== 'onEvent',
-      );
-      if (other) unknown.add(`onEvent under the name ${other.local.value}`);
+      for (const { imported, local } of node.specifiers) {
+        if (!imported || imported.value === local.value) continue;
+        if (KNOWN_NAMES.includes(imported.value)) {
+          unknown.add(`${imported.value} under the name ${local.value}`);
+        }
+        if (imported.value === REGISTER) {
+          errors.push(`${rel}: imports ${REGISTER} under another name: call it by its own`);
+        }
+      }
       return false;
     }
     if (node.type === 'StringLiteral' || node.type === 'TemplateElement') {
@@ -412,17 +420,26 @@ function readerOf(rel, tree) {
         walk(node.arguments, visit);
         return false;
       }
-      if (name === 'registerOutboxHandlers') handlers(values[0], 'registerOutboxHandlers');
+      if (name === 'registerOutboxHandlers') {
+        handlers(values[0], 'registerOutboxHandlers');
+        walk(node.arguments, visit);
+        return false;
+      }
       if (name === 'assign' && isHandlers(values[0])) {
         for (const more of values.slice(1)) handlers(more, 'outboxHandlers');
       }
     }
-    if ('value' in node && node.value === 'onEvent') unknown.add('onEvent not called by its name');
+    if (node.value === 'onEvent' || node.value === 'registerOutboxHandlers') {
+      unknown.add(`${node.value} not called by its name`);
+    }
     if (node.type === 'Identifier' && node.value === 'processOutbox' && rel !== OUTBOX_HOME) {
       unknown.add('processOutbox');
     }
     if (node.type === 'VariableDeclarator' && isHandlers(node.id) && node.init) {
       handlers(node.init, 'outboxHandlers');
+    }
+    if (node.type === 'VariableDeclarator' && !isHandlers(node.id) && isHandlers(node.init)) {
+      unknown.add('outboxHandlers under another name');
     }
     if (node.type === 'AssignmentExpression') {
       const { object, property } = bare(node.left) ?? {};
