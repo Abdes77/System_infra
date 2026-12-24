@@ -3,7 +3,7 @@
 Part 30 of `docs/plan/BUILD_ORDER.md` (groups that wait for a trigger), work group S6 of
 `docs/plan/ROADMAP.md`. The design is `docs/design/part-30.md` (sections 2.16 to 2.24, 3.5,
 4.4, 5.4, 6.3, 10.1); it holds the exact names. Step ids `TS6DS01` to `TS6DS16`, some split with a letter (`autobuild/plan.json`). Migration:
-platform `3030`; no online step. Branch `claude/final-build-ts6d`.
+platform `3030`; no online step. Branch `claude/final-build-ts6d-e` (chain E's copy of `claude/final-build-ts6d`).
 
 Words: the *source* and the *target* are the tenant databases a move copies from and to; a
 *policy* says how one table is copied (`record`, `append`, `whole`, `skip`); a *round* is one

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TS6D",
-  "branch": "claude/final-build-ts6d",
+  "branch": "claude/final-build-ts6d-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 2,
@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkfeuYsHUHB2SzpoSG",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2NBmJBkZYZ4NrVH3L",
   "last_step_before_merge": "TS6DS10a",
   "notes": [
     "DONE 23 December 2026 (9560001ce, d675b8be1; briefs corrected after it). The merge. Group 1 (field group: 1) needs nothing of TS6A or T11F; its last step is TS6DS10a. Order: when TS6DS10a's REVIEWER has ended, run `node autobuild/ab.mjs pause \"merge TS6A and T11F\"` BEFORE that review's gate; then run the gate (it works while paused, commits, and issues nothing); merge main with TS6A and T11F into the branch, pnpm install, pnpm db:setup; start one sonnet agent at medium with the prompt autobuild/steps/after-merge-check.md; have its corrections and any 'Plan changes needed:' written into the briefs (opus, high) and run replan; then resume. Kind integrate on TS6DS10a is the backstop: without the pause its gate still issues nothing until `next` is run. Never run `next` before the merge: TS6DS01a would be issued with the pre-merge commit as its base. Its first check proves the merge by four files.",
