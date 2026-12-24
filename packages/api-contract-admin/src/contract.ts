@@ -918,7 +918,10 @@ export const jobsOverviewSchema = z.object({
       oldestQueuedSeconds: z.number().int(),
     }),
   ),
-  /** The pointers waiting in `jobs.due`. */
+  /**
+   * The pointers of `jobs.due`: all of them, those planned for later included, and how long the
+   * one due longest has been due (0 when none is due).
+   */
   due: z.object({ count: z.number().int(), oldestSeconds: z.number().int() }),
   openFailures: z.number().int(),
 });
