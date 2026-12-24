@@ -34,6 +34,8 @@ What does not fit is paused, weakest first, and started again when there is room
 
 ## Interfaces and what is settled
 
+- A tie when campaigns start again: the smaller id first, as docs/DECISIONS.md says (TADPS02d.review.md); no frozen case has it,
+  so `budget.test.ts` gets one.
 - **Campaigns for visits** (decided 24 December 2026; it wins over the spec's text; cases of TADPS02d):
   1. Step 4 (Monday's `move_budget`): campaigns of a plan with goal `visits` are left out and keep the result of step 3. Their sum
      is taken off the total before `splitBudget` is called, exactly as the locked ones of step 2 (it throws otherwise), so the
