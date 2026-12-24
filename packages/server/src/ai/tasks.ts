@@ -6,7 +6,13 @@
 // `ai-task-overrides-invalid`) and throws on each call. Imports nothing from the server.
 import { z } from 'zod';
 
-export const AI_TASKS = ['chat', 'workflow.step', 'builder.propose', 'knowledge.playbook'] as const;
+export const AI_TASKS = [
+  'chat',
+  'workflow.step',
+  'builder.propose',
+  'knowledge.playbook',
+  'intake.map',
+] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
 export const AI_EFFORTS = ['low', 'medium', 'high'] as const;
@@ -28,6 +34,8 @@ export const AI_TASK_SETTINGS: Record<AiTask, AiTaskSettings> = {
   'builder.propose': { model: 'default', effort: 'high', maxOutputTokens: 4096 },
   // Playbook research by staff (TKNW2S05): a whole playbook document is one tool call.
   'knowledge.playbook': { model: 'default', effort: 'high', maxOutputTokens: 16_000 },
+  // Intake mapping (TIMPA, Q40.60): up to 12 columns with transforms; thinking counts in the limit.
+  'intake.map': { model: 'default', effort: 'high', maxOutputTokens: 8192 },
 };
 
 const overrideRow = z.strictObject({

@@ -23,7 +23,7 @@ afterAll(() => made.purge());
 
 /** The step as `pnpm db:online` loads it (its own copy of `packages/db`). */
 async function realStep(): Promise<OnlineStep> {
-  const step = (await loadSteps()).find((s) => s.id === STEP);
+  const step = (await loadSteps(undefined, STEP))[0];
   if (!step) throw new Error(`${STEP} is not among the online steps`);
   return step;
 }

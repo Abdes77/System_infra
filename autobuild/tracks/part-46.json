@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 12,
    "branch": "claude/final-build-tas8",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS3",
@@ -17,7 +17,7 @@
    "needs": [],
    "steps_estimate": 10,
    "branch": "claude/final-build-tas3",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS9",
@@ -26,7 +26,7 @@
    "needs": [],
    "steps_estimate": 9,
    "branch": "claude/final-build-tas9",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS10",
@@ -35,7 +35,7 @@
    "needs": [],
    "steps_estimate": 10,
    "branch": "claude/final-build-tas10",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS5",
@@ -46,7 +46,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tas5",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS1",
@@ -58,7 +58,7 @@
    ],
    "steps_estimate": 15,
    "branch": "claude/final-build-tas1",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS2",
@@ -70,7 +70,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tas2",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS12",
@@ -83,7 +83,7 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-tas12",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS4",
@@ -95,7 +95,7 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-tas4",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS11",
@@ -107,7 +107,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-tas11",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS6",
@@ -120,7 +120,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tas6",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAS7",
@@ -134,7 +134,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tas7",
-   "priority": 3
+   "priority": 4
   }
  ]
 }

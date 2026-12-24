@@ -35,6 +35,26 @@ function aiConversationRow(tenantId: string): JsonObject & { id: string } {
   };
 }
 
+/**
+ * A row of a table with a generated column in its primary key. PostgreSQL refuses an insert that
+ * names such a column, yet the tests find the row again by its whole key: the generated values are
+ * no column to insert (no own enumerable key) but are in the row's JSON, by which it is found.
+ */
+function withGenerated(row: JsonObject, generated: JsonObject): JsonObject {
+  return Object.defineProperty({ ...row }, 'toJSON', {
+    enumerable: false,
+    value: () => ({ ...row, ...generated }),
+  });
+}
+
+/**
+ * Four dimension values of a stored total, and their `tenant.totals_key`: the SHA-256 of
+ * PostgreSQL's text of them. All have a value, because a JSON `null` in a `jsonb` column does not
+ * survive the JSON of a row (`jsonb_populate_record` reads it as SQL null).
+ */
+const TOTALS_KEYS: JsonObject = { k1: 'open', k2: 1, k3: true, k4: 'a' };
+const TOTALS_KH = `\\x${createHash('sha256').update('["open", 1, true, "a"]').digest('hex')}`;
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -525,6 +545,26 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // T13B (migration 1330): a proposal to create a record, in a conversation of its own.
+  ai_proposals: (tenantId) => {
+    const conversation = aiConversationRow(tenantId);
+    return {
+      parents: [{ table: 'ai_conversations', row: conversation }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        conversation_id: conversation.id,
+        message_seq: 2,
+        user_id: String(conversation.user_id),
+        kind: 'create',
+        type_id: newId(),
+        record_id: newId(),
+        values: { [newId()]: 'Proposed name' },
+        command_id: newId(),
+        expires_at: '2020-01-01T01:00:00Z',
+      },
+    };
+  },
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   // Sign-in by company (T12E, tenant migration 1210): the connection, link and replay rows and
   // the directory feed. No foreign keys, so no parents.
@@ -734,6 +774,44 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  // Tests with real visitors or cases (TAB1, migration 4301): a started test, one unit, one event.
+  experiments: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      kind: 'test.kind',
+      subject: newId(),
+      name: 'Test',
+      delivery: 'drawn',
+      watched_by: 'engine',
+      state: 'running',
+      versions: [
+        { key: 'a', ref: 'now', content: { text: 'A' }, droppedAt: null, dropCode: null },
+        { key: 'b', ref: 'new', content: { text: 'B' }, droppedAt: null, dropCode: null },
+      ],
+      stages: [{ no: 1, from: '2026-01-01T10:00:00.000Z', shares: { a: 5000, b: 5000 } }],
+      goals: [{ key: 'booked_14d', measure: 'share', role: 'winner', afterHours: 336 }],
+      min_days: 14,
+      max_days: 60,
+      origin: 'staff',
+      started_at: '2026-01-01T10:00:00Z',
+      intake_until: '2026-03-02T10:00:00Z',
+    },
+  }),
+  experiment_units: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      test_id: newId(),
+      unit: `case:${newId()}`,
+      version: 'a',
+      stage: 1,
+      share: 5000,
+      seen_at: '2026-01-01T10:00:00Z',
+    },
+  }),
+  experiment_events: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), test_id: newId(), event: 'started', origin: 'staff' },
+  }),
   schedule_calendars: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), provider: 'google_calendar' },
   }),
@@ -906,6 +984,40 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  // Stored totals (track TS9B, migration 3200).
+  totals_rollups: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      grain: 'none',
+      def_hash: newId(),
+      source: 'plan',
+      cursor_txid: 1,
+    },
+  }),
+  totals_rollup_rows: (tenantId) => ({
+    row: withGenerated(
+      {
+        tenant_id: tenantId,
+        rollup_id: newId(),
+        bucket: '2026-12-22T00:00:00.000Z',
+        ...TOTALS_KEYS,
+        n: 1,
+      },
+      { kh: TOTALS_KH },
+    ),
+  }),
+  totals_rollup_members: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      rollup_id: newId(),
+      record_id: newId(),
+      version: 1,
+      bucket: '2026-12-22T00:00:00.000Z',
+      ...TOTALS_KEYS,
+    },
+  }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({

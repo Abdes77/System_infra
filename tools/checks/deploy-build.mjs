@@ -288,7 +288,8 @@ async function serve({ app, funcCopy, harness, cwd, env, calls }) {
       stderr += chunk;
     });
     child.on('error', reject);
-    exited.then(({ code, signal }) =>
+    // `exited` only resolves; its end is told through `reject`.
+    void exited.then(({ code, signal }) =>
       reject(
         new Error(
           `does not start under plain node: ${firstErrorLine(stderr)} (exit ${code ?? signal})`,

@@ -5,6 +5,7 @@
 import { takeTenantWorkOver } from '@erp/db';
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
 import { outboxHandlers } from '../cron.ts';
+import { registerExperimentsTenantTickJob } from '../experiments/tenant-tick.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
 import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
@@ -40,6 +41,9 @@ import { registerRecordIndexFillJob } from './records-index-fill.ts';
 import { registerReportsExportJobs } from './reports-export.ts';
 import { registerScreensShareExpireJob } from './screens-share-expire.ts';
 import { registerSsoDomainsRecheckJob } from './sso-domains-recheck.ts';
+import { registerTotalsCheckJob } from './totals-check.ts';
+import { registerTotalsPlanJob } from './totals-plan.ts';
+import { registerTotalsSyncJob } from './totals-sync.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
 export const JOB_MESSAGE_WITHHELD = 'error message withheld';
@@ -101,9 +105,13 @@ export function registerServerJobs(): void {
   registerConnectionsOAuthRefreshJob();
   registerLifecycleSweepJob();
   registerAiConversationsExpireJob();
+  registerExperimentsTenantTickJob();
   registerApiKeysAuditJob();
   registerSsoDomainsRecheckJob();
   registerWebhookJobs();
+  registerTotalsSyncJob();
+  registerTotalsCheckJob();
+  registerTotalsPlanJob();
   registerScreensShareExpireJob();
   registerOutboxHandlers(outboxHandlers);
 }
