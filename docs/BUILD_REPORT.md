@@ -4578,6 +4578,7 @@ passed (`autobuild/reviews/TLFC-isolation-permissions.md`, open: none).
 | TLFCS18 | Documents | this section |
 | TLFCS21 | Repair: the import's own database role, index files checked, removals (migration 3902) | done, review passed |
 | TLFCS22 | Repair: the import's address and key, removals, the marker, pinned actions and `httpfs` | done, review passed |
+| TLFCS23 | Second repair: the "should" points of the reading of TLFCS21 and 22 | done, review passed |
 
 | Command | Result |
 | --- | --- |

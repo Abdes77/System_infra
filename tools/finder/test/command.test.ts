@@ -572,6 +572,22 @@ describe('the settings', () => {
       [undefined, 'postgres://erp:hidden@%2Fvar%2Frun%2Fpostgresql/erp', 'here'],
       [undefined, 'postgres://erp:hidden@[::ffff:127.0.0.1]/erp', 'here'],
       [undefined, 'postgres://erp:hidden@localhost.db.invalid/erp', 'elsewhere'],
+      // Other spellings of this machine, which the driver opens as readily.
+      ...[
+        ':5432',
+        '0',
+        '127.1',
+        '2130706433',
+        '0x7f000001',
+        '0:0:0:0:0:0:0:1',
+        '::ffff:7f00:1',
+      ].map((host): [undefined, string, 'here'] => [
+        undefined,
+        `postgres://erp:hidden@db.invalid/erp?host=${host}`,
+        'here',
+      ]),
+      [undefined, 'postgres://erp:hidden@localhost/erp?host=2001:db8::1', 'elsewhere'],
+      [undefined, 'postgres://erp:hidden@localhost/erp?host=192.0.2.1', 'elsewhere'],
     ];
     try {
       for (const [variable, address, where] of cases) {
@@ -616,10 +632,13 @@ describe('the settings', () => {
     expect((await command(importing(), at('postgres//erp:hidden@db/erp'))).err).toEqual([
       'finder:import: FINDER_IMPORT_DATABASE_URL is not a valid address',
     ]);
-    const pooler = at('postgres://erp:hidden@db-pooler.invalid/erp');
-    expect((await command(importing(), pooler)).err).toEqual([
-      expect.stringMatching(/FINDER_IMPORT_DATABASE_URL is the address of a pooler/),
-    ]);
+    for (const pooler of [
+      'postgres://erp:hidden@db-pooler.invalid/erp',
+      'postgres://erp:hidden@db.invalid/erp?host=db-pooler.invalid',
+    ])
+      expect((await command(importing(), at(pooler))).err, pooler).toEqual([
+        expect.stringMatching(/FINDER_IMPORT_DATABASE_URL is the address of a pooler/),
+      ]);
   });
 });
 

@@ -87,6 +87,42 @@ describe('holdsPlace', () => {
     );
   });
 
+  it('finds a place on the edge of a square, also by the unrounded position of the open data', async () => {
+    const [base] = invented.places as [CataloguePlace];
+    const { release } = invented;
+    // The west edge of column 141 at zoom 8, and the south edge of a row there, to six places.
+    const lng = 18.28125;
+    const lat =
+      Math.round((Math.atan(Math.sinh(Math.PI * (1 - (2 * 75) / 256))) * 180e6) / Math.PI) / 1e6;
+    const onEdge = { ...base, lat, lng };
+    // A neighbour on each side, so that the squares there have files of their own.
+    const places = [onEdge].concat(
+      [0.2, -0.2].flatMap((north) =>
+        [0.2, -0.2].map((east, n) => ({
+          ...base,
+          id: `00000000-0000-4000-8000-0000000000${north > 0 ? 'a' : 'b'}${n}`,
+          lat: lat + north,
+          lng: lng + east,
+        })),
+      ),
+    );
+    const country = base.country;
+    const { reader } = storeOf(
+      new Map(
+        packCountry({ release, country, places }).map(({ key, bytes }): [string, Uint8Array] => [
+          key,
+          bytes,
+        ]),
+      ),
+    );
+    for (const north of [-4e-7, 0, 4e-7])
+      for (const east of [-4e-7, 0, 4e-7])
+        expect(
+          await reader.holdsPlace({ ...at(onEdge), lat: lat + north, lng: lng + east }),
+          `${north} ${east}`,
+        ).toBe(true);
+  });
+
   it('is no answer but an error: no release, a country it does not have, a file that is gone', async () => {
     const { store, reader } = storeOf(new Map(invented.files));
     const place = invented.places[0] as CataloguePlace & { square: string };

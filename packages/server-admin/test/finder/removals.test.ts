@@ -9,11 +9,12 @@ import { gunzipSync } from 'node:zlib';
 import { adminContract, contractToJson } from '@erp/api-contract-admin';
 import { authDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { pollUntil, withConn } from '@erp/db/testing';
 import { describe, expect, it, vi } from 'vitest';
 // @ts-expect-error a tool in plain JavaScript, outside the types of this package
 import { writeInventedCatalogue } from '../../../../tools/finder/invented/catalogue.mjs';
 import { changesSomething, staffAudit } from '../../src/audit.ts';
-import { noteFinderChange, undoFinderChange } from '../../src/finder/index.ts';
+import { addRemoval, noteFinderChange, undoFinderChange } from '../../src/finder/index.ts';
 import { adminTestApp } from '../../src/testing.ts';
 import {
   conflict,
@@ -449,6 +450,68 @@ describe('taking it back', () => {
       before = await s.image();
       expect(await undo(owner, second.change)).toMatchObject(conflict('changed_since'));
       expect(await s.image()).toBe(before);
+    });
+  });
+
+  it.each([
+    ['by its place id: that row is not completed', { placeId: PLACE }],
+    [
+      'with another record: the two cannot be one',
+      { placeId: PLACE, source: 'meta', recordId: '2' },
+    ],
+  ])('changed_since: the business is on the list again %s', async (_what, meanwhile) => {
+    await scene([], async (s) => {
+      const owner = person('owner');
+      const whole = { placeId: PLACE, source: 'meta', recordId: '1' };
+      const { change } = await add(owner, whole);
+      const back = await answer<{ id: string }>(owner, UNDO, { id: change, reason: 'A mistake' });
+      await add(owner, meanwhile);
+      const before = await s.image();
+      expect(await undo(owner, back.id)).toMatchObject(conflict('changed_since'));
+      expect(await s.image()).toBe(before);
+    });
+  });
+
+  it('two at once: whoever comes second waits, and then hears of the row as it is by then', async () => {
+    await scene([], async () => {
+      const owner = person('owner');
+      const whole = { placeId: PLACE, source: 'meta', recordId: '1' };
+      /** `second` begins while the add of `given` is open, and is told once that is committed. */
+      const during = <T>(given: object, second: () => Promise<T>): Promise<T> =>
+        withConn('admin', 'platform', async (other) => {
+          const [me] = await other.query<{ pid: number }>('select pg_backend_pid() as pid');
+          await other.query('begin');
+          const place = { placeId: null, source: null, recordId: null, ...given };
+          await addRemoval(other, { ...place, reason: REASON, by: newId() });
+          const late = second();
+          try {
+            await pollUntil(async () => {
+              const [row] = await authDb('admin').query<{ waits: boolean }>(
+                `select exists (select from pg_stat_activity a
+                                 where $1::int = any (pg_blocking_pids(a.pid))) as waits`,
+                [me?.pid],
+              );
+              return row?.waits;
+            });
+          } finally {
+            await other.query('commit');
+          }
+          return late;
+        });
+
+      // The record alone, and at the same time all three: the second completes the row of the first.
+      const joined = await during({ source: 'meta', recordId: '1' }, () => add(owner, whole));
+      expect(await isOut()).toBe(true);
+      const listed = async () => (await answer<Listed>(owner, LIST, {})).removals;
+      expect(await listed()).toMatchObject([{ id: joined.id, ...whole, change: joined.change }]);
+
+      // The place id alone is taken back while another call completes the row: it stays complete.
+      await undo(owner, joined.change);
+      const [half] = await listed();
+      expect(await during(whole, () => undo(owner, String(half?.change)))).toMatchObject(
+        conflict('changed_since'),
+      );
+      expect(await listed()).toMatchObject([{ id: joined.id, ...whole }]);
     });
   });
 

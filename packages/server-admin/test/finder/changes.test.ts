@@ -349,6 +349,8 @@ describe('undoFinderChange', () => {
         { kind: 'catalogue', subject: 'places', before: A },
         { kind: 'catalogue', subject: 'places', before: { release: 1 } },
         { kind: 'catalogue', subject: 'places', after: {} },
+        // Without what the release held, nobody can tell whether it still does.
+        { kind: 'catalogue', subject: 'places', before: { release: A } },
         // A release that was never there.
         { kind: 'catalogue', subject: 'places', before: held('2000-01-01.0') },
       ]) {

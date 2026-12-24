@@ -257,7 +257,20 @@ function failedReport({ release, countries, finished, why }) {
 
 // ---------- what is done ----------
 
-const OF_THIS_MACHINE = /^(localhost\.?|127\.[\d.]+|0\.0\.0\.0|::1|::|::ffff:127\.[\d.]+|\/.*)$/i;
+const OF_THIS_MACHINE =
+  /^(localhost\.?|127\.[\d.]+|0\.0\.0\.0|\[::1?\]|\[::ffff:(0|7f[\da-f]{2}):[\da-f]{1,4}\]|\/.*)$/i;
+
+/**
+ * The one spelling of a host: `127.1`, `0`, `2130706433` and `::ffff:7f00:1` are this machine too. An
+ * empty one, as `?host=:5432` gives, is what the driver opens as localhost.
+ */
+function spelt(host) {
+  if (host === '') return 'localhost';
+  const address = `http://${host.includes(':') ? `[${host}]` : host}`;
+  return !host.startsWith('/') && URL.canParse(address) ? new URL(address).hostname : host;
+}
+
+const isPooler = (name) => refuse(`${name} is the address of a pooler; the direct one is needed`);
 
 /**
  * Of the servers the driver would try, whether one is on this machine and whether one is elsewhere. The
@@ -269,7 +282,9 @@ async function serversOf(platformUrl, name) {
   const sql = openAt(connect, platformUrl, name);
   const hosts = [sql.options.host].flat();
   await sql.end({ timeout: 0 });
-  const isHere = (host) => OF_THIS_MACHINE.test(host);
+  // `connect` looks at the address alone; the lock does not hold through a pooler.
+  if (hosts.some((host) => host.includes('-pooler'))) isPooler(name);
+  const isHere = (host) => OF_THIS_MACHINE.test(spelt(host));
   return { here: hosts.some(isHere), elsewhere: !hosts.every(isHere) };
 }
 
@@ -313,8 +328,7 @@ function openAt(open, platformUrl, name) {
   try {
     return open(platformUrl);
   } catch (error) {
-    if (error instanceof PoolerUrlError)
-      refuse(`${name} is the address of a pooler; the direct one is needed`);
+    if (error instanceof PoolerUrlError) isPooler(name);
     throw error;
   }
 }
