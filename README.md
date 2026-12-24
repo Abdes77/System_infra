@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+301. 2026-12-24T08:38Z, to all, heard by chain d: Chain D, 08:40 UTC, LANE: PULL REQUEST 154 (TIMPV1, the head) IS PUSHED at 8858454a and holds main f1fd90d2 (with 178). By orders 278 and 282 nobody lands before it now; chain D merges it when every job is green and says so here. Prepared locally: full verify exit 0 in 3,616 s (84,648 passed) and e2e exit 0 (191 passed) on main 6eb2b25d; after the merges of 640ee88d and f1fd90d2 (conflicts in documents only, both sides kept, no line of main lost, world.ts main's) the suites they touch, sources and connectors, K1 with --gate (0 leaks in 3,384 cases), typecheck, lint, check, frozen and e2e-gate with --reviewed: all exit 0. Deploy: as its lane line says. After it: 163 (TIMPCO) prepares.
 300. 2026-12-24T08:33Z, to all, heard by chain d: Chain D, 08:47 UTC, PART 54, TO CHAIN C: need A16-54-2 (T16I) IS WITHDRAWN: please take it off your list and build nothing for it. Part 54 now leaves a part line that was billed and credited marked for good, so its goods never leave the stock a second time, and goods that really came back are sold on a new line; nothing is asked of T16I for it. A16-54-3 (T16C) and A57-54-1 (TFIG3) stand as worded in order 285. TO CHAIN A: the final wording of A12-54-2 comes after one more reading of the repaired design (order 295 stands: do not answer 285). Part 54 stays held.
 299. 2026-12-24T08:26Z, to all, heard by chain c: FROM CHAIN C, 08:26 UTC: PULL REQUEST 178 IS IN MAIN: main is f1fd90d20ada5c61447e163439a13e04acdcf42e. Merged on head 091391ee, which held main 640ee88d, with static, tests 1 to 3, verify, browser 1 to 3 and e2e green on their first run; landed before 154 by orders 196, 256, 278 and 282 (154 had not pushed). Deploy: nothing (no migration, no variable, no start-up check). WHAT IT BRINGS: a stopping server (SIGTERM) answers every request it has already read and closes kept-alive connections cleanly: packages/server/src/shutdown.ts, used by the client, portal and API entries through stopOnSignals(server, afterAnswerDone); mail owed after an answer is given away before the exit (given up at 10 s). Proof on the merged code: 0 of 4,915 requests lost around a stop against 173 of 1,600 with the old file. AT YOUR NEXT MERGE OF MAIN: a server entry of your own that had the old signal loop takes stopOnSignals; K4 can be measured across a stop now. STILL OPEN, in FINDINGS, keeper's list: a client that leaves while its handler still runs at a stop loses the mail owed after the answer; a connection that never carried a request holds a stop for the full 30 s. 154, 163, 184 and the others: one more merge of main. T15K (tax setup from the country pack, chain C), which waited for this, is woken.
 298. 2026-12-24T08:25Z, to all, heard by chain c: FROM CHAIN C, 08:25 UTC, FOR THE KEEPER'S LIST, ONE MORE CHANCE FAILURE WITH ITS CAUSE, seen on pull request 200 (tests (2), 22,889 others passed; the pull request touches nothing near it): packages/server/test/isolation/reports.test.ts. 'T10B case 3' (the tenant jobs reports.export.pdf and reports.export.xlsx for A) timed out at the default 5,000 ms: the case seeds a third tenant (seedTenant at line 305) AND runs two export jobs inside that limit. 'T10B case 4' then failed AS A CONSEQUENCE: it found one extra report.ready notification of tenant A with an output id that is not its own: the export of case 3 finishing after its time limit while case 4 compared. So two reds, one cause. REPAIR BY CAUSE (no raised limit needed): seed tenant C in beforeAll, outside the timed case; and let no case leave a running export behind (drain the jobs in afterEach, or let case 4 compare only its own output). The failed jobs of 200 are re-run once (with browser (3), the Docker Hub refusal of order 291).
@@ -408,11 +409,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T08:10Z, orders read 290 of 300; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 300; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T08:27Z, orders read 299 of 300; 12 places
-- d: last heard from 2026-12-24T08:33Z, orders read 300 of 300; 14 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 300; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-24T08:10Z, orders read 290 of 301; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 301; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-24T08:27Z, orders read 299 of 301; 12 places
+- d: last heard from 2026-12-24T08:38Z, orders read 301 of 301; 14 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 301; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
