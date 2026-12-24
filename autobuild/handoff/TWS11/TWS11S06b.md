@@ -1,0 +1,61 @@
+# TWS11S06b · Pictures: hide, remove, make room, and count them as stored
+
+Ruling of the chain session, 24 December 2026: findings TWS11-S06-1 and TWS11-S06-5 are closed by this track, in this step. It has procedures and deletes files: independent review with planted faults.
+
+## Outcome
+
+No migration: `4549` is S08's, and none is needed.
+
+1. **Every picture has its file row.** `storedChange` (`brand-pictures.ts`) writes, in the same change as the row of `tenant.knowledge_images`, a row of `tenant.file_objects` with the same id: `kind` `knowledge_image`, `status` `clean`, `content_type` `image/webp`, its real `size` and `sha256`, `uploaded_by` null, a name without anything from the page (`picture.webp`). So `storage_bytes`, the staff export, the restore's look for missing objects and the tenant's deletion cover it like every file.
+   Then the special case for `knowledge_images` in the staff export (`packages/server-admin/src/procedures/export.ts`, review of S06) goes again, or each file would be in the archive twice: the file is as in `origin/main` before S06; its test case stays, with `file_objects/<id>`. The kind is **not** added to `OBJECT_FILE_KINDS`: `readFile` must not hand out one by its id.
+2. **Four states, from the two rows**:
+   | State | `hidden` | file | Counts for the 60 | Counts in storage |
+   |---|---|---|---|---|
+   | shown | false | there | yes | yes |
+   | hidden by a person | true | there | no | yes |
+   | removed by a person | true | gone (`file_objects.deleted_at`) | no | no |
+   | cleared away | no row | gone | no | no |
+   A picture a person hid or removed is never shown again by a reading, by the same bytes at another address, by removing the website and adding it (or another) again: the row stays for its `sha256`. A removed one keeps no `alt` and no `page_url` (null). S06's rule that a reading shows hidden ones again (`isWithdrawn`) goes: nothing but a person hides now.
+3. **Making room.** Only when a new picture needs a place and all are taken (59 for a photo, 60 for a logo, as S06 has it): one that the site dropped is cleared away for it, in the same change. Dropped: `source` `website`, shown, and after a whole reading (`isReadWhole`) no page row of the website names its id in `pictures`, whatever the state of that row (a page that only failed drops nothing). The one longest there goes first, photos before logos. Never: a picture the site still shows, one of source `file`, the one `logoId` names.
+   So a run with every place taken asks for a new candidate only when one can be cleared.
+4. **Removing the website** (`removeSource`): its shown pictures are cleared away; the ones a person hid become "removed"; the ones a person removed stay so. The logo a person chose (`logoId` `from: 'person'`) stays shown with its file.
+5. **The files go by a job**: the change that takes a picture away writes `job.knowledge.pictures.clear { fileIds }` (at most 100 an event), never a call to the store inside a transaction. The job `knowledge.pictures.clear` (queue `bulk`, feature **`core`**, as `files.sweep` and for its reason: it must run with `knowledge.*` off) removes the object first and then sets `deleted_at`, only for rows of kind `knowledge_image` of its own tenant that no shown or hidden-by-a-person picture names; safe to repeat; a store that fails is tried again and never leaves `deleted_at` on bytes that are still there.
+   A file whose picture was cleared or removed but whose job was lost is found by the daily `files.sweep` or by a rule of its own beside it (`docs/HOWTO.md`, "Store a file of a new kind", point 4). Say which, and why.
+6. **Procedures** (feature `knowledge.profile`, scope `tenant`, grant `customize`, as `knowledge.profile.*`), after `profile` in the contract, handlers, isolation inputs and the billing-stage matrix:
+   - `knowledge.images.list` (`read`): shown and hidden pictures, not removed ones: `id`, `source`, `role`, `alt`, `width`, `height`, `pageUrl`, `hidden`, `version`, and `url`: a link signed by the object store that ends soon (`signDownload`, `inline`, the time the attachments use), null without a store. Shown first, then by age; at most 200. Never `objectKey` or `sha256`.
+   - `knowledge.images.hide` (`change`): `{ id, expectedVersion, hidden }`; showing again needs a free place, else `VALIDATION` `knowledge_picture_limit` (path `hidden`); it clears nothing away.
+   - `knowledge.images.remove` (`change`): `{ id, expectedVersion }`, final, also for the picture that is the logo.
+   Unknown, removed or another tenant's id: `NOT_FOUND`; stale version: `CONFLICT`; a write under the tenant's knowledge lock.
+7. **The logo**: `chooseLogo` never takes a hidden or removed picture; when the logo a reading set is hidden or removed, the best shown one of the last reading takes its place at the next run, and until then readers leave it out as today. A logo a person chose is never replaced; hiding it leaves the profile without one.
+8. Audit rows and events carry ids and states, never an address, a text or a key.
+
+## Read
+
+- `autobuild/steps/TWS11-common.md`; the report and review of TWS11S06; `brand-pictures.ts`, `sources.ts` (`removeSource`, `hidePictures`), `profile.ts` and `read.ts` (readers of pictures: read, do not change); `docs/HOWTO.md` "Store a file of a new kind"; `packages/server/src/jobs/file-jobs.ts`; `packages/server/src/adapters/{object-store,files}.ts`; `packages/server/src/usage-sweep.ts`; `packages/server-admin/src/restore/count.ts` (step `objects`)
+
+## Owns
+
+- `brand-pictures.ts`; new `packages/server/src/knowledge/pictures.ts` (list, hide, remove, clear); the pictures' part of `sources.ts`; a job in `jobs.ts`; contract, handlers, isolation inputs, isolation jobs, matrix; `packages/server-admin/src/procedures/export.ts` (back to what it was); a row in `knowledge-door-allow.json`; catalog text of the new code; tests; the sentences in `docs/{ARCHITECTURE,HOWTO,RUNBOOK}.md` and `docs/DECISIONS.md`; the two rows in `autobuild/FINDINGS.md`
+
+## Do not change
+
+- `profile.ts`, `read.ts`, `restore.ts`, `packages/server/src/images`; `usage-sweep.ts`; `OBJECT_FILE_KINDS`; migrations
+
+## Done when
+
+- the `Verify:` line of the common file stands in the report, alone at the start of its line
+- `pnpm test packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/server/test/files packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test packages/server-admin/test/export-delete packages/server-admin/test/restore` passes; `pnpm check:contract` passes
+- `storage_bytes` rises by the file's exact size when a picture is stored, stays when it is hidden, falls by it once a removed one's job has run
+- the export holds each picture's file once, hidden ones too, removed ones not, and none of another tenant: with a planted fault in the test (a row whose `object_key` names another tenant's object) nothing of it is in the archive
+- each row of the table of item 2 against: a reading again, the same bytes at another address, removing the website, adding it again, adding another one
+- room: 60 shown and one dropped by the site, a new photo comes in and exactly that one goes; nothing dropped: nothing goes and nothing is asked for; a page that failed; a reading not whole; a run beside a person who shows a hidden picture again (never over 60)
+- the job: cut off between object and row, twice at once, the store failing, `knowledge.*` off, ids of another tenant in its event: nothing of theirs is touched
+- the tenant's deletion leaves no object of a picture in any state
+
+## For the reviewer
+
+Can a file be deleted that something still shows, or stay for ever after a person removed it? Can one tenant see, hide or remove another's? Read every reader of `tenant.knowledge_images` and of `file_objects` (does the new kind come up in a list of attachments, in a record's files, in csv, print or kept files?). Plant faults in the rule of "dropped", in the count, in the tenant's condition of the job and of `list`, and see tests fail.
+
+## Out of scope
+
+- The screen (S10f); uploading pictures; pictures a site took for itself (TWS1 keeps its own copies).

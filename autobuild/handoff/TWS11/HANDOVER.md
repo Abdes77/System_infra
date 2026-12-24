@@ -34,7 +34,7 @@ Written 24 December 2026, 18:58 UTC. Branch `claude/final-build-tws11`; everythi
 - Main moved the tenant export to `packages/server-admin/src/lifecycle/export.ts`: carry over what S06's review added to the old `procedures/export.ts` (the bytes of `tenant.knowledge_images` as `knowledge_images/<id>`, hidden ones too, counted as files) with its case in `export-delete.test.ts`.
 
 ## Owed
-- TWS11-S06-1 and TWS11-S06-5 are owned by TWS1's picture step (hide or remove pictures; clear away hidden ones; count them in `storage_bytes`).
+- TWS11-S06-1 and TWS11-S06-5 are OURS (ruling of 18:58 UTC, replaces the one of 18:57): step S06b, brief `TWS11S06b.md` beside this file; NOT in the plan yet. At the next pause (before the gate that closes S07b's review): copy it to `autobuild/steps/`, put the step before S07 (opus, high), take the procedure out of S10f (it becomes a screen only, with hide, show again and remove), and give S09c a line: a picture a person hid or removed after the point of a restore stays so.
 - For the pull request: how large a staff export can grow by the website's pictures (at most 60 shown a website, plus hidden ones), and that another tenant's files cannot come in: the store builds the key from the exported tenant. The review did NOT plant that fault; plant it at closing (read by the row's `object_key`), see the test red, name it.
 - Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a to S06); add each later step's commits.
 - For TWS5, told to the chain session: TWS11-S05d-1 (`restore.ts` reads audit rows by the start of their transaction; before the first internal file).
