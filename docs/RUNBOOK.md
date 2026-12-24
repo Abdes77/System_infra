@@ -2327,7 +2327,7 @@ A country pack is applied per company (legal entity). Packs ship for Sweden (`SE
 2. A workspace admin sets the company's country with `money.entities.update`. A provisioned company has none. Check it: it cannot be changed after step 4.
 3. Switch `money.packs` on.
 4. The admin calls `money.packs.apply` with the company's `legalEntityId`.
-5. Switch on the finance keys of parts 15, 17 and 18, when they exist.
+5. Switch on `finance.tax` (part 15), and the finance keys of parts 17 and 18 when they exist.
 
 **Refusals**, and what to tell the customer:
 

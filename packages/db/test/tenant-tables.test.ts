@@ -112,23 +112,27 @@ describe('the kinds of design part 38, 2.4', () => {
   // TSCH2S01 adds `schedule_calendars` and `schedule_offers` as `keep`.
   // T09ES01 adds the two webhook tables as `keep`: sealed signing secrets, and evidence of calls
   // made outside the database.
+  // T15KS02 adds the three tax tables: `tax_entity_settings` and `tax_registrations` are `restore`
+  // (they describe the legal entities, which go back too), `tax_vat_checks` is `keep` (evidence).
   // T15D adds `period_locks` as `keep` (T15DS01): a restore must never open a closed period.
   // T15DS02 adds the three invoice tables and `document_renders` as `guard`.
+  // T15IS02a adds the invoicing settings of the legal entities, `invoicing_settings` (`restore`).
   // T16C's stock tables (T16CS02a): `inventory_warehouses`, `rt_stock_balance` and
   // `rt_stock_reorder` are `restore`; the ledger `rt_stock_entry` is a `guard` table (legally fixed).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 60 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, T15D)', () => {
+  it('keeps the change log and the feed epoch, 61 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, T15K, T15D)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(60);
+    expect(of('keep')).toHaveLength(61);
   });
 
-  it('has 59 restore, 58 keep, two counters, three transient and eight guard', () => {
-    expect(of('restore')).toHaveLength(59);
+  it('has 62 restore, 59 keep, two counters, three transient and eight guard', () => {
+    expect(of('restore')).toHaveLength(62);
+    expect(TENANT_TABLES.invoicing_settings?.restore).toBe('restore');
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(58);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(59);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');

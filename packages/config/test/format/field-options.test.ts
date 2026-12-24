@@ -259,21 +259,27 @@ describe('existing documents', () => {
   const NEWER_TYPES: Record<string, Record<string, string>> = {
     'template crm': { '0190f200-0000-7000-8000-000000036215': 'attachment' },
   };
+  // The unique fields a document sets on purpose: the CRM product's code (step T15IS01a).
+  // Every other field of every document has none.
+  const UNIQUES: Record<string, string[]> = {
+    'template crm': ['01a2a1e7-59bb-74c1-8970-95e2edf5a47b'],
+  };
 
   it.each(stacks)(
     '%s: no issue, and no field carries a new option it does not set on purpose',
     (n, stack) => {
       expect(stackIssues(stack)).toEqual([]);
       const fields = toSchemaView(effectiveConfig(stack)).types.flatMap((t) => t.fields);
-      for (const f of fields) {
-        expect(f).not.toHaveProperty('unique');
-      }
       const newer = Object.fromEntries(
         fields
           .filter((f) => ['multiReference', 'attachment'].includes(f.type))
           .map((f) => [f.id, f.type]),
       );
       expect(newer).toEqual(NEWER_TYPES[n] ?? {});
+      const uniques = fields.filter((f) => f.unique !== undefined);
+      expect(uniques.map((f) => [f.id, f.unique])).toEqual(
+        (UNIQUES[n] ?? []).map((id) => [id, true]),
+      );
       const numbers = Object.fromEntries(
         fields.filter((f) => f.autoNumber !== undefined).map((f) => [f.id, f.autoNumber]),
       );

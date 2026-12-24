@@ -2281,3 +2281,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S081 | K6 | navigation p95 46.7 ms; shell 319.71 kB gzip | target met; visited p95 46.7 ms, hovered p95 26 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | S081 | K6 | navigation p95 54.8 ms; shell 319.71 kB gzip | target met; visited p95 54.8 ms, hovered p95 33.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | TIMPRS13 | KIMP10 | fixed 144 of 144; hostile 200 of 200; 2,000 damaged: 0 exceptions, 0 over 5 s, 0 over 512 MB (slowest 35 ms, peak 119 MB) | target met; `pnpm test packages/intake-files` |
+| 2026-12-22 | T15KS02 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 31 ms, p95 2864 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | T15KS02 | K6 | navigation p95 62.7 ms; shell 319.72 kB gzip | target met; visited p95 62.7 ms, hovered p95 53.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T15KS02 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 28 ms, p95 1735 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | T15KS02 | K6 | navigation p95 65.2 ms; shell 319.72 kB gzip | target met; visited p95 65.2 ms, hovered p95 32.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T15KMAIN | K6 | navigation p95 66.4 ms; shell 319.71 kB gzip | target met; visited p95 66.4 ms, hovered p95 44.5 ms; browser test e2e/perf/navigation.spec.ts |

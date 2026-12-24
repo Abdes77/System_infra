@@ -116,15 +116,19 @@ async function moverApply(ops: unknown[]) {
 beforeAll(async () => {
   // Theme objects need the feature `builder.theme` besides the grant (design part 4, 4.5),
   // workflow objects `workflows.core` (part 8, 2.29), view objects `views.core` (part 9, 4.5) and
-  // data source objects `datasources.core` (part 9, 4.6); with all four on, only the grants decide
+  // data source objects `datasources.core` (part 9, 4.6); and the CRM `company` type, which is
+  // removed and restored here, holds a validation rule, so showing it again needs
+  // `records.formulas` (part 7, 4.6; step T15IS01a); with all five on, only the grants decide
   // here. Their refusals are tested in test/branding, test/workflows/permissions.test.ts and
-  // test/procedures/builder-views.test.ts and builder-data-sources.test.ts.
+  // test/procedures/builder-views.test.ts, builder-data-sources.test.ts and
+  // builder-formulas.test.ts.
   g = await grantWorkspace({
     features: {
       'builder.theme': true,
       'workflows.core': true,
       'views.core': true,
       'datasources.core': true,
+      'records.formulas': true,
     },
   });
 }, 120_000);

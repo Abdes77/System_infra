@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Thirty-one owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C18 (C15 to C17 were answered on 22 December 2026), C44.1 to C44.6 (part 44), C19 to C24 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December), and C47-1 to C47-6 (part 47), added 23 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Thirty-two owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C18 (C15 to C17 were answered on 22 December 2026), C44.1 to C44.6 (part 44), C19 to C24 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December), C47-1 to C47-6 (part 47), added 23 December 2026, and C15-1 (part 15), added 24 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -95,3 +95,7 @@ Nothing waits for these; the default is built.
 Only one small track waits for this (TPO17); everything else is built.
 
 - **C58-1. Which service makes the AI's pictures for posts?** (A paid service, some US cents a picture.) Wanted: processing in the EU, no training on our requests, commercial use, a mark in the file that says it was made by AI. Default: none; posts use the company's own pictures until a service is chosen.
+
+### Part 15: invoicing (added 24 December 2026)
+
+- **C15-1. In which language does an invoice to a customer abroad explain why it has no VAT?** (For example "reverse charge".) Default: customers in the seller's own country read it in the seller's language, everybody else in English. Whether English alone is enough in every country was not checked with an accountant or lawyer; ask one before the first invoice abroad.

@@ -395,9 +395,18 @@ export const FEATURES = [
       "Outgoing webhooks: the workspace's events, sent signed to its own addresses with the rights of one role; off unless granted",
   },
   {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
+  {
     key: 'finance.periods',
     description:
       'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
+  },
+  {
+    key: 'invoicing.core',
+    description:
+      'Invoices: drafts, posting with VAT and a gap-free number, credit notes and payments; off unless granted',
   },
   {
     key: 'inventory.core',

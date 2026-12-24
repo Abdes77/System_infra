@@ -1453,6 +1453,9 @@ importers:
       '@erp/egress':
         specifier: workspace:*
         version: link:../egress
+      '@erp/einvoice':
+        specifier: workspace:*
+        version: link:../einvoice
       '@erp/formula':
         specifier: workspace:*
         version: link:../formula
@@ -1483,6 +1486,9 @@ importers:
       '@erp/stock':
         specifier: workspace:*
         version: link:../stock
+      '@erp/tax':
+        specifier: workspace:*
+        version: link:../tax
       '@erp/workflow':
         specifier: workspace:*
         version: link:../workflow
@@ -1556,6 +1562,9 @@ importers:
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.11(hono@4.13.23)
+      '@erp/ledger':
+        specifier: workspace:*
+        version: link:../ledger
       '@simplewebauthn/server':
         specifier: 'catalog:'
         version: 13.3.3

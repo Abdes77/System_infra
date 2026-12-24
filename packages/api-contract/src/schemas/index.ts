@@ -3,6 +3,7 @@ export * from './ai.ts';
 export * from './config.ts';
 export * from './finance.ts';
 export * from './inventory.ts';
+export * from './invoicing.ts';
 export * from './money.ts';
 export * from './records.ts';
 export * from './schedule.ts';

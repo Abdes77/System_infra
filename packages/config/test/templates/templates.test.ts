@@ -215,7 +215,7 @@ describe('templates', () => {
     ]);
   });
 
-  it('crm has the twelve record types, json storage, and three roles', () => {
+  it('crm has the thirteen record types, json storage, and three roles', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
     const types = doc.objects.filter((o) => o.kind === 'record_type');
@@ -228,6 +228,7 @@ describe('templates', () => {
       'interaction',
       'lead',
       'note',
+      'product',
       'quote',
       'quote_line',
       'schedule_booking',

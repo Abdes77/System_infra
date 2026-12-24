@@ -26,6 +26,7 @@ import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
 import { inventory } from './inventory.ts';
+import { invoicing } from './invoicing.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
@@ -98,6 +99,7 @@ export const contract = {
   assistantFiles,
   inbox,
   inventory,
+  invoicing,
   limits,
   schedule,
   knowledge,

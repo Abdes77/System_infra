@@ -8,6 +8,13 @@ import {
   parseConfigDoc,
   toSchemaView,
 } from '../../packages/config/src/index.ts';
+import {
+  currencyDigits,
+  evalOnRecords,
+  plansOf,
+} from '../../packages/records/src/formula/server.ts';
+import type { RecordRow, RecordStore } from '../../packages/records/src/index.ts';
+import { systemPolicy } from '../../packages/records/src/system.ts';
 import { seedOrder, valueFor } from './index.mjs';
 import { readTemplate, templatesDir } from './templates.mjs';
 
@@ -69,5 +76,48 @@ describe('seed values of the CRM quote, quote line and interaction', () => {
       expect.arrayContaining(['quote', 'product', 'quantity', 'unit_price']),
     );
     expect(req('interaction')).toEqual(expect.arrayContaining(['subject', 'happened_at']));
+  });
+});
+
+describe('the rules of the CRM record types', () => {
+  const plans = plansOf(schema);
+  const ruled = schema.types.filter((t) => (plans.types.get(t.id)?.rules.length ?? 0) > 0);
+  // The rules read the record itself only: a rule that reads another record fails here.
+  const noReads = new Proxy({} as RecordStore, {
+    get: (_, name) => () => Promise.reject(new Error(`the rule reads records: ${String(name)}`)),
+  });
+  const base = {
+    now: new Date('2030-01-01T00:00:00Z'),
+    today: '2030-01-01',
+    timeZone: 'UTC',
+    userId: null,
+    currencyDigits,
+  };
+
+  it('has the country rule of the company among them', () => {
+    expect(ruled.map((t) => t.key)).toContain('company');
+  });
+
+  // `pnpm seed` saves through the record store, which refuses a record that breaks a rule, and
+  // every browser suite starts from the seed.
+  it.each(ruled.map((t) => [t.key]))('%s: the ten seeded records pass each rule', async (key) => {
+    const type = typeOf(key);
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      id: `row-${i}`,
+      typeId: type.id,
+      values: Object.fromEntries(
+        type.fields.map((f) => [
+          f.id,
+          valueFor(f as never, type as never, i, { ...ctx, labelFieldId: type.labelFieldId ?? '' }),
+        ]),
+      ),
+    })) as unknown as RecordRow[];
+    for (const rule of plans.types.get(type.id)?.rules ?? []) {
+      const results = await evalOnRecords(noReads, type.id, rows, rule.plan, base, {
+        schema,
+        policy: systemPolicy(),
+      });
+      expect(results.map((r) => r.value)).toEqual(rows.map(() => true));
+    }
   });
 });

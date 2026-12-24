@@ -1212,17 +1212,18 @@ arithmetic and EN 16931 rounding; section 4.1: the names). The package is not us
 `"sideEffects": false`, one entry (`exports` has only `"."`, file `src/index.ts`) and no
 dependency. All money is whole minor units of one currency; all arithmetic is in `BigInt`; VAT is
 computed per category and rate on the sum of the lines' nets (EN 16931 rule BR-CO-17). `src/index.ts`
-exports by name, never `export *`, seventeen values and ten types: the values are `EU_COUNTRIES`,
-`EXEMPTION_CODES`, `STARTER_CHECKED_ON`, `TAX_CATEGORIES`, `TaxCalcError`, `calculateDocument`,
+exports by name, never `export *`, fifteen values and nine types: the values are `EU_COUNTRIES`,
+`EXEMPTION_CODES`, `TAX_CATEGORIES`, `TaxCalcError`, `calculateDocument`,
 `categoryNeedsExemption`, `countryOfVatPrefix`, `determineTax`, `isEuCountry`, `lineNet`,
-`normalizeVatNumber`, `starterCodes`, `swedishOrgNumberOk`, `toDecimalString`, `vatNumberShapeOk` and
+`normalizeVatNumber`, `swedishOrgNumberOk`, `toDecimalString`, `vatNumberShapeOk` and
 `vatPrefixOf`; the types are `TaxCategory`, `RateClass`, `LanguageMap`, `VatNumberResult`,
-`StarterCode`, `TaxCodeInfo`, `DetermineInput`, `DetermineResult`, `CalcLine` and `Calculation`.
+`TaxCodeInfo`, `DetermineInput`, `DetermineResult`, `CalcLine` and `Calculation`.
 
 Track T15J adds three values and six types to that list: the values are `determineSaleTax`,
 `nexusPeriod` and `nexusStatus`; the types are `SaleTaxInput`, `SaleTaxResult`, `NexusRuleInput`,
-`NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes twenty values in all while `starter.ts`
-exists (T15K removes it). `determine.ts` and `calculate.ts` are unchanged. The callers will be T15I
+`NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes eighteen values in all. The package
+holds no tax rates: the country packs are their one source (`packages/country-packs`, track T15K).
+`determine.ts` and `calculate.ts` are unchanged. The callers will be T15I
 (invoices), T15U (the US pack and its provider) and T15N (the nexus reading); none of them is built
 yet, so the app does not use the new code.
 
@@ -1245,19 +1246,8 @@ yet, so the app does not use the new code.
 - `categories.ts`: `TAX_CATEGORIES` (nine, in the order `S Z E AE K G O L M`), `EXEMPTION_CODES` (61
   `VATEX-EU-...` identifiers of the EN 16931 list, written from memory, no text copied) and
   `categoryNeedsExemption(category)` (true for `E AE K G O`).
-- `starter.ts`: `StarterCode` (`code`, `name: LanguageMap`, `category`, `rateClass`, optional
-  `exemptionCode` and `exemptionText`, `rates: { validFrom, rate }[]`), `STARTER_CHECKED_ON` (the day
-  the rates were read) and `starterCodes(country)` (a new array of new objects on every call; `[]`
-  for anything but a member state). Sweden has `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O` with
-  Swedish and English names and legal texts; every other state has its standard rate (`S<rate>`, a
-  point written `_`, so `S25_5`) and `AE`, `K`, `G`, `O`, with English names only. A rate unchanged
-  since before 2000 starts on `2000-01-01`. Sources (`Sources:` of the T15TS09 report): Sweden's
-  rates were read on skatteverket.se on 2026-12-08; every other state's rate and start day, the
-  VAT-number shapes and the exemption identifiers are written from memory (the VIES page, the
-  Commission's rates page and the CEF list could not be read), so `docs/HUMAN_TODO.md` items 9.16
-  to 9.18 ask for a comparison. For T15K: starter code names repeat across states (`S21`, `AE`,
-  `K`, `G`, `O`) while codes are unique per tenant, so installing a second state's set qualifies a
-  taken code with the country (for example `DE_S19`).
+- Written from memory (the VIES page and the CEF list could not be read): the VAT-number shapes and
+  the exemption identifiers, so `docs/HUMAN_TODO.md` items 9.17 and 9.18 ask for a comparison.
 - `determine.ts`: `TaxCodeInfo`, `DetermineInput`, `DetermineResult` (design 4.1) and
   `determineTax(input)`, the rules of D11 in order: a chosen non-`S` code is kept (`AE` and `K`
   need a buyer number that `vatValid` says is valid: `buyer_vat_required`, `vat_number_unchecked`,
@@ -1313,7 +1303,7 @@ yet, so the app does not use the new code.
   environments; `calc-table.test.ts` checks the table against the reference without importing the
   code; `calc-generated.test.ts` runs 5,000 generated documents (seed 150401) against the slow
   decimal-string reference `calc-reference.ts`; `determine.test.ts` runs the rule table
-  `determine-cases.ts` (94 cases); `vat-number`, `countries`, `categories`, `starter`, `edge` and
+  `determine-cases.ts` (94 cases); `vat-number`, `countries`, `categories`, `edge` and
   `imports` have their own test files.
 
 ## 6d. E-invoice library (track T15X)
@@ -2772,7 +2762,11 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `money` (feature `money.packs`) | `packs.list`, `packs.status`, `packs.defaults` (any member, read; design part 14, P10) |
 | `money` (feature `money.packs`, grant `customize`) | `packs.apply` (change: applies the shipped version of the country's pack to a legal entity; design part 14, P10) |
 | `money` (feature `money.numbering`, grant `customize`) | `numbering.list`, `numbering.setNext` (`numbering.list` reads, `numbering.setNext` changes; design part 14, 4.6) |
+| `finance` (feature `finance.tax`) | `tax.codes.list`, `tax.settings.get`, `vat.check` (any member; the first two read, `vat.check` is a change, because it may ask VIES and stores the answer, so a read-only workspace is refused it; design part 15, R1 and D13) |
+| `finance` (feature `finance.tax`, grant `customize`) | `tax.settings.set`, `tax.registrations.list`, `tax.registrations.create`, `tax.registrations.update`, `tax.registrations.remove`, `vat.history` (`tax.registrations.list` and `vat.history` read, the others change; `CONFLICT` with `reason` `stale_version` or `registration_exists`; design part 15, R1) |
 | `finance` (feature `finance.periods`) | `periods.list`, `periods.lock`, `periods.reopen` (any member reads; the other two need the grant `customize` and change; design part 15, 4.4) |
+| `invoicing` (feature `invoicing.core`) | `settings.get` (`legalEntityId`; any member, read: the invoicing settings of a legal entity, bank accounts included, the defaults at `version` 0 until the first save; design part 15, 4.6) |
+| `invoicing` (feature `invoicing.core`, grant `customize`) | `settings.set` (`legalEntityId`, `expectedVersion?`, `patch`; change: writes the members sent, `CONFLICT` `stale_version`; design part 15, 4.6) |
 | `inventory` (feature `inventory.core`) | `warehouses.list` (any member, read: every org unit of kind `warehouse`, archived ones too, with its settings; `legalEntityId` and `version` null until it is set up; design part 16, 4.3) |
 | `inventory` (feature `inventory.core`, grant `customize`) | `warehouses.set` (change: sets a warehouse up, or changes its legal entity, `allowNegative` and address with `expectedVersion`; `VALIDATION` `not_warehouse`, `archived_unit`, `unknown_entity`, `archived_entity`, `warehouse_in_use`, `too_long`, `invalid_value`; `CONFLICT` reason `version`; design part 16, 4.3) |
 | `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |

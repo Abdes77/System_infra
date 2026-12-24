@@ -106,6 +106,12 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   exchange_rates: { restore: 'restore' },
   // T14K: the country pack applied to each entity goes back with the entities it describes.
   country_pack_entities: { restore: 'restore' },
+  // T15K: the tax setup and the tax registrations go back with the entities they describe.
+  tax_entity_settings: { restore: 'restore' },
+  tax_registrations: { restore: 'restore' },
+  // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
+  // accounts in it are the tenant's own.
+  invoicing_settings: { restore: 'restore' },
   // T16C: the warehouses' stock settings, the balances kept from the ledger and the reorder rules
   // go back with the records they name (the ledger itself is a guard table, below).
   inventory_warehouses: { restore: 'restore' },
@@ -190,6 +196,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // T15K: the VAT checks, a record of what was asked outside.
+  tax_vat_checks: { restore: 'keep' },
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },

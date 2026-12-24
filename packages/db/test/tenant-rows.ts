@@ -391,6 +391,30 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       pack_version: '2026-01-01',
     },
   }),
+  tax_entity_settings: (tenantId) => ({
+    row: { tenant_id: tenantId, legal_entity_id: newId(), pack_id: 'xa' },
+  }),
+  tax_registrations: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      legal_entity_id: newId(),
+      country: 'SE',
+      scheme: 'vat',
+      valid_from: '2026-01-01',
+    },
+  }),
+  tax_vat_checks: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      country: 'SE',
+      number: '556000000001',
+      status: 'valid',
+      source: 'fixture',
+      checked_at: '2026-12-22T10:00:00.000Z',
+    },
+  }),
   period_locks: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -415,6 +439,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       bytes: 3,
       sha256: createHash('sha256').update(newId()).digest('hex'),
     },
+  }),
+  invoicing_settings: (tenantId) => ({
+    row: { tenant_id: tenantId, legal_entity_id: newId() },
   }),
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },

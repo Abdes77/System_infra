@@ -181,6 +181,20 @@
             "delete": {
               "allow": true
             }
+          },
+          "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
           }
         }
       }
@@ -651,6 +665,11 @@
                 }
               }
             }
+          },
+          "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
+            "read": {
+              "allow": true
+            }
           }
         }
       }
@@ -734,6 +753,14 @@
           "0190f200-0000-7000-8000-000000037201": {
             "read": {
               "allow": true
+            }
+          },
+          "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden"
             }
           }
         }

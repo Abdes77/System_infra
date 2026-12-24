@@ -3124,6 +3124,119 @@ export const documentRenders = tenantSchema.table(
   ],
 );
 
+export const taxEntitySettings = tenantSchema.table(
+  'tax_entity_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    packId: text('pack_id').notNull(),
+    offeredCodes: text('offered_codes').array(),
+    defaultSalesCode: text('default_sales_code'),
+    defaultPurchaseCode: text('default_purchase_code'),
+    exemptionOptions: text('exemption_options').array().notNull().default(sql`'{}'::text[]`),
+    knownCodes: text('known_codes').array().notNull().default(sql`'{}'::text[]`),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('tax_entity_settings_pack_id_check', sql`${t.packId} ~ '^[a-z]{2}$'`),
+  ],
+);
+
+export const taxRegistrations = tenantSchema.table(
+  'tax_registrations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    country: text('country').notNull(),
+    region: text('region'),
+    scheme: text('scheme').notNull(),
+    vatNumber: text('vat_number').notNull().default(''),
+    validFrom: date('valid_from').notNull(),
+    validTo: date('valid_to'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('tax_registrations_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
+    check('tax_registrations_region_check', sql`${t.region} is null or ${t.region} ~ '^[A-Z]{2}$'`),
+    check('tax_registrations_scheme_check', sql`${t.scheme} in ('vat', 'oss', 'us_sales_tax')`),
+    check(
+      'tax_registrations_region_scheme_check',
+      sql`(${t.scheme} = 'us_sales_tax') = (${t.region} is not null)`,
+    ),
+    uniqueIndex('tax_registrations_key').on(
+      t.tenantId,
+      t.legalEntityId,
+      t.country,
+      sql`coalesce(${t.region}, '')`,
+      t.scheme,
+    ),
+  ],
+);
+
+export const taxVatChecks = tenantSchema.table(
+  'tax_vat_checks',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    country: text('country').notNull(),
+    number: text('number').notNull(),
+    status: text('status').notNull(),
+    name: text('name').notNull().default(''),
+    address: text('address').notNull().default(''),
+    requestIdentifier: text('request_identifier').notNull().default(''),
+    requester: text('requester').notNull().default(''),
+    source: text('source').notNull(),
+    checkedAt: at('checked_at').notNull(),
+    checkedBy: uuid('checked_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('tax_vat_checks_status_check', sql`${t.status} in ('valid', 'invalid')`),
+    check('tax_vat_checks_source_check', sql`${t.source} in ('vies', 'fixture')`),
+    index('tax_vat_checks_number_idx').on(t.tenantId, t.country, t.number, t.checkedAt.desc()),
+  ],
+);
+
+// Invoicing settings, one row per legal entity (part 15, design 3.3, migration
+// 1521_invoicing_settings). An entity without a row has the defaults.
+export const invoicingSettings = tenantSchema.table(
+  'invoicing_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    paymentTermsDays: smallint('payment_terms_days').notNull().default(30),
+    accounts: jsonb('accounts').notNull().default(sql`'[]'::jsonb`),
+    ocr: boolean('ocr').notNull().default(false),
+    peppolId: text('peppol_id').notNull().default(''),
+    printPageId: uuid('print_page_id'),
+    emailPageId: uuid('email_page_id'),
+    senderId: text('sender_id').notNull().default(''),
+    footer: jsonb('footer').notNull().default(sql`'{}'::jsonb`),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('invoicing_settings_terms_check', sql`${t.paymentTermsDays} between 0 and 365`),
+    check(
+      'invoicing_settings_accounts_check',
+      sql`case when jsonb_typeof(${t.accounts}) = 'array' then jsonb_array_length(${t.accounts}) <= 3 else false end`,
+    ),
+    check('invoicing_settings_peppol_length', sql`char_length(${t.peppolId}) <= 64`),
+    check('invoicing_settings_sender_length', sql`char_length(${t.senderId}) <= 200`),
+    check('invoicing_settings_footer_check', sql`jsonb_typeof(${t.footer}) = 'object'`),
+    check('invoicing_settings_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
 /** Stock settings per unit of kind `warehouse` (part 16, migration 1600); no delete. */
 export const inventoryWarehouses = tenantSchema.table(
   'inventory_warehouses',
