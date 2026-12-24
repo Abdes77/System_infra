@@ -454,6 +454,26 @@ describe('from one page to the next', () => {
     expect(o.button('Unread only')?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('the focus goes from the pressed lead to its messages, and the page does not move', async () => {
+    const w = workspace();
+    const { href } = ada(w);
+    const o = await open(w, INBOX);
+    const scrolls = vi.spyOn(HTMLElement.prototype, 'focus');
+    await press(o.button('Ada Lovelace'));
+    const messages = () => o.app.host.querySelector('[role="log"]');
+    await until(messages);
+    expect(document.activeElement).toBe(messages());
+    expect(scrolls.mock.calls.at(-1)).toEqual([{ preventScroll: true }]);
+
+    // A lead that is opened another way takes no focus.
+    await pump(o.app.go(INBOX));
+    await until(() => o.button('Ada Lovelace'));
+    await pump(o.app.go(href));
+    await until(messages);
+    await pass(5);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('a draft stays over new rights and another page, and is not the next user’s', async () => {
     const w = workspace();
     const { href } = ada(w);

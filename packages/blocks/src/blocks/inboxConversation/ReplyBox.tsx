@@ -39,6 +39,7 @@ import {
 } from './reply-model.ts';
 import { replyNoticeKey } from './reply-notice.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
+import { templateId } from './template-model.ts';
 import { type ConversationFields, channelsOf } from './timeline-model.ts';
 
 const CHOOSE = 'reply.choose';
@@ -93,10 +94,11 @@ interface ReplyBoxProps {
 /**
  * On a phone the box stays at the bottom of the screen while the block is on it, above the bar of
  * the navigation where the shell has one there (its height is that of `BottomNav` in `@erp/ui`).
- * The approved messages do not: a list and a form at the bottom would hide the messages.
+ * The approved messages do not: a list and a form at the bottom would hide the messages. Nor does
+ * it on a low screen, as a desk's at 200 % zoom is, of which it would leave a hand's breadth free.
  */
 const STUCK =
-  'max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:-mb-4 max-md:rounded-b-[12px] max-md:border-t max-md:border-border max-md:bg-card max-md:p-4 max-md:in-[[data-navigation]:not([data-navigation=side])]:bottom-[calc(3.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]';
+  'max-md:[@media(min-height:35rem)]:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:-mb-4 max-md:rounded-b-[12px] max-md:border-t max-md:border-border max-md:bg-card max-md:p-4 max-md:in-[[data-navigation]:not([data-navigation=side])]:bottom-[calc(3.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]';
 
 function Place({
   stuck = true,
@@ -314,7 +316,18 @@ function Answer({ newestInbound, conversations, fields, emit, above }: ReplyBoxP
           key={chosen}
           options={options}
           kept={draft.template}
-          keep={(template) => patch({ template })}
+          returned={draft.returned}
+          keep={(template) =>
+            patch({
+              template,
+              // The chosen one has its values.
+              ...(draft.returned && template
+                ? {
+                    returned: draft.returned.filter((r) => templateId(r) !== templateId(template)),
+                  }
+                : {}),
+            })
+          }
           onSend={(template) => void sendTemplate(template)}
           hasText={!isBlank}
           search={search}

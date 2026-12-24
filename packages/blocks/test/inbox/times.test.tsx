@@ -36,6 +36,17 @@ describe('days', () => {
     expect(label('2026-03-29T08:00:00.000Z', 'ar')).toBe('اليوم');
     expect(label('nonsense')).toBe('');
   });
+
+  it('are counted from the day it is in the zone, not in UTC', () => {
+    // Sunday 23:00 in UTC: on Kiritimati it is Monday already, in Los Angeles Sunday still.
+    const now = Date.parse('2026-03-29T23:00:00.000Z');
+    const label = (iso: string, zone: string) => dayLabel(iso, { lang: 'en-GB', zone, now });
+    expect(label('2026-03-29T22:00:00.000Z', 'Pacific/Kiritimati')).toBe('Today');
+    expect(label('2026-03-29T09:00:00.000Z', 'Pacific/Kiritimati')).toBe('Yesterday');
+    // And after midnight in UTC, still the evening before in Los Angeles.
+    const later = { lang: 'en-GB', zone: 'America/Los_Angeles', now: now + 2 * 3_600_000 };
+    expect(dayLabel('2026-03-30T00:30:00.000Z', later)).toBe('Today');
+  });
 });
 
 describe('RelativeTime', () => {

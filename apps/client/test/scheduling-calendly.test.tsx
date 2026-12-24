@@ -596,6 +596,8 @@ describe('a connected account', () => {
     await click(button(calendlyTexts.disconnect, section()));
     expect(dialog()?.textContent).toContain(calendlyTexts.disconnectTitle);
     expect(dialog()?.textContent).toContain(calendlyTexts.disconnectText);
+    // On the screen also from right to left: `DialogContent` centres for the other.
+    expect(dialog()?.className).toContain('rtl:translate-x-[50%]');
     await click(button(calendlyTexts.keep));
     expect(dialog()).toBeNull();
     expect(calls('schedule.calendly.disconnect')).toBe(0);

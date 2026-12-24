@@ -5,8 +5,8 @@ import type { QueryKey } from '@tanstack/react-query';
 import type { InboxAccessInput, InboxApi } from '../inbox.ts';
 import { inboxPrefix, inboxReplyKey, inboxTimelineKey } from '../keys.ts';
 import { asked } from '../live/attempts.ts';
+import { ATTEMPTS, askBeforeLeaving, DRAFT } from '../live/leaving.ts';
 import type { Memory } from '../live/memory.ts';
-import { ATTEMPTS, askBeforeLeaving, DRAFT } from './leaving.ts';
 import { type Order, type Page, type Pages, takeNewest } from './pages.ts';
 
 /** Messages of a page of the timeline. */
@@ -49,8 +49,13 @@ export function createLayer(input: InboxLayerInput) {
     draftOf,
     patchDraft(leadId: string, patch: Partial<InboxDraft>): void {
       const next = { ...draftOf(leadId), ...patch };
-      const { text, conversationId, template, edits } = next;
-      const isEmpty = !text && !conversationId && !template && Object.keys(edits).length === 0;
+      const { text, conversationId, template, edits, returned } = next;
+      const isEmpty =
+        !text &&
+        !conversationId &&
+        !template &&
+        Object.keys(edits).length === 0 &&
+        !returned?.length;
       memory.set(DRAFT + leadId, isEmpty ? undefined : next);
       askBeforeLeaving(client);
     },

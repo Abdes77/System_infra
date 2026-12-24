@@ -41,6 +41,26 @@ describe('check', () => {
     expect(check(form())).toEqual({ rules, problems: [] });
   });
 
+  it('keeps what a newer server stored and this form does not know, at the rules and in a span', () => {
+    const newer = {
+      ...rules,
+      cancelHours: 48,
+      weekly: { ...rules.weekly, monday: [{ open: '09:00', close: '16:00', place: 'office' }] },
+    } as typeof rules;
+    expect(check(formOf(newer))).toEqual({ rules: newer, problems: [] });
+    // A change of it by somebody else is a change of the stored rules.
+    expect(keyOf(formOf(newer))).not.toBe(keyOf(formOf({ ...newer, cancelHours: 0 } as never)));
+    const held = { ...heldOf({ rules: newer, version: 1 }) };
+    const typed = { ...held, form: { ...held.form, timeZone: 'Asia/Tokyo' } };
+    expect(withRead(typed, { rules: { ...newer, cancelHours: 0 } as never, version: 2 })).toBe(
+      typed,
+    );
+    // Copied hours are the same hours.
+    expect(check(copyToWeekdays(formOf(newer), 'monday')).rules?.weekly.friday).toEqual(
+      newer.weekly.monday,
+    );
+  });
+
   it('names an end before or at the start at the end field', () => {
     expect(problems(monday(['12:00', '09:00']))).toEqual([
       ['weekly.monday.0.close', 'closeBeforeOpen', undefined],
@@ -244,6 +264,36 @@ describe('typed values and newer stored ones', () => {
     expect(afterSave(later, sent, read).form.numbers.maxDaysAhead).toBe('9');
     expect(isDirty(afterSave(later, sent, read))).toBe(true);
     expect(isDirty(afterSave({ ...held, form: sent }, sent, read))).toBe(false);
+  });
+
+  it('keeps what it does not know beside the days of the week, and sees a change of it', () => {
+    const newer = { ...rules, weekly: { ...rules.weekly, holidays: ['2027-01-01'] } } as never;
+    expect(check(formOf(newer))).toEqual({ rules: newer, problems: [] });
+    expect(keyOf(formOf(newer))).not.toBe(keyOf(form()));
+  });
+
+  it('counts a member that came with the answer to a save as nothing unsaved', () => {
+    const held = heldOf(stored);
+    const at = (maxDaysAhead: string) => ({
+      ...held.form,
+      numbers: { ...held.form.numbers, maxDaysAhead },
+    });
+    // The server became a newer one between the read and the save.
+    const read = {
+      rules: {
+        ...rules,
+        maxDaysAhead: 7,
+        cancelHours: 48,
+        weekly: { ...rules.weekly, holidays: [] },
+      } as typeof rules,
+      version: 3,
+    };
+    const after = afterSave({ ...held, form: at('9') }, at('7'), read);
+    expect(isDirty(after)).toBe(true);
+    // Typed back to what is stored, nothing is unsaved.
+    const back = { ...after, form: { ...after.form, numbers: at('7').numbers } };
+    expect(isDirty(back)).toBe(false);
+    expect(check(after.form).rules).toEqual({ ...read.rules, maxDaysAhead: 9 });
   });
 
   function defaultRules() {

@@ -310,7 +310,8 @@ describe('the timeline', () => {
     for (const el of items()) {
       const text = bubbleOf(el).querySelector('p:last-child') as HTMLElement;
       expect(text.className).toContain('whitespace-pre-wrap');
-      expect(text.className).toContain('break-words');
+      // Not `break-words`: a word without an end would still make the page as wide as itself.
+      expect(text.className).toContain('wrap-anywhere');
       // Its own direction, not the page's.
       expect(text.getAttribute('dir')).toBe('auto');
     }

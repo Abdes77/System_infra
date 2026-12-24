@@ -9,7 +9,9 @@
 // without the read right on messages, and under a condition only when their own store returns it);
 // templates are answered only to a caller who may send, without the channel's id, Meta's id,
 // category or refusal reason. Whether the AI answers by itself or writes drafts shows in its
-// messages, so it is answered only to a caller who reads them all, with who wrote them.
+// messages, so it is answered only to a caller who reads them all, with who wrote them. A
+// member's answer holds the AI for a set time, so the end of a hold gives away when a colleague last
+// answered: it is answered only to a caller who reads the time of the messages besides.
 //
 // A template is offered only when `messages.send`, which carries body values alone, can send it.
 import { ForbiddenError, type TenantReadTx, ValidationError } from '@erp/db';
@@ -44,7 +46,7 @@ interface ReplyTemplate extends TemplateFrame {
 export interface ReplyOptions {
   maySend: boolean;
   window: { state: 'none' | 'open' | 'closed'; closesAt: string | null };
-  ai: { state: AiState; pausedUntil: string | null; mode?: 'draft' | 'auto' } | null;
+  ai: { state: AiState; pausedUntil?: string | null; mode?: 'draft' | 'auto' } | null;
   templates: ReplyTemplate[];
   templatesCut: boolean;
   templatesUnbound: boolean;
@@ -199,20 +201,27 @@ export async function replyOptions(
     maySend && thread.kind === 'whatsapp' && features.includes('inbox.whatsapp');
   const bound = templatesBound(b);
   const rule = policy.types[messageType] ?? policy.all;
+  const { author, sent_at: sentAt } = b.inbox_message.fields;
+  const hidden = rule?.hidden ?? [];
   const seesAuthors =
     rule?.read?.allow === true &&
     rule.read.when === undefined &&
     rule.read.via === undefined &&
-    !(rule.hidden ?? []).includes(b.inbox_message.fields.author);
+    !hidden.includes(author);
+  const seesAnswers = seesAuthors && !hidden.includes(sentAt);
   const withAi = features.includes('inbox.ai.reply');
   const aiEnabled = withAi && (await readAiSettings(db)).settings.enabled;
   const { ai, templates } = await db.read(async (tx) => {
     const reply = withAi ? await aiReplyIn(tx, conversation.id, aiEnabled) : null;
-    const pausedUntil =
-      reply?.state === 'paused' ? await leadPausedUntil(tx, conversation.id) : null;
+    const held =
+      reply?.state !== 'paused'
+        ? { pausedUntil: null }
+        : seesAnswers
+          ? { pausedUntil: await leadPausedUntil(tx, conversation.id) }
+          : {};
     const mode = seesAuthors ? reply?.mode : null;
     return {
-      ai: reply && { state: reply.state, pausedUntil, ...(mode ? { mode } : {}) },
+      ai: reply && { state: reply.state, ...held, ...(mode ? { mode } : {}) },
       templates: withTemplates && bound ? await channelTemplates(tx, conversation.id) : {},
     };
   });

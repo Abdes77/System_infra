@@ -45,10 +45,11 @@ export function useMemory<T>(memory: Memory, name: string): T | undefined {
 /** Whether something kept in `client`, of any tenant and user, meets `test`. */
 export function isKept(
   client: QueryClient,
-  test: (name: string, value: unknown) => boolean,
+  test: (name: string, value: unknown, of: { tenantId: string; userId: string }) => boolean,
 ): boolean {
   for (const [key, value] of stores.get(client) ?? []) {
-    if (test((JSON.parse(key) as string[])[2] ?? '', value)) return true;
+    const [tenantId = '', userId = '', name = ''] = JSON.parse(key) as string[];
+    if (test(name, value, { tenantId, userId })) return true;
   }
   return false;
 }

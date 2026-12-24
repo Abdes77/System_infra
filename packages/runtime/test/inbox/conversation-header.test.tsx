@@ -274,12 +274,13 @@ describe('"Lead assigned to"', () => {
     await press(choose);
     expect(choose.getAttribute('aria-expanded')).toBe('true');
     await press(choice('Me'));
-    expect(inputOf(UPDATE, s)).toMatchObject([
+    expect(inputOf(UPDATE, s)).toStrictEqual([
       {
         typeId: LEAD_TYPE,
         id: leadId,
         expectedVersion: version,
         values: { [lead('assignee')]: ME },
+        commandId: expect.any(String),
       },
     ]);
     expect(choose.textContent).toBe('Alex');

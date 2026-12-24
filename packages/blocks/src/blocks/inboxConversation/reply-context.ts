@@ -67,6 +67,9 @@ export function useReply(): Reply {
   return reply;
 }
 
+/** The lead whose conversation this is; null outside of one. */
+export const useOpenLead = (): string | null => useContext(Context)?.leadId ?? null;
+
 /** What the options of a conversation said. */
 interface Known {
   maySend: boolean;

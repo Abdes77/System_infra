@@ -84,8 +84,11 @@ export interface InboxReplyOptions {
 }
 interface InboxAiHold {
   state: 'on' | 'paused' | 'off';
-  /** The end of the hold; null until a member gives the conversation back. */
-  pausedUntil: string | null;
+  /**
+   * The end of the hold; null until a member gives the conversation back. Absent for a member who
+   * may not know it (they do not read every message).
+   */
+  pausedUntil?: string | null;
   /** When `on`: the AI answers by itself, or writes drafts; absent where that is not known. */
   mode?: 'draft' | 'auto';
 }
@@ -138,6 +141,10 @@ export interface InboxDraft {
   template: { name: string; language: string; values: Record<string, string> } | null;
   /** The edited texts of AI drafts, by message id. */
   edits: Record<string, string>;
+  /** The AI's text each of them began with, which nobody typed: it is no loss. */
+  editedFrom?: Record<string, string>;
+  /** Templates that were refused after another one was chosen: their values are there again. */
+  returned?: NonNullable<InboxDraft['template']>[];
 }
 
 export type InboxSendResult =

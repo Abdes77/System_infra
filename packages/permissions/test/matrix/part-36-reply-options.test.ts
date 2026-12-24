@@ -142,12 +142,11 @@ const TEMPLATES = [
     params: [{ key: '1' }],
   },
 ];
-const PAUSED = { state: 'paused', pausedUntil: null };
 /** The answer of a member with the given rights. */
 const expected = (rights: { send: boolean; readMessages: boolean }) => ({
   maySend: rights.send,
   window: { state: 'open', closesAt: rights.readMessages ? closesAt : null },
-  ai: PAUSED,
+  ai: { state: 'paused', ...(rights.readMessages ? { pausedUntil: null } : {}) },
   templates: rights.send ? TEMPLATES : [],
   templatesCut: false,
   templatesUnbound: false,
@@ -294,6 +293,26 @@ describe('part 36 K2: inbox.conversations.replyOptions', () => {
     expect(await aiFor(await moverAs(NO_TIME))).toEqual({ ...on, mode: 'auto' });
     for (const held of [READER, WRITER, INBOUND, OUTBOUND, NO_DIRECTION, NO_AUTHOR]) {
       expect(await aiFor(await moverAs(held)), held.key).toEqual(on);
+    }
+  });
+
+  it('when a hold ends is for those who read every message with its author and its time', async () => {
+    // A colleague's answer holds the AI for a set time: its end tells when they answered.
+    const end = new Date(Date.now() + 5 * 3_600_000).toISOString();
+    await inChange(ws.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_threads set ai_paused_until = $3::timestamptz,
+                ai_paused_reason = 'member'
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [tx.tenantId, untouchedId, end],
+      ),
+    );
+    const aiFor = async (m: Member) => (await optionsOf(m, untouchedId)).ai;
+    for (const name of ['admin', 'sales', 'viewer'] as const) {
+      expect(await aiFor(ws.members[name]), name).toEqual({ state: 'paused', pausedUntil: end });
+    }
+    for (const held of [READER, WRITER, INBOUND, OUTBOUND, NO_TIME, NO_DIRECTION, NO_AUTHOR]) {
+      expect(await aiFor(await moverAs(held)), held.key).toEqual({ state: 'paused' });
     }
   });
 

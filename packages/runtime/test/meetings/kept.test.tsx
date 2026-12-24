@@ -137,6 +137,27 @@ describe('the form', () => {
     expect(m.now().page[0]).toEqual(EMPTY);
   });
 
+  it('the browser asks before the page is left while something typed would be lost', async () => {
+    const asks = (): boolean => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const m = await forms(createStandIn());
+    const given = { title: 'Meeting with Ada', name: 'Ada' };
+    // A chosen time and what the lead gave are not typed.
+    await act(async () => m.now().page[1]({ day: '2027-01-05', slotId: 'a', ...given, given }));
+    expect(asks()).toBe(false);
+    await act(async () => m.now().page[1]({ notes: 'Bring the plans' }));
+    expect(asks()).toBe(true);
+    await act(async () => m.now().page[1]({ notes: ' ' }));
+    expect(asks()).toBe(false);
+    await act(async () => m.now().page[1]({ name: 'Ada Lovelace' }));
+    expect(asks()).toBe(true);
+    await act(async () => m.now().page[2]());
+    expect(asks()).toBe(false);
+  });
+
   it('is not in the query cache under the records, which the device keeps', async () => {
     const s = createStandIn();
     s.add({ startsAt: '2027-01-05T10:00:00.000Z' });

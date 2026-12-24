@@ -312,6 +312,10 @@ describe('hours', () => {
   });
 });
 
+/** The open dialog is on the screen also from right to left: `DialogContent` centres for the other. */
+const expectCentred = () =>
+  expect(document.querySelector('[role="dialog"]')?.className).toContain('rtl:translate-x-[50%]');
+
 describe('time zone', () => {
   const search = () =>
     document.querySelector<HTMLInputElement>(
@@ -326,6 +330,7 @@ describe('time zone', () => {
     await render();
     await click(el('timeZone'));
     expect(found()).toContain('UTC');
+    expectCentred();
     await type(search(), 'new york');
     expect(found()).toEqual(['America/New_York']);
     await click(button('America/New_York'));
@@ -360,6 +365,68 @@ describe('time zone', () => {
 });
 
 describe('save', () => {
+  it('sends untouched, for a business that never saved, exactly the server’s own defaults', async () => {
+    stub.get.mockResolvedValue(settings({ rules: scheduleRulesSchema.parse({}), version: 0 }));
+    await render();
+    await press();
+    expect(sent()).toEqual({ rules: scheduleRulesSchema.parse({}), expectedVersion: 0 });
+  });
+
+  it('sends untouched exactly what is stored, a limit and a member it does not know included', async () => {
+    const stored = {
+      ...rules({ maxPerDay: 3, minLeadHours: 0, maxDaysAhead: 1, bufferAfterMinutes: 0 }),
+      timeZone: 'America/St_Johns',
+      weekly: { ...rules().weekly, monday: [], sunday: [{ open: '08:07', close: '23:59' }] },
+      cancelHours: 48,
+    };
+    stub.get.mockResolvedValue(settings({ rules: stored }));
+    await render();
+    await press();
+    expect(sent()).toEqual({ rules: stored, expectedVersion: 3 });
+  });
+
+  for (const [where, path] of [
+    ['the rules', ['rules']],
+    ['the week', ['rules', 'weekly']],
+    ['a span of hours', ['rules', 'weekly', 'monday', 0]],
+  ] as const) {
+    it(`offers what the server has when it refuses a member of ${where} it does not know`, async () => {
+      const newer = {
+        ...rules(),
+        cancelHours: 48,
+        weekly: {
+          ...rules().weekly,
+          holidays: [],
+          monday: [{ open: '09:00', close: '16:00', place: 'office' }],
+        },
+      };
+      stub.get.mockResolvedValue(settings({ rules: newer }));
+      await render();
+      await type(el('meetingMinutes'), '45');
+      // An older server answers now: its contract is strict, as oRPC tells it.
+      stub.set.mockRejectedValueOnce(
+        refusal('BAD_REQUEST', { issues: [{ message: 'Unrecognized key: "x"', path }] }),
+      );
+      await press();
+      expect(sent().rules).toEqual({ ...newer, meetingMinutes: 45 });
+      expect(text()).toContain(en.meetings.error.general);
+      expect(el('meetingMinutes').value).toBe('45');
+      stub.get.mockResolvedValue(settings());
+      await click(button(texts.loadNew));
+      expect(el('meetingMinutes').value).toBe('60');
+      await press();
+      expect(sent()).toEqual({ rules: rules(), expectedVersion: 3 });
+      expect(text()).toContain(texts.saved);
+    });
+  }
+
+  it('asks before leaving only for what was typed, not for a member it does not know', async () => {
+    stub.get.mockResolvedValue(settings({ rules: { ...rules(), cancelHours: 48 } }));
+    await render();
+    await leave();
+    expect(router.history.location.pathname).toBe('/elsewhere');
+  });
+
   it('sends every rule with the version, "no limit" as null, and says it is saved', async () => {
     await render();
     await click(el('noLimit'));
@@ -626,6 +693,7 @@ describe('leaving', () => {
     expect(unload()).toBe(true);
     await leave();
     expect(asked()).toBe(true);
+    expectCentred();
     expect(text()).toContain(texts.leave.title);
     await click(button(texts.leave.stay));
     expect(asked()).toBe(false);

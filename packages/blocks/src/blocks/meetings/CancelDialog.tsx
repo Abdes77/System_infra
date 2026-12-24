@@ -249,8 +249,6 @@ function CancelDialog({
       <DialogContent
         showCloseButton={false}
         data-slot="cancel-dialog"
-        // `DialogContent` is centred for left to right only: without this it is half off the screen.
-        className="rtl:translate-x-[50%]"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           onClosed();

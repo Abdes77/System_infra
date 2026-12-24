@@ -96,10 +96,13 @@ function Bubble({ look, children }: { look: keyof typeof BUBBLE; children: React
   );
 }
 
-/** Text as it was written; its own direction, whatever the page's. */
+/**
+ * Text as it was written; its own direction, whatever the page's. `wrap-anywhere`: with
+ * `break-words` a word of 20,000 characters breaks too, but makes the page as wide as it could be.
+ */
 function PlainText({ children }: { children: string }) {
   return (
-    <p dir="auto" className="break-words whitespace-pre-wrap">
+    <p dir="auto" className="wrap-anywhere whitespace-pre-wrap">
       {children}
     </p>
   );
@@ -113,7 +116,7 @@ function Subject({ children }: { children: string }) {
   const { t } = useTranslation('inbox');
   const [before, after] = t('conversation.subject', { subject: '\n' }).split('\n');
   return (
-    <p className="font-semibold break-words whitespace-pre-wrap">
+    <p className="font-semibold wrap-anywhere whitespace-pre-wrap">
       {before}
       <bdi>{children}</bdi>
       {after}

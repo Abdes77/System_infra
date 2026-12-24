@@ -222,7 +222,7 @@ function Booking({
   // Only when the drawer is opened (not when the form changes): what is emptied stays empty.
   useEffect(() => {
     const filled = open ? prefill(form, initial) : null;
-    if (filled) patch(filled);
+    if (filled) patch({ ...filled, given: filled });
   }, [open]);
 
   const zone = free.timeZone ?? meetings.timeZoneOfMember;

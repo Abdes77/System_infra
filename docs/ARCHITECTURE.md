@@ -6529,7 +6529,7 @@ Contract: `packages/api-contract/src/contract/inbox.ts`; handlers: `packages/ser
 | `inbox.test.receive` | `inbox.test` | admin | `{ channelId, from, text }` -> `{ messageId }` |
 | `inbox.conversations.list` | `inbox.core` | member | `{ filter?, sort?, cursor?, limit?, scope? }` -> `{ items, nextCursor }` |
 | `inbox.conversations.get` | `inbox.core` | member | `{ id }` -> conversation item |
-| `inbox.conversations.replyOptions` (TUI17S01) | `inbox.core` | member | `{ id }` -> `{ maySend, window: { state, closesAt }, ai: { state, pausedUntil } \| null, templates: { name, language, body, positional, params }[], templatesCut, templatesUnbound }` |
+| `inbox.conversations.replyOptions` (TUI17S01) | `inbox.core` | member | `{ id }` -> `{ maySend, window: { state, closesAt }, ai: { state, pausedUntil?, mode? } \| null, templates: { name, language, body, positional, params, header?, footer?, buttons? }[], templatesCut, templatesUnbound }`; `mode`, and `pausedUntil` of a paused one, only to who reads every message with its author (`pausedUntil`: and its time) |
 | `inbox.conversations.setStatus` | `inbox.core` | member | `{ id, expectedVersion, status }` -> conversation item |
 | `inbox.conversations.assign` | `inbox.core` | member | `{ id, expectedVersion, userId \| null }` -> conversation item |
 | `inbox.messages.list` | `inbox.core` | member | `{ conversationId, cursor?, limit? }` -> `{ items, nextCursor }` |

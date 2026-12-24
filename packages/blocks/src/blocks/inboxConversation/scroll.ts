@@ -2,7 +2,9 @@
 // read stays where it is when older messages come in above it or a new one below, and at the end
 // the view follows. The place is put right before the browser paints; the browser's own scroll
 // anchoring is switched off, because Safari has none and two corrections would add up.
-import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { takeOpened } from '../../inbox/opened.ts';
+import { useOpenLead } from './reply-context.ts';
 import { hasNew } from './timeline-model.ts';
 
 /** So near the end the view counts as standing at it, in pixels. */
@@ -179,6 +181,15 @@ export function useTimelineScroll(input: {
     observer.observe(list.current);
     return () => observer.disconnect();
   }, [settle]);
+
+  // Opened from the list, whose pressed row is gone: the keyboard goes on here. Nothing else takes
+  // the focus, and the page stays where it stands.
+  const leadId = useOpenLead();
+  useEffect(() => {
+    if (leadId !== null && takeOpened(leadId) && document.activeElement === document.body) {
+      view.current?.focus({ preventScroll: true });
+    }
+  }, [leadId]);
 
   const toEnd = useCallback((): void => {
     place.current.following = true;

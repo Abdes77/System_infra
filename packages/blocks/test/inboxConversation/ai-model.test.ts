@@ -53,6 +53,12 @@ describe('aiView', () => {
       text: 'ai.paused',
       until: null,
     });
+    // Nor one the member may not know, which is no hold without an end.
+    expect(aiView({ state: 'paused' })).toEqual({
+      text: 'ai.paused',
+      until: null,
+      actions: ['giveBack', 'takeOverUntilReleased'],
+    });
   });
 });
 

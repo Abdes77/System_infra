@@ -28,6 +28,8 @@ import {
 interface TemplatePickerProps {
   options: Pick<InboxReplyOptions, 'templates' | 'templatesCut' | 'templatesUnbound'>;
   kept: InboxDraft['template'];
+  /** The values of templates that were refused while another one was chosen. */
+  returned: InboxDraft['returned'];
   keep(template: InboxDraft['template']): void;
   onSend(template: InboxTemplate): void;
   /** A text was typed before the window closed: it stays. */
@@ -129,7 +131,7 @@ function Search({
 }
 
 export function TemplatePicker(props: TemplatePickerProps) {
-  const { options, kept, keep, onSend, hasText, search, describedBy, onLost } = props;
+  const { options, kept, returned, keep, onSend, hasText, search, describedBy, onLost } = props;
   const { templates, templatesCut, templatesUnbound } = options;
   const { t } = useTranslation('inbox');
   const chosen = chosenTemplate(templates, kept);
@@ -150,9 +152,11 @@ export function TemplatePicker(props: TemplatePickerProps) {
   const choose = (template: TemplateOption) => {
     const { name, language } = template;
     if (template !== chosen) {
+      const id = templateId(template);
       if (kept) typed.current.set(templateId(kept), kept.values);
-      keep({ name, language, values: { ...typed.current.get(templateId(template)) } });
-      typed.current.delete(templateId(template));
+      const values = typed.current.get(id) ?? returned?.find((r) => templateId(r) === id)?.values;
+      keep({ name, language, values: { ...values } });
+      typed.current.delete(id);
     }
     pressedAt.current = Date.now();
     wanted.current = true;

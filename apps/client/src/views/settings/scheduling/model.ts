@@ -19,11 +19,24 @@ export const LIMIT_KEYS = ['minLeadHours', 'maxDaysAhead', 'maxPerDay'] as const
 const NUMBER_KEYS = [...LENGTH_KEYS, ...LIMIT_KEYS] as const;
 export type NumberKey = (typeof NUMBER_KEYS)[number];
 
+/**
+ * What was read and this form does not know: members of a newer server than the page. They are sent
+ * back as they were read, or a save would put the server's defaults over them.
+ */
+type Unknown = Readonly<Record<string, unknown>>;
+
+const unknownOf = (read: object, known: readonly string[]): Unknown =>
+  Object.fromEntries(Object.entries(read).filter(([key]) => !known.includes(key)));
+
+const SPAN_KEYS = ['open', 'close'];
+const RULE_KEYS = Object.keys(scheduleRulesSchema.shape);
+
 /** One open span as typed; `key` only tells the rows apart. */
 export interface Span {
   key: number;
   open: string;
   close: string;
+  unknown: Unknown;
 }
 
 /** The form as typed: numbers stay text until they are checked. */
@@ -32,10 +45,19 @@ export interface Form {
   weekly: Record<Weekday, Span[]>;
   numbers: Record<NumberKey, string>;
   noLimit: boolean;
+  /** Of the rules themselves. */
+  unknown: Unknown;
+  /** Of `weekly`, beside the seven days. */
+  unknownWeekly: Unknown;
 }
 
 let spanKeys = 0;
-export const spanOf = (open: string, close: string): Span => ({ key: ++spanKeys, open, close });
+export const spanOf = (open: string, close: string, unknown: Unknown = {}): Span => ({
+  key: ++spanKeys,
+  open,
+  close,
+  unknown,
+});
 
 /** The hours a closed day opens with. */
 export const DEFAULT_SPAN = { open: '09:00', close: '16:00' };
@@ -53,13 +75,16 @@ export function formOf(rules: ScheduleRules, drawn?: Form): Form {
     weekly: byDay((day) =>
       rules.weekly[day].map((s, i) => {
         const row = drawn?.weekly[day][i];
-        return row ? { key: row.key, open: s.open, close: s.close } : spanOf(s.open, s.close);
+        const span = spanOf(s.open, s.close, unknownOf(s, SPAN_KEYS));
+        return row ? { ...span, key: row.key } : span;
       }),
     ),
     numbers: Object.fromEntries(
       NUMBER_KEYS.map((key) => [key, rules[key] === null ? '' : String(rules[key])]),
     ) as Record<NumberKey, string>,
     noLimit: rules.maxPerDay === null,
+    unknown: unknownOf(rules, RULE_KEYS),
+    unknownWeekly: unknownOf(rules.weekly, WEEKDAYS),
   };
 }
 
@@ -67,10 +92,12 @@ export function formOf(rules: ScheduleRules, drawn?: Form): Form {
 export function keyOf(form: Form): string {
   return JSON.stringify([
     form.timeZone,
-    WEEKDAYS.map((day) => form.weekly[day].map((s) => [s.open, s.close])),
+    WEEKDAYS.map((day) => form.weekly[day].map((s) => [s.open, s.close, s.unknown])),
     NUMBER_KEYS.map((key) =>
       key === 'maxPerDay' && form.noLimit ? null : form.numbers[key].trim(),
     ),
+    form.unknown,
+    form.unknownWeekly,
   ]);
 }
 
@@ -84,7 +111,7 @@ export function copyToWeekdays(form: Form, day: Weekday): Form {
     ...form,
     weekly: byDay((d) =>
       WEEKDAYS.indexOf(d) < 5 && d !== day
-        ? spans.map((s) => spanOf(s.open, s.close))
+        ? spans.map((s) => spanOf(s.open, s.close, s.unknown))
         : form.weekly[d],
     ),
   };
@@ -124,11 +151,15 @@ export function withRead(held: Held, read: Stored): Held {
   return isDirty(held) && stored !== keyOf(held.form) ? held : heldOf(read, held.form);
 }
 
-/** `sent` was saved and `read` is what is stored now; what was typed meanwhile stays. */
+/**
+ * `sent` was saved and `read` is what is stored now; what was typed meanwhile stays. Members the
+ * form does not know are never typed: they are those of `read`, or the page would call them unsaved.
+ */
 export function afterSave(held: Held, sent: Form, read: Stored): Held {
   const base = formOf(read.rules, held.form);
+  const { unknown, unknownWeekly } = base;
   return {
-    form: keyOf(held.form) === keyOf(sent) ? base : held.form,
+    form: keyOf(held.form) === keyOf(sent) ? base : { ...held.form, unknown, unknownWeekly },
     base,
     version: read.version,
   };
@@ -181,6 +212,8 @@ export function problemOfIssue(rawPath: string, code: string): Problem | null {
   if (head === 'weekly') {
     if (!(WEEKDAYS as readonly string[]).includes(day ?? '')) return null;
     if (rest.length === 0) return code === 'too_big' ? { path, key: 'tooManySpans' } : null;
+    // A span as a whole is no field: a member of it this server does not know.
+    if (rest.length === 1) return null;
     if (code === 'close before open') return { path, key: 'closeBeforeOpen' };
     if (code === 'overlap') return { path, key: 'overlap' };
     return { path, key: 'time' };
@@ -236,7 +269,18 @@ export function check(form: Form): Checked {
     weekly: byDay((day) => form.weekly[day].map(({ open, close }) => ({ open, close }))),
     ...Object.fromEntries(NUMBER_KEYS.map((key) => [key, number(key)])),
   });
-  if (parsed.success) return { rules: parsed.data, problems: [] };
+  if (parsed.success) {
+    const { weekly } = parsed.data;
+    const rules = {
+      ...form.unknown,
+      ...parsed.data,
+      weekly: {
+        ...form.unknownWeekly,
+        ...byDay((day) => weekly[day].map((s, i) => ({ ...form.weekly[day][i]?.unknown, ...s }))),
+      },
+    };
+    return { rules, problems: [] };
+  }
   const found = parsed.error.issues.map((issue) =>
     problemOfIssue(issue.path.join('.'), issue.code === 'custom' ? issue.message : issue.code),
   );

@@ -191,8 +191,12 @@ export const inboxReplyOptionsSchema = z.object({
   ai: z
     .object({
       state: inboxAiStateSchema,
-      /** When `paused`: the end of the hold (ISO, UTC), null until a member gives it back. */
-      pausedUntil: z.string().nullable(),
+      /**
+       * When `paused`: the end of the hold (ISO, UTC), null until a member gives it back. Absent
+       * then for a caller who does not read every message with its author and time: it tells when
+       * a colleague last answered.
+       */
+      pausedUntil: z.string().nullable().optional(),
       /**
        * When `on`: the AI answers by itself on the conversation's channel (`auto`) or writes
        * drafts for a member (`draft`). Absent for a caller who does not read every message
@@ -228,6 +232,12 @@ export const inboxMessageItemSchema = z.object({
   conversationId: z.string(),
   channel: inboxChannelKindSchema.nullable(),
   deliveryState: inboxDeliveryStateSchema.nullable(),
+  /**
+   * Of an incoming e-mail: whether its sender's address was confirmed. Null for every other
+   * message, where nothing is known (an e-mail stored before this was kept), and for a caller
+   * from whom the text of messages is hidden.
+   */
+  senderProven: z.boolean().nullable().optional(),
 });
 
 /**

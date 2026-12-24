@@ -117,6 +117,7 @@ describe('what was typed and not sent', () => {
   it('is not another member’s, also when they sign in while the lead is open', async () => {
     const { s, o } = await setUp();
     await o.type({ text: 'Of Ada’s colleague' });
+    expect(asks()).toBe(true);
     const me = s.api.me as unknown as { get(): Promise<ReturnType<typeof meOf>> };
     const get = me.get;
     me.get = async () => {
@@ -125,11 +126,17 @@ describe('what was typed and not sent', () => {
     };
     await tick(30_100);
     expect(o.draft().text).toBe('');
+    // What they do not see, they are not asked about.
+    expect(asks()).toBe(false);
     await o.type({ text: 'Of the next member' });
     expect(o.draft().text).toBe('Of the next member');
+    expect(asks()).toBe(true);
+    await o.type({ text: '' });
+    expect(asks()).toBe(false);
     me.get = get;
     await tick(30_100);
     expect(o.draft().text).toBe('Of Ada’s colleague');
+    expect(asks()).toBe(true);
   });
 
   it('a send that ends after the member left is shown when they come back', async () => {
@@ -195,6 +202,16 @@ describe('the question before the page is left', () => {
       states.push(asks());
     }
     expect(states).toEqual([true, false, true, false, true, false]);
+
+    // Under way: the text is out of the box, and nobody knows yet whether it arrives.
+    const answer = s.holdNext('inbox.messages.send');
+    await act(async () => {
+      void o.inbox().send(lead, { conversationId: conversation, text: 'Under way' });
+    });
+    expect(asks()).toBe(true);
+    await act(async () => answer());
+    await tick(1);
+    expect(asks()).toBe(false);
 
     await unknown('Lost');
     expect(asks()).toBe(true);

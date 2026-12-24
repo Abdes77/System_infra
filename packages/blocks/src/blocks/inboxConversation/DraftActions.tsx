@@ -331,7 +331,7 @@ function Actions({ item, body, channel, children }: DraftProps) {
   const right = useChangeRight(typeId, conversation?.row);
   // A rule with a condition is decided by the conversation: nothing is offered before it is read.
   const may = conversation !== undefined && right.may;
-  const [{ edits }, patch] = inbox.useDraft(leadId);
+  const [{ edits, editedFrom }, patch] = inbox.useDraft(leadId);
   const edit = edits[id];
   const { options } = inbox.useReplyOptions(may ? item.conversationId : null);
   const isClosed = options?.window.state === 'closed';
@@ -475,7 +475,10 @@ function Actions({ item, body, channel, children }: DraftProps) {
                     setProblem(null);
                     // To the text field, also where a press does not focus the button (Safari).
                     lose();
-                    patch({ edits: { ...edits, [id]: body } });
+                    patch({
+                      edits: { ...edits, [id]: body },
+                      editedFrom: { ...editedFrom, [id]: body },
+                    });
                   }}
                 >
                   {t('ai.draftEdit')}

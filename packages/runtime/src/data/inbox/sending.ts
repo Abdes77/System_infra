@@ -59,19 +59,27 @@ export function createSending(layer: InboxLayer) {
       patchDraft(leadId, { template: null });
     }
   };
-  /** Puts it back: a text before what was typed since, a template where none was chosen since. */
+  /**
+   * Puts it back: a text before what was typed since, a template where none was chosen since, else
+   * its values for when it is chosen again.
+   */
   const giveBack = (leadId: string, { input }: InboxAttempt): void => {
     const draft = draftOf(leadId);
     if ('text' in input) {
       const parts = [input.text, draft.text].filter((t) => t.trim() !== '');
       patchDraft(leadId, { text: parts.join('\n\n') });
-    } else if (!draft.template) {
+    } else {
       const { name, language, params } = input.template;
       // The parameters of a list are named `1` to `n`.
       const values = Array.isArray(params)
         ? Object.fromEntries(params.map((value, i) => [String(i + 1), value]))
         : params;
-      patchDraft(leadId, { template: { name, language, values } });
+      const template = { name, language, values };
+      const others = draft.returned?.filter((r) => r.name !== name || r.language !== language);
+      patchDraft(
+        leadId,
+        draft.template ? { returned: [...(others ?? []), template] } : { template },
+      );
     }
   };
 

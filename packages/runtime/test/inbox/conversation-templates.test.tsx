@@ -350,6 +350,8 @@ describe('sending', () => {
     await show(s, lead);
     await choose('framed');
     const frame = () => picker()?.querySelector('[data-slot="inbox-template-frame"]');
+    // A word without an end does not make the page as wide as itself.
+    expect(frame()?.className).toContain('wrap-anywhere');
     expect([...(frame()?.children ?? [])].map((p) => p.textContent)).toEqual([
       'Your shop',
       'This is framed.',
@@ -416,8 +418,13 @@ describe('sending', () => {
     expect(labels()).toEqual(['Value for first_name']);
     await fill('Ada');
     await send();
-    expect(sent(s)).toMatchObject([
-      { template: { name: 'hello', language: 'fr', params: { first_name: 'Ada' } } },
+    expect(sent(s)).toStrictEqual([
+      {
+        leadId: lead,
+        conversationId: expect.any(String),
+        commandId: expect.any(String),
+        template: { name: 'hello', language: 'fr', params: { first_name: 'Ada' } },
+      },
     ]);
   });
 
@@ -558,6 +565,35 @@ describe('sending', () => {
     },
   );
 
+  it('refused after another one was chosen, its values are there when it is chosen again', async () => {
+    const { s, lead } = withLead();
+    await show(s, lead);
+    await choose('order_late');
+    await fill('Ada', 'A-7');
+    // No answer at first: the refusal comes with the repeat.
+    s.refuseNext(SEND, 'TENANT_BUSY');
+    s.invalidNext(SEND, 'template', 'inbox_template_params');
+    await send();
+    await choose('hello');
+    await fill('Grace');
+    await tick(REPEATS_MS);
+    await flush();
+    // The choice made meanwhile stays.
+    expect(attempts()).toEqual([]);
+    expect(fields().map((f) => f.value)).toEqual(['Grace']);
+    await choose('order_late');
+    expect(fields().map((f) => f.value)).toEqual(['Ada', 'A-7']);
+    await send();
+    expect(sent(s).at(-1)).toMatchObject({
+      template: { name: 'order_late', params: ['Ada', 'A-7'] },
+    });
+    // Once it went out nothing of it is left.
+    await choose('order_late');
+    expect(fields().map((f) => f.value)).toEqual(['', '']);
+    await choose('hello');
+    expect(fields().map((f) => f.value)).toEqual(['Grace']);
+  });
+
   it('refused because the template is gone leaves the others to choose', async () => {
     const { s, lead, chat } = withLead();
     await show(s, lead);
@@ -641,6 +677,15 @@ describe('the keyboard', () => {
     await act(async () => search().focus());
     await hit(search(), 'Enter');
     expect(document.activeElement).toBe(button('Send'));
+    await send();
+    expect(sent(s)).toStrictEqual([
+      {
+        leadId: lead,
+        conversationId: expect.any(String),
+        commandId: expect.any(String),
+        template: { name: PHOTO.name, language: PHOTO.language, params: {} },
+      },
+    ]);
   });
 
   it.each([

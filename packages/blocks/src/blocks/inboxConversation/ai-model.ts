@@ -31,7 +31,7 @@ export function aiView(ai: InboxReplyOptions['ai'] | undefined): AiView | null {
       // A member's own answer pauses the AI for a time. To hold it longer they need not give it
       // back first, which would let it answer in between.
       const actions: AiAction[] = ['giveBack', 'takeOverUntilReleased'];
-      const until = Date.parse(ai.pausedUntil);
+      const until = Date.parse(ai.pausedUntil ?? '');
       return Number.isNaN(until)
         ? { text: 'ai.paused', until: null, actions }
         : { text: 'ai.pausedUntil', until, actions };

@@ -102,7 +102,7 @@ export function TemplateForm(props: TemplateFormProps) {
         <p className="text-sm font-semibold">{t('templates.preview')}</p>
         <div
           data-slot="inbox-template-frame"
-          className="flex min-w-0 flex-col gap-1.5 rounded-[12px] bg-muted px-3.5 py-2.5 text-sm leading-[1.45] break-words whitespace-pre-wrap text-foreground"
+          className="flex min-w-0 flex-col gap-1.5 rounded-[12px] bg-muted px-3.5 py-2.5 text-sm leading-[1.45] wrap-anywhere whitespace-pre-wrap text-foreground"
         >
           {template.header ? (
             <p dir="auto" className="font-semibold">

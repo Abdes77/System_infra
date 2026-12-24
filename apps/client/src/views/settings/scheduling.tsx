@@ -302,7 +302,10 @@ function SchedulingForm({ me, settings }: { me: PageMe; settings: Settings }) {
           const first = ordered(sent, result.problems)[0];
           if (first) focus(fieldId(first.path));
         } else {
-          fail({ kind: 'error', key: refusalTextKey(result.code) });
+          // `BAD_REQUEST` at no field: the server does not take what another version gave this
+          // page (`Unknown` of the model). The same save never works; what this server reads does.
+          const loadNew = result.code === 'BAD_REQUEST';
+          fail({ kind: 'error', key: refusalTextKey(result.code), loadNew });
         }
       },
     },

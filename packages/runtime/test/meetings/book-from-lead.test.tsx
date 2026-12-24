@@ -175,6 +175,24 @@ describe('a meeting with a lead', () => {
     expect(typed()).toEqual(FILLED);
   });
 
+  it('what the lead gave is no loss when the page is left, what is typed is', async () => {
+    const asks = (): boolean => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const w = workspace();
+    await open(w, addLead(w, ADA));
+    await press(bookButton());
+    expect(typed()).toEqual(FILLED);
+    expect(asks()).toBe(false);
+    await write('notes', 'Bring the plans');
+    expect(asks()).toBe(true);
+    // Also with the drawer closed.
+    await close();
+    expect(asks()).toBe(true);
+  });
+
   it('leaves out what the lead has not, and what the member may not see of it', async () => {
     const w = workspace();
     const plain = addLead(w, { name: 'Bob' });

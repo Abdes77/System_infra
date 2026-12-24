@@ -115,6 +115,21 @@ describe('the zone', () => {
     expect(s.count('schedule.slots')).toBe(1);
   });
 
+  it('is asked again when the page is opened again after a call that failed', async () => {
+    const s = createStandIn({ timeZone: 'Europe/Paris' });
+    s.refuseNext('schedule.slots', 'INTERNAL_SERVER_ERROR');
+    const first = await page(s, null);
+    expect(first.now().upcoming.timeZone).toBeNull();
+    await first.unmount();
+    const second = await mountMeetings(s, (meetings) => meetings.useUpcoming(), {
+      client: first.client,
+    });
+    mounted = second;
+    await flush();
+    expect(second.now()).toMatchObject({ status: 'success', timeZone: 'Europe/Paris' });
+    expect(s.count('schedule.slots')).toBe(2);
+  });
+
   it('is waited for: the meetings are pending until it has answered', async () => {
     const { s } = withBooking();
     const release = s.holdNext('schedule.slots');

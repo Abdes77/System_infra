@@ -679,6 +679,15 @@ describe('a draft', () => {
     expect(outcome()).toBe('');
   });
 
+  it('goes out as it is after "Edit" with nothing typed, and stays the AI’s', async () => {
+    const { s, draft } = await withDraft();
+    await press(button('Edit', itemOf(draft)));
+    await tick(1_000);
+    await press(button('Send', itemOf(draft)));
+    expect(inputs(s, APPROVE)).toStrictEqual([{ messageId: draft, text: 'We open at nine' }]);
+    expect(s.message(draft)?.row.values[AUTHOR]).toBe('ai');
+  });
+
   it('goes out in the member’s words, as the member’s', async () => {
     const { s, draft } = await withDraft();
     await press(button('Edit', itemOf(draft)));
@@ -698,6 +707,24 @@ describe('a draft', () => {
     expect(wordsOf(itemOf(draft))).not.toContain('AI');
     expect(box().value).toBe('');
     expect(outcome()).toBe('');
+  });
+
+  it('the browser asks before the page is left only once the opened text was changed', async () => {
+    const { draft } = await withDraft();
+    const asks = (): boolean => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await press(button('Edit', itemOf(draft)));
+    expect(asks()).toBe(false);
+    await type(editor(draft), 'We open at ten');
+    expect(asks()).toBe(true);
+    await type(editor(draft), 'We open at nine');
+    expect(asks()).toBe(false);
+    await type(editor(draft), 'We open at ten');
+    await press(button('Cancel', itemOf(draft)));
+    expect(asks()).toBe(false);
   });
 
   it('goes out as it is on screen, whatever its record holds by now', async () => {
@@ -779,6 +806,8 @@ describe('a draft', () => {
     const { s, draft } = await withDraft();
     await press(button('Discard', itemOf(draft)));
     expect(wordsOf(dialog())).toContain('Discard this draft?');
+    // Its box is centred for left to right only; else half of it is off the screen.
+    expect(dialog()?.className).toContain('rtl:translate-x-[50%]');
     expect(wordsOf(dialog())).toContain('It will not be sent and cannot be brought back.');
     expect(document.activeElement).toBe(button('Keep it', dialog()));
     await press(button('Keep it', dialog()));

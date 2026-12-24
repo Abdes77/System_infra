@@ -329,6 +329,14 @@ describe('sending', () => {
     await act(async () => answer());
     await flush();
     expect(attempts()).toEqual([]);
+    expect(s.calls.filter((c) => c.procedure === SEND).map((c) => c.input)).toStrictEqual([
+      {
+        leadId: lead,
+        conversationId: expect.any(String),
+        commandId: expect.any(String),
+        text: 'Good\nmorning',
+      },
+    ]);
     expect(bodies()).toEqual(['on email', 'Good\nmorning']);
     expect(alertOf()).toBe('');
     expect(document.activeElement).toBe(box());
@@ -382,6 +390,14 @@ describe('sending', () => {
     for (const name of ['Send', 'Send again', 'Try again']) {
       expect(button(name)?.classList.contains('max-md:h-11')).toBe(true);
     }
+  });
+
+  it('stays at the bottom of a phone, but not of a screen it would fill (200 % zoom)', async () => {
+    const { s, lead } = withLead('email');
+    await show(s, lead);
+    const place = document.querySelector('[data-slot="inbox-reply"]')?.className.split(' ') ?? [];
+    expect(place).toContain('max-md:[@media(min-height:35rem)]:sticky');
+    expect(place).not.toContain('max-md:sticky');
   });
 
   it('sends nothing without a text', async () => {

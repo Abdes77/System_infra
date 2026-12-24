@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { markFresh } from '../cache.ts';
 import { meetingsBookingKey, meetingsFreeKey, meetingsUpcomingKey, typeKey } from '../keys.ts';
 import { type Attempt, asked, attemptFor, once, type Refusal, repeated } from '../live/attempts.ts';
+import { askBeforeLeaving, FORM } from '../live/leaving.ts';
 import { memoryOf, useMemory } from '../live/memory.ts';
 import {
   feedNames,
@@ -137,7 +138,10 @@ export function createMeetingsMembers(
   const noteZone = (timeZone: string): void => {
     if (memory.get<Zone>(ZONE)?.timeZone !== timeZone) memory.set<Zone>(ZONE, { timeZone });
   };
-  /** Only `slots` names the zone, so it is asked once, for one day, and kept for the page's life. */
+  /**
+   * Only `slots` names the zone, so it is asked once, for one day, and kept. After a failed call it
+   * is asked again when a page of the meetings is opened next, not by the page that was told so.
+   */
   const askZone = (): void => {
     memory.set<Zone>(ZONE, { timeZone: undefined });
     schedule.slots({ days: 1 }).then(
@@ -149,6 +153,9 @@ export function createMeetingsMembers(
   };
   function useZone(): Zone['timeZone'] {
     const zone = useMemory<Zone>(memory, ZONE);
+    useEffect(() => {
+      if (memory.get<Zone>(ZONE)?.timeZone === null) askZone();
+    }, []);
     useEffect(() => {
       if (!memory.get<Zone>(ZONE)) askZone();
     }, [zone]);
@@ -417,15 +424,17 @@ export function createMeetingsMembers(
     },
 
     useForm(key) {
-      const name = `meetings.form.${key}`;
+      const name = FORM + key;
       const form = useMemory<MeetingForm>(memory, name) ?? EMPTY_FORM;
       const [patch, clear] = useMemo(
         () => [
-          (next: Partial<MeetingForm>) =>
+          (next: Partial<MeetingForm>) => {
             memory.set<MeetingForm>(name, {
               ...(memory.get<MeetingForm>(name) ?? EMPTY_FORM),
               ...next,
-            }),
+            });
+            askBeforeLeaving(client);
+          },
           () => memory.set(name, undefined),
         ],
         [name, memory],

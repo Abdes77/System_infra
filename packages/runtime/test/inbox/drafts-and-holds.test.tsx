@@ -31,7 +31,7 @@ async function setUp() {
   const conversation = s.addConversation(lead, 'email');
   s.addMessage(conversation, { body: 'Hi', at: Date.now() - 60_000 });
   const draft = s.addDraft(conversation, 'We open at nine');
-  let ai: { state: string; pausedUntil: string | null } | null | undefined;
+  let ai: { state: string; pausedUntil?: string | null } | null | undefined;
   const o = await openLead(s, lead, {
     also(inbox) {
       ai = inbox.useReplyOptions(conversation).options?.ai;

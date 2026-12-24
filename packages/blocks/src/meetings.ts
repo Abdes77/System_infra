@@ -44,6 +44,8 @@ export interface MeetingForm {
   phone: string;
   location: string;
   notes: string;
+  /** What the form was filled in with, which nobody typed: it is no loss when the page is left. */
+  given?: Partial<Omit<MeetingForm, 'day' | 'slotId' | 'given'>>;
 }
 
 /**

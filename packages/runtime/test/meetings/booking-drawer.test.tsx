@@ -244,6 +244,24 @@ describe('booking a meeting', () => {
     expect(chosen()).toBeUndefined();
   });
 
+  it('sends only what a booking needs when nothing else is typed', async () => {
+    const s = createStandIn();
+    await openDrawer(s);
+    await fill();
+    // Touched and emptied again is not filled in.
+    await write('notes', 'x');
+    await write('notes', '  ');
+    await press(submit());
+    expect(books(s)).toStrictEqual([
+      {
+        slotId: nine(MONDAY),
+        title: 'Site visit',
+        customer: { name: 'Ada Lovelace' },
+        commandId: expect.any(String),
+      },
+    ]);
+  });
+
   it('enables only the days with a free time, month by month', async () => {
     const s = createStandIn();
     s.closeDays('2027-01-06', '2027-01-07');

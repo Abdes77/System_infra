@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { usePageScope } from '../../hooks.ts';
 import { keyedType, REQUIRED_FIELD_KEYS } from '../../inbox/keyed-type.ts';
+import { noteOpened } from '../../inbox/opened.ts';
 import { Empty, LoadError, MissingFields, NoRight, NotSetUp } from '../../inbox/States.tsx';
 import { type InboxAccess, type InboxLeadFilter, useInbox } from '../../inbox.ts';
 import { Filters } from './Filters.tsx';
@@ -59,7 +60,10 @@ export default function InboxLeadsBlock({ id, settings, emit }: BlockProps<Inbox
       channelKinds={
         type.type.fields.find((f) => f.id === channels)?.options?.map((o) => o.id) ?? []
       }
-      onOpen={(leadId) => emit('open', { id: leadId })}
+      onOpen={(leadId) => {
+        noteOpened(leadId);
+        emit('open', { id: leadId });
+      }}
     />
   );
 }
