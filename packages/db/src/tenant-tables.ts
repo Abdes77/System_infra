@@ -168,6 +168,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },
+  // TSI1: what each version of an automation did, evidence that the totals of the platform are
+  // computed from: a rewind would make a version look better or worse than it was.
+  automation_units: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

@@ -2457,3 +2457,58 @@ export const assistantFiles = tenantSchema.table(
     index('assistant_files_user_idx').on(t.tenantId, t.userId, t.expiresAt),
   ],
 );
+
+/**
+ * What each version of an automation did, per case unit (migration 4402): ids, codes, counts and
+ * figures, no text. `trialId` is the zero id outside a trial; every write sets `updatedAt`.
+ */
+export const automationUnits = tenantSchema.table(
+  'automation_units',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    key: text('key').notNull(),
+    unit: text('unit').notNull(),
+    number: integer('number').notNull(),
+    trialId: uuid('trial_id').notNull().default('00000000-0000-0000-0000-000000000000'),
+    arm: text('arm'),
+    stage: smallint('stage').notNull().default(0),
+    share: smallint('share'),
+    beganAt: at('began_at').notNull().defaultNow(),
+    runs: integer('runs').notNull().default(0),
+    failures: integer('failures').notNull().default(0),
+    touches: integer('touches').notNull().default(0),
+    mosts: integer('mosts').notNull().default(0),
+    quiet: text('quiet').array().notNull().default([]),
+    tokens: bigint('tokens', { mode: 'number' }).notNull().default(0),
+    // Per figure key: `{ value: number | null, at, raw? }`.
+    figures: jsonb('figures').notNull().default({}),
+    lastRun: uuid('last_run'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.key, t.unit, t.number, t.trialId] }),
+    check('automation_units_key_check', sql`char_length(${t.key}) between 1 and 60`),
+    check('automation_units_unit_check', sql`char_length(${t.unit}) between 1 and 120`),
+    check('automation_units_number_check', sql`${t.number} >= 1`),
+    check('automation_units_arm_check', sql`${t.arm} in ('new', 'old')`),
+    check(
+      'automation_units_arm_trial_check',
+      sql`${t.arm} is null or ${t.trialId} <> '00000000-0000-0000-0000-000000000000'`,
+    ),
+    check('automation_units_stage_check', sql`${t.stage} between 0 and 4`),
+    check('automation_units_share_check', sql`${t.share} between 0 and 100`),
+    check(
+      'automation_units_counts_check',
+      sql`${t.runs} >= 0 and ${t.failures} >= 0 and ${t.touches} >= 0 and ${t.mosts} >= 0 and ${t.tokens} >= 0`,
+    ),
+    check('automation_units_quiet_check', sql`cardinality(${t.quiet}) <= 2`),
+    check('automation_units_figures_check', sql`jsonb_typeof(${t.figures}) = 'object'`),
+    check('automation_units_figures_size', sql`octet_length(${t.figures}::text) <= 4096`),
+    uniqueIndex('automation_units_arm_key')
+      .on(t.tenantId, t.key, t.trialId, t.unit, t.arm)
+      .where(sql`${t.arm} is not null`),
+    index('automation_units_began_idx').on(t.tenantId, t.key, t.beganAt),
+    index('automation_units_updated_idx').on(t.tenantId, t.key, t.updatedAt),
+    index('automation_units_old_idx').on(t.tenantId, t.beganAt),
+  ],
+);

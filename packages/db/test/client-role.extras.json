@@ -165,6 +165,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
   "SELECT, INSERT, UPDATE on tenant.country_pack_entities",
   "SELECT, INSERT, UPDATE, DELETE on tenant.assistant_files",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.automation_units",
   "EXECUTE on platform_api.automation_state",
   "EXECUTE on platform_api.automation_content",
   "EXECUTE on platform_api.automation_totals_put"

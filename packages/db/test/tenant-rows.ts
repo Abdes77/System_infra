@@ -818,4 +818,14 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // What a version of an automation did (TSI1, migration 4402), outside a trial.
+  automation_units: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      key: 'k1.unit',
+      unit: newId(),
+      number: 1,
+      trial_id: '00000000-0000-0000-0000-000000000000',
+    },
+  }),
 };
