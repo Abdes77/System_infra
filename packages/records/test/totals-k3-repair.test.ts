@@ -5,7 +5,7 @@
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createRecordStore,
   type RecordStore,
@@ -15,6 +15,12 @@ import {
 import { readSettings } from '../src/store/get.ts';
 import { systemPolicy } from '../src/system.ts';
 import { insertRawRecord, sampleSchema } from '../src/testing.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts); the one stub is in the last suite.
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const STORAGES = ['json', 'table'] as const;
 const actor = { userId: newId(), staffId: null, requestId: 'test.totals-k3-repair' };
@@ -237,6 +243,10 @@ describe('a stored date that is no date', () => {
   const type = sampleType('json');
 
   beforeAll(async () => {
+    // An indexed field cannot hold `'soon'` (the index entry casts it while it is written), so
+    // only this suite writes its records unindexed under `pnpm test:contract:indexed`; every
+    // other case of the file still runs indexed there (TK3.4, step T12DS03d).
+    vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
     tenant = await createTestTenant();
     const db = getTenantDb(tenant.tenantId);
     await insertRawRecord(db, type.id, byId(type, { choice: 'todo', date: '2024-01-05' }));
@@ -245,6 +255,7 @@ describe('a stored date that is no date', () => {
   });
   afterAll(async () => {
     await purgeTenant(tenant.tenantId);
+    vi.unstubAllEnvs();
   });
 
   // Read as a date per group instead of per row, the text still fails as PostgreSQL's invalid

@@ -13,6 +13,7 @@ import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { memoryRateStore, rateKey } from '../../src/limits/rate.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import { ROLE_IDS } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
 
@@ -98,12 +99,43 @@ describe('limits.status', () => {
       ['records.count', 'now'],
       ['storage.bytes', 'now'],
       ['ai.tokens_month', 'month'],
+      ['datasources.calls_month', 'month'],
+      ['webhooks.deliveries_month', 'month'],
       ['portal.users', 'now'],
       ['portal.links', 'now'],
     ]);
     expect(itemOf(status, 'rate.tenant')?.limit).toBe(6000);
     expect(itemOf(status, 'rate.user')?.limit).toBe(50);
     expect(itemOf(status, 'db.concurrent')?.limit).toBe(4);
+    expect(itemOf(status, 'datasources.calls_month')?.limit).toBe(20_000);
+  });
+
+  it('lists the calls by API key of the month while the tenant has the feature api.keys', async () => {
+    const { tenant, session } = await tenantWith({});
+    await overrideFeatures(tenant.tenantId, { 'api.keys': true });
+    await platformApi().usage_add([
+      { tenantId: tenant.tenantId, day: today(), metric: 'api_key_calls', value: 12 },
+    ]);
+    const status = (await testApp().as(session, tenant.host).call('limits.status')).data as Status;
+    expect(status.items.map((i) => i.key)).toEqual([
+      'rate.tenant',
+      'rate.user',
+      'db.concurrent',
+      'records.count',
+      'storage.bytes',
+      'ai.tokens_month',
+      'api.calls_month',
+      'datasources.calls_month',
+      'webhooks.deliveries_month',
+      'portal.users',
+      'portal.links',
+    ]);
+    expect(itemOf(status, 'api.calls_month')).toEqual({
+      key: 'api.calls_month',
+      used: 12,
+      limit: 100_000,
+      period: 'month',
+    });
   });
 
   it('gives used and limit of the quotas as usage_now and the limits say, null without a value', async () => {

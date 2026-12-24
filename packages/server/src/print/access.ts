@@ -3,8 +3,10 @@
 // builds the member's access with `accessFor` (the roles they hold now, the tenant's features,
 // the person as the store's actor) and is null for someone who is no longer a member or a tenant
 // that is not active. Every read of a print goes through the `store` returned here.
-import type { TenantDb } from '@erp/db';
-import type { RecordStore } from '@erp/records';
+import type { Actor, TenantDb } from '@erp/db';
+import { actionPolicy } from '@erp/permissions';
+import { createRecordStore, type RecordStore } from '@erp/records';
+import { effectivePolicy } from '@erp/records/model';
 import type { MemberAccess } from '../context.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 
@@ -30,4 +32,28 @@ export async function printAccess(
   const recipient = await recipientAccess(db, tenantId, userId, requestId);
   if (!recipient) return null;
   return { access: recipient.access, store: recipient.store, locale: recipient.locale };
+}
+
+/** What a server PDF is built with: the person's access narrowed to what they may export. */
+export interface ExportAccess {
+  /** `policy` of `access` under `actionPolicy(…, 'export')`, as the store applies it. */
+  policy: MemberAccess['policy'];
+  /** A store of that policy: it reads only records whose type's `read` and `export` both hold. */
+  store: RecordStore;
+}
+
+/**
+ * The access a server PDF is built with (design part 12, 2.14; T12DS03b): the person's policy
+ * under `actionPolicy(policy, 'export')`, so the printed record and every related or child record
+ * the document reads follow their own type's `export` rule (and `read`), never more than the
+ * person reads. Its store writes nothing (the export policy allows no write). `actor` is the
+ * person as the store's actor.
+ */
+export function exportAccess(
+  db: TenantDb,
+  access: Pick<MemberAccess, 'schema' | 'policy'>,
+  actor: Actor,
+): ExportAccess {
+  const policy = effectivePolicy(actionPolicy(access.policy, 'export'), access.schema);
+  return { policy, store: createRecordStore({ db, schema: access.schema, policy, actor }) };
 }

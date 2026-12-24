@@ -1,0 +1,1 @@
+0002_bad.sql:1: column seq of orders fills itself differently

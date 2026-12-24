@@ -1,7 +1,8 @@
 // The fair-use limits of a tenant (docs/design/part-06.md 4.2, track T06C). Pure and browser-safe.
 // Values come from `tenant_runtime.limits` (the plan's, then the tenant override laid over it),
 // read the way `configLimitsOf` reads its keys: a value that is not a positive whole number takes
-// the key's default. A quota key without a value has no default and means "no quota" (`null`).
+// the key's default. The quotas of stored amounts have no default: without a value there is no quota
+// (`null`). The calls of data sources have one, so every tenant has that quota.
 
 /** The keys of the limits, in the plan and in an override. */
 export const FAIR_USE = {
@@ -21,8 +22,20 @@ export const FAIR_USE = {
   storageBytes: { key: 'storage.bytes', default: null },
   /** AI tokens per calendar month (UTC); no quota without a value. */
   aiTokensMonth: { key: 'ai.tokens_month', default: null },
+  /** Calls of the outgoing webhooks per calendar month (UTC). */
+  webhooksDeliveriesMonth: { key: 'webhooks.deliveries_month', default: 50_000 },
   /** Rows in one import. */
   importRows: { key: 'import.rows', default: 5000 },
+  /** Days a stored chat conversation is kept after its last answer (T13D; the server caps it). */
+  aiConversationDays: { key: 'ai.conversationDays', default: 90 },
+  /** Calls of data sources to outside systems per calendar month (UTC). */
+  dataSourceCallsMonth: { key: 'datasources.calls_month', default: 20000 },
+  /** Import schedules of the workspace. */
+  importSchedules: { key: 'imports.schedules', default: 10 },
+  /** Calls by API key per calendar month (UTC). */
+  apiCallsMonth: { key: 'api.calls_month', default: 100_000 },
+  /** API keys of a tenant at once. */
+  apiKeysMax: { key: 'api.keys_max', default: 10 },
   /** Portal users of the tenant, whatever their status. */
   portalUsers: { key: 'portal.users', default: 1000 },
   /** Public links that are neither expired nor revoked. */
@@ -41,7 +54,13 @@ export interface FairUse {
   recordsCount: number | null;
   storageBytes: number | null;
   aiTokensMonth: number | null;
+  webhooksDeliveriesMonth: number;
   importRows: number;
+  aiConversationDays: number;
+  dataSourceCallsMonth: number;
+  importSchedules: number;
+  apiCallsMonth: number;
+  apiKeysMax: number;
   portalUsers: number;
   portalLinks: number;
   /** 1 enforce, 0 observe, `null` absent. */
@@ -62,7 +81,13 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
       | 'rateKey'
       | 'ratePortal'
       | 'dbConcurrent'
+      | 'webhooksDeliveriesMonth'
       | 'importRows'
+      | 'aiConversationDays'
+      | 'dataSourceCallsMonth'
+      | 'importSchedules'
+      | 'apiCallsMonth'
+      | 'apiKeysMax'
       | 'portalUsers'
       | 'portalLinks',
   ): number => {
@@ -83,7 +108,13 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     recordsCount: quota('recordsCount'),
     storageBytes: quota('storageBytes'),
     aiTokensMonth: quota('aiTokensMonth'),
+    webhooksDeliveriesMonth: orDefault('webhooksDeliveriesMonth'),
     importRows: orDefault('importRows'),
+    aiConversationDays: orDefault('aiConversationDays'),
+    dataSourceCallsMonth: orDefault('dataSourceCallsMonth'),
+    importSchedules: orDefault('importSchedules'),
+    apiCallsMonth: orDefault('apiCallsMonth'),
+    apiKeysMax: orDefault('apiKeysMax'),
     portalUsers: orDefault('portalUsers'),
     portalLinks: orDefault('portalLinks'),
     limitsEnforce: enforce === 0 || enforce === 1 ? enforce : null,

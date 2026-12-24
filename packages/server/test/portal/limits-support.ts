@@ -3,6 +3,7 @@
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import type { RateStore } from '../../src/limits/rate.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalSignIn, seedPortalUser } from '../../src/testing.ts';
 
@@ -116,6 +117,20 @@ export function clock(start = 1_000_000) {
     },
   };
 }
+
+/**
+ * A bucket that never moves: what is left of it, a header of every answer, is the same for each
+ * request, so whole answers can be compared (the bucket is charged before a body is read).
+ */
+export const STILL_RATE_STORE: RateStore = {
+  hit: (_key, perMinute) => ({
+    ok: true,
+    limit: perMinute,
+    remaining: perMinute,
+    resetSeconds: 0,
+  }),
+  peek: (_key, perMinute) => ({ limit: perMinute, remaining: perMinute, resetSeconds: 0 }),
+};
 
 /** One transaction of the tenant that holds its database place until `release()`. */
 export async function holdPlace(tenantId: string): Promise<{ release: () => Promise<void> }> {

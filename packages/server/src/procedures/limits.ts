@@ -6,6 +6,7 @@
 
 import { FAIR_USE, fairUseOf } from '@erp/config';
 import { tenantWorkInUse } from '@erp/db';
+import { API_CALLS_MONTH } from '../api-keys/usage.ts';
 import { limitsMode } from '../limits/mode.ts';
 import { definedQuotas, quotaLimit, usageNow, usedOf } from '../limits/quota.ts';
 import { rateKey, rateStore } from '../limits/rate.ts';
@@ -50,6 +51,8 @@ export const limits = {
     ];
     const usage = await usageNow(t.tenant.id);
     for (const quota of definedQuotas()) {
+      // A workspace without API keys has no such limit.
+      if (quota.key === API_CALLS_MONTH.key && !t.features.includes('api.keys')) continue;
       items.push({
         key: quota.key,
         used: usedOf(usage, quota),

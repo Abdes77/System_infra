@@ -15,16 +15,16 @@
 // and the cap is set before the billing refusals (inactive, stage).
 // Request limits (design part 20, 2.18, track T20C; `rate.ts`): every answer about a tenant whose
 // portal is on is charged once to the tenant's bucket (`rate.tenant`) and carries the `RateLimit-*`
-// headers, a 402 and a `429 TENANT_BUSY` included; `rpc.ts` charges the portal user (`rate.portal`)
-// after the session read, and nothing else charges a subject.
+// headers, a 402, a `429 TENANT_BUSY` and a `503 TENANT_MOVING` included; `rpc.ts` charges the
+// portal user (`rate.portal`) after the session read, and nothing else charges a subject.
 // The gate runs before the host routes, before usage and before the charge (DECISIONS, T20AS04 and
 // T20CS01): a portal that is off answers 404 on bootstrap and sign-in too, and a request the gate
 // refused records no usage and is charged to nobody. A request refused after it (402, 429) is
 // counted in usage.
-import { TenantBusyError } from '@erp/db';
+import { isDbUnavailable, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { bindRateStore, type RateStore, setRateHeaders } from '../limits/rate.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { allowanceIn } from '../middleware/allowance.ts';
@@ -37,7 +37,17 @@ import {
   settingsRefusalStage,
 } from '../middleware/common.ts';
 import type { AppEnv } from '../middleware/context.ts';
-import { errorResponse, internalError, tenantBusyResponse } from '../middleware/errors.ts';
+import {
+  errorResponse,
+  internalError,
+  serviceUnavailable,
+  tenantBusyResponse,
+} from '../middleware/errors.ts';
+import {
+  hostingRefusal,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
+} from '../middleware/hosting.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
@@ -115,6 +125,15 @@ export function portalRuntimeReader(now?: () => number): RuntimeReader {
   return runtimeReaderWith(planLimits, now, allowanceIn);
 }
 
+/**
+ * The answer with the `RateLimit-*` headers of what the request was charged: a refusal of the gate's
+ * own settings read passes no rate stage. Nothing is set when nothing was charged.
+ */
+function withRate(c: Context<PortalEnv>, response: Response): Response {
+  setRateHeaders(c.req.raw, response.headers);
+  return response;
+}
+
 export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   const app = new Hono<PortalEnv>();
   const report = deps.reportError ?? reportError;
@@ -145,13 +164,17 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
     // settings read of the gate, a sign-in route, the session read): an answer, not a failure,
     // as in the member API.
     if (error instanceof TenantBusyError) {
-      const response = tenantBusyResponse(error.retryAfterSeconds, requestId);
-      // The gate's refusal passes no rate stage; nothing is set when nothing was charged.
-      setRateHeaders(c.req.raw, response.headers);
-      return response;
+      return withRate(c, tenantBusyResponse(error.retryAfterSeconds, requestId));
     }
+    // The tenant's database refuses the request (a move or restore, design part 30, 2.4), also
+    // outside a handler: an answer to retry, not a failure, as in the member API. A wrong route
+    // stays the internal error and writes its one log line of database ids.
+    if (hostingRefusal(error)) return withRate(c, hostingRefusalResponse(requestId));
+    logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
-    return internalError(requestId);
+    // A connection failure of the database outside a handler (the host, the gate, a sign-in route,
+    // the session read) is `SERVICE_UNAVAILABLE` (design part 31, 2.10), as in the member API.
+    return isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId);
   });
   app.notFound((c) => errorResponse('NOT_FOUND', undefined, c.get('requestId')));
 

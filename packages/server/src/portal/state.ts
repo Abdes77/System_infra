@@ -6,7 +6,8 @@
 // `GET /api/portal/bootstrap`, which reports `locked`. That refusal is a stage of its own
 // (`portalShutStage`), after usage and the charge of the tenant's request bucket (`rate.ts`), as the
 // member API charges before it refuses for the stage. Only when the tenant's cap on database work
-// refuses the settings read does the gate charge the tenant itself: no later stage runs then.
+// or the tenant's database (a move or restore, design part 30, 2.4) refuses the settings read does
+// the gate charge the tenant itself: no later stage runs then.
 // The member API enforces the stage and never `tenant_runtime.locked` (`middleware/rpc.ts`), so
 // the design's "locked" is the stage `shut` here; `restricted` is applied per procedure (`rpc.ts`).
 //
@@ -19,6 +20,7 @@ import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf 
 import type { MiddlewareHandler } from 'hono';
 import { type TtlCache, ttlCache } from '../middleware/cache.ts';
 import { errorResponse } from '../middleware/errors.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
 import type { PortalEnv } from './context.ts';
 import { portalLabelOf } from './domain.ts';
@@ -157,9 +159,10 @@ export function portalStateStage(deps: PortalStateDeps): MiddlewareHandler<Porta
     try {
       settings = await deps.settings.get(tenant.id);
     } catch (error) {
-      // The cap refused the read: an answer about the tenant (`429 TENANT_BUSY`, `app.onError`),
-      // so it is charged here, before the rate stage could.
-      if (!(error instanceof TenantBusyError)) throw error;
+      // The cap refused the read, or the tenant's database did (a move or restore): an answer about
+      // the tenant (`429 TENANT_BUSY`, `503 TENANT_MOVING`, `app.onError`), so it is charged here,
+      // before the rate stage could.
+      if (!(error instanceof TenantBusyError) && !hostingRefusal(error)) throw error;
       const refused = await portalRateRefusal(c, { tenantId: tenant.id, limits: runtime.limits });
       if (refused) return refused;
       throw error;

@@ -30,7 +30,7 @@ import {
   startSignIn,
 } from '../../src/portal/signin.ts';
 import { portalApp, seedPortalUser } from '../../src/testing.ts';
-import { setLimits } from './limits-support.ts';
+import { holdPlace, setLimits } from './limits-support.ts';
 
 // Undone after each case, so the file shares its worker with other files.
 afterEach(() => {
@@ -1252,35 +1252,57 @@ describe('attacks on what a challenge id tells', () => {
     }
 
     // Made before the first read as well, so not even the time of the work of a known one is told.
+    // The start is one write transaction for every address, and reads nothing outside it; the
+    // tenant's hosting lock, held here as a move holds it, stops it before its first read.
     const db = getTenantDb(t.tenantId);
-    const read = db.read.bind(db);
-    const reads: string[] = [];
-    vi.spyOn(db, 'read').mockImplementation((run) => {
-      reads.push(newId());
-      return read(run);
-    });
+    const read = vi.spyOn(db, 'read');
     for (const email of cases) {
-      reads.length = 0;
-      const { challengeId } = await startSignIn({
-        tenant: {
-          id: t.tenantId,
-          name: 'Ids',
-          subdomain: t.subdomain,
-          host: hostOf(t),
-          databaseId: t.databaseId,
-          region: 'eu',
-          branding: {},
-        },
-        db,
-        requestId: 'p-challenge-ids',
-        email,
-        minMs: 0,
-        sleep: async () => {},
-        send: async () => {},
+      let starting: ReturnType<typeof startSignIn> | undefined;
+      let beforeReads = '';
+      await withConn('migrator', t.target, async (c) => {
+        await c.query('begin');
+        try {
+          await c.query(
+            `select pg_advisory_xact_lock(hashtextextended('erp:hosting:' || $1::uuid::text, 0))`,
+            [t.tenantId],
+          );
+          starting = startSignIn({
+            tenant: {
+              id: t.tenantId,
+              name: 'Ids',
+              subdomain: t.subdomain,
+              host: hostOf(t),
+              databaseId: t.databaseId,
+              region: 'eu',
+              branding: {},
+            },
+            db,
+            requestId: 'p-challenge-ids',
+            email,
+            minMs: 0,
+            sleep: async () => {},
+            send: async () => {},
+          });
+          // Still waiting for the lock, so nothing of the tenant was read for this address yet.
+          await vi.waitFor(
+            async () => {
+              const [row] = await c.query<{ n: number }>(
+                `select count(*)::int as n from pg_stat_activity
+                  where pg_backend_pid() = any(pg_blocking_pids(pid))`,
+              );
+              expect(row?.n, email).toBe(1);
+            },
+            { timeout: 3000, interval: 10 },
+          );
+          beforeReads = newId();
+        } finally {
+          await c.query('rollback');
+        }
       });
-      expect(reads, email).toHaveLength(1);
-      expect(challengeId < (reads[0] as string), email).toBe(true);
+      const { challengeId } = (await starting) as { challengeId: string };
+      expect(challengeId < beforeReads, email).toBe(true);
     }
+    expect(read).not.toHaveBeenCalled();
     // The known address really got its codes, under the ids answered.
     expect(await tenantCodeCount(t)).toBe(PORTAL_CODES_PER_HOUR + 2);
   });
@@ -1305,8 +1327,8 @@ describe('attacks on what a busy tenant answers', () => {
 
   /**
    * A tenant with one database place, and requests sent at once while another transaction holds its
-   * settings row: each one's read gets its turn, then one of the `pair`, which have something to
-   * write, takes the place and waits for the row, and the other finds the tenant busy.
+   * settings row: the unknown one is done with the place at once, then one of the `pair`, which have
+   * something to write, takes the place and waits for the row, and the other finds the tenant busy.
    */
   async function whileBusy(
     t: TestTenant,
@@ -1341,6 +1363,44 @@ describe('attacks on what a busy tenant answers', () => {
       return { ...first, unknown, admitted };
     });
   }
+
+  it('with every database place taken, each start answers 200 and each verify CODE_INVALID after the floor, whoever is asked for, and nothing is written', async () => {
+    const t = await tenant();
+    const email = address('busy-all');
+    const { portalUserId } = await seedPortalUser({ tenantId: t.tenantId, email });
+    const challengeId = await plant(t, portalUserId);
+    await setLimits(t.tenantId, { 'limits.enforce': 1, 'db.concurrent': 1 });
+    const report = vi.fn();
+    const on = portalApp({
+      startMinMs: 60_000,
+      sleep: async (ms) => void waits.push(ms),
+      reportError: report,
+    });
+    const client = on.as(null, hostOf(t));
+    expect((await client.get('/api/portal/bootstrap')).status).toBe(200);
+    const before = await writes(t);
+    setTenantWorkWaitMs(50);
+    const held = await holdPlace(t.tenantId);
+    waits.length = 0;
+    const starts = [];
+    for (const sent of [email, address('busy-nobody'), `${email}\u0000`]) {
+      starts.push(await seen(await start(t, sent, on)));
+    }
+    const verifies = [];
+    for (const id of [challengeId, newId()]) {
+      const res = await client.post(VERIFY, { challengeId: id, code: RIGHT });
+      verifies.push({ text: await res.clone().text(), ...(await seen(res)) });
+    }
+    await held.release();
+    expect(starts.map((a) => a.status)).toEqual([200, 200, 200]);
+    for (const a of starts) expect(a).toEqual(starts[0]);
+    expect(verifies.map((a) => a.status)).toEqual([400, 400]);
+    expect(verifies[1]).toEqual(verifies[0]);
+    expect(waits).toHaveLength(5);
+    expect(report).not.toHaveBeenCalled();
+    expect(await writes(t)).toEqual(before);
+    expect(await attemptsOf(t, challengeId)).toBe(0);
+  });
 
   it('T20C attack 10: a start refused by the database cap after it found its user answers as for an unknown address', async () => {
     const t = await tenant();

@@ -240,7 +240,7 @@ export interface QuotaRefusal {
  */
 async function reached(ctx: QuotaContext, refusal: QuotaRefusal): Promise<QuotaRefusal | null> {
   if (limitsMode(ctx.limits) === 'enforce') return refusal;
-  if (ctx.usage) over({ usage: ctx.usage, tenantId: ctx.tenantId }, refusal.key);
+  if (ctx.usage) void over({ usage: ctx.usage, tenantId: ctx.tenantId }, refusal.key);
   else await over({ tenantId: ctx.tenantId }, refusal.key);
   return null;
 }

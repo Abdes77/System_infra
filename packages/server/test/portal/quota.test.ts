@@ -40,6 +40,14 @@ const MANAGER: ConfigObject = {
   rev: 1,
   body: { name: { en: 'Manager' }, grants: { manageMembers: true }, rules: {} },
 };
+/** A portal role that shows nothing, so every member covers it (track T20B). */
+const VISITOR: ConfigObject = {
+  id: '0190f300-0000-7000-8000-000000002023',
+  kind: 'role',
+  key: 'x_ceiling_visitor',
+  rev: 1,
+  body: { name: { en: 'Visitor' }, audience: 'portal', grants: {}, rules: {} },
+};
 const seedActor = { userId: null, staffId: null, requestId: 'portal-quota-seed' };
 
 /**
@@ -55,7 +63,7 @@ async function workspace(limits: Record<string, number>, users = 1) {
     source: 'provision',
     expectedVersion: null,
     pins: [],
-    doc: { schemaVersion: 1, objects: [MANAGER] },
+    doc: { schemaVersion: 1, objects: [MANAGER, VISITOR] },
   });
   await setUserRoles(db, seedActor, tenant.users[owner] as string, [MANAGER.id]);
   const seeded: { id: string; email: string }[] = [];
@@ -174,6 +182,31 @@ describe('the ceiling of portal users, enforced', () => {
     }
     // Only the one that was made left an audit row and an event.
     expect(await written(w.tenantId)).toMatchObject({ users: 2, invites: 1, invited: 1 });
+  });
+
+  it('invitations with and without portal roles share the one ceiling, also at once; a refused role is told first', async () => {
+    const w = await workspace({ 'portal.users': 3, 'limits.enforce': 1 });
+    const withRoles = (roleIds: string[]) =>
+      w.api.call('portalUsers.invite', { email: address(), name: 'Portal person', roleIds });
+    const answers = await Promise.all([
+      withRoles([VISITOR.id]),
+      invite(w.api),
+      withRoles([VISITOR.id]),
+      invite(w.api),
+      withRoles([VISITOR.id]),
+    ]);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 200, 402, 402, 402]);
+    expect(await written(w.tenantId)).toMatchObject({ users: 3, invites: 2, invited: 2 });
+    const full = await withRoles([VISITOR.id]);
+    expect([full.status, full.data]).toEqual([402, expect.objectContaining(refusal(3, 3))]);
+    // The checks of T20B come before the ceiling, as those of the address do.
+    const member = await withRoles([MANAGER.id]);
+    expect(member.status, JSON.stringify(member.data)).toBe(422);
+    expect(member.data).toMatchObject({
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'roleIds', code: 'not_portal_role' }] },
+    });
+    expect((await written(w.tenantId)).users).toBe(3);
   });
 
   it('an address already taken still answers VALIDATION at the ceiling', async () => {

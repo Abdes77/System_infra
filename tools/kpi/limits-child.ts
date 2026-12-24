@@ -6,9 +6,9 @@
 //   queues    creates the queues of the database with the measurement's `QueueOverrides`
 //             (`ensureQueues(overrides)`), so a killed run of `bulk` is retried within seconds.
 //   worker    runs `startWorker` as `pnpm worker` does (`registerServerJobs()`, the client role,
-//             queues `interactive`, `automation`, `bulk` and `pdf`, dispatching), on the queues
-//             made by `queues` (it does not bring them back to the product's settings); prints
-//             `ready <pid>` and stops on SIGTERM.
+//             queues `interactive`, `automation`, `bulk`, `pdf` and `webhooks`, dispatching), on
+//             the queues made by `queues` (it does not bring them back to the product's
+//             settings); prints `ready <pid>` and stops on SIGTERM.
 //   kl1       {"mode":"enforce"}: the neighbour load (KL1); prints `KL1_RESULT {json}`.
 //   kl2       {"mode":"enforce"}: the even minute (KL2); prints `KL2_RESULT {json}`.
 //   kl3       the cost of the limit code (KL3); prints `KL3_RESULT {json}`.
@@ -449,8 +449,9 @@ export async function cost() {
     quotaRefusal({ tenantId: tenant.tenantId, limits: quotaLimits }, 'records.count', 1),
   );
 
-  // The same for a portal user's `portal.me` on the tenant's portal host (T20CS01). No portal
-  // procedure has a quota, so there is no pre-check to time.
+  // The same for a portal user's `portal.me` on the tenant's portal host (T20CS01). It has
+  // no quota, so there is no pre-check to time (`portal.records.create`, the one portal procedure
+  // that asks one, runs the function timed above).
   const visitor = `${unique('kl3-portal')}@example.test`;
   await seedPortalUser({ tenantId: tenant.tenantId, email: visitor });
   const portalHost = portalHostFor(tenant.subdomain);
@@ -622,7 +623,7 @@ async function worker(): Promise<void> {
   const handle = await startWorker({
     role: 'client',
     kind: 'worker',
-    queues: ['interactive', 'automation', 'bulk', 'pdf'],
+    queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'],
     dispatch: true,
     build: null,
     // The queues exist already, with the measurement's settings (mode `queues`): a worker that
