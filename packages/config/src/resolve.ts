@@ -2,7 +2,7 @@
 // layers, the tenant's own document, the tenant's features and the user's roles. Pure: no I/O,
 // no clock, no randomness; no argument is changed. Browser-safe.
 // Step T07DS15: the policy is made effective (`effectivePolicy`, permissions.md §3.10) before the
-// record types are resolved, so a computed field over a hidden input is in no field list, every
+// record types are resolved (`resolveRecordTypes`), so a computed field over a hidden input is in no field list, every
 // computed field is read-only, and no default, show-when condition or rule whose formula reads a
 // hidden field or a type the policy may not read reaches the browser (§5.5, §5.8). A field whose
 // number pattern is dated by, or counted per, a hidden field is hidden in the same way (T07D close).
@@ -56,6 +56,7 @@ import type {
 import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
+import { withinMember } from './member-policy.ts';
 import { soloSettingsOf } from './solo-settings.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
@@ -707,25 +708,28 @@ function pagesFor(
 }
 
 /**
- * §5.8: the record types of `effective` as `built` gives them; `roles` are the roles `built` was
- * made of; `schemaOf` gives the schema of `effective` when the caller has made it. The policy is made effective (permissions.md §3.10) when the stack has formulas: a
- * computed field over a hidden input is hidden, every computed field read-only, and a number
- * pattern over a hidden field hides its number field. Without formulas it is the same.
+ * §5.8: the record types `roles` may see, with their fields and access, by key then id. `policy`
+ * is the policy of `roles` as built (`buildAccessPolicy` or `buildServicePolicy`). It is made
+ * effective (permissions.md §3.10) here when the stack has formulas: a computed field over a
+ * hidden input is hidden, every computed field read-only, and a number pattern over a hidden
+ * field hides its number field; no default, show-when condition or rule that reads something
+ * hidden is given. Without formulas it is the same policy. `schemaOf` gives the schema of
+ * `effective` when the caller has made it. Pure.
  */
-function resolveTypes(
+export function resolveRecordTypes(
   effective: EffectiveConfig,
-  built: AccessPolicy,
   roles: readonly RoleDef[],
+  policy: AccessPolicy,
   schemaOf: () => SchemaView = () => toSchemaView(effective),
 ): ResolvedRecordType[] {
   const { objects } = effective;
   const schema = hasFormulas(objects) ? schemaOf() : undefined;
-  const policy = schema === undefined ? built : effectivePolicy(built, schema);
-  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
+  const made = schema === undefined ? policy : effectivePolicy(policy, schema);
+  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(made, schema);
   const fields = ofKind(objects, 'field');
   const recordTypes: ResolvedRecordType[] = [];
   for (const type of ofKind(objects, 'record_type').sort(byKeyThenId)) {
-    const typePolicy = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : undefined;
+    const typePolicy = Object.hasOwn(made.types, type.id) ? made.types[type.id] : undefined;
     if (typePolicy === undefined) continue;
     if (!RULE_ACTIONS.some((action) => typePolicy[action].allow)) continue;
     const readsHidden: ReadsHidden | undefined =
@@ -752,6 +756,8 @@ export interface LiveSide {
   held: readonly RoleDef[];
   /** A preview as roles: those of them that are published; absent for the user's own preview. */
   viewed?: readonly RoleDef[] | undefined;
+  /** The user's policy as the record store applies it, but for `readOnly` (`resolveWithin`). */
+  member?: AccessPolicy | undefined;
 }
 
 /**
@@ -849,6 +855,20 @@ export function resolveConfig(
   return resolve(input, roles, user).config;
 }
 
+/**
+ * `resolveConfig` within `member`, the access policy of one user built with their attributes from
+ * the same roles: nothing that policy does not open is named (`withinMember`). Without `member`
+ * it is `resolveConfig`.
+ */
+export function resolveWithin(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+  member: AccessPolicy | undefined,
+): ResolvedConfig {
+  return resolve(input, roles, user, undefined, member).config;
+}
+
 /** What `resolvePreview` gives. */
 export interface ResolvedPreview {
   /**
@@ -885,6 +905,7 @@ function resolve(
   roles: readonly string[],
   user: PolicyUser,
   live?: LiveSide,
+  member: AccessPolicy | undefined = live?.member,
 ): ResolvedPreview {
   // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
   const effective = effectiveConfig(input);
@@ -905,8 +926,8 @@ function resolve(
   const held = new Set(heldRoleIds);
   // The data side: this stack and the held roles or, for a preview, the published ones (§8.3).
   const data: LiveSide = live ?? { effective, held: heldRoles };
-  // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
-  // user's attributes; a rule that uses them is opaque (§5.8).
+  // Only the id: a rule that uses a user's attributes is opaque (§5.8), and no attribute reaches
+  // the result. What the user's own policy does not open is taken out below (`member`).
   let policy = buildAccessPolicy(data.held, { id: user.id });
   let grants = grantsOf(data.held);
   if (data.viewed !== undefined) {
@@ -915,12 +936,13 @@ function resolve(
     grants = { ...grants };
     for (const key of GRANT_KEYS) grants[key] = grants[key] && theirs[key];
   }
+  if (member !== undefined) policy = withinMember(policy, member);
 
   // §5.8
-  const recordTypes = resolveTypes(
+  const recordTypes = resolveRecordTypes(
     data.effective,
-    policy,
     [...data.held, ...(data.viewed ?? [])],
+    policy,
     live === undefined ? schemaOf : undefined,
   );
 
@@ -936,7 +958,7 @@ function resolve(
     );
   } else {
     const draftPolicy = buildAccessPolicy(heldRoles, { id: user.id });
-    const draftTypes = resolveTypes(effective, draftPolicy, heldRoles, schemaOf);
+    const draftTypes = resolveRecordTypes(effective, heldRoles, draftPolicy, schemaOf);
     drawnTypes = withDraftFields(recordTypes, live.effective, draftTypes);
     hiddenFields = hiddenInPreview(drawnTypes, live.effective, effective, draftTypes);
   }
