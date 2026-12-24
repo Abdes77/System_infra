@@ -394,6 +394,10 @@ export class Provider {
     return [...this.out.values()].map((mail) => mail.to).sort();
   }
 
+  /** Where it listens, once it is open. */
+  get url(): string {
+    return this.#base;
+  }
   async open(): Promise<void> {
     const server = createServer((req, res) => {
       const chunks: Buffer[] = [];
