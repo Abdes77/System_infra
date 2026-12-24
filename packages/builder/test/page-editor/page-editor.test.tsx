@@ -319,6 +319,49 @@ describe('editing becomes draft operations', () => {
     expect(pageNow(source).root.settings).toEqual({ text: { en: 'Hello world' } });
   });
 
+  it('an emptied record id of a form in edit mode holds the page back until it is given', async () => {
+    const TYPE = id(20);
+    const RECORD = id(21);
+    const at = (layer.doc as ConfigDoc).objects.findIndex((o) => o.id === OTHER_PAGE);
+    const before = (layer.doc as ConfigDoc).objects[at] as ConfigDoc['objects'][number];
+    const form: BlockNode = {
+      id: id(120),
+      type: 'form',
+      v: 1,
+      settings: {
+        typeId: TYPE,
+        mode: 'edit',
+        recordId: { value: RECORD },
+        sections: [{ fields: [id(22)] }],
+      },
+    };
+    (layer.doc as ConfigDoc).objects[at] = {
+      ...before,
+      body: { ...single, root: form },
+    } as typeof before;
+    try {
+      const { host, source } = await open();
+      await selectPage(host, 'Single');
+      const input = () =>
+        host.querySelector('[data-slot="block-panel"] input[aria-label="Record id"]');
+      await setValue(input(), '');
+      await settle(400);
+      expect(source.calls).toHaveLength(0);
+      expect(host.textContent).toContain('Some settings are not valid yet.');
+      expect(host.textContent).toContain('a form in edit mode names the record id');
+      expect((buttonNamed(host, 'Publish') as HTMLButtonElement).disabled).toBe(true);
+      await setValue(input(), id(23));
+      await settle(400);
+      expect(source.calls).toHaveLength(1);
+      expect(pageNow(source, OTHER_PAGE).root.settings).toMatchObject({
+        recordId: { value: id(23) },
+      });
+      expect(host.textContent).not.toContain('Some settings are not valid yet.');
+    } finally {
+      (layer.doc as ConfigDoc).objects[at] = before;
+    }
+  });
+
   it('never sends settings the block schema refuses, and holds the page back until they are valid', async () => {
     const { host, source } = await open();
     await selectPage(host, 'Dashboard');

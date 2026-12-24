@@ -382,18 +382,94 @@ describe('widgets', () => {
     expect(seen.at(-1)?.value.recordId).toEqual({ value: 'abc' });
   });
 
-  it('an optional operand emptied again is no setting: `meetings` shows its list, not one booking', async () => {
-    const seen = await show(registry.get('meetings') as AnyBlockDefinition, {});
-    const kind = byLabel(view.host, 'Kind');
-    await setValue(view.host.querySelector('input[aria-label="Record id"]'), TITLE);
-    expect(seen.at(-1)).toEqual({ value: { bookingId: { value: TITLE } }, valid: true });
-    await setValue(view.host.querySelector('input[aria-label="Record id"]'), '');
-    expect(seen.at(-1)).toEqual({ value: {}, valid: true });
-    // The other kind can still be chosen, and left again.
+  const recordIdInput = () => view.host.querySelector('input[aria-label="Record id"]');
+
+  it('an optional operand emptied again is no setting, and the other kind can still be chosen', async () => {
+    const seen = await show(registry.get('form') as AnyBlockDefinition, {
+      typeId: TYPE,
+      mode: 'create',
+      sections,
+    });
+    const last = () => seen.at(-1) as Seen;
+    await setValue(recordIdInput(), TITLE);
+    expect(last().value.recordId).toEqual({ value: TITLE });
+    await setValue(recordIdInput(), '');
+    expect(last().value).not.toHaveProperty('recordId');
+    expect(last().valid).toBe(true);
+    const kind = byLabel(view.host, 'Kind') as HTMLSelectElement;
     await setValue(kind, 'var');
-    expect(seen.at(-1)).toEqual({ value: { bookingId: { var: '' } }, valid: false });
+    // An emptied variable is not dropped: the form keeps showing the kind the person chose.
+    expect(last()).toMatchObject({ value: { recordId: { var: '' } }, valid: false });
+    expect(kind.value).toBe('var');
+    await setValue(byLabel(view.host, 'Page variable'), 'page.item');
+    await setValue(byLabel(view.host, 'Page variable'), '');
+    expect(last()).toMatchObject({ value: { recordId: { var: '' } }, valid: false });
     await setValue(kind, 'value');
+    expect(last().value).not.toHaveProperty('recordId');
+    expect(last().valid).toBe(true);
+  });
+
+  it('a form in edit mode reports its emptied record id, and accepts the next one', async () => {
+    const seen = await show(registry.get('form') as AnyBlockDefinition, {
+      ...(SAMPLES.form as Settings),
+      recordId: { value: TITLE },
+    });
+    await setValue(recordIdInput(), '');
+    expect(seen.at(-1)?.valid).toBe(false);
+    expect(view.host.textContent).toContain('a form in edit mode names the record id');
+    await setValue(recordIdInput(), QTY);
+    expect(seen.at(-1)).toMatchObject({ value: { recordId: { value: QTY } }, valid: true });
+  });
+
+  it('a required operand emptied keeps its empty value, also inside a list', async () => {
+    const seen = await show(registry.get('detail') as AnyBlockDefinition, {
+      ...(SAMPLES.detail as Settings),
+      recordId: { value: TITLE },
+    });
+    await setValue(recordIdInput(), '');
+    expect(seen.at(-1)?.value.recordId).toEqual({ value: '' });
+    view.unmount();
+
+    const seen2 = await show(registry.get('form') as AnyBlockDefinition, {
+      typeId: TYPE,
+      mode: 'create',
+      sections,
+      defaults: [{ field: TITLE, from: { value: 'x' } }],
+    });
+    await setValue(view.host.querySelector('input[aria-label="Value"]'), '');
+    expect(seen2.at(-1)).toMatchObject({
+      value: { defaults: [{ field: TITLE, from: { value: '' } }] },
+      valid: true,
+    });
+  });
+
+  it('zero and no are values of an optional operand, not an emptied one', async () => {
+    const operand = z.union([
+      z.strictObject({ value: z.union([z.string(), z.number(), z.boolean()]) }),
+      z.strictObject({ var: z.string().min(1) }),
+    ]);
+    const def = demo(z.strictObject({ from: operand.optional().meta({ 'x-widget': 'operand' }) }));
+    const seen = await show(def, {});
+    const literal = byLabel(view.host, 'Type') as HTMLSelectElement;
+    await setValue(literal, 'number');
+    expect(seen.at(-1)).toEqual({ value: { from: { value: 0 } }, valid: true });
+    await setValue(literal, 'boolean');
+    expect(seen.at(-1)).toEqual({ value: { from: { value: false } }, valid: true });
+    await setValue(literal, 'text');
     expect(seen.at(-1)).toEqual({ value: {}, valid: true });
+  });
+
+  it('an empty value saved before is accepted, and typing and emptying it removes it', async () => {
+    const seen = await show(registry.get('form') as AnyBlockDefinition, {
+      typeId: TYPE,
+      mode: 'create',
+      sections,
+      recordId: { value: '' },
+    });
+    await setValue(recordIdInput(), 'x');
+    await setValue(recordIdInput(), '');
+    expect(seen.at(-1)?.value).not.toHaveProperty('recordId');
+    expect(seen.at(-1)?.valid).toBe(true);
   });
 
   it('an expression hint opens the expression editor on the fields of the chosen type', async () => {
