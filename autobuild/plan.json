@@ -15,7 +15,7 @@
   "requirements": {
     "Q58.1001": "Facts first: docs/research/posting-meta.md, every request with its page, date and confirmed; what is open is on the list of the live check",
     "Q58.1002": "Accounts: Pages the person can post for (task CREATE_CONTENT), the Instagram account joined to each, granted permissions",
-    "Q58.1003": "Facebook: text and link; one or several pictures uploaded unpublished, then attached; Reel in three phases with is_ai_generated; look for posts, two_step for Reels",
+    "Q58.1003": "Facebook: text and link; one or several pictures uploaded unpublished, then attached; Reel in three phases with is_ai_generated, the unfinished upload being the step nobody sees (departed from DRAFT, see SPEC.md); look for posts, two_step for Reels",
     "Q58.1004": "Instagram: container, row of up to 10 with the AI mark on the row only, Reel, status_code once a minute 5 times, media_publish; config_issue is published; the limit is read before each publishing, 50 a day at most",
     "Q58.1005": "Look: the Page's feed with application, time, text and link; status_code of the container, then the newest media",
     "Q58.1006": "Change the text of a Facebook post, delete for both; only selected developers may delete becomes by_hand",
@@ -36,34 +36,38 @@
   "milestones": [
     {
       "id": "M1",
-      "title": "Facts, the package and its errors"
+      "title": "Facts"
     },
     {
       "id": "M2",
-      "title": "Accounts and Facebook, end to end"
+      "title": "The package, its judge and its errors"
     },
     {
       "id": "M3",
-      "title": "Instagram, and finding a lost post"
+      "title": "Accounts and Facebook"
     },
     {
       "id": "M4",
-      "title": "Comments, figures, and the wire as a whole"
+      "title": "Instagram, and finding a lost post"
     },
     {
       "id": "M5",
-      "title": "Live tool, pretended networks, acceptance, documents"
+      "title": "Comments, figures, and the wire as a whole"
+    },
+    {
+      "id": "M6",
+      "title": "Live tool, pretended networks, documents and acceptance"
     }
   ],
   "steps": [
     {
-      "id": "TPO10S01",
-      "title": "Facts",
+      "id": "TPO10S01a",
+      "title": "Facts: the pages and the requests",
       "milestone": "M1",
       "kind": "design",
-      "model": "opus",
-      "effort": "high",
-      "why": "Some thirty pages of Meta that contradict each other, and the class of every error code: a wrong word here doubles or loses a post later and no command can see it; a second opus opens the pages again.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Collecting and quoting some thirty pages, which COORDINATION section 13 gives to Sonnet; a command asks for page, day and form of each of the 38 sections, and opus compares them with the pages.",
       "depends_on": [],
       "covers": [
         "Q58.1001"
@@ -106,906 +110,22 @@
       ]
     },
     {
-      "id": "TPO10S02",
-      "title": "The package, requests, reading, and the run over recorded answers",
+      "id": "TPO10S01b",
+      "title": "Facts: errors, contradictions, the live check",
       "milestone": "M1",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One package with exact signatures, patterns to follow and tests named; opus tries whether the run that judges every later step really fails.",
+      "kind": "design",
+      "model": "opus",
+      "effort": "high",
+      "why": "The class of each error and what is built where two pages differ are decisions no command can verify, and a wrong one doubles a post; a second opus reads the pages word by word.",
       "depends_on": [
-        "TPO10S01"
+        "TPO10S01a"
       ],
       "covers": [
         "Q58.1001"
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S02",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pnpm install --frozen-lockfile",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S02.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S03",
-      "title": "Errors",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The class of an answer decides whether a post is sent again; the table is written, but the order of the rules and the doubtful codes need judgment, and a second opus asks for each row whether nothing was done.",
-      "depends_on": [
-        "TPO10S02"
-      ],
-      "covers": [
-        "Q58.1010"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S03",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S03.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S04",
-      "title": "Accounts, permissions, the day's limit, and whose account a request names",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Three readers and one table of shapes, all written down with their tests; opus attacks the table, and TPO10S12 does so again over every request.",
-      "depends_on": [
-        "TPO10S03"
-      ],
-      "covers": [
-        "Q58.1002",
-        "Q58.1009"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S04",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S04.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S05",
-      "title": "Facebook: text, link, pictures",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Two requests against a written contract with tests named; the review follows each answer to what the caller does with it.",
-      "depends_on": [
-        "TPO10S04"
-      ],
-      "covers": [
-        "Q58.1003"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S05",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S05.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S06",
-      "title": "Facebook: the Reel",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Four requests and one table of states, written out; the review looks for a public Reel that is read as failed.",
-      "depends_on": [
-        "TPO10S05"
-      ],
-      "covers": [
-        "Q58.1003"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S06",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S06.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S07",
-      "title": "Instagram: container, row, Reel, publishing",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "One chain of states for three forms with waits, a limit read in time, and a second step that may never run twice; a wrong order is found by no single test.",
-      "depends_on": [
-        "TPO10S05"
-      ],
-      "covers": [
-        "Q58.1004"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S07",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S07.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S08",
-      "title": "Look, change, delete; the two wires exist",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "What a look says decides whether a post is published a second time; it needs the whole of design section 6 in mind.",
-      "depends_on": [
-        "TPO10S06",
-        "TPO10S07"
-      ],
-      "covers": [
-        "Q58.1005",
-        "Q58.1006"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S08",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S08.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S09",
-      "title": "Notices about comments",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "An open address: signature, forged bodies, and an own comment that must never be told as a stranger's.",
-      "depends_on": [
-        "TPO10S04"
-      ],
-      "covers": [
-        "Q58.1007"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S09",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S09.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S10",
-      "title": "Comments: list, answer, hide, and the webhook fields of a Page",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Ten requests of one kind against a written contract with recorded answers; the review follows every id into the address.",
-      "depends_on": [
-        "TPO10S08",
-        "TPO10S09"
-      ],
-      "covers": [
-        "Q58.1007"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S10",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S10.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S11",
-      "title": "Figures",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Three requests and one reader, written out; the review looks for a null that becomes 0.",
-      "depends_on": [
-        "TPO10S08"
-      ],
-      "covers": [
-        "Q58.1008"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S11",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S11.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S12",
-      "title": "The whole wire: every request, foreign ids, hostile answers",
-      "milestone": "M4",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "Attacks what eight steps built and mends the seams; finding the request nobody thought of is judgment, and a second opus attacks again.",
-      "depends_on": [
-        "TPO10S10",
-        "TPO10S11"
-      ],
-      "covers": [
-        "Q58.1009",
-        "Q58.1010"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S12",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs kpi",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S12.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S13",
-      "title": "The live tool, written and not run",
-      "milestone": "M5",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "A caller of finished functions with its order, variables and tests written down; the review looks for a post left on the Page and a secret printed.",
-      "depends_on": [
-        "TPO10S12"
-      ],
-      "covers": [
-        "Q58.1001",
-        "Q58.1006"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test tools/posts/test/live-meta.test.ts",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S12",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S13.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta",
-        "packages/posts-wire-meta/test/recorded"
-      ]
-    },
-    {
-      "id": "TPO10S14",
-      "title": "On the pretended networks",
-      "milestone": "M5",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "Puts a second, independent reading of Meta's form between wire and network and hunts doubled posts through every fault; needs judgment on both sides. Waits for TPO9S08a and TPO9S08b.",
-      "depends_on": [
-        "TPO10S12"
-      ],
-      "covers": [
-        "Q58.1003",
-        "Q58.1004",
-        "Q58.1005",
-        "Q58.1006",
-        "Q58.1007",
-        "Q58.1008"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S14",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs kpi",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S14.md",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S15",
-      "title": "Acceptance",
-      "milestone": "M5",
-      "kind": "accept",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Commands and records; the commands prove it, and opus checks whether the named tests prove the sentences of the spec.",
-      "depends_on": [
-        "TPO10S13",
-        "TPO10S14"
-      ],
-      "covers": [
-        "Q58.1001",
-        "Q58.1002",
-        "Q58.1003",
-        "Q58.1004",
-        "Q58.1005",
-        "Q58.1006",
-        "Q58.1007",
-        "Q58.1008",
-        "Q58.1009",
-        "Q58.1010"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S14",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs kpi",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "pnpm test tools/posts/test/live-meta.test.ts",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/checks/kpi-log.mjs TPO10-K1",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
-          "timeout_s": 120
-        },
-        "pnpm verify"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo10-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta"
-      ]
-    },
-    {
-      "id": "TPO10S16",
-      "title": "The documents",
-      "milestone": "M5",
-      "kind": "docs",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Written from the code and the reports; opus compares it with the code, because other tracks build from it.",
-      "depends_on": [
-        "TPO10S15"
-      ],
-      "covers": [
-        "Q58.1001"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs docs",
+          "cmd": "node autobuild/steps/tpo10-checks.mjs judged",
           "timeout_s": 60
         },
         {
@@ -1037,8 +157,897 @@
         "packages/server/src/inbox/meta",
         "packages",
         "tools",
-        "apps",
-        "autobuild/kpi.json"
+        "apps"
+      ]
+    },
+    {
+      "id": "TPO10S02",
+      "title": "The package, requests, reading, and the run over recorded answers",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "As the spec's outline has it: it sets the frame and builds the run by which every later step and the KPI are judged; its review tries whether that run really fails.",
+      "depends_on": [
+        "TPO10S01b"
+      ],
+      "covers": [
+        "Q58.1001"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S02",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S02.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta"
+      ]
+    },
+    {
+      "id": "TPO10S03",
+      "title": "Errors",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One file with its table, the order of its rules and its tests written down; opus asks for each row whether nothing was done.",
+      "depends_on": [
+        "TPO10S02"
+      ],
+      "covers": [
+        "Q58.1010"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S03",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S03.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO10S04",
+      "title": "Accounts, permissions, the day's limit, and whose account a request names",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Three readers and one table of shapes, written down with their tests; opus attacks the table, and TPO10S12 does so again over every request.",
+      "depends_on": [
+        "TPO10S03"
+      ],
+      "covers": [
+        "Q58.1002",
+        "Q58.1009"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S04",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S04.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO10S05",
+      "title": "Facebook: text, link, pictures, Reel",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Six requests and one table of states against a written contract; the review follows each answer to what the caller does with it.",
+      "depends_on": [
+        "TPO10S04"
+      ],
+      "covers": [
+        "Q58.1003"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S05",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S05.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO10S07",
+      "title": "Instagram: container, row, Reel, publishing",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Left above the table of section 13 on purpose, as in the spec's outline: a state read wrongly publishes twice on a customer's public page, and three forms share one chain of waits, a limit read in time and a second step.",
+      "depends_on": [
+        "TPO10S05"
+      ],
+      "covers": [
+        "Q58.1004"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S07",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S07.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO10S08",
+      "title": "Look, change, delete; the two wires exist",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Left above the table of section 13 on purpose, as in the spec's outline: what a look says decides whether a post is published a second time on a customer's public page, and it needs all of design section 6 in mind.",
+      "depends_on": [
+        "TPO10S05",
+        "TPO10S07"
+      ],
+      "covers": [
+        "Q58.1005",
+        "Q58.1006"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S08",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S08.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO10S09",
+      "title": "Notices about comments",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A port of our own lead-hook.ts with every field and verb written out; opus forges bodies and looks for an own comment told as a stranger's.",
+      "depends_on": [
+        "TPO10S04"
+      ],
+      "covers": [
+        "Q58.1007"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S09",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S09.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO10S10",
+      "title": "Comments: list, one, answer, hide",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Nine requests of one kind against a written contract with recorded answers; the review follows every id into the address.",
+      "depends_on": [
+        "TPO10S08",
+        "TPO10S09"
+      ],
+      "covers": [
+        "Q58.1007"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S10",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S10.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO10S11",
+      "title": "Figures, and the webhook fields of a Page",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Five small requests, written out; the review looks for a null that becomes 0.",
+      "depends_on": [
+        "TPO10S10"
+      ],
+      "covers": [
+        "Q58.1007",
+        "Q58.1008"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S11",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S11.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO10S12",
+      "title": "The whole wire: every request, foreign ids, hostile answers",
+      "milestone": "M5",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attacks what nine steps built and mends the seams; finding the request nobody thought of is judgment, and a second opus attacks again.",
+      "depends_on": [
+        "TPO10S11"
+      ],
+      "covers": [
+        "Q58.1009",
+        "Q58.1010"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S12",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S12.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta"
+      ]
+    },
+    {
+      "id": "TPO10S13",
+      "title": "The live tool, written and not run",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A caller of finished functions with its order, variables and tests written down; the review looks for a post left on the Page and a secret printed.",
+      "depends_on": [
+        "TPO10S12"
+      ],
+      "covers": [
+        "Q58.1001",
+        "Q58.1006"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo10-checks.mjs live",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S12",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S13.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO10S14",
+      "title": "On the pretended networks",
+      "milestone": "M6",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Puts a second, independent reading of Meta's form between wire and network and hunts doubled posts through every fault; judgment on both sides. The session pauses before it until TPO9S08a and TPO9S08b are merged.",
+      "depends_on": [
+        "TPO10S12"
+      ],
+      "covers": [
+        "Q58.1003",
+        "Q58.1004",
+        "Q58.1005",
+        "Q58.1006",
+        "Q58.1007",
+        "Q58.1008"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/posts/src/stand-in/contract.ts",
+          "timeout_s": 10
+        },
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S14",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S14.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO10S15",
+      "title": "Documents and acceptance",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Documents from the code and the reports, then commands and records; opus compares both with the code, because other tracks build from them.",
+      "depends_on": [
+        "TPO10S13",
+        "TPO10S14"
+      ],
+      "covers": [
+        "Q58.1001",
+        "Q58.1002",
+        "Q58.1003",
+        "Q58.1004",
+        "Q58.1005",
+        "Q58.1006",
+        "Q58.1007",
+        "Q58.1008",
+        "Q58.1009",
+        "Q58.1010"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs docs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S14",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo10-checks.mjs live",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs TPO10-K1",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S15.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
       ]
     }
   ]
