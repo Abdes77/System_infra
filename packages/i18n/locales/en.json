@@ -2583,8 +2583,9 @@
           "kept": "The first subscription had ended, so the second one is now the customer's subscription.",
           "other": "State: {{state}}. Look at both subscriptions in Stripe first."
         },
-        "refund": "Decide whether to refund invoice {{invoice}}. A refund is made in Stripe, not here. Then acknowledge this alert.",
-        "refundUnknown": "No invoice of this payment is known. Look in Stripe what was paid, and decide there whether to refund it. Then acknowledge this alert.",
+        "refund": "Decide whether to refund invoice {{invoice}}. A refund is made in Stripe, not here.",
+        "refundUnknown": "No invoice of this payment is known. Look in Stripe what was paid, and decide there whether to refund it.",
+        "thenAcknowledge": "Then acknowledge this alert.",
         "nothingToDo": "There is nothing left to do.",
         "acknowledgeMeans": "Tells the others that you look after it. The alert stays open, also after a refund.",
         "id": {

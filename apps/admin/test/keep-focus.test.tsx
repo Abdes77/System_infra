@@ -317,6 +317,34 @@ describe('useKeepFocus and LoadMore', () => {
     elsewhere.remove();
   });
 
+  it('stays at the end of the list when a refresh takes "Load more" away', async () => {
+    let refresh = () => {};
+    function List() {
+      const [last, setLast] = useState(false);
+      const rows = useRef<HTMLUListElement>(null);
+      refresh = () => setLast(true);
+      return (
+        <>
+          <ul ref={rows}>
+            {[0, 1, 2].map((i) => (
+              <li key={i} data-row={i} tabIndex={-1} />
+            ))}
+          </ul>
+          <LoadMore
+            more={last ? null : { busy: false, failed: false, onLoad: () => undefined }}
+            label="More"
+            failed="Failed"
+            rows={rows}
+          />
+        </>
+      );
+    }
+    page = await mount(<List />);
+    await act(async () => button(document.body, 'More').focus());
+    await act(async () => refresh());
+    expect(at()).toBe(find('[data-row="2"]'));
+  });
+
   it('counts from the last click, and does not move a focus that is elsewhere', async () => {
     const turns: (() => void)[] = [];
     function List() {

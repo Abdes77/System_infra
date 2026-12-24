@@ -7,7 +7,7 @@
 // cursor of its own, until the upgrade is no longer open (exit 0) or 20 s are over (exit 1). In
 // between somebody starts it on its page. No other upgrade, rule, customer or job is touched. It
 // refuses every database but `erp_e2e` before it opens a connection. The row its cursor leaves in
-// `platform.job_cursors` goes with `removeRollout` of `e2e/db.ts`.
+// `platform.job_cursors` goes with `removeRollouts` of `e2e/db.ts`.
 import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';

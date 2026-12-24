@@ -160,8 +160,10 @@ test('staff look after customers', async ({ page }) => {
 
     // From here on the server's work runs from outside, first the planning.
     const ticked = tickRollout(rolloutId);
-    // It ends before its upgrade is taken away, also after a failure on the way.
-    undo.push(() => ticked.catch(() => undefined));
+    // It ends before its upgrade is taken away, also after a failure on the way. Handled from the
+    // start: a rejection that nobody waits for closes the browser before anything is taken away.
+    const over = ticked.catch(() => undefined);
+    undo.push(() => over);
     await test.step('waves: in the list while the server plans', async () => {
       const name = `${own.template}, version 2`;
       await page.getByRole('link', { name: 'All upgrades in waves' }).click();
@@ -169,7 +171,8 @@ test('staff look after customers', async ({ page }) => {
       await expect(row).toContainText('1 chosen customer');
       await scanned(page, 'waves');
       await picture(page, 'waves');
-      await planned(page, rolloutId);
+      // Work that fails is said at once and by its own words.
+      await Promise.race([planned(page, rolloutId), ticked]);
       await row.getByRole('link', { name }).click();
       await expect(page.getByText('State: Ready to start')).toBeVisible();
     });
@@ -217,6 +220,9 @@ test('staff look after customers', async ({ page }) => {
       expect(await versionOf(page, own)).toBe(1);
     });
   } finally {
-    for (const step of undo.reverse()) await step();
+    // Each by itself: one that fails is said, keeps none of the others and hides no earlier error.
+    for (const step of undo.reverse()) {
+      await step().catch((error) => expect.soft(error, 'taken away again').toBeUndefined());
+    }
   }
 });

@@ -43,7 +43,8 @@ export function useKeepFocus(next?: () => HTMLElement | null | undefined) {
 
 /**
  * "Load more" under a list; `more` is null when there is no further page. Draw it always, also
- * without a further page: with the last one the focus goes on at the first new entry of `rows`.
+ * without a further page: with the last one the focus goes on at the first new entry of `rows`, or
+ * at the last entry when nothing new came, because a refresh can take the button away too.
  */
 export function LoadMore({
   more,
@@ -59,9 +60,13 @@ export function LoadMore({
   rows: RefObject<HTMLElement | null>;
   className?: string;
 }) {
-  const had = useRef(0);
+  const had = useRef<number | null>(null);
   const keepFocus = useKeepFocus(() => {
-    const row = rows.current?.children[had.current] as HTMLElement | undefined;
+    const list = rows.current;
+    const row = (list?.children[had.current ?? -1] ?? list?.lastElementChild) as
+      | HTMLElement
+      | null
+      | undefined;
     return row?.querySelector<HTMLElement>('a[href], button') ?? row;
   });
   if (more === null) return null;

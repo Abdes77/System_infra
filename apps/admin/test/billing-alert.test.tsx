@@ -91,6 +91,8 @@ const unprovisioned = (params: Record<string, string> = {}, more: Partial<AlertE
 const slot = (name: string) => document.querySelector(`[data-slot="${name}"]`)?.textContent ?? '';
 const b = (key: string, values: Record<string, unknown> = {}) =>
   tx(`alerts.billing.${key}`, values);
+/** What staff do with a known invoice, until somebody has taken the alert on. */
+const refundFirst = `${b('refund', { invoice: 'in_7' })} ${b('thenAcknowledge')}`;
 const draw = async (alert: AlertEntry) => {
   await page?.unmount();
   page = await mount(<BillingAlert alert={alert} />);
@@ -104,9 +106,7 @@ describe('an alert about a payment', () => {
       expect(slot('billing-what')).toBe(
         `${b('billing_duplicate.cause.second_checkout')} ${b(`state.${state}`)}`,
       );
-      expect(slot('billing-next')).toBe(
-        state === 'kept' ? b('nothingToDo') : b('refund', { invoice: 'in_7' }),
-      );
+      expect(slot('billing-next')).toBe(state === 'kept' ? b('nothingToDo') : refundFirst);
     },
   );
 
@@ -120,7 +120,7 @@ describe('an alert about a payment', () => {
       ].join(' '),
     );
     expect(slot('billing-what')).toContain('brand_new');
-    expect(slot('billing-next')).toBe(b('refund', { invoice: 'in_7' }));
+    expect(slot('billing-next')).toBe(refundFirst);
     await draw(unattached({ reason: 'sold' }));
     expect(slot('billing-what')).toBe(
       `${b('billing_unattached.cause.other')} ${b('unknownCause', { cause: 'sold' })}`,
@@ -145,7 +145,7 @@ describe('an alert about a payment', () => {
     await draw(alert);
     expect(slot('billing-what')).toContain(b(`${rule}.cause.${cause}`));
     if (rule !== 'billing_duplicate') {
-      expect(slot('billing-next')).toBe(`${b(`${rule}.next`)} ${b('refund', { invoice: 'in_7' })}`);
+      expect(slot('billing-next')).toBe(`${b(`${rule}.next`)} ${refundFirst}`);
     }
   });
 
@@ -159,6 +159,14 @@ describe('an alert about a payment', () => {
     expect(document.body.textContent).not.toMatch(/\bnone\b/);
     expect(document.querySelector('[data-id="invoiceId"] dd')?.textContent).toBe(b('notKnown'));
     expect(document.querySelectorAll('[data-id="invoiceId"] button')).toHaveLength(0);
+  });
+
+  it('does not ask to acknowledge what somebody has acknowledged', async () => {
+    const taken = { acknowledgedAt: AT, acknowledgedBy: 'staff-2' };
+    await draw(duplicate({}, taken));
+    expect(slot('billing-next')).toBe(b('refund', { invoice: 'in_7' }));
+    await draw(unattached({ invoiceId: 'none' }, taken));
+    expect(slot('billing-next')).toBe(`${b('billing_unattached.next')} ${b('refundUnknown')}`);
   });
 
   it('asks for nothing more once it is resolved', async () => {

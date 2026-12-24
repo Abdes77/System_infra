@@ -65,6 +65,8 @@ export function BillingAlert({ alert }: { alert: AlertEntry }) {
         invoice === null
           ? t('alerts.billing.refundUnknown')
           : t('alerts.billing.refund', { invoice }),
+        // Somebody has done that already: the page offers no button for it any more.
+        ...(alert.acknowledgedAt === null ? [t('alerts.billing.thenAcknowledge')] : []),
       ];
   return (
     <div data-slot="billing-alert" className="flex w-full min-w-0 flex-col gap-3 text-sm">
