@@ -34,8 +34,9 @@ The figures of a above are wall time inside the test's own clock. By the chain s
 
 - Test database pruned (316 tenants before, 40 after) and vacuumed; then at 9fed47c2 the full `pnpm verify`: exit 0 in 2,483 s, 2,263 files and 91,246 tests passed, 34 files and 63 tests skipped (a 516 ms, b 811 ms of CPU in it); `pnpm kpi:k1 --gate`: exit 0 in 285 s, 0 leaks in 3,614 cases. After that commit only this file changed.
 
+- After "ready" (pull request 210): the signs at exactly 10,000 cells have a test, `decide/pure.test.ts` no longer allows `sameValue`; a third look by the reviewer accepted both.
+- Main 60cd040ec merged (d6942f504; one conflict, `docs/DECISIONS.md`, main's text whole). On the merged tree: typecheck, lint, `pnpm check`, `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0; `packages/server/test/intake` 45 files, 2,019 tests green (a 302 ms, b 697 ms of CPU); the reviewer's two comparisons and our own of old and new code: no difference. No full `pnpm verify` on the merged tree here: GitHub's `verify` job is that run.
+
 ## Next
 
-The chain session opens the pull request and lands it. Nothing runs here.
-
-Not ours to repair, only to report: `decide/pure.test.ts:16` still allows `sameValue` of `@erp/settings-registry`, which nothing in `decide` imports now.
+The chain session watches GitHub's jobs, runs K1 on the head and merges. `frozen.mjs --reviewed` needs the whole history: in a shallow clone run `git fetch --unshallow origin main` first.
