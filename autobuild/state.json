@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "016VpDmnrJfuVsrHpd6SzaCD",
   "lean": true,
-  "current": {
-    "id": "TSI1S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ec67a45599f788425e2c25833d981bfab8373628",
-    "issued": false,
-    "issued_at": "2026-12-24T03:17:42Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSI1S02": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TSI1S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T05:23:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TSI1S06": {
       "status": "todo",
@@ -111,5 +106,6 @@
     "TSI1S14"
   ],
   "watchdog": "trig_019QS6XVwMWvhkh9p3WTEVso",
-  "runner_started_at": "2026-12-23T23:10:13Z"
+  "runner_started_at": "2026-12-23T23:10:13Z",
+  "reason": "apply two plan corrections between steps"
 }

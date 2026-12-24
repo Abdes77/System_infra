@@ -584,6 +584,74 @@ describe('another format', () => {
     expect(await rowOf(key)).toMatchObject({ in_use: 1, base: 1, rev: rev + 1 });
   });
 
+  const setAside = (key: string, number: number) =>
+    query(
+      'update platform.automation_versions set set_aside = true where key = $1 and number = $2',
+      [key, number],
+    );
+
+  it.each<[string, (key: string) => Promise<unknown>, Partial<AutomationDef>]>([
+    ['was returned', (key) => setState(key, 3, 'returned'), {}],
+    ['was never in use', (key) => setState(key, 3, 'written'), {}],
+    ['was set aside', (key) => setAside(key, 3), {}],
+    [
+      'today’s check refuses',
+      async () => undefined,
+      // `T`, the text of the parent, is no longer a choice.
+      { parts: [{ key: 'prompt', purpose: 'What is asked', kind: 'choice', of: ['A', 'B'] }] },
+    ],
+  ])('rolled back to a parent that %s, the base comes into use', async (_, change, today) => {
+    const { key, a } = await improved();
+    // Its base is version 1, which staff set aside: here it may come into use.
+    await query('update platform.automation_versions set set_aside = false where key = $1', [key]);
+    await ticks(build(key, 'B', { format: 2, upgrade: carry }), 1000, 1000 + FIVE);
+    expect((await rowOf(key)).in_use).toBe(5);
+    await change(key);
+    await ticks({ ...a, ...today }, 3000, 3000 + 2 * FIVE);
+    expect(await textInUse(key)).toBe('A');
+    expect(await rowOf(key)).toMatchObject({ previous: 5, rev: 5 });
+    expect((await eventsOf(key)).at(-1)).toMatch(/^code_moved \d+<-5$/);
+  });
+
+  it.each<[string, (key: string) => Promise<unknown>]>([
+    ['returned', (key) => setState(key, 5, 'returned')],
+    ['refused', (key) => setState(key, 5, 'refused')],
+    ['set aside', (key) => setAside(key, 5)],
+  ])(
+    'a carried-over version that was %s does not come back with the next deployment',
+    async (_, change) => {
+      const { key, a } = await improved();
+      const b = build(key, 'B', { format: 2, upgrade: carry });
+      await ticks(b, 1000, 1000 + FIVE);
+      await ticks(a, 3000, 3000 + FIVE);
+      expect((await rowOf(key)).in_use).toBe(3);
+      await change(key);
+      await ticks(b, 5000, 5000 + 2 * FIVE);
+      expect(await rowOf(key)).toMatchObject({ in_use: 4, previous: 3, base: 4, rev: 6 });
+      expect((await eventsOf(key)).at(-1)).toBe('upgrade_failed 4<-3 version_returned');
+    },
+  );
+
+  it('a carried-over version stays a fork when the old one was', async () => {
+    const { key } = await started();
+    await authDb('admin').transaction((tx) =>
+      insertVersion(tx, {
+        key,
+        parent: 1,
+        origin: 'improver',
+        fork: true,
+        format: 1,
+        content: { prompt: 'S' },
+        state: 'written',
+        createdBy: null,
+      }),
+    );
+    await put(key, 2);
+    await ticks(build(key, 'B', { format: 2, upgrade: carry }), 1000, 1000 + FIVE);
+    expect(await rowOf(key)).toMatchObject({ in_use: 4 });
+    expect(await versionOf(key, 4)).toMatchObject({ parent: 2, origin: 'improver', fork: true });
+  });
+
   it('a base that staff set aside does not come into use when nothing can be carried over', async () => {
     const { key } = await improved();
     // Version 1, the code's, was set aside by staff; the same text comes under format 2.
