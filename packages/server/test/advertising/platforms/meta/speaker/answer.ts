@@ -154,6 +154,10 @@ const FAULTS: ReadonlyMap<string, Fault> = new Map(
     '32': { message: '(#32) Page request limit reached' },
     '100': { message: 'Invalid parameter' },
     '100/33': { message: UNREACHABLE, type: 'GraphMethodException' },
+    '100/1487534': {
+      message: 'Please reduce the amount of data you are asking for.',
+      type: 'CodeException',
+    },
     '100/3858079': {
       message: 'Invalid parameter',
       type: 'FacebookApiException',
@@ -170,6 +174,7 @@ const FAULTS: ReadonlyMap<string, Fault> = new Map(
       status: 401,
     },
     '200': { message: 'Permissions error' },
+    '210': { message: 'User not visible' },
     '368': {
       message: 'The action attempted has been deemed abusive or is otherwise disallowed',
     },
@@ -185,9 +190,14 @@ const FAULTS: ReadonlyMap<string, Fault> = new Map(
       message:
         'You have exceeded the number of allowed ad accounts for your Business Manager at this time.',
     },
+    '6200': { message: 'A pixel already exists for this account' },
+    '6202': { message: 'More than one pixel exist for this account' },
     '6001': { message: 'There was a problem uploading your video. Please try again.' },
     '80004': {
       message: 'There have been too many calls to this ad-account. Wait a bit and try again.',
+    },
+    '80005': {
+      message: 'There have been too many leadgen api calls to this Page account.',
     },
     '1487033': {
       message:

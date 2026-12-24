@@ -56,9 +56,9 @@ const STATES = words(
 
 // Hearing
 
-const fieldsOf = ({ query }: Parts) => (query.get('fields') ?? '').split(',');
+export const fieldsOf = ({ query }: Parts) => (query.get('fields') ?? '').split(',');
 
-function checkFields(parts: Parts, wanted: readonly string[]): void {
+export function checkFields(parts: Parts, wanted: readonly string[]): void {
   if (!sameNames(fieldsOf(parts), wanted)) {
     refuse(`fields is "${query(parts, 'fields')}" and not "${wanted.join()}"`);
   }
@@ -66,7 +66,7 @@ function checkFields(parts: Parts, wanted: readonly string[]): void {
 const query = (parts: Parts, name: string): string => parts.query.get(name) ?? '';
 
 /** `limit` and `after`; how many are asked for is not heard, because `Heard` has no place for it. */
-function cursorOf(parts: Parts, required: string[], optional: string[] = []): string | null {
+export function cursorOf(parts: Parts, required: string[], optional: string[] = []): string | null {
   members(parts.query.keys(), { required, optional: ['limit', 'after', ...optional] });
   checkLimit(parts);
   return parts.query.get('after') ?? null;
@@ -75,7 +75,7 @@ function checkLimit({ query }: Parts): void {
   if (!/^[1-9]\d{0,4}$/.test(query.get('limit') ?? '1')) refuse('limit is no whole number');
 }
 
-const understood = (operation: string, input: Json, more: Partial<Understood> = {}) => ({
+export const understood = (operation: string, input: Json, more: Partial<Understood> = {}) => ({
   operation,
   accountId: null,
   managerId: null,

@@ -14,10 +14,8 @@ import {
 } from './speaker.ts';
 import { checkSpeaker, lookOf, UNHEARD } from './speaker-check.ts';
 
-/** Not built yet. S04a and S04b take their names out; the last one takes the list away. */
+/** Not built yet: the manager and the extras. S04b takes them and then the list away. */
 const OPEN = [
-  ...['readFigures', 'listLeadForms', 'createLeadForm', 'subscribeLeads', 'listLeads', 'getLead'],
-  ...['listConversions', 'createConversion', 'sendResults'],
   ...['manager.createAccount', 'manager.findAccounts'],
   ...['manager.requestIdentity', 'manager.identityState'],
   ...['readDsaDefaults', 'setDsaDefaults'],
@@ -47,9 +45,9 @@ const jsonOf = ({ body }: WireResponse) => JSON.parse(new TextDecoder().decode(b
 describe('the speaker of Meta', () => {
   const built = [...allOperations.keys()].filter((name) => !OPEN.includes(name));
 
-  it('speaks eighteen operations; the others are exactly those that stand open', () => {
-    expect(built).toHaveLength(18);
-    expect(OPEN).toHaveLength(18);
+  it('speaks 27 operations; the others are exactly those that stand open', () => {
+    expect(built).toHaveLength(27);
+    expect(OPEN).toHaveLength(9);
     expect([...built, ...OPEN].sort()).toEqual([...allOperations.keys()].sort());
   });
   it.each(built)('%s passes the check', (name) => {

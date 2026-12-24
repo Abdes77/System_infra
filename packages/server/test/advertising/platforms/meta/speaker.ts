@@ -5,23 +5,50 @@
 import { errorAnswer } from './speaker/answer.ts';
 import { changeAnswers, hearChange } from './speaker/changes.ts';
 import { createAnswers, hearCreate } from './speaker/creates.ts';
+import { figureAnswers, hearFigures } from './speaker/figures.ts';
+import { hearLeads, leadAnswers } from './speaker/leads.ts';
 import type { Hearer, Look, Sayer } from './speaker/look.ts';
 import { hearMedia, mediaAnswers } from './speaker/media.ts';
 import { hearRead, readAnswers } from './speaker/reads.ts';
 import { refuse, takeApart } from './speaker/request.ts';
+import { hearResults, resultAnswers } from './speaker/results.ts';
 import type { Heard, Speaker } from './speaker/types.ts';
 
 export type { Look, Money } from './speaker/look.ts';
 export type { Heard, Json, Speaker } from './speaker/types.ts';
 
-const HEARERS: readonly Hearer[] = [hearRead, hearCreate, hearChange, hearMedia];
+const HEARERS: readonly Hearer[] = [
+  hearRead,
+  hearCreate,
+  hearChange,
+  hearMedia,
+  hearFigures,
+  hearLeads,
+  hearResults,
+];
 const SAYERS: ReadonlyMap<string, Sayer> = new Map(
-  Object.entries({ ...readAnswers, ...createAnswers, ...changeAnswers, ...mediaAnswers }),
+  Object.entries({
+    ...readAnswers,
+    ...createAnswers,
+    ...changeAnswers,
+    ...mediaAnswers,
+    ...figureAnswers,
+    ...leadAnswers,
+    ...resultAnswers,
+  }),
 );
 
+type PageOfRequest = (heard: Heard, look: Look) => string | null;
+const inAddress: PageOfRequest = ({ objectIds: [page] }) => page ?? null;
 /** The operations Meta answers to the token of one Page only, each with the Page its request acts on
- *  (null: nobody knows it). None of the operations heard so far is one; those of the lead forms are. */
-const ACTS_ON_PAGE: ReadonlyMap<string, (heard: Heard, look: Look) => string | null> = new Map();
+ *  (null: nobody knows it, which counts as another Page's). Meta's guide shows the leads of a form with
+ *  other tokens too; Q41.1551, 1 wants the Page's there, so a call without it must show. */
+const ACTS_ON_PAGE: ReadonlyMap<string, PageOfRequest> = new Map<string, PageOfRequest>([
+  ['listLeadForms', inAddress],
+  ['createLeadForm', inAddress],
+  ['subscribeLeads', inAddress],
+  ['listLeads', ({ objectIds: [form = ''] }, look) => look.pageOf(form)],
+]);
 
 /** Q41.1551, 2: the code Meta answers when the token of the Page is missing or another Page's. */
 export function refusalOf(heard: Heard, look: Look): string | null {

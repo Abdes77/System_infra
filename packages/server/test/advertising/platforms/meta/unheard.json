@@ -8,5 +8,7 @@
   "setStatus": ["kind", "parentId"],
   "setBudget": ["kind"],
   "setBid": ["kind"],
-  "setEndDay": ["campaignId"]
+  "setEndDay": ["campaignId"],
+  "createLeadForm": ["notify"],
+  "createConversion": ["kind"]
 }

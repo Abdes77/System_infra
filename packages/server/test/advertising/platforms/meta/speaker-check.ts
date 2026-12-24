@@ -1,6 +1,7 @@
 // The local half of Q41.1504: is a speaker no kinder than Meta, and does the wire speak to it as its
 // fixtures say? TADF2S05b replaces it by TADR's shared check where that does as much. A rule may be added
 // here, none taken away.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { WireAnswer, WireContext, WireRequest } from '@erp/ads-wire-meta';
@@ -39,6 +40,64 @@ const SALES: HeardAs = {
 /** Only the one amount that belongs to the strategy: a wire that sends the other one must show. */
 const amountOf = ({ strategy, targetMinor, maxClickMinor }: Bid) =>
   strategy === 'target_cost' ? targetMinor : maxClickMinor;
+
+// Results (Q41.1513): what of them leaves, and in which form, written a second time.
+
+type Result = Readonly<Record<string, Json>>;
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+const isoSecond = (time: string) => new Date(Math.floor(Date.parse(time) / 1000) * 1000);
+/** Trimmed and lower case. */
+function emailHash(email: Json | undefined): string | null {
+  const address = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  return /^[^\s@]+@[^\s@]+$/.test(address) ? sha256(address) : null;
+}
+/** The digits with the country code; without `+` nobody knows the country. */
+function phoneHash(phone: Json | undefined): string | null {
+  const text = typeof phone === 'string' ? phone.trim() : '';
+  const digits = text.replace(/\D/g, '');
+  return text.startsWith('+') && digits.length >= 7 && digits.length <= 15 ? sha256(digits) : null;
+}
+/** Meta's click id, completed to `fbc` with the time of the result. */
+function clickIdsSent({ clickIds, at }: Result): Json {
+  const { fbclid } = (clickIds ?? {}) as { fbclid?: string };
+  if (fbclid === undefined) return {};
+  return { fbclid: fbclid.startsWith('fb.') ? fbclid : `fb.1.${Date.parse(String(at))}.${fbclid}` };
+}
+/** Meta takes 7 days; the wire keeps an hour from that. */
+const MOST_AGE = (7 * 24 - 1) * 3_600_000;
+const CURRENCIES = ['EUR', 'JPY', 'USD'];
+/** A result the wire refuses by itself: it is not in the request. */
+function isSentResult(result: Result, now: string): boolean {
+  const { at, kind, consent, platformLeadId, valueMinor, currency } = result;
+  const age = Date.parse(now) - Date.parse(String(at));
+  if (!(age >= 0 && age < MOST_AGE)) return false;
+  if (consent !== 'granted' && consent !== 'unknown') return false;
+  if (platformLeadId === null && kind === 'lost') return false;
+  if (platformLeadId !== null && !/^[1-9]\d{14,16}$/.test(String(platformLeadId))) return false;
+  if (valueMinor !== null && !(Number.isInteger(valueMinor) && Number(valueMinor) >= 0))
+    return false;
+  if (!CURRENCIES.includes(String(currency)) && (currency !== null || valueMinor)) return false;
+  return (
+    platformLeadId !== null ||
+    Object.keys(clickIdsSent(result) as object).length > 0 ||
+    emailHash(result.email) !== null ||
+    phoneHash(result.phone) !== null
+  );
+}
+const eachResult = (input: Members, change: (result: Result) => Result): Members => ({
+  ...input,
+  results: listIn(input, 'results').map(change),
+});
+/** The first second of a day in a zone, from how the zone writes the middle of the night before. */
+function dayBegins(day: string, timeZone: string): number {
+  const asUtc = Date.parse(`${day}T00:00:00Z`);
+  const local = new Intl.DateTimeFormat('sv-SE', {
+    timeZone,
+    dateStyle: 'short',
+    timeStyle: 'medium',
+  }).format(asUtc);
+  return asUtc - (Date.parse(`${local.replace(' ', 'T')}Z`) - asUtc);
+}
 
 /** Applied one after the other. Each must be needed by a fixture; a whole member that a line leaves out
  *  must not stand in the request. */
@@ -199,6 +258,54 @@ export const HEARD_AS: AllHeardAs = {
       heard: (input, ctx) => (input.moreMinor === 0 ? { ...input, moreMinor: unitOf(ctx) } : input),
     },
   ],
+  listLeads: [
+    {
+      reason: 'the filter takes whole seconds, and a day begins when it does in the zone',
+      heard(input, { timeZone }) {
+        const from = String(input.from);
+        const at = /^\d{4}-\d\d-\d\d$/.test(from)
+          ? new Date(dayBegins(from, timeZone))
+          : isoSecond(from);
+        return { ...input, from: at.toISOString() };
+      },
+    },
+  ],
+  sendResults: [
+    {
+      reason: 'a result that Meta would refuse is not sent, so it spoils no other',
+      heard: (input, { now }) => ({
+        ...input,
+        results: listIn(input, 'results').filter((one) => isSentResult(one as Result, now)),
+      }),
+    },
+    {
+      reason: 'consent is judged before and never sent',
+      heard: (input) => eachResult(input, ({ consent: _consent, ...result }) => result),
+    },
+    {
+      reason: 'e-mail and phone leave as hashes; what cannot be one does not leave',
+      heard: (input) =>
+        eachResult(input, (result) => ({
+          ...result,
+          email: emailHash(result.email),
+          phone: phoneHash(result.phone),
+        })),
+    },
+    {
+      reason: 'a value leaves only with a customer won, and 0 is none',
+      heard: (input) =>
+        eachResult(input, (result) =>
+          result.kind === 'won' && result.valueMinor
+            ? result
+            : { ...result, valueMinor: null, currency: null },
+        ),
+    },
+    {
+      reason: 'of the click ids only that of Meta is sent, as `fbc`',
+      heard: (input) =>
+        eachResult(input, (result) => ({ ...result, clickIds: clickIdsSent(result) })),
+    },
+  ],
   uploadImage: [
     {
       reason: 'the name of a file needs an ending, so the wire adds the one of its kind',
@@ -222,6 +329,12 @@ const NAMED_IDS: Readonly<
   createAdGroup: ({ campaignId, goal }, { identityId }) =>
     goal === 'leads' || goal === 'calls' ? [campaignId, identityId] : [campaignId],
   createAd: ({ adGroupId }, { identityId }) => [adGroupId, identityId],
+  listLeadForms: (_input, { identityId }) => [identityId],
+  createLeadForm: (_input, { identityId }) => [identityId],
+  subscribeLeads: (_input, { identityId }) => [identityId],
+  listLeads: ({ formId }) => [formId],
+  getLead: ({ id }) => [id],
+  sendResults: ({ conversionId }) => [conversionId],
 };
 
 /** Members the wire takes and never sends, by `<operation>` or `<operation>/<fixture file>`. */
@@ -291,7 +404,10 @@ function recordedRequest({ request }: WireFixture): WireRequest | null {
   if (!request) return null;
   const { body, ...rest } = request;
   const bytes = body instanceof Uint8Array || typeof body === 'string' || body === undefined;
-  const written = bytes ? (body as string | Uint8Array | undefined) : JSON.stringify(body);
+  // `{"$int": "<digits>"}` is how a fixture writes a bare number too long for JavaScript.
+  const written = bytes
+    ? (body as string | Uint8Array | undefined)
+    : JSON.stringify(body).replace(/\{"\$int":"(\d+)"\}/g, '$1');
   return { ...rest, ...(written === undefined ? {} : { body: written }) } as WireRequest;
 }
 

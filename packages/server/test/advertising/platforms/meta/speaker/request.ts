@@ -87,8 +87,11 @@ function bodyOf({ method, body }: WireRequest, headers: Map<string, string>): Pa
   const { length } = typeof body === 'string' ? new TextEncoder().encode(body) : body;
   if (length > MOST_BYTES) refuse(`a body of ${length} bytes`);
   let read: unknown;
+  const text = typeof body === 'string' ? body : new TextDecoder().decode(body);
   try {
-    read = JSON.parse(typeof body === 'string' ? body : new TextDecoder().decode(body));
+    // A lead id has up to 17 digits, more than a number of JavaScript holds: a bare one is kept as
+    // the text `#<digits>`, which also tells it from one that was sent as text.
+    read = JSON.parse(text.replace(/("lead_id":\s*)(\d{15,})(?=\s*[,}])/g, '$1"#$2"'));
   } catch {
     return refuse('the body is no JSON');
   }
