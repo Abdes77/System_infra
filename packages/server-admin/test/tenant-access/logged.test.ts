@@ -913,6 +913,20 @@ const CASES: Case[] = [
 ];
 
 describe('each moved procedure logs in its tenant first', () => {
+  it('docs/ARCHITECTURE.md names each of them in the row of its access', () => {
+    const doc = readFileSync(
+      new URL('../../../../docs/ARCHITECTURE.md', import.meta.url),
+      'utf8',
+    ).split('\n');
+    for (const { procedure, access } of CASES) {
+      const row = doc.find((line) => line.startsWith(`| \`${access}\` |`));
+      expect(row, access).toBeDefined();
+      // The table writes the first procedure of a group in full and the others by their name.
+      const name = procedure.split('.').at(-1);
+      expect(row, procedure).toMatch(new RegExp(`\`(\\w+\\.)?${name}\``));
+    }
+  });
+
   it.each(CASES.map((c) => [c.procedure, c] as const))('%s', async (_name, testCase) => {
     const input = await testCase.input();
     const logged = testCase.logged?.() ?? [a.tenantId];

@@ -3543,7 +3543,7 @@ was read.
 | `job_retry` | `jobs.retry` |
 | `job_discard` | `jobs.discard` |
 | `storage_read` | `recordStorage.tenant` |
-| `tests_read` | `experiments.list`, `get`, `events` with a tenant |
+| `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
