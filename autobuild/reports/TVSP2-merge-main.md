@@ -1,4 +1,4 @@
-STATUS: DONE (merge 1, main d156b873f)
+STATUS: DONE, with one gap: **the whole verify of merge 2 did not finish here.** GitHub's run of the pull request is its closing proof.
 
 # TVSP2 · Merge of main
 
@@ -108,4 +108,31 @@ Verify 3 covered every phase: ensure, typecheck (78.9 s, turbo forced), lint (15
 ### Checks changed
 
 - `layout-frozen.mjs`: the hashes of `global-setup.mjs` and `lib.mjs` for this merge. A conflict outside the layout part of `vitest.config.ts` no longer needs a name; the layout part is still compared.
-- `guards.mjs`: `sql-isolation.test.ts` may also be the merged main's version.
+- `guards.mjs`: `sql-isolation.test.ts` and its hash must be the merged main's; TVSP2S05d's version no longer passes.
+- `base.mjs`, `layout-frozen.mjs` (review of merge 1): a commit titled as a merge of main counts only when its second parent is on `origin/main`. A made-up one was refused by both in a throwaway clone.
+- `baseline-refresh.mjs` (review of merge 1): `--main` refuses a report that lacks a test file of main, and lists names that are skipped now and were not in the old baseline.
+
+### Readings of merge 2
+
+| What | Result | Log |
+| --- | --- | --- |
+| `typecheck`, `lint`, `check` | ok each, on the final code | `.tmp/tvsp2/merge2-{typecheck,lint,check}.log` |
+| The 57 test files that differ from verify 3's tree (main's and this track's) | 1,497 passed, 0 failed, 124 s, on a clean database | `.tmp/tvsp2/merge2-changed.log` |
+| Whole verify | **stopped unfinished**, three times, the last on the coordinator's order after 157 s; no failure up to then | `.tmp/tvsp2/merge2-verify-2.log` |
+
+**Counts.** Main cc4631227, all collected in a worktree of its own: 2,162 files, 84,100 tests. The new baseline: 2,168 files, 84,153 tests (62 skipped), every one of main's among them, none newly skipped. 32 names of the last baseline are gone: 9 are this track's own of `global-setup.test.ts`, dropped as listed above, the others are gone in main too.
+
+**The baseline is put together**, because no whole run ended: the results of verify 3 for 2,111 files and the fresh run for the 57 changed ones. The next whole green verify should be compared with it (`count.mjs --compare`).
+
+**A limit of `baseline-refresh.mjs`, old and still there:** it prints "main's own change" for every name main does not have, so also for a test only this track had. The 9 above carry that label wrongly. Read the list, not only the last line.
+
+### Not proven for merge 2
+
+- The other 2,111 test files did not run on the merged tree, though main changed product code they use. They passed in verify 3, before this merge.
+- K1, K2 and `test:split` were not run again. Main changed `tools/kpi/k1.mjs` and added `packages/server/test/isolation/whole.test.ts`, which is among the 57 files.
+- Main's rebuild of a grown database beside this track's shared workers was seen only through its own tests and the setup of these runs.
+
+### Open
+
+1. The two open points on TVSP2S08 above (`whole-verify.mjs`, the names in `plan.json`).
+2. `packages/server/src/auth/after-answer.ts` (main's) adds one process-wide listener each time its module is loaded anew, so `node-fresh` collects them. Found by the reviewer; sign-in code, left alone.
