@@ -2170,8 +2170,8 @@
       "title": "The source google_sheets; KIMP20 to KIMP22 for it",
       "milestone": "M2",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
+      "model": "opus",
+      "effort": "high",
       "depends_on": [
         "TIMPVGS06",
         "TIMPVGS05a"
@@ -2183,7 +2183,7 @@
         "Q40.250",
         "Q40.251"
       ],
-      "why": "One package; ranges, cursor, hashes and codes are decided in the brief, and the 40 cases of the kit judge the result; an opus review reads for silent loss.",
+      "why": "Failed once, and now changes connectors/call.ts, which takes secrets out of answers: opus at high, and a review that attacks the cleaning.",
       "review": {
         "model": "opus",
         "effort": "high"
@@ -2195,7 +2195,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/google-TIMPVGS07.json && pnpm exec vitest run packages/server/test/intake/sources/google-sheets.test.ts packages/server/test/intake/sources/google-sheets-cells.test.ts packages/server/test/intake/sources/google-sheets-connector.test.ts packages/server/test/intake/sources/google-sheets-fake.test.ts packages/server/test/intake/sources/registry.test.ts --reporter=json --outputFile=.tmp/google-TIMPVGS07.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/google-TIMPVGS07.json','utf8'));const bad=[];const t=j.testResults.flatMap((f)=>f.assertionResults);if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);for(const f of ['google-sheets.test.ts','google-sheets-cells.test.ts','google-sheets-connector.test.ts','google-sheets-fake.test.ts','registry.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith('/'+f))===false)bad.push('no results for '+f);const has=(...w)=>t.some((a)=>a.status==='passed'&&w.every((x)=>a.fullName.includes(x)));for(const d of ['objects','header search','changed meanwhile','too large','end of a tab','wide','hostile cursor','empty answers'])if(has(d)===false)bad.push('no passing test in '+d);const m=await import('./packages/server/test/intake/sources/cases.ts');const x=await import('./packages/server/test/intake/sources/cases-extra.ts');for(const k of [...m.SOURCE_CASES,...x.EXTRA_CASES])if(has('source cases: google_sheets','['+k.id+']')===false)bad.push('no passing case '+k.id);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/google-TIMPVGS07.json && pnpm exec vitest run packages/server/test/intake/sources/google-sheets.test.ts packages/server/test/intake/sources/google-sheets-cells.test.ts packages/server/test/intake/sources/google-sheets-connector.test.ts packages/server/test/intake/sources/google-sheets-fake.test.ts packages/server/test/intake/sources/registry.test.ts packages/server/test/connectors --reporter=json --outputFile=.tmp/google-TIMPVGS07.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/google-TIMPVGS07.json','utf8'));const bad=[];const t=j.testResults.flatMap((f)=>f.assertionResults);if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);for(const f of ['google-sheets.test.ts','google-sheets-cells.test.ts','google-sheets-connector.test.ts','google-sheets-fake.test.ts','registry.test.ts','call.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith('/'+f))===false)bad.push('no results for '+f);const has=(...w)=>t.some((a)=>a.status==='passed'&&w.every((x)=>a.fullName.includes(x)));for(const d of ['objects','header search','changed meanwhile','too large','end of a tab','wide','hostile cursor','empty answers','output cleaned at once'])if(has(d)===false)bad.push('no passing test in '+d);const m=await import('./packages/server/test/intake/sources/cases.ts');const x=await import('./packages/server/test/intake/sources/cases-extra.ts');for(const k of [...m.SOURCE_CASES,...x.EXTRA_CASES])if(has('source cases: google_sheets','['+k.id+']')===false)bad.push('no passing case '+k.id);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
           "timeout_s": 600
         },
         {
@@ -2217,10 +2217,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/google-verify-TIMPVGS07.json','utf8'));const bad=[];if((j.numTotalTests>=45000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/google-sheets.test.ts','packages/server/test/intake/sources/google-sheets-cells.test.ts','packages/server/test/intake/sources/google-connectors.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed')===false)bad.push('no passing entry for '+f);if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVGS07.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
-          "timeout_s": 60
         }
       ],
       "protect": [
@@ -2399,7 +2395,6 @@
         "packages/server/src/connectors/types/http.ts",
         "packages/server/src/connectors/types/slack.ts",
         "packages/server/src/connectors/types/calendly.ts",
-        "packages/server/test/connectors/call.test.ts",
         "packages/server/test/connectors/http.test.ts",
         "packages/server/test/connectors/leak.test.ts",
         "packages/server/test/connectors/needles.ts",
@@ -2438,7 +2433,6 @@
         "docs/security",
         "packages/config",
         "packages/i18n",
-        "packages/server/src/connectors/call.ts",
         "packages/server/src/connectors/types/index.ts",
         "packages/server/test/connectors/registry.test.ts",
         "packages/server/test/live",
@@ -2546,7 +2540,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/google-verify-TIMPVGS08.json','utf8'));const bad=[];if((j.numTotalTests>=45000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/google-contacts.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed')===false)bad.push('no passing entry for '+f);if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVGS08.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "cmd": "node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/google-verify-TIMPVGS08.json','utf8'));const bad=[];if((j.numTotalTests>=45000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/google-contacts.test.ts','packages/server/test/intake/sources/google-sheets.test.ts','packages/server/test/intake/sources/google-sheets-cells.test.ts','packages/server/test/intake/sources/google-connectors.test.ts','packages/server/test/connectors/call.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed')===false)bad.push('no passing entry for '+f);if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVGS08.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         }
       ],

@@ -9,6 +9,9 @@ under "Done when", none failed, skipped or todo, a type check, and the three pha
 The repository's typecheck leaves test files out, so check yours with a command of its own, as the gate does (add every other test file you change):
 `mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-contacts.test.ts"]}' > .tmp/google-ts-TIMPVGS08.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS08.json`
 
+This step's full run also covers TIMPVGS05a, TIMPVGS06 and TIMPVGS07, which had none that was green: google-connectors.test.ts, google-sheets-cells.test.ts, google-sheets.test.ts and connectors/call.test.ts must be in it, passed.
+Right before it write into your report: `uptime`, `free -m`, `df -h /`, the number of databases, the tenants in erp_test, and that nothing else runs. If the run is red only in files outside the track, run those files alone up to three
+times, write all of it down, end with STATUS: BLOCKED and start no second full run (this wins over the sentence about `taskset` below).
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS08.json` and
 write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the

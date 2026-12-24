@@ -9,22 +9,18 @@ under "Done when", none failed, skipped or todo, a type check, and the three pha
 The repository's typecheck leaves test files out, so check yours with a command of its own, as the gate does (add every other test file you change):
 `mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-sheets.test.ts"]}' > .tmp/google-ts-TIMPVGS07.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS07.json`
 
-This step's full run also covers TIMPVGS06, which had none that was green: google-sheets-cells.test.ts must be in it, passed.
-This step's full run also covers TIMPVGS05a, which had none: its test file google-connectors.test.ts must be in it, passed.
-TIMPV1 was merged again on 24 December 2026: line numbers of run.ts, kit.ts and cases.ts below may have moved; find the place by its name.
-Right before the full run write into your report: `uptime`, `free -m`, `df -h /`, the number of databases, the tenants in erp_test, and that nothing else runs. If the run is red only in files outside
-the track, run those files alone once, write all of it down, end with STATUS: BLOCKED and start no second full run (this wins over the sentence about `taskset` below).
-When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
-40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS07.json` and
-write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
-whole suite, none failed, this step's tests in it. If only tests outside the track fail, by time or load, run
-`pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `taskset -c 0-2 pnpm verify` (one CPU stays free), and name both runs. Raise no
-limit and change no other test for it. Stop what you started.
+**The code exists.** The first attempt finished it: 83 tests passed, KIMP20 to KIMP22 at 0. It was refused because it changed connectors/call.ts, which was protected, and its full run was red.
+All of it is in `autobuild/handoff/TIMPVG/s07.patch`: put the tree in that state (`git status` first; what the replan left in the tree is part of it), read it against this brief as a critic, repair what
+is wrong, then do "The cleaning" below. The old report: `git show HEAD:autobuild/reports/TIMPVGS07.md`; take over what still holds, its figures and red tests too. Delete the patch file at the end.
+**No full `pnpm verify` in this step**: the full run of TIMPVGS08 covers it, and its gate looks for the test files of both sources, of the cells, of the connectors and call.test.ts in it. Stop what you started.
 
-**Reviewer.** Try to break it: run the step's tests yourself, follow each call to everyone who can make it, and feed each rule an input it was not written for (a throwaway test,
-deleted after). Say in your report what you ran, read and tried. The full run is not repeated for that. After a change of yours: a change only under `intake/sources` (src or test):
-the step's tests and the three phases. A change to `connectors/types`, features.ts, the catalogs, contract.test.ts or
-registry.test.ts: also a new full run, with a new copy and a new line in the step's report.
+**Reviewer.** You did not see the work and you are asked to break it. Your first subject is the change of `connectors/call.ts`, code that takes secrets out of answers. RUN, and give each point a line in your report:
+(a) old against new (`git show 06cb95d67:packages/server/src/connectors/call.ts`) on the same answers, generated and by hand: a secret as a key, as a value, nested, in every form of `cleanFormsOf` (percent-encoded, JSON-escaped,
+with `\/`, as latin1 bytes), twice in one text, as the whole text, at the start and end of a text, in two neighbouring texts, an answer `{}`, one of only numbers, a secret of digits beside a number. Numbers must stay exactly as
+before at this place; say what `numbers` does in each of the two other callers and show that they are unchanged. (b) attacks: a secret that holds private-use characters, a text that holds them, an answer so large that the joined text
+passes a length limit (read `redactSecrets` and `replacer` for a cap or a short cut), a secret cut in two by the join, and what happens when the number of texts does not fit: the call fails closed, nothing of the answer is returned or
+logged, and nothing is thrown past `callConnector`; follow it to every caller. (c) list every caller of the changed functions. Throwaway tests are deleted after. Then the source itself: silent loss, cursors, hostile answers.
+After a change of yours: the step's tests, all of packages/server/test/connectors, and the three phases again.
 
 ## Outcome
 
@@ -47,6 +43,9 @@ meanwhile is said, never guessed. TIMPV1's kit proves it (KIMP20 to KIMP22).
 - packages/server/test/intake/sources/google-sheets.test.ts (new); `- TIMPVGS07:` lines in docs/DECISIONS.md
 - repairs in google-sheets-cells.ts, connectors/types/google.ts (`Connector changes:`) and the fake (`Fake changes:`), each with a test and a line in the report.
   One is needed: `edit` must write a `rowNumber` that is gone as `startRow: null`; left out it means row 1 at Google, and `row-without-id` fails
+
+- by the chain session's ruling of 24 December 2026: `cleanData` and its three callers in packages/server/src/connectors/call.ts with packages/server/test/connectors/call.test.ts, nothing else of the connectors folder;
+  `took` in google-sheets-cells.test.ts
 
 ## Do not change
 
@@ -99,6 +98,16 @@ of `v`, `e` and `t` of the cells (not `f`). Check every member and its range (`h
 
 Notices hold codes, object keys and column names only. Every page of one read has exactly the columns of `q.fields`.
 
+**The cleaning** (`callConnector`, "What the operation read is cleaned again"). It built the search anew for each text. Measured by the orchestrator on 24 December on a quiet machine, a page of 1,000 rows of 20 cells (1.07 million
+characters), three secrets, the functions taken word for word from both files, same result: old 3,918, 4,480 and 3,980 ms; new 64, 50 and 48 ms (in two more processes 3,911 and 3,994 against 51 and 58). So the change is made. Copy the figures into your report.
+- It must fail closed: `cleanData` can throw (the texts do not fit, an answer nested too deep), and at this place nothing catches it, so it would leave `callConnector`. Catch it there and answer `{ ok: false, code: 'invalid_answer',
+  ms, transient: false }` like the refusal just above, with nothing of the answer or the error in it or in a log. Test it with an answer nested too deep.
+- call.test.ts gets a describe `output cleaned at once`: a secret as key, value, nested, in two neighbouring texts and as a whole text is cleaned; numbers stay; private-use characters in a text stay; the failure above.
+- The DECISIONS line names the function, the place, the reason and the measured figures, and that the chain session allowed it.
+
+**A timing test of our own.** "never throws and is quick on long text" of google-sheets-cells.test.ts was red in the full run (92 ms against 50), and passed three times alone: it takes one reading of the clock while other processes
+run. Let `took` give the shortest of five runs, the limit of 50 ms unchanged: a slow expression is slow each time, a pause of the machine is not. Show that it still catches one: a quadratic expression in a throwaway try is red.
+
 ## Done when
 
 - `sourceCases(googleSheets, googleSheetsFake)` passes with every case id of `SOURCE_CASES` (38) and `EXTRA_CASES` (2), and `.tmp/intake-sources/google_sheets.json` has `missing`, `repeated`, `badRequests`, `badBuilds`, `found` 0;
@@ -108,7 +117,7 @@ Notices hold codes, object keys and column names only. Every page of one read ha
   `too large` (`fields`; the first page; both down to one row), `end of a tab` (data to the last grid row, blank rows at a page's edge, size 1), `wide` (500 columns and more), `hostile cursor`
   (also: no cursor of any read, search or list holds a title, header or cell of the fake), `empty answers` (204 and 304 on a first page, a later page, in a search, `objects` and `fields`)
 - the test asserts that the parameter's label exists in packages/i18n/locales/en.json
-- the three phases pass; last, the full run of the gate note
+- the three phases pass; no full run (gate note)
 
 ## Out of scope
 
