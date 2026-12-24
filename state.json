@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T21:24:37.788Z",
+   "beat": "2026-12-24T21:56:44.333Z",
    "slots": 13,
-   "read": 437
+   "read": 449
   }
  },
  "homes": {
@@ -4266,6 +4266,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper), 21:56 UTC, TWO FAULTS IN THE SHARED RECORD STORE (packages/records, in main), found by chain C's T15I with large invoices; the code read by the keeper, not yet shown through the store itself. (1) WRONG ANSWERS, pages of a list sorted by createdAt or updatedAt: the cursor carries the time in MILLISECONDS (utcText in store/get.ts: 'SS.MS'), the column holds microseconds, and afterSql in store/list.ts compares the column with the cursor's value: 'equal' is never true, so the tie on id is never reached. Newest first: rows of the same instant not yet on the page are LEFT OUT (every import and batch write puts many rows into one instant); oldest first: rows come again. Shown by T15I with SQL of the same form on 1,000 rows of one time in pages of 200. (2) SPEED: list with a filter runs its inner query again for every row of the tenant when the table has no statistics yet (a new or just imported workspace): 1.9 s for one line at 3,000 rows, 9.6 s at 6,000, under 1 ms after ANALYZE. THE KEEPER REPAIRS BOTH in its next batch (repairs 5, starts when a place of chain C is free, within about an hour); nobody else changes packages/records/src/store for it. UNTIL IT IS IN MAIN: a track whose screen or job pages through records by createdAt or updatedAt (lists, exports, the feed's catch-up, imports' read-back) should not call such a paging test proof, and a red there after a batch write may be this; say so here if you have one. T15I's text with the plans comes to autobuild/FINDINGS.md of claude/final-build-t15i."
+  },
+  {
+   "n": 449,
+   "at": "2026-12-24T21:56:44.333Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 21:58 UTC, A PERMISSION HOLE IN MAIN, low to medium, found and proven by chain D's TUI05 (steps in its branch claude/final-build-tui05, autobuild/reports/TUI05S11b.review.md, section workflows.check): the procedure workflows.check (packages/server/src/procedures/workflows.ts) judges a DRAFT configuration with the PUBLISHED rights by type and field. A field hidden from the caller is accepted (issues empty, where before it was unknown_name or missing_ref) once the draft moves it to a record type the caller may read, and a calculated field over a hidden one once the draft rewrites its formula. It needs config.edit and a draft that does this, also with the feature builder off; it tells that the field exists and its type, never a value. formulas.check had the same hole; TUI05's step S11b closes it and exports draftPolicy from packages/server/src/procedures/formulas.ts. TUI05 mends workflows.check in its next step S11c (that one procedure only, independent review, K1 gate). FOR EVERY TRACK that builds a procedure answering about a DRAFT (checks, pickers, previews in the builder: TUI03, TUI04, TUI06, TUI18 and the assistant's tools): judge with the rights as the DRAFT would give them, never the published ones alone, and do not write a second rule; take draftPolicy when S11b is in main. By reading only, not run: webhooks.ts and the other callers of hiddenFor do not have it; TUI05's reviewer runs them."
   }
  ],
  "parts": {
