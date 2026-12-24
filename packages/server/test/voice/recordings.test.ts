@@ -7,6 +7,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ObjectStoreError, objectStore } from '../../src/adapters/object-store.ts';
 import {
@@ -290,6 +291,46 @@ describe('storing that fails never costs the text', () => {
     expect((await whatIsLeft(ws.tenantId, recording)).sound).toBe(true);
     await sweep(ws.tenantId, { now: inAnHour() });
     expect(await whatIsLeft(ws.tenantId, recording)).toEqual(GONE);
+  }, 30_000);
+
+  it('the last change waits past the 4 s: it is undone, and the recording never appears', async () => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let holder: Promise<unknown> | undefined;
+    // The sound is whole; then someone else holds the file row, so the change to `clean` waits.
+    seam.onWrite = async (input, real) => {
+      await real();
+      await new Promise<void>((locked, failed) => {
+        holder = withConn('migrator', 'tenant', async (c) => {
+          await c.query('begin');
+          await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+          const rows = await c.query(
+            'select 1 from tenant.file_objects where id = $1::uuid for update',
+            [input.fileId],
+          );
+          expect(rows).toHaveLength(1);
+          locked();
+          await released;
+          await c.query('rollback');
+        });
+        holder.catch(failed);
+      });
+    };
+    const before = (await auditOf(ws.tenantId)).length;
+    try {
+      await textOnly('late');
+    } finally {
+      release();
+      await holder;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect((await recordingsOf(ws.tenantId)).map((r) => r.status)).toEqual(['uploading']);
+    expect(await listed()).toEqual([]);
+    expect((await auditOf(ws.tenantId)).slice(before).map((r) => r.action)).toEqual([
+      'voice.recording.kept',
+    ]);
   }, 30_000);
 });
 
