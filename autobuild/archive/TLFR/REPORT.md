@@ -28,6 +28,7 @@ Closed 23 December 2026. The track had no `plan.json` and no steps of `ab.mjs`: 
 ## Not verified
 
 - The law: how each row was read stands in design section 6. A lawyer answers the ten questions of section 6.4 before the first letter to a country.
-- How many businesses in the open data have a website or a telephone number: the first step of TLFC counts them.
+- How many businesses in the open data have a website or a telephone number was open when the track closed. TLFC has counted it since (`docs/research/finder-places.md`): of the 25.2 million
+  places kept in the eight open countries 69.5 % have a website and 87.6 % a telephone number; no country is under a fifth.
 - The cost and the seconds of the AI for each business, and how often businesses answer.
 - What was not built in part 41 when this was written: marked **[41]** in the design.

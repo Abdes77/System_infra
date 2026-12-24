@@ -209,7 +209,7 @@ defaults, first match wins:
 | 2 | Staff set a share for this tenant | that one |
 | 3 | The tenant sells to households only | 0 |
 | 4 | None of the plan's countries is open for the channel (section 6) | 0 |
-| 5 | Fewer than 200 matching places | 0 |
+| 5 | Fewer than 200 matching places, counted as distinct businesses and not by the catalogue's `count` | 0 |
 | 6 | It sells to businesses, and staff confirmed that | 40 % |
 | 7 | It sells to both, and staff confirmed that | 20 % |
 | 8 | The same, but only the AI says so | at most 10 % |
@@ -715,7 +715,7 @@ export interface CataloguePlace {
 }
 export interface CatalogueReader {
   release(): Promise<string | null>;
-  /** Without reading the files: from the index of the country. */
+  /** Without reading the files: from the index of the country. An upper limit. */
   count(search: { categories: string[]; places: FinderPlace[] }): Promise<number>;
   /** At most 500 places a page, always in the same order for one release and salt. */
   page(search: { categories: string[]; places: FinderPlace[] }, salt: string, cursor: string | null):
@@ -1104,9 +1104,11 @@ table, switches, prices, the overview.
 
 ## 17. Not verified
 
-- How many places in Sweden, the United States and the other countries have a website or a telephone number. TLFC measures
-  it in its first step; if fewer than a fifth have a website in a country, it is reported to the chain before the rest.
-- The size of the packed catalogue, the AI cost per approach, and the seconds in section 10: estimates.
+- **Measured since** by TLFC (`docs/research/finder-places.md`, release 2026-12-16.0, 23 December 2026): of the 25.2 million places the import keeps in the eight
+  open countries, 69.5 % have a website (from 58.1 % in Sweden to 71.9 % in the United States) and 87.6 % a telephone number (from 68.3 % in Sweden to 91.5 % in the United Kingdom).
+  No country is under the fifth that would have been reported. Packed, 2.0 GB. Not measured: whether a website or a number works, and how many places
+  are no possible customer (parks, churches and public offices are in the figures).
+- The AI cost per approach, and the seconds in section 10: estimates.
 - How often businesses answer. No source was looked for.
 - Everything marked S or X in section 6; the text of Canada's law; calls in Denmark, the Netherlands, Belgium, Spain,
   Italy; state laws in the United States; whether a recipient's own country's law always applies (assumed).

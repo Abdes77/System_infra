@@ -119,6 +119,15 @@ The step ids are those of TADS's plan (58 steps), as the chain session gave them
 under a switch of its own and only when `meta_data_rule` is set too. At a turn of the month the share can rise: TADP then makes the day's budgets smaller; a
 test for that is welcome in your track and is repeated in TLFM.
 
+## For the later tracks of part 39: what TLFC built
+
+Read in `main` on 24 December 2026.
+
+- **`count` is an upper limit** (`packages/server/src/finder/catalogue/reader.ts`). "Fewer than 200 places: no share" is decided on distinct businesses read page by page: TLFS's `atLeastPlaces`, used by TLFP and TLFM.
+- **An empty page can have a `next`**, and a missing file can come as `store_failed` (the same file). TLFS follows the one and never takes the other for an empty answer.
+- **Out of the catalogue is not a stop** (`packages/server-admin/src/finder/removals.ts`). A business that asks to be removed gets both, `finder.removals.add` and `stops.add`: TLFG, TLFS.
+- **A region misses businesses whose address names none** (`docs/research/finder-places.md`, "Packed"). TLFP prefers cities.
+
 ## Others
 
 - **TADI, TADC, TADV**: nothing. Part 39 calls `recordOrigin` with the source `lead_finding` (Q41.1605, Q41.1608). It holds no click id, so TADC sends nothing for it,
