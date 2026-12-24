@@ -344,7 +344,7 @@ const moduleRoute = createRoute({
 
 // The payment page is a chunk of its own, loaded for a locked workspace too.
 const BillingPage = pageChunk(
-  () => import('./views/billing/billing-page'),
+  () => import('./views/track-pages').then((pages) => pages.billing),
   (m) => m.BillingPage,
 );
 

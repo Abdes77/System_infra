@@ -8,6 +8,7 @@ import { Alert, AlertDescription, Button, Input, Label } from '@erp/ui';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../api';
+import { cachedMe } from '../../page-data';
 import { PLAN_ENTRIES } from '../plan-pages/entries';
 import { PlanPage } from '../plan-pages/parts';
 import { billingStatusQuery } from './billing';
@@ -235,7 +236,7 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
   // Paid again: the shell still holds a locked `me.get`; it is read again at once and the shell
   // takes the user to the first page.
   useEffect(() => {
-    if (data && !data.locked && queryClient.getQueryData(meQuery().queryKey)?.locked) {
+    if (data && !data.locked && cachedMe()?.locked) {
       void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
     }
   }, [data]);

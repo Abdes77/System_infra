@@ -25,6 +25,10 @@ vi.mock('../src/api', async () => {
     queryClient: stub.client,
     meQuery: () => queryOptions({ queryKey: ['me'], queryFn: async () => stub.me }),
     signOut: async () => {},
+    // Read when the device module loads (`src/page-data.ts` imports it).
+    configQuery: () => queryOptions({ queryKey: ['config'], queryFn: async () => null }),
+    brandingQuery: () => queryOptions({ queryKey: ['branding'], queryFn: async () => null }),
+    onAppEvent: () => () => {},
     api: {
       billing: { status: stub.status, portal: stub.portal, checkout: stub.checkout },
     },
