@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:04:00Z",
   "runner": "01Mqro97f7xdwmHy6DMVQo9i",
   "lean": false,
@@ -164,8 +164,12 @@
       "attempts": 0
     },
     "TUI05S01b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T12:01:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
@@ -206,6 +210,5 @@
     "TUI05S28"
   ],
   "watchdog": "trig_01J9FfvZTa6cEg8uXubPjexs",
-  "runner_started_at": "2026-12-23T21:04:05Z",
-  "reason": "S23 is still in review; its full verify is owed"
+  "runner_started_at": "2026-12-23T21:04:05Z"
 }
