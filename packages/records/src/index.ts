@@ -134,6 +134,7 @@ export {
   withoutNumberedRequired,
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
+export { type SetOwnerInput, setRecordOwner } from './store/owner.ts';
 export { checkWrite, type DryWrite, mayWrite } from './store/rights.ts';
 export {
   matchesQuery,

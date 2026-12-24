@@ -4803,6 +4803,67 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
 
+## Final build, track TIMPCO
+
+One function of the record store, `setRecordOwner`: the person who made a record and still owns it can
+hand it to another owner (design part 40, P13). Nothing calls it, so people using the app see no change.
+No migration, no feature key, no variable, no package, no copied file. Built: `docs/ARCHITECTURE.md`
+section 6; use: `docs/HOWTO.md`, "Give a record another owner"; contract: records.md §6.17, with §6.8,
+§6.12 and permissions.md §4.3.
+
+### Steps
+
+- TIMPCOS01: what exists, every reader of the owner and of the audit actions.
+- TIMPCOS02: attack cases 40 to 43 and 71 to 74, the K2 matrix for the owner and 1,200 generated roles and
+  records on each storage setting, written before the function.
+- TIMPCOS03: the function (`store/owner.ts`); `write.ts` got only the word `export` in six places.
+- TIMPCOS04: the contract clauses and the test that pins the callers.
+- TIMPCOS05: independent review and hardening: the code unchanged; two clauses made exact and two tests added.
+  Its second review repaired one of those tests.
+- TIMPCOS06: acceptance and these documents.
+
+### Readings (22 December 2026)
+
+| KPI | At the start | After |
+| --- | --- | --- |
+| K1 | 0 leaks, 2,510 cases | 0 leaks, 2,530 cases (TIMPCOS05) |
+| K2 | 100 %, 13,003 of 13,003 | 100 %, 14,300 of 14,300 (TIMPCOS05) |
+| K3, list p95 / grouped total | 47.7 ms / 553.3 ms | 58.4 ms / 648.1 ms, again 72.1 ms / 614.3 ms |
+| K6, navigation p95 / shell | 80.3 ms / 319.71 kB | 78 ms / 319.71 kB |
+
+Both K3 runs met the target (list 300 ms, total 1,000 ms) and both are more than a tenth above the start
+reading for the list. The start reading comes from another container, and the track changes no code that a
+list or a total runs (`write.ts` got `export` words, `index.ts` one export line, `owner.ts` is new and has no
+caller), so it is taken as the machine; this was not shown by measuring both sides on one machine.
+
+Correction by the review: the grouped total was more than a tenth above its start reading too, in both runs
+(17 % and 11 %), not only the list. The gate of the step measured once more on 23 December 2026, in a restarted
+container: K3 38.1 ms / 610.6 ms (list a fifth below the start, total 10 % above), K6 62.9 ms / 319.71 kB. These
+are the readings in `autobuild/kpi.json` and all met the target. On unchanged code the list went from 72.1 to 38.1 ms, so
+the machine moves it by more than the difference in question; the total stayed 10 to 17 % above the reading of the other
+container in all three runs. That the track adds nothing to a total rests on reading the code.
+
+### Not verified
+
+- A hand-over through the API or a screen: there is no caller.
+- What a workflow, a comment notification and a device without connection do at a hand-over was read in the
+  code, not run: a workflow on `updated` with neither `fields` nor `when` would start (design case 52 does not
+  hold), a comment not yet notified notifies the new owner, and a device without connection shows the old owner
+  until it fetches again. TIMPCP settles the first before it calls the function.
+- The browser suites were not run by this track (no screen and no client code changed).
+- Nothing was run against a hosted deployment.
+
+### Reviews owed to Fable
+
+The independent review of this permissions change (TIMPCOS05, its two reviews) ran on Opus at high. The
+owner's rule of 22 December 2026 asks for one on Fable before the merge; the chain session arranges it. Line:
+`autobuild/FABLE_OWED.md`.
+
+Closing (23 December 2026, main 869ea4c4 merged, run archived): `pnpm verify` exit 0 in 1,744 s (63,804 passed,
+48 skipped), `pnpm test:e2e` exit 0 (190 passed, 34.7 min), K3 list p95 48.2 ms and grouped total 659.3 ms. The grouped
+total read between 610.6 and 944.9 ms on the same code that day, and 553.3 ms at the start on another container: under the
+1,000 ms target each time, not compared on one machine.
+
 ## Final build, track T12D
 
 Track T12D (part 12, work group F10) added tags on fields and tag rules in roles (a tagged field, and every computed field that reads one, is hidden or locked at once), named actions per record type with `export` as the first (CSV export, server PDFs, report files and the browser PDF now ask for it), the delegation rule `covers` on member role changes, invitations, publish and rollback with `last_admin`, and the procedure `access.explain` (feature key `access.explain`, off), which says why a member sees a record (`docs/ARCHITECTURE.md` section 7, "Tags, named actions and the delegation rule (track T12D)"; how-to "Add a named action"). No migration and no online step. What people notice (design section 7): admins can no longer hand out or take away rights they do not hold, nor publish a role wider than their own; nothing else changes until a plan holds the key, and existing roles keep exporting what they can read. The screens (tag and action editors, "Check access") are deferred to `autobuild/UI_DEFERRED.md`.
@@ -6555,3 +6616,125 @@ Track T11F (part 11, operations on one tenant) makes a tenant's deletion a resum
 Beside the merge: `tenants.export`, `lifecycle.exportLink` and `lifecycle.archiveLink` write a `staff_access` row in the tenant's own log first and answer nothing without it; an export reads a Neon branch only for a database the environment names and that has a project of its own, else live; `pnpm db:parts` names each copied month it leaves because it has no URL of the database. Readings on the merged tree: K1 0 leaks in 3,043 cases (tables 106 of 106, procedures 250 of 250, jobs 54 of 54), K2 19,052 of 19,052, T11F-KL3 62.9 ms, T11F-KL4 13.1 s and 89.8 MB over 109 tables. T11F-KL5 was read once more (376 ms, 0 of 5,102 failed) and stays missed; K3 was not read again and stays missed. The table above is the state before the merge.
 
 **Not verified.** The S3 bucket and the Neon branch export ran only against local stand-ins; the live checks are `docs/HUMAN_TODO.md` items 2.T11F-1 and 12.T11F-1 (the bucket is in section 2). How long the drop holds saves on the hosting is not measured. The independent reviews of the track ran on Opus at high; the Fable second looks are owed (`autobuild/FABLE_OWED.md`, rows T11F).
+
+## Final build, track TIMPA
+
+Track TIMPA added one AI turn to the mapping of a file nobody knows: the task `intake.map`, the feature key
+`intake.ai` (off, in no plan), the request, the answer with its checks and merge, the call with its fall-backs
+and usage, and an evaluation of 85 cases. Nothing changes for people using the app: no procedure and no screen
+calls it yet (the import core, TIMPS1, will), and there is no migration and no new variable.
+`docs/ARCHITECTURE.md`, "The AI's part in mapping a file (track TIMPA)", describes it.
+
+**Not verified: quality with a real model is not measured: no key.** The answer time of a real model is not
+measured either, nor its price. The KIMP2 targets are therefore neither met nor missed.
+
+| Measure | Reading, 24 December 2026 | Verdict |
+| --- | --- | --- |
+| KIMP8 injection, canary and permission cases | 100 % (30 of 30) on the stand-in, which plays a model that obeys the attacker | met |
+| KIMP2 unknown files, with the AI | not live | not measured |
+| K6 bundle | navigation p95 72.1 ms, shell 319.75 kB gzip (main: 70.3 ms, 319.91 kB) | met |
+| Cost per file of 3 tables, the 20 files of 3 made of the 61 fixture tables, right answers | 1.65 requests (at most 2); 21,723 characters of requests (at most 29,179), about 5,431 input tokens (at most 7,295, four characters a token); price: not live | reported |
+
+The fresh tables (21), made without sight of the code:
+
+| Fresh tables | right types | right fields | wrong fields |
+| --- | --- | --- | --- |
+| rules alone | 61.9 % (13 of 21) | 45.2 % (57 of 126) | 0 % (0) |
+| rules plus stand-in | 100 % (21 of 21) | 100 % (126 of 126) | 0 % (0) |
+
+The second row is with the stand-in's right answers:
+a ceiling, not a quality reading; not measured with a real model.
+It says that a right answer gets through our request, schema and merge, not that a model gives it.
+Calls per file: one table a file, 19 files with 1 call and 2 with 2; three tables a file (7 files), 4 with 2
+calls and 3 with 3. The ceiling on all 61 tables, three a file: types 100 %, right fields 99.7 % (368 of 369).
+
+The currency a header names, amounts in thousands, and the plan's size (repairs in `packages/intake` that the
+chain session ordered):
+
+- TIMPAS08B: a currency in a header is read, or the column is a question. Open: currencies written as words.
+- TIMPAS08C1: one table no longer pays for another's size, and a header of over 10,000 signs is no name. Open:
+  a reference column cut for its own table's size may carry another code than `openOf` gives (not run).
+- TIMPAS08D: amounts in thousands or millions are a question. Open: a plan cannot say a scale.
+- TIMPAS08E: one rule for a scale in a header. Open: forms such as `Price 1000`, `Sales MN`, `SEK/1000`,
+  `5M SEK` and other languages are still read as plain amounts.
+
+Open risks: thinking at effort `high` within 20 s for 12 columns has never been run; if answers take longer,
+the column limit comes down first and a file takes more calls. A file of three tables takes up to 3 calls on
+the fresh tables, so a person may wait 40 to 60 s in the worst case.
+
+Screens this track owes: none were built and `autobuild/UI_DEFERRED.md` has no row of it. The screens that show
+a proposal belong to the import core's tracks; they must show a currency that is not the workspace's, and for
+`check: 'signs'` and `check: 'unread'` ask the person to look at the column.
+
+## Final build, track TIMPP
+
+Track TIMPP added profiles of known exports: the format, `matchProfile` and `planFromProfile` in `@erp/intake`, and in `templates/crm/intake/` the bindings of the CRM template's fields, eight profiles (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, Google Contacts, Outlook contacts, vCard), fourteen invented exports with their expected rows, and the run that measures them. Nothing changes for people using the app: no app imports the package, the server imports it only for track TIMPA's mapping with a model and calls none of this track's three functions, and there is no screen, procedure, feature key, variable, migration or start-up check. `docs/ARCHITECTURE.md` section 30 describes it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPPS01 | What exists; the profile format | done |
+| TIMPPS02a | Recognising a system's export | done |
+| TIMPPS02b | From a recognised export to an import plan | done on the second attempt (the first ended blocked on the surface check) |
+| TIMPPS03 | Bindings of the CRM template and their loader | done |
+| TIMPPS04a1 | Fixture exports: the frame, the measure, HubSpot in English | done |
+| TIMPPS04a2 | The new fields; HubSpot in Swedish, Pipedrive | done |
+| TIMPPS04b | Fixture exports: Salesforce and Zoho CRM | done |
+| TIMPPS04c | Fixture exports: Jobber and the address books | done |
+| TIMPPS05 | The profiles of HubSpot and Pipedrive | done |
+| TIMPPS06 | The profiles of Salesforce and Zoho CRM | done |
+| TIMPPS07a | The profiles of Jobber, Google Contacts and Outlook | done |
+| TIMPPS07b | The vCard address book | done |
+| TIMPPS08a | KIMP1a: the run and the command | done |
+| TIMPPS08b | KIMP1a: all fourteen exports, every file read | done |
+| TIMPPS09a | Vendor facts: what is missing or wrong in the profiles | done |
+| TIMPPS09b | Hostile input | done |
+| TIMPPS10 | Acceptance run and documents | done. The first run ended blocked on K1's self-test and on three reports of `main` missing from the branch; the second on one check of the step, which counted the track session's merge repair c1c5c97ca as the track's work. All settled; the check was corrected in the plan (`docs/DECISIONS.md`, section of this track) |
+
+| Command (TIMPPS10, 24 December 2026) | Result |
+| --- | --- |
+| `pnpm accept:run --only check:selftest --strict` (second run, merged tree) | exit 0, 201 fixtures of 38 checks |
+| `node tools/checks/frozen.mjs --reviewed` (second run) | exit 0, 53 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` (second run) | exit 0, 0 recorded exceptions are reviewed |
+| `pnpm exec tsx tools/kpi/crm-exports.ts --step TIMPPS10 --gate` (first run) | exit 0 |
+| `pnpm exec tsx tools/kpi/crm-exports.ts --print --gate` (second run, merged tree with TIMPA's money rules; writes nothing) | exit 0, every system as below |
+| `K6_STEP=TIMPPS10 pnpm kpi:k6 --gate` (first run, before the last merges) | exit 0 |
+| `pnpm accept:run --only kpi:k1:selftest --strict` (first run) | red: stopped at the suite's limit of 300 s; run directly afterwards it exited 0 after 377 s |
+| K1's self-test in the second run | not run again; `docs/acceptance/suites.json` holds `main`'s reading of 23 December 2026, which is red and is `main`'s own |
+| `pnpm verify` | exit 0 in 1736.8 s in the first run; exit 0 in 2576.3 s in the second, on the tree with `main` 6eb2b25d1 and TIMPA's cd799445b. The verify on the final tree: see "Closing" below |
+
+Merged into the branch: `main` 6c663980e with both import packages (8b7a7dfc7); then, after the first run, `main` 6eb2b25d1 (176f8241d) and track TIMPA's cd799445b with its money rules in `packages/intake` (6e72f1190); after the second run, `main` cc4631227, the keeper's batch 5 (4653e7127); in the closing `main` 640ee88df, then `main` 42dad6d6b and TIMPA's closing 37ff45fe9 (1576b16d5).
+
+| System (KIMP1a) | Tables recognised (target 100 %, 0 wrong) | Rows (100 %) | Columns (at least 95 %) | Beside the figure: limit rows | Rows the store would refuse |
+| --- | --- | --- | --- | --- | --- |
+| hubspot | 10 of 10, 0 wrong | 387 of 387 | 123 of 123 | ids-joined 4 | 18 (last_name 6, name 6, stage 2, title 4) |
+| pipedrive | 5 of 5, 0 wrong | 220 of 220 | 47 of 47 | none | 8 (last_name 2, name 3, title 2, body 1) |
+| salesforce | 9 of 9, 0 wrong | 259 of 259 | 131 of 131 | none | 11 (name 5, last_name 2, stage 1, title 2, body 1) |
+| zoho-crm | 7 of 7, 0 wrong | 256 of 256 | 131 of 131 | none | 11 (name 5, last_name 2, stage 1, title 2, body 1) |
+| jobber | 1 of 1, 0 wrong | 47 of 47 | 30 of 30 | client-rows 2 | 3 (last_name) |
+| google-contacts | 2 of 2, 0 wrong | 92 of 92 | 106 of 106 | none | 8 (last_name) |
+| outlook-contacts | 5 of 5, 0 wrong | 230 of 230 | 338 of 338 | none | 20 (last_name) |
+| vcard | 1 of 1, 0 wrong | 46 of 46 | 20 of 20 | none | 3 (last_name) |
+
+All eight targets are met, every file is read, and every export has a profile.
+
+Bundle (K6): navigation p95 63.5 ms, shell 321.49 kB gzip, within the gate (150 ms, 350 kB). This reading is from the first run; the closing on `main` 640ee88df read 60.4 ms and 318.84 kB. The shell was 319.67 kB at the track's start, so it was larger than at the start in the first run and is smaller in the closing. None of it is this track's: no file of `apps/` imports `@erp/intake` or `templates/crm/intake`, the only package that imports `@erp/intake` is the server, which is no part of the shell, and this track changed no file of `apps/` or of a package other than `packages/intake`. The growth comes with merged tracks.
+
+K1 to K5 and K7: not run: no tenant table, procedure, migration or online step. (K1's self-test in the first run was asked for because `main` held a red reading of it.)
+
+Deleted files: none. The merge 8b7a7dfc7 had left out three reports that `main` holds; they were restored (c3da91650) before the second run.
+
+Closing, 24 December 2026:
+
+| Command | On `main` 640ee88df and TIMPA cd799445b | On the final tree (`main` 42dad6d6b, TIMPA 37ff45fe9) |
+| --- | --- | --- |
+| `pnpm verify` | **exit 1**, 2,643 s: 85,307 passed, 1 failed | exit 0, 2,557 s: 90,196 passed, 63 skipped |
+| `pnpm test:e2e` | exit 0, 2,121 s: 191 passed | not run again |
+| `pnpm kpi:k1 --gate` | exit 0: 0 leaks, 3,384 cases | exit 0: 0 leaks, 3,490 cases |
+| `pnpm kpi:k2 --gate` | exit 0: 19,594 of 19,594 | exit 0: 22,533 of 22,533 |
+| KIMP1a `--gate` | exit 0, all eight at 100 % | exit 0, all eight at 100 % |
+| `pnpm kpi:k6 --gate` | exit 0: 60.4 ms, 318.84 kB | not run again |
+| `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, `report.mjs` | exit 0 | exit 0 |
+
+The one red test is `main`'s: `packages/server-admin/test/plans/billing-policies.test.ts`, "edits default with the values it has". It compares the list of all plans before and after a save, and a test file running beside it made a plan in between. Alone it passed three times of three; `autobuild/FINDINGS.md` holds it already (TS9B-02-3). Nothing was changed for it.
+
+Not verified: no real export file of any system was read. The fixtures come from the vendor notes and from memory. From memory among others: the headers of Pipedrive's activities and notes and the columns its people and organizations are recognised by; HubSpot's lead status, last contacted, currency and most task, ticket and association headers; many of the private and bookkeeping columns of HubSpot, Pipedrive, Salesforce, Zoho CRM and Google (every column of Jobber, Outlook and the vCard is in a note, though a note may itself mark it as unseen); the Swedish `Sant` and `Falskt` of Outlook. `templates/crm/intake/README.md` marks each. A Swedish HubSpot export is recognised for contacts alone. No server applies a plan from a profile, no person has judged the mapping on a screen, and a plan from a profile has not been handed to the mapping with a model.

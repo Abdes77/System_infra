@@ -414,6 +414,11 @@ export const FEATURES = [
     description:
       'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
   },
+  {
+    key: 'intake.ai',
+    description:
+      'Let AI propose what the rules leave open when a file is mapped; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
