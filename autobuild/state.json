@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS9S10",
+    "phase": "build",
+    "attempt": 1,
+    "base": "e68a805630c955d984b64754ec3c3dbc2e02496f",
+    "issued": true,
+    "issued_at": "2026-12-24T04:36:27Z"
+  },
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -113,7 +120,7 @@
     },
     "TWS9S10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS9S10b": {
       "status": "todo",
@@ -203,5 +210,6 @@
     "TWS9S10b"
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
-  "runner_started_at": "2026-12-23T04:38:35Z"
+  "runner_started_at": "2026-12-23T04:38:35Z",
+  "reason": "Merge of main before the acceptance step"
 }
