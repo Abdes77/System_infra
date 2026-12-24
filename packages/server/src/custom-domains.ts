@@ -17,6 +17,9 @@
 // rules run on the portal's names of a tenant that has `portal.domains` (T20ES03b): audit actions
 // `portal.domain.expire`, `portal.domain.warn`, `portal.domain.deactivate`, the same three event
 // topics with `scope: 'portal'`, and an expired or deactivated name's sessions end with it.
+//
+// The third surface, the websites' names, and its path of the job are in `./sites/domains.ts`
+// (track TWS1); this module knows nothing of them and is handed the path (`DomainJobOptions.more`).
 import type { FeatureKey } from '@erp/config';
 import {
   type Actor,
@@ -53,6 +56,7 @@ import {
 import { portalDomain } from './portal/domain.ts';
 import { dropPortalDomain } from './portal/host.ts';
 import { sessionHostOf } from './portal/session.ts';
+import { sitesDomain } from './sites/host.ts';
 
 /** A domain as the API shows it. */
 export interface DomainView {
@@ -124,7 +128,7 @@ export interface DomainSurface {
 }
 
 /** The audit row and outbox event of a change of the surface, in one transaction. */
-async function audit(
+export async function audit(
   surface: DomainSurface,
   tenantId: string,
   actor: Actor,
@@ -215,9 +219,9 @@ export const WORKSPACE_DOMAINS: DomainSurface = {
   object: 'domain',
   actions: { request: 'domain.request', activate: 'domain.activate' },
   // No custom name at or under the platform's domains (item 1.11), nor at or under the portals'
-  // (T20E). `domain_request` compares with one of the tenant's subdomain rows only, which is not
+  // (T20E) or the websites' (TWS1). `domain_request` compares with one of the tenant's subdomain rows only, which is not
   // enough once a tenant has a row under each domain.
-  reserved: () => [appDomain(), tenantDomain(), portalDomain()],
+  reserved: () => [appDomain(), tenantDomain(), portalDomain(), sitesDomain()],
   // The client app takes a host whose first label is `app` for the shared address
   // (apps/client/src/host.ts) and would show the tenant picker there, so such a name is refused.
   refuses: (name) => name.split('.')[0] === 'app',
@@ -261,7 +265,7 @@ export const PORTAL_DOMAINS: DomainSurface = {
   feature: 'portal.domains',
   object: 'portal_domain',
   actions: { request: 'portal.domain.request', activate: 'portal.domain.activate' },
-  reserved: () => [appDomain(), tenantDomain(), portalDomain()],
+  reserved: () => [appDomain(), tenantDomain(), portalDomain(), sitesDomain()],
   onActivate: async (tx, hostname) => ({
     sessionsEnded: await deletePortalSessionsOn(tx, hostname),
   }),
@@ -505,11 +509,15 @@ export type PortalDomainJobPlatform = Pick<
   'tenant_runtime' | 'portal_domain_due' | 'portal_domain_check_record' | 'portal_domain_deactivate'
 >;
 
+/** The path of a further kind of name, run for one tenant; returns the failures of its names. */
+export type DomainRules = (tenantId: string, now: Date) => Promise<unknown[]>;
+
 /**
  * What the job needs from outside, replaced in tests: the clock, and for each kind of name its
  * platform functions and its hosting. `platform` and `hosting` are the workspace's names (the
  * client hosting project); `portalPlatform` and `portalHosting` the portal's (the portal hosting
- * project), so a test drives each kind alone.
+ * project), so a test drives each kind alone. `more` runs after those two, its failures counted as
+ * theirs.
  */
 export interface DomainJobOptions {
   now?: () => Date;
@@ -517,21 +525,22 @@ export interface DomainJobOptions {
   hosting?: DomainJobHosting;
   portalPlatform?: PortalDomainJobPlatform;
   portalHosting?: DomainJobHosting;
+  more?: readonly DomainRules[];
 }
 
 /**
  * The scope of the job's events (`domains.expired`, `domains.failing`, `domains.deactivated`):
  * absent for the workspace's names, `portal` for the portal's (the emails then speak of the
- * "portal address").
+ * "portal address"), `site` for a website's (of the "website address").
  */
-export type DomainEventScope = 'portal';
+export type DomainEventScope = 'portal' | 'site';
 
 /**
  * One kind of name as the job works on it: its due rows, its check record and its deactivation,
  * its hosting, the object kind and actions of its audit rows, the scope its events carry, and what
  * ends with a name the job expired or deactivated once its platform row is gone.
  */
-interface DomainJobPath {
+export interface DomainJobPath {
   /** The prefix of log lines. */
   label: string;
   object: string;
@@ -714,7 +723,7 @@ export async function applyDomainRules(
  * The rules on one kind of name, also returning every pending name that has expired, those beyond
  * the limit and those whose expiry failed included: the job must not activate them meanwhile.
  */
-async function runDomainRules(
+export async function runDomainRules(
   tenantId: string,
   path: DomainJobPath,
   now: Date,
@@ -767,9 +776,9 @@ async function runPortalDomainRules(
 /**
  * The job of the scheduled route: the route walks the tenants, the job applies the rules to one
  * of them (expiry, the hourly check, the warning, deactivation) and activates the pending
- * domains that verify, first on the workspace's names, then on the portal's. It throws after the
- * whole tenant is done when a domain failed, so the route counts the failure and the next call
- * tries again.
+ * domains that verify, first on the workspace's names, then on the portal's, then the paths of
+ * `options.more`. It throws after the whole tenant is done when a domain failed, so the route
+ * counts the failure and the next call tries again.
  */
 export function domainRecheckJob(options: DomainJobOptions = {}): CronJob {
   return {
@@ -779,6 +788,7 @@ export function domainRecheckJob(options: DomainJobOptions = {}): CronJob {
       const { failures, expired } = await runDomainRules(tenantId, workspaceJobPath(options), now);
       await recheckPendingDomains(tenantId, expired);
       failures.push(...(await runPortalDomainRules(tenantId, options, now)));
+      for (const rules of options.more ?? []) failures.push(...(await rules(tenantId, now)));
       if (failures.length > 0) {
         throw new Error(`domains: ${failures.length} domain(s) of tenant ${tenantId} failed`, {
           cause: failures[0],

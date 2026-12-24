@@ -1,6 +1,15 @@
 // @erp/server/sites: the tenants' websites (track TWS1, docs/design/part-45.md). Which site a
-// hostname means and whether it may be shown. It loads nothing of the member path (`auth/`,
+// hostname means, whether it may be shown, and its names (`domains.ts`). It loads nothing of the member path (`auth/`,
 // `billing/`, `procedures/`).
+export {
+  claimSiteSubdomain,
+  releaseSiteSubdomain,
+  SITE_DOMAINS_PER_SITE,
+  SiteDomainMissingError,
+  siteDomainRules,
+  siteDomainsAvailable,
+  siteDomainsOn,
+} from './domains.ts';
 export {
   dropSiteHost,
   isActiveSiteAddress,

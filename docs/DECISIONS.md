@@ -8139,3 +8139,9 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TWS1S03b: `statementMs` also ends single statements on a tenant database outside a transaction (the change feed, the first `select 1` of a sealed pool), by a cancel as on the platform; the two calls of the restore stage and the reporting copy's own limit stay as they are.
 - TWS1S03b: a platform statement past the limit fails with a timed-out connection's code (`ETIMEDOUT`), which the APIs answer with 503; inside a transaction that had begun it stays an internal error, as every failure there.
 - TWS1S03b: in a process with `tenantConnections` and `statementMs` a connection to a tenant database has `statementMs` to open, not the driver's 30 s: two transactions on one database that does not answer otherwise hold every place outer transactions may have, and no other company's data is read for that long (review).
+- TWS1S04: the spec says the recheck job works for any surface; it has one written path for each. The third is handed to the job by `cron.ts`, so that `custom-domains.ts` knows nothing of websites.
+- TWS1S04: the clocks of a website's names run without `sites.domains` too, unlike the portal's: a name must not stay taken because a feature was switched off.
+- TWS1S04: a surface knows no site, so the third one is made for one site: `siteDomainsOn(siteId)` in the place of a constant `SITE_DOMAINS`.
+- TWS1S04: a site's free address cannot be removed; it goes with the site's tenant.
+- TWS1S04: each label tried for a free address is judged by `isReservedSubdomain`, the rule of workspace subdomains (so `paypal-2` passes where `paypal` does not); a label whose every ending is reserved too ends as `site-<random>`.
+- TWS1S04: `claimSiteSubdomain` and `releaseSiteSubdomain` write no audit row: they take no actor, and the step that creates or deletes a site records that.

@@ -7,13 +7,23 @@ import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  listDomainsOn,
+  removeDomainOn,
+  requestDomainOn,
+  verifyDomainOn,
+} from '../../src/custom-domains.ts';
 import { hostnameOf, previewAllowed, previewTenantOf } from '../../src/middleware/host.ts';
 import {
+  claimSiteSubdomain,
   createSiteGate,
   isActiveSiteAddress,
   type LiveSite,
+  releaseSiteSubdomain,
   resolveSiteHost,
   type SiteGate,
+  siteDomainRules,
+  siteDomainsOn,
   siteHostResolver,
 } from '../../src/sites/index.ts';
 import {
@@ -22,6 +32,7 @@ import {
   type MadeSite,
   makeSite,
   nameSite,
+  platformSql,
   removeSiteNames,
   setFeatures,
   siteStatement,
@@ -196,5 +207,81 @@ describe("K1: a hostname leads to its own tenant's site only", () => {
     expect(await liveIds(newGate(), b.free)).toEqual(expected(b));
     await tenantSql(a.t, 'migrator', [liveStatement(id, a.siteId, a.approvalId)]);
     expect(await liveIds(newGate(), a.free)).toEqual(expected(a));
+  });
+});
+
+describe("K1: a website's names are changed by their own tenant only", () => {
+  const actor = { userId: null, staffId: null, requestId: `k1-site-${run}` };
+  const rowsOf = (s: Side) =>
+    platformSql(
+      `select hostname, site_id, kind, status, requested_at, checked_at, failing_since
+         from platform.site_domains where tenant_id = $1::uuid order by hostname`,
+      [s.t.tenantId],
+    );
+  afterAll(async () => {
+    await platformSql('delete from platform.site_domains where tenant_id = any($1::uuid[])', [
+      [a.t.tenantId, b.t.tenantId],
+    ]);
+  });
+
+  /** Nothing of A in a list B reads. */
+  const nothingOfA = (value: unknown): void => {
+    const text = JSON.stringify(value);
+    for (const id of [a.t.tenantId, a.siteId, a.free, a.own]) expect(text).not.toContain(id);
+  };
+
+  it("B cannot request, verify or remove A's website name, with its own site or A's id", async () => {
+    const pending = await nameSite(a.t.tenantId, a.siteId, own('wait'), 'custom', 'pending');
+    vi.stubEnv('HOSTING_MOCK_VERIFIED', pending);
+    vi.stubEnv('SITES_DOMAIN', `free${run}.example.test`);
+    const mine = await claimSiteSubdomain(a.t.tenantId, b.siteId, 'Alpha');
+    const before = await rowsOf(a);
+    for (const siteId of [b.siteId, a.siteId]) {
+      const surface = siteDomainsOn(siteId);
+      for (const name of [pending, a.own]) {
+        await expect(requestDomainOn(surface, b.t.tenantId, actor, name)).rejects.toMatchObject({
+          code: 'HOSTNAME_TAKEN',
+        });
+        expect(await verifyDomainOn(surface, b.t.tenantId, actor, name)).toBeNull();
+        expect(await removeDomainOn(surface, b.t.tenantId, actor, name)).toBe(false);
+      }
+      nothingOfA(await listDomainsOn(surface, b.t.tenantId));
+    }
+    await releaseSiteSubdomain(b.t.tenantId, b.siteId);
+    await releaseSiteSubdomain(b.t.tenantId, a.siteId);
+    // Under A's site ids B claims for itself: another name, and A keeps its own.
+    const theirs = await claimSiteSubdomain(b.t.tenantId, a.siteId, 'Alpha');
+    expect(theirs).not.toBe(mine);
+    await releaseSiteSubdomain(b.t.tenantId, a.siteId);
+    expect(await rowsOf(a)).toEqual(before);
+  });
+
+  it("the job run for A leaves B's names alone", async () => {
+    const dueA = await nameSite(a.t.tenantId, a.siteId, own('due-a'), 'custom', 'pending');
+    const dueB = await nameSite(b.t.tenantId, b.siteId, own('due-b'), 'custom', 'pending');
+    await platformSql(
+      `update platform.site_domains set requested_at = now() - interval '8 days'
+        where hostname = any($1::text[])`,
+      [[dueA, dueB]],
+    );
+    vi.stubEnv('HOSTING_MOCK_VERIFIED', dueB);
+    const before = await rowsOf(b);
+    const asked: string[] = [];
+    const [rules] = siteDomainRules({
+      hosting: {
+        check: async (hostname) => {
+          asked.push(hostname);
+          return { verified: false };
+        },
+        remove: async (hostname) => {
+          asked.push(hostname);
+        },
+      },
+    });
+    expect(await rules?.(a.t.tenantId, new Date())).toEqual([]);
+    expect((await rowsOf(a)).map((r) => r.hostname)).not.toContain(dueA);
+    expect(await rowsOf(b)).toEqual(before);
+    expect(asked).toContain(dueA);
+    expect(asked.filter((h) => h === dueB || h === b.own)).toEqual([]);
   });
 });

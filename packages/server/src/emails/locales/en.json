@@ -162,6 +162,30 @@
     "intro": "The DNS check of the portal address {{hostname}} failed for 48 hours, so the portal address was disconnected and every portal user signed in on it was signed out.",
     "action": "Your portal users can still sign in on the portal's default address. To use this portal address again, connect it to the portal again and create the DNS record again."
   },
+  "siteDomainNotice": {
+    "note": "You get this email because you manage the members of this workspace. The website address is the custom domain of one of your workspace's websites."
+  },
+  "siteDomainExpired": {
+    "subject": "The request for the website address {{hostname}} expired",
+    "preview": "The website address {{hostname}} was not connected in time",
+    "heading": "A website address request expired",
+    "intro": "The DNS record for the website address {{hostname}} was not found within 7 days of the request, so the request was removed.",
+    "action": "To use this website address, connect it to the website again and create the DNS record it shows."
+  },
+  "siteDomainFailing": {
+    "subject": "The website address {{hostname}} no longer points to your website",
+    "preview": "The DNS check of the website address {{hostname}} failed",
+    "heading": "A website address fails its check",
+    "intro": "The DNS check of the website address {{hostname}} failed. Until it is fixed, visitors may not reach your website on this address.",
+    "action": "Check that the DNS record is in place. If the check keeps failing, the website address is disconnected at {{deadline}}."
+  },
+  "siteDomainDeactivated": {
+    "subject": "The website address {{hostname}} was disconnected",
+    "preview": "The website address {{hostname}} is no longer connected",
+    "heading": "A website address was disconnected",
+    "intro": "The DNS check of the website address {{hostname}} failed for 48 hours, so the website address was disconnected.",
+    "action": "To use this website address again, connect it to the website again and create the DNS record it shows."
+  },
   "serviceCredit": {
     "description": "Service credit {{month}}"
   },

@@ -9,6 +9,7 @@ import { domainDeactivated, domainExpired, domainFailing } from './domain-events
 import { emailDailyJob } from './email/daily.ts';
 import { feedExpireJob } from './feed/expire-job.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
+import { siteDomainRules } from './sites/domains.ts';
 import { staffAccessStarted } from './staff-access.ts';
 import { usageSweepJob } from './usage-sweep.ts';
 
@@ -67,7 +68,7 @@ export function outboxJob(
 
 export const jobs: readonly CronJob[] = [
   usageSweepJob(),
-  domainRecheckJob(),
+  domainRecheckJob({ more: siteDomainRules() }),
   emailDailyJob(),
   billingAdvanceJob(),
   // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).

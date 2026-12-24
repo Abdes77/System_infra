@@ -5,6 +5,8 @@ import {
   addDomain,
   checkDomain,
   HostingConflictError,
+  HostingUnavailableError,
+  hostingAvailable,
   mockHostedDomains,
   removeDomain,
   setMockDomains,
@@ -16,6 +18,7 @@ const KEYS = [
   'HOSTING_TEAM_ID',
   'HOSTING_CNAME_TARGET',
   'HOSTING_MOCK_VERIFIED',
+  'HOSTING_SITE_PROJECT_ID',
 ] as const;
 const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 beforeEach(() => {
@@ -190,5 +193,82 @@ describe('the provider', () => {
   it('needs the project id with the token', async () => {
     delete process.env.HOSTING_PROJECT_ID;
     await expect(checkDomain('f.example.test')).rejects.toThrow('HOSTING_PROJECT_ID');
+  });
+});
+
+describe('the third project: the websites', () => {
+  const NAME = 'w.example.test';
+  const calls: string[] = [];
+  beforeEach(() => {
+    calls.length = 0;
+    vi.stubGlobal('fetch', async (input: URL | string | Request) => {
+      calls.push(String(input instanceof Request ? input.url : input));
+      return new Response(JSON.stringify({ verified: true, misconfigured: false }), {
+        status: 200,
+      });
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses in the mock a name any other project holds, for every pair', async () => {
+    const projects = ['client', 'portal', 'site'] as const;
+    for (const holder of projects) {
+      for (const other of projects.filter((p) => p !== holder)) {
+        setMockDomains({});
+        await addDomain(NAME, holder);
+        await expect(addDomain(NAME, other), `${holder} ${other}`).rejects.toBeInstanceOf(
+          HostingConflictError,
+        );
+        expect(mockHostedDomains(other)).toEqual([]);
+        await removeDomain(NAME, other);
+        expect(mockHostedDomains(holder)).toEqual([NAME]);
+      }
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('is HOSTING_SITE_PROJECT_ID at the provider, never the id of another project', async () => {
+    process.env.HOSTING_API_TOKEN = 'token-for-tests';
+    process.env.HOSTING_PROJECT_ID = 'prj_client';
+    vi.stubEnv('HOSTING_PORTAL_PROJECT_ID', 'prj_portal');
+    process.env.HOSTING_SITE_PROJECT_ID = 'prj_site';
+    await addDomain(NAME, 'site');
+    await checkDomain(NAME, 'site');
+    await removeDomain(NAME, 'site');
+    const projectCalls = calls.filter((url) => url.includes('/projects/'));
+    expect(projectCalls.length).toBeGreaterThanOrEqual(3);
+    for (const url of projectCalls) expect(url).toContain('/projects/prj_site');
+  });
+
+  it('is unavailable without its id, with a token or in production: nothing is asked', async () => {
+    const refused = async () => {
+      expect(hostingAvailable('site')).toBe(false);
+      await expect(addDomain(NAME, 'site')).rejects.toBeInstanceOf(HostingUnavailableError);
+      await expect(checkDomain(NAME, 'site')).rejects.toBeInstanceOf(HostingUnavailableError);
+      await expect(removeDomain(NAME, 'site')).rejects.toBeInstanceOf(HostingUnavailableError);
+    };
+    vi.stubEnv('HOSTING_PORTAL_PROJECT_ID', 'prj_portal');
+    process.env.HOSTING_API_TOKEN = 'token-for-tests';
+    process.env.HOSTING_PROJECT_ID = 'prj_client';
+    await refused();
+    delete process.env.HOSTING_API_TOKEN;
+    vi.stubEnv('APP_ENV', 'production');
+    await refused();
+    vi.stubEnv('APP_ENV', 'test');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    await refused();
+    expect(calls).toEqual([]);
+    // With its id and no token the mock answers, in production too.
+    process.env.HOSTING_SITE_PROJECT_ID = 'prj_site';
+    expect(hostingAvailable('site')).toBe(true);
+    expect((await addDomain(NAME, 'site')).verified).toBe(false);
+  });
+
+  it('serves from the mock without a token outside production', () => {
+    vi.stubEnv('APP_ENV', 'test');
+    vi.stubEnv('VERCEL_ENV', '');
+    expect(hostingAvailable('site')).toBe(true);
   });
 });

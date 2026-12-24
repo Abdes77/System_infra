@@ -3,20 +3,21 @@
 // when there is one). Without a token a mock answers from fixtures, so tests and a local run need
 // no account. Certificates are the host's business.
 //
-// Two projects (docs/design/part-20.md 2.23): `client`, the workspaces' own names
-// (HOSTING_PROJECT_ID), and `portal`, the portals' own names (HOSTING_PORTAL_PROJECT_ID, never
-// HOSTING_PROJECT_ID in its place). Every call takes the project, `client` by default. The portal
-// project is unavailable while HOSTING_PORTAL_PROJECT_ID is unset and either production applies
-// (`refusalApplies`) or HOSTING_API_TOKEN is set: every call for it then throws
-// `HostingUnavailableError`, never an answer such as "not verified" (`hostingAvailable`).
+// Three projects (docs/design/part-20.md 2.23, part-45.md): `client`, the workspaces' own names
+// (HOSTING_PROJECT_ID), `portal`, the portals' own names (HOSTING_PORTAL_PROJECT_ID), and `site`,
+// the websites' own names (HOSTING_SITE_PROJECT_ID). Each project has its own id, never another's
+// in its place. Every call takes the project, `client` by default. The portal and the site project
+// are unavailable while their id is unset and either production applies (`refusalApplies`) or
+// HOSTING_API_TOKEN is set: every call for it then throws `HostingUnavailableError`, never an
+// answer such as "not verified" (`hostingAvailable`).
 //
 // `checkDomain` says which DNS record the tenant must create and whether the domain verifies
 // now; the caller activates the domain in `platform.tenant_domains` (or `portal_domains`) only
 // when it does.
 import { refusalApplies } from '../domain.ts';
 
-/** The hosting project a name is added to: the workspaces' (`client`) or the portals' (`portal`). */
-export type HostingProject = 'client' | 'portal';
+/** The hosting project a name is added to: the workspaces', the portals' or the websites'. */
+export type HostingProject = 'client' | 'portal' | 'site';
 
 export interface DnsRecord {
   type: 'CNAME' | 'A' | 'TXT';
@@ -42,8 +43,8 @@ export class HostingConflictError extends Error {
 }
 
 /**
- * The project cannot be used with these settings (the portal project without
- * HOSTING_PORTAL_PROJECT_ID, see `hostingAvailable`): nothing was asked.
+ * The project cannot be used with these settings (the portal or site project without its id, see
+ * `hostingAvailable`): nothing was asked.
  */
 export class HostingUnavailableError extends Error {
   constructor(readonly project: HostingProject) {
@@ -52,17 +53,24 @@ export class HostingUnavailableError extends Error {
   }
 }
 
-const portalProjectId = (): string => (process.env.HOSTING_PORTAL_PROJECT_ID ?? '').trim();
+/** The variable that holds the id of a project other than the client's. */
+const PROJECT_ID_VARIABLE = {
+  portal: 'HOSTING_PORTAL_PROJECT_ID',
+  site: 'HOSTING_SITE_PROJECT_ID',
+} as const;
+
+const ownProjectId = (project: 'portal' | 'site'): string =>
+  (process.env[PROJECT_ID_VARIABLE[project]] ?? '').trim();
 
 /**
  * Whether the project can be used. The client project always can (without a token the mock
- * answers). The portal project cannot while HOSTING_PORTAL_PROJECT_ID is unset and either
+ * answers). The portal and the site project cannot while their own id is unset and either
  * production applies (`refusalApplies`: APP_ENV or VERCEL_ENV is production) or HOSTING_API_TOKEN
- * is set: the portals' names are never added to the client project, nor to a mock in production.
+ * is set: their names are never added to another project, nor to a mock in production.
  */
 export function hostingAvailable(project: HostingProject = 'client'): boolean {
   if (project === 'client') return true;
-  if (portalProjectId() !== '') return true;
+  if (ownProjectId(project) !== '') return true;
   return !(refusalApplies() || Boolean(process.env.HOSTING_API_TOKEN));
 }
 
@@ -88,23 +96,26 @@ const MOCK_TARGET = 'cname.mock-hosting.test';
 let fixtures: MockDomains = {};
 /**
  * What the mock hosting has been given with `addDomain` and not yet `removeDomain`, per project. A
- * name one project holds is refused to the other, as the provider answers 409.
+ * name one project holds is refused to every other, as the provider answers 409.
  */
-const added: Record<HostingProject, Set<string>> = { client: new Set(), portal: new Set() };
+const added: Record<HostingProject, Set<string>> = {
+  client: new Set(),
+  portal: new Set(),
+  site: new Set(),
+};
 
 /** Replaces the fixtures of the mock and forgets the domains it has been given (tests). */
 export function setMockDomains(next: MockDomains): void {
   fixtures = next;
-  added.client.clear();
-  added.portal.clear();
+  for (const names of Object.values(added)) names.clear();
 }
 /** The hostnames the mock hosting currently holds in the project (tests). */
 export function mockHostedDomains(project: HostingProject = 'client'): string[] {
   return [...added[project]].sort();
 }
 
-const otherProject = (project: HostingProject): HostingProject =>
-  project === 'client' ? 'portal' : 'client';
+const heldElsewhere = (hostname: string, project: HostingProject): boolean =>
+  Object.entries(added).some(([other, names]) => other !== project && names.has(hostname));
 
 function mockCheck(hostname: string): DomainCheck {
   const fixture = fixtures[hostname];
@@ -154,7 +165,7 @@ function providerConfig(which: HostingProject): ProviderConfig | null {
   if (!hostingAvailable(which)) throw new HostingUnavailableError(which);
   const token = process.env.HOSTING_API_TOKEN;
   if (!token) return null;
-  const project = which === 'portal' ? portalProjectId() : process.env.HOSTING_PROJECT_ID;
+  const project = which === 'client' ? process.env.HOSTING_PROJECT_ID : ownProjectId(which);
   if (!project) throw new Error('hosting: HOSTING_PROJECT_ID is required with HOSTING_API_TOKEN');
   const pinned = (process.env.HOSTING_CNAME_TARGET ?? '').trim().replace(/\.$/, '');
   return {
@@ -234,7 +245,7 @@ export async function addDomain(
 ): Promise<DomainCheck> {
   const cfg = providerConfig(project);
   if (!cfg) {
-    if (fixtures[hostname]?.taken === true || added[otherProject(project)].has(hostname)) {
+    if (fixtures[hostname]?.taken === true || heldElsewhere(hostname, project)) {
       throw new HostingConflictError(hostname);
     }
     added[project].add(hostname);

@@ -226,8 +226,8 @@ export function staffAccessMessage(
 }
 
 /**
- * The email about a custom domain of the workspace or a portal address (expired, failing,
- * disconnected), ready for `sendEmail`.
+ * The email about a custom domain of the workspace, a portal address or a website address
+ * (expired, failing, disconnected), ready for `sendEmail`.
  */
 export function domainNoticeMessage(
   to: string,
