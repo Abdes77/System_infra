@@ -6,6 +6,7 @@ import type { BusinessFact } from './knowledge.ts';
 import { personBehind, personsBy, withoutPersonsIn } from './persons.ts';
 import type { Found } from './proven.ts';
 import {
+  entryAs,
   finder,
   lettersIn,
   Passage,
@@ -245,9 +246,8 @@ export function customersOf(
     if (!SHOWN_IN.has(fact.category)) continue;
     const { title, content } = passagesOf(fact);
     for (const { text } of [title, content]) {
-      for (const { first, end } of shownBy(text)) {
-        const entry = text.words.slice(first, end).map((word) => word.text);
-        const group = groupOf.get(entry.join(' '));
+      for (const hit of shownBy(text)) {
+        const group = groupOf.get(entryAs(text, hit));
         if (!group) continue;
         const ids = found.get(group) ?? [];
         if (ids.at(-1) !== fact.id && !ids.includes(fact.id)) ids.push(fact.id);

@@ -10,6 +10,7 @@ import {
   holder,
   isHeading,
   isQuestion,
+  isYear,
   LINE_BREAK,
   MARK,
   matchesOf,
@@ -18,6 +19,7 @@ import {
   passagesOf,
   type ReadSentence,
   scanner,
+  setOf,
   type Text,
 } from './sentences.ts';
 import phrases from './words/phrases.json' with { type: 'json' };
@@ -76,8 +78,6 @@ const scanTitle = scanner({
 const scanDates = scanner({ occasions: phrases.occasions, calendar: phrases.calendar });
 const orders = holder(phrases.orders);
 type SentenceHits = Hits<'licence' | 'numberCues' | 'streets' | 'always'>;
-
-const setOf = (words: string) => new Set(words.split(' '));
 
 /** Says of the first so many words of a sentence whether all are part of one of the hits. */
 function isMadeOf(hits: readonly { first: number; end: number }[]): (words: number) => boolean {
@@ -312,9 +312,6 @@ interface Asked {
   persons: PersonsIn;
   reviewed: PersonsIn;
 }
-
-/** A year a price list may be of: "Prices 2019". */
-const isYear = ({ text }: { text: string }) => /^(?:19|20)\d{2}$/.test(text);
 
 /** Does the title say when a promise holds, and the content does not? "Winter sale", "Prices 2019". */
 function isDated(title: Text, content: Text): boolean {

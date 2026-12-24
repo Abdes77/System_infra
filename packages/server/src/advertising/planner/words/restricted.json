@@ -157,6 +157,10 @@
       "candidatos a",
       "candidato para",
       "candidata para",
+      "candidato al",
+      "candidata al",
+      "candidatos al",
+      "candidatas al",
       "campaña para",
       "campaña a"
     ]
@@ -243,5 +247,24 @@
   "votes": {
     "en": ["vote for", "vote", "elect", "paid for by"],
     "es": ["reelija", "vote por", "vota por", "voten por"]
+  },
+  "payers": {
+    "en": ["committee", "campaign", "friends of", "PAC"],
+    "es": ["comité", "campaña", "amigos de"]
+  },
+  "work": {
+    "en": [
+      "role",
+      "roles",
+      "job",
+      "jobs",
+      "position",
+      "positions",
+      "hire",
+      "hiring",
+      "recruit",
+      "staffing"
+    ],
+    "es": ["puesto", "puestos", "empleo", "empleos", "contratar", "vacante", "vacantes"]
   }
 }

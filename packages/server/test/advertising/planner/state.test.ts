@@ -66,6 +66,14 @@ describe('saveStaffValues', () => {
     expect(await readPlannerState(db)).toEqual(second);
   });
 
+  it('names the staff member, who acts without a user of the tenant', async () => {
+    const db = await newDb();
+    const staff: Actor = { userId: null, staffId: newId(), requestId: 'planner-state-test' };
+    const input = { values: { radius: 10 }, media: [], expectedVersion: 0, now: NOW };
+    expect(await saveStaffValues(db, staff, input)).toEqual({ version: 1 });
+    expect((await readPlannerState(db)).setBy).toBe(staff.staffId);
+  });
+
   it('refuses a stale version and writes nothing, no audit row either', async () => {
     const db = await newDb();
     expect(await save(db, 1, { a: 1 })).toBe('stale_version');

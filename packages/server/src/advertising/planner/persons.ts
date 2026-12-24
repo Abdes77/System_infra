@@ -20,6 +20,7 @@ import {
   replacer,
   SEEN,
   scanner,
+  setOf,
   smallWordsOf,
   type Text,
   textOf,
@@ -222,7 +223,6 @@ const joined = (...lists: WordList[]): WordList => ({
 });
 const opening = opener(joined(phrases.starters, phrases.placeCues, places.openers), 4);
 
-const setOf = (words: string) => new Set(words.split(' '));
 const LINKS = setOf('and or y o');
 const SERVE = setOf(
   'serve serves servicing service cover covers covering servimos servir sirviendo atendemos atendiendo cubrimos cubriendo',

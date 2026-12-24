@@ -12,6 +12,7 @@ import {
   passagesOf,
   type ReadSentence,
   scanner,
+  setOf,
   type Text,
 } from './sentences.ts';
 import phrases from './words/phrases.json' with { type: 'json' };
@@ -33,7 +34,6 @@ const scan = scanner({
 type Found = Hits<'exclusions' | 'others' | 'serves' | 'contrast'>;
 const excludes = ({ exclusions, others }: Found) => exclusions.length + others.length > 0;
 
-const setOf = (words: string) => new Set(words.split(' '));
 const OPENERS = new Set(places.openers.words.map(comparable));
 /** What a list of places may hold beside names and numbers. */
 const IN_LIST = new Set([...OPENERS, ...places.served.words.map(comparable)]);
@@ -336,8 +336,9 @@ export function quoteHolds(
     const isOut = isUnread || excludes(hits);
     const serves = hits.serves.length > 0;
     if (words.raw.includes(quote) && !isUnread && hits.others.length === 0) {
-      const isBare = isBareList(words);
-      const isAbove = isHeadOut || (isBare && !serves && isAboveOut);
+      // "Family from Miami, we serve Tampa." lists nothing: it says what is served, and where not.
+      const isBare = !serves && isBareList(words);
+      const isAbove = isHeadOut || (isBare && isAboveOut);
       if (!isAbove && (isBare || serves) && !isQuestion(words.raw)) {
         if (provesIn(sentence, hits, isBare, quote, place)) return true;
       }

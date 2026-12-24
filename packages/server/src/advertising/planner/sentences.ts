@@ -68,6 +68,16 @@ export interface Hit {
   end: number;
 }
 
+export const setOf = (words: string): ReadonlySet<string> => new Set(words.split(' '));
+/** The words of an entry that was found, as `comparable` leaves them. */
+export const entryAs = ({ words }: Text, { first, end }: Hit): string =>
+  words
+    .slice(first, end)
+    .map(({ text }) => text)
+    .join(' ');
+/** A year of our time: "Prices 2019", "Mayor 2026". */
+export const isYear = ({ text }: { text: string }) => /^(?:19|20)\d{2}$/.test(text);
+
 const TOKEN = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu;
 const CAPITAL = /^[^\p{L}\p{N}]*[\p{Lu}\p{Lt}]/u;
 /** "maria@acme", "and/or", "acme.example": such a piece is no text. */

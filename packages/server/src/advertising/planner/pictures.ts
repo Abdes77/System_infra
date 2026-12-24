@@ -3,6 +3,7 @@
 import type { TenantDb } from '@erp/db';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { objectStore } from '../../adapters/object-store.ts';
+import { isId } from './state.ts';
 
 export interface CleanFile {
   id: string;
@@ -15,7 +16,6 @@ export interface PictureSize {
   height: number;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PICTURE_TYPES: ReadonlySet<string> = new Set([
   'image/png',
   'image/jpeg',
@@ -31,7 +31,7 @@ const ROUNDING = 1e-12;
 
 /** The tenant's file when it is scanned as clean and not deleted, else null. */
 export async function cleanFile(db: TenantDb, id: string): Promise<CleanFile | null> {
-  if (!UUID.test(id)) return null;
+  if (!isId(id)) return null;
   const [row] = await db.read((tx) =>
     tx.query<{ id: string; content_type: string; size: string }>(
       `select id::text, content_type, size::text from tenant.file_objects

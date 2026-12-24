@@ -4,7 +4,19 @@
 // means for targeting is not decided here.
 import { comparable } from '@erp/knowledge';
 import type { BusinessFact } from './knowledge.ts';
-import { type Hit, type Hits, Passage, passagesOf, scanner, type Text } from './sentences.ts';
+import {
+  entryAs,
+  finder,
+  type Hit,
+  type Hits,
+  isYear,
+  Passage,
+  passagesOf,
+  read,
+  scanner,
+  setOf,
+  type Text,
+} from './sentences.ts';
 import trades from './trades.json' with { type: 'json' };
 import phrases from './words/phrases.json' with { type: 'json' };
 import restricted from './words/restricted.json' with { type: 'json' };
@@ -41,9 +53,24 @@ interface Source {
 function listOf(words: readonly string[]) {
   return { words, signs: [], written: new Map(words.map((word) => [comparable(word), word])) };
 }
-const both = ({ en, es }: { en: readonly string[]; es: readonly string[] }) =>
-  listOf([...en, ...es]);
+interface InTwo {
+  en: readonly string[];
+  es: readonly string[];
+}
+const both = ({ en, es }: InTwo) => listOf([...en, ...es]);
 type List = ReturnType<typeof listOf>;
+
+const OFFICES = both(restricted.offices);
+const officesOf = finder(OFFICES);
+/** "running for mayor", "para alcalde": what stands around such an entry decides (`candidaciesIn`). */
+function endsInOffice(entry: string): boolean {
+  const text = read(entry);
+  return officesOf(text).some(({ end }) => end === text.words.length);
+}
+const withoutOffice = ({ en, es }: InTwo) =>
+  listOf([...en, ...es].filter((entry) => !endsInOffice(entry)));
+const withOffice = (...lists: InTwo[]) =>
+  listOf(lists.flatMap(({ en, es }) => [...en, ...es]).filter(endsInOffice));
 
 const EVERYWHERE = {
   housing: both(trades.housing),
@@ -55,13 +82,13 @@ const IN_SERVICES = {
   urgent: both(trades.urgent),
   firms: both(trades.firms),
   shop: both(trades.shop),
-  political: both(trades.political),
+  political: withoutOffice(trades.political),
 };
 const MORE_IN_SERVICES = {
   housing: both(restricted.housing),
   employment: both(restricted.employment),
   credit: both(restricted.credit),
-  political: both(restricted.political),
+  political: withoutOffice(restricted.political),
 };
 const IN_INBOX = {
   housing: listOf(restricted.inbox.housing),
@@ -71,8 +98,11 @@ const IN_INBOX = {
 };
 const CANDIDACY = {
   candidacies: both(restricted.candidacies),
-  offices: both(restricted.offices),
+  slogans: withOffice(trades.political, restricted.political),
+  offices: OFFICES,
   votes: both(restricted.votes),
+  payers: both(restricted.payers),
+  work: both(restricted.work),
   superlative: phrases.superlative,
 };
 
@@ -82,29 +112,51 @@ const scanMore = scanner(MORE_IN_SERVICES);
 const scanInbox = scanner(IN_INBOX);
 const scanCandidacy = scanner(CANDIDACY);
 
-const wordOf = ({ words }: Text, { first, end }: Hit, { written }: List) =>
-  written.get(
-    words
-      .slice(first, end)
-      .map((word) => word.text)
-      .join(' '),
-  );
+const wordOf = (text: Text, hit: Hit, { written }: List) => written.get(entryAs(text, hit));
 
 /** Between "candidate for" and "Senate": "the Texas", "U.S.", "la". */
-const BETWEEN = new Set('the la el al state us u s de los estados unidos'.split(' '));
+const BETWEEN = setOf('the la el al state us u s de los estados unidos');
 const MOST_BETWEEN = 4;
 /** "Vote For Us": written like a heading it still asks for no person. "Vote Team Prieto" does. */
-const OURSELVES = new Set(['us', 'nosotros']);
+const OURSELVES = setOf('us nosotros');
+/** Behind an office these begin something else: "city council of Tampa". */
+const BEHIND_OFFICE = setOf('of in for and de del en por y');
+const PAID_BY = 'paid for by';
 
-/** Who stands for an office, or asks for votes: "A candidate for mayor", "Vote for Prieto". */
+/** Does a word lean on what was found: "office manager", "Mayor Park", "Mayor's Day"? */
+function isLeanedOn({ raw, words }: Text, { to, end }: Hit): boolean {
+  const next = words[end];
+  if (!next || BEHIND_OFFICE.has(next.text) || isYear(next)) return false;
+  return /^(?:\s+|['’\u2010\u2011-])$/.test(raw.slice(to, next.from));
+}
+
+/** The offices nothing leans on, or only the rest of another one: "city council member". */
+function officesIn(text: Text, named: readonly Hit[]): Hit[] {
+  const found: Hit[] = [];
+  for (const hit of named.toReversed()) {
+    const next = found.at(-1);
+    const goesOn = !!next && next.first < hit.end && next.end > hit.end;
+    if (goesOn || !isLeanedOn(text, hit)) found.push(hit);
+  }
+  return found;
+}
+
+/**
+ * Who stands for an office, or asks for votes: "A candidate for mayor", "Vote for Prieto". A false
+ * hit ends the run of an honest business, so a sentence about work holds none that names an office.
+ */
 function candidaciesIn(passage: Passage): string[] {
   const all = scanCandidacy(passage.text);
-  if (all.candidacies.length + all.votes.length === 0) return [];
+  if (all.candidacies.length + all.slogans.length + all.votes.length === 0) return [];
   return passage.sentences.flatMap(({ words: text }) => {
-    const { candidacies, offices, votes, superlative } = scanCandidacy(text);
+    const found = scanCandidacy(text);
     const { raw, words } = text;
-    const starts = new Set(offices.map(({ first }) => first));
-    const stands = candidacies.filter(({ end }) => {
+    const isWork = found.work.length > 0;
+    const named = isWork ? [] : officesIn(text, found.offices);
+    const starts = new Set(named.map(({ first }) => first));
+    const ends = new Set(named.map(({ end }) => end));
+    const slogans = found.slogans.filter(({ end }) => ends.has(end));
+    const stands = found.candidacies.filter(({ end }) => {
       for (let at = end; at <= end + MOST_BETWEEN && at < words.length; at += 1) {
         if (starts.has(at)) return true;
         const word = words[at];
@@ -114,12 +166,18 @@ function candidaciesIn(passage: Passage): string[] {
       }
       return false;
     });
-    const asks = votes.filter(({ to, end }) => {
-      const next = words[end];
-      if (superlative.length > 0 || !next?.capital || OURSELVES.has(next.text)) return false;
-      return /^\s+$/.test(raw.slice(to, next.from));
+    /** "Services paid for by Medicare": a campaign is named, or an office somebody stands for. */
+    const isOfCampaign =
+      !isWork &&
+      (found.payers.length > 0 || named.some(({ first }) => words[first - 1]?.text === 'for'));
+    const asks = found.votes.filter((hit) => {
+      const next = words[hit.end];
+      if (found.superlative.length > 0 || !next?.capital || OURSELVES.has(next.text)) return false;
+      if (!/^\s+$/.test(raw.slice(hit.to, next.from))) return false;
+      return isOfCampaign || entryAs(text, hit) !== PAID_BY;
     });
     return [
+      ...slogans.map((hit) => wordOf(text, hit, CANDIDACY.slogans)),
       ...stands.map((hit) => wordOf(text, hit, CANDIDACY.candidacies)),
       ...asks.map((hit) => wordOf(text, hit, CANDIDACY.votes)),
     ].filter((word) => word !== undefined);

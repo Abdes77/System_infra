@@ -315,6 +315,28 @@ describe('"Tightened", point 6: the text says that the place is served', () => {
   });
 
   it.each<Row>([
+    ['Family from Miami, we serve Tampa.', 'Miami', false],
+    ['Family from Miami, we serve Tampa.', 'Tampa', true],
+    ['Familia de Miami, atendemos Tampa.', 'Miami', false],
+    ['Familia de Miami, atendemos Tampa.', 'Tampa', true],
+    ['From Miami, Serving Tampa and Brandon', 'Miami', false],
+    ['From Miami, Serving Tampa and Brandon', 'Brandon', true],
+    ['De Miami, Servicio en Tampa y Brandon', 'Miami', false],
+    ['De Miami, Servicio en Tampa y Brandon', 'Brandon', true],
+    ['Boise 83702, We Serve Tampa 33602', { postalCode: '83702' }, false],
+    ['Boise 83702, We Serve Tampa 33602', code, true],
+    ['Tampa, Brandon, Riverview', 'Tampa', true],
+    ['Tampa, Brandon y Riverview', 'Riverview', true],
+    // Lost, and safely so.
+    ['Tampa: We Serve All', 'Tampa', false],
+  ])(
+    'a sentence that says "serve" is no bare list (TADAS00): %j, %j: %s',
+    (content, place, want) => {
+      expect(holds(content, place)).toBe(want);
+    },
+  );
+
+  it.each<Row>([
     ['We have 33602 customers.', code, false],
     ['We serve 33602 customers.', code, false],
     ['Atendemos 33602 clientes.', code, false],

@@ -37,6 +37,7 @@ export interface PlannerState {
   values: JsonObject;
   media: Json[];
   version: number;
+  /** The staff member who saved last, or the user of the tenant. */
   setBy: string | null;
   pending: Json[];
   last: JsonObject;
@@ -233,7 +234,7 @@ export interface StaffValues {
   also?: (tx: TenantWriteTx, state: PlannerState) => Promise<void>;
 }
 
-/** Stores what staff set, when it is still what they saw; `set_by` is the actor's user. */
+/** Stores what staff set, when it is still what they saw; `set_by` is who the actor is. */
 export function saveStaffValues(
   db: TenantDb,
   actor: Actor,
@@ -258,7 +259,8 @@ export function saveStaffValues(
       const state = await update(tx, {
         values: ['jsonb', values],
         media: ['jsonb', media],
-        set_by: ['uuid', actor.userId],
+        // Staff act without a user of the tenant.
+        set_by: ['uuid', actor.staffId ?? actor.userId],
         version: ['int', old.version + 1],
       });
       await input.also?.(tx, state);

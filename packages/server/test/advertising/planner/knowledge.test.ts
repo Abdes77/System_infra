@@ -1,6 +1,5 @@
 // The one way of the planner to the knowledge base (Q41.1404): facts by category and in display
 // order, who wrote them, the website and its pages, the feature key and tenant isolation.
-import { createHash } from 'node:crypto';
 import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
@@ -8,33 +7,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readBusiness } from '../../../src/advertising/planner/knowledge.ts';
 import { archiveItem, createItem } from '../../../src/knowledge/items.ts';
 import { inChange, type KnowledgeTenant, knowledgeTenant } from '../../knowledge/support.ts';
+import { addPages, addSourceRow } from './support.ts';
 
 const EVERY = ['services', 'hours', 'pricing'];
 const NOTHING = { facts: [], website: null, pages: [] };
-
-async function addSourceRow(db: TenantDb, host: string): Promise<string> {
-  const id = newId();
-  await inChange(db, (tx) =>
-    tx.query(
-      `insert into tenant.knowledge_sources (tenant_id, id, url, host)
-       values ($1::uuid, $2::uuid, $3, $4)`,
-      [tx.tenantId, id, `https://${host}/`, host],
-    ),
-  );
-  return id;
-}
-
-async function addPages(db: TenantDb, sourceId: string, pages: [url: string, state: string][]) {
-  await inChange(db, async (tx) => {
-    for (const [url, state] of pages) {
-      await tx.query(
-        `insert into tenant.knowledge_crawl_pages (tenant_id, source_id, url_hash, url, state)
-         values ($1::uuid, $2::uuid, $3, $4, $5)`,
-        [tx.tenantId, sourceId, createHash('sha256').update(url).digest('hex'), url, state],
-      );
-    }
-  });
-}
 
 /** A fact written by plain SQL, with an origin the store's create never writes. */
 async function seedFact(

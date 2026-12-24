@@ -7791,3 +7791,69 @@ ad set ends.
 also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.
+
+## Advertising: the planner (track TADA)
+
+The planner turns what a tenant's knowledge base says into an advertising plan. Built so far (23 and
+24 December 2026) is the half that needs no other advertising track: its tables, how it reads facts,
+and the store of its runs. Nothing calls it yet: there is no job, no procedure, no request to a model
+and no feature key. All of it is in `packages/server/src/advertising/planner/`;
+`test/advertising/planner/free-half.test.ts` runs it as one piece on the database.
+
+**Tables**
+
+| Table | What | Who writes |
+| --- | --- | --- |
+| `tenant.ads_briefs` (4140) | one row per run, at most one open per tenant (`ads_briefs_open_idx`) | `runs.ts` alone |
+| `tenant.ads_planner_state` (4140) | one row per tenant, what outlives a run | `state.ts`: `saveStaffValues` the columns staff set (`values`, `media`, `set_by`, `version`), `patchPlannerState` all others |
+| `platform.ads_planner` (4141) | one row: the switch for all tenants and the order of platforms | staff (TADAS13); the server reads it with `platformApi().ads_planner_settings()`, and no row reads as off |
+
+Both tenant tables have the restore kind `keep`: what was launched is not rewound. Every write is one
+`commitChange` with an audit row of ids and codes and the event `advertising.planner.changed`, to which
+nothing listens. A change that turns out to write nothing rolls back whole. A value over a limit is
+refused by its column and a code, never with the value.
+
+**Lock order.** The run's row; then TADS's rows in TADS's order; `ads_planner_state` last. So `also`,
+which runs in the commit of a run's change, may patch the state and take no other lock after it.
+
+**The life of a run**
+
+1. `openRun` opens it with a cause, or gives back the open one. It has 48 hours; waits, and more than
+   10 minutes in which nobody worked, move that deadline.
+2. `takeRun` gives one worker a lease of 60 seconds and counts the attempt. A lease only says when
+   another worker may take over: a write needs the run open with this worker's lease id, else it answers
+   `lost` and writes nothing.
+3. `storeStage` stores what the stage gave (`work`, at most 256 KiB) with the next stage; `freeRun`
+   gives the run back after an error; `waitRun` puts it to wait and `wakeRun` ends that wait, once per
+   entry. `countAsk` counts a request to the AI before it is made.
+4. `endRun` ends it (`needs`, `done`, `failed`, `dropped`), leaves a summary in `work`, and changes the
+   state row in the same commit. `replaceSummary` is the one way to write a run that ended;
+   `clearOldRuns` deletes it after 90 days.
+
+The stores know no stage, cause or wait by name and read no clock: every function takes `now`.
+
+**How facts are read.** `knowledge.ts` (`readBusiness`) is the only file that reads the knowledge base;
+`imports.test.ts` holds that. It gives the active facts in display order, the website and the pages that
+were read, and nothing while `knowledge.core` is off. All else is pure and works by word lists
+(`trades.json`, `words/*.json`), without a model. Where a rule cannot decide, the answer is the safe one:
+
+- `sentences.ts`: words, entries of a list, sentences and prices of a text. A fact is read once for all
+  who ask, kept under the fact object itself, never under a text, an id or a tenant.
+- `facts.ts`: language, what the business does, whom it serves, its brands.
+- `proven.ts`: the phrases an ad may state, each a piece of a fact with its conditions; whether a claim
+  still stands.
+- `persons.ts`: leaves out every sentence, and every page, that holds a person.
+- `quote.ts`: does a quotation prove that a place is served. A sentence that says "serve" proves only
+  what stands behind that word.
+- `trades.ts`: the kind of business and the restricted trades. `political` ends a run, so an office
+  counts only when no other word leans on it and the sentence is not about work.
+- `place-names.ts`: the English name of a place. `pictures.ts`: is a file clean, and its ratio.
+
+The caller gives the business's own names. The city of the address is among them for `whatOf` and for
+texts of `services`, and nowhere else; `known`, for services and areas, is `smallWordsOf` over all facts.
+
+**What waits.** The brief and its places (TADAS04d) need TADK, TADS and TADW. After it come what is
+missing (TADAS05), platforms and money (TADAS06 to 07c), the requests to the AI (TADAS08, 09b), causes
+and the job (TADAS10c, 10d), launch, stop and refresh (TADAS11a to 12c) and the procedures of staff
+(TADAS13). The briefs are `autobuild/steps/TADAS*.md`; `autobuild/reports/TADAS00.md` lists what in them
+no longer fits the code.

@@ -260,6 +260,77 @@ describe('"Tightened", point 7: only where a business says what it does', () => 
     ]);
   });
 
+  it.each<[content: string, isPolitical: boolean]>([
+    // The four entries with "al".
+    ['Candidato al senado.', true],
+    ['Candidata al congreso de Texas.', true],
+    ['Candidatos al senado y al congreso.', true],
+    ['Candidatas al concejo municipal.', true],
+    ['Candidato al implante dental.', false],
+    ['Candidatas al tratamiento de senado capilar.', false],
+    // An office on which a word leans is none.
+    ['Candidate for office cleaning?', false],
+    ['Find a candidate for office manager.', false],
+    ['Find candidates for office cleaning.', false],
+    ['Shoes for people running for office workers.', false],
+    ['Flowers for Mayor Park.', false],
+    ['Catering for Governor events and weddings.', false],
+    ['Candidate for mayor-elect parties.', false],
+    ["Tents for Mayor's Day.", false],
+    ['Regalos para alcalde mayor.', false],
+    ['Candidato a presidente ejecutivo.', false],
+    ['A candidate for mayor', true],
+    ['Candidate for city council of Tampa', true],
+    ['Candidate for judge, fifth district.', true],
+    ['Prieto for Mayor and a better Tampa.', true],
+    ['Prieto for Mayor!', true],
+    ['Prieto for Mayor 2026', true],
+    ['Running for Congress in Texas.', true],
+    ['Prieto para alcalde de Tampa.', true],
+    ['Candidata a gobernadora por Texas.', true],
+    // The rest of another office is no word that leans.
+    ['He is a candidate for city council member.', true],
+    ['He is a candidate for city council member training.', false],
+    // A sentence about work holds no candidacy, but it may ask for a vote.
+    ['We find candidates for President and CEO roles.', false],
+    ['We find candidates for office and warehouse jobs.', false],
+    ['Staffing for Congress.', false],
+    ['Candidatos para presidente: puesto en Tampa.', false],
+    ['Buscamos candidatos a juez, dos vacantes.', false],
+    ['We hire. A candidate for mayor.', true],
+    ['Vote for Prieto, who brings jobs.', true],
+    ['Vota por Prieto y más empleos.', true],
+    ['We run political campaigns and hire.', true],
+    // Who pays has to be a campaign.
+    ['Services paid for by Medicare.', false],
+    ['Repairs paid for by State Farm.', false],
+    ['Paid for by Prieto', false],
+    ['Paid for by Ford for Office Depot', false],
+    ['New roles paid for by Friends of Prieto', false],
+    ['Paid for by Friends of Prieto', true],
+    ['Paid for by Prieto for Mayor', true],
+    ['Paid for by Prieto for Sheriff', true],
+    ['Paid for by Prieto Campaign', true],
+    ['Paid for by Tampa Forward PAC', true],
+    ['Paid for by Comité Prieto', true],
+    ['Paid for by Amigos de Prieto', true],
+    ['Paid for by Medicare. Friends of Prieto eat here.', false],
+  ])('who stands for an office (TADAS00), %j: %s', (content, isPolitical) => {
+    expect(find([fact(content)]).restricted.includes('political')).toBe(isPolitical);
+    expect(find([], content).restricted.includes('political')).toBe(isPolitical);
+  });
+
+  it('every word about work takes a candidacy away, every word of a campaign keeps its payer', () => {
+    const isPolitical = (content: string) => find([fact(content)]).restricted.includes('political');
+    for (const word of [...restricted.work.en, ...restricted.work.es]) {
+      expect(isPolitical(`A candidate for mayor, ${word}`), word).toBe(false);
+      expect(isPolitical(`Vote for Prieto, ${word}`), word).toBe(true);
+    }
+    for (const word of [...restricted.payers.en, ...restricted.payers.es]) {
+      expect(isPolitical(`Paid for by Prieto, ${word} Tampa`), word).toBe(true);
+    }
+  });
+
   it.each(
     Object.entries(restricted).flatMap(([name, list]) =>
       Object.entries(list).map(([part, words]) => [`${name}, ${part}`, words] as const),
