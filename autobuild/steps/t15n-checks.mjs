@@ -10,8 +10,10 @@
 //   k1-time-only            the last accept:run stopped K1 on its time limit and no test had failed
 //   undo1545                before 1545 is committed: takes it back from this container's own databases
 //   k4                      the last K4 run applied 1545 under load
-//   k1own                   runs the isolation suite once: its seconds, those of this track's cases, the slowest files
-//   needs                   the orchestrator's merge of T15K and T15U is in this branch (first thing of T15NS04)
+//   k1own                   runs the isolation suite once as kpi:k1 does: its seconds, those of this track's cases, the slowest files
+//   needs tax               the orchestrator's merge of T15K is in this branch (first thing of T15NS05a)
+//   needs invoices          the merges of T15U and T15I are in this branch too (first thing of T15NS04 and later)
+//   paths [<id>...]         every protected path of these steps (default: all not done) is in the index
 //   ready                   main is merged before the acceptance
 //   e2e                     the browser suite; run again only when it ended on time with no failed test
 //   docs                    what T15NS11 must have written
@@ -205,7 +207,7 @@ async function k1own() {
   const file = '.tmp/t15n-k1own.json';
   rmSync(join(root, file), { force: true });
   const from = Date.now();
-  const { code, out } = await run('pnpm', ['test:contract', 'packages/server/test/isolation', '--reporter=json', `--outputFile=${file}`], true);
+  const { code, out } = await run('env', ['ERP_CONTRACT=1', 'pnpm', 'exec', 'vitest', 'run', '--config=tools/kpi/k1.vitest.config.ts', 'packages/server/test/isolation', '--reporter=json', `--outputFile=${file}`], true);
   const seconds = Math.round((Date.now() - from) / 1000);
   const { testResults: files = [] } = JSON.parse(read(file) ?? stop(`the suite left no report (exit ${code}): ${out.slice(-2000)}`));
   const sum = (cases) => Math.round(cases.reduce((ms, c) => ms + (c.duration ?? 0), 0) / 100) / 10;
@@ -229,34 +231,94 @@ function merged(what) {
   return shas.filter((sha) => git('merge-base', '--is-ancestor', sha, 'HEAD').status !== 0).map((sha) => `${sha} is not merged into HEAD`);
 }
 
-/** Broad facts only: the exact names are the "Compare first" lists of the briefs. */
-function needs() {
-  const why = merged('needs');
-  const migrations = join(root, 'packages/db/migrations/tenant');
-  for (const n of ['1420', '1501', '1512', '1540']) {
-    if (!readdirSync(migrations).some((f) => f.startsWith(`${n}_`))) why.push(`no tenant migration ${n}`);
-  }
+/** What each stage of the needs brings. Broad facts only: the exact names are the "Compare first" lists of the briefs. */
+const STAGES = {
+  tax: {
+    migrations: ['1420', '1500', '1501', '1502'],
+    tracks: ['T14K', 'T15K'],
+    files: [
+      'packages/api-contract/src/contract/finance.ts',
+      'packages/server/src/procedures/finance.ts',
+      'packages/server/test/isolation-inputs/finance.ts',
+      'packages/permissions/test/matrix/part-15.test.ts',
+    ],
+    words: [
+      ['packages/server/src/finance', ['registrationsOn']],
+      ['packages/server/src/packs', ['requirePack', 'entityPack']],
+    ],
+  },
+  invoices: {
+    migrations: ['1512', '1540'],
+    tracks: ['T15D', 'T15I', 'T15U'],
+    files: ['packages/server/src/invoicing/post.ts', 'packages/server/src/invoicing/credit.ts'],
+    words: [['templates/crm', ['buyer_region', 'buyer_country', 'net_total']]],
+  },
+};
+
+/** What is missing of one stage; without its decision line the merge was not finished. */
+function missingOf(stage) {
+  const { migrations, tracks, files, words } = STAGES[stage];
+  const why = merged(`needs ${stage}`);
+  const names = readdirSync(join(root, 'packages/db/migrations/tenant'));
+  for (const n of migrations) if (!names.some((f) => f.startsWith(`${n}_`))) why.push(`no tenant migration ${n}`);
   const reports = text('docs/BUILD_REPORT.md');
-  for (const t of ['T14K', 'T15K', 'T15D', 'T15I', 'T15U']) {
-    if (!new RegExp(`^## Final build, track ${t}\\b`, 'm').test(reports) && !(read('docs/DECISIONS.md') ?? '').includes(`## Final build, track ${t}`)) {
+  const decisions = text('docs/DECISIONS.md');
+  for (const t of tracks) {
+    if (!new RegExp(`^## Final build, track ${t}\\b`, 'm').test(reports) && !decisions.includes(`## Final build, track ${t}`)) {
       why.push(`neither docs/BUILD_REPORT.md nor docs/DECISIONS.md has a section of track ${t}`);
     }
   }
-  for (const [dir, words] of [
-    ['packages/server/src/finance', ['registrationsOn']],
-    ['packages/server/src/packs', ['requirePack', 'entityPack']],
-    ['templates/crm', ['buyer_region', 'buyer_country', 'net_total']],
-  ]) {
-    const files = existsSync(join(root, dir)) ? readdirSync(join(root, dir), { recursive: true }).map(String).filter((f) => /\.(ts|json)$/.test(f)) : [];
-    const all = files.map((f) => read(`${dir}/${f}`)).join('\n');
-    for (const w of words) if (!all.includes(w)) why.push(`${dir} does not hold ${w}`);
+  for (const file of files) if (read(file) === null) why.push(`${file} is missing`);
+  for (const [dir, wanted] of words) {
+    const found = existsSync(join(root, dir)) ? readdirSync(join(root, dir), { recursive: true }).map(String).filter((f) => /\.(ts|json)$/.test(f)) : [];
+    const all = found.map((f) => read(`${dir}/${f}`)).join('\n');
+    for (const w of wanted) if (!all.includes(w)) why.push(`${dir} does not hold ${w}`);
   }
-  // A protected path that does not exist makes git add nothing, and the step's protection falls away silently.
-  for (const step of JSON.parse(text('autobuild/plan.json')).steps) {
-    for (const path of step.protect ?? []) if (!existsSync(join(root, path))) why.push(`${step.id} protects ${path}, which does not exist: correct the plan`);
-  }
+  return why;
+}
+
+const planSteps = () => JSON.parse(text('autobuild/plan.json')).steps;
+const doneSteps = () => {
+  const { steps = {} } = JSON.parse(read('autobuild/state.json') ?? '{}');
+  return planSteps().filter((s) => steps[s.id]?.status === 'done').map((s) => s.id);
+};
+
+/**
+ * One protected path git does not know makes `git add` keep nothing, and the protection of the step falls
+ * away silently. So each path is asked for as ab.mjs names it, in the index and not only on the disk.
+ */
+function unknownPaths(ids) {
+  const known = new Map();
+  const isKnown = (path) => {
+    if (!known.has(path)) known.set(path, git('ls-files', '--', `:(top)${path}`).stdout.trim() !== '');
+    return known.get(path);
+  };
+  return planSteps()
+    .filter((s) => ids.includes(s.id))
+    .flatMap((s) => (s.protect ?? []).filter((path) => !isKnown(path)).map((path) => `${s.id} protects ${path}, which git does not know: the merge that brings it is missing, or correct the plan`));
+}
+
+function needs() {
+  const [stage] = args;
+  if (!Object.hasOwn(STAGES, stage ?? '')) stop('usage: needs tax | needs invoices');
+  // The paths: T15NS05a starts after the first merge, every later step after the second.
+  const done = doneSteps();
+  const later = planSteps().map((s) => s.id).filter((id) => !['T15NS03a', 'T15NS05a'].includes(id) && !done.includes(id));
+  const why = stage === 'tax'
+    ? [...missingOf('tax'), ...unknownPaths(['T15NS05a'])]
+    : [...missingOf('tax'), ...missingOf('invoices'), ...unknownPaths(later)];
   if (why.length) stop(`waits for the orchestrator's merge: ${why.join('; ')}`);
-  ok('T14K, T15K, T15D, T15I and T15U are in this branch');
+  ok(stage === 'tax' ? 'T14K and T15K are in this branch' : 'T14K, T15K, T15D, T15I and T15U are in this branch');
+}
+
+function paths() {
+  const all = planSteps().map((s) => s.id);
+  const done = doneSteps();
+  const ids = args.length ? args : all.filter((id) => !done.includes(id));
+  for (const id of ids) if (!all.includes(id)) stop(`the plan has no step ${id}`);
+  const why = unknownPaths(ids);
+  if (why.length) stop(why.join('; '));
+  ok(`every protected path of ${ids.join(', ')} is known to git`);
 }
 
 function ready() {
@@ -366,12 +428,12 @@ function docs() {
     ['docs/ARCHITECTURE.md', '## Economic nexus per US state (track T15N)', [
       'tenant.tax_nexus_alerts', 'nexusFigures', 'finance.nexus', 'finance.nexus.list', 'finance.nexus.acknowledge', 'finance.nexus.check',
       'finance.nexus.reached', 'totals_hidden', 'gross_approximation', 'base_currency_not_usd', 'reversed', 'buyer_region', 'net_total_base',
-      'registrationsOn', 'systemPolicy', 'period_from', 'invoicing_not_installed', 'Puerto Rico', 'notified_at', 'autobuild/UI_DEFERRED.md']],
+      'registrationsOn', 'systemPolicy', 'period_from', 'invoicing_not_installed', 'Puerto Rico', 'notified_at', 'TUI11']],
     ['docs/RUNBOOK.md', '## Nexus alerts (track T15N)', [
       'finance.nexus', 'overrides.setFeature', 'plans.setFeature', 'finance.tax.registrations.create', 'finance.nexus.acknowledge',
       'Stripe', '1545', 'base_currency_not_usd', 'finance.nexus.check', 'invoicing_not_installed', 'QUERY_TOO_SLOW', 'PR']],
     ['docs/BUILD_REPORT.md', '## Final build, track T15N', [
-      'KN2', 'KN3', 'K1', 'K2', 'K4', 'K6', 'KA', ...['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'].map((n) => `T15NS${n}`),
+      'KN2', 'KN3', 'K1', 'K2', 'K4', 'K6', 'KA', ...['01', '02', '03', '03a', '04', '05', '05a', '06', '07', '08', '09', '10', '11'].map((n) => `T15NS${n}`),
       'docs/contracts/tenancy.md', 'docs/contracts/permissions.md', 'system-importers.test.ts', 'KN3 large', 'Not verified', 'Deploy']],
   ];
   for (const [file, heading, words] of wanted) {
@@ -396,6 +458,6 @@ function docs() {
   ok('the documents hold their T15N text and nothing else changed');
 }
 
-const commands = { verify, wait, verified, beside, k1, 'k1-time-only': k1TimeOnly, undo1545, k1own, k4, needs, ready, e2e, docs };
+const commands = { verify, wait, verified, beside, k1, 'k1-time-only': k1TimeOnly, undo1545, k1own, k4, needs, paths, ready, e2e, docs };
 if (!Object.hasOwn(commands, cmd ?? '')) stop(`usage: ${Object.keys(commands).join(' | ')}`);
 await commands[cmd]();

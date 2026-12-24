@@ -16,7 +16,7 @@ limit set by the orchestrating session (S7).
 | A6 `notified_at` without a notice | applied, first option; the pattern is small (`kinds.ts`, `en.json`, `notify` inside the change; `grantHolders` takes the grant as an argument) | T15NS03 leaves it null; T15NS06 adds the kind for holders of `customize`, without amounts, and sets it when a notification was made. The second option stays written there for the case that it grows |
 | A7 an older open alert cannot be reached | applied | T15NS03: acknowledging closes older open alerts of that company and region in the same change; test |
 | A8 Puerto Rico | applied | T15NS04: country `US` region `PR` counts, country `PR` does not; test, DECISIONS line, runbook |
-| S1, C1 the pause comes too late | applied; `emit()` issues the next step in the output of the passing gate, and `replan` refuses then | "The hold before T15NS04" below |
+| S1, C1 the pause comes too late | applied; `emit()` issues the next step in the output of the passing gate, and `replan` refuses then | "The rule of every pause" below |
 | S2, C1 T15NS10 has no procedure | applied | "The hold before T15NS10" below; T15NS10 runs `ready` first and is BLOCKED when it refuses |
 | S3 a third frozen file | applied; `system-importers.test.ts` compares the list literally | T15NS06 names it (list and title only), three `- CONTRACT` lines, three paths for the reviewer; T15NS11 names it |
 | S4, C7 K1 against its 240 s | applied, as T14K did | T15NS10: K1 has a check of its own; `k1-time-only` in the helper accepts only a fresh entry stopped on time with no failed test, then `pnpm kpi:k1 --gate` runs to its end with the coverage check. The limit stays |
@@ -34,42 +34,67 @@ limit set by the orchestrating session (S7).
 | C8 T15NS07 reads too much | applied | line ranges for the two briefs, `-A7` for section 15 |
 | C9 orchestrator text, loose ranges | applied | moved here; `currencies.ts` 80 to 127, `HOWTO.md` 174 to 184 |
 
-Two notes on C4 and S6. Each review takes about 18 to 25 minutes more. A protected path that does not exist makes git protect nothing at all, silently, so `needs` checks every
-path of the plan after the merge.
+Two notes on C4 and S6. Each review takes about 18 to 25 minutes more. A protected path that does not exist makes git protect nothing at all, silently, so `needs` checks the
+paths of the steps its stage opens, after the merge.
+
+## The order since 24 December 2026, and its two holds
+
+| Step | Waits for | Checked by |
+| --- | --- | --- |
+| T15NS03a | nothing | `paths T15NS03a` |
+| T15NS05a | T15K (T15KS06): its head, or `main` once T15K is there | `needs tax` |
+| T15NS04, T15NS05 to T15NS09 | T15U (T15US05, T15US07, T15US09) and T15I (T15IS06, T15IS09), which bring T15D | `needs invoices` |
+| T15NS10, T15NS11 | `main` merged again | `ready` |
+
+**The rule of every pause.** The gate that closes a step issues the next one in the same output. So the run is paused when the review agent of the step before has finished and its gate has **not** run:
+`node autobuild/ab.mjs pause "<what it waits for>"`, then the gate. If the gate fails: `resume`, `next` gives the reviewer's repair; pause again before the next gate. Never `block`: it skips every step
+that depends on it. While paused, `next` answers `paused`.
+
+**Now**: the run is paused with T15NS03 done and no step open. After `node autobuild/ab.mjs replan`: `node autobuild/steps/t15n-checks.mjs paths T15NS03a`, commit, `resume`, `next` gives T15NS03a.
+
+## The hold before T15NS05a
+
+Pause at T15NS03a's review: "waits for T15K". Then "The merge" below with T15K's head (`main` instead, once T15K is in `main`; best when it is). Point 6 writes `- T15N needs tax: T15K <commit>` (or `main <commit>`);
+`node autobuild/steps/t15n-checks.mjs needs tax` passes. Then "Compare first" of T15NS05a, `replan`, commit, `resume`, `next`.
 
 ## The hold before T15NS04
 
-The gate that closes a step issues the next one in the same output. So:
+Pause at T15NS05a's review: "waits for T15U and T15I". Best when both are in `main`: then their plans are archived and only `main` is merged. An unfinished branch is merged only when the chain session asks for it;
+then T15I's head and T15U's head, both, since neither branch holds the other's last work. Point 6 writes `- T15N needs invoices: T15U <commit>, T15I <commit>` (or `main <commit>`);
+`node autobuild/steps/t15n-checks.mjs needs invoices` passes. Then "Compare first" of T15NS04 to T15NS08; the least counts of `k1` in the checks of T15NS05 to T15NS10 are raised to what the merged tree has plus ours
+(point 5); `replan`, commit, `resume`, `next`.
 
-1. The review agent of T15NS03 has finished and its gate has **not** run: `node autobuild/ab.mjs pause "waits for T15K and T15U"`, then the gate. If the gate fails: `resume`, `next` gives the
-   reviewer's repair; pause again before the next gate. Never `block`: it skips every step that depends on it. While paused, `next` answers `paused`.
-2. Wait until T15K and T15U are closed, best when they are in `main`: then their plans are archived and only `main` is merged. An unfinished branch is merged only when the chain session asks for it.
-3. `git status`: commit what the pause left (`autobuild/state.json`). Fetch and merge.
-4. **The run's own files**: keep ours of `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md` and `steps/T15N*`, `steps/t15n-checks.mjs`, `reports/T15N*`. Take in no running plan, state or step brief of the
+## The merge, for both holds
+
+1. `git status`: commit what the pause left (`autobuild/state.json`). Fetch and merge.
+2. **The run's own files**: keep ours of `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md` and `steps/T15N*`, `steps/t15n-checks.mjs`, `reports/T15N*`. Take in no running plan, state or step brief of the
    other track. `docs/DECISIONS.md`, `docs/KPI_LOG.md`, `autobuild/FABLE_OWED.md` and the other documents: both sides. `autobuild/kpi.json`: `main`'s readings, then measure again (`autobuild/CHAIN.md` rule 5).
    Look at `git diff HEAD -- autobuild/plan.json autobuild/state.json` before committing: it is empty.
-5. `pnpm install` (commit the lock file); `pnpm contract:record` with its merge lines. Add up what both sides changed: the counts in `packages/db/test/tenant-tables.test.ts`, the key list of
-   `packages/api-contract/test/contract.test.ts`, the entries and number words of `permissions.md` §6.1, §6.2 and `system-importers.test.ts`. `pnpm db:migrate`, also with `--target test`.
-6. Full `pnpm verify`; what fails is repaired by a builder; an independent review of the merge; commit.
-7. `pnpm kpi:k1 --gate`, read its seconds. Near 240 s: tell the chain session at once. No limit moves.
-8. Write `- T15N needs: T15K <commit>, T15U <commit>` (or `main <commit>`) into the T15N section of `docs/DECISIONS.md`; `node autobuild/steps/t15n-checks.mjs needs` passes.
-9. Go through "Compare first" of T15NS04 to T15NS08; correct names in the briefs and the plan; `node autobuild/ab.mjs replan`; commit; `resume`; `next`.
+3. `pnpm install` (commit the lock file); `pnpm contract:record` with its merge lines. Add up what both sides changed: the counts in `packages/db/test/tenant-tables.test.ts` and of the tenant restore (57 here on 24 December, 60 with
+   T15K's three tables), the feature keys (`finance.nexus` stays last, in `features.ts`, the list and title of `packages/api-contract/test/contract.test.ts`, `packages/server/src/testing.ts` and
+   `packages/server/test/billing/support.ts`), the entries and number words of `permissions.md` §6.1, §6.2 and `system-importers.test.ts` (nine on every branch on 24 December; T15NS06 adds one). `pnpm db:migrate`, also with `--target test`.
+4. Rebuild the test database (below), full `pnpm verify`; what fails is repaired by a builder; an independent review of the merge; commit.
+5. `pnpm kpi:k1 --gate`, read its seconds, tables and procedures. Near 240 s: tell the chain session at once. No limit moves. Expected after T15K and T15NS05a: 127 tables, 303 procedures.
+6. The line of the hold goes into the T15N section of `docs/DECISIONS.md`; the helper's `needs` for that stage passes. It also asks git for every protected path of the steps it opens.
+7. Correct names in the briefs and the plan; `node autobuild/ab.mjs replan`; commit; `resume`; `next`.
 
-**Parked on 23 December 2026** at 3 of 11 steps, at the chain session's request; both reminders of the session are switched off, not deleted. It goes on when the chain session writes "T15N, go on"
-(T15IS09 and T15US09 on their branches; T15US05 and T15US07 come before T15US09). Then, on top of the list above:
+**The test database before every full verify**, by the builder, the reviewer and the orchestrator, with nothing else running:
+
+`pg_ctlcluster 16 main start; su postgres -c 'dropdb --if-exists erp_test' && pnpm db:setup && pnpm db:migrate --target test`
+
+It touches only this container's `erp_test`; never with a hosted database variable set. Without `--force` it refuses while a connection is open: end your own process that holds it.
+
+**Parked on 23 December 2026** at 3 of 11 steps, at the chain session's request; both reminders of the session are switched off, not deleted. With the split of 24 December the two new steps can go on before T15IS09 and T15US09.
+When it goes on, on top of the lists above:
 
 - `pg_ctlcluster 16 main start`; switch the hourly check-in `trig_0192F6q7dPopAbXE1zEFTNZP` on again.
-- Merge T15U's head when T15U is not in `main` yet (the first message of this track asks for that; it goes before point 2). Its plan numbers the steps differently from its spec, which T15NS04 quotes:
-  columns T15US05, posting T15US07, credit notes T15US09.
-- `tools/kpi/test/kpi.test.ts` "runSuite" can time out in its 10 s hook. The chain session names the repair: commit 43b7ef9c69dd107545e998d27e6c803ab162d694 on `claude/final-build-tvsp2-b-a`, unless `main` has it.
-  Read it before taking it: it should touch that test and one new config only.
+- T15U's plan numbers the steps differently from its spec: columns T15US05, posting T15US07, credit notes T15US09.
 - T15U was asked on 23 December whether a credit note copies `buyer_region` and the other ship-to fields, and told that an empty `buyer_country` counts as US here. Look for its answer in its code.
-- Before a full verify, with no test running: `vacuumdb --full --analyze -d erp_test`.
 
 ## The hold before T15NS10
 
 1. The review agent of T15NS09 has finished and its gate has not run: `node autobuild/ab.mjs pause "waits for the merge of main"`, then the gate; a failing gate as above.
-2. Steps 3 to 7 above with `main`, the run's own files included. Repairs by a builder, the merge reviewed by an agent that did not see the work.
+2. Points 1 to 5 of "The merge" with `main`, the run's own files included. Repairs by a builder, the merge reviewed by an agent that did not see the work.
 3. Write `- T15N merge: main <commit>` into the T15N section; `node autobuild/steps/t15n-checks.mjs ready` passes; commit; `resume`; `next`.
 
 ## A wrong migration found by the review
@@ -81,8 +106,8 @@ names, built by an agent on opus before the review's gate runs and reviewed with
 
 ## At closing
 
-The orchestrator adds to `autobuild/FABLE_OWED.md` the reviews of T15NS01, T15NS03, T15NS04, T15NS05, T15NS06, T15NS08 and T15NS09 (tenant isolation and permissions, run on opus at high), proposed as **one** Fable
-reading of the finished track's code with all seven steps named.
+The orchestrator adds to `autobuild/FABLE_OWED.md` the reviews of T15NS01, T15NS03, T15NS03a, T15NS05a, T15NS04, T15NS05, T15NS06, T15NS08 and T15NS09 (tenant isolation and permissions, run on opus at high), proposed as **one** Fable
+reading of the finished track's code with all nine steps named.
 
 ## Validate
 
@@ -95,3 +120,20 @@ reading of the finished track's code with all seven steps named.
 On this checkout: `beside` (typecheck, lint, check and 695 tests), `needs`, `ready`, `k1`, `k4`, `docs` refusing. In a scratch clone with a stand-in for `pnpm`: `verify`, `wait`, `verified` in the build phase, in the review
 phase without and with the reviewer's own run; `k1-time-only` on time, on time with a failed test, failed, and without a fresh entry; `undo1545` refusing after a commit. `undo1545` itself ran on a scratch
 database and touched only its table and row. Not run: `k1own`, `e2e`, a full verify of this plan's steps, any KPI. The hold's order (pause, gate, `next`) was tried by the step critic in a toy repository.
+
+On 24 December 2026, on this checkout: `paths T15NS03a` passes; `needs tax`, `needs invoices`, `ready`, `docs`, `k1`, `verified` refuse with their reasons. In a scratch clone with T15K's branch merged: `needs tax` passes, `replan` accepts
+the plan. Not run: the changed `k1own` and every command that needs a database.
+
+## 24 December 2026: two steps split out, and what `main` changed
+
+After the merge of `main` d156b873f, corrected without a run of any test.
+
+- **T15NS03a** (from T15NS06, and the key from T15NS05): the kind, its texts, the recipients and `notified_at`. `NotificationKindDef.feature` is a `FeatureKey`, so a kind cannot name a missing key: `finance.nexus` moves here with its lists.
+- **T15NS05a** (from T15NS05 and T15NS08): `finance.nexus.acknowledge` with its isolation input, K1 case and the K2 row, which belongs in T15K's `matrix/part-15.test.ts`. New here: without `customize` the audit log shows the rows of alerts with
+  the detail `{}` (`MONEY_SHOWN`), as T15K does for registrations; before, `manageMembers` alone would have shown company and state.
+- T15NS05 keeps `finance.nexus.list`, T15NS06 the job, T15NS08 the K2 cases 2 to 5. Requirements and KPIs stay covered (`spec_steps`). Both new steps: opus high, review opus high, line for Fable.
+- **Protect lists**: `src/invoicing` and `finance/registrations.ts` were named by steps that would start without them, which switches the protection off. T15NS03a names neither; T15NS05a names T15K's files, not `src/invoicing`; the later steps name
+  both. T15I brings more test files (`packages/db/test/documents`, `isolation/part-15-invoicing.test.ts`, `matrix/part-15-invoicing.test.ts`, `packages/db/test/invoicing-settings-table.test.ts`): add them in the hold before T15NS04. New files of `main` are in the lists.
+- **From `main`**: `k1own` uses K1's own configuration; T15NS08 runs `pnpm kpi:k1:selftest --whole` for our new isolation file and adds a list entry only when that run names it (none is due after T15NS01); floating promises are named in every
+  brief; no limit key and no connection use is added, so those lists get no entry; line numbers became headings; the repair of `tools/kpi/test/kpi.test.ts` is in `main`. The screen is track TUI11's: no step builds one and no row is added.
+- The test database is rebuilt before every full verify. No limit was raised and no check left out.
