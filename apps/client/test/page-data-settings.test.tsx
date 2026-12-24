@@ -1,4 +1,4 @@
-// The organisation, staff access, device, billing and legal-entities pages open ready (QNAV2.1 to QNAV2.4): the
+// The organisation, staff access, device, billing, legal-entities, currencies and imports pages open ready (QNAV2.1 to QNAV2.4): the
 // real client router of `src/router.tsx` (set up as in page-data-builder.test.tsx: the API client
 // is a fake, the host is a flag) is rendered with the real shell. The fake API's calls wait for
 // gates the test opens; the organisation page's chunk is held the same way. While a page's data
@@ -43,6 +43,7 @@ const UNIT = 'Head office';
 const STAFF = 'Sam Staff';
 const PLAN = 'Gold plan';
 const COMPANY = 'Acme AB';
+const IMPORT = 'Nightly customers';
 /** What each data call answers. */
 const ANSWERS: Record<string, unknown> = {
   'org.unitsList': {
@@ -85,6 +86,25 @@ const ANSWERS: Record<string, unknown> = {
       },
     ],
     limit: 5,
+  },
+  'importSchedules.list': {
+    items: [
+      {
+        id: 's1',
+        name: IMPORT,
+        connectionId: 'c1',
+        typeId: 't1',
+        mapping: [{ from: '/name', fieldId: 'f1' }],
+        schedule: { every: 'day', minute: 0, hour: 6, timeZone: 'UTC' },
+        version: 1,
+        status: 'active',
+        ownerUserId: 'u1',
+        nextAt: NOW,
+        lastFiredAt: null,
+        lastCode: null,
+        runs: [],
+      },
+    ],
   },
   'money.currencies.list': { enabled: ['NOK'], usable: ['NOK'] },
   'money.context': {
@@ -182,7 +202,7 @@ const GRANTS = {
   manageMembers: true,
   'config.edit.pages': false,
   'config.edit.data': false,
-  'config.edit.workflows': false,
+  'config.edit.workflows': true,
   'config.edit.roles': false,
   'config.publish': false,
 };
@@ -191,7 +211,14 @@ const meOf = (over: Record<string, unknown> = {}) => ({
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
   roles: [],
   grants: GRANTS,
-  features: ['core', 'org.units', 'device.copy', 'money.entities', 'money.currencies'],
+  features: [
+    'core',
+    'org.units',
+    'device.copy',
+    'money.entities',
+    'money.currencies',
+    'imports.scheduled',
+  ],
   permissionsVersion: 1,
   configVersion: 1,
   billingAlert: null,
@@ -212,6 +239,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
     entities: { loading: string; loadFailed: string };
     currencies: { loading: string; loadFailed: string };
   };
+  imports: { loading: string; loadFailed: string };
 };
 
 type PageSpec = {
@@ -288,6 +316,16 @@ const PAGES: PageSpec[] = [
     hasData: (host) => host.querySelector('[data-currency="NOK"]') !== null,
     loading: en.money.currencies.loading,
     failed: en.money.currencies.loadFailed,
+    pending: { role: null, className: 'text-sm text-muted-foreground' },
+  },
+  {
+    name: 'imports',
+    path: '/settings/imports',
+    call: 'importSchedules.list',
+    page: (host) => host.querySelector('[data-slot="imports-page"]'),
+    hasData: (host) => host.textContent?.includes(IMPORT) === true,
+    loading: en.imports.loading,
+    failed: en.imports.loadFailed,
     pending: { role: null, className: 'text-sm text-muted-foreground' },
   },
 ];
@@ -450,6 +488,7 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   // be transformed (`page-data-chunks.test.tsx` holds the chunk back and proves it is one).
   await import('../src/views/settings/legal-entities.tsx');
   await import('../src/views/settings/currencies.tsx');
+  await import('../src/views/settings/imports.tsx');
 }
 
 beforeEach(async () => {
@@ -468,7 +507,7 @@ afterEach(async () => {
   window.history.replaceState(null, '', '/');
 });
 
-/** The calls of the five pages and the chunk, made so far: `[call, count]` of those made. */
+/** The calls of the pages and the chunk, made so far: `[call, count]` of those made. */
 const dataCalls = () => Object.entries(fake.counts).filter(([call]) => CALLS.includes(call));
 
 describe('the organisation, staff access, device, billing and legal-entities routes load their data first', () => {
@@ -536,6 +575,12 @@ describe('the organisation, staff access, device, billing and legal-entities rou
       { spec: PAGES[2], name: 'no customize', me: meOf({ grants: noGrant('customize') }) },
       { spec: PAGES[4], name: 'feature off', me: meOf({ features: ['core'] }) },
       { spec: PAGES[4], name: 'no customize', me: meOf({ grants: noGrant('customize') }) },
+      { spec: PAGES[6], name: 'feature off', me: meOf({ features: ['core'] }) },
+      {
+        spec: PAGES[6],
+        name: 'no workflows grant',
+        me: meOf({ grants: noGrant('config.edit.workflows') }),
+      },
     ] as { spec: PageSpec; name: string; me: unknown }[];
     for (const user of refused) {
       const label = `${user.spec.name}: ${user.name}`;

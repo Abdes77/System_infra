@@ -2042,7 +2042,8 @@
         "api_errors": "API errors",
         "emails_sent": "Emails sent",
         "ai_requests": "AI requests",
-        "ai_tokens": "AI tokens"
+        "ai_tokens": "AI tokens",
+        "datasource_calls": "Calls to outside systems"
       }
     },
     "staff": "Staff",
@@ -3706,6 +3707,318 @@
     }
   },
   "imports": {
-    "menu": "Imports"
+    "menu": "Imports",
+    "title": "Imports",
+    "help": "Records that come in from other systems on a schedule.",
+    "loading": "Loading the imports…",
+    "loadFailed": "The imports could not be loaded.",
+    "refresh": "Refresh",
+    "refreshFailed": "The imports could not be read again. What you see may be out of date.",
+    "empty": "No scheduled imports yet.",
+    "columns": {
+      "name": "Name",
+      "from": "From",
+      "into": "Into",
+      "when": "When",
+      "next": "Next run",
+      "state": "State",
+      "result": "Last result"
+    },
+    "state": {
+      "active": "Active",
+      "paused": "Paused"
+    },
+    "when": {
+      "hour": "Every hour at minute {{minute}}, {{zone}}",
+      "day": "Every day at {{time}}, {{zone}}",
+      "week": "Every {{day}} at {{time}}, {{zone}}",
+      "month": "Every month on day {{day}} at {{time}}, {{zone}}"
+    },
+    "counts": "{{created}} created, {{updated}} updated, {{failed}} failed",
+    "notRun": "Not run yet",
+    "runStatus": {
+      "queued": "Waiting",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "aConnection": "a connection",
+    "anotherMember": "another member",
+    "unseenType": "A record type you cannot see",
+    "unseenField": "A field you cannot see",
+    "fromInto": "From {{from}} into {{into}}",
+    "nextRunAt": "Next run: {{time}}",
+    "runsAsYou": "Runs with your rights.",
+    "runsAs": "Runs with the rights of {{name}}.",
+    "fields": "Fields filled",
+    "currencyOf": "{{field}} (currency)",
+    "matchedBy": "Records matched by",
+    "noTakeOver": "You cannot take over this import: it uses a record type or a field you cannot see.",
+    "runNow": "Run now",
+    "pause": "Pause",
+    "resume": "Resume",
+    "takeOver": "Take over",
+    "delete": "Delete",
+    "runs": {
+      "title": "Last runs",
+      "started": "Started",
+      "state": "State",
+      "created": "Created",
+      "updated": "Updated",
+      "failed": "Failed",
+      "rows": "Rows",
+      "errors": "Errors"
+    },
+    "showErrors": "Show errors",
+    "hideErrors": "Hide errors",
+    "showErrorsOf": "Show errors of the run of {{time}}",
+    "hideErrorsOf": "Hide errors of the run of {{time}}",
+    "errorsLabel": "Errors of the import",
+    "errorsLoading": "Loading the errors…",
+    "errorsNone": "No errors are listed for this run.",
+    "errorsFailed": "The errors could not be loaded.",
+    "errorsNotYours": "Only the person this import ran for can see its errors",
+    "ask": {
+      "remove": {
+        "title": "Delete {{name}}?",
+        "text": "The import stops running and is removed. Records already imported stay."
+      },
+      "takeOver": {
+        "title": "Take over {{name}}?",
+        "text": "It then runs with your rights. A paused import starts."
+      }
+    },
+    "done": {
+      "runNow": "{{name}} was started. Refresh to see how it went.",
+      "pause": "{{name}} is paused.",
+      "resume": "{{name}} is active again.",
+      "takeOver": "{{name}} now runs with your rights.",
+      "remove": "{{name}} is deleted."
+    },
+    "errors": {
+      "rate_limited": "An import can be started by hand six times an hour. Try again later.",
+      "paused": "This import is paused. Resume it first.",
+      "version": "Someone else changed this import. The list was read again.",
+      "notFound": "This import does not exist any more.",
+      "forbidden": "You may not do this.",
+      "general": "That did not work. Try again."
+    },
+    "reason": {
+      "address_not_public": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "body_too_large": {
+        "next": "Change what the import asks for."
+      },
+      "connect_failed": {
+        "next": "Run it again later. If it happens again, check the connection in the settings."
+      },
+      "connection_disabled": {
+        "next": "Switch the connection on in the settings, under Connections, then check the import and resume or run it."
+      },
+      "connection_missing": {
+        "next": "Choose another connection for this import, or delete the import."
+      },
+      "connector_off": {
+        "next": "Ask an administrator to switch this type of connection on again."
+      },
+      "credentials_in_url": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "dns_failed": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "header_not_allowed": {
+        "next": "Change what the import asks for."
+      },
+      "host_blocked": {
+        "next": "Ask an administrator about this address."
+      },
+      "host_not_allowed": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "invalid_input": {
+        "next": "Change what the import asks for."
+      },
+      "invalid_param": {
+        "next": "Change what the import asks for."
+      },
+      "ip_literal": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "oauth_bad_answer": {
+        "next": "Connect the connection again in the settings, under Connections, then run the import again."
+      },
+      "oauth_no_refresh_token": {
+        "next": "Connect the connection again in the settings, under Connections, then run the import again."
+      },
+      "oauth_not_configured": {
+        "next": "Ask the people who run the platform to set it up."
+      },
+      "oauth_not_connected": {
+        "next": "Connect the connection again in the settings, under Connections, then run the import again."
+      },
+      "oauth_refresh_busy": {
+        "next": "Run the import again in a moment."
+      },
+      "oauth_refresh_failed": {
+        "next": "Connect the connection again in the settings, under Connections, then run the import again."
+      },
+      "operation_not_allowed": {
+        "next": "Change what the import asks for."
+      },
+      "port": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "response_too_large": {
+        "next": "Change the import so that it asks the outside system for less."
+      },
+      "response_unreadable": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "scheme": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "secret_unknown": {
+        "next": "Enter the secrets of the connection again in the settings, under Connections."
+      },
+      "secrets_unavailable": {
+        "next": "Then run the import again."
+      },
+      "self_host": {
+        "next": "Use a connection to another system."
+      },
+      "timeout": {
+        "next": "Run it again later. If it happens again, check the connection in the settings."
+      },
+      "tls": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "too_large": {
+        "next": "Change the import so that it asks the outside system for less."
+      },
+      "too_many_redirects": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "upstream_invalid": {
+        "next": "Check the format, the place of the rows and the columns of the import."
+      },
+      "upstream_status": {
+        "next": "Check the connection in the settings, under Connections, then run the import again."
+      },
+      "workspace_read_only": {
+        "text": "The workspace can only be read at the moment.",
+        "next": "The imports start again once the workspace can be changed. Check the billing."
+      },
+      "feature_off": {
+        "text": "A feature that this import needs is switched off.",
+        "next": "Ask an administrator to switch it on again."
+      },
+      "owner_gone": {
+        "text": "The person this import ran for no longer has access to the workspace.",
+        "next": "Take over the import, so that it runs with your rights."
+      },
+      "owner_no_grant": {
+        "text": "The person this import ran for may no longer manage imports.",
+        "next": "Take over the import, or give that person the right again."
+      },
+      "connection_changed": {
+        "text": "The connection was changed after this import was set up.",
+        "next": "Check that the connection still points to the right system, then resume or take over the import."
+      },
+      "unknown_connection": {
+        "text": "The connection of this import does not exist.",
+        "next": "Choose another connection for this import, or delete the import."
+      },
+      "unknown_type": {
+        "text": "The record type of this import is not available to the person it runs for.",
+        "next": "Check the record type and who may see it."
+      },
+      "unknown_field": {
+        "text": "A field that this import fills is not available to the person it runs for.",
+        "next": "Change the fields of the import, or check who may see them."
+      },
+      "field_unsupported": {
+        "text": "A field that this import fills cannot be filled by an import.",
+        "next": "Remove the field from the import."
+      },
+      "field_computed": {
+        "text": "A field that this import fills is calculated by the platform.",
+        "next": "Remove the field from the import."
+      },
+      "field_readonly": {
+        "text": "The person this import runs for may not write one of its fields.",
+        "next": "Remove the field from the import, or change the rights."
+      },
+      "duplicate_field": {
+        "text": "The import fills one field twice.",
+        "next": "Remove one of the two."
+      },
+      "part_mismatch": {
+        "text": "A currency is mapped to a field that has no currency.",
+        "next": "Change the fields of the import."
+      },
+      "forbidden": {
+        "text": "The person this import runs for may not write these records.",
+        "next": "Change that person's rights, or take over the import."
+      },
+      "pointer_invalid": {
+        "text": "A place in the answer is not written correctly.",
+        "next": "Correct the places of the rows and fields."
+      },
+      "match_unusable": {
+        "text": "The field used to find records cannot be used for that.",
+        "next": "Choose another field to match by."
+      },
+      "match_not_indexed": {
+        "text": "Records cannot be found by the match field, because it is not indexed.",
+        "next": "Mark the field as indexed, or choose another one."
+      },
+      "match_missing": {
+        "text": "A row has no value to find its record by.",
+        "next": "Check the data in the outside system."
+      },
+      "ambiguous_match": {
+        "text": "More than one record has the value a row is matched by.",
+        "next": "Remove the duplicates, or match by another field."
+      },
+      "too_many_rows": {
+        "text": "The outside system answered more rows than one import takes.",
+        "next": "Change the import so that it asks the outside system for less."
+      },
+      "no_rows": {
+        "text": "The outside system answered no rows.",
+        "next": "Check in the outside system that there is something to import."
+      },
+      "quota_exceeded": {
+        "text": "The workspace has no room for more records.",
+        "next": "Remove records or change the plan."
+      },
+      "still_running": {
+        "text": "The import before this one was still running.",
+        "next": "Nothing to do: the next run takes place as planned."
+      },
+      "failed": {
+        "text": "The import did not work.",
+        "next": "Run it again. If it fails again, contact support."
+      },
+      "invalid_schedule": {
+        "text": "The time of this schedule cannot be used.",
+        "next": "Change when the import runs."
+      },
+      "row_data": {
+        "text": "A row could not be imported.",
+        "next": "Check the data in the outside system."
+      },
+      "http": {
+        "text": "The sign-in service of the connection did not work for a moment.",
+        "next": "Run the import again later."
+      },
+      "unknown": {
+        "text": "The import did not start.",
+        "next": "Run it again. If it happens again, contact support."
+      }
+    }
   }
 }

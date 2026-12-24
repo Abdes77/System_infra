@@ -55,3 +55,23 @@ export const currenciesPage = {
     component: () => (isAppHost() ? <NotFound /> : <CurrenciesChunk />),
   },
 } as const;
+
+const ImportsChunk = pageChunk(
+  () => import('./imports'),
+  (m) => m.ImportsPage,
+);
+const IMPORTS_PATH = '/settings/imports';
+
+export const importsPage = {
+  path: IMPORTS_PATH,
+  labelKey: 'imports:menu',
+  feature: 'imports.scheduled',
+  grant: 'config.edit.workflows',
+  route: {
+    path: IMPORTS_PATH,
+    gcTime: 0,
+    loader: () => ImportsChunk.load(),
+    pendingComponent: chunkPending('imports', 'loading'),
+    component: () => (isAppHost() ? <NotFound /> : <ImportsChunk />),
+  },
+} as const;
