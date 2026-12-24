@@ -67,6 +67,7 @@ import {
   type OutboxEvent,
   RESTORE_SWAP_SQL,
   type Row,
+  type TenantDb,
   type TenantWriteTx,
   TransactionTimeoutError,
 } from '@erp/db';
@@ -577,7 +578,7 @@ const WRITERS_TRIES = 20;
  * that saves). A lock not granted later on, in a hook say, is an error as any other. After the last try the run stays in its phase (`swap_busy`) and is resumed.
  */
 async function swapOnce(
-  db: ReturnType<typeof getTenantDb>,
+  db: TenantDb,
   ctx: PhaseContext,
   known: readonly string[],
 ): Promise<SwapOutcome> {
