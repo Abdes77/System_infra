@@ -17,7 +17,7 @@ branches, not in `main` and not merged here. T14N (9e3ecdf78) has one step built
 | 9 | T18LS04 | opus, high | after T15D's registry and store rules | documents.registry documents.store | `dropSystem`, `document_posted` |
 | 8a | T18LS04c | opus, high | after T15D's registry | documents.registry | `TYPED_TABLES`, `mapAll` |
 | 8b | T18LS04b | opus, high | free (moved before T18LS04 on 23 December: `systemReader` is exported already, `documents.ts` was read for its style only) | none of its own | `lockDocument`, `readChildren`, `insertSystemRows`, `writeSystemColumns` |
-| 11 | T18LS06 | opus, high | after T15D's numbers, T14F, T14N | T14F T14N documents.registry documents.store documents.numbers | field type `legalEntity`; `{FY}`, `raiseCounter`; registry; `takePostingNumber`, `at: 'post'` |
+| 11 | T18LS06 | opus, high | after T15D's numbers, T14F, T14N | T14F T14N documents.registry documents.store (its numbering rule moved to T18LS09 on 24 December) | field type `legalEntity`; `{FY}`, `raiseCounter`; registry; `takePostingNumber`, `at: 'post'` |
 | 12 | T18LS17 | sonnet, medium | after the steps before it | T12D | `TypeRule.actions` |
 | 13 | T18LS07b | opus, high | after the steps before it | T14K documents.system | pack seams; `insertSystemRows` |
 | 14 | T18LS09 | opus, high | after the steps before it | T12D T14K T14N documents.system documents.numbers finance.periods | `allows`, packs, `{FY}`, system writes, `takePostingNumber`, `assertPeriodOpen` |
@@ -79,7 +79,7 @@ everything that depends on it with it. So the orchestrator stops the run **befor
 | T18LS12a | `documents.guards` | T15D |
 | T18LS03 | `documents.registry`, `documents.store` | T15D |
 | T18LS04b | `documents.registry`, `documents.store` (T18LS04 follows it now) | T15D |
-| T18LS04 | `documents.system`, `documents.numbers` as well | T15D; T14F and T14N came with dd8c54001 |
+| T18LS17 | `documents.system`, and before T18LS09 `documents.numbers` | T15D; T14F and T14N came with dd8c54001 |
 | T18LS07b | `finance.periods` | T15D (likely there long before) |
 | T18LS23 | `closed.T15D`, `closed.T14N`, `closed.T14F` | their closed branches, or `main` |
 | T18LS21 | everything, and the last state of `main` | so that the readings are of what ships |

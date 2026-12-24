@@ -1586,7 +1586,7 @@
         "Q18.24"
       ],
       "checks": [
-        "node autobuild/steps/t18l-checks.mjs needs T14F T14N documents.registry documents.store documents.numbers",
+        "node autobuild/steps/t18l-checks.mjs needs T14F T14N documents.registry documents.store",
         "node autobuild/steps/t18l-checks.mjs verified T18LS06",
         "grep -q '^- T18LS06:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS06:\"; exit 1; }",
         {
@@ -1990,8 +1990,12 @@
         "node autobuild/steps/t18l-checks.mjs verified T18LS09",
         "grep -q '^- T18LS09:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS09:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/server/test/ledger packages/permissions/test/contract",
+          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/server/test/ledger packages/permissions/test/contract packages/server/test/crm-template.test.ts packages/config/test/templates",
           "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm seed:templates",
+          "timeout_s": 300
         }
       ],
       "protect": [
@@ -2085,10 +2089,29 @@
         "packages/db/migrations",
         "apps",
         "e2e",
-        "templates",
         "packages/country-packs",
         "packages/ledger",
-        "autobuild/steps/t18l-checks.mjs"
+        "autobuild/steps/t18l-checks.mjs",
+        "templates/crm/objects/ledger_account.json",
+        "templates/crm/objects/ledger_line.json",
+        "templates/crm/objects/ledger_cost_center.json",
+        "templates/crm/objects/ledger_project.json",
+        "templates/crm/objects/company.json",
+        "templates/crm/objects/contact.json",
+        "templates/crm/objects/deal.json",
+        "templates/crm/objects/inbox_conversation.json",
+        "templates/crm/objects/inbox_message.json",
+        "templates/crm/objects/interaction.json",
+        "templates/crm/objects/lead.json",
+        "templates/crm/objects/navigation.json",
+        "templates/crm/objects/note.json",
+        "templates/crm/objects/pages.json",
+        "templates/crm/objects/print_templates.json",
+        "templates/crm/objects/quote.json",
+        "templates/crm/objects/roles.json",
+        "templates/crm/objects/schedule_booking.json",
+        "templates/crm/objects/task.json",
+        "templates/crm/template.json"
       ],
       "skip_verify": true,
       "review": {
