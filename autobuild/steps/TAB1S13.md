@@ -52,3 +52,4 @@ The track is measured on its final code and described: what the engine does, how
 ## Noted during the run
 
 - `docs/acceptance/suites.json`: TAB1S10 saw `frozen:reviewed` fail (the review of TAB1S11 did not exist yet, and the checkout was shallow) and put the older recorded pass back. That line is therefore not a reading of this track. Run the suite again here and record what it really gives, pass or fail; never copy an older result over a newer one. The checkout has its full history now.
+- KTB 3 and KTB 4 were measured again by the repair step TAB1S12b; where this brief says "the reading of TAB1S12", that newer one is meant. If KTB 4 is still missed, every document says so.

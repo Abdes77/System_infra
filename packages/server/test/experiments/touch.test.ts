@@ -186,6 +186,42 @@ describe.each([
     expect((await known())?.versions[1]?.dropCode).toBe('price_floor');
   });
 
+  it('nobody who asks after it hears an older list, also when callers waited behind a read', async () => {
+    const { kind, id, test } = await planted(home);
+    /** Each read holds back what the rows said when it began. */
+    const ends: (() => void)[] = [];
+    const read = async () => {
+      const row = await home.read(id);
+      await new Promise<void>((resolve) => ends.push(resolve));
+      return [openTestOf(row, home.scope) as OpenTest];
+    };
+    const undo = openSeamForTests({ platform: read, tenant: read });
+    const begun = (n: number) => vi.waitFor(() => expect(ends).toHaveLength(n));
+    const code = async (list: Promise<readonly OpenTest[]>) =>
+      (await list)[0]?.versions[1]?.dropCode ?? null;
+    try {
+      const running = code(home.open());
+      await begun(1);
+      const waiting = code(home.open(true));
+      expect(await report(home, { kind, test })).toBe('dropped');
+      // All three share a read: it begins after the call of the one with `fresh`.
+      const after = [home.open(true), home.open(), home.open()].map(code);
+      await begun(2);
+      // The one from before the touch ends first, and those who waited behind it read anew.
+      ends[0]?.();
+      expect(await running).toBeNull();
+      await begun(3);
+      ends[2]?.();
+      expect(await waiting).toBe('price_floor');
+      ends[1]?.();
+      expect(await Promise.all(after)).toEqual(['price_floor', 'price_floor', 'price_floor']);
+      expect(await code(home.open())).toBe('price_floor');
+      expect(ends).toHaveLength(3);
+    } finally {
+      undo();
+    }
+  });
+
   it('a `never` limit wants the return of a winner that is watched, once', async () => {
     const { kind, id, row, test } = await planted(home, {
       state: 'watching',

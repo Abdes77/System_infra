@@ -225,9 +225,9 @@
     "detail": "list 0.9724 (p95 31.31 ms with, 32.20 ms without; p50 23.39 ms and 23.47 ms; 27.02 and 27.03 statements a timed call), home 0.9655 (p95 82.39 ms with, 85.33 ms without; p50 68.01 ms and 68.57 ms; 180.29 and 180.29 statements a timed call); 208 statements for a list and a home page (8 requests) without open tests, 208 with (0 that came only then); 5,000 deals, 200 platform tests, 20 of the tenant, 40 blocks, 2,000 calls per state and load; 0 imports outside the list, a planted one found"
   },
   "KTB4": {
-    "value": 19.4,
+    "value": 6.52,
     "target": "ask: p95 at most 10 ms with 5,000 tenants, 10,000 tenant tests, 200 open platform tests and 10,000,000 units, with the kept list and with a fresh one",
-    "pass": false,
-    "detail": "ask, 8 at a time: kept list p95 2.50 ms (p50 1.02 ms, longest 10.85 ms), fresh list p95 19.39 ms (p50 12.25 ms, longest 37.47 ms), of which the list alone p95 9.74 ms; a tenant's tests p95 11.96 ms (p50 7.28 ms, longest 38.29 ms); 5,000 tenants, 10,000 tenant tests, 200 open platform tests, 10,000,000 units (3.05 GB with indexes, written in 113 s); one unit is found by Index Scan on experiment_units_pkey, 5 pages, 0.035 ms"
+    "pass": true,
+    "detail": "ask, 8 at a time: kept list p95 1.97 ms (p50 0.72 ms, longest 21.52 ms), fresh list p95 6.52 ms (p50 4.16 ms, longest 41.38 ms), of which the list alone p95 4.04 ms; a tenant's tests p95 10.08 ms (p50 4.66 ms, longest 24.98 ms); 5,000 tenants, 10,000 tenant tests, 200 open platform tests, 10,000,000 units (3.05 GB with indexes, written in 90 s); one unit is found by Index Scan on experiment_units_pkey, 5 pages, 0.026 ms"
   }
 }

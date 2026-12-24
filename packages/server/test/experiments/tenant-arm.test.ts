@@ -349,6 +349,20 @@ describe('a stage the unit kept', () => {
     expect(await ask(A, test, unit, 3), 'a stage the test does not have').toMatchObject(anew);
   });
 
+  it('that this process does not know is read now, also while a read of the list hangs', async () => {
+    const test = await makeTest(A);
+    // The list kept here has the first stage only.
+    expect(given(await ask(A, test, visitorOf(test)))).toEqual(DRAWN);
+    const stages = [...test.stages, stage(2, { a: 2_000, b: 8_000 })];
+    await change(A, test.id, { stages });
+    const unit = visitorOf({ ...test, stages }, 'b', 2);
+    void openTenantTests({ ...A.db, read: never }, { fresh: true });
+    await new Promise((resolve) => setImmediate(resolve));
+    const begun = performance.now();
+    expect(await ask(A, test, unit, 2)).toMatchObject({ version: 'b', stage: 2, share: 8_000 });
+    expect(performance.now() - begun).toBeLessThan(1_000);
+  });
+
   it('is what the caller notes, and what is stored holds', async () => {
     const test = await makeTest(A);
     const [unit, late] = [visitorOf(test), visitorOf(test)];

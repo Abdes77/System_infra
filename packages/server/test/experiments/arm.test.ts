@@ -8,9 +8,10 @@ import { checkFacts } from '@erp/experiment-rules';
 import { drawArm, type OpenTest, type VersionKey } from '@erp/experiments';
 import { type Arm, armFor, forgetOpenTests, type TestRow } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tenantTakesPart } from '../../src/experiments/arm.ts';
 import type { TestKind } from '../../src/experiments/kinds.ts';
-import { openSeamForTests } from '../../src/experiments/open.ts';
-import { policySeamForTests } from '../../src/experiments/policy.ts';
+import { openSeamForTests, openTests } from '../../src/experiments/open.ts';
+import { policyOf, policySeamForTests } from '../../src/experiments/policy.ts';
 import { dbFaults } from './faulty-db.ts';
 import {
   changePlatformTest,
@@ -470,6 +471,96 @@ describe('what fails or never answers', { timeout: 20_000 }, () => {
     expect(answers[3]).toEqual(NONE);
     expect(answers[2]).toMatchObject({ version: 'a', ref: 'now', counts: null });
     expect(notes()).toEqual([]);
+  });
+
+  /** A company that takes part. */
+  async function company(): Promise<string> {
+    const { tenantId } = await createTestTenant();
+    tenants.push(tenantId);
+    await grantTenantFeature(tenantId, 'experiments.core');
+    return tenantId;
+  }
+  /** Begins a read of everything an ask for the company needs, and none of them ever ends. */
+  async function hangAll(test: OpenTest, tenantId: string): Promise<void> {
+    dbFaults.unreadable = 'hangs';
+    void openTests({ fresh: true });
+    void policyOf(test.kind, { fresh: true });
+    void tenantTakesPart(tenantId, { fresh: true });
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+    dbFaults.unreadable = false;
+  }
+
+  it('reads that hang once take nothing from the asks with `fresh` that come after them', async () => {
+    const test = await makeTest();
+    const tenantId = await company();
+    const [known, one, two] = [visitorOf(test), visitorOf(test), visitorOf(test)];
+    expect(given(await ask(test, known, { tenantId }))).toEqual(DRAWN);
+    await hangAll(test, tenantId);
+    // One read after the other hangs, and what is left is enough for the draw and the facts.
+    const begun = performance.now();
+    const answers = await Promise.all(
+      [one, two].map((unit) => ask(test, unit, { tenantId, fresh: true })),
+    );
+    expect(performance.now() - begun).toBeLessThan(1_300);
+    expect(answers.map(given)).toEqual([DRAWN, DRAWN]);
+    // From then on nobody waits.
+    const next = performance.now();
+    expect(given(await ask(test, known, { tenantId, fresh: true }))).toEqual(DRAWN);
+    expect(performance.now() - next).toBeLessThan(250);
+  });
+
+  it('never answers an ask with `fresh` by what was read before it, however late the new read is', async () => {
+    const test = await makeTest();
+    const tenantId = await company();
+    const unit = visitorOf(test);
+    expect(given(await ask(test, unit, { tenantId }))).toEqual(DRAWN);
+    // A read that began before the drop ends after it, while asks wait.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let begun = 0;
+    let isLate = false;
+    openSeamForTests({
+      platform: async () => {
+        begun += 1;
+        if (isLate) return never();
+        const list = (await platformApi().experiments_open()).map(({ goals: _, ...row }) => ({
+          ...row,
+          scope: 'platform' as const,
+        }));
+        if (begun === 2) await gate;
+        return list;
+      },
+    });
+    expect(given(await ask(test, unit, { tenantId }))).toEqual(DRAWN);
+    const old = openTests({ fresh: true });
+    await vi.waitFor(() => expect(begun).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await platformApi().experiment_touch(test.kind, test.id, 'b', 'price_floor', true, null);
+    const waiting = ask(test, unit, { tenantId, fresh: true });
+    release();
+    const isDropped = (list: readonly OpenTest[]) =>
+      list.find(({ id }) => id === test.id)?.versions[1]?.droppedAt !== null;
+    expect(isDropped(await old)).toBe(false);
+    expect(given(await waiting)).toEqual(['a', 'b', 'dropped']);
+
+    // Late for good: nothing with `fresh`, the version in use without it, both in time.
+    isLate = true;
+    now += 10_100;
+    for (const _ of [1, 2]) {
+      const [none, again, inUse] = await inTime(
+        () => ask(test, unit, { tenantId, fresh: true }),
+        () => ask(test, unit, { tenantId, fresh: true }),
+        () => ask(test, unit, { tenantId }),
+      );
+      expect([none, again]).toEqual([NONE, NONE]);
+      expect(given(inUse as Arm)).toEqual(OLD);
+    }
+    isLate = false;
+    const [back] = await inTime(() => ask(test, unit, { tenantId, fresh: true }));
+    expect(given(back as Arm)).toEqual(['a', 'b', 'dropped']);
   });
 
   it('holds what is in use to the limits of the code when no list can be read, else gives nothing', async () => {

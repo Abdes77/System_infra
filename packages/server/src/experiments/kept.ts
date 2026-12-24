@@ -15,12 +15,19 @@ export type Kept<T extends object> = T & { readonly readAt: string };
 export const KEPT_MS = 10_000;
 /** One cache keeps so many answers; the one asked for longest ago goes first. */
 const MAX_KEPT = 1_000;
+/** How long a fresh caller waits at most for another read to end before its own begins. */
+const MAX_WAIT_MS = 1_000;
+/** Of the time the caller has itself that wait takes no more than this part: the rest is for the read. */
+const WAIT_PART = 1 / 4;
 
 /** How a thing is asked for. */
 export interface ReadOpts {
-  /** Read now, and throw when that fails. */
+  /** An answer whose read begins after this call, shared by all who wait for it; throws when that fails. */
   fresh?: boolean;
-  /** A read that takes longer counts as failed. It goes on, and whoever asks later may get it. */
+  /**
+   * Counts from the call and ends the wait of this caller only: for him the read counts as failed.
+   * It goes on, and whoever asks later may get it.
+   */
   withinMs?: number;
 }
 
@@ -34,6 +41,16 @@ interface Slot<T extends object> {
   kept: (Read & { answer: Kept<T> }) | null;
   /** The newest read that is still running. */
   running: (Read & { answer: Promise<Kept<T>> }) | null;
+  /** The read that fresh callers wait for and that has not begun yet. */
+  next: Next<T> | null;
+}
+interface Next<T extends object> {
+  answer: Promise<Kept<T>>;
+  begin(): void;
+  /** Lets it begin after `ms` at the latest. */
+  within(ms: number): void;
+  /** Gives the waiting callers the answer of a read that has just begun. */
+  settle(begun: Promise<Kept<T>>): void;
 }
 /** What is read, and how. */
 export interface Source<T extends object> {
@@ -73,7 +90,10 @@ export function reportFailed(error: unknown, name: string, what: string): void {
   );
 }
 
-/** Begins a read now. Its answer is kept, unless one of a read that began later is kept already. */
+/**
+ * Begins a read now, also for the callers who wait for the next one. Its answer is kept, unless one
+ * of a read that began later is kept already.
+ */
 function begin<T extends object>(
   slot: Slot<T>,
   source: Source<T>,
@@ -91,12 +111,66 @@ function begin<T extends object>(
       reportFailed(error, source.name, `${source.what} not read`);
       throw error;
     } finally {
-      if (slot.running?.no === no) slot.running = null;
+      if (slot.running?.no === no) {
+        slot.running = null;
+        slot.next?.begin();
+      }
     }
   };
   // One step later, so that `running` is set before the read can end.
-  slot.running = { no, at, answer: Promise.resolve().then(run) };
-  return slot.running;
+  const running = { no, at, answer: Promise.resolve().then(run) };
+  slot.running = running;
+  slot.next?.settle(running.answer);
+  return running;
+}
+
+/**
+ * The read all who ask from now on share until it begins. When none runs that is at the end of this
+ * turn of the event loop, else when the running one ends, well or not, or after `within` beside it.
+ */
+function nextRead<T extends object>(slot: Slot<T>, source: Source<T>): Next<T> {
+  let resolveWith: (answer: Promise<Kept<T>>) => void = () => {};
+  const answer = new Promise<Kept<T>>((resolve) => {
+    resolveWith = resolve;
+  });
+  const start = () => {
+    begin(slot, source);
+  };
+  const turn = slot.running ? undefined : setImmediate(start);
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  let shortest = turn ? 0 : Number.POSITIVE_INFINITY;
+  return {
+    answer,
+    begin: start,
+    within(ms) {
+      // One that was set before and is not longer ends first.
+      if (ms >= shortest) return;
+      shortest = ms;
+      timers.push(setTimeout(start, ms));
+    },
+    settle(begun) {
+      clearImmediate(turn);
+      for (const timer of timers) clearTimeout(timer);
+      slot.next = null;
+      resolveWith(begun);
+    },
+  };
+}
+
+/**
+ * The answer of a read that begins after this call; the one place that says when a fresh read begins.
+ * A read that hangs holds nobody up for longer than `MAX_WAIT_MS`, and nobody for more than a part of
+ * his own time: who has 1.5 seconds for several reads must not lose them all to one that hangs.
+ */
+function freshAnswer<T extends object>(
+  slot: Slot<T>,
+  source: Source<T>,
+  withinMs = Number.POSITIVE_INFINITY,
+): Promise<Kept<T>> {
+  slot.next ??= nextRead(slot, source);
+  const { answer, within } = slot.next;
+  within(Math.min(MAX_WAIT_MS, withinMs * WAIT_PART));
+  return answer;
 }
 
 async function answerOf<T extends object>(
@@ -116,7 +190,7 @@ async function answerOf<T extends object>(
       throw error;
     }
   };
-  if (fresh) return inTime(begin(slot, source).answer);
+  if (fresh) return inTime(freshAnswer(slot, source, withinMs));
   if (slot.kept && isYoung(slot.kept)) return slot.kept.answer;
   // A read that hangs holds up those who came in its first 10 seconds, not everybody.
   const running = slot.running && isYoung(slot.running) ? slot.running : begin(slot, source);
@@ -133,22 +207,24 @@ export interface KeptReads<T extends object> {
   (key: string, source: Source<T>, opts?: ReadOpts): Promise<Kept<T>>;
   /**
    * The next call reads anew. A read that began before writes its answer into the slot that is gone
-   * here, so it cannot bring the old one back.
+   * here, so it cannot bring the old one back. Those who wait there for the next read get it: it
+   * begins after this call, and nobody who asks later joins them.
    */
   forget(key: string): void;
 }
 
 /**
- * A cache of its own. What it answers for a key is at most 10 seconds old. `fresh` begins a read now
- * and throws when it fails. Without it a failed read answers the one before it, which its `readAt`
- * shows, and the next call reads again; only without such an answer the failure is thrown.
+ * A cache of its own. What it answers for a key is at most 10 seconds old. `fresh` answers what a
+ * read says that began after the call, and throws when that read fails; those who wait for it share
+ * it. Without `fresh` a failed read answers the one before it, which its `readAt` shows, and the next
+ * call reads again; only without such an answer the failure is thrown.
  */
 export function keptReads<T extends object>(): KeptReads<T> {
   /** The key asked for longest ago first. */
   const slots = new Map<string, Slot<T>>();
   forgets.push(() => slots.clear());
   const ask = (key: string, source: Source<T>, opts: ReadOpts = {}): Promise<Kept<T>> => {
-    const slot = slots.get(key) ?? { kept: null, running: null };
+    const slot = slots.get(key) ?? { kept: null, running: null, next: null };
     slots.delete(key);
     slots.set(key, slot);
     if (slots.size > MAX_KEPT) {

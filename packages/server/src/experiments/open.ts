@@ -39,9 +39,10 @@ const platform = keptReads<readonly OpenTest[]>();
 const tenants = keptReads<readonly OpenTest[]>();
 
 /**
- * The open tests of the platform, at most 10 seconds old in this process. `fresh` begins a read now
- * and throws when it fails. Without it a failed read answers the list before it, which its `readAt`
- * shows, and the next call reads again; only without such a list the failure is thrown.
+ * The open tests of the platform, at most 10 seconds old in this process. `fresh` answers a list whose
+ * read began after the call, and throws when that read fails; those who wait for it share it. Without
+ * `fresh` a failed read answers the list before it, which its `readAt` shows, and the next call reads
+ * again; only without such a list the failure is thrown.
  */
 export function openTests(opts: ReadOpts = {}): Promise<OpenTests> {
   const source = {
