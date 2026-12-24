@@ -2,10 +2,12 @@
 // hostname leads to A's site and to nothing of B: also with B's ids written wherever A can write
 // them (a name for B's site, a site with the id of B's site, pointers and decisions that name B's
 // rows), with both asked through one gate, whose kept answers must not mix, and with a preview name
-// sent (`x-tenant`, `__tenant`), which counts for nothing here. Tenants of this file only.
-import { platformApi } from '@erp/db';
+// sent (`x-tenant`, `__tenant`), which counts for nothing here. What a visit led to (step S05) is
+// written, withdrawn, erased and forgotten in its own tenant only. Tenants of this file only.
+import { getTenantDb, platformApi, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   listDomainsOn,
@@ -13,12 +15,16 @@ import {
   requestDomainOn,
   verifyDomainOn,
 } from '../../src/custom-domains.ts';
+import { registerServerJobs } from '../../src/index.ts';
 import { hostnameOf, previewAllowed, previewTenantOf } from '../../src/middleware/host.ts';
 import {
+  changeSiteOutcome,
   claimSiteSubdomain,
   createSiteGate,
+  eraseSitePerson,
   isActiveSiteAddress,
   type LiveSite,
+  recordSiteOutcome,
   releaseSiteSubdomain,
   resolveSiteHost,
   type SiteGate,
@@ -26,6 +32,9 @@ import {
   siteDomainsOn,
   siteHostResolver,
 } from '../../src/sites/index.ts';
+import { SITES_FORGET_JOB } from '../../src/sites/jobs.ts';
+import { fakeVisitors } from '../../src/sites/testing.ts';
+import { inChange, outcome, outcomeById, outcomesOf } from '../sites/seams-support.ts';
 import {
   decisionStatement,
   liveStatement,
@@ -283,5 +292,91 @@ describe("K1: a website's names are changed by their own tenant only", () => {
     expect(await rowsOf(b)).toEqual(before);
     expect(asked).toContain(dueA);
     expect(asked.filter((h) => h === dueB || h === b.own)).toEqual([]);
+  });
+});
+
+describe("K1: what a visit led to is its own tenant's", () => {
+  const visitors = fakeVisitors();
+  afterAll(async () => {
+    visitors.restore();
+    resetJobs();
+    await closeJobsHarness();
+  });
+
+  /** Everything two rows of two tenants can share: the site's id, visitor, source, record, lead. */
+  const same = {
+    siteId: newId(),
+    visitorId: newId(),
+    sourceId: newId(),
+    typeId: newId(),
+    recordId: newId(),
+    landingUrl: 'https://www.example.test/offer?utm_source=paper&gclid=Click987',
+    consent: 'granted' as const,
+  };
+  beforeAll(async () => {
+    await visitors.add(same.siteId, same.visitorId);
+    for (const s of [a, b]) await makeSite(s.t, { siteId: same.siteId });
+  });
+  const recordFor = (s: Side, over = {}) =>
+    inChange(s.t, (tx) =>
+      recordSiteOutcome(tx, { ...outcome({ ...s, ...same }), ...same, ...over }),
+    );
+
+  it("the withdrawal, the erasure and the job for A leave B's rows alone, with the very same ids", async () => {
+    const theirs = await recordFor(b);
+    const booking = await recordFor(b, { via: 'booking', kind: 'booking', recordId: newId() });
+    const lead = { typeId: same.typeId, recordId: same.recordId };
+    await inChange(b.t, (tx) => changeSiteOutcome(tx, booking.id, { lead }));
+    const before = await outcomesOf(b.t);
+    expect(before).toHaveLength(2);
+
+    // One source for both tenants: two rows, not a repeat that hands A the id of B's.
+    const mine = await recordFor(a);
+    expect(mine).toMatchObject({ repeated: false });
+    expect(mine.id).not.toBe(theirs.id);
+    expect(await outcomeById(a.t, mine.id)).toMatchObject({ consent: 'granted' });
+    const { siteId, visitorId } = same;
+    for (const all of [false, true]) {
+      await visitors.takeBack(getTenantDb(a.t.tenantId), { siteId, visitorId, all });
+      expect(await outcomesOf(b.t)).toEqual(before);
+    }
+    expect(await outcomeById(a.t, mine.id)).toMatchObject({ consent: 'denied', visitor_id: null });
+
+    // The job first: the erasure takes the record's ids as well.
+    registerServerJobs();
+    await setFeatures(a.t.tenantId, { core: true });
+    await inChange(a.t, (tx) =>
+      writeEvent(tx, {
+        topic: 'record.deleted',
+        payload: { ...lead, id: same.recordId, version: 2 },
+      }),
+    );
+    const ran = await runJobsUntilIdle({ tenantIds: [a.t.tenantId] });
+    expect(ran.filter((r) => r.job === SITES_FORGET_JOB).map((r) => r.outcome)).toEqual(['done']);
+    expect(await outcomeById(a.t, mine.id)).toMatchObject({
+      record_id: null,
+      lead_record_id: null,
+    });
+    expect(await outcomesOf(b.t)).toEqual(before);
+
+    const again = await recordFor(a, { sourceId: newId() });
+    await inChange(a.t, (tx) => eraseSitePerson(tx, same.typeId, same.recordId));
+    expect(await outcomeById(a.t, again.id)).toMatchObject({ record_id: null, landing: null });
+    expect(await outcomesOf(b.t)).toEqual(before);
+  });
+
+  it("A cannot change B's outcome, nor record one for B's site", async () => {
+    const theirs = await recordFor(b, { sourceId: newId() });
+    const before = await outcomesOf(b.t);
+    await expect(
+      inChange(a.t, (tx) => changeSiteOutcome(tx, theirs.id, { takenBack: true })),
+    ).rejects.toMatchObject({ code: 'no_outcome' });
+    const only = await makeSite(b.t);
+    const count = (await outcomesOf(a.t)).length;
+    await expect(
+      recordFor(a, { siteId: only.siteId, sourceId: newId(), visitorId: null }),
+    ).rejects.toMatchObject({ code: '23503' });
+    expect(await outcomesOf(a.t)).toHaveLength(count);
+    expect(await outcomesOf(b.t)).toEqual(before);
   });
 });

@@ -1,0 +1,106 @@
+// Every process that needs the seams of the websites has the same ones (track TWS1, step S05). Each
+// process of the list below is started as a child process of its own, loads what the real one loads
+// and prints `siteSeamKeys()`. A seam only one of them has would be an erasure or a withdrawal that
+// goes through half of the tables, without an error.
+import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const root = resolve(__dirname, '../../../..');
+
+interface SeamProcess {
+  name: string;
+  /** The folder under apps/ it is, or stands for. */
+  app: string;
+  /** What it runs before it prints its keys; paths from the repository's root. */
+  loads: string;
+}
+
+/** The processes that need the seams. S08b adds apps/site. */
+const PROCESSES: readonly SeamProcess[] = [
+  {
+    name: 'apps/client',
+    app: 'client',
+    loads: `await import('./apps/client/server/hosted.ts');`,
+  },
+  {
+    name: 'the job runner',
+    app: 'worker',
+    loads: `(await import('./packages/server/src/jobs/index.ts')).registerServerJobs();`,
+  },
+];
+
+/** The apps that touch no website: a new folder under apps/ is in this list or in the one above. */
+const WITHOUT_SEAMS: readonly string[] = ['admin', 'portal'];
+
+/** The folders under apps/ that neither list names. */
+const unnamed = (folders: readonly string[], processes: readonly SeamProcess[]): string[] =>
+  folders.filter((f) => !WITHOUT_SEAMS.includes(f) && !processes.some((p) => p.app === f));
+
+const SPAWN_TIMEOUT = 60_000;
+
+/** The keys a process prints, from a child process of its own. */
+function keysOf({ name, loads }: SeamProcess): string[] {
+  const code = `${loads}
+    const { siteSeamKeys } = await import('./packages/server/src/sites/index.ts');
+    process.stdout.write('\\nkeys ' + JSON.stringify(siteSeamKeys()) + '\\n', () => process.exit(0));`;
+  const run = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', '--input-type=module', '--eval', code],
+    { cwd: root, encoding: 'utf8', timeout: SPAWN_TIMEOUT },
+  );
+  const line = run.stdout.split('\n').find((l) => l.startsWith('keys '));
+  if (run.status !== 0 || line === undefined) {
+    throw new Error(`${name} printed no keys (exit ${run.status}): ${run.stderr}`);
+  }
+  return JSON.parse(line.slice('keys '.length)) as string[];
+}
+
+/** What is wrong with the keys: a process without any, and a key one has and another lacks. */
+function differences(keys: Record<string, readonly string[]>): string[] {
+  const all = [...new Set(Object.values(keys).flat())].sort();
+  return Object.entries(keys).flatMap(([name, has]) =>
+    has.length === 0
+      ? [`${name} has no key`]
+      : all.filter((key) => !has.includes(key)).map((key) => `${name} lacks ${key}`),
+  );
+}
+
+describe('the seams of the websites in every process', () => {
+  it(
+    'are the same, and a process that lacks one is found',
+    () => {
+      const keys = Object.fromEntries(PROCESSES.map((p) => [p.name, keysOf(p)]));
+      expect(differences(keys)).toEqual([]);
+      for (const process of PROCESSES) {
+        expect(keys[process.name], process.name).toEqual(
+          expect.arrayContaining(['consent:outcomes', 'erase:outcomes']),
+        );
+      }
+
+      // A made-up third process that adds its lines by itself and forgets one.
+      const third = keysOf({
+        name: 'made up',
+        app: 'made-up',
+        loads: `(await import('./packages/server/src/sites/index.ts')).onSitePersonErased('outcomes', async () => {});`,
+      });
+      expect(differences({ ...keys, 'made up': third })).toEqual([
+        'made up lacks consent:outcomes',
+      ]);
+      expect(differences({ ...keys, 'made up': [] })).toEqual(['made up has no key']);
+    },
+    4 * SPAWN_TIMEOUT,
+  );
+
+  it('no app is left out: apps/site is red here until the list names it', () => {
+    const folders = readdirSync(resolve(root, 'apps'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    expect(folders).toContain('client');
+    expect(unnamed(folders, PROCESSES)).toEqual([]);
+    expect(unnamed([...folders.filter((f) => f !== 'site'), 'site'], PROCESSES)).toEqual(
+      PROCESSES.some((p) => p.app === 'site') ? [] : ['site'],
+    );
+  });
+});

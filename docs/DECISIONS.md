@@ -8146,3 +8146,12 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TWS1S04: each label tried for a free address is judged by `isReservedSubdomain`, the rule of workspace subdomains (so `paypal-2` passes where `paypal` does not); a label whose every ending is reserved too ends as `site-<random>`.
 - TWS1S04: `claimSiteSubdomain` and `releaseSiteSubdomain` write no audit row: they take no actor, and the step that creates or deletes a site records that.
 - TWS1S04: a free address is given only while `sitesDomainProblem()` is null, not merely while `SITES_DOMAIN` is a hostname: in production the domain of the workspaces or the portals set there by mistake would hand out their names, and the rows would stay taken after the setting is put right (review).
+- TWS1S05: `eraseSitePerson` is a list here, because the design names it and no spec builds it.
+- TWS1S05: `sites.forget` runs under `core`: rows of a site that was switched off must be emptied too.
+- TWS1S05: `granted` without a visitor becomes `denied`, not `unknown`: the spec only says never `granted`, and `denied` is what keeps click ids and addresses from being used.
+- TWS1S05: `visitorNow` itself holds two rules whatever check is set: without a visitor nothing is `granted`, and only a granted trace keeps its whole landing address. A mistake in a later check can then not store more than the consent allows.
+- TWS1S05: an erased person's outcomes also get consent `denied`, and a booking or an order whose lead is this person keeps its own pair of ids: it is another record, with a line of its own in the list.
+- TWS1S05: `consentTakenBack` and `eraseSitePerson` throw when their list is empty: a process that never called `registerSites()` would otherwise clear nothing and look done.
+- TWS1S05: a lead set where there was none gives both events, `site.outcome.lead` and `site.outcome.changed`; a lead replaced by another gives the second only.
+- TWS1S05: `sites.forget` writes one event, `site.outcomes.forgotten { typeId, id }`, and not `site.outcome.changed` for each row: no count and no sum changes, and one lead may have very many outcomes. The withdrawal and the erasure write none; their callers' changes have their own.
+- TWS1S05: the seam `visitor` is named by `siteSeamKeys()` only when both the reader and the check under the lock are set, so that a process with one of the two is found.

@@ -67,6 +67,7 @@ import { procedures } from './procedures/index.ts';
 import { mountAuditExport } from './routes/audit-export.ts';
 import { INBOX_WIDGET_MESSAGES_PATH, INBOX_WIDGET_SESSION_PATH } from './routes/inbox-widget.ts';
 import { type RouteModule, routes } from './routes/index.ts';
+import { registerSites } from './sites/register.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
 export interface AppDeps {
@@ -181,6 +182,7 @@ function appAuth(
 }
 
 export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
+  registerSites();
   const app = new Hono<AppEnv>();
   const report = deps.reportError ?? reportError;
   const modules = deps.routes ?? routes;

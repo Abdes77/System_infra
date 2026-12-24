@@ -1,6 +1,7 @@
 // @erp/server/sites: the tenants' websites (track TWS1, docs/design/part-45.md). Which site a
-// hostname means, whether it may be shown, and its names (`domains.ts`). It loads nothing of the member path (`auth/`,
-// `billing/`, `procedures/`).
+// hostname means, whether it may be shown, its names (`domains.ts`), and the seams other tracks use
+// (`outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts`, `erase.ts`), all set in `register.ts`. It
+// loads nothing of the member path (`auth/`, `billing/`, `procedures/`).
 export {
   claimSiteSubdomain,
   releaseSiteSubdomain,
@@ -10,6 +11,7 @@ export {
   siteDomainsAvailable,
   siteDomainsOn,
 } from './domains.ts';
+export { type ErasePerson, eraseSitePerson, onSitePersonErased } from './erase.ts';
 export {
   dropSiteHost,
   isActiveSiteAddress,
@@ -25,6 +27,21 @@ export {
   sitesDomainProblem,
 } from './host.ts';
 export {
+  registerSiteLoader,
+  type SiteLoader,
+  type SiteSectionRef,
+  siteLoader,
+} from './loaders.ts';
+export {
+  changeSiteOutcome,
+  recordSiteOutcome,
+  type SiteOutcome,
+  type SiteOutcomeChange,
+  SiteOutcomeError,
+} from './outcomes.ts';
+export { pickVersion, setVersionPicker, type VersionPicker } from './pick.ts';
+export { registerSites, siteSeamKeys } from './register.ts';
+export {
   createSiteGate,
   type GateAnswer,
   type LiveSite,
@@ -37,3 +54,15 @@ export {
   type SiteGate,
   siteMode,
 } from './serve.ts';
+export {
+  type ClearVisitor,
+  consentTakenBack,
+  cutLanding,
+  onConsentBack,
+  type SiteVisitor,
+  setVisitorNow,
+  setVisitorReader,
+  type VisitorTrace,
+  visitorNow,
+  visitorOf,
+} from './visitor.ts';

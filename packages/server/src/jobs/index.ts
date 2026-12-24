@@ -10,6 +10,8 @@ import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
+import { registerSitesJobs } from '../sites/jobs.ts';
+import { registerSites } from '../sites/register.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
 import { registerAiConversationsExpireJob } from './ai-conversations-expire.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
@@ -95,5 +97,7 @@ export function registerServerJobs(): void {
   registerConnectionsOAuthRefreshJob();
   registerLifecycleSweepJob();
   registerAiConversationsExpireJob();
+  registerSites();
+  registerSitesJobs();
   registerOutboxHandlers(outboxHandlers);
 }
