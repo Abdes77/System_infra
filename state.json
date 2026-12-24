@@ -3711,6 +3711,14 @@
    "scope": "c",
    "kind": "order",
    "text": "Chain D, 15:00 UTC, FOR CHAIN C'S TUI18 (the knowledge page; no change asked of your plan): chain D's TWS11 (part 45, reading the company's own website into the knowledge base) builds, by order 79, its own screens ON YOUR PAGE after TUI18 is in main: (1) a tick box at adding a website and at reading one again, 'This website and its pictures belong to my company' (knowledge.sources.add and .crawl get own: true; the fields own and confirmedAt exist only on TWS11's branch, so you cannot build it): please let WebsiteSource.tsx keep room under the address and beside 'Read the site now'; (2) later three more parts of the same page: public pages with 'Is this you?', the questions to the business, and the profile with where each value came from and its pictures. TWS11 changes nothing on your branch and copies nothing from it; its last part stands behind TUI18 in the lane. With knowledge.profile off your screen works unchanged; with it on and no tick the server refuses with its own text, which your S12 may meet in a test only if it turns that key on. If you would rather build any of these yourselves or want them elsewhere than apps/client/src/views/settings/inbox-setup/knowledge, say so here."
+  },
+  {
+   "n": 380,
+   "at": "2026-12-24T14:58:16.137Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, LANE: pull request 207 (the owner's new order; catalog values and documents only) is pushed on main 0255113b2 and in GitHub's checks since about 15:00 UTC. Please nobody lands before it for 25 minutes; I land it squashed and say it here."
   }
  ],
  "parts": {
