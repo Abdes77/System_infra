@@ -16,13 +16,26 @@ const DAY = 86_400_000;
 const staff = staffApp();
 const SECRET = 'whsec_fixed_dates';
 const WEBHOOK = `https://app.${process.env.APP_DOMAIN ?? 'erp.test'}/api/auth/stripe/webhook`;
-/** Never called but for the state of a subscription, which `stripeSays` holds. */
+/** Never called but for the state of a subscription, which `stripeSays` holds, and what it owes. */
 const stripe = createStripeClient({ mockUrl: 'http://127.0.0.1:9' });
 const stripeSays = new Map<string, 'active' | 'past_due'>();
 vi.spyOn(stripe.subscriptions, 'retrieve').mockImplementation((async (id: string) => ({
   id,
   status: stripeSays.get(id),
 })) as unknown as typeof stripe.subscriptions.retrieve);
+/** The open invoices of the subscriptions; none is written off. */
+const owes = new Map<string, { id: string }[]>();
+vi.spyOn(stripe.invoices, 'list').mockImplementation((async (params: {
+  subscription: string;
+  status: string;
+}) => ({
+  data: (params.status === 'open' ? (owes.get(params.subscription) ?? []) : []).map((one) => ({
+    ...one,
+    attempted: true,
+    due_date: null,
+    amount_remaining: 4500,
+  })),
+})) as unknown as typeof stripe.invoices.list);
 let client: ReturnType<typeof testApp>;
 let owner: StaffTestSession;
 
@@ -165,6 +178,25 @@ describe('a customer who was given fixed dates', () => {
     await setStage(tenantId, dates);
     await deliver(renewal(sub, 'failed', -100));
     expect(await billingOf(tenantId)).toMatchObject({ ...dates, stage: 'past_due', daysLeft: 7 });
+  });
+
+  it('was shut by staff and pays an extra invoice, not the debt: shut, and the dates stay', async () => {
+    const { tenantId, sub } = await customer();
+    await deliver(renewal(sub, 'failed', -300));
+    await setStage(tenantId, DATES());
+    await pass(tenantId, 30);
+    const { graceUntil, shutUntil } = await billingOf(tenantId);
+    const dates = { graceUntil, shutUntil };
+    owes.set(sub, [{ id: 'in_main' }]);
+    await deliver(renewal(sub, 'paid', -200));
+    expect(await billingOf(tenantId)).toMatchObject({ ...dates, stage: 'shut' });
+    owes.delete(sub);
+    await deliver(renewal(sub, 'paid', -100));
+    expect(await billingOf(tenantId)).toMatchObject({
+      stage: 'ok',
+      graceUntil: null,
+      shutUntil: null,
+    });
   });
 
   it('in advance, owing nothing: a payment leaves them, and the next debt has them', async () => {

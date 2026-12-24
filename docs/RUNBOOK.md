@@ -353,6 +353,30 @@ from the failed payment; below the grace days the workspace shuts when the grace
 shut date" (`shutUntil`; clear it to go back to the days) move the shut date; extending the grace period moves both dates.
 The page shows the stage and both dates.
 
+## A customer paid and is still read-only
+
+A running clock of non-payment (`platform.tenant_billing.past_due_since`) stops only when Stripe, asked then, says that
+nothing is owed (`nothingOwed` in `packages/server/src/billing/events.ts`). It is asked at a paid invoice, at a voided one,
+and when a subscription is active again. What staff look at in Stripe, and do there, is item 1.TUI08-8 of
+`docs/HUMAN_TODO.md`. The states in which a customer who paid stays read-only:
+
+- an older invoice whose payment was tried, or whose due date has passed, is still open; or one was written off
+  ("uncollectible") since this debt began, by staff or by Stripe after the last try. Void it, or have it paid;
+- the subscription is `unpaid` or `past_due` for a newer invoice than the paid one, often a draft: finalize it, then pay or void it;
+- the payment was a one-off invoice, and an ended subscription of the same customer still has an open one: void
+  that, or wait for the next payment of the present subscription, which asks about this subscription only;
+- a bank debit of another open invoice is still under way: it opens when that money has arrived;
+- the paid invoice belongs to another customer at Stripe than the workspace: mark the original one as paid, or void it;
+- the event failed: Stripe did not answer, or the key may not read invoices or subscriptions (403). Stripe sends it again for
+  three days. After that, repair the cause and send it again from Stripe (Developers, Webhooks). The query for such
+  events is under "Release migrations 5980 and 5981". An event that was applied, but found something owed, does nothing
+  when it is sent again;
+- `invoice.voided` is not among the events of the endpoint at Stripe (`docs/HUMAN_TODO.md`, item 5.3): then a voided invoice is
+  noticed at the next payment, or when the subscription changes.
+
+Until it is found, a later lock date ("Extend a tenant's grace period", above) opens the workspace at once; it is cleared by
+itself when the debt is settled.
+
 ## When the scheduled job stops
 
 The scheduled job calls `GET /api/internal/cron` on the client project every minute (the route

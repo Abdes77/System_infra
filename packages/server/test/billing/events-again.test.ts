@@ -181,6 +181,23 @@ const KINDS: Kind[] = [
     },
     effect: KEPT,
   },
+  {
+    name: 'invoice.voided',
+    type: 'invoice.voided',
+    make: async () => {
+      const { sub, tenantId } = await paidWorkspace();
+      const failed = await renewal(sub, 'failed');
+      expect(await rig.post(at(failed, -60))).toBe(200);
+      // The invoice of the event is a copy: the void is made on the one at the stand-in.
+      const voided = failed.data.object as Stripe.Invoice;
+      const invoices = [...rig.mock.state.invoices.values()] as unknown as Stripe.Invoice[];
+      Object.assign(invoices.find((one) => one.id === voided.id) as object, { status: 'void' });
+      Object.assign(subscriptionAt(rig, sub), { status: 'active' });
+      const event = { ...at(failed, 0), id: `${failed.id}_voided`, type: 'invoice.voided' };
+      return known(event as unknown as Stripe.Event, tenantId);
+    },
+    effect: KEPT,
+  },
 ];
 
 type Everything = Awaited<ReturnType<typeof everythingOf>> & Record<string, unknown>;
@@ -224,10 +241,12 @@ function dying(step: number, after: boolean): { deps: BillingDeps; died: () => b
         };
       },
     });
-  const { subscriptions } = rig.stripe;
+  const watchedReads = {
+    subscriptions: watched(rig.stripe.subscriptions),
+    invoices: watched(rig.stripe.invoices),
+  };
   const stripe = new Proxy(rig.stripe, {
-    get: (from, name) =>
-      name === 'subscriptions' ? watched(subscriptions) : Reflect.get(from, name),
+    get: (from, name) => Reflect.get(name in watchedReads ? watchedReads : from, name),
   });
   const { onPaid } = watched({ onPaid: rig.deps.onPaid as (id: string) => Promise<void> });
   const platform: PlatformApi = watched(platformApi());
