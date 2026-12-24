@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:04:00Z",
   "runner": "01Mqro97f7xdwmHy6DMVQo9i",
   "lean": false,
-  "current": {
-    "id": "TUI05S06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ae7e697812ac42c896ca06f6fc154e8ceea690f6",
-    "issued": false,
-    "issued_at": "2026-12-24T08:24:36Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI05S00": {
       "status": "done",
@@ -53,8 +44,12 @@
       "attempts": 0
     },
     "TUI05S06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T08:42:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI05S07": {
       "status": "todo",
@@ -207,5 +202,6 @@
     "TUI05S28"
   ],
   "watchdog": "trig_01J9FfvZTa6cEg8uXubPjexs",
-  "runner_started_at": "2026-12-23T21:04:05Z"
+  "runner_started_at": "2026-12-23T21:04:05Z",
+  "reason": "design clause of part 21 (own commit) before S03"
 }
