@@ -1078,6 +1078,15 @@ describe('one search for a call', () => {
     expect(await searchesFor(5_000)).toBe(one);
   });
 
+  it('a text of a million characters is cleaned at its start, inside it and at its end', async () => {
+    const id = await outputConnection(TOKEN);
+    const half = 'token- '.repeat(75_000);
+    outputRead = { long: [TOKEN, half, TOKEN, half, TOKEN].join('') };
+    const { long } = outputOf(await get(id)) as { long: string };
+    // Compared as a whole: a difference is not printed, since the texts are too long to read.
+    expect(long === ['[secret]', half, '[secret]', half, '[secret]'].join('')).toBe(true);
+  });
+
   it('two calls that overlap give what each gives alone, for many texts in a row', async () => {
     const id = await outputConnection(TOKEN);
     // Texts that end inside a secret, so a search that went on from the last text would show.

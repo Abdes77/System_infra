@@ -4,17 +4,7 @@
   "started_at": "2026-12-22T22:08:28Z",
   "runner": "01Mqro9795BWwa9cvmtVTBKp",
   "lean": true,
-  "current": {
-    "id": "TIMPVGS10a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "7348dc482a01dca001ac2df5bc3635055f627e5a",
-    "issued": true,
-    "issued_at": "2026-12-24T22:11:49Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "1268067506017b60b35a39ca147ea1f363c3c026"
-  },
+  "current": null,
   "steps": {
     "TIMPVGS01": {
       "status": "done",
@@ -118,9 +108,13 @@
       "review": "applied"
     },
     "TIMPVGS10a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-24T22:54:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVGS10b": {
       "status": "todo",
@@ -146,13 +140,5 @@
     "TIMPVGS11"
   ],
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
-  "runner_started_at": "2026-12-22T22:08:31Z",
-  "last_failure": {
-    "id": "TIMPVGS10a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: docs/ARCHITECTURE.md (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 15e4ff06eeb1ca8973f85cd902fcff4f13a757ef (git show 15e4ff06eeb1ca8973f85cd902fcff4f13a757ef:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-24T22:03:43Z"
-  }
+  "runner_started_at": "2026-12-22T22:08:31Z"
 }

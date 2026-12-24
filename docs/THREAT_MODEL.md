@@ -1376,9 +1376,10 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 **Known limits**, each as it is:
 
 1. **A vendor could send the token back in a form neither cleaning knows**: split over two texts, or over a name
-   and its value; in base64; percent-encoded with lower-case hex digits; reversed. It would stand in a page, which
-   the customer's staff could read. A number that holds a token of digits only stays a number in what an operation
-   read. Only the vendor can do any of these, and it has the token already.
+   and its value; in base64; percent-encoded in another way than `encodeURIComponent` writes it (lower-case hex
+   digits, plain letters encoded too); reversed. It would stand in a page, which the customer's staff could read. A
+   number that holds a token of digits only stays a number in what an operation read. Only the vendor can do any of
+   these, and it has the token already.
 2. The same for a token with U+0000 inside: our own cleaning of a text takes that character out after the token was
    looked for, and so joins it. Open at medium. A token in JSON `\u` escapes is cleaned since TIMPVGS10a: the gate
    cleans the bytes, before the JSON is read, and `connectors/call.ts` cleans once more after it, for every
