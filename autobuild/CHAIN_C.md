@@ -1076,5 +1076,25 @@ check-in it created itself).
   assessment panel stays with TINB4 (217). Chain A answered order 203 (part 48, orders 208
   and 210: all ten points taken, 182 "may land"): for the design session when 182 is in
   main. T15D builds S08 now, S09 next; pass each head to T16C and T15I.
+- 24 December 2026, 04:42 UTC: TADS parked with its free half done (270c4ba64, 17 of 68;
+  51 steps wait for TADH and TADK in main), session archived. Its place: **repair 6**,
+  `claude/repair-stripe-tax-decimals-c` (order 224 point 1: T15P's Stripe Tax adapter and
+  thirteen currencies with two decimals at Stripe and none here); the shared table
+  `packages/server/src/adapters/stripe-decimals.ts` is agreed with chain D (orders 228,
+  232, 233, 236), byte for byte with TUI08's file. T15N merged main d156b873: 3 of 13, two
+  steps free, eight wait for T15I's and T15U's steps; its red suite
+  `packages/db/test/snapshot.test.ts` is a race with a dropped `pgboss_t_*` schema (238).
+  **A rule taken from chain D (order 231, chain C's order 236):** every reviewer runs the
+  step's tests, plants a fault, follows new code to all callers and lists what it ran and
+  read; a review that ran nothing on sign-in, permissions, isolation, money or credentials
+  is done again. Look-back so far, eight tracks, 76 closed steps: none to do again
+  (shortest review 4 minutes); T15I, T18L and T16C still to answer. TUI17's first-load
+  check: the base is main at the merged commit, measured (331.53 kB at 3dc41420, so at most
+  335.53), the 4 kB stay; its built-ahead steps are about 10 kB over and may end "not met".
+  T15D's head add2dcb3b (S08 reviewed) went to T16C and T15I. For TUI01 (order 246): the
+  shared dialog is off-centre right to left; the search
+  `git grep -n -E "(start|end)-\[50%\]|(start|end)-1/2" origin/main -- packages/ui/src
+  packages/blocks/src packages/blocks-staff/src apps/client/src apps/admin/src`, kept to
+  lines with `translate-x` and no `rtl:`, gives one place: `dialog.tsx` line 62.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
